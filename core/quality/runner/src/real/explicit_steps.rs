@@ -4,8 +4,12 @@
 
 use super::check::{
     cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only,
+    terraform_mirrors,
 };
-use super::config_tools::{DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, structure_test_configs};
+use super::config_tools::{
+    DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
+    preflight_invocation, structure_test_configs, trivy_severities,
+};
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::tool_env::Made;
 use super::{Invocation, RunnerError, execution};
@@ -14,6 +18,7 @@ use alloc::collections::BTreeSet;
 use quality_adapter::api_spec_preflight;
 use quality_adapter::commands;
 use quality_adapter::launch::ResolvedTool;
+use quality_adapter::terraform_preflight;
 use quality_exec::schema::{EXECROOT, SCRATCH_JSON};
 use serde_json::Value;
 use std::ffi::OsStr;
@@ -39,6 +44,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("spotbugs"),
     row("tflint"),
     row("thrift"),
+    row("trivy_config"),
     row("trivy_image_config"),
     row("weeder"),
     row("zanuda"),
@@ -52,7 +58,19 @@ pub(crate) struct Surroundings<'plan> {
     pub sources: &'plan [FileInput],
 }
 
+/// How exec runs one planned step after the one before it.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Gate {
+    /// The step runs only when the step before it ran and exited 0.
+    pub if_ok: bool,
+    /// The parse may find no run of the step in the capture.
+    pub optional: bool,
+}
+
+#[derive(Default)]
 pub(super) struct Explicit {
+    /// Per invocation, in order; an invocation past the end runs unconditionally.
+    pub gates: Vec<Gate>,
     pub invocations: Vec<Invocation>,
     pub made: Made,
 }
@@ -175,6 +193,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "opa"
                 | "pkl"
                 | "taplo"
+                | "terraform"
                 | "thrift"
         ),
         "lint" => matches!(
@@ -193,6 +212,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "spotbugs"
                 | "tflint"
                 | "thrift"
+                | "trivy_config"
                 | "trivy_image_config"
                 | "weeder"
                 | "zanuda"
@@ -315,6 +335,8 @@ pub(super) fn plan(
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
         "spotbugs" => vec![spotbugs_step(tool_id, input)?],
+        "terraform" => return terraform(input, files, root),
+        "trivy_config" => return trivy_config(input, files),
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
         "julialint" => return julialint(input, files, root),
@@ -326,7 +348,11 @@ pub(super) fn plan(
             ));
         }
     };
-    Ok(Explicit { invocations, made })
+    Ok(Explicit {
+        invocations,
+        made,
+        ..Explicit::default()
+    })
 }
 
 /// One taplo typecheck over the stage's files, read from the plan's sources.
@@ -722,6 +748,7 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
         return Ok(Explicit {
             invocations: Vec::new(),
             made,
+            ..Explicit::default()
         });
     }
     let dir = input.scratch_root.join("dx-zanuda");
@@ -742,6 +769,7 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
             &disabled,
         )],
         made,
+        ..Explicit::default()
     })
 }
 
@@ -769,6 +797,7 @@ fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit,
         return Ok(Explicit {
             invocations: Vec::new(),
             made: Made::default(),
+            ..Explicit::default()
         });
     }
     let (_, report, made) = work_report(input, TOOL, ".dx-jet", "report.json", root)?;
@@ -780,6 +809,7 @@ fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit,
             &report,
         )],
         made,
+        ..Explicit::default()
     })
 }
 
@@ -794,6 +824,7 @@ fn julialint(
         return Ok(Explicit {
             invocations: Vec::new(),
             made: Made::default(),
+            ..Explicit::default()
         });
     }
     let (work, report, mut made) = work_report(input, TOOL, ".dx-julialint", "report.json", root)?;
@@ -821,6 +852,7 @@ fn julialint(
             &refs,
         )],
         made,
+        ..Explicit::default()
     })
 }
 
@@ -832,6 +864,7 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
         return Ok(Explicit {
             invocations: Vec::new(),
             made: Made::default(),
+            ..Explicit::default()
         });
     }
     let bytes = input.tool.bound_config().ok_or_else(|| {
@@ -867,5 +900,112 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
             &luarc,
         )],
         made,
+        ..Explicit::default()
     })
+}
+
+/// Per module directory, the module-source preflight, then `terraform init`, then `terraform validate`. Init and validate run only after the step before them exited 0, and the parse takes them only when the preflight and init found nothing.
+fn terraform(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "terraform";
+    let preflight = preflight_binary(TOOL, input.tool)?;
+    let (mirrors, stand_in) = terraform_mirrors(input.tool, Path::new(EXECROOT), input.scratch_root);
+    let mut made = Made::default();
+    if stand_in {
+        for empty in &mirrors {
+            made.dirs.push(tokenized(TOOL, root, empty.as_os_str())?);
+        }
+    }
+    let mirror_refs: Vec<&Path> = mirrors.iter().map(PathBuf::as_path).collect();
+    let sources: Vec<(String, PathBuf)> = files
+        .iter()
+        .filter(|name| super::has_extension(name, "tf") || name.ends_with(".tf.json"))
+        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
+        .collect();
+    let mut explicit = Explicit::default();
+    for dir in group_by_parent(input.scratch_root, &sources).keys() {
+        let abs_dir = if dir == "." {
+            input.scratch_root.to_path_buf()
+        } else {
+            input.scratch_root.join(dir)
+        };
+        let gated = Gate {
+            if_ok: true,
+            optional: true,
+        };
+        explicit.invocations.push(preflight_invocation(
+            preflight,
+            terraform_preflight::MODE_INIT,
+            input.scratch_root,
+            &[&abs_dir],
+        ));
+        explicit.gates.push(Gate::default());
+        explicit.invocations.push(commands::terraform_init(
+            &input.tool.binary,
+            &abs_dir,
+            &mirror_refs,
+        ));
+        explicit.gates.push(gated);
+        explicit
+            .invocations
+            .push(commands::terraform_validate(&input.tool.binary, &abs_dir));
+        explicit.gates.push(gated);
+    }
+    explicit.made = made;
+    Ok(explicit)
+}
+
+/// Per staged file, the module-source preflight for a Terraform file, then `trivy config` over it when the preflight found nothing. Charts and bicep files scan through their own flows, which have no split plan.
+fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "trivy_config";
+    if helm_chart_root(input.tool).is_some()
+        || input
+            .tool
+            .path_tools
+            .iter()
+            .any(|helper| helper.name == "bicep")
+    {
+        return Err(execution(
+            TOOL,
+            format!("{TOOL} has no split plan for charts and bicep files"),
+        ));
+    }
+    let owned = trivy_severities(TOOL, input.tool, input.config)?;
+    let severities: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let cache = input.scratch_root.join("dx-trivy-cache");
+    let mut explicit = Explicit::default();
+    for name in files {
+        let file = staged_path(input.scratch_root, name);
+        if terraform_preflight::is_terraform(&file) {
+            explicit.invocations.push(preflight_invocation(
+                preflight_binary(TOOL, input.tool)?,
+                terraform_preflight::MODE_FILE,
+                input.scratch_root,
+                &[&file],
+            ));
+            explicit.gates.push(Gate::default());
+            explicit.invocations.push(commands::trivy_config_check(
+                &input.tool.binary,
+                &file,
+                &cache,
+                &severities,
+            ));
+            explicit.gates.push(Gate {
+                if_ok: true,
+                optional: false,
+            });
+        } else {
+            explicit.invocations.push(commands::trivy_config_check(
+                &input.tool.binary,
+                &file,
+                &cache,
+                &severities,
+            ));
+            explicit.gates.push(Gate::default());
+        }
+    }
+    Ok(explicit)
 }

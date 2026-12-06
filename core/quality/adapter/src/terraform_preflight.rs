@@ -1,8 +1,21 @@
 use std::collections::BTreeSet;
+use std::io::{self, Write as _};
 use std::path::{Component, Path, PathBuf};
 
 /// Rule id for module sources dx cannot check.
 pub const RULE_MODULE_SOURCE: &str = "dx/terraform-module-source";
+/// Exit code of `terraform_preflight` when it found module sources dx cannot check.
+pub const EXIT_PROBLEMS: i32 = 1;
+/// Exit code of `terraform_preflight` when the scan itself failed.
+pub const EXIT_FAILED: i32 = 2;
+/// The subcommand name `dx` dispatches on.
+pub const SUBCOMMAND: &str = "terraform_preflight";
+/// Scan one directory: every Terraform file and test in it.
+pub const MODE_INIT: &str = "init";
+/// Scan the named Terraform files; other files are skipped.
+pub const MODE_FILE: &str = "file";
+
+const USAGE: &str = "usage: terraform_preflight (init|file) ROOT PATH...";
 
 /// A problem found in Terraform module sources, at a one-based position.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -613,8 +626,89 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
     Ok(out)
 }
 
+/// One problem as the subcommand prints it and `parse_report` reads it back: a JSON object per line.
+#[inline]
+#[must_use]
+pub fn report_line(file: &Path, problem: &Problem) -> String {
+    serde_json::json!({
+        "column": problem.column,
+        "file": file.to_string_lossy(),
+        "line": problem.line,
+        "message": problem.message,
+    })
+    .to_string()
+}
+
+/// Reads what `run_process` printed.
+///
+/// # Errors
+///
+/// Returns an error when a line is not a problem report.
+#[inline]
+pub fn parse_report(stdout: &str) -> Result<Vec<(PathBuf, Problem)>, String> {
+    let mut found = Vec::new();
+    for line in stdout.lines().filter(|line| !line.trim().is_empty()) {
+        let value: serde_json::Value =
+            serde_json::from_str(line).map_err(|err| format!("report line is not JSON: {err}"))?;
+        let number = |key: &str| value.get(key).and_then(serde_json::Value::as_u64);
+        let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
+        let (Some(file), Some(row), Some(column), Some(message)) =
+            (text("file"), number("line"), number("column"), text("message"))
+        else {
+            return Err(format!("report line is not a problem: {line}"));
+        };
+        found.push((PathBuf::from(file), at(row, column, message.to_owned())));
+    }
+    Ok(found)
+}
+
+/// Runs the `terraform_preflight` subcommand: prints one report line per problem and returns the exit code.
+#[inline]
+#[must_use]
+pub fn run_process(args: &[String]) -> i32 {
+    match scan(args) {
+        Ok(found) if found.is_empty() => 0,
+        Ok(found) => {
+            let mut out = io::stdout().lock();
+            for entry in &found {
+                drop(writeln!(out, "{}", report_line(&entry.0, &entry.1)));
+            }
+            EXIT_PROBLEMS
+        }
+        Err(err) => {
+            drop(writeln!(io::stderr(), "{SUBCOMMAND}: {err}"));
+            EXIT_FAILED
+        }
+    }
+}
+
+fn scan(args: &[String]) -> Result<Vec<(PathBuf, Problem)>, String> {
+    let (mode, rest) = args.split_first().ok_or(USAGE)?;
+    let (root, paths) = rest.split_first().ok_or(USAGE)?;
+    let base = Path::new(root);
+    let mut found = Vec::new();
+    match mode.as_str() {
+        MODE_INIT => {
+            for dir in paths {
+                found.extend(check_init_dir(base, Path::new(dir))?);
+            }
+        }
+        MODE_FILE => {
+            for name in paths.iter().map(Path::new).filter(|path| is_terraform(path)) {
+                if let Some(problem) = check_file(base, name)? {
+                    found.push((name.to_path_buf(), problem));
+                }
+            }
+        }
+        other => return Err(format!("unknown mode {other}: {USAGE}")),
+    }
+    Ok(found)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::{ModuleSource, check_file, check_init_dir, local_path, module_sources};
 
     fn values(name: &str, text: &str) -> Vec<Option<String>> {
@@ -747,8 +841,8 @@ module "parent" {
         let root = dir.path();
         let write = |rel: &str, text: &str| {
             let path = root.join(rel);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, text).expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("write");
         };
         write(
             "app/main.tf",
@@ -853,8 +947,8 @@ run "b" {
         let root = dir.path();
         let write = |rel: &str, text: &str| {
             let path = root.join(rel);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, text).expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("write");
         };
         write("infra/main.tf", "resource \"terraform_data\" \"x\" {}\n");
         write(
@@ -914,5 +1008,46 @@ run "b" {
         );
 
         check_init_dir(root, &root.join("absent")).expect_err("absent dir");
+    }
+
+    #[test]
+    fn the_subcommand_reports_problems_by_exit_code_and_report_line() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let bad = root.join("bad.tf");
+        fs::write(&bad, "module \"c\" {\n  source = \"hashicorp/consul/aws\"\n}\n").expect("write");
+        let good = root.join("good.tf");
+        fs::write(&good, "resource \"terraform_data\" \"x\" {}\n").expect("write");
+        let args = |mode: &str, path: &super::Path| {
+            vec![
+                mode.to_owned(),
+                root.to_string_lossy().into_owned(),
+                path.to_string_lossy().into_owned(),
+            ]
+        };
+        assert_eq!(super::run_process(&args("file", &good)), 0i32);
+        assert_eq!(
+            super::run_process(&args("file", &bad)),
+            super::EXIT_PROBLEMS
+        );
+        assert_eq!(super::run_process(&args("init", root)), super::EXIT_PROBLEMS);
+        assert_eq!(
+            super::run_process(&args("init", &root.join("absent"))),
+            super::EXIT_FAILED
+        );
+        assert_eq!(super::run_process(&[]), super::EXIT_FAILED);
+        assert_eq!(super::run_process(&args("other", root)), super::EXIT_FAILED);
+        let (file, problem) = check_init_dir(root, root)
+            .expect("check")
+            .into_iter()
+            .next()
+            .expect("problem");
+        let line = super::report_line(&file, &problem);
+        assert_eq!(
+            super::parse_report(&format!("{line}\n")).expect("parse"),
+            vec![(file, problem)]
+        );
+        drop(super::parse_report("not json").expect_err("not json"));
+        drop(super::parse_report("{}").expect_err("not a problem"));
     }
 }

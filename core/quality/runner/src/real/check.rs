@@ -247,19 +247,12 @@ impl RealBackend {
         let scratch = &staged.scratch;
         let cwd =
             env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
-        let mut mirrors: Vec<PathBuf> = tool
-            .extra_env
-            .iter()
-            .filter(|(key, _)| key == TERRAFORM_PLUGIN_DIRS_ENV)
-            .flat_map(|(_, value)| value.split('|'))
-            .filter(|entry| !entry.is_empty())
-            .map(|entry| cwd.join(entry))
-            .collect();
-        if mirrors.is_empty() {
-            let empty = scratch.root().join(TERRAFORM_EMPTY_MIRROR_REL);
-            fs::create_dir_all(&empty)
-                .map_err(|err| execution(tool_id, format!("empty mirror: {err}")))?;
-            mirrors.push(empty);
+        let (mirrors, stand_in) = terraform_mirrors(tool, &cwd, scratch.root());
+        if stand_in {
+            for empty in &mirrors {
+                fs::create_dir_all(empty)
+                    .map_err(|err| execution(tool_id, format!("empty mirror: {err}")))?;
+            }
         }
         let mirror_refs: Vec<&Path> = mirrors.iter().map(PathBuf::as_path).collect();
         let owned: Vec<String> = staged
@@ -293,8 +286,10 @@ impl RealBackend {
                 continue;
             };
             let refused = super::config_tools::terraform_init_problems(
+                self,
                 tool_id,
-                scratch.root(),
+                tool,
+                scratch,
                 &abs_dir,
                 &owned,
                 first,
@@ -671,5 +666,26 @@ mod scratch_root_tests {
             without_scratch_root("at: //?/D:/s/dx-scratch-a/m/a.fbs:2", root),
             "at: m/a.fbs:2"
         );
+    }
+}
+
+/// The plugin mirrors `terraform init` reads, each named under `anchor`, and whether they are the empty stand-in a module without providers needs.
+pub(super) fn terraform_mirrors(
+    tool: &RealTool,
+    anchor: &Path,
+    scratch_root: &Path,
+) -> (Vec<PathBuf>, bool) {
+    let mirrors: Vec<PathBuf> = tool
+        .extra_env
+        .iter()
+        .filter(|pair| pair.0 == TERRAFORM_PLUGIN_DIRS_ENV)
+        .flat_map(|pair| pair.1.split('|'))
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| anchor.join(entry))
+        .collect();
+    if mirrors.is_empty() {
+        (vec![scratch_root.join(TERRAFORM_EMPTY_MIRROR_REL)], true)
+    } else {
+        (mirrors, false)
     }
 }

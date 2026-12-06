@@ -1,7 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "severity_gen")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY", "VIS_QUALITY_CLI")
 
@@ -402,6 +402,15 @@ rust_test(
         "@crates//:serde",
         "@crates//:serde_json",
     ],
+)
+
+rust_binary(
+    name = "terraform_preflight",
+    srcs = ["src/bin/terraform_preflight.rs"],
+    crate_name = "terraform_preflight",
+    crate_root = "src/bin/terraform_preflight.rs",
+    visibility = ["//visibility:public"],
+    deps = [":quality_adapter"],
 )
 
 exports_files(

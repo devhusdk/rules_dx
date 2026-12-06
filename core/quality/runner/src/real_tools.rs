@@ -5449,18 +5449,42 @@ fn terraform_calls() -> Vec<Vec<String>> {
     TERRAFORM_CALLS.with(|calls| core::mem::take(&mut *calls.borrow_mut()))
 }
 
-/// Stands in for `terraform`: `init -json` and `validate -json`, decided by the module text.
+/// A terraform tool whose module-source preflight is the `dx terraform_preflight` the family supplies.
+fn terraform_tool() -> RealTool {
+    let mut tool = plain_tool();
+    tool.path_tools = vec![PathTool {
+        args: vec!["terraform_preflight".to_owned()],
+        binary: PathBuf::from("dx"),
+        name: "terraform_preflight".to_owned(),
+    }];
+    tool
+}
+
+/// Stands in for `terraform` and for `dx terraform_preflight`: `init -json` and `validate -json`, decided by the module text, and a preflight that finds nothing.
 fn terraform_fake(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
+    if argv.get(1).is_some_and(|arg| arg == "terraform_preflight") {
+        return Ok(ChildOutput {
+            code: Some(0),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        });
+    }
     let words: Vec<String> = argv[1..]
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     TERRAFORM_CALLS.with(|calls| calls.borrow_mut().push(words.clone()));
-    assert_hermetic(env);
+    // Path tools put their directory on PATH; every other pin must still hold.
+    let unpathed: Vec<(OsString, OsString)> = env
+        .iter()
+        .filter(|pair| !pair.0.eq_ignore_ascii_case("PATH"))
+        .cloned()
+        .collect();
+    assert_hermetic(&unpathed);
     let value = |key: &str| {
         env.iter()
             .find(|(known, _)| known == key)
@@ -5552,7 +5576,7 @@ fn terraform_files(main: &str) -> BTreeMap<String, String> {
 
 #[test]
 fn terraform_typecheck_clean_runs_init_then_validate_with_an_empty_mirror() {
-    let backend = backend_for("terraform", plain_tool(), terraform_fake);
+    let backend = backend_for("terraform", terraform_tool(), terraform_fake);
     terraform_calls();
     let clean = backend
         .diagnose("terraform", "typecheck", &single("app/main.tf", "# ok\n"))
@@ -5579,7 +5603,7 @@ fn terraform_typecheck_clean_runs_init_then_validate_with_an_empty_mirror() {
 
 #[test]
 fn terraform_typecheck_maps_a_finding_to_the_owned_file() {
-    let backend = backend_for("terraform", plain_tool(), terraform_fake);
+    let backend = backend_for("terraform", terraform_tool(), terraform_fake);
     let found = backend
         .diagnose(
             "terraform",
@@ -5595,7 +5619,7 @@ fn terraform_typecheck_maps_a_finding_to_the_owned_file() {
 
 #[test]
 fn terraform_typecheck_passes_each_mirror_root_absolute_and_in_order() {
-    let mut tool = plain_tool();
+    let mut tool = terraform_tool();
     tool.extra_env = vec![(
         "DX_TERRAFORM_PLUGIN_DIRS".to_owned(),
         "mirrors/b|mirrors/a".to_owned(),
@@ -5622,7 +5646,7 @@ fn terraform_typecheck_passes_each_mirror_root_absolute_and_in_order() {
 
 #[test]
 fn terraform_typecheck_init_missing_provider_is_an_execution_error() {
-    let backend = backend_for("terraform", plain_tool(), terraform_fake);
+    let backend = backend_for("terraform", terraform_tool(), terraform_fake);
     let err = backend
         .diagnose(
             "terraform",
@@ -5639,7 +5663,7 @@ fn terraform_typecheck_init_missing_provider_is_an_execution_error() {
 
 #[test]
 fn terraform_typecheck_init_syntax_error_is_a_finding_and_skips_validate() {
-    let backend = backend_for("terraform", plain_tool(), terraform_fake);
+    let backend = backend_for("terraform", terraform_tool(), terraform_fake);
     terraform_calls();
     let found = backend
         .diagnose(
@@ -5656,7 +5680,7 @@ fn terraform_typecheck_init_syntax_error_is_a_finding_and_skips_validate() {
 
 #[test]
 fn terraform_typecheck_rangeless_validate_error_is_an_execution_error() {
-    let backend = backend_for("terraform", plain_tool(), terraform_fake);
+    let backend = backend_for("terraform", terraform_tool(), terraform_fake);
     let err = backend
         .diagnose(
             "terraform",
@@ -5669,7 +5693,7 @@ fn terraform_typecheck_rangeless_validate_error_is_an_execution_error() {
 
 #[test]
 fn terraform_typecheck_error_in_an_unowned_file_is_an_execution_error() {
-    let backend = backend_for("terraform", plain_tool(), terraform_fake);
+    let backend = backend_for("terraform", terraform_tool(), terraform_fake);
     let mut files = terraform_files("DEPBAD\n");
     files.remove("app/lib/dep.tf");
     backend
@@ -5679,7 +5703,7 @@ fn terraform_typecheck_error_in_an_unowned_file_is_an_execution_error() {
 
 #[test]
 fn terraform_typecheck_runs_every_directory_and_deduplicates_findings() {
-    let backend = backend_for("terraform", plain_tool(), terraform_fake);
+    let backend = backend_for("terraform", terraform_tool(), terraform_fake);
     terraform_calls();
     let mut files = BTreeMap::new();
     files.insert("a/main.tf".to_owned(), "BAD\nxxxxxxx\ny\n".to_owned());

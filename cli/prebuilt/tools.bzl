@@ -121,6 +121,7 @@ DX_SUBCOMMANDS = {
     "symbols_pdb": "@rules_dx//deploy/private/symbols:symbols_pdb",
     "symbols_split": "@rules_dx//deploy/private/symbols:symbols_split",
     "terraform_lock": "@rules_dx//terraform/private/tools/lock:terraform_lock",
+    "terraform_preflight": "@rules_dx//core/quality/adapter:terraform_preflight",
     "zig_lock": "@rules_dx//zig/private/tools/lock:zig_lock",
 } | _DOCS_SUBCOMMANDS
 

@@ -53,6 +53,7 @@ use dx_process_core::groups::Reaped;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_tool_resolve::cli;
 use env_shard::writer;
+use quality_adapter::terraform_preflight;
 use quality_runner::entry;
 use quality_xml_check as xml_check;
 use std::env;
@@ -292,6 +293,9 @@ fn run_as_tool() -> Option<i32> {
         Tool::ZigLock => zig_lock::run_process(&lossy(args)),
         Tool::BicepLock => bicep_lock::run_process(&lossy(args)),
         Tool::TerraformLock => terraform_lock::run_process(&lossy(args)),
+        Tool::TerraformPreflight => {
+            terraform_preflight::run_process(&lossy(args))
+        }
         Tool::ToolResolve => cli::run_process(&lossy(args)),
         Tool::AnsibleLock => ansible_lock::run_process(&lossy(args)),
         Tool::ElixirLock => hex_lock::run_process(&lossy(args)),

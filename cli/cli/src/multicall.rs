@@ -167,6 +167,8 @@ pub enum Tool {
     SymbolsSplit,
     /// The terraform lock case.
     TerraformLock,
+    /// The terraform preflight case.
+    TerraformPreflight,
     /// The tool resolve case.
     ToolResolve,
     /// The typescript extract case.
@@ -266,6 +268,7 @@ pub fn subcommand_for(arg1: &OsStr) -> Option<Tool> {
         "zig_lock" => Some(Tool::ZigLock),
         "bicep_lock" => Some(Tool::BicepLock),
         "terraform_lock" => Some(Tool::TerraformLock),
+        "terraform_preflight" => Some(Tool::TerraformPreflight),
         "tool_resolve" => Some(Tool::ToolResolve),
         "ansible_lock" => Some(Tool::AnsibleLock),
         "elixir_lock" => Some(Tool::ElixirLock),
@@ -427,6 +430,7 @@ mod tests {
             ("zig_lock", Tool::ZigLock),
             ("bicep_lock", Tool::BicepLock),
             ("terraform_lock", Tool::TerraformLock),
+            ("terraform_preflight", Tool::TerraformPreflight),
             ("tool_resolve", Tool::ToolResolve),
             ("ansible_lock", Tool::AnsibleLock),
             ("elixir_lock", Tool::ElixirLock),
@@ -503,6 +507,7 @@ mod tests {
             "zig_lock",
             "bicep_lock",
             "terraform_lock",
+            "terraform_preflight",
             "tool_resolve",
             "ansible_lock",
             "elixir_lock",

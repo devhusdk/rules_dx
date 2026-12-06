@@ -58,7 +58,7 @@ auto run() -> int {
   return machine == kExpected ? 0 : 1;
 }
 
-}  // namespace
+} // namespace
 
 auto main() -> int {
   try {

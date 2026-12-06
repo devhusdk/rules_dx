@@ -1441,7 +1441,7 @@ mod tests {
         let text = String::from_utf8(printed).expect("utf8");
         assert!(
             text.starts_with(
-                "dx: 9 processes: 4 linux-sandbox, 3 remote cache hit, 2 disk cache hit.\n"
+                "dx: 9 processes: 2 disk cache hit, 3 remote cache hit, 4 linux-sandbox.\n"
             ),
             "{text}"
         );

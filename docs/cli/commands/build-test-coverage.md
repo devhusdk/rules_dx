@@ -161,7 +161,7 @@ dx sets these Bazel flags. If you pass another value after `--`, dx exits `2` be
 
 ## Output
 
-Text output ends with two lines on stderr. The first is the process summary, such as `dx: 1234 processes: 500 disk cache hit, 300 remote cache hit, 400 linux-sandbox, 34 worker.`. It counts processes by where they ran, most first. The second is `dx: <total> actions, <executed> executed, <cached> cached`. `<executed>` counts processes Bazel ran, locally or remotely. `--quiet` hides both.
+Text output ends with two lines on stderr. The first is the process summary, such as `dx: 1234 processes: 500 disk cache hit, 300 remote cache hit, 400 linux-sandbox, 34 worker.`. It lists the kinds in Bazel's order: disk cache hit, remote cache hit, internal, then the rest alphabetically. The total is the one Bazel reports. The kind counts can add up to more. The second is `dx: <total> actions, <executed> executed, <cached> cached`. `<executed>` counts processes Bazel ran, locally or remotely. `--quiet` hides both.
 
 JSON carries the process counts as `actions.processes` in `command_finished`: `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`. It is absent when Bazel reports no processes.
 

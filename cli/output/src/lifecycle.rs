@@ -10,7 +10,7 @@ use std::io::Write;
 /// The schema major.
 pub const SCHEMA_MAJOR: u64 = 4;
 /// The schema minor.
-pub const SCHEMA_MINOR: u64 = 4;
+pub const SCHEMA_MINOR: u64 = 5;
 
 /// The events.
 pub const EVENTS: &[&str] = &[
@@ -518,7 +518,13 @@ impl ActionCounts {
             return None;
         }
         let mut kinds: Vec<_> = self.process_kinds.iter().collect();
-        kinds.sort_by(|left, right| right.1.cmp(left.1).then_with(|| left.0.cmp(right.0)));
+        let rank = |kind: &str| match kind {
+            "disk cache hit" => 0u8,
+            "remote cache hit" => 1,
+            "internal" => 2,
+            _ => 3,
+        };
+        kinds.sort_by_key(|entry| (rank(entry.0), entry.0.as_str()));
         let parts: Vec<String> = kinds
             .into_iter()
             .map(|(kind, count)| format!("{count} {kind}"))
@@ -1866,7 +1872,7 @@ mod tests {
     }
 
     #[test]
-    fn processes_line_orders_kinds_by_count_and_sums_across_runs() {
+    fn processes_line_follows_bazel_order_and_sums_across_runs() {
         let kinds = |pairs: &[(&str, u64)]| {
             pairs
                 .iter()
@@ -1894,7 +1900,7 @@ mod tests {
         let sum = first + second;
         assert_eq!(
             sum.processes_line().as_deref(),
-            Some("946 processes: 500 disk cache hit, 400 linux-sandbox, 40 worker, 6 internal.")
+            Some("946 processes: 500 disk cache hit, 6 internal, 400 linux-sandbox, 40 worker.")
         );
         assert_eq!(ActionCounts::default().processes_line(), None);
         let single = ActionCounts {
@@ -1905,6 +1911,19 @@ mod tests {
         assert_eq!(
             single.processes_line().as_deref(),
             Some("1 process: 1 internal.")
+        );
+        let overlap = ActionCounts {
+            process_kinds: kinds(&[
+                ("internal", 1),
+                ("linux-sandbox", 2),
+                ("remote cache hit", 3),
+            ]),
+            process_total: 2,
+            ..ActionCounts::default()
+        };
+        assert_eq!(
+            overlap.processes_line().as_deref(),
+            Some("2 processes: 3 remote cache hit, 1 internal, 2 linux-sandbox.")
         );
         let finished = FinishedCounts {
             actions: Some(sum),
@@ -2254,10 +2273,10 @@ mod tests {
     }
 
     #[test]
-    fn schema_is_four_four_with_forward_compat() {
+    fn schema_is_four_five_with_forward_compat() {
         assert_eq!(SCHEMA_MAJOR, 4);
-        assert_eq!(SCHEMA_MINOR, 4);
-        assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 4u64}));
+        assert_eq!(SCHEMA_MINOR, 5);
+        assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 5u64}));
         assert!(!EVENTS.contains(&"test_case"));
         assert!(!EVENTS.contains(&"mutation"));
         let correlated = with_correlation(
@@ -2307,7 +2326,7 @@ mod tests {
             read_event(&line).expect("current")["event"],
             "command_started"
         );
-        let newer = r#"{"schema":{"major":4,"minor":4},"event":"future","added":1}"#;
+        let newer = r#"{"schema":{"major":4,"minor":6},"event":"future","added":1}"#;
         assert_eq!(read_event(newer).expect("newer minor")["added"], 1u64);
         assert_eq!(
             read_event(r#"{"schema":{"major":1,"minor":1},"event":"command_started"}"#)

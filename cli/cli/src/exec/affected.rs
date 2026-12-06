@@ -232,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_scope_skips_the_bazel_lock() {
+    fn generate_scope_visits_only_the_root_for_the_bazel_lock() {
         let dir = dx_test_scratch::scratch("dx-affected-generate-lock-").unwrap();
         write(dir.path(), "svc/a.py", "x = 1\n").unwrap();
         let files = |names: &[&str]| -> Vec<String> {
@@ -240,16 +240,40 @@ mod tests {
         };
         assert_eq!(
             generate_scope(dir.path(), &files(&["MODULE.bazel.lock", "svc/a.py"])),
-            ["//svc:all"]
+            ["//:all", "//svc:all"]
         );
-        assert!(
-            generate_scope(dir.path(), &files(&["MODULE.bazel.lock"])).is_empty(),
-            "{:?}",
-            generate_scope(dir.path(), &files(&["MODULE.bazel.lock"]))
+        // The lock only needs the root package, for the root lock check, not a walk of its tree.
+        assert_eq!(
+            generate_scope(dir.path(), &files(&["MODULE.bazel.lock"])),
+            ["//:all"]
         );
         assert_eq!(
             generate_scope(dir.path(), &files(&["MODULE.bazel", "svc/a.py"])),
             ["//:all", "//svc:all"]
+        );
+    }
+
+    #[test]
+    fn generate_scope_visits_the_root_for_what_can_stale_the_lock() {
+        let dir = dx_test_scratch::scratch("dx-affected-generate-root-lock-").unwrap();
+        write(dir.path(), "svc/a.py", "x = 1\n").unwrap();
+        for file in [
+            "patches/rules_rust/fix.patch",
+            "third_party/fix.patch",
+            "tools/ext.bzl",
+            "rust/extensions.MODULE.bazel",
+            "MODULE.bazel.lock",
+        ] {
+            let scope = generate_scope(dir.path(), &[file.to_owned()]);
+            assert!(
+                scope.iter().any(|pattern| pattern == "//:all"),
+                "{file}: {scope:?}"
+            );
+        }
+        // An ordinary source file leaves the root alone.
+        assert_eq!(
+            generate_scope(dir.path(), &["svc/a.py".to_owned()]),
+            ["//svc:all"]
         );
     }
 
@@ -2344,6 +2368,20 @@ fn crate_input_files(workspace: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Whether a change to `file` can make the root `MODULE.bazel.lock` stale. A build under
+/// `--lockfile_mode=error` only evaluates the extensions it uses, so only the root lock check
+/// (`bazel mod deps --lockfile_mode=error`) catches a patch or a `.bzl` file that an extension
+/// loads changing its digest. Any `.bzl` file counts, as the files an extension loads
+/// transitively are not known without evaluating it.
+fn affects_root_lock(file: &str) -> bool {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    let extension = Path::new(name).extension();
+    file == BAZEL_LOCK
+        || name.ends_with("MODULE.bazel")
+        || extension.is_some_and(|ext| ext == "bzl" || ext == "patch")
+        || under(file, "patches")
+}
+
 fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     let ignores = load_graph::read_bazelignore(workspace).unwrap_or_default();
     let lock_sets: Option<Vec<String>> = lock_hubs::resolver_sets(workspace)
@@ -2371,6 +2409,12 @@ fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
             let dir_4 = dir.map(|path| path.to_string_lossy().replace('\\', "/"));
             format!("//{}:all", dir_4.unwrap_or_default())
         })
+        .chain(
+            changed_files
+                .iter()
+                .any(|file| affects_root_lock(file))
+                .then(|| "//:all".to_owned()),
+        )
         .collect();
     dx_plan::plan::generate_package_scope(&labels)
 }

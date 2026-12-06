@@ -5,4 +5,4 @@ export function rowId(): number {
 	return makeRow(1).id;
 }
 
-export { Row } from "../dep/dep";
+export type { Row } from "../dep/dep";

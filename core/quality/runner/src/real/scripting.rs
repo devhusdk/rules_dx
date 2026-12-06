@@ -151,7 +151,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: true,
         id: "perltidy",
         invocation: Some(|input| {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution(
                     "perltidy",
                     "perltidy checks one file per spawn".to_owned(),
@@ -181,10 +181,15 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: false,
         id: "phpcs",
         invocation: Some(|input| {
-            let standard = input
-                .config
-                .map_or_else(|| OsString::from(PHPCS_STANDARD), |path| path.as_os_str().to_owned());
-            Ok(commands::phpcs_check(&input.tool.binary, &standard, input.refs))
+            let standard = input.config.map_or_else(
+                || OsString::from(PHPCS_STANDARD),
+                |path| path.as_os_str().to_owned(),
+            );
+            Ok(commands::phpcs_check(
+                &input.tool.binary,
+                &standard,
+                input.refs,
+            ))
         }),
         per_file_on_failure: |_| false,
     },

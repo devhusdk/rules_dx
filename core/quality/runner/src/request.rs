@@ -344,9 +344,11 @@ fn check_mappings(
 fn check_path_tools(tool_id: &str, doc: &ToolDoc) -> Result<Vec<PathTool>, RequestError> {
     let mut path_tools: Vec<PathTool> = Vec::with_capacity(doc.path_tools.len());
     for helper in &doc.path_tools {
-        let allowed = PATH_TOOL_ALLOWLIST
-            .iter()
-            .any(|(tool, names)| *tool == tool_id && names.contains(&helper.name.as_str()));
+        let allowed = PATH_TOOL_ALLOWLIST.iter().any(|pair| {
+            let tool = &pair.0;
+            let names = &pair.1;
+            *tool == tool_id && names.contains(&helper.name.as_str())
+        });
         if !allowed {
             return Err(RequestError::UnknownPathTool {
                 tool: tool_id.to_owned(),
@@ -414,20 +416,20 @@ fn check_tool(
             tool: tool_id.to_owned(),
         });
     }
-    let binary = match &doc.binary {
-        Some(path) if path.is_empty() => {
+    let binary = match doc.binary {
+        Some(ref path) if path.is_empty() => {
             return Err(RequestError::EmptyExec {
                 role: "tool binary".to_owned(),
                 workspace: tool_id.to_owned(),
             });
         }
-        Some(path) => Some(PathBuf::from(path)),
+        Some(ref path) => Some(PathBuf::from(path)),
         None => None,
     };
-    if let Some(config) = &doc.config {
+    if let Some(ref config) = doc.config {
         check_workspace("tool config", config)?;
     }
-    if let Some(edition) = &doc.edition
+    if let Some(ref edition) = doc.edition
         && edition.is_empty()
     {
         return Err(RequestError::EmptyExec {
@@ -579,10 +581,7 @@ pub fn parse_real_request(bytes: &[u8]) -> Result<RealRequest, RequestError> {
     }
     let mut seen = BTreeSet::new();
     let sources = check_mappings("source", &doc.sources, &mut seen, false)?;
-    let declared: BTreeSet<&str> = sources
-        .iter()
-        .map(|(workspace, _)| workspace.as_str())
-        .collect();
+    let declared: BTreeSet<&str> = sources.iter().map(|pair| pair.0.as_str()).collect();
     for stage in &stages {
         for path in &stage.source_paths {
             if !declared.contains(path.as_str()) {

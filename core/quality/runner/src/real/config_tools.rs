@@ -32,9 +32,9 @@ use quality_adapter::{
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::split::SplitCheck;
 use super::{
-    Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines, deadnix_reports,
-    Scratch, dependency_failure, execution, lines_of, lychee_online, parsed,
-    reanchor, yamlfmt_document_start,
+    Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch, config_lines, deadnix_reports,
+    dependency_failure, execution, lines_of, lychee_online, parsed, reanchor,
+    yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -693,7 +693,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: true,
         id: "opa",
         invocation: Some(|input| {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution("opa", "opa checks one file per spawn".to_owned()));
             };
             Ok(commands::opa_fmt_check(&input.tool.binary, file))
@@ -705,7 +705,11 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         id: "psscriptanalyzer",
         invocation: Some(|input| {
             Ok(if input.capability == "format" {
-                commands::psscriptanalyzer_format_check(&input.tool.binary, input.refs, input.config)
+                commands::psscriptanalyzer_format_check(
+                    &input.tool.binary,
+                    input.refs,
+                    input.config,
+                )
             } else {
                 commands::psscriptanalyzer_check(&input.tool.binary, input.refs, input.config)
             })

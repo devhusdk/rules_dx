@@ -348,7 +348,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: true,
         id: "swift_format",
         invocation: Some(|input| {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution(
                     "swift_format",
                     "swift_format checks one file per spawn".to_owned(),
@@ -366,7 +366,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: true,
         id: "latexindent",
         invocation: Some(|input| {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution(
                     "latexindent",
                     "latexindent checks one file per spawn".to_owned(),
@@ -391,7 +391,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: true,
         id: "chktex",
         invocation: Some(|input| {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution(
                     "chktex",
                     "chktex checks one file per spawn".to_owned(),
@@ -465,7 +465,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: true,
         id: "tinymist",
         invocation: Some(|input| {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution(
                     "tinymist",
                     "tinymist checks one file per spawn".to_owned(),
@@ -525,7 +525,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: true,
         id: "zig_ast_check",
         invocation: Some(|input| {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution(
                     "zig_ast_check",
                     "zig_ast_check checks one file per spawn".to_owned(),

@@ -71,7 +71,10 @@ fn split_tool(
                 if tool_id == "buf" && pair.0 == "DX_BUF_BREAKING_AGAINST" {
                     (
                         pair.0.clone(),
-                        Path::new(EXECROOT).join(&pair.1).to_string_lossy().into_owned(),
+                        Path::new(EXECROOT)
+                            .join(&pair.1)
+                            .to_string_lossy()
+                            .into_owned(),
                     )
                 } else {
                     pair.clone()

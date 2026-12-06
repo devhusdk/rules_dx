@@ -67,8 +67,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 if backend.replay.is_none() {
                     RealBackend::extract_scalafix_semanticdb(tool_id, tool, scratch)?;
                 }
-                let classpath = super::staging::scalafix_classpath(&super::staging::staged_names(tool), scratch.root())
-                    .classpath;
+                let classpath = super::staging::scalafix_classpath(
+                    &super::staging::staged_names(tool),
+                    scratch.root(),
+                )
+                .classpath;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
                 let context = commands::ScalafixContext {
                     config: cfg,

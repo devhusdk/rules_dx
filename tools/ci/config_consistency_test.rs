@@ -911,15 +911,29 @@ mod tests {
             .any(|token| token.trim_matches('-') == rule.trim_matches('-'))
     }
 
+    fn names_reason_class(comment: &str) -> bool {
+        REASON_CLASSES.iter().any(|class| comment.contains(class))
+    }
+
+    fn comment_above_names_reason_class(lines: &[&str], at: usize) -> bool {
+        lines
+            .iter()
+            .take(at)
+            .rev()
+            .map(|line| line.trim_start())
+            .take_while(|line| line.starts_with(['#', ';', '%']))
+            .any(names_reason_class)
+    }
+
     fn undocumented(text: &str, rules: &[String]) -> Vec<String> {
+        let lines: Vec<&str> = text.lines().collect();
         rules
             .iter()
             .filter(|rule| {
-                !text.lines().any(|line| {
+                !lines.iter().enumerate().any(|(at, line)| {
                     mentions(line, rule)
-                        && REASON_CLASSES
-                            .iter()
-                            .any(|class| comment_of(line).contains(class))
+                        && (names_reason_class(comment_of(line))
+                            || comment_above_names_reason_class(&lines, at))
                 })
             })
             .cloned()
@@ -1020,6 +1034,16 @@ mod tests {
         let text = "ignore = [\n  \"A1\", # project input\n  \"B2\",\n]\n";
         assert_eq!(
             undocumented(text, &["A1".to_owned(), "B2".to_owned()]),
+            ["B2"]
+        );
+    }
+
+    #[test]
+    fn a_reason_class_on_the_comment_line_above_documents_the_disable() {
+        let text =
+            "ignore = [\n  # project input\n  \"A1\",\n  \"B2\",\n  # preview\n  \"C3\",\n]\n";
+        assert_eq!(
+            undocumented(text, &["A1".to_owned(), "B2".to_owned(), "C3".to_owned()]),
             ["B2"]
         );
     }

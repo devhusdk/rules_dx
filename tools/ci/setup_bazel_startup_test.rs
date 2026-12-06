@@ -1,0 +1,199 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "tests run local programs under the Bazel test timeout"
+)]
+//! Every workspace a job runs Bazel in gets the same startup options and its own output base.
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
+    use std::process::Command;
+
+    use serde_json::Value;
+
+    const HOSTS: [Host; 5] = [
+        Host {
+            os: "Linux",
+            disk_root: "",
+            d_drive: false,
+            own_profile: false,
+            user_root: None,
+        },
+        Host {
+            os: "Linux",
+            disk_root: "/mnt/dx",
+            d_drive: false,
+            own_profile: false,
+            user_root: Some("/mnt/dx/bazel"),
+        },
+        Host {
+            os: "macOS",
+            disk_root: "",
+            d_drive: false,
+            own_profile: false,
+            user_root: None,
+        },
+        Host {
+            os: "Windows",
+            disk_root: "",
+            d_drive: true,
+            own_profile: true,
+            user_root: Some("D:/bz"),
+        },
+        Host {
+            os: "Windows",
+            disk_root: "",
+            d_drive: false,
+            own_profile: false,
+            user_root: Some("C:/bz"),
+        },
+    ];
+
+    const ROOT_RC_STEP: &str = "Point Bazel at a repository cache and the shared nested cache root";
+    const SETUP_BAZEL_RC: &str = "startup --output_base=/home/runner/.bazel\ncommon --color=yes";
+
+    struct Host {
+        d_drive: bool,
+        disk_root: &'static str,
+        os: &'static str,
+        own_profile: bool,
+        user_root: Option<&'static str>,
+    }
+
+    fn fake_cygpath(bin: &Path) {
+        fs::create_dir_all(bin).expect("bin dir");
+        let path = bin.join("cygpath");
+        fs::write(&path, "#!/bin/sh\nshift\nprintf '%s\\n' \"$1\"\n").expect("write cygpath");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+
+    fn bash(work: &Path, script: &str, envs: &[(&str, &Path)], vars: &[(&str, &str)]) {
+        let bin = work.join("bin");
+        fake_cygpath(&bin);
+        let mut command = Command::new("bash");
+        let _: &mut Command = command
+            .args(["-euo", "pipefail", "-c", script])
+            .current_dir(work)
+            .env_clear()
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .envs(envs.iter().copied())
+            .envs(vars.iter().copied());
+        let done = command.output().expect("run bash");
+        assert!(
+            done.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&done.stdout),
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+
+    fn expected_rc(user_root: Option<&str>) -> Vec<String> {
+        let mut lines = vec!["common --color=yes".to_owned()];
+        lines.extend(user_root.map(|root| format!("startup --output_user_root={root}")));
+        lines.push("startup --experimental_remote_repo_contents_cache".to_owned());
+        lines.push("startup --host_jvm_args=-XX:MaxRAMPercentage=50".to_owned());
+        lines
+    }
+
+    #[test]
+    fn the_home_rc_drops_the_shared_output_base_on_every_host() {
+        let script = dx_testing::env_file("DX_SETUP_STARTUP_SH");
+        for host in HOSTS {
+            let scratch = dx_test_scratch::scratch("setup_startup").unwrap();
+            let work = scratch.path();
+            let home = work.join("home");
+            let profile = if host.own_profile {
+                work.join("profile")
+            } else {
+                home.clone()
+            };
+            let mounts = work.join("mounts");
+            for dir in [&home, &profile, &mounts.join("c")] {
+                fs::create_dir_all(dir).expect("dir");
+            }
+            if host.d_drive {
+                fs::create_dir_all(mounts.join("d")).expect("drive");
+            }
+            for rc in [&home, &profile] {
+                fs::write(rc.join(".bazelrc"), SETUP_BAZEL_RC).expect("home rc");
+            }
+            bash(
+                work,
+                &format!("bash '{}'", script.display()),
+                &[
+                    ("HOME", &home),
+                    ("USERPROFILE", &profile),
+                    ("DX_WINDOWS_MOUNTS", &mounts),
+                ],
+                &[
+                    ("RUNNER_OS", host.os),
+                    ("DISK_ROOT", host.disk_root),
+                    ("REMOTE_REPO_CONTENTS_CACHE", "true"),
+                ],
+            );
+            for rc in [&home, &profile] {
+                let text = fs::read_to_string(rc.join(".bazelrc")).expect("home rc");
+                let lines: Vec<String> = text.lines().map(str::to_owned).collect();
+                assert_eq!(
+                    lines,
+                    expected_rc(host.user_root),
+                    "{} {}",
+                    host.os,
+                    rc.display()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_root_only_rc_sets_no_startup_option() {
+        let action =
+            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
+        let step = action
+            .pointer("/runs/steps")
+            .and_then(Value::as_array)
+            .and_then(|steps| {
+                steps
+                    .iter()
+                    .find(|step| step.get("name").and_then(Value::as_str) == Some(ROOT_RC_STEP))
+            })
+            .and_then(|step| step.get("run"))
+            .and_then(Value::as_str)
+            .expect("the root rc step");
+        let windows = dx_testing::env_file("DX_SETUP_WINDOWS_SH");
+        for (os, extra) in [("Linux", None), ("Windows", Some(&windows))] {
+            let scratch = dx_test_scratch::scratch("setup_root_rc").unwrap();
+            let work = scratch.path();
+            let temp = work.join("temp");
+            fs::create_dir_all(&temp).expect("temp");
+            let script = extra.map_or_else(
+                || step.replace("/var/tmp/dx-nested", "./dx-nested"),
+                |path| format!("bash '{}'\n{step}", path.display()),
+            );
+            bash(
+                work,
+                &script,
+                &[
+                    ("RUNNER_TEMP", &temp),
+                    ("DX_WINDOWS_MOUNTS", &work.join("mounts")),
+                ],
+                &[
+                    ("RUNNER_OS", os),
+                    ("DISK_ROOT", ""),
+                    ("LOCAL_CACHE", "false"),
+                ],
+            );
+            let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
+            let startup: Vec<&str> = rc
+                .lines()
+                .filter(|line| line.starts_with("startup"))
+                .collect();
+            assert!(
+                startup.is_empty(),
+                "{os}: user.bazelrc is read only by the repository root, so {startup:?} differs from every other workspace"
+            );
+        }
+    }
+}

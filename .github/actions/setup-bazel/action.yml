@@ -71,7 +71,6 @@ runs:
       shell: bash
       env:
         DISK_ROOT: ${{ steps.disk-root.outputs.root }}
-        REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
         LOCAL_CACHE: ${{ inputs.local-cache }}
       run: |
         root="${DISK_ROOT:-$RUNNER_TEMP}"
@@ -86,20 +85,16 @@ runs:
           mkdir -p "$nested"
         fi
         case "$RUNNER_OS" in
-          macOS) heap=50 memory=.25 ;;
-          *) heap=50 memory=.33 ;;
+          macOS) memory=.25 ;;
+          *) memory=.33 ;;
         esac
         {
           if [ "$LOCAL_CACHE" != true ]; then
             echo "common --repository_cache="
           fi
           echo "common --repo_contents_cache=$contents"
-          if [ "$REMOTE_REPO_CONTENTS_CACHE" = true ]; then
-            echo "startup --experimental_remote_repo_contents_cache"
-          fi
           echo "test --sandbox_writable_path=$nested"
           echo "build --test_env=DX_NESTED_SHARED=$nested"
-          echo "startup --host_jvm_args=-XX:MaxRAMPercentage=$heap"
           echo "common --local_resources=memory=HOST_RAM*$memory"
         } >> user.bazelrc
     - name: Free preinstalled macOS content rules_dx does not use
@@ -168,6 +163,17 @@ runs:
         disk-cache: ${{ inputs.local-cache }}
         repository-cache: ${{ inputs.local-cache }}
         external-cache: false
+    - name: Give every workspace the same startup options and its own output base
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        DISK_ROOT: ${{ steps.disk-root.outputs.root }}
+        REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then
+          ACTION_PATH="$(cygpath -u "$ACTION_PATH")"
+        fi
+        bash "$ACTION_PATH/startup.sh"
     - name: Start the Bazel server
       shell: bash
       run: bazel info output_base >/dev/null 2>&1 &

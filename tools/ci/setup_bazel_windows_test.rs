@@ -23,43 +23,6 @@ mod tests {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
     }
 
-    fn run(work: &Path, mounts: &Path) -> (i32, String) {
-        let bin = work.join("bin");
-        fake_cygpath(&bin);
-        let done = Command::new("bash")
-            .arg(script())
-            .current_dir(work)
-            .env_clear()
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-            .env("GITHUB_ENV", work.join("env"))
-            .env("DX_WINDOWS_MOUNTS", mounts)
-            .output()
-            .expect("run bash");
-        let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
-        output.push_str(&String::from_utf8_lossy(&done.stderr));
-        (done.status.code().unwrap_or(-1), output)
-    }
-
-    #[test]
-    fn the_output_user_root_follows_the_d_drive() {
-        for (drive, expected) in [(None, "C:/bz"), (Some("d"), "D:/bz")] {
-            let scratch = dx_test_scratch::scratch("setup_windows_root").unwrap();
-            let work = scratch.path();
-            let mounts = work.join("mounts");
-            fs::create_dir_all(mounts.join("c")).expect("drive");
-            if let Some(letter) = drive {
-                fs::create_dir_all(mounts.join(letter)).expect("drive");
-            }
-            let (code, output) = run(work, &mounts);
-            assert_eq!(code, 0i32, "{output}");
-            let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
-            assert!(
-                rc.contains(&format!("--output_user_root={expected}")),
-                "{rc}"
-            );
-        }
-    }
-
     #[test]
     fn the_test_path_does_not_depend_on_the_host() {
         let mut seen = Vec::new();

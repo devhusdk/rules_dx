@@ -30,11 +30,11 @@ pub enum IdClass {
 #[non_exhaustive]
 pub enum TierOutcome {
     /// The allow variant.
-    Allow,
-    /// The review variant.
-    Review,
+    Allow = 0,
     /// The deny variant.
-    Deny,
+    Deny = 2,
+    /// The review variant.
+    Review = 1,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -285,6 +285,12 @@ fn evaluate_ident(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tier_outcomes_escalate_from_allow_through_review_to_deny() {
+        assert!(TierOutcome::Allow < TierOutcome::Review);
+        assert!(TierOutcome::Review < TierOutcome::Deny);
+    }
     use std::collections::HashMap;
 
     fn table(entries: &[(&str, IdClass)]) -> HashMap<String, IdClass> {

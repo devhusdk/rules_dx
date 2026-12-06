@@ -23,12 +23,12 @@ use std::process::{Command, ExitStatus};
 use dx_atomic_fs::path_io::{self, PathIoError};
 
 /// One source page of the book and the route it renders under.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
-    /// The route.
-    pub route: String,
     /// The path.
     pub path: String,
+    /// The route.
+    pub route: String,
 }
 
 /// The inputs of one site build.
@@ -634,7 +634,11 @@ pub fn api_pages(tree: &Path) -> Result<Vec<Page>, BuildError> {
             });
         }
     }
-    pages.sort();
+    pages.sort_by(|left, right| {
+        left.route
+            .cmp(&right.route)
+            .then_with(|| left.path.cmp(&right.path))
+    });
     if pages.is_empty() {
         return Err(BuildError::EmptyApiTree {
             tree: tree.to_path_buf(),

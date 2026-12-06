@@ -295,6 +295,16 @@ const CASES: &[Case] = &[
     },
     Case {
         capability: "lint",
+        clean_run: no_findings,
+        config: None,
+        edition: None,
+        file: "src/a.f90",
+        key: "TMPDIR",
+        path_tools: &[],
+        tool_id: "fortitude",
+    },
+    Case {
+        capability: "lint",
         clean_run: nothing,
         config: Some("scalafix.conf"),
         edition: None,

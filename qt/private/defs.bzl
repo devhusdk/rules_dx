@@ -574,6 +574,8 @@ def qt_rust_runtime(name, core, **kwargs):
         copts = _pic_copts(),
         includes = [name + "_files"],
         deps = [core],
+        # The Qt cells export their include paths as external ones, which a consumer without this feature compiles without.
+        features = ["external_include_paths"],
         alwayslink = True,
         linkstatic = True,
         linkopts = kwargs.pop("linkopts", []),

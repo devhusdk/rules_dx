@@ -286,16 +286,15 @@ _SWIFT_WINDOWS_STUB_BUILD = """package(default_visibility = ["//visibility:publi
 
 exports_files({files})
 
-[
-    filegroup(
-        name = name,
-        srcs = {files},
-    )
-    for name in [
-        "files",
-        "runtime_dlls",
-    ]
-]
+filegroup(
+    name = "files",
+    srcs = {files},
+)
+
+filegroup(
+    name = "runtime_dlls",
+    target_compatible_with = ["@platforms//:incompatible"],
+)
 """
 
 def swift_windows_stub_build(cpu):

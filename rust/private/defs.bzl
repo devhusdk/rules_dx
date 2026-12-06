@@ -15,7 +15,7 @@ load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
 load("//core:resources.bzl", "dx_test_resource_tags")
 load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_test_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_symlink_executable", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST")
-load("//rust/private/quality:target_lint.bzl", "rust_target_lint")
+load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":edition.bzl", "RUST_EDITION")
 
@@ -280,6 +280,7 @@ def rust_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_library."""
+    kwargs = cross_lint_compile_only(kwargs)
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -307,6 +308,7 @@ def rust_binary(
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
     if wasm not in (None, "wasi", "browser"):
         fail("rust_binary: wasm must be \"wasi\" or \"browser\", got " + repr(wasm))
+    kwargs = cross_lint_compile_only(kwargs)
     rust_target_lint(name, kwargs.get("tags"))
     if wasm == "browser":
         _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs)
@@ -412,6 +414,7 @@ def rust_test(
     sharded = type(shard_count) == "int" and shard_count > 1
     if sharded:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
+    kwargs = cross_lint_compile_only(kwargs)
     upstream_kwargs = _libstdcxx_upstream(kwargs, link = True)
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
@@ -475,6 +478,7 @@ def rust_proc_macro(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_proc_macro."""
+    kwargs = cross_lint_compile_only(kwargs)
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -495,6 +499,7 @@ def rust_shared_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_shared_library."""
+    kwargs = cross_lint_compile_only(kwargs)
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -515,6 +520,7 @@ def rust_static_library(
         visibility = None,
         **kwargs):
     """Minimal wrapper over rust_static_library."""
+    kwargs = cross_lint_compile_only(kwargs)
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,

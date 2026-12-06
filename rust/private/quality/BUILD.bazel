@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":target_lint.bzl", "clippy_all_hosts_settings")
+load(":target_lint.bzl", "clippy_all_hosts_settings", "cross_lint_setting")
 
 package(default_visibility = [
     "//core/modules:__pkg__",
@@ -9,6 +9,8 @@ package(default_visibility = [
 ])
 
 clippy_all_hosts_settings()
+
+cross_lint_setting()
 
 exports_files([
     "clippy_debt.bzl",

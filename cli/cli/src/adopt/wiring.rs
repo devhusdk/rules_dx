@@ -53,7 +53,6 @@ mod tests {
     use crate::adopt::init_files::Mode;
     use crate::adopt::init_files::{self, InitFile, Kind};
     use crate::adopt::test_support;
-    use dx_adopt::LauncherState;
     use std::fs;
 
     use std::path::Path;
@@ -115,46 +114,6 @@ mod tests {
             "{pipeline}"
         );
         assert!(!root.join(".github/workflows").exists());
-    }
-
-    #[test]
-    fn launcher_is_written_when_absent_or_stale() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-").unwrap();
-        let root = scratch.path();
-        let (first_code, first_out, _first_err) = init(root);
-        assert_eq!(first_code, 0i32);
-        assert!(
-            first_out.starts_with("wrote tools/dx\nwrote tools/dx.cmd\n"),
-            "{first_out}"
-        );
-        assert_eq!(
-            dx_adopt::launcher_state(root, "tools/dx"),
-            Some(LauncherState::Current)
-        );
-        let (second_code, second_out, second_err) = init(root);
-        assert_eq!(second_code, 0i32);
-        assert!(second_out.is_empty(), "{second_out}");
-        assert!(second_err.contains("tools/dx (absent-only, left untouched)"));
-        fs::write(
-            root.join("tools/dx"),
-            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
-        )
-        .expect("stale");
-        fs::write(root.join("tools/dx.cmd"), "@echo off\r\nmine\r\n").expect("custom");
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), "4.5.6\n").expect("pin");
-        let (third_code, third_out, third_err) = init(root);
-        assert_eq!(third_code, 0i32);
-        assert_eq!(third_out, "wrote tools/dx\n");
-        assert!(third_err.contains("tools/dx.cmd (absent-only, left untouched)"));
-        assert_eq!(
-            dx_adopt::launcher_state(root, "tools/dx"),
-            Some(LauncherState::Current)
-        );
-        assert_eq!(
-            fs::read_to_string(root.join("tools/dx.cmd")).expect("cmd"),
-            "@echo off\r\nmine\r\n"
-        );
     }
 
     #[test]

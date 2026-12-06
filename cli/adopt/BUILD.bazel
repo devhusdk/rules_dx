@@ -17,7 +17,6 @@ rust_library(
         "src/families.rs",
         "src/git_changes.rs",
         "src/init_dir.rs",
-        "src/launcher.rs",
         "src/lib.rs",
         "src/licenses.rs",
         "src/load_graph.rs",
@@ -46,12 +45,8 @@ rust_library(
     compile_data = [
         "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
-        "templates/bazel",
-        "templates/bazel.bat",
         "templates/dx-update.yml",
-        "//cli/prebuilt:pins.bzl",
         "//core:licenses/pins.json",
-        "//tools/bazelisk:pin.env",
     ],
     crate_name = "dx_adopt",
     crate_root = "src/lib.rs",
@@ -110,7 +105,6 @@ rust_test(
         "src/families.rs",
         "src/git_changes.rs",
         "src/init_dir.rs",
-        "src/launcher.rs",
         "src/lib.rs",
         "src/licenses.rs",
         "src/load_graph.rs",
@@ -141,12 +135,8 @@ rust_test(
     compile_data = [
         "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
-        "templates/bazel",
-        "templates/bazel.bat",
         "templates/dx-update.yml",
-        "//cli/prebuilt:pins.bzl",
         "//core:licenses/pins.json",
-        "//tools/bazelisk:pin.env",
     ],
     coverage_lib = ":dx_adopt",
     crate_name = "dx_adopt",
@@ -213,7 +203,6 @@ rust_test(
 )
 
 exports_files([
-    "src/launcher.rs",
     "src/lib.rs",
     "src/version.rs",
 ])

@@ -50,19 +50,6 @@ Args after `--` go to Bazel. Bazel startup options after `--` exit `2`.
 
 The offline flag of `dx build` and `dx test` passes `--repository_disable_download` to Bazel and to the queries that resolve the scope. A repository missing from the cache then fails the build instead of downloading.
 
-## Output
-
-Text prints Bazel's output, then one line about the dx binary on stderr:
-
-- `dx: cached dx <version> at <path>`
-- `dx: dx <version> is already cached at <path>`
-- `dx: no prebuilt dx (<asset>) is pinned in MODULE.bazel and .dx/pins; tools/dx runs dx through Bazel`
-- `dx: warning: dx_not_cached: <reason>` when the binary could not be cached.
-
-JSON emits a `notice` with code `dx_cached` (severity `info`) or `dx_not_cached` (`info` when no prebuilt dx applies, `warning` otherwise).
-
-A running dx that is not the pinned binary, such as a local build, is never copied. The warning then ends with `next: run tools/dx while online so it downloads the pinned dx`.
-
 ## Exit codes
 
 | Code | Meaning |

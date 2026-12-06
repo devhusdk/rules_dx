@@ -479,7 +479,6 @@ fn parse_invocation(
 // LCOV_EXCL_STOP - reason: end thin run shim, issue: 1055
 
 fn init_run(invocation: &Invocation) -> Option<i32> {
-    dx_adopt::refresh_stale_pins_from_env();
     exec::set_usage_command(invocation.command);
     if invocation.output == OutputMode::Json {
         exec::install_panic_events();

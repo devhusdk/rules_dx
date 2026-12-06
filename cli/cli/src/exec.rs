@@ -21,7 +21,6 @@ mod delivery_sink;
 mod deploy_tests;
 #[cfg(test)]
 mod docs_tests;
-mod dx_asset;
 #[cfg(test)]
 mod failure_reports_tests;
 

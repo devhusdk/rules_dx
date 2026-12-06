@@ -55,10 +55,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError 
         AdoptFailure::CreateParent { .. }
         | AdoptFailure::WriteFile { .. }
         | AdoptFailure::ReadFile { .. }
-        | AdoptFailure::ReadVersionPin { .. }
         | AdoptFailure::ReadModuleFile { .. }
-        | AdoptFailure::CreateDxDir { .. }
-        | AdoptFailure::WriteVersionPin { .. }
         | AdoptFailure::WatchSpawn { .. }
         | AdoptFailure::WorkspaceScan { .. } => DxError::infra(message),
         _ => DxError::failure(message),
@@ -192,7 +189,6 @@ mod tests {
     #[test]
     fn status_drift_reports_propagate_broken_pipe() {
         let scratch = dx_test_scratch::scratch("adoption-live-pipe-").unwrap();
-        dx_adopt::write_version_pin(scratch.path(), "9.9.9").expect("drifted pin");
         fs::write(
             scratch.path().join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),
@@ -255,7 +251,6 @@ mod tests {
     fn truncation_fails_at_each_document_boundary(cases: &[&[&str]]) {
         for &words in cases {
             let scratch = dx_test_scratch::scratch("adoption-pipe-").unwrap();
-            dx_adopt::write_version_pin(scratch.path(), "0.0.0").expect("pin");
             let inv = invocation(words);
             let run = |out: &mut dyn Write| {
                 execute_adoption(&inv, env(scratch.path(), out, &mut Vec::new()))

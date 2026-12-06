@@ -26,8 +26,6 @@ pub mod families;
 pub mod git_changes;
 /// Fresh directory init.
 pub mod init_dir;
-/// Launcher files.
-pub mod launcher;
 /// License acceptance.
 pub mod licenses;
 /// Load graph queries.
@@ -79,12 +77,6 @@ pub use init_dir::{
     DEFAULT_INIT_MODULE, FRESH_BAZEL_VERSION, fresh_blocker, init_dir_module, is_fresh_dir,
     plan_fresh_files, validate_init_dir,
 };
-pub use launcher::{
-    BAZEL_WRAPPER_BAT_REL, BAZEL_WRAPPER_SH_REL, LAUNCHER_CMD_REL, LAUNCHER_SH_REL, LauncherPins,
-    LauncherState, RELEASE_ASSETS, init_apply_command, launcher_state, plan_launcher_files,
-    refresh_launcher_files, release_pins, render_bazel_wrapper_bat, render_bazel_wrapper_sh,
-    render_launcher_cmd, render_launcher_sh, stale_launchers, write_launcher_files,
-};
 pub use licenses::{
     NeededLicense, accepted_license_ids, host_platform, known_license_ids, needed_licenses,
     render_license_accept,
@@ -121,7 +113,6 @@ pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{
     DX_VERSION, MODULE_VERSION, local_path_overrides, module_dependency_status,
     module_rules_dx_version, pin_is_valid, pin_rewrite_hint, read_module_dependency,
-    read_version_pin, read_version_pins, refresh_stale_pins, refresh_stale_pins_from_env,
-    render_module_dependency, version_pin_matches_module, write_version_pin, write_version_pins,
+    read_version_pin, render_module_dependency, version_pin_matches_module,
 };
 pub use watch::{WATCHABLE_COMMANDS, plan_watch};

@@ -273,20 +273,12 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
     if edits_module {
         lines.extend(module_lines(edit, to));
     }
-    if !rerun {
-        lines.push(format!(".dx/pins: {pin} -> {to}"));
-    }
     let mut counted = 0;
     let mut notes = Vec::new();
     if dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION) {
         for entry in init_files::drift(workspace, files).stale {
             let path = entry.split(" (").next().unwrap_or(&entry);
-            if path == ".dx/pins" {
-                if rerun {
-                    lines.push(format!("{path}: refresh"));
-                    counted += 1;
-                }
-            } else if path == "MODULE.bazel" {
+            if path == "MODULE.bazel" {
             } else if files
                 .iter()
                 .any(|file| file.path == path && init_files::refreshable(workspace, file))
@@ -455,9 +447,6 @@ fn upgrade_with(
     if !invocation.applies() {
         return preview_upgrade(&preview, out, err);
     }
-    if let Err(error) = dx_adopt::plan_launcher_files(workspace, false) {
-        return refuse(invocation, out, err, &from_adopt("", &error));
-    }
     let files = match init_files::plan(workspace, "refresh", false, &[]) {
         Ok(files) => files,
         Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
@@ -485,9 +474,6 @@ fn upgrade_with(
     }
     if hands_off {
         return hand_off(invocation, workspace, runner, to, &wrote, out, err);
-    }
-    if let Err(error) = dx_adopt::write_version_pin(workspace, to) {
-        return refuse(invocation, out, err, &from_adopt("", &error));
     }
     let before = dx_snapshot(workspace);
     let mut applied = Applied::default();
@@ -724,7 +710,6 @@ mod tests {
         Recorder, event, event_kinds, invocation, json_events, run, run_with,
     };
     use dx_adopt::Applied;
-    use dx_adopt::LauncherState;
     use dx_adopt::user_patches;
     use dx_process::ChildStatus;
     use dx_process_core::capture;
@@ -761,8 +746,7 @@ mod tests {
     fn pinned(prefix: &str, pin: &str) -> (impl Sized, PathBuf) {
         let scratch = dx_test_scratch::scratch(prefix).unwrap();
         let root = scratch.path().to_path_buf();
-        dx_adopt::write_version_pin(&root, pin).expect("pin");
-        fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
+        fs::write(root.join("MODULE.bazel"), dep(pin)).expect("module");
         fs::write(root.join("MODULE.bazel.lock"), "{}\n").expect("lock");
         (scratch, root)
     }
@@ -773,12 +757,6 @@ mod tests {
 
     fn module_text(root: &Path) -> String {
         fs::read_to_string(root.join("MODULE.bazel")).expect("module")
-    }
-
-    fn sh_launcher(root: &Path, version: &str) {
-        fs::create_dir_all(root.join("tools")).expect("tools");
-        let text = format!("#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n# {version}\n");
-        fs::write(root.join("tools/dx"), text).expect("launcher");
     }
 
     fn write_patches(root: &Path) {
@@ -824,14 +802,13 @@ mod tests {
         set_module_version(&root, OLD);
         write_patches(&root);
         fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("agents");
-        sh_launcher(&root, OLD);
         let inv = invocation(&["upgrade", "--to", module(), "--apply"]);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(
             out,
             format!(
-                "pinned {} (upgrade from {OLD})\nwrote MODULE.bazel\nwrote MODULE.bazel.lock\nwrote tools/dx\nwrote AGENTS.md\n",
+                "pinned {} (upgrade from {OLD})\nwrote MODULE.bazel\nwrote MODULE.bazel.lock\nwrote AGENTS.md\n",
                 module()
             )
         );
@@ -839,14 +816,7 @@ mod tests {
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert_ne!(agents, STALE_AGENTS);
         assert!(agents.starts_with("# Mine\n") && agents.ends_with("Tail.\n"));
-        assert_eq!(
-            dx_adopt::launcher_state(&root, "tools/dx"),
-            Some(LauncherState::Current)
-        );
-        assert!(
-            !root.join("tools/dx.cmd").exists(),
-            "absent launcher created"
-        );
+        assert!(!root.join("tools/dx").exists(), "launcher created");
     }
 
     #[test]
@@ -878,8 +848,7 @@ mod tests {
         )
         .expect("init");
         fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
-        dx_adopt::write_version_pin(&root, OLD).expect("pin");
-        sh_launcher(&root, OLD);
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let stale = [
             (".dx/bazelrc", "old\n".to_owned()),
             (HOOK_FILES[0].path, "{}".to_owned()),
@@ -1032,13 +1001,11 @@ mod tests {
             init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
         fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
         write_patches(&root);
-        dx_adopt::write_version_pin(&root, OLD).expect("pin");
-        sh_launcher(&root, OLD);
+        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let ci = root.join(".github/workflows/ci.yml");
         let fresh = dx_adopt::render_consumer_caller();
         fs::write(&ci, fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1")).expect("stale");
         let mut gone = vec![
-            "tools/dx.cmd".to_owned(),
             ".vscode/settings.json".to_owned(),
             "AGENTS.md".to_owned(),
             "CLAUDE.md".to_owned(),
@@ -1059,7 +1026,6 @@ mod tests {
             assert!(known.contains(&line), "{line} is not in the plan");
             assert!(existed.contains(&line), "{line} did not exist before");
         }
-        assert!(out.contains("wrote tools/dx\n"), "{out}");
         assert!(out.contains("wrote .github/workflows/ci.yml"), "{out}");
         gone.retain(|path| root.join(path).exists());
         assert!(gone.is_empty(), "recreated {gone:?}");
@@ -1087,36 +1053,17 @@ mod tests {
     fn check_mode_lists_the_stale_files_apply_would_touch() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-preview-", OLD);
         set_module_version(&root, OLD);
-        sh_launcher(&root, OLD);
         let (code, out, err) = run(&upgrade(&[]), &root);
         assert_eq!(code, 1i32, "{err}");
         assert!(out.contains("MODULE.bazel: rules_dx"), "{out}");
-        assert!(out.contains("tools/dx: refresh\n"), "{out}");
-    }
-
-    #[test]
-    fn check_mode_at_the_current_version_reports_a_stale_launcher() {
-        let (_scratch, root) = pinned("dx-adopt-upgrade-half-", module());
-        sh_launcher(&root, OLD);
-        let (code, out, err) = run(&upgrade(&[]), &root);
-        assert_eq!(code, 1i32, "{err}");
-        assert_eq!(out, "tools/dx: refresh\n");
-        assert!(err.contains(CODE_UPGRADE_PENDING), "{err}");
     }
 
     #[test]
     fn check_for_another_binary_lists_existing_refreshable_files() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-other-", module());
-        sh_launcher(&root, OLD);
         let before = snapshot(&root);
         let (code, out, err) = run(&upgrade(&["--to=9.9.9"]), &root);
         assert_eq!(code, 1i32, "{err}");
-        assert!(out.contains(".dx/pins: "), "{out}");
-        assert!(
-            out.contains("tools/dx: refreshed by rules_dx 9.9.9\n"),
-            "{out}"
-        );
-        assert!(!out.contains("tools/dx.cmd"), "absent file listed: {out}");
         assert_eq!(snapshot(&root), before);
     }
 
@@ -1134,7 +1081,6 @@ mod tests {
     fn upgrade_moves_a_newer_pin_back() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-down-", "9.9.9");
         set_module_version(&root, "9.9.9");
-        dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
         assert!(
@@ -1145,9 +1091,8 @@ mod tests {
     }
 
     #[test]
-    fn upgrade_changes_only_the_pin_file_once_launchers_are_static() {
+    fn upgrade_changes_only_the_module_once_files_are_current() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-static-", OLD);
-        dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
         write_patches(&root);
         let before = snapshot(&root);
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
@@ -1158,7 +1103,7 @@ mod tests {
             .filter(|entry| !before.contains(entry))
             .map(|(path, _)| path)
             .collect();
-        assert_eq!(changed, vec![root.join(".dx/pins")]);
+        assert_eq!(changed, vec![root.join("MODULE.bazel")]);
     }
 
     #[test]
@@ -1166,7 +1111,7 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-round-", OLD);
         assert_eq!(run(&upgrade(&["--apply"]), &root).0, 0i32);
         assert_eq!(read_pin(&root), module());
-        dx_adopt::write_version_pin(&root, "9.9.9").expect("newer pin");
+        set_module_version(&root, "9.9.9");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(read_pin(&root), module());
@@ -1191,7 +1136,6 @@ mod tests {
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(module_text(&root), dep("2.0.0"));
         assert_eq!(out, "wrote MODULE.bazel\nwrote MODULE.bazel.lock\n");
-        assert_eq!(read_pin(&root), "1.2.3");
         let calls = runner.calls.borrow();
         assert_eq!(calls.len(), 2, "{calls:?}");
         assert!(calls[0].contains(&"mod".to_owned()), "{calls:?}");
@@ -1369,8 +1313,7 @@ mod tests {
         assert_eq!(
             out,
             format!(
-                "MODULE.bazel: rules_dx {OLD} -> {}\n.dx/pins: {OLD} -> {}\nthen: bazel mod deps --lockfile_mode=update\n",
-                module(),
+                "MODULE.bazel: rules_dx {OLD} -> {}\nthen: bazel mod deps --lockfile_mode=update\n",
                 module()
             )
         );
@@ -1426,22 +1369,6 @@ mod tests {
         let (code, out, err) = run(&apply, &root);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(out, format!("pinned {} (upgrade current)\n", module()));
-    }
-
-    #[test]
-    fn apply_writes_a_missing_or_stale_pin_file() {
-        let (_scratch, root) = pinned("dx-adopt-upgrade-regen-", module());
-        fs::remove_file(root.join(".dx/pins")).expect("remove");
-        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0i32, "{out}{err}");
-        let expected = dx_adopt::release_pins(module())
-            .expect("pins")
-            .to_lines(module());
-        let pin_file = root.join(".dx/pins");
-        assert_eq!(fs::read_to_string(&pin_file).expect("pin"), expected);
-        fs::write(&pin_file, "0.0.0\n").expect("stale");
-        assert_eq!(run(&upgrade(&["--apply"]), &root).0, 0i32);
-        assert_eq!(fs::read_to_string(&pin_file).expect("pin"), expected);
     }
 
     #[test]

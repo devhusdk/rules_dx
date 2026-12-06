@@ -1,31 +1,31 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.12/schema.json",
-  "files": {
-    "includes": [
-      "**",
-      "!**/node_modules",
-      "!!**/.cache",
-      "!!**/.direnv",
-      "!!**/.tmp",
-      "!!**/__pycache__",
-      "!!**/.ruff_cache",
-      "!!**/.opencode",
-      "!!**/bazel-*",
-      "!!**/dist",
-      "!!**/release"
-    ]
-  },
-  "linter": {
-    "enabled": true,
-    "rules": {
-      "recommended": true,
-      "style": {
-        "useTemplate": "error"
-      }
-    }
-  },
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "tab"
-  }
+	"$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
+	"files": {
+		"includes": [
+			"**",
+			"!**/node_modules",
+			"!!**/.cache",
+			"!!**/.direnv",
+			"!!**/.tmp",
+			"!!**/__pycache__",
+			"!!**/.ruff_cache",
+			"!!**/.opencode",
+			"!!**/bazel-*",
+			"!!**/dist",
+			"!!**/release"
+		]
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				"useTemplate": "error"
+			}
+		}
+	},
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab"
+	}
 }

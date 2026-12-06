@@ -369,12 +369,18 @@ rust_test(
     crate_name = "quality_adapter",
     crate_root = "src/lib.rs",
     data = [
+        "//:biome.json",
         "//cli/generate:tool_configs.rs",
+        "//core/quality/artifacts:pins.json",
+        "//core/quality/testdata:biome_cfg/biome.json",
         "//javascript/private/ide:node_tool",
         "//python/private/ide:python_tool",
         "//tools/testing/process_probe",
     ] + glob(["src/parsers/*.rs"]),
     env = {
+        "DX_BIOME_JSON": "$(rootpath //:biome.json)",
+        "DX_BIOME_CFG_JSON": "$(rootpath //core/quality/testdata:biome_cfg/biome.json)",
+        "DX_PINS_JSON": "$(rootpath //core/quality/artifacts:pins.json)",
         "DX_PARSER_MOD": "$(rootpath src/parsers/mod.rs)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
         "DX_TOOL_CONFIGS": "$(rootpath //cli/generate:tool_configs.rs)",

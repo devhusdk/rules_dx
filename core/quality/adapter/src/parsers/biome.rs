@@ -61,6 +61,13 @@ fn biome_position(
     })
 }
 
+fn lenient_position(position: &BiomePosition) -> TextPosition {
+    TextPosition {
+        line: position.line.max(1),
+        column: position.column.max(1),
+    }
+}
+
 /// Parses biome lint.
 ///
 /// # Errors
@@ -143,6 +150,23 @@ pub fn parse_biome_format(
     }
     let mut findings = Vec::with_capacity(report.diagnostics.len());
     for diagnostic in &report.diagnostics {
+        if diagnostic.category == "parse" {
+            findings.push(FileFinding {
+                file: known_native(TOOL, files, &diagnostic.location.path)?.to_owned(),
+                finding: Finding {
+                    tool_id: REGISTRY.to_owned(),
+                    rule_id: diagnostic.category.clone(),
+                    message: diagnostic.message.clone(),
+                    severity: biome_severity(&diagnostic.severity)?,
+                    start: lenient_position(&diagnostic.location.start),
+                    end: Some(lenient_position(&diagnostic.location.end)),
+                    suggestions: Vec::new(),
+                    encoding: ColumnEncoding::Scalars,
+                    related: Vec::new(),
+                },
+            });
+            continue;
+        }
         if diagnostic.category != "format" {
             return Err(ParseError::Shape {
                 detail: format!("unexpected category {:?}", diagnostic.category),
@@ -309,6 +333,49 @@ mod tests {
         );
         assert!(
             parse_biome_format(nonzero_pos.as_bytes(), Some(1i32), &["/s/fmt.js"])
+                .err()
+                .is_some()
+        );
+    }
+
+    fn schema_version(config: &str) -> String {
+        let value: serde_json::Value = serde_json::from_str(config).expect("biome config json");
+        let url = value["$schema"].as_str().expect("$schema");
+        url.strip_prefix("https://biomejs.dev/schemas/")
+            .and_then(|rest| rest.strip_suffix("/schema.json"))
+            .expect("biome schema url")
+            .to_owned()
+    }
+
+    fn read_env_file(name: &str) -> String {
+        std::fs::read_to_string(dx_testing::env_file(name)).expect("read test data")
+    }
+
+    #[test]
+    fn root_biome_schema_matches_the_pinned_biome() {
+        let pins: serde_json::Value =
+            serde_json::from_str(&read_env_file("DX_PINS_JSON")).expect("pins json");
+        let pinned = pins["tools"]["biome"]["version"]
+            .as_str()
+            .expect("pinned biome version");
+        for config in ["DX_BIOME_JSON", "DX_BIOME_CFG_JSON"] {
+            assert_eq!(schema_version(&read_env_file(config)), pinned, "{config}");
+        }
+    }
+
+    #[test]
+    fn format_parse_errors_are_findings() {
+        let report = r#"{"summary":{},"diagnostics":[{"severity":"error","message":"Expected a property","category":"parse","location":{"path":"/s/a.json","start":{"line":5,"column":5},"end":{"line":5,"column":98}},"advices":[]},{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/b.json","start":{"line":0,"column":0},"end":{"line":0,"column":0}},"advices":[]}],"command":"format"}"#;
+        let findings =
+            parse_biome_format(report.as_bytes(), Some(1i32), &["/s/a.json", "/s/b.json"])
+                .expect("parsed");
+        let files: Vec<&str> = findings.iter().map(|found| found.file.as_str()).collect();
+        assert_eq!(files, ["/s/a.json", "/s/b.json"]);
+        assert_eq!(findings[0].finding.rule_id, "parse");
+        assert_eq!(findings[1].finding.message, "file is not formatted");
+        let stray = report.replace("/s/a.json", "/s/unknown.json");
+        assert!(
+            parse_biome_format(stray.as_bytes(), Some(1i32), &["/s/b.json"])
                 .err()
                 .is_some()
         );

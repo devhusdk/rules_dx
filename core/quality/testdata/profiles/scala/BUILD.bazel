@@ -4,9 +4,11 @@ package(default_visibility = ["//core/quality:__subpackages__"])
 
 exports_files(["Strict.scala"])
 
-# Compiled bytecode with bundled semanticdb the scalafix profile matrix cases analyse.
+# Compiled bytecode with bundled semanticdb the scalafix profile matrix cases analyse. Strict.scala is
+# deliberately dirty (an unused private val), so scalac must not turn its warnings into errors.
 scala_library(
     name = "strict",
     srcs = ["Strict.scala"],
+    warnings_as_errors = False,
     tags = ["manual"],
 )

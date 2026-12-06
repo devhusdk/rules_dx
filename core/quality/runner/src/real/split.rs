@@ -3,8 +3,8 @@ use super::{
     BICEP_CONFIG_REL, ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch,
     cleaned, commands, exec, execution, fresh_scratch, scripting, staging, tool_env,
 };
+use super::explicit_steps::{self, Surroundings};
 use super::read_sources;
-use crate::FileInput;
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{
     Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
@@ -188,6 +188,7 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(core::iter::once(&super::bicep::SPLIT))
         .chain(core::iter::once(&super::cfn_lint::SPLIT))
         .chain(core::iter::once(&super::kubeconform::SPLIT))
+        .chain(explicit_steps::SPLIT_CHECKS.iter())
 }
 
 #[cfg(test)]
@@ -201,7 +202,7 @@ fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
 }
 
 /// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
-const SPAWNING_TYPECHECKERS: &[&str] = &["dart", "phpstan", "sorbet"];
+const SPAWNING_TYPECHECKERS: &[&str] = &["cue", "dart", "phpstan", "pkl", "sorbet", "taplo"];
 
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
     all_split_checks()
@@ -224,7 +225,7 @@ fn text<'os>(tool_id: &str, value: &'os OsStr) -> Result<&'os str, RunnerError> 
     })
 }
 
-fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<String, RunnerError> {
+pub(super) fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<String, RunnerError> {
     Ok(text(tool_id, value)?.replace(root, SCRATCH))
 }
 
@@ -296,15 +297,14 @@ fn planned_command(
 
 /// Builds one exec stage: the check and fix commands with `${scratch}` for the scratch root and `${files}` for the staged files.
 ///
-/// `known` holds every workspace path the shard stages, so a fixer finds empty files where it expects the ones it does not rewrite.
+/// `around.known` holds every workspace path the shard stages, so a fixer finds empty files where it expects the ones it does not rewrite.
 pub(crate) fn split_stage(
     backend: &RealBackend,
     tool_id: &str,
     capability: &str,
     files: Vec<String>,
     tool_files: Vec<(String, String)>,
-    known: &BTreeSet<String>,
-    sources: &[FileInput],
+    around: &Surroundings<'_>,
 ) -> Result<Stage, RunnerError> {
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
@@ -315,10 +315,10 @@ pub(crate) fn split_stage(
     let planned = Planned {
         capability,
         check,
-        known,
+        known: around.known,
         tool,
     };
-    let built = split_stage_in(backend, &scratch, &planned, files, tool_files, sources);
+    let built = split_stage_in(backend, &scratch, &planned, files, tool_files, around);
     cleaned(tool_id, scratch, ())?;
     built
 }
@@ -432,8 +432,9 @@ fn split_stage_in(
     planned: &Planned<'_>,
     files: Vec<String>,
     mut tool_files: Vec<(String, String)>,
-    sources: &[FileInput],
+    around: &Surroundings<'_>,
 ) -> Result<Stage, RunnerError> {
+    let sources = around.sources;
     let Planned {
         capability,
         check,
@@ -459,6 +460,10 @@ fn split_stage_in(
         tool,
     };
     let (invocations, made) = match check.invocation {
+        Some(_) if spawns_check(check, tool) && explicit_steps::is_explicit(tool_id, capability) => {
+            let explicit = explicit_steps::plan(tool_id, &input, &files, around, root)?;
+            (explicit.invocations, explicit.made)
+        }
         Some(build) if spawns_check(check, tool) && read.spawns => {
             let mut invocations = vec![build(&input)?];
             invocations.extend(later_steps(tool_id, &input)?);
@@ -499,11 +504,14 @@ fn split_stage_in(
         None => None,
     };
     let mut stage = Stage::default();
+    // An explicit command names its files itself, so one batch runs every step once.
+    let explicit = explicit_steps::is_explicit(tool_id, capability);
     stage.check_budget = match (
         check.each_file,
         commands::transport_for(tool_id),
         invocations.first(),
     ) {
+        _ if explicit => None,
         (true, _, _) => Some(0),
         (false, commands::ArgTransport::Batched, Some(found)) => found
             .argv

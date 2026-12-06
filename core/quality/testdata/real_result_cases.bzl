@@ -179,6 +179,18 @@ def _taplo_case(capability, kind, target, contains, absent):
         "windows_arm64": True,
     }
 
+def _typecheck_case(tool, cls, kind, target, contains, absent):
+    return {
+        "name": "real_result_%s_typecheck_%s" % (tool, kind),
+        "target": target,
+        "config": "shared",
+        "tool": tool,
+        "capability": "typecheck",
+        "class": cls,
+        "contains": contains,
+        "absent": absent,
+    }
+
 def _split_clean_case(tool, source_class, target, contains):
     return {
         "name": "real_result_%s_format_clean" % tool,
@@ -404,6 +416,12 @@ REAL_RESULT_CASES = [
     _taplo_case("format", "dirty", "//core/quality/testdata/toml_dirty:unformatted", ["unformatted.toml", "file is not formatted"], ["Fatal error"]),
     _taplo_case("lint", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"]),
     _taplo_case("lint", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"]),
+    _taplo_case("typecheck", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_toml", ["clean.toml"], ["Fatal error"]),
+    _taplo_case("typecheck", "dirty", "//core/quality/testdata/toml_dirty:broken", ["broken.toml", "expected value"], ["Fatal error"]),
+    _typecheck_case("cue", "cue", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_cue", ["main.cue", "values.cue"], ["Fatal error"]),
+    _typecheck_case("cue", "cue", "dirty", "//core/quality/testdata/cue_dirty:conflict", ["conflict.cue", "conflicting values"], ["Fatal error"]),
+    _typecheck_case("pkl", "pkl", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_pkl", ["main.pkl", "settings.pkl"], ["Fatal error"]),
+    _typecheck_case("pkl", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:mismatch", ["mismatch.pkl", "Int"], ["Fatal error"]),
     _split_clean_case("jsonnetfmt", "jsonnet", "//core/quality/tests/fixtures/consumer_policy:clean_jsonnet", ["main.jsonnet", "settings.libsonnet"]),
     _split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
     _go_case("errcheck", "lint", "clean", "//go/tests/fixtures/errcheck:clean", ["errcheck"], ["unchecked error"]),
@@ -939,6 +957,14 @@ REAL_RESULT_CASES = [
     _split_case("perltidy", "format", "perl", "unformatted", "//perl/tests/conformance:format_dirty", "perl/tests/conformance/lib/FormatDirty.pm", "file is not formatted"),
     _split_case("rubocop", "format", "ruby", "clean", "//ruby/tests/conformance:conformance", "ruby/tests/conformance/greet.rb", "Layout/"),
     _split_case("rubocop", "format", "ruby", "unformatted", "//ruby/tests/conformance:format_dirty", "ruby/tests/conformance/lib/format_dirty.rb", "Layout/"),
+    _split_case("regal", "lint", "rego", "clean", "//rego/tests/conformance:conformance", "rego/tests/conformance/clean.rego", "prefer-snake-case"),
+    _split_case("regal", "lint", "rego", "dirty", "//rego/tests/conformance:lint_dirty", "rego/tests/conformance/lint_dirty.rego", "prefer-snake-case"),
+    _split_case("credo", "lint", "elixir", "clean", "//elixir/tests/conformance:greet_app", "elixir/tests/conformance/lib/greet.ex", "Warning.IoInspect"),
+    _split_case("credo", "lint", "elixir", "dirty", "//elixir/tests/conformance:lint_dirty", "elixir/tests/conformance/quality/lint_dirty.ex", "Warning.IoInspect"),
+    _split_case("elvis", "lint", "erlang", "clean", "//erlang/tests/conformance:lint_clean", "erlang/tests/conformance/src/greet.erl", "no_debug_call"),
+    _split_case("elvis", "lint", "erlang", "dirty", "//erlang/tests/conformance:lint_dirty", "erlang/tests/conformance/quality/lint_dirty.erl", "no_debug_call"),
+    _split_case("markdown_check", "lint", "markdown", "clean", "//core/quality/testdata:fixture_real_markdown", "core/quality/testdata/real_clean.md", "multiple H1 headings", config = "default"),
+    _split_case("markdown_check", "lint", "markdown", "dirty", "//core/quality/testdata:fixture_real_markdown_dirty", "core/quality/testdata/real_dirty.md", "multiple H1 headings", config = "default"),
     _split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment"),
     _split_case("swift_format", "format", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "file is not formatted"),
     _split_case("swift_format", "format", "swift", "unformatted", "//swift/tests/conformance:format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),

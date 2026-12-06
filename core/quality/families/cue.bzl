@@ -11,8 +11,10 @@ TOOLS = {
         "env": [["CUE_REGISTRY", "none"]],
         "engine": "split",
         "kind": "file",
+        "reads_sources": True,
         "resources": "light",
         "shard": "cue",
+        "split_typecheck": True,
     },
 }
 

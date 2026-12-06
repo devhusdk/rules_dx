@@ -4,7 +4,7 @@ use quality_adapter::cloudformation_preflight;
 use quality_adapter::kubernetes_preflight;
 
 /// The tools whose plan reads the source files; the Starlark `reads_sources` table key adds those files to the plan action's inputs.
-const READERS: &[&str] = &["cfn_lint", "kubeconform"];
+const READERS: &[&str] = &["cfn_lint", "cue", "kubeconform", "pkl", "taplo"];
 
 pub(crate) fn reads_sources(tool_id: &str) -> bool {
     READERS.contains(&tool_id)

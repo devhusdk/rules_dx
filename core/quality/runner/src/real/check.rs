@@ -65,37 +65,22 @@ impl RealBackend {
         use alloc::collections;
         use std::fs;
         let scratch = &staged.scratch;
-        let modules: Vec<String> = staged
-            .pairs
-            .iter()
-            .chain(staged.resolve_pairs.iter())
-            .filter_map(|(ws, _)| {
-                if ws == "cue.mod/module.cue" {
-                    Some(String::new())
-                } else {
-                    ws.strip_suffix("/cue.mod/module.cue").map(str::to_owned)
-                }
-            })
-            .collect();
+        let modules = cue_module_roots(
+            staged
+                .pairs
+                .iter()
+                .chain(staged.resolve_pairs.iter())
+                .map(|(ws, _)| ws.as_str()),
+        );
         let mut groups: alloc::collections::BTreeSet<(String, String, String)> =
             collections::BTreeSet::new();
         for (ws, absolute) in &staged.pairs {
-            if ws.starts_with("cue.mod/") || ws.contains("/cue.mod/") {
+            if cue_module_file(ws) {
                 continue;
             }
-            let dir = ws.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
-            let root = modules
-                .iter()
-                .filter(|root| {
-                    root.is_empty() || dir == **root || dir.starts_with(&format!("{root}/"))
-                })
-                .max_by_key(|root| root.len())
-                .cloned()
-                .unwrap_or_else(|| dir.clone());
             let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
-            let package = cue_package_clause(&text);
-            groups.insert((root, dir, package));
+            groups.insert(cue_vet_group(&modules, ws, &text));
         }
         let owned_paths: Vec<String> = staged
             .pairs
@@ -114,22 +99,7 @@ impl RealBackend {
         let mut findings = Vec::new();
         let mut reported = Vec::new();
         for (root, dir, package) in &groups {
-            let rel = if root.is_empty() {
-                dir.as_str()
-            } else {
-                dir.strip_prefix(root.as_str())
-                    .map_or("", |rest| rest.trim_start_matches('/'))
-            };
-            let mut spec = if rel.is_empty() {
-                ".".to_owned()
-            } else {
-                format!("./{rel}")
-            };
-            if !package.is_empty() {
-                spec.push(':');
-                spec.push_str(package);
-            }
-            let target = PathBuf::from(spec);
+            let target = PathBuf::from(cue_vet_spec(root, dir, package));
             let invocation = commands::cue_vet(&tool.binary, &[target.as_path()], root);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let cwd = scratch.root().join(root);
@@ -253,9 +223,7 @@ impl RealBackend {
         for (ws, absolute) in &staged.pairs {
             let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
-            let load_only = text
-                .lines()
-                .any(|line| line.trim_start().starts_with("abstract module"));
+            let load_only = pkl_load_only(&text);
             let invocation = commands::pkl_eval(&tool.binary, absolute, scratch.root(), load_only);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let found = parsed(
@@ -582,6 +550,62 @@ pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGr
         members.sort();
     }
     groups
+}
+
+/// The module roots, as workspace directories, that the named files declare with a `cue.mod/module.cue`.
+pub(super) fn cue_module_roots<'name>(names: impl Iterator<Item = &'name str>) -> Vec<String> {
+    names
+        .filter_map(|ws| {
+            if ws == "cue.mod/module.cue" {
+                Some(String::new())
+            } else {
+                ws.strip_suffix("/cue.mod/module.cue").map(str::to_owned)
+            }
+        })
+        .collect()
+}
+
+/// Whether the file belongs to a module's `cue.mod` tree, which cue vet never takes as a package of its own.
+pub(super) fn cue_module_file(ws: &str) -> bool {
+    ws.starts_with("cue.mod/") || ws.contains("/cue.mod/")
+}
+
+/// The module root, directory and package clause of the one cue vet that covers the file.
+pub(super) fn cue_vet_group(modules: &[String], ws: &str, text: &str) -> (String, String, String) {
+    let dir = ws.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
+    let root = modules
+        .iter()
+        .filter(|root| root.is_empty() || dir == **root || dir.starts_with(&format!("{root}/")))
+        .max_by_key(|root| root.len())
+        .cloned()
+        .unwrap_or_else(|| dir.clone());
+    (root, dir, cue_package_clause(text))
+}
+
+/// The package argument of one cue vet, relative to its module root.
+pub(super) fn cue_vet_spec(root: &str, dir: &str, package: &str) -> String {
+    let rel = if root.is_empty() {
+        dir
+    } else {
+        dir.strip_prefix(root)
+            .map_or("", |rest| rest.trim_start_matches('/'))
+    };
+    let mut spec = if rel.is_empty() {
+        ".".to_owned()
+    } else {
+        format!("./{rel}")
+    };
+    if !package.is_empty() {
+        spec.push(':');
+        spec.push_str(package);
+    }
+    spec
+}
+
+/// Whether a pkl module is abstract, which `pkl eval` can only load and not render.
+pub(super) fn pkl_load_only(text: &str) -> bool {
+    text.lines()
+        .any(|line| line.trim_start().starts_with("abstract module"))
 }
 
 fn cue_package_clause(text: &str) -> String {

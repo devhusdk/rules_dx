@@ -40,6 +40,15 @@ fn split_tool(
         for (rel, _) in entry::dep_entries(tool_id, entry, sources, &mut staged)? {
             tool_files.push((rel, Vec::new()));
         }
+        // These tools check the staged names before they spawn, so the replay stages every name as an empty file.
+        if real::checks_staged_names(tool_id) {
+            let named: BTreeSet<String> = tool_files.iter().map(|pair| pair.0.clone()).collect();
+            for (rel, _) in tool_paths(tool_id, entry, sources)? {
+                if !named.contains(&rel) {
+                    tool_files.push((rel, Vec::new()));
+                }
+            }
+        }
     }
     Ok(RealTool {
         args: entry.args.clone(),
@@ -119,6 +128,7 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     let mut context_pairs = entry::listed_resolves(&request)?;
     context_pairs.extend(request.siblings.iter().cloned());
     let context = unique(context_pairs)?;
+    let siblings: Vec<String> = request.siblings.iter().map(|pair| pair.0.clone()).collect();
     let known: BTreeSet<String> = request
         .sources
         .iter()
@@ -153,8 +163,11 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                 &request.capability,
                 stage.source_paths.clone(),
                 files,
-                &known,
-                &read,
+                &real::Surroundings {
+                    known: &known,
+                    siblings: &siblings,
+                    sources: &read,
+                },
             )
             .map_err(|error| RunnerError::PipelineFailed {
                 detail: error.to_string(),
@@ -202,6 +215,7 @@ pub fn parse(
     })?;
     let capture = Capture::from_json(&bytes).map_err(|error| bad(error.to_string()))?;
     let files = entry::read_sources(&request.sources)?;
+    let siblings = entry::read_sources(&request.siblings)?;
     let backend = split_backend(&request, true)?
         .with_shard(shard.unwrap_or_default())
         .with_replay(capture.runs);
@@ -210,6 +224,7 @@ pub fn parse(
         &request.capability,
         &request.stages,
         &files,
+        &siblings,
         &backend,
         (
             capture.changed,

@@ -24,6 +24,7 @@ TOOLS = {
     },
     "weeder": {
         "attr": attr.label(default = "//config:tool_weeder", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=<label of a weeder executable>",
         "kind": "file",
         "resources": "medium",

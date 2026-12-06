@@ -20,6 +20,12 @@ const TAPLO: Tool = Tool {
     id: "taplo",
 };
 
+const TERRAFORM: Tool = Tool {
+    class: "terraform",
+    file: "infra/main.tf",
+    id: "terraform",
+};
+
 const RUFF: Tool = Tool {
     class: "python",
     file: "a/x.py",
@@ -67,10 +73,6 @@ struct Tool {
     class: &'static str,
     file: &'static str,
     id: &'static str,
-}
-
-fn request(capability: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
-    tool_request(&TAPLO, capability, text)
 }
 
 fn tool_request(
@@ -407,11 +409,11 @@ fn parse_rejects_an_unparsed_run() {
 
 #[test]
 fn plan_refuses_a_typecheck_shard() {
-    let (_dir, root, request) = request("typecheck", "a = 1\n");
+    let (_dir, root, request) = tool_request(&TERRAFORM, "typecheck", "a = 1\n");
     let output = root.join("plan.json");
     let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
     assert!(
-        error.to_string().contains("taplo has no split plan"),
+        error.to_string().contains("terraform has no split plan"),
         "{error}"
     );
     assert!(!output.exists());
@@ -1379,9 +1381,7 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "buf",
     "capnp",
     "container_structure_test",
-    "credo",
     "dialyzer",
-    "elvis",
     "fantomas",
     "flatc",
     "fortitude",
@@ -1390,13 +1390,11 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "jet",
     "julialint",
     "luals",
-    "markdown_check",
     "phpcs",
     "pkl_lsp",
     "psscriptanalyzer",
     "qmllint",
     "redocly",
-    "regal",
     "scalafix",
     "spotbugs",
     "sqlfluff",
@@ -1406,8 +1404,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "trivy_config",
     "trivy_image_config",
     "ty",
-    "weeder",
-    "zanuda",
 ];
 
 #[test]

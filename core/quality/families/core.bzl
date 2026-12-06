@@ -48,6 +48,7 @@ TOOLS = {
     },
     "markdown_check": {
         "attr": attr.label(default = "//config:tool_markdown_check", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
@@ -63,8 +64,10 @@ TOOLS = {
         "attr": attr.label(default = "//config:tool_taplo", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "kind": "file",
+        "reads_sources": True,
         "resources": "light",
         "shard": "core",
+        "split_typecheck": True,
     },
     "tombi": {
         "attr": attr.label(default = "//config:tool_tombi", allow_single_file = True, cfg = "exec"),

@@ -2,9 +2,9 @@
 
 use super::common::{FileFinding, ParseError, as_text, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_manifest::rendered::RenderedFile;
 
 const TOOL: &str = "helm";
-use quality_manifest::rendered::RenderedFile;
 
 fn join(chart_dir: &str, rel: &str) -> String {
     if chart_dir.is_empty() {

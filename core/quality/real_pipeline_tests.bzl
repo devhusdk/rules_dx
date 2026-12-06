@@ -783,9 +783,19 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' sets split_typecheck without the split engine",
             ),
             expect_equal(
-                "the split engine stays off setting tools",
+                "a setting tool with a fallback may run the split engine",
                 real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
-                "real aspects: table tool 'qmlformat' runs the split engine outside the executable, file, toolchain, upstream kinds",
+                "",
+            ),
+            expect_equal(
+                "a setting tool carried by the target may run the split engine",
+                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"engine": "split", "target_tool": True}}),
+                "",
+            ),
+            expect_equal(
+                "a split setting tool still needs one of fallback or target_tool",
+                real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split"}}),
+                "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
                 "a file tool may carry a fallback for an optional pin",

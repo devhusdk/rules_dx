@@ -73,6 +73,7 @@ TOOLS = {
     },
     "qmlformat": {
         "attr": attr.label(default = "//config:tool_qmlformat", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@dx_qt//:qmlformat",
         "kind": "setting",
         "resources": "light",

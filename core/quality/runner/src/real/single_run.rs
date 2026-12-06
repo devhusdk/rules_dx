@@ -167,6 +167,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "perlcritic",
+        invocation: Some(|input| {
+            Ok(commands::perlcritic_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "perlcritic")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "typstyle",
         invocation: Some(|input| Ok(commands::typstyle_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,

@@ -25,6 +25,7 @@ TOOLS = {
     },
     "julia_format": {
         "attr": attr.label(default = "//config:tool_julia_format", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "julia",

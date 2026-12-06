@@ -13,6 +13,7 @@ TOOLS = {
     },
     "swift_lint": {
         "attr": attr.label(default = "//config:tool_swift_lint", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "swift",

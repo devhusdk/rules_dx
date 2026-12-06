@@ -13,7 +13,7 @@ visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", 
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
-_SPLIT_KINDS = ["executable", "file", "toolchain", "upstream"]
+_SPLIT_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
 _REAL_TOOLCHAIN_FILES = ["clippy_driver", "rustc", "rustfmt"]
 

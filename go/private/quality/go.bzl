@@ -15,6 +15,7 @@ TOOLS = {
     },
     "gofumpt": {
         "attr": attr.label(default = "//config:tool_gofumpt", allow_files = True, cfg = "exec", executable = True),
+        "engine": "split",
         "fallback": " to a gofumpt binary",
         "kind": "setting",
         "resources": "light",
@@ -36,6 +37,7 @@ TOOLS = {
     },
     "modfmt": {
         "attr": attr.label(default = "//config:tool_modfmt", allow_files = True, cfg = "exec", executable = True),
+        "engine": "split",
         "fallback": " to a modfmt binary",
         "kind": "setting",
         "resources": "light",

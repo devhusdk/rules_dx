@@ -691,6 +691,68 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "gofumpt",
+        invocation: Some(|input| {
+            Ok(commands::gofumpt_check(
+                &input.tool.binary,
+                input.refs,
+                RealBackend::gofumpt_lang(input.tool)?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "julia_format",
+        invocation: Some(|input| Ok(commands::julia_format_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "qmlformat",
+        invocation: Some(|input| {
+            Ok(commands::qmlformat_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "swift_lint",
+        invocation: Some(|input| {
+            Ok(commands::swift_lint(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "zig_ast_check",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution(
+                    "zig_ast_check",
+                    "zig_ast_check checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::zig_ast_check(&input.tool.binary, file))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "zig_fmt",
+        invocation: Some(|input| Ok(commands::zig_fmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "clang_tidy",
         invocation: None,
         per_file_on_failure: |_| false,

@@ -8,6 +8,8 @@ use serde_json::Value;
 use super::{QueryRunner, ResolveError};
 use crate::args::{TagFilter, takes_coverage};
 
+const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
+
 const EXPRESSION: &str = "kind('rule', //...)";
 
 const ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
@@ -368,7 +370,7 @@ impl RuleGraph {
                     .generators
                     .insert(name.to_owned(), generator.to_owned());
             }
-            if has_manual_tag(rule) {
+            if has_manual_tag(rule) || tags_of(rule).iter().any(|tag| tag == OPT_IN_TAG) {
                 graph.manual.insert(name.to_owned());
             }
             if tags_of(rule).iter().any(|tag| tag == "release") {
@@ -1051,6 +1053,27 @@ mod tests {
         assert_eq!(
             graph.top_level(&strings(&["//a/...", "//a:hand"])),
             ["//a:hand", "//a:one"]
+        );
+    }
+
+    #[test]
+    fn opt_in_all_hosts_lint_rules_are_dropped_unless_named() {
+        let graph = graph(&[
+            rule("//a:lib", &[], &[]),
+            rule("//a:lib_lint_test", &["//a:lib"], &[]),
+            rule(
+                "//a:lib_linux_arm64_lint_test",
+                &["//a:lib"],
+                &["dx-clippy-all-hosts"],
+            ),
+        ]);
+        assert_eq!(
+            graph.affected(&strings(&["//a:lib"])),
+            ["//a:lib", "//a:lib_lint_test"]
+        );
+        assert_eq!(
+            graph.top_level(&strings(&["//a/...", "//a:lib_linux_arm64_lint_test"])),
+            ["//a:lib_lint_test", "//a:lib_linux_arm64_lint_test"]
         );
     }
 

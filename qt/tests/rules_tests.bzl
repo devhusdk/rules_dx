@@ -509,6 +509,15 @@ def _compile_test_impl(ctx):
 
 _compile_test = analysistest.make(_compile_test_impl)
 
+def _runtime_compile_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    argv = _argv(env, "CppCompile")
+    system = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["-isystem", "/external:I"]]
+    asserts.true(env, len([d for d in system if d.endswith("/include/QtCore")]) > 0, "the CXX-Qt runtime compiles without the Qt headers: " + str(argv))
+    return analysistest.end(env)
+
+_runtime_compile_test = analysistest.make(_runtime_compile_test_impl)
+
 def _moc_test_impl(ctx):
     env = analysistest.begin(ctx)
     argv = _argv(env, "QtMoc")
@@ -652,6 +661,11 @@ def qt_rules_tests(name):
     _module_test(
         name = name + "_module",
         target_under_test = "//qt/tests/fixtures/qt_app/tally",
+        target_compatible_with = QT_COMPATIBLE_WITH,
+    )
+    _runtime_compile_test(
+        name = name + "_runtime_compile",
+        target_under_test = "@dx_qt//:cxx_qt",
         target_compatible_with = QT_COMPATIBLE_WITH,
     )
     _compile_test(

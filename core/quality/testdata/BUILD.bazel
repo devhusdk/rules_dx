@@ -27,7 +27,7 @@ load(":real_typecheck_subject.bzl", "real_typecheck_subject")
 load(":real_typecheck_tests.bzl", "real_typecheck_fixture_tests")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "crate_no_pipelining_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
-load(":test_configs_test.bzl", "test_configs_test")
+load(":test_configs_test.bzl", "quality_requirements_test", "test_configs_test")
 load(
     ":tool_override_tests.bzl",
     "dart_subject",
@@ -1447,6 +1447,8 @@ real_result_cases(name = "real_results")
 
 test_configs_test(name = "test_configs_test")
 
+quality_requirements_test(name = "quality_requirements_test")
+
 native_test(
     name = "real_result_check_spaces_test",
     size = "small",
@@ -1878,6 +1880,7 @@ test_suite(
 test_suite(
     name = "structure",
     tests = [
+        ":quality_requirements_test",
         ":suite_membership_test",
         ":test_configs_test",
     ],

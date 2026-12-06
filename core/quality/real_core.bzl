@@ -204,12 +204,20 @@ _REAL_BASE_ATTRS = {
     ),
 }
 
-QUALITY_WORKER_REQUIREMENTS = {
+_QUALITY_WORKER = {
     "no-remote-cache": "1",
     "requires-worker-protocol": "json",
     "supports-multiplex-workers": "1",
     "supports-workers": "1",
 }
+
+def quality_execution_requirements(kind):
+    """Returns the execution requirements of a split shard action: plan and parse are cache-skipping workers, exec is a cacheable spawn."""
+    if kind in ["plan", "parse"]:
+        return dict(_QUALITY_WORKER)
+    if kind == "exec":
+        return {}
+    fail("unknown quality action kind: " + kind)
 
 def _worker_args(ctx):
     args = ctx.actions.args()
@@ -230,7 +238,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inp
         outputs = [plan],
         arguments = [plan_args],
         mnemonic = "DxQualityPlan",
-        execution_requirements = QUALITY_WORKER_REQUIREMENTS,
+        execution_requirements = quality_execution_requirements("plan"),
         resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality plan " + shard.capability + " (" + shard.name + ") %{label}",
     )
@@ -244,6 +252,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inp
         outputs = [capture],
         arguments = [exec_args],
         mnemonic = shard.mnemonic,
+        execution_requirements = quality_execution_requirements("exec"),
         resource_set = shard.resource_set,
         progress_message = "Dx real quality " + shard.capability + " (" + shard.name + ") %{label}",
         toolchain = shard.toolchain,
@@ -259,7 +268,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inp
         outputs = [out],
         arguments = [parse_args],
         mnemonic = "DxQualityParse",
-        execution_requirements = QUALITY_WORKER_REQUIREMENTS,
+        execution_requirements = quality_execution_requirements("parse"),
         resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality parse " + shard.capability + " (" + shard.name + ") %{label}",
     )

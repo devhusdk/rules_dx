@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:bundles.bzl", "format", "lint")
-load("//core/quality:real_core.bzl", "QUALITY_WORKER_REQUIREMENTS")
 load(":all_languages.bzl", "real_capnp_lint_aspect", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
@@ -75,7 +74,6 @@ def _exec_key_impl(ctx):
     shards = sorted([_basenames(a.outputs)[0] for a in actions if a.mnemonic in ["DxQualityPlan", "DxRealQualityFormat", "DxRealQualityLint"]])
     asserts.equals(env, ["DxQualityPlan"] * ctx.attr.plans, [a.mnemonic for a in plans], "each split shard plans once: %s" % shards)
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
-    asserts.equals(env, "1", QUALITY_WORKER_REQUIREMENTS.get("no-remote-cache"), "plan and parse look up the remote cache")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
         execs = [a for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)]

@@ -144,7 +144,10 @@ mod tests {
         assert!(plan.argv.contains(&"2".to_owned()));
         assert!(!plan.argv.contains(&"--config".to_owned()));
         assert_eq!(plan.env, vec![("TMPDIR".to_owned(), "/tmp/dx".to_owned())]);
-        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|entry| {
+            let key = &entry.0;
+            key == "PATH"
+        }));
     }
 
     #[test]
@@ -207,7 +210,10 @@ mod tests {
             plan.env,
             vec![("TMPDIR".to_owned(), "/tmp/dx-run".to_owned())]
         );
-        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|entry| {
+            let key = &entry.0;
+            key == "PATH"
+        }));
     }
 
     #[test]

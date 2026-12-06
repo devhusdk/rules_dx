@@ -99,7 +99,13 @@ fn shared_phases_report_what_their_own_builds_report() {
     assert_eq!(builds[0].len(), 3, "one build per phase on its own");
     assert_eq!(builds[1].len(), 1, "one shared build");
     assert_eq!(runs[1], runs[0]);
-    let kinds: Vec<PhaseKind> = runs[1].iter().map(|(run, _, _)| run.kind).collect();
+    let kinds: Vec<PhaseKind> = runs[1]
+        .iter()
+        .map(|entry| {
+            let run = &entry.0;
+            run.kind
+        })
+        .collect();
     assert_eq!(
         kinds,
         [PhaseKind::Findings, PhaseKind::Findings, PhaseKind::Clean]
@@ -137,7 +143,10 @@ fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
     assert_eq!(runs[1], runs[0]);
     let codes: Vec<(i32, PhaseKind)> = runs[1]
         .iter()
-        .map(|(run, _, _)| (run.code, run.kind))
+        .map(|entry| {
+            let run = &entry.0;
+            (run.code, run.kind)
+        })
         .collect();
     assert_eq!(
         codes,
@@ -240,7 +249,10 @@ fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
     assert_eq!(runs[1], runs[0]);
     let codes: Vec<(i32, PhaseKind)> = runs[1]
         .iter()
-        .map(|(run, _, _)| (run.code, run.kind))
+        .map(|entry| {
+            let run = &entry.0;
+            (run.code, run.kind)
+        })
         .collect();
     assert_eq!(
         codes,

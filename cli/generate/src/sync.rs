@@ -546,7 +546,10 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     let shared = shared_inputs()
         .into_iter()
         .zip(&snapshot.stats)
-        .filter(|(rel, _)| !is_output(rel))
+        .filter(|entry| {
+            let rel = &entry.0;
+            !is_output(rel)
+        })
         .map(|(rel, stats)| (rel, *stats));
     let written = outputs
         .iter()

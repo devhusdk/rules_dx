@@ -74,7 +74,7 @@ fn known_languages(json: &str) -> Vec<(String, String, String)> {
                 [(_, reason)] => (*reason).to_owned(),
                 many => many
                     .iter()
-                    .map(|(platform, reason)| format!("{platform}: {reason}"))
+                    .map(|pair| format!("{}: {}", pair.0, pair.1))
                     .collect::<Vec<_>>()
                     .join("; "),
             };
@@ -92,7 +92,10 @@ pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
     }
     known_languages(UNSUPPORTED_JSON)
         .into_iter()
-        .find(|(constraint, _, _)| message.contains(constraint.as_str()))
+        .find(|entry| {
+            let constraint = &entry.0;
+            message.contains(constraint.as_str())
+        })
         .map(|(_, title, reason)| SkipLanguage { reason, title })
 }
 
@@ -152,7 +155,13 @@ fn group_with(
     labels.sort();
     labels.dedup();
     let languages = known_languages(json);
-    let constraints: Vec<&str> = languages.iter().map(|(cand, _, _)| cand.as_str()).collect();
+    let constraints: Vec<&str> = languages
+        .iter()
+        .map(|entry| {
+            let cand = &entry.0;
+            cand.as_str()
+        })
+        .collect();
     let explained = if labels.is_empty() || constraints.is_empty() {
         Vec::new()
     } else {
@@ -217,7 +226,10 @@ fn read_explained(cache: &GraphCache) -> Option<Vec<(String, String)>> {
 fn write_explained(cache: &GraphCache, explained: &[(String, String)]) {
     let body: String = explained
         .iter()
-        .map(|(label, constraint)| format!("{label}\t{constraint}\n"))
+        .map(|entry| {
+            let (label, constraint) = (&entry.0, &entry.1);
+            format!("{label}\t{constraint}\n")
+        })
         .collect();
     cache.write(body.as_bytes());
 }
@@ -229,10 +241,11 @@ fn groups_for(
 ) -> Vec<SkipGroup> {
     let mut groups = Vec::new();
     let mut grouped = 0;
-    for (constraint, title, reason) in languages {
+    for entry in languages {
+        let (constraint, title, reason) = (&entry.0, &entry.1, &entry.2);
         let hits = explained
             .iter()
-            .filter(|(_, explained)| explained == constraint)
+            .filter(|pair| pair.1 == *constraint)
             .count();
         if hits == 0 {
             continue;

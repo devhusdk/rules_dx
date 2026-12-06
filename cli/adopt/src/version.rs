@@ -400,15 +400,27 @@ pub(crate) mod consumer_setup {
         pub(crate) fn dep_version(&self, name: &str) -> Option<&str> {
             self.deps
                 .iter()
-                .find(|&(dep, _)| dep == name)
-                .map(|(_, version)| version.as_str())
+                .find(|&entry| {
+                    let dep = &entry.0;
+                    dep == name
+                })
+                .map(|entry| {
+                    let version = &entry.1;
+                    version.as_str()
+                })
         }
 
         pub(crate) fn repo_name(&self, name: &str) -> Option<&str> {
             self.repo_names
                 .iter()
-                .find(|&(dep, _)| dep == name)
-                .map(|(_, repo)| repo.as_str())
+                .find(|&entry| {
+                    let dep = &entry.0;
+                    dep == name
+                })
+                .map(|entry| {
+                    let repo = &entry.1;
+                    repo.as_str()
+                })
         }
 
         fn tag(&self, tag: &str) -> Option<&Call> {

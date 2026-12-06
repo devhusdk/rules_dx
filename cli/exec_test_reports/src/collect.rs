@@ -334,7 +334,8 @@ pub(super) fn announce_no_collector(
 ) -> Result<bool, i32> {
     if !strict {
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-        for (_, language) in tests {
+        for entry in tests {
+            let language = &entry.1;
             *counts.entry(language.as_str()).or_default() += 1;
         }
         for (language, count) in counts {
@@ -352,7 +353,8 @@ pub(super) fn announce_no_collector(
         }
         return Ok(true);
     }
-    for (label, _) in tests {
+    for entry in tests {
+        let label = &entry.0;
         let message = format!("no coverage collector for {label}");
         if output == OutputMode::Json {
             emit_built(

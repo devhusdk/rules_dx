@@ -59,7 +59,8 @@ fn dx_binary() -> PathBuf {
 fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (Option<i32>, String, String) {
     let mut command = assert_cmd::Command::new(dx_binary());
     command.current_dir(dir);
-    for (name, value) in envs {
+    for entry in envs {
+        let (name, value) = (&entry.0, &entry.1);
         command.env(name, value);
     }
     let output = command.args(words).output().expect("dx runs");

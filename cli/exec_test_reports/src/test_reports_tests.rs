@@ -376,22 +376,25 @@ fn coverage_run(statuses: &[(&str, &str)]) -> TestEvents {
     TestEvents {
         results: statuses
             .iter()
-            .map(|(label, status)| dx_bep::TestResultRecord {
-                label: (*label).to_owned(),
-                configuration: None,
-                run: 1,
-                shard: 0,
-                attempt: 1,
-                status: Some((*status).to_owned()),
-                cached_locally: None,
-                duration_millis: None,
-                strategy: None,
-                files: vec![dx_bep::TestResultFile {
-                    name: "coverage.dat".to_owned(),
-                    exec_path: Path::new("bazel-testlogs")
-                        .join(label.trim_start_matches("//"))
-                        .join("coverage.dat"),
-                }],
+            .map(|entry| {
+                let (label, status) = (&entry.0, &entry.1);
+                dx_bep::TestResultRecord {
+                    label: (*label).to_owned(),
+                    configuration: None,
+                    run: 1,
+                    shard: 0,
+                    attempt: 1,
+                    status: Some((*status).to_owned()),
+                    cached_locally: None,
+                    duration_millis: None,
+                    strategy: None,
+                    files: vec![dx_bep::TestResultFile {
+                        name: "coverage.dat".to_owned(),
+                        exec_path: Path::new("bazel-testlogs")
+                            .join(label.trim_start_matches("//"))
+                            .join("coverage.dat"),
+                    }],
+                }
             })
             .collect(),
         ended: true,

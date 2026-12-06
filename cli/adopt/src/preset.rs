@@ -293,11 +293,10 @@ mod tests {
     fn preset_files_are_the_rc_and_the_ignore_file() {
         let files: Vec<String> = preset_files().into_iter().map(|(path, _)| path).collect();
         assert_eq!(files, [BAZELRC, GITIGNORE]);
-        assert!(
-            preset_files()
-                .iter()
-                .all(|(_, content)| !content.is_empty())
-        );
+        assert!(preset_files().iter().all(|entry| {
+            let content = &entry.1;
+            !content.is_empty()
+        }));
     }
 
     fn apply(root: &Path) -> (Vec<String>, Vec<String>) {

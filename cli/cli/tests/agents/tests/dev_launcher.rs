@@ -334,7 +334,8 @@ mod tests {
 
         #[test]
         fn source_launcher_reads_the_remote_cache_only_with_a_key_outside_ci() {
-            for (env, want) in REMOTE_CACHE_CASES {
+            for entry in REMOTE_CACHE_CASES {
+                let (env, want) = (&entry.0, &entry.1);
                 for before in [None, Some(REMOTE_CACHE_ON)] {
                     let repo = source_repo("remote-cache");
                     let rc = remote_cache_rc(&repo.root());

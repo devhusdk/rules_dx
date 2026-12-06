@@ -136,7 +136,10 @@ fn split_clause(part: &str) -> Option<(&str, &str)> {
     [">=", "<=", "!=", "==", ">", "<", "="]
         .into_iter()
         .find_map(|op| part_trimmed.strip_prefix(op).map(|rest| (op, rest.trim())))
-        .filter(|(_, rest)| !rest.is_empty())
+        .filter(|entry| {
+            let rest = &entry.1;
+            !rest.is_empty()
+        })
 }
 
 fn strip_v(text: &str) -> &str {

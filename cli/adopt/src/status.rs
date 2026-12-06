@@ -633,7 +633,10 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
     }
     let names: Vec<String> = failed
         .iter()
-        .map(|(name, error)| format!("{name}: {error}"))
+        .map(|entry| {
+            let (name, error) = (&entry.0, &entry.1);
+            format!("{name}: {error}")
+        })
         .collect();
     Some(check(
         "ide",

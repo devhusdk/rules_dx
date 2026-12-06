@@ -162,7 +162,7 @@ pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
             line.push_str(&format!(" and {} more", failing.len() - TEXT_CASE_LIMIT));
         }
     }
-    if let Some(log) = &outcome.log_path {
+    if let Some(log) = outcome.log_path.as_ref() {
         line.push_str(&format!(" (log: {log})"));
     }
     dx_output::write_stderr(err, format_args!("{line}\n"));

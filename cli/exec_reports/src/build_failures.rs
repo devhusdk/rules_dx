@@ -42,23 +42,23 @@ impl fmt::Display for Described<'_> {
             event.stage,
             event.category
         )?;
-        if let Some(mnemonic) = &event.mnemonic {
+        if let Some(mnemonic) = event.mnemonic.as_ref() {
             write!(formatter, ", {mnemonic}")?;
         }
         formatter.write_str(")")?;
         if event.count > 1 {
             write!(formatter, " x{}", event.count)?;
         }
-        if let Some(message) = &event.message {
+        if let Some(message) = event.message.as_ref() {
             write!(formatter, ": {message}")?;
         }
         for diagnostic in &event.diagnostics {
             write!(formatter, "\n  {}", diagnostic.severity)?;
-            if let Some(code) = &diagnostic.code {
+            if let Some(code) = diagnostic.code.as_ref() {
                 write!(formatter, "[{code}]")?;
             }
             write!(formatter, ": {}", diagnostic.message)?;
-            if let Some(path) = &diagnostic.path {
+            if let Some(path) = diagnostic.path.as_ref() {
                 write!(formatter, " ({path}")?;
                 if let Some(line) = diagnostic.line {
                     write!(formatter, ":{line}")?;
@@ -70,7 +70,7 @@ impl fmt::Display for Described<'_> {
             }
             for related in &diagnostic.related {
                 write!(formatter, "\n    {}: {}", related.role, related.message)?;
-                if let Some(path) = &related.path {
+                if let Some(path) = related.path.as_ref() {
                     write!(formatter, " ({path}")?;
                     if let Some(line) = related.line {
                         write!(formatter, ":{line}")?;
@@ -80,9 +80,9 @@ impl fmt::Display for Described<'_> {
                     }
                     formatter.write_str(")")?;
                 }
-                if let Some(replacement) = &related.replacement {
+                if let Some(replacement) = related.replacement.as_ref() {
                     write!(formatter, " suggests `{replacement}`")?;
-                    if let Some(applicability) = &related.applicability {
+                    if let Some(applicability) = related.applicability.as_ref() {
                         write!(formatter, " [{applicability}]")?;
                     }
                 }
@@ -157,8 +157,14 @@ fn compiler_tool(mnemonic: &str) -> Option<&'static str> {
     ];
     tools
         .iter()
-        .find(|(prefix, _)| mnemonic.starts_with(prefix))
-        .map(|(_, tool)| *tool)
+        .find(|entry| {
+            let prefix = &entry.0;
+            mnemonic.starts_with(prefix)
+        })
+        .map(|entry| {
+            let tool = &entry.1;
+            *tool
+        })
 }
 
 pub(crate) fn to_event(failure: &BuildFailure) -> BuildFailureEvent {
@@ -299,7 +305,7 @@ fn add_skip_reason(event: &mut BuildFailureEvent) {
     let Some(language) = event.message.as_deref().and_then(language_in_message) else {
         return;
     };
-    if let Some(message) = &mut event.message {
+    if let Some(message) = event.message.as_mut() {
         message.push_str(&format!(
             "\n{} is not supported on this platform: {} (docs/support-matrix.md)",
             language.title, language.reason
@@ -388,7 +394,7 @@ pub fn report_own_build_failures(
             OutputMode::Diff => {}
         }
     }
-    if let Some(problem) = &collected.problem {
+    if let Some(problem) = collected.problem.as_ref() {
         unavailable(
             output,
             out,

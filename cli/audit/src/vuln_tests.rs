@@ -1347,7 +1347,8 @@ fn osv_shaped_scopes_are_never_incomplete() {
     for set in ["cargo", "npm", "go", "maven", "nuget", "ruby", "uv"] {
         let mut scopes: Vec<String> = intervals
             .iter()
-            .map(|(lower, upper, inclusive)| {
+            .map(|entry| {
+                let (lower, upper, inclusive) = (&entry.0, &entry.1, &entry.2);
                 interval_to_scope(set, lower, upper, *inclusive).expect("scope")
             })
             .collect();

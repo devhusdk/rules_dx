@@ -854,7 +854,10 @@ fn a_positional_visibility_is_read_as_visibility() {
 fn with_files(mut case: Inputs, texts: &[(&str, &str)], files: &[&str]) -> Inputs {
     case.root_texts = texts
         .iter()
-        .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+        .map(|entry| {
+            let (name, text) = (&entry.0, &entry.1);
+            ((*name).to_owned(), (*text).to_owned())
+        })
         .collect();
     case.files = files.iter().map(|file| (*file).to_owned()).collect();
     case
@@ -955,7 +958,10 @@ fn policy_families_reads_back_the_rendered_selection() {
         let expected: BTreeMap<String, BTreeMap<String, Vec<String>>> = selection
             .families
             .iter()
-            .filter(|(id, _)| case.families.contains(*id))
+            .filter(|entry| {
+                let id = &entry.0;
+                case.families.contains(*id)
+            })
             .map(|(id, family)| {
                 let capabilities = [
                     ("audit", &family.audit),
@@ -964,7 +970,10 @@ fn policy_families_reads_back_the_rendered_selection() {
                     ("typecheck", &family.typecheck),
                 ]
                 .into_iter()
-                .filter(|(_, tools)| !tools.is_empty())
+                .filter(|entry| {
+                    let tools = &entry.1;
+                    !tools.is_empty()
+                })
                 .map(|(key, tools)| (key.to_owned(), tools.clone()))
                 .collect();
                 (id.clone(), capabilities)
@@ -1192,7 +1201,13 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
 #[test]
 fn a_detected_family_never_turns_off_a_tool_it_runs() {
     let selection = dx_config::effective(None).expect("default selection");
-    let flagged: BTreeSet<&str> = crate::FLAGGED_TOOLS.iter().map(|(tool, _)| *tool).collect();
+    let flagged: BTreeSet<&str> = crate::FLAGGED_TOOLS
+        .iter()
+        .map(|entry| {
+            let tool = &entry.0;
+            *tool
+        })
+        .collect();
     for (id, family) in &selection.families {
         let rc = text(
             &rendered(&inputs(None, &[id.as_str()], &[])),

@@ -572,7 +572,7 @@ fn finish_upgrade(
         return json_pin(invocation, out, "default", to, ide_warning)
             .map_or_else(|exit| exit, |()| 0i32);
     }
-    if let Some(message) = &ide_warning {
+    if let Some(message) = ide_warning.as_ref() {
         write_stderr(
             err,
             format_args!("dx: {CODE_IDE_REFRESH_FAILED}: {message}\n"),
@@ -885,12 +885,14 @@ mod tests {
             (HOOK_FILES[0].path, "{}".to_owned()),
             ("CLAUDE.md", "# Mine\n".to_owned()),
         ];
-        for (path, text) in &stale {
+        for entry in &stale {
+            let (path, text) = (&entry.0, &entry.1);
             fs::write(root.join(path), text).expect("stale");
         }
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
-        for (path, text) in &stale {
+        for entry in &stale {
+            let (path, text) = (&entry.0, &entry.1);
             assert_ne!(&fs::read_to_string(root.join(path)).expect("read"), text);
             assert!(out.contains(&format!("wrote {path}\n")), "{path}: {out}");
         }

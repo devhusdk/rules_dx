@@ -236,11 +236,11 @@ pub(super) fn changed_line_threshold(
     } = verdict(gate, minimum);
     if gate.output == OutputMode::Json {
         emit_built(out, dx_output::changed_line_coverage_event(&event))?;
-        if let Some((code, message)) = &error {
+        if let Some((code, message)) = error.as_ref() {
             emit_built(out, dx_output::error_event(code, message, None, None, None))?;
         }
     } else {
-        if let Some((code, message)) = &error {
+        if let Some((code, message)) = error.as_ref() {
             dx_output::write_stderr(err, format_args!("dx: {message} ({code})\n"));
         }
         for line in &lines {

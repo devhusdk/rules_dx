@@ -1,3 +1,5 @@
+//! Tests the export operation.
+
 mod fake;
 
 use std::path::Path;

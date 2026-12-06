@@ -29,31 +29,64 @@ const KEY_INCOMPLETE: &str = "ruby.incomplete";
 #[non_exhaustive]
 pub enum RubyExtractError {
     /// Bad attribute.
-    BadAttribute { at: String },
+    BadAttribute {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// Empty path or name.
-    EmptyPathOrName { at: String },
+    EmptyPathOrName {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// Invalid ir.
     InvalidIr(documentation_ir::Error),
     /// Invalid package.
-    InvalidPackage { package: String },
+    InvalidPackage {
+        /// The package the problem is in.
+        package: String,
+    },
     /// Json.
     Json(JsonError),
     /// Malformed.
     Malformed(serde_json::Error),
     /// No public api.
-    NoPublicApi { package: String },
+    NoPublicApi {
+        /// The package the problem is in.
+        package: String,
+    },
     /// Not list.
-    NotList { at: String, key: &'static str },
+    NotList {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The key whose value is not a list.
+        key: &'static str,
+    },
     /// Not object.
-    NotObject { at: String },
+    NotObject {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// Read.
     Read(PathIoError),
     /// Unknown scope.
-    UnknownScope { at: String, scope: String },
+    UnknownScope {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The scope that is not recognized.
+        scope: String,
+    },
     /// Unknown type.
-    UnknownType { at: String, kind: String },
+    UnknownType {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The kind that is not recognized.
+        kind: String,
+    },
     /// Unsupported format.
-    UnsupportedFormat { found: u64 },
+    UnsupportedFormat {
+        /// The format version found in the input.
+        found: u64,
+    },
     /// Write.
     Write(WriteShardError),
 }

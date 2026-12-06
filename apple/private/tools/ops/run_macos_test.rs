@@ -1,3 +1,5 @@
+//! Tests the `run_macos` operation.
+
 mod fake;
 
 use std::path::PathBuf;

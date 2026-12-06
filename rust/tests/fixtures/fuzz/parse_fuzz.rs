@@ -1,3 +1,5 @@
+//! Fuzz target of the parse fixture.
+
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

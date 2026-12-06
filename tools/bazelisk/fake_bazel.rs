@@ -1,3 +1,5 @@
+//! Stand-in for the Bazel binary that Bazelisk tests run.
+
 use std::io::{self, Write as _};
 use std::process::ExitCode;
 

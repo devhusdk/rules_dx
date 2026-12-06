@@ -1,3 +1,5 @@
+//! Tests the GCC archive built for Linux arm64.
+
 use dx_testing::env_file;
 use dx_testing_image::consumer_archive::{GccArchive, assert_gcc_archive};
 

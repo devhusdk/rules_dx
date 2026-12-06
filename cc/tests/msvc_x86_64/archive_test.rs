@@ -1,3 +1,5 @@
+//! Tests the archive built with `MSVC` for `x86_64`.
+
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

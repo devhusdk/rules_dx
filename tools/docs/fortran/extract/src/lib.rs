@@ -1,3 +1,5 @@
+//! Extracts the documentation IR from Fortran sources.
+
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
@@ -21,29 +23,57 @@ const KEY_INCOMPLETE: &str = "fortran.incomplete";
 #[derive(Debug)]
 pub enum FortranExtractError {
     /// `EmptyPathOrName`.
-    EmptyPathOrName { at: String },
+    EmptyPathOrName {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// `InvalidIr`.
     InvalidIr(documentation_ir::Error),
     /// `InvalidPackage`.
-    InvalidPackage { package: String },
+    InvalidPackage {
+        /// The package the problem is in.
+        package: String,
+    },
     /// Json.
     Json(JsonError),
     /// Malformed.
     Malformed(serde_json::Error),
     /// `NoPublicApi`.
-    NoPublicApi { package: String },
+    NoPublicApi {
+        /// The package the problem is in.
+        package: String,
+    },
     /// `NotObject`.
-    NotObject { at: String },
+    NotObject {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// Read.
     Read(PathIoError),
     /// `RepeatedPath`.
-    RepeatedPath { at: String, path: String },
+    RepeatedPath {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The repeated path.
+        path: String,
+    },
     /// `ReturnsNotObject`.
-    ReturnsNotObject { at: String },
+    ReturnsNotObject {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// `UnknownKind`.
-    UnknownKind { at: String, kind: String },
+    UnknownKind {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The kind that is not recognized.
+        kind: String,
+    },
     /// `UnsupportedFormat`.
-    UnsupportedFormat { found: u64 },
+    UnsupportedFormat {
+        /// The format version found in the input.
+        found: u64,
+    },
     /// Write.
     Write(WriteShardError),
 }

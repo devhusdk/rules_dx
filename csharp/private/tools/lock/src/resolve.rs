@@ -1,3 +1,5 @@
+//! Resolves the `NuGet` packages of a C# lock.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;

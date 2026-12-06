@@ -4,12 +4,10 @@ CLIPPY_DEBT = {
     "linux_arm64": {
         "cc/tests/gcc_linux_arm64:archive_test": {
             "clippy::tests_outside_test_module": 2,
-            "missing_docs": 1,
         },
         "cc/tests/gcc_linux_arm64:native_arm64_test": {
             "clippy::absolute_paths": 2,
             "clippy::tests_outside_test_module": 1,
-            "missing_docs": 1,
         },
     },
     "linux_x86_64": {
@@ -25,7 +23,6 @@ CLIPPY_DEBT = {
             "clippy::redundant_closure_for_method_calls": 1,
             "clippy::single_char_lifetime_names": 1,
             "clippy::undocumented_unsafe_blocks": 1,
-            "missing_docs": 5,
             "unsafe_code": 3,
         },
         "android/tests/fixtures/adopt_android/native:core_test": {
@@ -35,7 +32,6 @@ CLIPPY_DEBT = {
             "clippy::redundant_closure_for_method_calls": 1,
             "clippy::single_char_lifetime_names": 1,
             "clippy::undocumented_unsafe_blocks": 1,
-            "missing_docs": 5,
             "unsafe_code": 3,
         },
         "android/tests/fixtures/consumer_android:consumer_android": {
@@ -43,15 +39,6 @@ CLIPPY_DEBT = {
         },
         "android/tests/fixtures/consumer_android:consumer_android_test": {
             "unsafe_code": 2,
-        },
-        "android/tests/fixtures/native_lib:api34_rust": {
-            "missing_docs": 2,
-        },
-        "android/tests/fixtures/native_lib:native_lib_host_test": {
-            "missing_docs": 2,
-        },
-        "android/tests/fixtures/native_lib:native_lib_rust": {
-            "missing_docs": 2,
         },
         "ansible/private/tools/lock:ansible_lock": {
             "clippy::print_stderr": 1,
@@ -104,7 +91,6 @@ CLIPPY_DEBT = {
             "clippy::tests_outside_test_module": 1,
             "clippy::unnecessary_trailing_comma": 1,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
             "single_use_lifetimes": 1,
             "unnameable_types": 5,
             "unreachable_pub": 9,
@@ -113,7 +99,6 @@ CLIPPY_DEBT = {
         },
         "appimage/private/tools/packer:appimage_packer": {
             "clippy::print_stderr": 1,
-            "missing_docs": 1,
         },
         "appimage/private/tools/packer:appimage_packer_lib": {
             "clippy::absolute_paths": 4,
@@ -128,7 +113,6 @@ CLIPPY_DEBT = {
             "clippy::print_stderr": 2,
             "clippy::pub_use": 1,
             "clippy::std_instead_of_alloc": 1,
-            "missing_docs": 3,
             "unused_results": 2,
         },
         "appimage/private/tools/packer:appimage_packer_test": {
@@ -144,7 +128,6 @@ CLIPPY_DEBT = {
             "clippy::print_stderr": 2,
             "clippy::pub_use": 1,
             "clippy::std_instead_of_alloc": 1,
-            "missing_docs": 3,
             "unused_results": 7,
         },
         "appimage/tests:appimage_arm64_test": {
@@ -165,7 +148,6 @@ CLIPPY_DEBT = {
             "clippy::tests_outside_test_module": 14,
             "clippy::unwrap_used": 10,
             "elided_lifetimes_in_paths": 2,
-            "missing_docs": 1,
         },
         "apple/private/tools/ops:apple_ops": {
             "clippy::print_stderr": 1,
@@ -179,7 +161,6 @@ CLIPPY_DEBT = {
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 8,
             "clippy::unwrap_used": 9,
-            "missing_docs": 1,
             "trivial_casts": 1,
         },
         "apple/private/tools/ops:export_test": {
@@ -191,7 +172,6 @@ CLIPPY_DEBT = {
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 10,
             "clippy::unwrap_used": 14,
-            "missing_docs": 1,
         },
         "apple/private/tools/ops:library_check_test": {
             "clippy::missing_assert_message": 3,
@@ -199,14 +179,12 @@ CLIPPY_DEBT = {
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 7,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
         },
         "apple/private/tools/ops:notarize_test": {
             "clippy::absolute_paths": 1,
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 7,
             "clippy::unwrap_used": 3,
-            "missing_docs": 1,
         },
         "apple/private/tools/ops:ops": {
             "clippy::arithmetic_side_effects": 18,
@@ -243,7 +221,6 @@ CLIPPY_DEBT = {
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 6,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
         },
         "apple/private/tools/ops:simctl_test": {
             "clippy::absolute_paths": 9,
@@ -251,19 +228,16 @@ CLIPPY_DEBT = {
             "clippy::partial_pub_fields": 1,
             "clippy::std_instead_of_alloc": 1,
             "clippy::tests_outside_test_module": 11,
-            "missing_docs": 1,
         },
         "apple/private/tools/ops:swift_test": {
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 4,
-            "missing_docs": 1,
         },
         "apple/private/tools/ops:test_sim_test": {
             "clippy::as_conversions": 1,
             "clippy::clone_on_ref_ptr": 1,
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 10,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unused_results": 1,
         },
@@ -277,7 +251,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 1,
             "clippy::tests_outside_test_module": 14,
             "clippy::unwrap_used": 10,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unused_results": 1,
         },
@@ -286,7 +259,6 @@ CLIPPY_DEBT = {
             "clippy::partial_pub_fields": 1,
             "clippy::tests_outside_test_module": 7,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "bicep/private/tools/lock:bicep_lock_lib": {
@@ -2054,9 +2026,6 @@ CLIPPY_DEBT = {
         "core/env/private/tools/env_shard:env_shard_writer": {
             "clippy::absolute_paths": 1,
         },
-        "core/modules:dx_platforms": {
-            "missing_docs": 1,
-        },
         "core/modules:lang_projections_test": {
             "clippy::shadow_reuse": 2,
             "clippy::shadow_unrelated": 16,
@@ -2426,12 +2395,8 @@ CLIPPY_DEBT = {
             "clippy::print_stdout": 4,
             "clippy::struct_excessive_bools": 1,
         },
-        "core/quality/tests/fixtures/rust_policy:app": {
-            "missing_docs": 1,
-        },
         "core/quality/tests/fixtures/rust_policy:app_test": {
             "clippy::tests_outside_test_module": 1,
-            "missing_docs": 1,
         },
         "core/quality/tests:column_units_test": {
             "clippy::absolute_paths": 3,
@@ -2443,7 +2408,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 1,
             "clippy::shadow_unrelated": 1,
             "clippy::tests_outside_test_module": 2,
-            "missing_docs": 1,
             "unused_results": 3,
         },
         "core/quality/tests:qt_adapter_test": {
@@ -2456,7 +2420,6 @@ CLIPPY_DEBT = {
             "clippy::tests_outside_test_module": 17,
             "clippy::unwrap_in_result": 1,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
             "trivial_casts": 4,
             "unused_qualifications": 4,
             "unused_results": 2,
@@ -2501,9 +2464,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 2,
             "unused_results": 3,
         },
-        "csharp/private/tools/lock:csharp_lock": {
-            "missing_docs": 1,
-        },
         "csharp/private/tools/lock:nuget_lock_lib": {
             "clippy::absolute_paths": 1,
             "clippy::arithmetic_side_effects": 3,
@@ -2516,7 +2476,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 1,
             "clippy::single_char_lifetime_names": 2,
             "missing_debug_implementations": 1,
-            "missing_docs": 1,
             "unused_qualifications": 1,
             "unused_results": 12,
         },
@@ -2536,9 +2495,6 @@ CLIPPY_DEBT = {
             "clippy::unused_peekable": 1,
             "missing_debug_implementations": 1,
         },
-        "dart/private/tools/lock:dart_lock": {
-            "missing_docs": 1,
-        },
         "dart/private/tools/lock:pub_lock_lib": {
             "clippy::arithmetic_side_effects": 1,
             "clippy::exhaustive_enums": 1,
@@ -2546,7 +2502,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 2,
             "missing_copy_implementations": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 1,
             "unused_results": 5,
         },
         "dart/tests:dart_config_test": {
@@ -2850,7 +2805,6 @@ CLIPPY_DEBT = {
             "clippy::unnecessary_wraps": 1,
             "clippy::unused_trait_names": 1,
             "clippy::use_debug": 9,
-            "missing_docs": 6,
             "unused_results": 26,
         },
         "deploy/private:dx_deploy_tools_test": {
@@ -2897,7 +2851,6 @@ CLIPPY_DEBT = {
             "clippy::unused_trait_names": 1,
             "clippy::unwrap_in_result": 1,
             "clippy::use_debug": 9,
-            "missing_docs": 6,
             "trivial_casts": 5,
             "unused_qualifications": 6,
             "unused_results": 39,
@@ -2963,7 +2916,6 @@ CLIPPY_DEBT = {
             "clippy::indexing_slicing": 1,
             "clippy::panic": 1,
             "clippy::tests_outside_test_module": 1,
-            "missing_docs": 1,
         },
         "gazelle/java/tests:compile_test": {
             "clippy::else_if_without_else": 3,
@@ -3033,7 +2985,6 @@ CLIPPY_DEBT = {
             "clippy::absolute_paths": 2,
             "clippy::panic": 2,
             "clippy::tests_outside_test_module": 2,
-            "missing_docs": 1,
         },
         "javascript/tests/fixtures/node_app/diagnostics:diagnostics_test": {
             "clippy::expect_used": 2,
@@ -3053,7 +3004,6 @@ CLIPPY_DEBT = {
             "clippy::redundant_clone": 1,
             "clippy::similar_names": 1,
             "clippy::tests_outside_test_module": 19,
-            "missing_docs": 1,
             "unused_results": 15,
         },
         "julia/private/tools/jet:jet_cli_test": {
@@ -3118,7 +3068,6 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_structs": 2,
             "missing_copy_implementations": 2,
             "missing_debug_implementations": 2,
-            "missing_docs": 13,
         },
         "perl/private/tools/lock:resolve_test": {
             "clippy::absolute_paths": 3,
@@ -3126,7 +3075,6 @@ CLIPPY_DEBT = {
             "clippy::assertions_on_result_states": 1,
             "clippy::expect_used": 6,
             "clippy::tests_outside_test_module": 4,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unused_results": 2,
         },
@@ -3173,11 +3121,9 @@ CLIPPY_DEBT = {
             "clippy::must_use_candidate": 1,
         },
         "rust/tests/fixtures/consumer_native:consumer_native": {
-            "missing_docs": 5,
             "unsafe_code": 2,
         },
         "rust/tests/fixtures/consumer_native:consumer_native_test": {
-            "missing_docs": 5,
             "unsafe_code": 2,
         },
         "rust/tests/fixtures/consumer_std:consumer_std": {
@@ -3197,18 +3143,6 @@ CLIPPY_DEBT = {
             "clippy::missing_const_for_fn": 1,
             "clippy::missing_inline_in_public_items": 2,
         },
-        "rust/tests/fixtures/cxx_identity:cxx_identity": {
-            "missing_docs": 1,
-        },
-        "rust/tests/fixtures/cxx_identity:cxx_identity_test": {
-            "missing_docs": 1,
-        },
-        "rust/tests/fixtures/hello:default-cdylib": {
-            "missing_docs": 2,
-        },
-        "rust/tests/fixtures/hello:hello_cdylib": {
-            "missing_docs": 2,
-        },
         "rust/tests/fixtures/hello:release_verify": {
             "clippy::case_sensitive_file_extension_comparisons": 4,
             "clippy::pattern_type_mismatch": 6,
@@ -3216,54 +3150,37 @@ CLIPPY_DEBT = {
             "clippy::shadow_unrelated": 1,
             "unused_results": 4,
         },
-        "rust/tests/fixtures/native_call:native_call": {
-            "missing_docs": 6,
-        },
         "rust/tests/fixtures/native_call:native_call_build_script_": {
             "clippy::doc_markdown": 1,
             "clippy::std_instead_of_core": 1,
         },
-        "rust/tests/fixtures/native_call:native_call_test": {
-            "missing_docs": 6,
-        },
-        "rust/tests/fixtures/native_call:native_cc": {
-            "missing_docs": 1,
-        },
         "rust/tests/fixtures/native_call:native_cc_build_script_": {
             "clippy::doc_markdown": 1,
             "clippy::std_instead_of_core": 1,
-        },
-        "rust/tests/fixtures/native_call:native_cc_test": {
-            "missing_docs": 1,
         },
         "rust/tests/fixtures/wasi_guest:wasi_guest_test": {
             "clippy::absolute_paths": 3,
         },
         "rust/tests/fixtures/wasm_bindgen:wasm_hello_bin": {
             "clippy::print_stdout": 1,
-            "missing_docs": 1,
         },
         "rust/tests/fixtures/wasm_bindgen:wasm_hello_bundle_test": {
             "clippy::absolute_paths": 5,
             "clippy::expect_used": 1,
             "clippy::tests_outside_test_module": 4,
-            "missing_docs": 1,
         },
         "rust/tests/fixtures/wasm_bindgen:wasm_hello_lib": {
             "clippy::arithmetic_side_effects": 1,
             "clippy::missing_const_for_fn": 1,
             "clippy::missing_inline_in_public_items": 4,
-            "missing_docs": 5,
         },
         "rust/tests/fixtures/wasm_bindgen:wasm_hello_test": {
             "clippy::arithmetic_side_effects": 1,
             "clippy::missing_const_for_fn": 1,
             "clippy::missing_inline_in_public_items": 4,
-            "missing_docs": 5,
         },
         "rust/tests/fixtures/wasm_bindgen:wasm_hello_web": {
             "clippy::print_stdout": 1,
-            "missing_docs": 1,
         },
         "rust/tests/fixtures/wasm_bindgen:wasm_implicit_bundle_test": {
             "clippy::absolute_paths": 3,
@@ -3273,7 +3190,6 @@ CLIPPY_DEBT = {
             "clippy::missing_inline_in_public_items": 1,
             "clippy::must_use_candidate": 1,
             "clippy::print_stdout": 1,
-            "missing_docs": 2,
         },
         "rust/tests:all_hosts_lint_test": {
             "clippy::default_numeric_fallback": 1,
@@ -3302,7 +3218,6 @@ CLIPPY_DEBT = {
         },
         "swift/private/tools/lock:swift_lock": {
             "clippy::absolute_paths": 1,
-            "missing_docs": 1,
         },
         "swift/private/tools/lock:swift_lock_lib": {
             "clippy::absolute_paths": 5,
@@ -3315,7 +3230,6 @@ CLIPPY_DEBT = {
             "clippy::struct_field_names": 1,
             "clippy::suspicious_operation_groupings": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 1,
             "unused_results": 11,
         },
         "terraform/private/tools/lock:resolve_test": {
@@ -3360,7 +3274,6 @@ CLIPPY_DEBT = {
             "clippy::option_if_let_else": 2,
             "clippy::pattern_type_mismatch": 3,
             "clippy::renamed_function_params": 1,
-            "missing_docs": 2,
             "unused_results": 1,
         },
         "tools/bazelrc:dx_preset_test": {
@@ -3372,7 +3285,6 @@ CLIPPY_DEBT = {
             "clippy::option_if_let_else": 3,
             "clippy::pattern_type_mismatch": 10,
             "clippy::renamed_function_params": 1,
-            "missing_docs": 2,
             "trivial_casts": 3,
             "unused_results": 1,
         },
@@ -3391,7 +3303,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 1,
             "clippy::too_many_arguments": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "tools/ci/fill_pins:fill_pins_bin": {
@@ -3455,7 +3366,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 2,
             "clippy::std_instead_of_core": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 3,
             "unused_results": 2,
         },
         "tools/docs/avro/extract:dx_docs_avro_extract_test": {
@@ -3473,7 +3383,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 2,
             "clippy::std_instead_of_core": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 3,
             "trivial_casts": 1,
             "unused_results": 7,
         },
@@ -3583,7 +3492,6 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_structs": 1,
             "clippy::rest_pattern_accessible_field": 8,
             "clippy::use_debug": 1,
-            "missing_docs": 11,
         },
         "tools/docs/fortran/extract:dx_docs_fortran_extract_test": {
             "clippy::absolute_paths": 3,
@@ -3592,14 +3500,12 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 13,
             "clippy::single_char_lifetime_names": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 11,
         },
         "tools/docs/go/extract:dx_docs_go_extract": {
             "clippy::exhaustive_enums": 1,
             "clippy::exhaustive_structs": 1,
             "clippy::rest_pattern_accessible_field": 7,
             "clippy::use_debug": 1,
-            "missing_docs": 10,
         },
         "tools/docs/go/extract:dx_docs_go_extract_test": {
             "clippy::exhaustive_enums": 1,
@@ -3607,7 +3513,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 8,
             "clippy::single_char_lifetime_names": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 10,
         },
         "tools/docs/haskell/extract:dx_docs_haskell_extract_test": {
             "clippy::rest_pattern_accessible_field": 1,
@@ -3632,13 +3537,11 @@ CLIPPY_DEBT = {
             "clippy::arithmetic_side_effects": 1,
             "clippy::missing_errors_doc": 4,
             "clippy::single_char_lifetime_names": 3,
-            "missing_docs": 1,
         },
         "tools/docs/ir/ir:site_shard_test": {
             "clippy::absolute_paths": 2,
             "clippy::panic": 2,
             "clippy::tests_outside_test_module": 6,
-            "missing_docs": 1,
         },
         "tools/docs/julia/extract:dx_docs_julia_extract": {
             "clippy::absolute_paths": 3,
@@ -3683,7 +3586,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 3,
             "clippy::std_instead_of_alloc": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 9,
         },
         "tools/docs/lua/extract:dx_docs_lua_extract_test": {
             "clippy::exhaustive_enums": 1,
@@ -3695,7 +3597,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 4,
             "clippy::std_instead_of_alloc": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 9,
         },
         "tools/docs/ocaml/extract:dx_docs_ocaml_extract": {
             "clippy::arithmetic_side_effects": 3,
@@ -3775,7 +3676,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 9,
             "clippy::shadow_unrelated": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 12,
         },
         "tools/docs/ruby/extract:dx_docs_ruby_extract_test": {
             "clippy::assert_is_empty": 1,
@@ -3784,7 +3684,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 9,
             "clippy::shadow_unrelated": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 12,
         },
         "tools/docs/ruby:extract_test": {
             "clippy::as_conversions": 1,
@@ -3795,7 +3694,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 1,
             "clippy::tests_outside_test_module": 14,
             "clippy::unwrap_used": 2,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unused_results": 2,
         },
@@ -3896,7 +3794,6 @@ CLIPPY_DEBT = {
             "clippy::print_stderr": 2,
             "clippy::print_stdout": 1,
             "clippy::rest_pattern_accessible_field": 16,
-            "missing_docs": 3,
             "unused_results": 2,
         },
         "tools/docs/site/build:dx_site_build_test": {
@@ -3909,7 +3806,6 @@ CLIPPY_DEBT = {
             "clippy::print_stdout": 1,
             "clippy::redundant_type_annotations": 2,
             "clippy::rest_pattern_accessible_field": 26,
-            "missing_docs": 3,
             "unused_results": 2,
         },
         "tools/docs/site/check:dx_site_check": {
@@ -3992,7 +3888,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 1,
             "clippy::use_debug": 2,
             "missing_debug_implementations": 1,
-            "missing_docs": 11,
         },
         "tools/docs/support_matrix:support_matrix_test": {
             "clippy::absolute_paths": 3,
@@ -4012,7 +3907,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 1,
             "clippy::use_debug": 2,
             "missing_debug_implementations": 1,
-            "missing_docs": 11,
             "trivial_casts": 2,
             "unused_results": 3,
         },
@@ -4669,7 +4563,6 @@ CLIPPY_DEBT = {
             "clippy::str_to_string": 1,
             "clippy::tests_outside_test_module": 3,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
         },
         "flutter/tests/fixtures/flutter_app:inspect_ios_app_test": {
             "clippy::absolute_paths": 4,
@@ -4694,7 +4587,6 @@ CLIPPY_DEBT = {
             "clippy::unused_trait_names": 1,
             "clippy::unwrap_in_result": 1,
             "clippy::wildcard_enum_match_arm": 1,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "qt/tests/fixtures/qt_rust/model:model_rust": {
@@ -4711,7 +4603,6 @@ CLIPPY_DEBT = {
             "clippy::unused_trait_names": 1,
             "missing_copy_implementations": 1,
             "missing_debug_implementations": 2,
-            "missing_docs": 4,
             "unsafe_code": 10,
         },
         "qt/tests:consumer_identity_test_macos_arm64": {
@@ -4735,7 +4626,6 @@ CLIPPY_DEBT = {
             "clippy::tests_outside_test_module": 1,
             "clippy::unwrap_in_result": 1,
             "clippy::wildcard_enum_match_arm": 1,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "tools/testing/nested:dx_nested_test": {
@@ -4779,7 +4669,6 @@ CLIPPY_DEBT = {
             "clippy::str_to_string": 1,
             "clippy::tests_outside_test_module": 3,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
         },
         "qt/tests:tool_dylibs_test": {
             "clippy::absolute_paths": 4,
@@ -4790,7 +4679,6 @@ CLIPPY_DEBT = {
             "clippy::tests_outside_test_module": 1,
             "clippy::unwrap_in_result": 1,
             "clippy::wildcard_enum_match_arm": 1,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "tools/testing/nested:dx_nested_test": {
@@ -5001,7 +4889,6 @@ CLIPPY_DEBT = {
             "clippy::similar_names": 1,
             "clippy::tests_outside_test_module": 6,
             "clippy::unwrap_used": 3,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "deploy/private:dx_deploy_tools": {
@@ -5038,11 +4925,9 @@ CLIPPY_DEBT = {
         },
         "swift/tests/fixtures/rust_link:rust_link": {
             "clippy::default_numeric_fallback": 1,
-            "missing_docs": 1,
         },
         "tools/bazelisk:fake_bazel": {
             "clippy::absolute_paths": 3,
-            "missing_docs": 1,
         },
         "tools/bazelisk:wrapper_test": {
             "clippy::absolute_paths": 8,
@@ -5099,7 +4984,6 @@ CLIPPY_DEBT = {
             "clippy::unreadable_literal": 3,
             "clippy::unused_trait_names": 8,
             "let_underscore_drop": 4,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unreachable_pub": 22,
             "unused_qualifications": 4,
@@ -5139,7 +5023,6 @@ CLIPPY_DEBT = {
             "clippy::unreadable_literal": 3,
             "clippy::unused_trait_names": 8,
             "let_underscore_drop": 4,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unreachable_pub": 22,
             "unused_qualifications": 4,
@@ -5157,7 +5040,6 @@ CLIPPY_DEBT = {
             "clippy::absolute_paths": 11,
             "clippy::std_instead_of_core": 2,
             "clippy::use_debug": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "tools/testing/hermetic:isolation_windows_probe_test": {
@@ -5170,7 +5052,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_core": 1,
             "clippy::tests_outside_test_module": 10,
             "dropping_copy_types": 2,
-            "missing_docs": 1,
             "unused_results": 10,
         },
         "tools/testing/nested:dx_nested": {
@@ -5201,13 +5082,11 @@ CLIPPY_DEBT = {
         "tools/testing:dx_testing": {
             "clippy::absolute_paths": 2,
             "clippy::missing_inline_in_public_items": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "tools/testing:dx_testing_test": {
             "clippy::absolute_paths": 2,
             "clippy::missing_inline_in_public_items": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "tools/testing:preflight_smoke_test": {
@@ -5219,22 +5098,16 @@ CLIPPY_DEBT = {
         "cc/tests/msvc_x86_64:archive_test": {
             "clippy::absolute_paths": 2,
             "clippy::tests_outside_test_module": 1,
-            "missing_docs": 1,
         },
         "cc/tests/msvc_x86_64:imports_test": {
             "clippy::absolute_paths": 2,
             "clippy::expect_used": 1,
             "clippy::needless_borrow": 1,
             "clippy::tests_outside_test_module": 1,
-            "missing_docs": 1,
         },
         "cc/tests/msvc_x86_64:producer_test": {
             "clippy::absolute_paths": 2,
             "clippy::tests_outside_test_module": 1,
-            "missing_docs": 1,
-        },
-        "cc/tests:foreign_cmake_msvc_log_test": {
-            "missing_docs": 1,
         },
         "cli/adopt:dx_adopt": {
             "clippy::missing_const_for_fn": 1,
@@ -5434,7 +5307,6 @@ CLIPPY_DEBT = {
             "clippy::similar_names": 1,
             "clippy::tests_outside_test_module": 6,
             "clippy::unwrap_used": 3,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "deploy/private:dx_deploy_tools": {
@@ -5471,15 +5343,12 @@ CLIPPY_DEBT = {
         },
         "rust/tests/fixtures/fuzz:parse_fuzz_bin": {
             "clippy::absolute_paths": 1,
-            "missing_docs": 1,
         },
         "swift/tests/fixtures/rust_link:rust_link": {
             "clippy::default_numeric_fallback": 1,
-            "missing_docs": 1,
         },
         "tools/bazelisk:fake_bazel": {
             "clippy::absolute_paths": 3,
-            "missing_docs": 1,
         },
         "tools/bazelisk:wrapper_test": {
             "clippy::absolute_paths": 8,
@@ -5536,7 +5405,6 @@ CLIPPY_DEBT = {
             "clippy::unreadable_literal": 3,
             "clippy::unused_trait_names": 8,
             "let_underscore_drop": 4,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unreachable_pub": 22,
             "unused_qualifications": 4,
@@ -5576,7 +5444,6 @@ CLIPPY_DEBT = {
             "clippy::unreadable_literal": 3,
             "clippy::unused_trait_names": 8,
             "let_underscore_drop": 4,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unreachable_pub": 22,
             "unused_qualifications": 4,
@@ -5594,7 +5461,6 @@ CLIPPY_DEBT = {
             "clippy::absolute_paths": 11,
             "clippy::std_instead_of_core": 2,
             "clippy::use_debug": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "tools/testing/hermetic:isolation_windows_probe_test": {
@@ -5607,7 +5473,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_core": 1,
             "clippy::tests_outside_test_module": 10,
             "dropping_copy_types": 2,
-            "missing_docs": 1,
             "unused_results": 10,
         },
         "tools/testing/nested:dx_nested": {
@@ -5638,13 +5503,11 @@ CLIPPY_DEBT = {
         "tools/testing:dx_testing": {
             "clippy::absolute_paths": 2,
             "clippy::missing_inline_in_public_items": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "tools/testing:dx_testing_test": {
             "clippy::absolute_paths": 2,
             "clippy::missing_inline_in_public_items": 1,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "tools/testing:preflight_smoke_test": {

@@ -1,3 +1,5 @@
+//! Tests the Windows `AppContainer` isolation.
+
 #![cfg(windows)]
 #![expect(
     clippy::disallowed_methods,

@@ -1,3 +1,5 @@
+//! Tests the codesign operation.
+
 mod fake;
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,5 @@
+//! Smoke test of the Pkl language server.
+
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

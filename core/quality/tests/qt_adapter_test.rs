@@ -1,3 +1,5 @@
+//! Tests the Qt quality adapter.
+
 use dx_testing::env_file;
 use quality_adapter::parsers::common::{FileFinding, ParseError};
 use quality_adapter::parsers::qmlformat::parse_qmlformat;

@@ -1,3 +1,5 @@
+//! Packs an application directory into an `AppImage`.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -19,10 +21,13 @@ const FIXED_ARGS: usize = 13;
 /// Entry.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Entry {
-    /// Data.
-    /// Data.
-    /// Data.
-    Data { rel: String, src: PathBuf },
+    /// File copied to a path inside the `AppImage`.
+    Data {
+        /// Path of the file inside the `AppImage`.
+        rel: String,
+        /// Source file on disk.
+        src: PathBuf,
+    },
     /// Lib.
     Lib(PathBuf),
     /// Notice.

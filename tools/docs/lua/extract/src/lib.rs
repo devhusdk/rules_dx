@@ -24,27 +24,52 @@ const KEY_INCOMPLETE: &str = "lua.incomplete";
 /// The lua extract error.
 pub enum LuaExtractError {
     /// The empty name.
-    EmptyName { at: String },
+    EmptyName {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// The invalid ir case.
     InvalidIr(documentation_ir::Error),
     /// The invalid package.
-    InvalidPackage { package: String },
+    InvalidPackage {
+        /// The package the problem is in.
+        package: String,
+    },
     /// The json case.
     Json(JsonError),
     /// The malformed case.
     Malformed(serde_json::Error),
     /// The no public api.
-    NoPublicApi { package: String },
+    NoPublicApi {
+        /// The package the problem is in.
+        package: String,
+    },
     /// The not object.
-    NotObject { at: String },
+    NotObject {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// The read case.
     Read(PathIoError),
     /// The unknown item type.
-    UnknownItemType { at: String, kind: String },
+    UnknownItemType {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The kind that is not recognized.
+        kind: String,
+    },
     /// The unknown module type.
-    UnknownModuleType { at: String, kind: String },
+    UnknownModuleType {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The kind that is not recognized.
+        kind: String,
+    },
     /// The unsupported format.
-    UnsupportedFormat { found: u64 },
+    UnsupportedFormat {
+        /// The format version found in the input.
+        found: u64,
+    },
     /// The write case.
     Write(WriteShardError),
 }

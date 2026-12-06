@@ -1,3 +1,5 @@
+//! Native library of the `adopt_android` fixture.
+
 const MOD: u32 = 0xFFF1;
 
 const fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
@@ -7,6 +9,7 @@ const fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     unsafe { core::slice::from_raw_parts(ptr, len) }
 }
 
+/// Counts the whitespace-separated words in the data.
 #[must_use]
 #[inline]
 pub fn word_count(data: &[u8]) -> usize {
@@ -15,6 +18,7 @@ pub fn word_count(data: &[u8]) -> usize {
         .count()
 }
 
+/// Computes the Adler-32 checksum of the data.
 #[must_use]
 #[inline]
 pub fn adler32(data: &[u8]) -> u32 {
@@ -26,11 +30,13 @@ pub fn adler32(data: &[u8]) -> u32 {
     (sum_high << 16) | sum_low
 }
 
+/// C entry point of `word_count` over a raw buffer.
 #[unsafe(no_mangle)]
 pub extern "C" fn adopt_word_count(ptr: *const u8, len: usize) -> usize {
     word_count(bytes(ptr, len))
 }
 
+/// C entry point of `adler32` over a raw buffer.
 #[unsafe(no_mangle)]
 pub extern "C" fn adopt_adler32(ptr: *const u8, len: usize) -> u32 {
     adler32(bytes(ptr, len))

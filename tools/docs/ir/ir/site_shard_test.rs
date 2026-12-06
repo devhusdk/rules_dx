@@ -1,3 +1,5 @@
+//! Tests the site documentation shards.
+
 extern crate alloc;
 
 use documentation_ir::{decode_shard, proto};

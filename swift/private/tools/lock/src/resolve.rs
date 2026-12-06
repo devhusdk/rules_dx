@@ -1,3 +1,5 @@
+//! Resolves the Swift packages of a lock.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};

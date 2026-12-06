@@ -1,3 +1,5 @@
+//! Tests the Rust client generated from the API spec.
+
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 

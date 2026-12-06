@@ -1,3 +1,5 @@
+//! Tests the PDB symbol files.
+
 use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 

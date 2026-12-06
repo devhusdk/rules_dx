@@ -1,15 +1,17 @@
 load("@bazel_skylib//rules:analysis_test.bzl", "analysis_test")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/private/quality:clippy_debt.bzl", "CLIPPY_DEBT")
 load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
-load("//rust/private/quality:lint_test.bzl", "all_hosts_lint_binary", "lint_binary")
-load("//rust/private/quality:target_lint.bzl", "clippy_host")
+load("//rust/private/quality:lint_test.bzl", "lint_binary")
+load("//rust/private/quality:target_lint.bzl", "rust_lint_update")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":cargo_bazel_generator_tests.bzl", "cargo_bazel_generator_test")
 load(":crate_build_script_tests.bzl", "crate_build_scripts_no_coverage_test", "raw_build_script_coverage_env_test")
 load(":cross_link_tests.bzl", "cross_link_tests")
+load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
 load(":defs_tests.bzl", "rust_wrapper_registry_tests")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
@@ -142,6 +144,18 @@ filegroup(
     output_group = "clippy_diagnostics",
 )
 
+rust_lint_update(
+    name = "lint_dirty_update",
+    targets = ["//rust/tests/conformance:lint_dirty"],
+)
+
+filegroup(
+    name = "lint_dirty_update_env",
+    testonly = True,
+    srcs = [":lint_dirty_update"],
+    output_group = "clippy_env",
+)
+
 rust_test(
     name = "lint_verdict_test",
     size = "small",
@@ -152,45 +166,58 @@ rust_test(
         ":lint_clean_findings",
         ":lint_dirty_diagnostics",
         ":lint_dirty_findings",
+        ":lint_dirty_update",
+        ":lint_dirty_update_env",
     ],
     env = {
         "DX_CLEAN_DIAGNOSTICS": "$(rlocationpaths :lint_clean_diagnostics)",
         "DX_CLEAN_LINT": "$(rlocationpath :lint_clean_findings)",
         "DX_DIRTY_DIAGNOSTICS": "$(rlocationpaths :lint_dirty_diagnostics)",
         "DX_DIRTY_LINT": "$(rlocationpath :lint_dirty_findings)",
+        "DX_DIRTY_UPDATE": "$(rlocationpath :lint_dirty_update)",
+        "DX_DIRTY_UPDATE_ENV": "$(rlocationpath :lint_dirty_update_env)",
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
 )
 
-all_hosts_lint_binary(
-    name = "lint_host_gated_findings",
-    testonly = True,
-    canonical_host = CLIPPY_CANONICAL_HOST,
-    debt_key = "rust/tests/conformance:lint_host_gated",
-    host = clippy_host(),
-    target_compatible_with = ["@platforms//os:linux"],
-    targets = ["//rust/tests/conformance:lint_host_gated"],
+cross_lint_fixture(
+    name = "lint_host_gated",
+    hosts = HOST_PLATFORMS,
+    target = "//rust/tests/conformance:lint_host_gated",
 )
 
-filegroup(
-    name = "lint_host_gated_env",
-    testonly = True,
-    srcs = [":lint_host_gated_findings"],
-    output_group = "clippy_env",
+cross_lint_fixture(
+    name = "lint_not_windows",
+    hosts = [host for host in HOST_PLATFORMS if not host.startswith("windows_")],
+    target = "//rust/tests/conformance:lint_not_windows",
+)
+
+cross_lint_fixture(
+    name = "lint_cc_rs",
+    hosts = HOST_PLATFORMS,
+    target = "//cli/digest:dx_digest",
 )
 
 rust_test(
-    name = "all_hosts_lint_test",
+    name = "cross_lint_test",
     size = "small",
-    srcs = ["all_hosts_lint_test.rs"],
-    crate_root = "all_hosts_lint_test.rs",
+    srcs = ["cross_lint_test.rs"],
+    crate_root = "cross_lint_test.rs",
     data = [
+        ":lint_cc_rs",
+        ":lint_cc_rs_env",
+        ":lint_host_gated",
         ":lint_host_gated_env",
-        ":lint_host_gated_findings",
+        ":lint_not_windows",
+        ":lint_not_windows_env",
     ],
     env = {
-        "DX_HOST_GATED_ENV": "$(rlocationpath :lint_host_gated_env)",
-        "DX_HOST_GATED_LINT": "$(rlocationpath :lint_host_gated_findings)",
+        "DX_CC_RS_ENVS": "$(rlocationpaths :lint_cc_rs_env)",
+        "DX_HOST_GATED_ENVS": "$(rlocationpaths :lint_host_gated_env)",
+        "DX_NOT_WINDOWS_ENVS": "$(rlocationpaths :lint_not_windows_env)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

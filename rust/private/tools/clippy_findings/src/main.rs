@@ -20,7 +20,9 @@ const CI_ONLY_ENV: &str = "DX_CLIPPY_CI_ONLY";
 
 const DEBT_ENV: &str = "DX_CLIPPY_DEBT";
 
-const UPDATE_TARGET_ENV: &str = "DX_CLIPPY_UPDATE_TARGET";
+const UPDATE_COMMAND_ENV: &str = "DX_CLIPPY_UPDATE_COMMAND";
+
+const HOST_UPDATE_COMMAND_ENV: &str = "DX_CLIPPY_HOST_UPDATE_COMMAND";
 
 const WORKSPACE_ENV: &str = "BUILD_WORKSPACE_DIRECTORY";
 
@@ -37,7 +39,8 @@ const UPDATE: &str = "--update";
 struct Lint {
     canonical_host: String,
     debt: BTreeMap<String, Counts>,
-    update_target: String,
+    host_update_command: String,
+    update_command: String,
 }
 
 struct Target {
@@ -72,7 +75,8 @@ fn outcome(args: &[String]) -> Result<(bool, String), String> {
     let lint = Lint {
         canonical_host: required(CANONICAL_HOST_ENV)?,
         debt: debt(&env::var(DEBT_ENV).unwrap_or_default())?,
-        update_target: env::var(UPDATE_TARGET_ENV).unwrap_or_default(),
+        host_update_command: env::var(HOST_UPDATE_COMMAND_ENV).unwrap_or_default(),
+        update_command: required(UPDATE_COMMAND_ENV)?,
     };
     for (host, build_scripts) in ci_only(&env::var(CI_ONLY_ENV).unwrap_or_default())? {
         let _ignored: io::Result<()> = writeln!(
@@ -171,10 +175,6 @@ fn targets(spec: &str) -> Result<Vec<Target>, String> {
         .collect()
 }
 
-fn command(lint: &Lint) -> String {
-    format!("tools/dx run {} -- {UPDATE}", lint.update_target)
-}
-
 fn verdict(lint: &Lint, host: &str, counts: &Counts) -> (bool, String) {
     let empty = Counts::new();
     let canonical_host = host == lint.canonical_host;
@@ -201,10 +201,17 @@ fn verdict(lint: &Lint, host: &str, counts: &Counts) -> (bool, String) {
         }
     }
     if !problems.is_empty() && !canonical_host {
-        problems.push(format!(
-            "findings only {host} sees can be recorded with `{}`",
-            command(lint)
-        ));
+        problems.push(if lint.host_update_command.is_empty() {
+            format!(
+                "findings only {host} sees can be recorded on {host} with `{}`",
+                lint.update_command
+            )
+        } else {
+            format!(
+                "findings only {host} sees can be recorded on {host} with `{}`, or from this host with `{}`",
+                lint.host_update_command, lint.update_command
+            )
+        });
     }
     let listed = if canonical_host { canonical } else { extra };
     for name in listed.keys() {
@@ -213,7 +220,7 @@ fn verdict(lint: &Lint, host: &str, counts: &Counts) -> (bool, String) {
         if count < allowed {
             problems.push(format!(
                 "{name}: {count} finding(s), {allowed} listed in {DEBT_FILE} for {host}; lower it with `{}`",
-                command(lint)
+                lint.update_command
             ));
         }
     }
@@ -233,12 +240,12 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
     if targets.is_empty() {
         return Err(format!(
             "no host to record here; run `{}` on a host that lints it",
-            command(lint)
+            lint.update_command
         ));
     }
     targets.sort_by_key(|target| target.host != lint.canonical_host);
     let root = env::var(WORKSPACE_ENV)
-        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{}`", command(lint)))?;
+        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{}`", lint.update_command))?;
     let path = PathBuf::from(root).join(DEBT_FILE);
     let measured = targets
         .iter()

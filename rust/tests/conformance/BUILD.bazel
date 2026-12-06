@@ -32,6 +32,18 @@ rust_library(
     tags = ["manual"],
 )
 
+rust_library(
+    name = "lint_not_windows",
+    srcs = ["greet.rs"],
+    crate_root = "greet.rs",
+    edition = "2024",
+    tags = ["manual"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 clippy_out_dir_test(
     name = "lint_dirty_clippy_out_dir_test",
     size = "small",

@@ -4,9 +4,9 @@ mod tests {
     use std::env;
     use std::path::Path;
 
-    const DIRTY: &str = "rust/tests/conformance:lint_dirty";
+    use serde_json::Value;
 
-    const UPDATE_TARGET: &str = "//rust/tests/conformance:lint_dirty_lint_test";
+    const DIRTY: &str = "rust/tests/conformance:lint_dirty";
 
     const UPDATE: &str = "tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update";
 
@@ -24,6 +24,7 @@ mod tests {
             dirty: true,
             times: 1,
             host: "linux_x86_64",
+            cross: false,
             debt: "",
             code: 1,
             stderr: &[
@@ -36,6 +37,7 @@ mod tests {
             dirty: true,
             times: 1,
             host: "linux_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=1",
             code: 0,
             stderr: &["4 finding(s), allowed by rust/private/quality/clippy_debt.bzl"],
@@ -45,11 +47,25 @@ mod tests {
             dirty: true,
             times: 1,
             host: "macos_arm64",
+            cross: false,
             debt: "linux_x86_64/clippy::unwrap_used=2",
             code: 1,
             stderr: &[
                 "clippy::len_zero: 1 finding(s), 0 allowed",
-                "findings only macos_arm64 sees can be recorded with `tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`",
+                "findings only macos_arm64 sees can be recorded on macos_arm64 with `tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`\n",
+            ],
+        },
+        Case {
+            name: "a new lint seen for another host names the host and both ways to record it",
+            dirty: true,
+            times: 1,
+            host: "windows_arm64",
+            cross: true,
+            debt: "linux_x86_64/clippy::unwrap_used=2",
+            code: 1,
+            stderr: &[
+                "clippy::len_zero: 1 finding(s), 0 allowed",
+                "findings only windows_arm64 sees can be recorded on windows_arm64 with `tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`, or from this host with `tools/dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_windows_arm64_lint_test -- --update`",
             ],
         },
         Case {
@@ -57,6 +73,7 @@ mod tests {
             dirty: true,
             times: 2,
             host: "linux_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=1",
             code: 1,
             stderr: &["clippy::len_zero: 2 finding(s), 1 allowed"],
@@ -66,6 +83,7 @@ mod tests {
             dirty: true,
             times: 2,
             host: "windows_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=1",
             code: 1,
             stderr: &["clippy::len_zero: 2 finding(s), 1 allowed"],
@@ -75,6 +93,7 @@ mod tests {
             dirty: true,
             times: 1,
             host: "linux_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=2",
             code: 1,
             stderr: &["clippy::len_zero: 1 finding(s), 2 listed", UPDATE],
@@ -84,6 +103,7 @@ mod tests {
             dirty: true,
             times: 1,
             host: "windows_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=2",
             code: 0,
             stderr: &["allowed by"],
@@ -93,6 +113,7 @@ mod tests {
             dirty: true,
             times: 2,
             host: "windows_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=1 windows_x86_64/clippy::len_zero=1",
             code: 0,
             stderr: &["8 finding(s), allowed by"],
@@ -102,6 +123,7 @@ mod tests {
             dirty: true,
             times: 2,
             host: "linux_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=1 windows_x86_64/clippy::len_zero=1",
             code: 1,
             stderr: &["clippy::len_zero: 2 finding(s), 1 allowed"],
@@ -111,6 +133,7 @@ mod tests {
             dirty: true,
             times: 1,
             host: "windows_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=1 windows_x86_64/clippy::len_zero=1",
             code: 1,
             stderr: &[
@@ -123,6 +146,7 @@ mod tests {
             dirty: false,
             times: 1,
             host: "linux_x86_64",
+            cross: false,
             debt: "",
             code: 0,
             stderr: &["no findings"],
@@ -132,6 +156,7 @@ mod tests {
             dirty: false,
             times: 1,
             host: "linux_x86_64",
+            cross: false,
             debt: "linux_x86_64/clippy::len_zero=1",
             code: 1,
             stderr: &["clippy::len_zero: 0 finding(s), 1 listed", UPDATE],
@@ -145,6 +170,7 @@ mod tests {
         dirty: bool,
         times: usize,
         host: &'static str,
+        cross: bool,
         debt: &'static str,
         code: i32,
         stderr: &'static [&'static str],
@@ -173,6 +199,7 @@ mod tests {
         dirty: bool,
         times: usize,
         host: &str,
+        cross: bool,
         debt: &str,
         args: &[&str],
         workspace: Option<&Path>,
@@ -187,10 +214,19 @@ mod tests {
             }
         }
         let workspace = workspace.map(dx_testing::path_text).unwrap_or_default();
+        let (update, host_update) = if cross {
+            (
+                format!("tools/dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_{host}_lint_test -- --update"),
+                UPDATE,
+            )
+        } else {
+            (UPDATE.to_owned(), "")
+        };
         let mut envs = vec![
             ("DX_CLIPPY_LINTED", linted.as_str()),
             ("DX_CLIPPY_DEBT", debt.as_str()),
-            ("DX_CLIPPY_UPDATE_TARGET", UPDATE_TARGET),
+            ("DX_CLIPPY_UPDATE_COMMAND", update.as_str()),
+            ("DX_CLIPPY_HOST_UPDATE_COMMAND", host_update),
             ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
         ];
         if !workspace.is_empty() {
@@ -202,7 +238,15 @@ mod tests {
     #[test]
     fn the_debt_is_a_per_lint_ratchet() {
         for case in CASES {
-            let run = run(case.dirty, case.times, case.host, case.debt, &[], None);
+            let run = run(
+                case.dirty,
+                case.times,
+                case.host,
+                case.cross,
+                case.debt,
+                &[],
+                None,
+            );
             let stderr = &run.stderr;
             assert_eq!(
                 run.status.code(),
@@ -226,7 +270,15 @@ mod tests {
         let file = workspace.join(DEBT_FILE);
         dx_testing::write(&file, OTHER);
 
-        let canonical = run(true, 1, "linux_x86_64", "", &["--update"], Some(&workspace));
+        let canonical = run(
+            true,
+            1,
+            "linux_x86_64",
+            false,
+            "",
+            &["--update"],
+            Some(&workspace),
+        );
         assert_eq!(
             canonical.status.code(),
             Some(0i32),
@@ -244,6 +296,7 @@ mod tests {
             true,
             3,
             "windows_arm64",
+            false,
             "",
             &["--update"],
             Some(&workspace),
@@ -259,6 +312,7 @@ mod tests {
             false,
             1,
             "linux_x86_64",
+            false,
             "",
             &["--update"],
             Some(&workspace),
@@ -283,6 +337,7 @@ mod tests {
         let envs = [
             ("DX_CLIPPY_BATCH", batch.as_str()),
             ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
+            ("DX_CLIPPY_UPDATE_COMMAND", UPDATE),
             ("BUILD_WORKSPACE_DIRECTORY", workspace_text.as_str()),
         ];
         let run = dx_testing::run(&lint.binary, &["--update"], &envs)
@@ -298,5 +353,52 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("\"cli/a:a\""), "{text}");
+    }
+
+    #[test]
+    fn the_lint_update_records_this_hosts_rows_on_every_host() {
+        let workspace = dx_testing::scratch_dir("host_update");
+        let file = workspace.join(DEBT_FILE);
+        dx_testing::write(&file, OTHER);
+        let key = env::var("DX_DIRTY_UPDATE").expect("DX_DIRTY_UPDATE must be set");
+        let binary =
+            dx_testing::rlocation(&key).expect("the lint update must resolve from runfiles");
+        let env_key = env::var("DX_DIRTY_UPDATE_ENV").expect("DX_DIRTY_UPDATE_ENV must be set");
+        let env_path =
+            dx_testing::rlocation(&env_key).expect("the update env must resolve from runfiles");
+        let parsed: Value = serde_json::from_str(&dx_testing::read(&env_path))
+            .expect("the update env must be JSON");
+        let workspace_text = dx_testing::path_text(&workspace);
+        let mut envs: Vec<(&str, &str)> = parsed
+            .as_object()
+            .expect("the update env must be an object")
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.as_str(),
+                    value.as_str().expect("env values are strings"),
+                )
+            })
+            .collect();
+        envs.push(("BUILD_WORKSPACE_DIRECTORY", workspace_text.as_str()));
+        let run = dx_testing::run(&binary, &["--update"], &envs)
+            .expect("the lint update must start");
+        let stderr = &run.stderr;
+        assert_eq!(run.status.code(), Some(0i32), "stderr:\n{stderr}");
+        let os = match env::consts::OS {
+            "macos" => "macos",
+            "windows" => "windows",
+            _ => "linux",
+        };
+        let recorded = stderr
+            .split("recorded 1 on ")
+            .nth(1)
+            .and_then(|rest| rest.split_once(" lint target(s)"))
+            .map(|(host, _)| host)
+            .unwrap_or_default();
+        assert!(
+            recorded.starts_with(&format!("{os}_")),
+            "the update does not record this {os} host's row\nstderr:\n{stderr}"
+        );
     }
 }

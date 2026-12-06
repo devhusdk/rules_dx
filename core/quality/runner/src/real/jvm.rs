@@ -63,7 +63,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let Some(cfg) = call.config else {
                     return Err(missing_base(tool_id));
                 };
-                let classpath = RealBackend::scalafix_classpath(tool_id, tool, scratch)?;
+                // A replay reads the capture of the run that already extracted them.
+                if backend.replay.is_none() {
+                    RealBackend::extract_scalafix_semanticdb(tool_id, tool, scratch)?;
+                }
+                let classpath = super::staging::scalafix_classpath(&super::staging::staged_names(tool), scratch.root())
+                    .classpath;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
                 let context = commands::ScalafixContext {
                     config: cfg,

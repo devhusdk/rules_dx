@@ -217,6 +217,7 @@ pub(super) struct Made {
     pub archives: Vec<(String, String)>,
     pub copies: Vec<(String, String)>,
     pub dirs: Vec<String>,
+    pub extracts: Vec<(String, String)>,
     pub files: Vec<(String, String)>,
     pub outputs: Vec<String>,
 }

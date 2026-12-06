@@ -913,6 +913,8 @@ REAL_RESULT_CASES = [
     _split_case("perlcritic", "lint", "perl", "clean", "//perl/tests/conformance:conformance", "perl/tests/conformance/lib/Greet.pm", "RequireUseStrict"),
     _split_case("perlcritic", "lint", "perl", "dirty", "//perl/tests/conformance:lint_dirty", "perl/tests/conformance/lib/LintDirty.pm", "RequireUseStrict"),
     _split_case("pmd", "lint", "java", "dirty", "//java/tests/conformance:lint_dirty", "java/tests/conformance/LintDirty.java", "CommentRequired"),
+    _split_case("scalafix", "lint", "scala", "clean", "//core/quality/tests/testdata/scalafix_aux:core", "core/quality/tests/testdata/scalafix_aux/Core.scala", "Patch"),
+    _split_case("scalafix", "lint", "scala", "dirty", "//core/quality/tests/testdata/scalafix_aux:unused_lib", "core/quality/tests/testdata/scalafix_aux/Unused.scala", "Patch"),
     _split_case("scalafmt", "format", "scala", "clean", "//scala/tests/conformance:conformance", "scala/tests/conformance/Greet.scala", "file is not formatted", config = "default"),
     _split_case("scalafmt", "format", "scala", "unformatted", "//scala/tests/conformance:format_dirty", "scala/tests/conformance/FormatDirty.scala", "file is not formatted", config = "default"),
     _split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),

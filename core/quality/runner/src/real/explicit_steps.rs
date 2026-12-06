@@ -34,6 +34,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("markdown_check"),
     row("redocly"),
     row("regal"),
+    row("scalafix"),
     row("spotbugs"),
     row("tflint"),
     row("thrift"),
@@ -186,6 +187,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "markdown_check"
                 | "redocly"
                 | "regal"
+                | "scalafix"
                 | "spotbugs"
                 | "tflint"
                 | "thrift"
@@ -204,7 +206,10 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
 
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
 pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
-    matches!(tool_id, "dialyzer" | "spotbugs" | "weeder" | "zanuda")
+    matches!(
+        tool_id,
+        "dialyzer" | "scalafix" | "spotbugs" | "weeder" | "zanuda"
+    )
 }
 
 /// Whether the parse may skip a spawn the plan wrote. Redocly's parse checks each root's references first and spawns only the roots that pass, which needs documents the plan does not read, so the plan spawns every root and the parse takes the runs it needs.
@@ -295,6 +300,7 @@ pub(super) fn plan(
         "tflint" => tflint_steps(input, files)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
+        "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
         "spotbugs" => vec![spotbugs_step(tool_id, input)?],
@@ -569,6 +575,50 @@ fn dialyzer_steps(
         tokenized(TOOL, root, OsStr::new(&setup.input_text))?,
     ));
     Ok(vec![setup.invocation])
+}
+
+/// The jars whose semanticdb exec extracts before a scalafix spawn, and where, as templates.
+pub(super) fn scalafix_extracts(
+    staged: &[&str],
+    scratch_root: &Path,
+    root: &str,
+) -> Result<Vec<(String, String)>, RunnerError> {
+    super::staging::scalafix_classpath(staged, scratch_root)
+        .extracts
+        .iter()
+        .map(|extract| {
+            Ok((
+                tokenized("scalafix", root, extract.0.as_os_str())?,
+                tokenized("scalafix", root, extract.1.as_os_str())?,
+            ))
+        })
+        .collect()
+}
+
+/// One scalafix check over the stage's files, with the semanticdb of every owned jar extracted for its classpath first.
+fn scalafix_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "scalafix";
+    let owned: Vec<PathBuf> = files
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    let refs: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
+    let found = super::staging::scalafix_classpath(input.staged, input.scratch_root);
+    made.extracts = scalafix_extracts(input.staged, input.scratch_root, root)?;
+    let jars: Vec<&Path> = found.classpath.iter().map(PathBuf::as_path).collect();
+    let context = commands::ScalafixContext {
+        config: required(TOOL, input)?,
+        sourceroot: input.scratch_root,
+        classpath: &jars,
+    };
+    commands::scalafix_check(&input.tool.binary, &refs, &context)
+        .map(|invocation| vec![invocation])
+        .map_err(|err| execution(TOOL, err.to_string()))
 }
 
 fn weeder_step(

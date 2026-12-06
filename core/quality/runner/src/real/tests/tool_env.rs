@@ -659,6 +659,16 @@ const CASES: &[Case] = &[
     },
     Case {
         capability: "lint",
+        clean_run: nothing,
+        config: Some("scalafix.conf"),
+        edition: None,
+        file: "a/A.scala",
+        key: "TMPDIR",
+        tool_id: "scalafix",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
         clean_run: spotbugs_clean,
         config: None,
         edition: None,
@@ -1357,6 +1367,19 @@ fn helper_tool(root: &Path, name: &str) -> PathTool {
 }
 
 /// The tool a case runs: toolchain tools keep their relative paths, and every runfiles case gets an absolute binary with its own runfiles laid out beside it.
+/// Jars that hold a semanticdb member, as the full runner extracts them before a scalafix spawn.
+fn scalafix_jars() -> Vec<(String, Vec<u8>)> {
+    let mut writer = dx_archive_testing::RawZip::new();
+    writer
+        .add_file("META-INF/semanticdb/a/A.scala.semanticdb", b"db")
+        .expect("semanticdb member");
+    let jar = writer.finish().expect("jar");
+    vec![
+        ("dx-scalafix/aux/0-lib.jar".to_owned(), jar.clone()),
+        ("dx-scalafix/owned/a.jar".to_owned(), jar),
+    ]
+}
+
 fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
     let configured = RealTool {
         edition: case.edition.map(str::to_owned),
@@ -1405,6 +1428,7 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
             "weeder" => vec![("weeder.hie/A.hie".to_owned(), Vec::new())],
             "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
             "spotbugs" => vec![("dx-spotbugs/owned/a.jar".to_owned(), Vec::new())],
+            "scalafix" => scalafix_jars(),
             _ => configured.tool_files,
         },
         ..configured

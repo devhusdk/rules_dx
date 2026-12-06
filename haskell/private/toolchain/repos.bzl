@@ -1,9 +1,9 @@
 """Hermetic GHC acquisition and toolchain registration."""
 
+load("//core:cell_archive.bzl", "cell_repo")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:host.bzl", "host_cell_of")
 load("//core:repo.bzl", "fetch_pinned")
-load("//core:toolchain.bzl", "cell_repo")
 load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 
 HUB_NAME = "dx_haskell_toolchains"

@@ -1,10 +1,10 @@
 """Pinned compiler releases for the C and C++ toolchains; the GCC archive data is in pins.json."""
 
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_cc_gcc.bzl", "DATA")
 
 LLVM_CLANG_VERSION = "23.1.2"
 
-_GCC = DATA["dx_cc_gcc"]
+_GCC = DATA
 
 GCC_VERSION = _GCC["version"]
 

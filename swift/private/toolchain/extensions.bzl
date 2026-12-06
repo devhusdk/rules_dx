@@ -2,6 +2,7 @@
 
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
 load("//core:host.bzl", "host_cell")
+load("//core:repo.bzl", "hub_repo")
 load("//core/private:pins_data.bzl", "DATA", "PINS")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_linux_repo", "swift_linux_repo", "swift_windows_stub_build")
 
@@ -26,16 +27,6 @@ def swift_toolchain_build():
         for exec_cpu in SWIFT_LINUX_CPUS
         for target_cpu in SWIFT_LINUX_CPUS
     ])
-
-def _build_file_repo_impl(rctx):
-    rctx.file("BUILD.bazel", rctx.attr.build)
-    return rctx.repo_metadata(reproducible = True)
-
-_build_file_repo = repository_rule(
-    implementation = _build_file_repo_impl,
-    doc = "Writes a repository that holds only the given BUILD file.",
-    attrs = {"build": attr.string(mandatory = True, doc = "BUILD file content of the repository.")},
-)
 
 def _swift_impl(module_ctx):
     pins = PINS["dx_swift_format"]
@@ -64,8 +55,8 @@ def _swift_impl(module_ctx):
                 swift_version = pins["swift_windows"]["version"],
             )
         else:
-            _build_file_repo(name = "dx_swift_windows_" + cpu, build = swift_windows_stub_build(cpu))
-    _build_file_repo(name = _TOOLCHAIN_REPO, build = swift_toolchain_build())
+            hub_repo(name = "dx_swift_windows_" + cpu, files = {"BUILD.bazel": swift_windows_stub_build(cpu)})
+    hub_repo(name = _TOOLCHAIN_REPO, files = {"BUILD.bazel": swift_toolchain_build()})
     return module_ctx.extension_metadata(reproducible = True)
 
 swift = module_extension(

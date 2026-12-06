@@ -2,10 +2,10 @@
 
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
 load("//core:pins.bzl", "lock_tag")
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
 
-_PORTABLE_RUBY = DATA["dx_ruby"]["portable_ruby"]
+_PORTABLE_RUBY = DATA["portable_ruby"]
 
 RUBY_VERSION = _PORTABLE_RUBY["version"]
 

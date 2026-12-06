@@ -1,8 +1,8 @@
 """Pinned GHC bindist and native closure identities; the archive data is in pins.json."""
 
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_haskell.bzl", "DATA")
 
-_PINS = DATA["dx_haskell"]
+_PINS = DATA
 
 GHC_VERSION = _PINS["version"]
 

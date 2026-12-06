@@ -1,8 +1,8 @@
 """Pinned Windows SDK Build Tools identity; the archive data is in pins.json."""
 
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_msix.bzl", "DATA")
 
-_BUILDTOOLS = DATA["dx_msix"]["archives"]["buildtools"]
+_BUILDTOOLS = DATA["archives"]["buildtools"]
 
 BUILDTOOLS_VERSION = _BUILDTOOLS["version"]
 

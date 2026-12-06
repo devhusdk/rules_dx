@@ -5,7 +5,7 @@ load("//core:host.bzl", "host_cell")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:repo.bzl", "fetch_pinned")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_android.bzl", "DATA")
 
 ANDROID_NDK_REVISION = "27.0.12077973"
 
@@ -66,7 +66,7 @@ OPT_IN_PACKAGES = [
     "emulator",
 ]
 
-_PINS = DATA["dx_android"]["archives"]
+_PINS = DATA["archives"]
 
 NDK_ARTIFACTS = {
     "linux_x86_64": struct(

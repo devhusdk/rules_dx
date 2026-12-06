@@ -3,9 +3,9 @@
 load("//core:pins.bzl", "lock_problems")
 load("//core:repo.bzl", "fetch_pinned")
 load("//core/modules:langs.bzl", "LANGS")
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private/pins:dx_ruby.bzl", "DATA")
 
-_BUNDLER = DATA["dx_ruby"]["archives"]["bundler"]
+_BUNDLER = DATA["archives"]["bundler"]
 
 _GEMFILE = [hub for hub in LANGS["ruby"]["setup"]["hubs"] if hub["ecosystem"] == "ruby"][0]["manifest"]
 

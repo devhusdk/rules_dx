@@ -168,6 +168,13 @@ rust_binary(
 )
 
 testing_rust_test(
+    name = "repo_rule_closure_test",
+    size = "small",
+    data = ["//:module_srcs"],
+    deps = [":dx_testing"],
+)
+
+testing_rust_test(
     name = "dx_generated_fresh_test",
     data = ["//:module_srcs"],
     deps = [

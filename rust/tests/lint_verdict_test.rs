@@ -115,6 +115,18 @@ mod tests {
             stderr: &["clippy::len_zero: 2 finding(s), 1 allowed"],
         },
         Case {
+            name: "a lower count fails against the host's own extra",
+            dirty: true,
+            times: 1,
+            host: "windows_x86_64",
+            debt: "linux_x86_64/clippy::len_zero=1 windows_x86_64/clippy::len_zero=1",
+            code: 1,
+            stderr: &[
+                "clippy::len_zero: 1 finding(s), 2 listed",
+                "tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update",
+            ],
+        },
+        Case {
             name: "an unlisted clean target passes",
             dirty: false,
             times: 1,
@@ -175,6 +187,7 @@ mod tests {
             ("DX_CLIPPY_DEBT", debt.as_str()),
             ("DX_CLIPPY_DEBT_KEY", DIRTY),
             ("DX_CLIPPY_HOST", host),
+            ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
         ];
         if !workspace.is_empty() {
             envs.push(("BUILD_WORKSPACE_DIRECTORY", workspace.as_str()));
@@ -254,5 +267,35 @@ mod tests {
             text.ends_with("CLIPPY_DEBT = {\n    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n        },\n    },\n    \"windows_arm64\": {\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 2,\n            \"clippy::missing_const_for_fn\": 2,\n            \"clippy::missing_inline_in_public_items\": 2,\n            \"clippy::must_use_candidate\": 2,\n        },\n    },\n}\n"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_batch_update_records_every_target_in_one_write() {
+        let workspace = dx_testing::scratch_dir("batch");
+        let file = workspace.join(DEBT_FILE);
+        dx_testing::write(&file, OTHER);
+        let lint = lint(true);
+        let files = lint.diagnostics.replace(' ', ",");
+        let batch = format!("cli/b:b={files} cli/c:c={files},{files}");
+        let workspace_text = dx_testing::path_text(&workspace);
+        let envs = [
+            ("DX_CLIPPY_BATCH", batch.as_str()),
+            ("DX_CLIPPY_HOST", "linux_x86_64"),
+            ("DX_CLIPPY_CANONICAL_HOST", "linux_x86_64"),
+            ("BUILD_WORKSPACE_DIRECTORY", workspace_text.as_str()),
+        ];
+        let run = dx_testing::run(&lint.binary, &["--update"], &envs)
+            .expect("the lint binary must start");
+        assert_eq!(run.status.code(), Some(0), "stderr:\n{}", run.stderr);
+        let text = dx_testing::read(&file);
+        assert!(
+            text.contains("        \"cli/b:b\": {\n            \"clippy::len_zero\": 1,"),
+            "{text}"
+        );
+        assert!(
+            text.contains("        \"cli/c:c\": {\n            \"clippy::len_zero\": 2,"),
+            "{text}"
+        );
+        assert!(text.contains("\"cli/a:a\""), "{text}");
     }
 }

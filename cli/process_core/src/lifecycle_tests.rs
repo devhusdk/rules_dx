@@ -3,6 +3,7 @@ use core::sync::atomic::AtomicUsize;
 use dx_atomic_fs::lease;
 #[cfg(target_os = "linux")]
 use dx_os_sys::errno;
+#[cfg(target_os = "linux")]
 use dx_os_sys::process::own_group;
 use dx_testing::{assert_alive_lock_released as assert_released, assert_still_held, wait_armed};
 use std::env;

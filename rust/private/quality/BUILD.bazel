@@ -1,5 +1,3 @@
-load("//core:platform_key.bzl", "platform_settings")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = [
@@ -8,11 +6,6 @@ package(default_visibility = [
     "//rust:__subpackages__",
     "//tools/ci:__pkg__",
 ])
-
-platform_settings(
-    names = HOST_PLATFORMS,
-    visibility = ["//:__subpackages__"],
-)
 
 exports_files([
     "clippy_debt.bzl",
@@ -26,6 +19,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "clippy_debt.bzl",
+        "host.bzl",
         "lint_test.bzl",
         "target_lint.bzl",
         "rust.bzl",

@@ -262,6 +262,7 @@ def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_t
         toolchains.append(_BUILD_SCRIPT_CC_ENV)
     features = list(kwargs.pop("features", []))
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
+    rust_target_lint(name + "_", kwargs.get("tags"))
     _cargo_build_script(
         name = name,
         build_script_env = env,

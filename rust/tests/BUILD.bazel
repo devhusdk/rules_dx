@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/private/quality:clippy_debt.bzl", "CLIPPY_DEBT")
+load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":cargo_bazel_generator_tests.bzl", "cargo_bazel_generator_test")
@@ -115,6 +116,7 @@ rustfmt_platform_tests(
 lint_binary(
     name = "lint_dirty_findings",
     testonly = True,
+    canonical_host = CLIPPY_CANONICAL_HOST,
     targets = ["//rust/tests/conformance:lint_dirty"],
 )
 
@@ -128,6 +130,7 @@ filegroup(
 lint_binary(
     name = "lint_clean_findings",
     testonly = True,
+    canonical_host = CLIPPY_CANONICAL_HOST,
     targets = ["//rust/tests/conformance:conformance"],
 )
 

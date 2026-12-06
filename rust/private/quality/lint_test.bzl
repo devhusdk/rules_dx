@@ -9,6 +9,16 @@ _DIAGNOSTICS_ENV = "DX_CLIPPY_DIAGNOSTICS"
 _DEBT_ENV = "DX_CLIPPY_DEBT"
 _DEBT_KEY_ENV = "DX_CLIPPY_DEBT_KEY"
 _HOST_ENV = "DX_CLIPPY_HOST"
+_CANONICAL_HOST_ENV = "DX_CLIPPY_CANONICAL_HOST"
+_BATCH_ENV = "DX_CLIPPY_BATCH"
+
+DxLintInfo = provider(
+    doc = "What a lint test checks, for lint_update to record its clippy debt.",
+    fields = {
+        "diagnostics": "list of File: the clippy diagnostics of the targets",
+        "key": "string: the pkg:name key of the targets in the clippy debt table",
+    },
+)
 
 def _lint_impl(ctx):
     diagnostics = []
@@ -28,8 +38,10 @@ def _lint_impl(ctx):
             _DEBT_KEY_ENV: ctx.attr.debt_key,
             _DIAGNOSTICS_ENV: " ".join([rlocation_path(ctx, f) for f in diagnostics]),
             _HOST_ENV: ctx.attr.host,
+            _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
         }),
         OutputGroupInfo(clippy_diagnostics = depset(diagnostics)),
+        DxLintInfo(diagnostics = diagnostics, key = ctx.attr.debt_key),
     ]
 
 _ATTRS = {
@@ -37,6 +49,10 @@ _ATTRS = {
         default = Label("//rust/private/tools/clippy_findings"),
         executable = True,
         cfg = "target",
+    ),
+    "canonical_host": attr.string(
+        doc = "The platform key of the host whose counts the other hosts' extras are measured against.",
+        mandatory = True,
     ),
     "debt": attr.string_list(
         doc = "The host/lint=count findings the targets may keep.",
@@ -95,6 +111,43 @@ cross_lint_test = rule(
             cfg = _platform_transition,
             mandatory = True,
             providers = [[rust_common.crate_info], [rust_common.test_crate_info]],
+        ),
+    },
+)
+
+def _update_impl(ctx):
+    checker = ctx.executable._checker
+    executable = ctx.actions.declare_file(dx_symlink_executable_name(ctx.label.name, checker))
+    ctx.actions.symlink(output = executable, target_file = checker, is_executable = True)
+    diagnostics = []
+    entries = []
+    for test in ctx.attr.tests:
+        info = test[DxLintInfo]
+        diagnostics.extend(info.diagnostics)
+        entries.append("%s=%s" % (info.key, ",".join([rlocation_path(ctx, f) for f in info.diagnostics])))
+    runfiles = ctx.runfiles(files = [executable] + diagnostics).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
+    return [
+        DefaultInfo(executable = executable, runfiles = runfiles),
+        RunEnvironmentInfo({
+            _BATCH_ENV: " ".join(entries),
+            _HOST_ENV: ctx.attr.host,
+            _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
+        }),
+    ]
+
+lint_update = rule(
+    implementation = _update_impl,
+    doc = "Records the clippy debt of many lint tests on this host in one write of the table; run it with --update.",
+    executable = True,
+    attrs = {
+        "_checker": _ATTRS["_checker"],
+        "canonical_host": _ATTRS["canonical_host"],
+        "host": _ATTRS["host"],
+        "tests": attr.label_list(
+            doc = "The lint_test targets to record.",
+            allow_empty = False,
+            mandatory = True,
+            providers = [DxLintInfo],
         ),
     },
 )

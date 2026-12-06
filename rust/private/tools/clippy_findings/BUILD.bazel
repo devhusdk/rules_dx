@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -26,7 +27,10 @@ rust_test(
     size = "small",
     crate = ":clippy_findings",
     data = ["//rust/private/quality:clippy_debt.bzl"],
-    env = {"DX_CLIPPY_DEBT_FILE": "$(rlocationpath //rust/private/quality:clippy_debt.bzl)"},
+    env = {
+        "DX_CLIPPY_CANONICAL_HOST": CLIPPY_CANONICAL_HOST,
+        "DX_CLIPPY_DEBT_FILE": "$(rlocationpath //rust/private/quality:clippy_debt.bzl)",
+    },
 )
 
 real_source_target(

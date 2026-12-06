@@ -4,8 +4,9 @@
 //! in the load closure of the file that defines its rule. A file generated from every tool's or
 //! every language's data changes whenever any one of them does, so a cached rule whose closure
 //! holds one gets a new key, and a full new copy of its download, on every such change. The same
-//! holds for any frequently changed core file, so a cached rule may load only its own family's
-//! files, the pin entries it reads, and the stable helpers named in `STABLE_FILES`.
+//! holds for any frequently changed core file, so every cached rule's transitive `.bzl` load set
+//! is listed exactly in `CLOSURES`. The list fails when a set grows and when it shrinks, so it
+//! only tightens. No cached rule's load set may read a JSON file outside the rule's own family.
 #[cfg(test)]
 mod tests {
 
@@ -21,28 +22,221 @@ mod tests {
 
     const PIN_ENTRIES: &str = "core/private/pins";
 
-    const PIN_ENTRIES_PREFIX: &str = "core/private/pins/";
-
     const TRIPLE_QUOTES: [&str; 2] = ["\"\"\"", "'''"];
 
-    const STABLE_FILES: [&str; 17] = [
-        "core/cell_archive.bzl",
-        "core/cells.bzl",
-        "core/deb_closure.bzl",
-        "core/fetch.bzl",
-        "core/ghcr.bzl",
-        "core/host.bzl",
-        "core/hub.bzl",
-        "core/jammy_runtime.bzl",
-        "core/license.bzl",
-        "core/lock_repo.bzl",
-        "core/modules/platforms.bzl",
-        "core/modules/toolchain_indexes.bzl",
-        "core/pinned_archive.bzl",
-        "core/platform_key.bzl",
-        "core/root_only.bzl",
-        "core/seven_zip.bzl",
-        "core/toolchain_hub.bzl",
+    const CLOSURES: &[(&str, &[&str])] = &[
+        (
+            "android/private/sdk/repos.bzl",
+            &[
+                "core/cells.bzl",
+                "core/fetch.bzl",
+                "core/host.bzl",
+                "core/modules/platforms.bzl",
+                "core/platform_key.bzl",
+                "core/private/pins/dx_android.bzl",
+            ],
+        ),
+        (
+            "ansible/private/lock/collections_repo.bzl",
+            &["core/fetch.bzl"],
+        ),
+        ("avro/extensions.bzl", &[]),
+        ("bicep/private/registry.bzl", &["core/fetch.bzl"]),
+        (
+            "cc/private/toolchain/gcc_repo/defs.bzl",
+            &["core/fetch.bzl"],
+        ),
+        ("cc/private/toolchain/hub_repo.bzl", &[]),
+        ("cc/private/toolchain/runtime_notice.bzl", &[]),
+        ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
+        (
+            "core/cell_archive.bzl",
+            &["core/fetch.bzl", "core/ghcr.bzl"],
+        ),
+        ("core/lock_repo.bzl", &["core/fetch.bzl"]),
+        ("core/pinned_archive.bzl", &["core/fetch.bzl"]),
+        ("core/quality/artifacts/tests/hub/repos.bzl", &[]),
+        (
+            "core/quality/artifacts/tool_repo.bzl",
+            &["core/fetch.bzl", "core/quality/artifacts/acquire.bzl"],
+        ),
+        ("cuda/private/license.bzl", &[]),
+        (
+            "d/private/toolchain/repos.bzl",
+            &[
+                "core/cell_archive.bzl",
+                "core/deb_closure.bzl",
+                "core/fetch.bzl",
+                "core/ghcr.bzl",
+                "core/host.bzl",
+                "core/jammy_runtime.bzl",
+                "core/private/pins/dx_d.bzl",
+                "core/private/pins/dx_seven_zip.bzl",
+                "core/seven_zip.bzl",
+                "d/private/toolchain/pins.bzl",
+            ],
+        ),
+        ("deploy/private/release/inventory_texts.bzl", &[]),
+        ("elixir/private/hex.bzl", &["core/fetch.bzl"]),
+        ("elixir/private/lock/hex_repo.bzl", &["core/fetch.bzl"]),
+        (
+            "elixir/private/toolchain/repos.bzl",
+            &[
+                "core/fetch.bzl",
+                "core/private/pins/dx_elixir.bzl",
+                "elixir/private/hex.bzl",
+                "elixir/private/toolchain/pins.bzl",
+            ],
+        ),
+        (
+            "erlang/private/toolchain/repos.bzl",
+            &[
+                "core/cell_archive.bzl",
+                "core/deb_closure.bzl",
+                "core/fetch.bzl",
+                "core/ghcr.bzl",
+                "core/jammy_runtime.bzl",
+                "core/private/pins/dx_erlang.bzl",
+                "erlang/private/toolchain/pins.bzl",
+            ],
+        ),
+        (
+            "fortran/private/toolchain/repos.bzl",
+            &[
+                "core/fetch.bzl",
+                "core/private/pins/dx_fortran.bzl",
+                "fortran/private/toolchain/pins.bzl",
+            ],
+        ),
+        (
+            "haskell/private/toolchain/hackage_package.bzl",
+            &[
+                "core/fetch.bzl",
+                "core/private/pins/dx_haskell.bzl",
+                "haskell/private/toolchain/packages.bzl",
+                "haskell/private/toolchain/pins.bzl",
+            ],
+        ),
+        (
+            "haskell/private/toolchain/repos.bzl",
+            &[
+                "core/cell_archive.bzl",
+                "core/deb_closure.bzl",
+                "core/fetch.bzl",
+                "core/ghcr.bzl",
+                "core/host.bzl",
+                "core/private/pins/dx_haskell.bzl",
+                "haskell/private/toolchain/pins.bzl",
+            ],
+        ),
+        ("javascript/private/dev_hub.bzl", &[]),
+        ("ocaml/private/quality/repos.bzl", &["core/fetch.bzl"]),
+        (
+            "ocaml/private/toolchain/repos.bzl",
+            &[
+                "core/cell_archive.bzl",
+                "core/fetch.bzl",
+                "core/ghcr.bzl",
+                "core/modules/platforms.bzl",
+                "core/platform_key.bzl",
+                "core/private/pins/dx_ocaml.bzl",
+                "core/toolchain_hub.bzl",
+                "ocaml/private/toolchain/pins.bzl",
+            ],
+        ),
+        ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
+        ("php/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
+        (
+            "python/private/interpreters.bzl",
+            &[
+                "core/cell_archive.bzl",
+                "core/fetch.bzl",
+                "core/ghcr.bzl",
+                "core/modules/platforms.bzl",
+                "core/modules/toolchain_indexes.bzl",
+                "core/platform_key.bzl",
+                "core/root_only.bzl",
+                "core/toolchain_hub.bzl",
+            ],
+        ),
+        ("python/tests/sdist_cargo_vendor.bzl", &["core/fetch.bzl"]),
+        ("qt/private/toolchain/hub_repo.bzl", &[]),
+        (
+            "qt/private/toolchain/repos.bzl",
+            &[
+                "core/fetch.bzl",
+                "core/host.bzl",
+                "core/hub.bzl",
+                "core/modules/platforms.bzl",
+                "core/platform_key.bzl",
+                "core/private/pins/dx_seven_zip.bzl",
+                "core/seven_zip.bzl",
+                "qt/private/toolchain/layout_linux.bzl",
+                "qt/private/toolchain/layout_macos.bzl",
+                "qt/private/toolchain/layout_windows.bzl",
+                "qt/private/toolchain/linux_arm64.bzl",
+                "qt/private/toolchain/linux_x86_64.bzl",
+                "qt/private/toolchain/macos_arm64.bzl",
+                "qt/private/toolchain/pins.bzl",
+                "qt/private/toolchain/sdk_pins.bzl",
+                "qt/private/toolchain/windows.bzl",
+                "qt/private/toolchain/windows_arm64.bzl",
+                "qt/private/toolchain/windows_x86_64.bzl",
+            ],
+        ),
+        (
+            "ruby/private/coverage/repos.bzl",
+            &[
+                "core/fetch.bzl",
+                "core/private/pins/dx_ruby.bzl",
+                "ruby/private/coverage/pins.bzl",
+            ],
+        ),
+        (
+            "ruby/private/gems_repo.bzl",
+            &["core/fetch.bzl", "core/private/pins/dx_ruby.bzl"],
+        ),
+        (
+            "scala/private/toolchain/config_extension.bzl",
+            &[
+                "core/cell_archive.bzl",
+                "core/fetch.bzl",
+                "core/ghcr.bzl",
+                "core/hub.bzl",
+                "core/modules/platforms.bzl",
+                "core/platform_key.bzl",
+                "core/toolchain_hub.bzl",
+            ],
+        ),
+        (
+            "swift/private/toolchain/repos.bzl",
+            &["core/fetch.bzl", "core/host.bzl"],
+        ),
+        ("terraform/private/provider_repo.bzl", &["core/fetch.bzl"]),
+        ("tools/bazelrc/repos.bzl", &[]),
+        ("tools/ci/repos.bzl", &[]),
+        ("tools/docs/ruby/repos.bzl", &["core/fetch.bzl"]),
+        (
+            "tools/docs/site/browser/repos.bzl",
+            &[
+                "core/fetch.bzl",
+                "core/hub.bzl",
+                "core/modules/platforms.bzl",
+                "core/platform_key.bzl",
+            ],
+        ),
+        (
+            "typescript/private/playwright/repos.bzl",
+            &[
+                "core/deb_closure.bzl",
+                "core/fetch.bzl",
+                "core/hub.bzl",
+                "core/jammy_runtime.bzl",
+                "core/modules/platforms.bzl",
+                "core/platform_key.bzl",
+                "typescript/private/playwright/closure.bzl",
+            ],
+        ),
     ];
 
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
@@ -218,20 +412,86 @@ mod tests {
             .flatten()
     }
 
-    fn unstable_loads(texts: &BTreeMap<String, String>, stable: &[&str]) -> Vec<String> {
+    fn cached_rule_files(texts: &BTreeMap<String, String>) -> Vec<&String> {
+        texts
+            .iter()
+            .filter(|entry| defines_cached_repository_rule(entry.1))
+            .map(|entry| entry.0)
+            .collect()
+    }
+
+    /// The `.bzl` files in the repository that `file` loads, directly or not, without itself.
+    fn load_set(file: &str, texts: &BTreeMap<String, String>) -> BTreeSet<String> {
+        closure(file, texts)
+            .into_iter()
+            .filter(|reached| reached != file && texts.contains_key(reached))
+            .collect()
+    }
+
+    fn closure_drift(
+        texts: &BTreeMap<String, String>,
+        expected: &[(&str, &[&str])],
+    ) -> Vec<String> {
         let mut found = Vec::new();
-        for (file, text) in texts {
-            if !defines_cached_repository_rule(text) {
+        for file in cached_rule_files(texts) {
+            let actual = load_set(file, texts);
+            let Some(pair) = expected.iter().find(|pair| pair.0 == file.as_str()) else {
+                found.push(format!(
+                    "{file} is a cached repository rule missing from CLOSURES: {actual:?}"
+                ));
                 continue;
+            };
+            let allowed: BTreeSet<String> = pair.1.iter().map(|path| (*path).to_owned()).collect();
+            for grown in actual.difference(&allowed) {
+                found.push(format!("{file} now loads {grown}"));
             }
-            for reached in closure(file, texts) {
-                let allowed = reached == *file
-                    || !texts.contains_key(&reached)
-                    || reached.starts_with(PIN_ENTRIES_PREFIX)
-                    || stable.contains(&reached.as_str())
-                    || family(file).is_some_and(|own| family(&reached).as_ref() == Some(&own));
-                if !allowed {
-                    found.push(format!("{file} loads {reached}"));
+            for shrunk in allowed.difference(&actual) {
+                found.push(format!(
+                    "{file} no longer loads {shrunk}; remove it from CLOSURES"
+                ));
+            }
+        }
+        for pair in expected {
+            let rule = pair.0;
+            if !texts
+                .get(rule)
+                .is_some_and(|text| defines_cached_repository_rule(text))
+            {
+                found.push(format!(
+                    "{rule} in CLOSURES is not a cached repository rule file; remove it"
+                ));
+            }
+        }
+        found
+    }
+
+    fn json_labels(text: &str, file: &str) -> Vec<String> {
+        text.split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|quoted| {
+                Path::new(quoted)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+            })
+            .filter_map(|label| resolve(label, file))
+            .collect()
+    }
+
+    fn foreign_json_reads(texts: &BTreeMap<String, String>) -> Vec<String> {
+        let mut found = Vec::new();
+        for rule in cached_rule_files(texts) {
+            let own = family(rule);
+            let mut files = load_set(rule, texts);
+            let _new = files.insert(rule.clone());
+            for file in files {
+                let Some(text) = texts.get(&file) else {
+                    continue;
+                };
+                for json in json_labels(text, &file) {
+                    if family(&json) != own {
+                        found.push(format!("{rule} reads {json} through {file}"));
+                    }
                 }
             }
         }
@@ -290,18 +550,23 @@ mod tests {
     }
 
     #[test]
-    fn cached_repository_rules_load_only_stable_core_files() {
+    fn cached_repository_rule_load_sets_match_the_allowlist() {
         let (_, texts) = source_texts();
-        for file in STABLE_FILES {
-            assert!(
-                texts.contains_key(file),
-                "{file} in STABLE_FILES is not a .bzl file; remove it from the list"
-            );
-        }
-        let found = unstable_loads(&texts, &STABLE_FILES);
+        let found = closure_drift(&texts, CLOSURES);
         assert!(
             found.is_empty(),
-            "a cached repository rule's key covers every .bzl file it loads, so each file below re-fetches the download whenever it changes; move what the rule needs into one of STABLE_FILES (or the rule's own family), or add a rarely changed helper to STABLE_FILES:\n{}",
+            "a cached repository rule's key covers every .bzl file it loads, so each change below re-fetches the download whenever one of them changes; load less, or pass the value the rule needs as an attribute, then update CLOSURES to the exact set:\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn no_cached_repository_rule_reads_another_families_json() {
+        let (_, texts) = source_texts();
+        let found = foreign_json_reads(&texts);
+        assert!(
+            found.is_empty(),
+            "a cached repository rule's key covers every file it reads, so reading another family's JSON re-fetches it on every edit there; move the entry into a core/<name>/pins.json loaded as //core/private/pins:dx_<name>.bzl:\n{}",
             found.join("\n")
         );
     }
@@ -384,26 +649,96 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_loading_an_unlisted_core_file_or_another_family_is_found() {
+    fn a_load_set_that_grows_or_shrinks_is_found() {
         let repos = format!(
-            "\"\"\"Repos.\"\"\"\n\nload(\"//core:fetch.bzl\", \"fetch_pinned\")\nload(\"//core:toolchain.bzl\", \"pin_checks\")\nload(\"//other:own.bzl\", \"X\")\nload(\":own.bzl\", \"Y\")\n\n{CACHED_RULE}"
+            "\"\"\"Repos.\"\"\"\n\nload(\"//core:fetch.bzl\", \"fetch_pinned\")\nload(\"//core:toolchain.bzl\", \"pin_checks\")\nload(\":own.bzl\", \"Y\")\n\n{CACHED_RULE}"
         );
-        let found = unstable_loads(
-            &texts(&[
-                ("lang/private/repos.bzl", &repos),
-                ("lang/private/own.bzl", "\"\"\"Own.\"\"\"\n"),
-                ("other/own.bzl", "\"\"\"Other family.\"\"\"\n"),
-                ("core/fetch.bzl", "\"\"\"Stable.\"\"\"\n"),
-                ("core/toolchain.bzl", "\"\"\"Churns.\"\"\"\n"),
-            ]),
-            &["core/fetch.bzl"],
+        let files = texts(&[
+            ("lang/private/repos.bzl", &repos),
+            (
+                "lang/private/own.bzl",
+                "\"\"\"Own.\"\"\"\nload(\"//core:deep.bzl\", \"D\")\n",
+            ),
+            ("core/fetch.bzl", "\"\"\"Stable.\"\"\"\n"),
+            ("core/toolchain.bzl", "\"\"\"Churns.\"\"\"\n"),
+            ("core/deep.bzl", "\"\"\"Deep.\"\"\"\n"),
+        ]);
+        let exact: &[&str] = &[
+            "core/deep.bzl",
+            "core/fetch.bzl",
+            "core/toolchain.bzl",
+            "lang/private/own.bzl",
+        ];
+        assert_eq!(
+            closure_drift(&files, &[("lang/private/repos.bzl", exact)]),
+            Vec::<String>::new()
         );
+        let grown = closure_drift(
+            &files,
+            &[(
+                "lang/private/repos.bzl",
+                &["core/fetch.bzl", "core/deep.bzl", "lang/private/own.bzl"],
+            )],
+        );
+        assert_eq!(
+            grown,
+            ["lang/private/repos.bzl now loads core/toolchain.bzl"]
+        );
+        let shrunk = closure_drift(
+            &files,
+            &[(
+                "lang/private/repos.bzl",
+                &[
+                    "core/deep.bzl",
+                    "core/fetch.bzl",
+                    "core/gone.bzl",
+                    "core/toolchain.bzl",
+                    "lang/private/own.bzl",
+                ],
+            )],
+        );
+        assert_eq!(
+            shrunk,
+            ["lang/private/repos.bzl no longer loads core/gone.bzl; remove it from CLOSURES"]
+        );
+    }
+
+    #[test]
+    fn a_cached_rule_missing_from_or_wrongly_listed_in_the_allowlist_is_found() {
+        let repos = format!("\"\"\"Repos.\"\"\"\n\n{CACHED_RULE}");
+        let files = texts(&[
+            ("lang/private/repos.bzl", &repos),
+            ("lang/private/plain.bzl", "\"\"\"Plain.\"\"\"\n"),
+        ]);
+        let found = closure_drift(&files, &[("lang/private/plain.bzl", &[])]);
         assert_eq!(
             found,
             [
-                "lang/private/repos.bzl loads core/toolchain.bzl",
-                "lang/private/repos.bzl loads other/own.bzl"
+                "lang/private/repos.bzl is a cached repository rule missing from CLOSURES: {}",
+                "lang/private/plain.bzl in CLOSURES is not a cached repository rule file; remove it"
             ]
+        );
+    }
+
+    #[test]
+    fn a_rule_reading_another_families_json_through_a_load_is_found() {
+        let repos = format!(
+            "\"\"\"Repos.\"\"\"\n\nload(\"//core:shared.bzl\", \"S\")\nload(\":own.bzl\", \"O\")\n\n{CACHED_RULE}"
+        );
+        let found = foreign_json_reads(&texts(&[
+            ("lang/private/repos.bzl", &repos),
+            (
+                "lang/private/own.bzl",
+                "\"\"\"Own.\"\"\"\nX = Label(\"//lang:pins.json\")\n",
+            ),
+            (
+                "core/shared.bzl",
+                "\"\"\"Shared.\"\"\"\nY = Label(\"//other:pins.json\")\n",
+            ),
+        ]));
+        assert_eq!(
+            found,
+            ["lang/private/repos.bzl reads other/pins.json through core/shared.bzl"]
         );
     }
 
@@ -417,28 +752,6 @@ mod tests {
     fn a_triple_quote_inside_a_comment_does_not_hide_the_next_load() {
         let text = "\"\"\"Repos.\"\"\"\n\n# a \"\"\" comment\n\nload(\":a.bzl\", \"A\")\n";
         assert_eq!(loads(text), [":a.bzl"]);
-    }
-
-    #[test]
-    fn a_directory_that_only_starts_with_the_pin_entries_name_is_found() {
-        let repos = format!(
-            "\"\"\"Repos.\"\"\"\n\nload(\"//core/private:pins_data.bzl\", \"DATA\")\nload(\"//core/private/pins:dx_lang.bzl\", \"ENTRY\")\n\n{CACHED_RULE}"
-        );
-        let found = unstable_loads(
-            &texts(&[
-                ("lang/private/repos.bzl", &repos),
-                (
-                    "core/private/pins_data.bzl",
-                    "\"\"\"Generated from every dx_pins tag.\"\"\"\n",
-                ),
-                ("core/private/pins/dx_lang.bzl", "ENTRY = {}\n"),
-            ]),
-            &[],
-        );
-        assert_eq!(
-            found,
-            ["lang/private/repos.bzl loads core/private/pins_data.bzl"]
-        );
     }
 
     #[test]

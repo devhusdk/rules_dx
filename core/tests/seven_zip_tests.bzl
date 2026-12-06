@@ -1,23 +1,21 @@
 """Shared 7-Zip extractor pin tests."""
 
 load("//core:host.bzl", "host_cell_of")
-load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error")
+load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error", "seven_zip_reads_rpm")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 _SHA256 = "0" * 64
 
 _WINDOWS = {"archive": None, "binary": "7zr.exe", "sha256": _SHA256, "urls": ["https://example.com/7zr.exe", "https://mirror.example.com/7zr.exe"]}
 
-_PINS = {
-    "seven_zip": {
-        "linux_x86_64": {"archive": "7z-linux-x64.tar.xz", "binary": "7zzs", "sha256": _SHA256, "urls": ["https://example.com/7z-linux-x64.tar.xz"]},
-        "windows_arm64": _WINDOWS,
-        "windows_x86_64": _WINDOWS,
-    },
+_CELLS = {
+    "linux_x86_64": {"archive": "7z-linux-x64.tar.xz", "binary": "7zzs", "sha256": _SHA256, "urls": ["https://example.com/7z-linux-x64.tar.xz"]},
+    "windows_arm64": _WINDOWS,
+    "windows_x86_64": _WINDOWS,
 }
 
 def _checks():
-    extractors = seven_zip_extractors(_PINS)
+    extractors = seven_zip_extractors(_CELLS)
     return [
         expect_equal("pinned hosts", sorted(extractors.keys()), ["linux_x86_64", "windows_arm64", "windows_x86_64"]),
         expect_equal("archive extractor", extractors["linux_x86_64"], struct(archive = "7z-linux-x64.tar.xz", binary = "7zzs", sha256 = _SHA256, url = "https://example.com/7z-linux-x64.tar.xz")),
@@ -29,6 +27,8 @@ def _checks():
             seven_zip_host_error(extractors, "Mac OS X", "x86_64"),
             "the pinned 7-Zip extractor runs on linux_x86_64, windows_arm64, windows_x86_64 hosts only, not Mac OS X x86_64",
         ),
+        expect_equal("a tar archive extractor reads rpm", seven_zip_reads_rpm(extractors["linux_x86_64"]), True),
+        expect_equal("the 7zr extractor does not read rpm", seven_zip_reads_rpm(extractors["windows_x86_64"]), False),
         expect_equal("hosts", [
             host_cell_of("Windows 11", "amd64"),
             host_cell_of("windows", "aarch64"),

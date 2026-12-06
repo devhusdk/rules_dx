@@ -664,6 +664,7 @@ filegroup(
         "//core/quality/tools/python/sqlfluff:module_srcs",
         "//core/quality/tools/xml:module_srcs",
         "//core/quality/worker:module_srcs",
+        "//core/seven_zip:module_srcs",
         "//core/tests:module_srcs",
         "//core/tests/negative:module_srcs",
         "//csharp:module_srcs",

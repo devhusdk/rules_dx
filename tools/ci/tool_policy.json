@@ -130,6 +130,9 @@
       "tools/yamlfmt",
       "tools/zizmor"
     ],
+    "core/seven_zip/pins.json": [
+      "cells"
+    ],
     "cuda/pins.json": [
       "archives/redist_manifest",
       "archives/rules_cuda",
@@ -332,8 +335,7 @@
       "archives/qt/GPL-3.0-only.txt",
       "archives/qt/LGPL-3.0-only.txt",
       "archives/qt/LicenseRef-Qt-Commercial.txt",
-      "archives/qt/Qt-GPL-exception-1.0.txt",
-      "seven_zip"
+      "archives/qt/Qt-GPL-exception-1.0.txt"
     ],
     "ruby/pins.json": [
       "archives/benchmark-ips",

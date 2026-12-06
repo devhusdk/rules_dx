@@ -23,13 +23,16 @@ _ExecOsInfo = provider(
     fields = {
         "windows": "Whether the execution platform runs Windows.",
         "windows_arm64": "Whether the execution platform runs Windows on arm64.",
+        "macos_x86_64": "Whether the execution platform runs macOS on x86_64.",
     },
 )
 
 def _exec_os_impl(ctx):
     windows = ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
     arm64 = ctx.target_platform_has_constraint(ctx.attr._arm64_cpu[platform_common.ConstraintValueInfo])
-    return [_ExecOsInfo(windows = windows, windows_arm64 = windows and arm64)]
+    macos = ctx.target_platform_has_constraint(ctx.attr._macos_os[platform_common.ConstraintValueInfo])
+    x86_64 = ctx.target_platform_has_constraint(ctx.attr._x86_64_cpu[platform_common.ConstraintValueInfo])
+    return [_ExecOsInfo(windows = windows, windows_arm64 = windows and arm64, macos_x86_64 = macos and x86_64)]
 
 _exec_os = rule(
     implementation = _exec_os_impl,
@@ -37,6 +40,8 @@ _exec_os = rule(
     attrs = {
         "_windows_os": attr.label(default = "@platforms//os:windows"),
         "_arm64_cpu": attr.label(default = "@platforms//cpu:arm64"),
+        "_macos_os": attr.label(default = "@platforms//os:macos"),
+        "_x86_64_cpu": attr.label(default = "@platforms//cpu:x86_64"),
     },
 )
 
@@ -72,6 +77,8 @@ def _consumer_policy_impl(ctx):
     skipped = ctx.attr.windows_exec_skipped if exec_os.windows else []
     if exec_os.windows_arm64:
         skipped = skipped + ctx.attr.windows_arm64_exec_skipped
+    if exec_os.macos_x86_64:
+        skipped = skipped + ctx.attr.macos_x86_64_exec_skipped
     expected = [name for name in ctx.attr.expected_dx_results if name not in skipped]
     if results != expected:
         fail("consumer policy config " + ctx.attr.config + " publishes " +
@@ -80,7 +87,7 @@ def _consumer_policy_impl(ctx):
     unnoted = [name for name in skipped if name.removesuffix(".pb") + "-skips.txt" not in skips]
     if unnoted:
         fail("consumer policy config " + ctx.attr.config + " drops " + str(unnoted) +
-             " on a Windows execution platform without a skip note for " + str(subjects))
+             " on this execution platform without a skip note for " + str(subjects))
     windows = ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
     out = ctx.actions.declare_file(ctx.label.name + (".bat" if windows else ".sh"))
     ctx.actions.write(
@@ -109,6 +116,9 @@ _consumer_policy_test = rule(
             ),
             "windows_arm64_exec_skipped": attr.string_list(
                 doc = "Further expected results a Windows arm64 execution platform reports as skipped because a tool has no windows_arm64 build.",
+            ),
+            "macos_x86_64_exec_skipped": attr.string_list(
+                doc = "Further expected results a macOS x86_64 execution platform reports as skipped because a tool has no macos_x86_64 build.",
             ),
             "_windows_os": attr.label(
                 default = "@platforms//os:windows",
@@ -280,15 +290,17 @@ def consumer_policy_tests(name, cases, **kwargs):
     for case in cases:
         skipped = case.get("windows_exec_skipped", [])
         arm64_skipped = case.get("windows_arm64_exec_skipped", [])
-        unexpected = [result for result in skipped + arm64_skipped if result not in case["expected_dx_results"]]
+        macos_skipped = case.get("macos_x86_64_exec_skipped", [])
+        unexpected = [result for result in skipped + arm64_skipped + macos_skipped if result not in case["expected_dx_results"]]
         if unexpected:
-            fail("%s: case %s skips %s on Windows, which are not in its expected_dx_results" % (name, case["case"], unexpected))
+            fail("%s: case %s skips %s on some execution platform, which are not in its expected_dx_results" % (name, case["case"], unexpected))
         subjects = {_subject_attr(key): case["subject"] for key in _result_keys(case["expected_dx_results"], case.get("absent_keys", []))}
         _consumer_policy_test(
             name = name + "_" + case["case"] + "_test",
             expected_dx_results = case["expected_dx_results"],
             windows_exec_skipped = skipped,
             windows_arm64_exec_skipped = arm64_skipped,
+            macos_x86_64_exec_skipped = macos_skipped,
             config = case["config"],
             exec_os = ":" + exec_os,
             **dict(kwargs, **subjects)

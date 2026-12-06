@@ -17,6 +17,9 @@ pub const DRAFTS: [&str; 5] = [
     "https://json-schema.org/draft/2020-12/schema",
 ];
 
+const DATA_KEYWORDS: [&str; 4] = ["enum", "const", "default", "examples"];
+const REF_KEYWORDS: [&str; 3] = ["$ref", "$dynamicRef", "$recursiveRef"];
+
 /// File format of a document that a schema checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Filetype {
@@ -104,6 +107,87 @@ pub struct Config {
     pub schemas: Vec<Schema>,
     /// Referenced schema files the config declares.
     pub resources: Vec<Resource>,
+}
+
+/// A document that may fall under a schema.
+#[derive(Debug, Clone, Copy)]
+pub struct Candidate<'a> {
+    /// Path of the document.
+    pub path: &'a str,
+    /// Format of the document.
+    pub filetype: Filetype,
+    /// Contents of the document.
+    pub bytes: &'a [u8],
+}
+
+/// The documents one schema checks in one format.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    /// Index of the schema in the config.
+    pub schema: usize,
+    /// Format of the documents.
+    pub filetype: Filetype,
+    /// Paths of the documents.
+    pub files: Vec<String>,
+}
+
+/// Maps schema URLs to the local files that stand in for them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefMap {
+    /// Local file for each URL.
+    pub map: BTreeMap<String, PathBuf>,
+}
+
+impl RefMap {
+    /// Serializes the map as a JSON object from URL to POSIX path.
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        let map: BTreeMap<&str, String> = self
+            .map
+            .iter()
+            .map(|(uri, path)| (uri.as_str(), dx_path::posix(path)))
+            .collect();
+        serde_json::to_string(&map).unwrap_or_default()
+    }
+}
+
+struct Walk {
+    draft4: bool,
+    ids: Vec<Url>,
+    refs: Vec<Url>,
+}
+
+impl Walk {
+    fn visit(&mut self, value: &Value, base: Option<&Url>) {
+        match value {
+            Value::Array(items) => items.iter().for_each(|item| self.visit(item, base)),
+            Value::Object(map) => {
+                let id_key = if self.draft4 { "id" } else { "$id" };
+                let mut here = base.cloned();
+                if let Some(id) = map.get(id_key).and_then(Value::as_str)
+                    && let Some(next) = join(base, id)
+                {
+                    self.ids.push(next.clone());
+                    here = Some(next);
+                }
+                for (key, member) in map {
+                    if REF_KEYWORDS.contains(&key.as_str()) {
+                        if let Some(reference) = member.as_str()
+                            && let Some(target) = join(here.as_ref(), reference)
+                        {
+                            self.refs.push(target);
+                        }
+                        continue;
+                    }
+                    if DATA_KEYWORDS.contains(&key.as_str()) {
+                        continue;
+                    }
+                    self.visit(member, here.as_ref());
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+        }
+    }
 }
 
 fn staged_path(dir: &Path, rel: &str) -> Result<PathBuf, String> {
@@ -217,28 +301,6 @@ pub fn stand_in_url(config: &Config, url: &str) -> Option<String> {
         .iter()
         .find(|resource| resource.url.as_deref() == Some(url))?;
     Url::from_file_path(&resource.path).ok().map(String::from)
-}
-
-/// A document that may fall under a schema.
-#[derive(Debug, Clone, Copy)]
-pub struct Candidate<'a> {
-    /// Path of the document.
-    pub path: &'a str,
-    /// Format of the document.
-    pub filetype: Filetype,
-    /// Contents of the document.
-    pub bytes: &'a [u8],
-}
-
-/// The documents one schema checks in one format.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Group {
-    /// Index of the schema in the config.
-    pub schema: usize,
-    /// Format of the documents.
-    pub filetype: Filetype,
-    /// Paths of the documents.
-    pub files: Vec<String>,
 }
 
 fn marker_value<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
@@ -363,26 +425,6 @@ pub fn draft_gate(path: &str, schema: &Value) -> Result<(), String> {
     }
 }
 
-/// Maps schema URLs to the local files that stand in for them.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RefMap {
-    /// Local file for each URL.
-    pub map: BTreeMap<String, PathBuf>,
-}
-
-impl RefMap {
-    /// Serializes the map as a JSON object from URL to POSIX path.
-    #[must_use]
-    pub fn to_json(&self) -> String {
-        let map: BTreeMap<&str, String> = self
-            .map
-            .iter()
-            .map(|(uri, path)| (uri.as_str(), dx_path::posix(path)))
-            .collect();
-        serde_json::to_string(&map).unwrap_or_default()
-    }
-}
-
 fn strip_fragment(uri: &str) -> &str {
     uri.split_once('#').map_or(uri, |(head, _)| head)
 }
@@ -404,48 +446,6 @@ fn join(base: Option<&Url>, reference: &str) -> Option<Url> {
     match base {
         Some(base) => base.join(reference).ok(),
         None => Url::parse(reference).ok(),
-    }
-}
-
-const DATA_KEYWORDS: [&str; 4] = ["enum", "const", "default", "examples"];
-const REF_KEYWORDS: [&str; 3] = ["$ref", "$dynamicRef", "$recursiveRef"];
-
-struct Walk {
-    draft4: bool,
-    ids: Vec<Url>,
-    refs: Vec<Url>,
-}
-
-impl Walk {
-    fn visit(&mut self, value: &Value, base: Option<&Url>) {
-        match value {
-            Value::Array(items) => items.iter().for_each(|item| self.visit(item, base)),
-            Value::Object(map) => {
-                let id_key = if self.draft4 { "id" } else { "$id" };
-                let mut here = base.cloned();
-                if let Some(id) = map.get(id_key).and_then(Value::as_str)
-                    && let Some(next) = join(base, id)
-                {
-                    self.ids.push(next.clone());
-                    here = Some(next);
-                }
-                for (key, member) in map {
-                    if REF_KEYWORDS.contains(&key.as_str()) {
-                        if let Some(reference) = member.as_str()
-                            && let Some(target) = join(here.as_ref(), reference)
-                        {
-                            self.refs.push(target);
-                        }
-                        continue;
-                    }
-                    if DATA_KEYWORDS.contains(&key.as_str()) {
-                        continue;
-                    }
-                    self.visit(member, here.as_ref());
-                }
-            }
-            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
-        }
     }
 }
 
@@ -647,6 +647,8 @@ pub fn locate(bytes: &[u8], filetype: Filetype, json_path: &str) -> (u64, u64) {
 mod tests {
     use super::*;
 
+    const ID_CONFIG: &str = r#"{"schemas":[{"schema":"a.json","files":["x"]}],"resources":[{"schema":"dep.json","url":"https://e.test/s/dep.json"}]}"#;
+
     fn config(json: &str) -> Config {
         parse_config(Path::new("cfg/x.schemas.json"), json.as_bytes()).expect("config")
     }
@@ -809,8 +811,6 @@ mod tests {
                 .ok_or_else(|| std::io::Error::other("missing"))
         })
     }
-
-    const ID_CONFIG: &str = r#"{"schemas":[{"schema":"a.json","files":["x"]}],"resources":[{"schema":"dep.json","url":"https://e.test/s/dep.json"}]}"#;
 
     #[test]
     fn id_relative_ref_to_a_pinned_dep_is_allowed() {

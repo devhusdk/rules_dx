@@ -8,6 +8,17 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
+const SCRATCH_REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
+
+#[cfg(windows)]
+const ERROR_SHARING_VIOLATION: i32 = 32;
+
+/// Ambient variables a Windows tool spawn keeps, since the OS loader needs them.
+pub const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
+
+/// How long a tool may run before it is stopped.
+pub const SPAWN_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// What a mirrored file holds: its bytes or a link to a file elsewhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MirrorContents {
@@ -51,26 +62,6 @@ pub struct StagedFile {
 pub struct Scratch {
     dir: tempfile::TempDir,
     root: PathBuf,
-}
-
-#[cfg(windows)]
-fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
-    let full = dx_path::without_verbatim(&dir.canonicalize()?);
-    let drive = full
-        .to_str()
-        .is_some_and(dx_path::drive_rooted)
-        .then_some(full);
-    Ok(drive.unwrap_or_else(|| {
-        dir.to_str().map_or_else(
-            || dir.to_owned(),
-            |text| PathBuf::from(text.replace('/', "\\")),
-        )
-    }))
-}
-
-#[cfg(not(windows))]
-fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
-    dir.canonicalize()
 }
 
 impl Scratch {
@@ -193,10 +184,36 @@ impl Scratch {
     }
 }
 
-const SCRATCH_REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
+/// The exit code and captured output of a spawned tool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChildOutput {
+    /// Exit code, or `None` when the tool did not exit normally.
+    pub code: Option<i32>,
+    /// Captured standard output.
+    pub stdout: Vec<u8>,
+    /// Captured standard error.
+    pub stderr: Vec<u8>,
+}
 
 #[cfg(windows)]
-const ERROR_SHARING_VIOLATION: i32 = 32;
+fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
+    let full = dx_path::without_verbatim(&dir.canonicalize()?);
+    let drive = full
+        .to_str()
+        .is_some_and(dx_path::drive_rooted)
+        .then_some(full);
+    Ok(drive.unwrap_or_else(|| {
+        dir.to_str().map_or_else(
+            || dir.to_owned(),
+            |text| PathBuf::from(text.replace('/', "\\")),
+        )
+    }))
+}
+
+#[cfg(not(windows))]
+fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
+    dir.canonicalize()
+}
 
 fn held(err: &io::Error) -> bool {
     #[cfg(windows)]
@@ -258,20 +275,6 @@ fn ensure_no_symlink_prefix(root: &Path, path: &Path, rel: &Path) -> io::Result<
     }
     Ok(())
 }
-
-/// The exit code and captured output of a spawned tool.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChildOutput {
-    /// Exit code, or `None` when the tool did not exit normally.
-    pub code: Option<i32>,
-    /// Captured standard output.
-    pub stdout: Vec<u8>,
-    /// Captured standard error.
-    pub stderr: Vec<u8>,
-}
-
-/// Ambient variables a Windows tool spawn keeps, since the OS loader needs them.
-pub const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
 
 /// Builds the environment a tool runs with, from `extra` and the `ambient` variables worth keeping.
 #[must_use]
@@ -337,9 +340,6 @@ fn build_env(
     }
     out
 }
-
-/// How long a tool may run before it is stopped.
-pub const SPAWN_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Runs `argv` in `cwd` with `env`, stopping it after `SPAWN_TIMEOUT`.
 pub fn spawn(

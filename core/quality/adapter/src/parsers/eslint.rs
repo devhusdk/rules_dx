@@ -172,6 +172,11 @@ mod tests {
     const ESLINT_CLEAN: &str =
         r#"[{"filePath":"/s/clean.js","messages":[],"errorCount":0,"warningCount":0}]"#;
 
+    const GRAPHQL_DIRTY: &str = r#"[{"filePath":"/s/api/query.graphql","messages":[{"ruleId":"@graphql-eslint/fields-on-correct-type","severity":2,"message":"Cannot query field \"email\" on type \"User\".","line":3,"column":5,"endLine":3,"endColumn":10}],"errorCount":1,"warningCount":0}]"#;
+
+    const GRAPHQL_CLEAN: &str =
+        r#"[{"filePath":"/s/api/query.graphql","messages":[],"errorCount":0,"warningCount":0}]"#;
+
     #[test]
     fn eslint_reports_rules_with_extents() {
         let findings =
@@ -262,11 +267,6 @@ mod tests {
             crate::place_finding(&at_end_findings[0].finding, "a.js", source).expect("placed");
         assert_eq!(at_end_placed.end_byte, Some(28));
     }
-
-    const GRAPHQL_DIRTY: &str = r#"[{"filePath":"/s/api/query.graphql","messages":[{"ruleId":"@graphql-eslint/fields-on-correct-type","severity":2,"message":"Cannot query field \"email\" on type \"User\".","line":3,"column":5,"endLine":3,"endColumn":10}],"errorCount":1,"warningCount":0}]"#;
-
-    const GRAPHQL_CLEAN: &str =
-        r#"[{"filePath":"/s/api/query.graphql","messages":[],"errorCount":0,"warningCount":0}]"#;
 
     #[test]
     fn graphql_eslint_reports_clean_and_dirty_files() {

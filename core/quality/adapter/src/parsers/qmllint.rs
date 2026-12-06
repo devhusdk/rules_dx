@@ -9,6 +9,25 @@ const TOOL: &str = "qmllint";
 const REVISION: u64 = 6;
 const FAILED: i32 = 255;
 
+const TYPECHECK_IDS: &[&str] = &[
+    "alias-cycle",
+    "bad-signal-handler-parameters",
+    "enums-are-not-types",
+    "import",
+    "incompatible-type",
+    "inheritance-cycle",
+    "missing-enum-entry",
+    "missing-property",
+    "missing-type",
+    "non-list-property",
+    "read-only-property",
+    "required",
+    "restricted-type",
+    "uncreatable-type",
+    "unresolved-alias",
+    "unresolved-type",
+];
+
 #[derive(Debug, Deserialize)]
 struct QmlLintReport {
     files: Vec<QmlLintFile>,
@@ -40,25 +59,6 @@ pub enum QmllintView {
     /// The Typecheck.
     Typecheck,
 }
-
-const TYPECHECK_IDS: &[&str] = &[
-    "alias-cycle",
-    "bad-signal-handler-parameters",
-    "enums-are-not-types",
-    "import",
-    "incompatible-type",
-    "inheritance-cycle",
-    "missing-enum-entry",
-    "missing-property",
-    "missing-type",
-    "non-list-property",
-    "read-only-property",
-    "required",
-    "restricted-type",
-    "uncreatable-type",
-    "unresolved-alias",
-    "unresolved-type",
-];
 
 fn is_fatal(record: &QmlLintRecord) -> bool {
     record.id == "syntax"

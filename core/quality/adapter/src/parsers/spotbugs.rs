@@ -8,6 +8,10 @@ use super::common::{FileFinding, ParseError};
 use super::sarif::{read_sarif, sarif_findings};
 use crate::ColumnEncoding;
 
+/// Path components that only generated output lives under: Bazel output trees, fetched
+/// external repositories and the JMH annotation processor's source directory.
+const GENERATED_COMPONENTS: [&str; 3] = ["bazel-out", "external", "jmh_generated"];
+
 fn file_name(path: &str) -> Option<&str> {
     Path::new(path).file_name()?.to_str()
 }
@@ -56,10 +60,6 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
         }
     }
 }
-
-/// Path components that only generated output lives under: Bazel output trees, fetched
-/// external repositories and the JMH annotation processor's source directory.
-const GENERATED_COMPONENTS: [&str; 3] = ["bazel-out", "external", "jmh_generated"];
 
 /// Whether the result sits in generated code no checked file owns, such as sources an annotation
 /// processor wrote. A finding in any other unmatched file stays, so it still fails as unknown.
@@ -117,11 +117,14 @@ pub fn parse_spotbugs(
     }
     sarif_findings("spotbugs", &log, code, files, ColumnEncoding::Utf16)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const SARIF: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"NP_NULL_ON_SOME_PATH","level":"warning","message":{"text":"Possible null pointer dereference."},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/Dirty.java"},"region":{"startLine":5,"startColumn":5,"endLine":5,"endColumn":9}}}]}]}]}"#;
+
+    const PACKAGED: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"dx/a/Dirty.java"},"region":{"startLine":5}}}]}]}]}"#;
 
     #[test]
     fn spotbugs_reports_sarif_ranges() {
@@ -193,8 +196,6 @@ mod tests {
             "{lookalike}"
         );
     }
-
-    const PACKAGED: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"dx/a/Dirty.java"},"region":{"startLine":5}}}]}]}]}"#;
 
     #[test]
     fn a_package_relative_uri_resolves_to_the_checked_file_outside_the_package_dir() {

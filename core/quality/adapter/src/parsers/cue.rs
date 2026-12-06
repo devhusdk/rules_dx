@@ -193,6 +193,7 @@ mod tests {
 
     const DIRTY: &str = "diff other/o.cue.orig other/o.cue\n--- other/o.cue.orig\n+++ other/o.cue\n@@ -1,3 +1,3 @@\n package other\n \n-x:   1\n+x: 1\n\n";
     const BROKEN: &str = "expected '}', found 'EOF':\n    ./pkg/bad.cue:2:8\nexpected operand, found 'EOF':\n    ./pkg/c.cue:2:8\n";
+    const VET: &str = "greeting.name: conflicting values 1 and string (mismatched types int and string):\n    ./lib/g.cue:4:11\n    ./main.cue:5:11\n    ./main.cue:6:8\n";
 
     fn scratch() -> &'static Path {
         Path::new("/tmp/dx-scratch")
@@ -287,7 +288,6 @@ mod tests {
         .expect_err("unchecked file fails");
         assert!(matches!(second, ParseError::UnknownFile { .. }));
     }
-    const VET: &str = "greeting.name: conflicting values 1 and string (mismatched types int and string):\n    ./lib/g.cue:4:11\n    ./main.cue:5:11\n    ./main.cue:6:8\n";
 
     fn vet_files() -> [&'static str; 2] {
         ["/tmp/dx-scratch/lib/g.cue", "/tmp/dx-scratch/main.cue"]

@@ -95,6 +95,8 @@ mod tests {
 
     const DIRTY: &str = "sub/main.tf\nsub/Other.tf\n";
 
+    const BROKEN: &str = "\nError: Invalid expression\n\n  on sub/main.tf line 2, in resource \"a\" \"b\":\n   2:   x = \n   3: }\n\nExpected the start of an expression, but found an invalid expression token.\n\n\nError: Unclosed configuration block\n\n  on sub/Other.tf line 1, in a:\n   1: a {\n\nThere is no closing brace for this block before the end of the file.\n";
+
     fn scratch() -> &'static Path {
         Path::new("/tmp/dx-scratch")
     }
@@ -164,8 +166,6 @@ mod tests {
         .expect("parsed");
         assert_eq!(findings[0].file, "/tmp/dx-scratch/sub/main.tf");
     }
-
-    const BROKEN: &str = "\nError: Invalid expression\n\n  on sub/main.tf line 2, in resource \"a\" \"b\":\n   2:   x = \n   3: }\n\nExpected the start of an expression, but found an invalid expression token.\n\n\nError: Unclosed configuration block\n\n  on sub/Other.tf line 1, in a:\n   1: a {\n\nThere is no closing brace for this block before the end of the file.\n";
 
     #[test]
     fn terraform_syntax_errors_become_located_errors() {

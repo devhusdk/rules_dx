@@ -76,6 +76,8 @@ pub fn parse_ansible_lint(
 mod tests {
     use super::*;
 
+    const FILES: [&str; 2] = ["/scratch/a.yml", "/scratch/b.yml"];
+
     fn log(results: &str) -> String {
         format!(
             r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"ansible-lint"}}}},"originalUriBaseIds":{{"SRCROOT":{{"uri":"file:///scratch/"}}}},"results":[{results}]}}]}}"#
@@ -87,8 +89,6 @@ mod tests {
             r#"{{"ruleId":"{rule}","level":"{level}","message":{{"text":"msg"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"{path}","uriBaseId":"SRCROOT"}},"region":{{"startLine":3}}}}}}]}}"#
         )
     }
-
-    const FILES: [&str; 2] = ["/scratch/a.yml", "/scratch/b.yml"];
 
     #[test]
     fn clean_run() {

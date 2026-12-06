@@ -3,20 +3,6 @@
     reason = "fakes implement the spawn function-pointer signature"
 )]
 
-use super::real_core::*;
-use super::real_fixtures::*;
-use super::*;
-use crate::{full_selection, run_convergence, synthetic::per_path};
-use core::cell::RefCell;
-use core::fmt::Write as _;
-use quality_adapter::exec::{MirrorContents, MirrorFile};
-use quality_adapter::parsers::buildifier::parse_buildifier;
-use quality_adapter::parsers::eslint::parse_eslint;
-use quality_adapter::parsers::ruff::parse_ruff;
-use quality_result::MAX_COMPLETED_ROUNDS;
-use quality_result::encode_validated;
-use quality_result::proto::Convergence;
-
 #[path = "real/tests/common.rs"]
 mod common;
 #[path = "real/tests/js.rs"]
@@ -32,7 +18,110 @@ mod tombi;
 #[path = "real/tests/tool_env.rs"]
 mod tool_env;
 
+use super::real_core::*;
+use super::real_fixtures::*;
+use super::*;
+use crate::{full_selection, run_convergence, synthetic::per_path};
+use core::cell::RefCell;
+use core::fmt::Write as _;
+use quality_adapter::exec::{MirrorContents, MirrorFile};
+use quality_adapter::parsers::buildifier::parse_buildifier;
+use quality_adapter::parsers::eslint::parse_eslint;
+use quality_adapter::parsers::ruff::parse_ruff;
+use quality_result::MAX_COMPLETED_ROUNDS;
+use quality_result::encode_validated;
+use quality_result::proto::Convergence;
+
 use common::*;
+
+const HADOLINT_DIRTY: &str = concat!(
+    "FROM ubuntu:24.04@sha256:",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+    "RUN curl -sSL https://example.com/a.tgz | tar xz\n",
+);
+const HADOLINT_UNPINNED: &str =
+    "FROM ubuntu:24.04\nRUN curl -sSL https://example.com/a.tgz | tar xz\n";
+
+const CHECKMAKE_DIRTY: &str = "all:\n\t@true\n";
+
+const GERSEMI_DIRTY: &str = "BAD\n";
+
+const ELVIS_DIRTY: &str = "-module(a).\nf() -> io:format(\"x\").\n";
+
+const REDOCLY_ROOT: &str = "openapi: 3.1.0\ninfo:\n  title: Pets\n  version: '1'\npaths: {}\n";
+
+static RUSTFMT_SESSION_LOG: SpawnLog = std::sync::Mutex::new(Vec::new());
+
+const DEADNIX_DIRTY: &str = "let\n  a = 1;\nin\n2\n";
+
+const KUBECONFORM_CONFIG_REL: &str = "k8s/schemas.kubeconform.json";
+const KUBECONFORM_MANIFEST: &str = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: \"2\"\n";
+
+static KUBECONFORM_SPAWNS: SpawnCount = SpawnCount::new();
+
+const CFN_TEMPLATE: &str = "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n";
+const CFN_CLEAN: &str =
+    "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n";
+
+static CFN_LINT_SPAWNS: SpawnCount = SpawnCount::new();
+
+const BICEP_CLEAN: &str = "param name string\noutput value string = name\n";
+const BICEP_DIRTY: &str = "param  name  string\noutput value string = name\n";
+const BICEP_UNUSED: &str = "param unused string\n";
+const BICEP_REGISTRY: &str = "module m 'br:mcr.microsoft.com/bicep/avm/res/foo:1.0' = {}\n";
+
+const CMAKELINT_DIRTY: &str = "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n";
+const CMAKELINT_CLEAN: &str = "cmake_minimum_required(VERSION 3.20)\n";
+
+static CMAKELINT_SPAWNS: SpawnCount = SpawnCount::new();
+
+const SQL_DIRTY: &str = "select a,b from t\n";
+const SQL_CLEAN: &str = "select a from t\n";
+
+static SQLFLUFF_SPAWNS: SpawnCount = SpawnCount::new();
+
+const SQLFLUFF_CONFIG: &str = "[sqlfluff]\ntemplater = raw\n";
+
+thread_local! {
+    static SQLFLUFF_FORMAT_ARGV: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    static SQLFLUFF_DIALECT_RUNS: RefCell<Vec<(String, Vec<String>)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    static SQLFLUFF_NESTED_ARGV: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
+}
+
+const TYPST_DIRTY: &str = "#let   x = 1\n";
+const TYPST_CLEAN: &str = "#let x = 1\n";
+const TYPST_ERRONEOUS: &str = "#let x = (erroneous\n";
+
+const NIXFMT_CLEAN: &str = "{ a = 1; }\n";
+
+const TOPIARY_CLEAN: &str = "let x = 1\n";
+
+static TFLINT_SPAWNS: SpawnCount = SpawnCount::new();
+
+const LATEX_DIRTY: &str = "\\begin{itemize}\n\\item one\n\\end{itemize}\n";
+const LATEX_CLEAN: &str = "\\begin{itemize}\n\t\\item one\n\\end{itemize}\n";
+
+const CHKTEX_DIRTY: &str = "See \\ref{a}.\n";
+const CHKTEX_WARNING: &str = ":1:5:5:Warning:2:Non-breaking space (`~') should have been used.\n";
+
+const DIALYZER_SRC: &str = "-module(a).\n\nf() -> ok.\ng() ->\n    foo:bar(1), ok.\n";
+
+const ANSIBLE_CLEAN_SARIF: &str =
+    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"ansible-lint"}},"results":[]}]}"#;
+
+thread_local! {
+    static TERRAFORM_CALLS: RefCell<Vec<Vec<String>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+type SpawnLog = std::sync::Mutex<Vec<(bool, PathBuf, usize)>>;
 
 #[test]
 fn escaping_paths_fail_the_action() {
@@ -892,14 +981,6 @@ fn hadolint_bound(
     hadolint_report(argv, env)
 }
 
-const HADOLINT_DIRTY: &str = concat!(
-    "FROM ubuntu:24.04@sha256:",
-    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
-    "RUN curl -sSL https://example.com/a.tgz | tar xz\n",
-);
-const HADOLINT_UNPINNED: &str =
-    "FROM ubuntu:24.04\nRUN curl -sSL https://example.com/a.tgz | tar xz\n";
-
 #[test]
 fn hadolint_check_runs_with_the_bound_config_and_is_check_only() {
     let backend = backend_for(
@@ -1073,8 +1154,6 @@ fn checkmake_ignores_config(
     checkmake_report(argv, env, false)
 }
 
-const CHECKMAKE_DIRTY: &str = "all:\n\t@true\n";
-
 #[test]
 fn checkmake_check_runs_with_the_bound_config_and_is_check_only() {
     let backend = backend_for(
@@ -1207,8 +1286,6 @@ fn gersemi_bound(
 ) -> io::Result<ChildOutput> {
     gersemi_run(argv, env, "cfg/.gersemirc", b"indent: 2\n")
 }
-
-const GERSEMI_DIRTY: &str = "BAD\n";
 
 #[test]
 fn gersemi_check_runs_with_the_bound_config_and_check_never_writes() {
@@ -1497,8 +1574,6 @@ fn elvis_bound(
     elvis_report(argv, cwd, "cfg/elvis.config")
 }
 
-const ELVIS_DIRTY: &str = "-module(a).\nf() -> io:format(\"x\").\n";
-
 #[test]
 fn elvis_check_runs_with_the_bound_config_and_is_check_only() {
     let backend = backend_for(
@@ -1547,8 +1622,6 @@ fn elvis_bound_config_reaches_the_tool() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].path, "src/a.erl");
 }
-
-const REDOCLY_ROOT: &str = "openapi: 3.1.0\ninfo:\n  title: Pets\n  version: '1'\npaths: {}\n";
 
 fn redocly_files(root: &str) -> BTreeMap<String, String> {
     single("api/openapi.yaml", root)
@@ -1692,8 +1765,6 @@ fn redocly_config_errors_are_never_clean() {
     assert!(err.to_string().contains("Unknown rule"), "{err}");
 }
 
-type SpawnLog = std::sync::Mutex<Vec<(bool, PathBuf, usize)>>;
-
 fn file_args(argv: &[OsString], extension: &str) -> Vec<PathBuf> {
     argv.iter()
         .skip(1)
@@ -1747,8 +1818,6 @@ fn multi_rustfmt(log: &SpawnLog, argv: &[OsString], cwd: &Path) -> io::Result<Ch
     }
     ok_output(i32::from(!stdout.is_empty()), stdout)
 }
-
-static RUSTFMT_SESSION_LOG: SpawnLog = std::sync::Mutex::new(Vec::new());
 
 fn session_rustfmt(
     argv: &[OsString],
@@ -1963,8 +2032,6 @@ fn trivy_config_scans_a_helm_chart_directory() {
     assert_eq!(findings[0].path, "chart/templates/pod.yaml");
 }
 
-const DEADNIX_DIRTY: &str = "let\n  a = 1;\nin\n2\n";
-
 fn deadnix_tool(
     argv: &[OsString],
     _cwd: &Path,
@@ -2045,11 +2112,6 @@ fn deadnix_garbage_fails_the_action() {
         .diagnose("deadnix", "lint", &single("a.nix", DEADNIX_DIRTY))
         .expect_err("garbage is never clean");
 }
-
-const KUBECONFORM_CONFIG_REL: &str = "k8s/schemas.kubeconform.json";
-const KUBECONFORM_MANIFEST: &str = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: \"2\"\n";
-
-static KUBECONFORM_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn kubeconform_tool(config: &str) -> RealTool {
     RealTool {
@@ -2242,12 +2304,6 @@ fn kubeconform_exit_zero_with_failures_fails_the_action() {
         .expect_err("exit 0 with failures is never clean");
 }
 
-const CFN_TEMPLATE: &str = "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n";
-const CFN_CLEAN: &str =
-    "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n";
-
-static CFN_LINT_SPAWNS: SpawnCount = SpawnCount::new();
-
 fn cfn_lint_tool(config: &str) -> RealTool {
     RealTool {
         config_rel: Some("cfn/cfn_lint.yaml".to_owned()),
@@ -2429,11 +2485,6 @@ fn cfn_lint_has_no_delegated_mode() {
         .expect_err("delegated");
     assert!(err.to_string().contains("no delegated mode"), "{err}");
 }
-
-const BICEP_CLEAN: &str = "param name string\noutput value string = name\n";
-const BICEP_DIRTY: &str = "param  name  string\noutput value string = name\n";
-const BICEP_UNUSED: &str = "param unused string\n";
-const BICEP_REGISTRY: &str = "module m 'br:mcr.microsoft.com/bicep/avm/res/foo:1.0' = {}\n";
 
 fn bicep_tool(config: &str) -> RealTool {
     RealTool {
@@ -2789,11 +2840,6 @@ fn bicep_has_no_delegated_mode() {
     assert!(err.to_string().contains("no delegated mode"), "{err}");
 }
 
-const CMAKELINT_DIRTY: &str = "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n";
-const CMAKELINT_CLEAN: &str = "cmake_minimum_required(VERSION 3.20)\n";
-
-static CMAKELINT_SPAWNS: SpawnCount = SpawnCount::new();
-
 fn cmakelint_tool(config: &str) -> RealTool {
     RealTool {
         config_rel: Some("cmake/.cmakelintrc".to_owned()),
@@ -2997,11 +3043,6 @@ fn cmakelint_has_no_delegated_mode() {
     assert!(err.to_string().contains("no delegated mode"), "{err}");
 }
 
-const SQL_DIRTY: &str = "select a,b from t\n";
-const SQL_CLEAN: &str = "select a from t\n";
-
-static SQLFLUFF_SPAWNS: SpawnCount = SpawnCount::new();
-
 fn sqlfluff_tool(config: &str) -> RealTool {
     RealTool {
         config_rel: Some("sql/.sqlfluff".to_owned()),
@@ -3009,8 +3050,6 @@ fn sqlfluff_tool(config: &str) -> RealTool {
         ..plain_tool()
     }
 }
-
-const SQLFLUFF_CONFIG: &str = "[sqlfluff]\ntemplater = raw\n";
 
 fn sqlfluff_fake(
     argv: &[OsString],
@@ -3185,10 +3224,6 @@ fn sqlfluff_has_no_delegated_mode() {
     assert!(err.to_string().contains("no delegated mode"), "{err}");
 }
 
-thread_local! {
-    static SQLFLUFF_FORMAT_ARGV: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
-}
-
 /// Records each argv, then behaves as `sqlfluff format` (rewrites `a,b`) or as the lint fake.
 fn sqlfluff_format_fake(
     argv: &[OsString],
@@ -3242,11 +3277,6 @@ fn sqlfluff_format_check_lints_with_only_the_format_rules() {
         .diagnose("sqlfluff", "format", &single("db/a.sql", SQL_CLEAN))
         .expect("diagnosed");
     assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
-}
-
-thread_local! {
-    static SQLFLUFF_DIALECT_RUNS: RefCell<Vec<(String, Vec<String>)>> =
-        const { RefCell::new(Vec::new()) };
 }
 
 /// Records each run's `--dialect` and file names, and reports every file clean.
@@ -3389,10 +3419,6 @@ fn sqlfluff_format_fix_rewrites_and_lint_fix_stays_check_only() {
     );
 }
 
-thread_local! {
-    static SQLFLUFF_NESTED_ARGV: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
-}
-
 fn sqlfluff_nested_fake(
     argv: &[OsString],
     cwd: &Path,
@@ -3533,10 +3559,6 @@ fn latexindent_crlf_settles_to_the_source_line_ending() {
     assert_eq!(kept.expect("crlf"), crlf);
 }
 
-const TYPST_DIRTY: &str = "#let   x = 1\n";
-const TYPST_CLEAN: &str = "#let x = 1\n";
-const TYPST_ERRONEOUS: &str = "#let x = (erroneous\n";
-
 fn typstyle_tool(
     argv: &[OsString],
     cwd: &Path,
@@ -3675,8 +3697,6 @@ fn typstyle_unknown_exit_and_junk_output_are_never_clean() {
     }
 }
 
-const NIXFMT_CLEAN: &str = "{ a = 1; }\n";
-
 /// A fake nixfmt that follows the real contract: `--check` never writes, a syntax error exits 1
 /// with a located block on stderr and leaves the file alone, and a fix rewrites unformatted files.
 fn fake_nixfmt(
@@ -3706,8 +3726,6 @@ fn fake_nixfmt(
         stderr: stderr.into_bytes(),
     })
 }
-
-const TOPIARY_CLEAN: &str = "let x = 1\n";
 
 /// A fake `dx_topiary` that follows its contract: check mode lists the paths that would change
 /// and exits 1, `--write` rewrites them, and a file holding `BROKEN` is a syntax error (exit 2).
@@ -3775,8 +3793,6 @@ fn topiary_syntax_error_is_an_error_not_a_clean_run() {
             .is_err()
     );
 }
-
-static TFLINT_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn tflint_arg<'a>(argv: &'a [OsString], prefix: &str) -> Vec<&'a str> {
     argv.iter()
@@ -3979,9 +3995,6 @@ fn a_tflint_failure_carries_its_own_stderr() {
     assert!(!located.contains("earlier tool"), "{located}");
 }
 
-const LATEX_DIRTY: &str = "\\begin{itemize}\n\\item one\n\\end{itemize}\n";
-const LATEX_CLEAN: &str = "\\begin{itemize}\n\t\\item one\n\\end{itemize}\n";
-
 fn latexindent_tool(
     argv: &[OsString],
     cwd: &Path,
@@ -4150,9 +4163,6 @@ fn latexindent_unknown_exit_fatal_and_stderr_are_never_clean() {
             .expect_err("malformed output is never clean");
     }
 }
-
-const CHKTEX_DIRTY: &str = "See \\ref{a}.\n";
-const CHKTEX_WARNING: &str = ":1:5:5:Warning:2:Non-breaking space (`~') should have been used.\n";
 
 fn chktex_tool(
     argv: &[OsString],
@@ -4585,8 +4595,6 @@ fn dialyzer_tool() -> RealTool {
         ..plain_tool()
     }
 }
-
-const DIALYZER_SRC: &str = "-module(a).\n\nf() -> ok.\ng() ->\n    foo:bar(1), ok.\n";
 
 #[test]
 fn dialyzer_orders_plts_keeps_owned_findings_and_maps_basenames() {
@@ -5198,9 +5206,6 @@ fn phpstan_is_check_only() {
     );
 }
 
-const ANSIBLE_CLEAN_SARIF: &str =
-    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"ansible-lint"}},"results":[]}]}"#;
-
 fn ansible_clean(
     argv: &[OsString],
     _cwd: &Path,
@@ -5438,11 +5443,6 @@ fn pkl_typecheck_dependency_failure_is_an_execution_error() {
         .diagnose("pkl", "typecheck", &files)
         .expect_err("an unlocatable dependency must not be clean");
     assert!(err.to_string().contains("pkl"), "{err}");
-}
-
-thread_local! {
-    static TERRAFORM_CALLS: RefCell<Vec<Vec<String>>> =
-        const { RefCell::new(Vec::new()) };
 }
 
 fn terraform_calls() -> Vec<Vec<String>> {

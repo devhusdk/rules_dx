@@ -3,9 +3,6 @@
 
 extern crate alloc;
 
-use line_index::LineIndex;
-use quality_result::proto::{self, Diagnostic, Severity};
-
 /// Preflight for API spec documents.
 pub mod api_spec_preflight;
 /// Preflight for buf config.
@@ -42,6 +39,15 @@ pub mod terraform_preflight;
 /// Guard that checks zig code for dropped errors, panics and unchecked casts.
 pub mod zig_guard;
 
+use line_index::LineIndex;
+use quality_result::proto::{self, Diagnostic, Severity};
+
+/// Column that stands for the end of a line.
+pub const LINE_END: u64 = u64::MAX;
+
+/// Largest text, in bytes, whose positions can be placed.
+pub const PLACEMENT_LIMIT: u64 = u32::MAX as u64 - 1;
+
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolSeverity {
@@ -64,9 +70,6 @@ impl ToolSeverity {
         }
     }
 }
-
-/// Column that stands for the end of a line.
-pub const LINE_END: u64 = u64::MAX;
 
 /// A one-based line and column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,16 +205,6 @@ pub enum PlaceError {
     },
 }
 
-/// Largest text, in bytes, whose positions can be placed.
-pub const PLACEMENT_LIMIT: u64 = u32::MAX as u64 - 1;
-
-fn check_placeable(bytes: u64) -> Result<(), PlaceError> {
-    if bytes > PLACEMENT_LIMIT {
-        return Err(PlaceError::TextTooLarge { bytes });
-    }
-    Ok(())
-}
-
 /// Text with its line index built once, for placing many positions.
 pub struct PlacementText<'a> {
     text: &'a str,
@@ -270,6 +263,13 @@ impl<'a> PlacementText<'a> {
             u32::from(range.end()) as usize,
         ))
     }
+}
+
+fn check_placeable(bytes: u64) -> Result<(), PlaceError> {
+    if bytes > PLACEMENT_LIMIT {
+        return Err(PlaceError::TextTooLarge { bytes });
+    }
+    Ok(())
 }
 
 /// Returns the byte offset of a one-based line and column in `text`, or `None` when it is outside the text.

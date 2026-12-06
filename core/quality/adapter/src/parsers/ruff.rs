@@ -24,34 +24,6 @@ struct RuffDiagnostic {
     severity: String,
 }
 
-fn ruff_severity(tool: &'static str, severity: &str) -> Result<ToolSeverity, ParseError> {
-    match severity {
-        "error" => Ok(ToolSeverity::Error),
-        "warning" => Ok(ToolSeverity::Warning),
-        _ => Err(ParseError::Shape {
-            detail: format!("unknown severity: {severity}"),
-            tool,
-        }),
-    }
-}
-
-fn ruff_position(
-    tool: &'static str,
-    what: &str,
-    position: &RuffPosition,
-) -> Result<TextPosition, ParseError> {
-    if position.row == 0 || position.column == 0 {
-        return Err(ParseError::Shape {
-            detail: format!("zero {what} position"),
-            tool,
-        });
-    }
-    Ok(TextPosition {
-        line: position.row,
-        column: position.column,
-    })
-}
-
 struct Mapper<'input> {
     notebooks: &'input [(&'input str, &'input str)],
     parsed: Vec<(&'input str, Notebook<'input>)>,
@@ -139,6 +111,34 @@ impl<'input> Mapper<'input> {
             format!("cell {cell}, line {}: {}", start.line, diagnostic.message),
         ))
     }
+}
+
+fn ruff_severity(tool: &'static str, severity: &str) -> Result<ToolSeverity, ParseError> {
+    match severity {
+        "error" => Ok(ToolSeverity::Error),
+        "warning" => Ok(ToolSeverity::Warning),
+        _ => Err(ParseError::Shape {
+            detail: format!("unknown severity: {severity}"),
+            tool,
+        }),
+    }
+}
+
+fn ruff_position(
+    tool: &'static str,
+    what: &str,
+    position: &RuffPosition,
+) -> Result<TextPosition, ParseError> {
+    if position.row == 0 || position.column == 0 {
+        return Err(ParseError::Shape {
+            detail: format!("zero {what} position"),
+            tool,
+        });
+    }
+    Ok(TextPosition {
+        line: position.row,
+        column: position.column,
+    })
 }
 
 /// Parses ruff.
@@ -248,6 +248,65 @@ mod tests {
     const RUFF_LINT_DIRTY: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"/s/dirty.py","fix":{"applicability":"safe","edits":[{"content":"","end_location":{"column":1,"row":2},"location":{"column":1,"row":1}}],"message":"Remove unused import: `os`"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
 
     const RUFF_FORMAT_DIRTY: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":7,"row":5},"filename":"/s/dirty.py","fix":{"applicability":"safe","edits":[{"content":" = ","end_location":{"column":7,"row":5},"location":{"column":6,"row":5}}],"message":null},"location":{"column":6,"row":5},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
+
+    const NB: &str = r##"{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "m1",
+   "metadata": {},
+   "source": [
+    "# Title"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "c0",
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "x = 1"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "c1",
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "y = 2"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "c2",
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "import os\n",
+    "print(x)"
+   ]
+  }
+ ],
+ "metadata": {
+  "kernelspec": {
+   "display_name": "Python 3",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "name": "python"
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+"##;
+
+    const NB_LINT: &str = r#"[{"cell":4,"code":"I001","end_location":{"column":10,"row":1},"filename":"/s/nb.ipynb","location":{"column":1,"row":1},"message":"Import block is un-sorted or un-formatted","name":"unsorted-imports","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unsorted-imports"},{"cell":4,"code":"F401","end_location":{"column":10,"row":1},"filename":"/s/nb.ipynb","location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
 
     #[test]
     fn ruff_reports_lint_diagnostics() {
@@ -375,65 +434,6 @@ mod tests {
                 .is_some()
         );
     }
-
-    const NB: &str = r##"{
- "cells": [
-  {
-   "cell_type": "markdown",
-   "id": "m1",
-   "metadata": {},
-   "source": [
-    "# Title"
-   ]
-  },
-  {
-   "cell_type": "code",
-   "execution_count": null,
-   "id": "c0",
-   "metadata": {},
-   "outputs": [],
-   "source": [
-    "x = 1"
-   ]
-  },
-  {
-   "cell_type": "code",
-   "execution_count": null,
-   "id": "c1",
-   "metadata": {},
-   "outputs": [],
-   "source": [
-    "y = 2"
-   ]
-  },
-  {
-   "cell_type": "code",
-   "execution_count": null,
-   "id": "c2",
-   "metadata": {},
-   "outputs": [],
-   "source": [
-    "import os\n",
-    "print(x)"
-   ]
-  }
- ],
- "metadata": {
-  "kernelspec": {
-   "display_name": "Python 3",
-   "language": "python",
-   "name": "python3"
-  },
-  "language_info": {
-   "name": "python"
-  }
- },
- "nbformat": 4,
- "nbformat_minor": 5
-}
-"##;
-
-    const NB_LINT: &str = r#"[{"cell":4,"code":"I001","end_location":{"column":10,"row":1},"filename":"/s/nb.ipynb","location":{"column":1,"row":1},"message":"Import block is un-sorted or un-formatted","name":"unsorted-imports","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unsorted-imports"},{"cell":4,"code":"F401","end_location":{"column":10,"row":1},"filename":"/s/nb.ipynb","location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
 
     #[test]
     fn ruff_maps_notebook_cells_to_file_positions() {

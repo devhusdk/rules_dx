@@ -21,6 +21,15 @@ struct Tagged<'input> {
     rest: &'input str,
 }
 
+#[derive(Default)]
+struct Scan {
+    dependencies: Vec<String>,
+    errors: usize,
+    findings: Vec<FileFinding>,
+    foreign_error: Option<String>,
+    own_errors: usize,
+}
+
 fn number(text: &str) -> Option<u64> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
@@ -71,15 +80,6 @@ fn undefined_type(line: &str) -> bool {
     line.strip_prefix("Type \"")
         .and_then(|rest| rest.strip_suffix("\" not defined"))
         .is_some_and(|name| !name.is_empty())
-}
-
-#[derive(Default)]
-struct Scan {
-    dependencies: Vec<String>,
-    errors: usize,
-    findings: Vec<FileFinding>,
-    foreign_error: Option<String>,
-    own_errors: usize,
 }
 
 fn scan_stdout(out: &str, files: &[&str], first: &str, scan: &mut Scan) -> Result<(), ParseError> {

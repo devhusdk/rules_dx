@@ -13,6 +13,26 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::Path;
 
+/// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
+const SPAWNING_TYPECHECKERS: &[&str] = &[
+    "avro_tools",
+    "capnp",
+    "container_structure_test",
+    "cue",
+    "dart",
+    "dialyzer",
+    "flatc",
+    "jet",
+    "luals",
+    "opa",
+    "phpstan",
+    "pkl",
+    "sorbet",
+    "taplo",
+    "terraform",
+    "thrift",
+];
+
 /// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
 pub(super) struct CheckInput<'input> {
     pub capability: &'input str,
@@ -190,35 +210,10 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(explicit_steps::SPLIT_CHECKS.iter())
 }
 
-#[cfg(test)]
-pub(crate) fn split_tool_ids() -> impl Iterator<Item = &'static str> {
-    all_split_checks().map(|check| check.id)
-}
-
 /// Whether the check spawns a command: a row without an invocation, or a tool that carries upstream diagnostics, only parses them.
 fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
     check.invocation.is_some() && tool.upstream_diagnostics.is_empty()
 }
-
-/// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
-const SPAWNING_TYPECHECKERS: &[&str] = &[
-    "avro_tools",
-    "capnp",
-    "container_structure_test",
-    "cue",
-    "dart",
-    "dialyzer",
-    "flatc",
-    "jet",
-    "luals",
-    "opa",
-    "phpstan",
-    "pkl",
-    "sorbet",
-    "taplo",
-    "terraform",
-    "thrift",
-];
 
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
     all_split_checks()
@@ -602,4 +597,9 @@ fn split_stage_in(
     }
     stage.tool_files = tool_files;
     Ok(stage)
+}
+
+#[cfg(test)]
+pub(crate) fn split_tool_ids() -> impl Iterator<Item = &'static str> {
+    all_split_checks().map(|check| check.id)
 }

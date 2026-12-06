@@ -4,6 +4,8 @@ use std::path::PathBuf;
 const BIN: &str = "/scratch/bin/tool";
 const FILE: &str = "/scratch/src/main.rs";
 
+const KUBECONFORM_CONFIG: &str = r#"{"kubernetes_version":"1.31.0","skip_kinds":["CustomThing","Other"],"core_dir":"k.kubeconform/core","crd_dir":"k.kubeconform/crd"}"#;
+
 fn argv_strings(invocation: &Invocation) -> Vec<String> {
     invocation
         .argv
@@ -2433,8 +2435,6 @@ fn invocation_batches_respect_launcher_budget() {
         assert!(units <= LAUNCHER_BATCH_BUDGET, "units {units} fit");
     }
 }
-
-const KUBECONFORM_CONFIG: &str = r#"{"kubernetes_version":"1.31.0","skip_kinds":["CustomThing","Other"],"core_dir":"k.kubeconform/core","crd_dir":"k.kubeconform/crd"}"#;
 
 #[test]
 fn kubeconform_pins_local_schema_locations() {

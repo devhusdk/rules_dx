@@ -153,14 +153,14 @@ mod tests {
 
     const FILES: [&str; 2] = ["a.rego", "p/b.rego"];
 
+    const CLEAN: &str =
+        r#"{"violations":[],"summary":{"files_scanned":2,"files_failed":0,"num_violations":0}}"#;
+
     fn report(level: &str, file: &str, count: u64, scanned: u64) -> String {
         format!(
             r#"{{"violations":[{{"title":"use-assignment-operator","description":"Prefer := for assignment","category":"style","level":"{level}","location":{{"file":"{file}","row":4,"col":2}}}}],"summary":{{"files_scanned":{scanned},"files_failed":1,"rules_skipped":0,"num_violations":{count}}}}}"#
         )
     }
-
-    const CLEAN: &str =
-        r#"{"violations":[],"summary":{"files_scanned":2,"files_failed":0,"num_violations":0}}"#;
 
     #[test]
     fn clean_run_has_no_findings() {

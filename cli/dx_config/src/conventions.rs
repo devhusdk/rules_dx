@@ -55,6 +55,20 @@ pub enum ConventionProblem {
     },
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum PatternKind {
+    Recursive,
+    Package,
+    Target,
+}
+
+struct ParsedPattern<'a> {
+    kind: PatternKind,
+    name: &'a str,
+    package: &'a str,
+    repo: &'a str,
+}
+
 /// Checks that a `schema_version` value is present and is the accepted version.
 pub fn check_schema_version(value: Option<&toml::Value>) -> Result<(), ConventionProblem> {
     let Some(raw) = value else {
@@ -108,20 +122,6 @@ pub fn check_exception(reason: &str, expires: &str, today: &str) -> Result<(), C
         return Err(ConventionProblem::EmptyField { field: "reason" });
     }
     check_expiry(expires, today)
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum PatternKind {
-    Recursive,
-    Package,
-    Target,
-}
-
-struct ParsedPattern<'a> {
-    kind: PatternKind,
-    name: &'a str,
-    package: &'a str,
-    repo: &'a str,
 }
 
 fn is_clean_package(package: &str) -> bool {

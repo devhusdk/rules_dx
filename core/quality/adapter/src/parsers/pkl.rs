@@ -9,6 +9,8 @@ use crate::{ColumnEncoding, TextPosition};
 const TOOL: &str = "pkl";
 const TRAILER: &str = "An error occurred during formatting.";
 
+const EVAL_HEADER: &str = "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}";
+
 /// Parses pkl.
 ///
 /// # Errors
@@ -140,8 +142,6 @@ pub fn parse_pkl_eval(
     }
 }
 
-const EVAL_HEADER: &str = "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}";
-
 fn eval_error(stderr: &str, known: &[&str]) -> Result<FileFinding, ParseError> {
     let lines: Vec<&str> = stderr.lines().map(str::trim_end).collect();
     let Some((header, body)) = lines.split_first() else {
@@ -247,6 +247,10 @@ mod tests {
     const FILES: [&str; 4] = ["/s/main.pkl", "/s/lib/a.pkl", "/s/bad.pkl", "/s/open.pkl"];
     const BROKEN: &str = "Could not format `/s/bad.pkl`: Unexpected token `=`. at (1:5 - 1:6)\nCould not format `/s/open.pkl`: org.pkl.parser.ParserError: Missing `\"` delimiter.\nAn error occurred during formatting.\n";
 
+    const OWNED: &str = "/s/main.pkl";
+    const KNOWN: [&str; 2] = ["/s/main.pkl", "/s/lib/dep.pkl"];
+    const FRAMES: &str = "\n131 | renderer.renderDocument(value)\n      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nat pkl.base#Module.output.text (https://github.com/apple/pkl/blob/0.32.1/stdlib/base.pkl#L131)\n";
+
     #[test]
     fn pkl_lists_unformatted_files() {
         let findings =
@@ -343,10 +347,6 @@ mod tests {
             ));
         }
     }
-
-    const OWNED: &str = "/s/main.pkl";
-    const KNOWN: [&str; 2] = ["/s/main.pkl", "/s/lib/dep.pkl"];
-    const FRAMES: &str = "\n131 | renderer.renderDocument(value)\n      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nat pkl.base#Module.output.text (https://github.com/apple/pkl/blob/0.32.1/stdlib/base.pkl#L131)\n";
 
     fn block(message: &str, snippet: &str, carets: &str, file: &str) -> String {
         format!(

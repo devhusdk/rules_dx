@@ -1,3 +1,32 @@
+mod bicep;
+mod cfn_lint;
+mod check;
+mod cmakelint;
+mod config_tools;
+mod delegated;
+mod explicit_steps;
+mod helm;
+mod jvm;
+mod kubeconform;
+mod native;
+mod pipeline;
+mod python;
+mod read_sources;
+mod redocly;
+mod rustfmt;
+mod schema;
+mod scripting;
+mod single_run;
+mod split;
+mod sqlfluff;
+mod staging;
+mod tool_env;
+mod web;
+mod weeder;
+
+#[path = "real_fix.rs"]
+mod real_fix;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use quality_adapter::parsers::common::ParseError;
@@ -14,6 +43,11 @@ use crate::RunnerError;
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
+pub(crate) use explicit_steps::{Surroundings, checks_staged_names, reads_tool_files};
+pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
+pub(crate) use read_sources::reads_sources;
+pub(crate) use split::split_stage;
+
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";
 const PKL_LSP_HOME_REL: &str = ".dx-pkl-lsp/home";
@@ -23,19 +57,6 @@ const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
 const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
 const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
 const JULIALINT_SHIPPED: &str = include_str!("../../configs/julialint/config.toml");
-
-fn config_lines(
-    tool_id: &str,
-    config: Option<&Path>,
-    shipped: &str,
-) -> Result<Vec<String>, RunnerError> {
-    let text = match config {
-        Some(path) => std::fs::read_to_string(path)
-            .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
-        None => shipped.to_owned(),
-    };
-    Ok(lines_of(&text))
-}
 
 pub(crate) struct RealTool {
     pub args: Vec<String>,
@@ -59,6 +80,208 @@ impl RealTool {
             .find(|entry| entry.0 == rel)
             .map(|entry| entry.1.as_slice())
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathTool {
+    pub args: Vec<String>,
+    pub binary: PathBuf,
+    pub name: String,
+}
+
+pub(crate) type SpawnFn =
+    fn(&[OsString], &Path, &[(OsString, OsString)]) -> io::Result<ChildOutput>;
+
+type StagedPair = (String, PathBuf);
+
+struct StagedScratch {
+    pairs: Vec<StagedPair>,
+    resolve_pairs: Vec<StagedPair>,
+    scratch: Scratch,
+    sibling_pairs: Vec<StagedPair>,
+}
+
+pub(crate) struct RealBackend {
+    argv_limit: fn(&OsStr) -> Option<usize>,
+    last_stderr: RefCell<Vec<u8>>,
+    replay: Option<RefCell<split::Replay>>,
+    scratch_parent: PathBuf,
+    shard: String,
+    spawn: SpawnFn,
+    tools: BTreeMap<String, RealTool>,
+    unsafe_fixes: bool,
+}
+
+impl RealBackend {
+    pub(crate) fn finish_replay(&self) -> Result<(), RunnerError> {
+        self.replay
+            .as_ref()
+            .map_or(Ok(()), |replay| replay.borrow().finish())
+    }
+
+    pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
+        let (&RunnerError::ToolExecution {
+            ref tool_id,
+            ref detail,
+        }
+        | &RunnerError::ToolOutput {
+            ref tool_id,
+            ref detail,
+        }) = &err
+        else {
+            return err;
+        };
+        let mut place = Vec::new();
+        if !self.shard.is_empty() {
+            place.push(format!("shard {}", self.shard));
+        }
+        if let Some(config) = self
+            .tools
+            .get(tool_id)
+            .and_then(|tool| tool.config_rel.as_ref())
+        {
+            place.push(format!("config {config}"));
+        }
+        let mut text = detail.clone();
+        if !place.is_empty() {
+            text = format!("{text} ({})", place.join(", "));
+        }
+        let mapped = match err {
+            RunnerError::ToolExecution { tool_id, .. } => RunnerError::ToolExecution {
+                tool_id,
+                detail: text,
+            },
+            RunnerError::ToolOutput { tool_id, .. } => RunnerError::ToolOutput {
+                tool_id,
+                detail: text,
+            },
+            other @ (RunnerError::EmptyProducer
+            | RunnerError::UnknownCapability { .. }
+            | RunnerError::EmptyStages
+            | RunnerError::EmptyToolId { .. }
+            | RunnerError::UnknownTool { .. }
+            | RunnerError::EmptyClassIds { .. }
+            | RunnerError::EmptyStageSources { .. }
+            | RunnerError::DuplicateFile { .. }
+            | RunnerError::InvalidUtf8 { .. }
+            | RunnerError::MissingFile { .. }
+            | RunnerError::UnplaceableFinding { .. }) => other,
+        };
+        with_stderr(mapped, &self.last_stderr.borrow())
+    }
+
+    #[must_use]
+    pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
+        Self {
+            argv_limit: commands::native_argv_limit,
+            last_stderr: RefCell::new(Vec::new()),
+            replay: None,
+            scratch_parent,
+            shard: String::new(),
+            spawn: real_spawn,
+            tools,
+            unsafe_fixes: false,
+        }
+    }
+
+    fn run(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        invocation: &Invocation,
+        scratch: &Scratch,
+    ) -> Result<ChildOutput, RunnerError> {
+        self.last_stderr.borrow_mut().clear();
+        if let Some(replay) = self.replay.as_ref() {
+            let out = replay
+                .borrow_mut()
+                .next(tool_id, &invocation.argv, scratch.root())?;
+            self.last_stderr.borrow_mut().clone_from(&out.stderr);
+            return Ok(out);
+        }
+        let cwd = scratch.root().join(&invocation.cwd_rel);
+        let mut env = base_env(tool_id, tool, scratch)?;
+        let socket_dir = if cfg!(unix) && tool_env::short_tmp(tool_id) {
+            let short = quality_exec::scratch::ShortTmp::create()
+                .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
+            for &mut (ref key, ref mut value) in &mut env {
+                if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
+                    short.path().as_os_str().clone_into(value);
+                }
+            }
+            Some(short)
+        } else {
+            None
+        };
+        tool_env::apply(
+            tool_id,
+            tool,
+            invocation.argv.first().map(Path::new),
+            scratch,
+            &mut env,
+        )?;
+        let argv = spawn_argv(tool_id, invocation);
+        if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {
+            let units = commands::argv_cost(&argv).1 + 2 * argv.len();
+            if units > max {
+                return Err(execution(
+                    tool_id,
+                    format!(
+                        "selection too large for one {tool_id} spawn: {units} of {max} command-line characters"
+                    ),
+                ));
+            }
+        }
+        let spawned = (self.spawn)(&argv, &cwd, &env)
+            .map_err(|err| execution(tool_id, format!("spawn: {err}")));
+        drop(socket_dir);
+        let out = spawned?;
+        self.last_stderr.borrow_mut().clone_from(&out.stderr);
+        Ok(out)
+    }
+
+    pub(crate) fn supports(&self, tool_id: &str) -> bool {
+        self.tools.contains_key(tool_id)
+    }
+
+    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
+        self.tools
+            .get(tool_id)
+            .ok_or_else(|| RunnerError::UnknownTool {
+                tool_id: tool_id.to_owned(),
+            })
+    }
+
+    #[must_use]
+    pub(crate) fn with_replay(mut self, runs: Vec<Run>) -> Self {
+        self.replay = Some(RefCell::new(split::Replay::new(runs)));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
+        shard.clone_into(&mut self.shard);
+        self
+    }
+
+    #[must_use]
+    pub(crate) const fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
+        self.unsafe_fixes = unsafe_fixes;
+        self
+    }
+}
+
+fn config_lines(
+    tool_id: &str,
+    config: Option<&Path>,
+    shipped: &str,
+) -> Result<Vec<String>, RunnerError> {
+    let text = match config {
+        Some(path) => std::fs::read_to_string(path)
+            .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
+        None => shipped.to_owned(),
+    };
+    Ok(lines_of(&text))
 }
 
 /// The trimmed, non-empty lines of a line-list config.
@@ -93,36 +316,6 @@ fn lychee_online(tool: &RealTool) -> bool {
 
 fn yamlfmt_document_start(tool: &RealTool) -> bool {
     tool.args.iter().any(|arg| arg == "document_start")
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PathTool {
-    pub args: Vec<String>,
-    pub binary: PathBuf,
-    pub name: String,
-}
-
-pub(crate) type SpawnFn =
-    fn(&[OsString], &Path, &[(OsString, OsString)]) -> io::Result<ChildOutput>;
-
-type StagedPair = (String, PathBuf);
-
-struct StagedScratch {
-    pairs: Vec<StagedPair>,
-    resolve_pairs: Vec<StagedPair>,
-    scratch: Scratch,
-    sibling_pairs: Vec<StagedPair>,
-}
-
-pub(crate) struct RealBackend {
-    argv_limit: fn(&OsStr) -> Option<usize>,
-    last_stderr: RefCell<Vec<u8>>,
-    replay: Option<RefCell<split::Replay>>,
-    scratch_parent: PathBuf,
-    shard: String,
-    spawn: SpawnFn,
-    tools: BTreeMap<String, RealTool>,
-    unsafe_fixes: bool,
 }
 
 pub(crate) fn real_spawn(
@@ -295,165 +488,6 @@ fn parent_rel(rel: &str) -> String {
         .to_owned()
 }
 
-impl RealBackend {
-    pub(crate) fn finish_replay(&self) -> Result<(), RunnerError> {
-        self.replay
-            .as_ref()
-            .map_or(Ok(()), |replay| replay.borrow().finish())
-    }
-
-    pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
-        let (&RunnerError::ToolExecution {
-            ref tool_id,
-            ref detail,
-        }
-        | &RunnerError::ToolOutput {
-            ref tool_id,
-            ref detail,
-        }) = &err
-        else {
-            return err;
-        };
-        let mut place = Vec::new();
-        if !self.shard.is_empty() {
-            place.push(format!("shard {}", self.shard));
-        }
-        if let Some(config) = self
-            .tools
-            .get(tool_id)
-            .and_then(|tool| tool.config_rel.as_ref())
-        {
-            place.push(format!("config {config}"));
-        }
-        let mut text = detail.clone();
-        if !place.is_empty() {
-            text = format!("{text} ({})", place.join(", "));
-        }
-        let mapped = match err {
-            RunnerError::ToolExecution { tool_id, .. } => RunnerError::ToolExecution {
-                tool_id,
-                detail: text,
-            },
-            RunnerError::ToolOutput { tool_id, .. } => RunnerError::ToolOutput {
-                tool_id,
-                detail: text,
-            },
-            other @ (RunnerError::EmptyProducer
-            | RunnerError::UnknownCapability { .. }
-            | RunnerError::EmptyStages
-            | RunnerError::EmptyToolId { .. }
-            | RunnerError::UnknownTool { .. }
-            | RunnerError::EmptyClassIds { .. }
-            | RunnerError::EmptyStageSources { .. }
-            | RunnerError::DuplicateFile { .. }
-            | RunnerError::InvalidUtf8 { .. }
-            | RunnerError::MissingFile { .. }
-            | RunnerError::UnplaceableFinding { .. }) => other,
-        };
-        with_stderr(mapped, &self.last_stderr.borrow())
-    }
-
-    #[must_use]
-    pub(crate) fn new(tools: BTreeMap<String, RealTool>, scratch_parent: PathBuf) -> Self {
-        Self {
-            argv_limit: commands::native_argv_limit,
-            last_stderr: RefCell::new(Vec::new()),
-            replay: None,
-            scratch_parent,
-            shard: String::new(),
-            spawn: real_spawn,
-            tools,
-            unsafe_fixes: false,
-        }
-    }
-
-    fn run(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        invocation: &Invocation,
-        scratch: &Scratch,
-    ) -> Result<ChildOutput, RunnerError> {
-        self.last_stderr.borrow_mut().clear();
-        if let Some(replay) = self.replay.as_ref() {
-            let out = replay
-                .borrow_mut()
-                .next(tool_id, &invocation.argv, scratch.root())?;
-            self.last_stderr.borrow_mut().clone_from(&out.stderr);
-            return Ok(out);
-        }
-        let cwd = scratch.root().join(&invocation.cwd_rel);
-        let mut env = base_env(tool_id, tool, scratch)?;
-        let socket_dir = if cfg!(unix) && tool_env::short_tmp(tool_id) {
-            let short = quality_exec::scratch::ShortTmp::create()
-                .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
-            for &mut (ref key, ref mut value) in &mut env {
-                if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
-                    short.path().as_os_str().clone_into(value);
-                }
-            }
-            Some(short)
-        } else {
-            None
-        };
-        tool_env::apply(
-            tool_id,
-            tool,
-            invocation.argv.first().map(Path::new),
-            scratch,
-            &mut env,
-        )?;
-        let argv = spawn_argv(tool_id, invocation);
-        if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {
-            let units = commands::argv_cost(&argv).1 + 2 * argv.len();
-            if units > max {
-                return Err(execution(
-                    tool_id,
-                    format!(
-                        "selection too large for one {tool_id} spawn: {units} of {max} command-line characters"
-                    ),
-                ));
-            }
-        }
-        let spawned = (self.spawn)(&argv, &cwd, &env)
-            .map_err(|err| execution(tool_id, format!("spawn: {err}")));
-        drop(socket_dir);
-        let out = spawned?;
-        self.last_stderr.borrow_mut().clone_from(&out.stderr);
-        Ok(out)
-    }
-
-    pub(crate) fn supports(&self, tool_id: &str) -> bool {
-        self.tools.contains_key(tool_id)
-    }
-
-    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
-        self.tools
-            .get(tool_id)
-            .ok_or_else(|| RunnerError::UnknownTool {
-                tool_id: tool_id.to_owned(),
-            })
-    }
-
-    #[must_use]
-    pub(crate) fn with_replay(mut self, runs: Vec<Run>) -> Self {
-        self.replay = Some(RefCell::new(split::Replay::new(runs)));
-        self
-    }
-
-    #[must_use]
-    pub(crate) fn with_shard(mut self, shard: &str) -> Self {
-        shard.clone_into(&mut self.shard);
-        self
-    }
-
-    #[must_use]
-    pub(crate) const fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
-        self.unsafe_fixes = unsafe_fixes;
-        self
-    }
-}
-
 fn base_env(
     tool_id: &str,
     tool: &RealTool,
@@ -514,59 +548,32 @@ fn has_extension<P: AsRef<Path>>(path: P, extension: &str) -> bool {
         .is_some_and(|found| found == extension)
 }
 
-mod bicep;
-mod cfn_lint;
-mod check;
-mod cmakelint;
-mod config_tools;
-mod delegated;
-mod explicit_steps;
-mod helm;
-mod jvm;
-mod kubeconform;
-mod native;
-mod pipeline;
-mod python;
-mod read_sources;
-mod redocly;
-mod rustfmt;
-mod schema;
-mod scripting;
-mod single_run;
-mod split;
-mod sqlfluff;
-mod staging;
-mod tool_env;
-mod web;
-mod weeder;
-
-pub(crate) use explicit_steps::{Surroundings, checks_staged_names, reads_tool_files};
 #[cfg(test)]
 pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
-pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
-pub(crate) use read_sources::reads_sources;
-pub(crate) use split::split_stage;
+
 #[cfg(test)]
 pub(crate) use split::split_tool_ids;
-
-#[path = "real_fix.rs"]
-mod real_fix;
 
 #[cfg(test)]
 #[path = "real_core.rs"]
 mod real_core;
+
 #[cfg(test)]
 #[path = "real_delegated.rs"]
 mod real_delegated;
+
 #[cfg(test)]
 #[path = "real_fixtures.rs"]
 mod real_fixtures;
+
 #[cfg(test)]
 #[path = "real_helm.rs"]
 mod real_helm;
+
 #[cfg(test)]
 #[path = "real_tools.rs"]
 mod real_tools;
+
 #[cfg(test)]
 #[path = "real_weeder.rs"]
 mod real_weeder;

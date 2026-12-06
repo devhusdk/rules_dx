@@ -7,6 +7,9 @@ use super::common::{FileFinding, ParseError, as_text, code_name, finding, known}
 
 const TOOL: &str = "perlcritic";
 
+const PERLCRITIC_SENTINEL: &str = "dx";
+const PERLCRITIC_FIELDS: usize = 7;
+
 /// Parses perlcritic.
 ///
 /// # Errors
@@ -85,9 +88,6 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         ColumnEncoding::ScalarsTabs { width: 8 },
     ))
 }
-
-const PERLCRITIC_SENTINEL: &str = "dx";
-const PERLCRITIC_FIELDS: usize = 7;
 
 #[cfg(test)]
 mod tests {

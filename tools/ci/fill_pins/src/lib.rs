@@ -62,6 +62,37 @@ pub struct Entry {
     pub tool: String,
 }
 
+/// Filled pins file and runtimes index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pinned {
+    /// Filled pins file text.
+    pub pins_bzl: String,
+    /// Runtimes index JSON.
+    pub runtimes: String,
+}
+
+/// One prebuilt archive for a platform.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Archive {
+    /// Fingerprint of the build inputs.
+    pub inputs: String,
+    /// SHA-256 of the archive.
+    pub sha256: String,
+    /// Download URL.
+    pub url: String,
+}
+
+/// Prebuilt archives keyed by platform.
+pub type Index = BTreeMap<String, Archive>;
+
+/// One input file of the fingerprint.
+pub struct Input {
+    /// Bytes of the file.
+    pub bytes: Vec<u8>,
+    /// Path of the file.
+    pub path: String,
+}
+
 /// Parses registry text into entries.
 pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
     text.lines()
@@ -77,15 +108,6 @@ pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
             },
         )
         .collect()
-}
-
-/// Filled pins file and runtimes index.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pinned {
-    /// Filled pins file text.
-    pub pins_bzl: String,
-    /// Runtimes index JSON.
-    pub runtimes: String,
 }
 
 /// Verifies the manifests and fills the pins from them.
@@ -208,20 +230,6 @@ fn manifest_hashes<'a>(
     }
     Ok(hashes)
 }
-
-/// One prebuilt archive for a platform.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Archive {
-    /// Fingerprint of the build inputs.
-    pub inputs: String,
-    /// SHA-256 of the archive.
-    pub sha256: String,
-    /// Download URL.
-    pub url: String,
-}
-
-/// Prebuilt archives keyed by platform.
-pub type Index = BTreeMap<String, Archive>;
 
 /// Parses the inputs file into tool fingerprints.
 pub fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
@@ -429,14 +437,6 @@ fn declared_version(pins_bzl: &str) -> Result<String, String> {
         .and_then(|rest| rest.strip_suffix('"'))
         .map(str::to_owned)
         .ok_or_else(|| "pins.bzl has no DX_VERSION".to_owned())
-}
-
-/// One input file of the fingerprint.
-pub struct Input {
-    /// Bytes of the file.
-    pub bytes: Vec<u8>,
-    /// Path of the file.
-    pub path: String,
 }
 
 /// Hashes the module file, its override and the input files.

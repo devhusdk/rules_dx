@@ -136,6 +136,13 @@ mod tests {
 
     const FILE: &str = "src/a.c";
 
+    const DIALECT: Dialect = Dialect {
+        bracket_rule: true,
+        encoding: ColumnEncoding::Utf8,
+        severity: word,
+        tool: "gnu",
+    };
+
     fn word(word: &str) -> Option<Disposition> {
         match word {
             "error" => Some(Disposition::Report(ToolSeverity::Error)),
@@ -144,13 +151,6 @@ mod tests {
             _ => None,
         }
     }
-
-    const DIALECT: Dialect = Dialect {
-        bracket_rule: true,
-        encoding: ColumnEncoding::Utf8,
-        severity: word,
-        tool: "gnu",
-    };
 
     fn run(text: &str, code: i32) -> Result<Vec<FileFinding>, ParseError> {
         read(&DIALECT, text.as_bytes(), Some(code), &[FILE])

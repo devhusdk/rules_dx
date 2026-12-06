@@ -6,6 +6,16 @@ use crate::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "bicep";
 
+const BICEP_SYNTAX_CODES: &[&str] = &[
+    "BCP001", "BCP002", "BCP003", "BCP004", "BCP005", "BCP006", "BCP007", "BCP008", "BCP009",
+    "BCP010", "BCP011", "BCP012", "BCP013", "BCP015", "BCP016", "BCP017", "BCP018", "BCP019",
+    "BCP020", "BCP021", "BCP022", "BCP023", "BCP024", "BCP032", "BCP064", "BCP068", "BCP087",
+    "BCP096", "BCP097", "BCP103", "BCP117", "BCP118", "BCP123", "BCP133", "BCP136", "BCP140",
+    "BCP162", "BCP167", "BCP201", "BCP202", "BCP226", "BCP257", "BCP266", "BCP279", "BCP300",
+    "BCP305", "BCP317", "BCP325", "BCP344", "BCP346", "BCP347", "BCP354", "BCP355", "BCP356",
+    "BCP404", "BCP436",
+];
+
 /// Parses bicep lint.
 ///
 /// # Errors
@@ -53,16 +63,6 @@ pub fn parse_bicep_lint(
     })?;
     parse_sarif(TOOL, &rewritten, code, files, ColumnEncoding::Utf16)
 }
-
-const BICEP_SYNTAX_CODES: &[&str] = &[
-    "BCP001", "BCP002", "BCP003", "BCP004", "BCP005", "BCP006", "BCP007", "BCP008", "BCP009",
-    "BCP010", "BCP011", "BCP012", "BCP013", "BCP015", "BCP016", "BCP017", "BCP018", "BCP019",
-    "BCP020", "BCP021", "BCP022", "BCP023", "BCP024", "BCP032", "BCP064", "BCP068", "BCP087",
-    "BCP096", "BCP097", "BCP103", "BCP117", "BCP118", "BCP123", "BCP133", "BCP136", "BCP140",
-    "BCP162", "BCP167", "BCP201", "BCP202", "BCP226", "BCP257", "BCP266", "BCP279", "BCP300",
-    "BCP305", "BCP317", "BCP325", "BCP344", "BCP346", "BCP347", "BCP354", "BCP355", "BCP356",
-    "BCP404", "BCP436",
-];
 
 /// Bicep syntax error.
 #[must_use]

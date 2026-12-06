@@ -9,27 +9,6 @@ const CHECKED_CASTS: &[&str] = &["@ptrCast", "@alignCast", "@intCast"];
 
 const SAFETY: &str = "SAFETY:";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Builtin,
-    Punct,
-    Text,
-    Word,
-}
-
-struct Token<'a> {
-    column: u64,
-    kind: Kind,
-    line: u64,
-    text: &'a str,
-}
-
-struct Lexed<'a> {
-    code_lines: BTreeSet<u64>,
-    comments: BTreeMap<u64, &'a str>,
-    tokens: Vec<Token<'a>>,
-}
-
 const TYPE_KEYWORDS: &[&str] = &["error", "struct", "enum", "union", "opaque"];
 
 const BLOCK_KEYWORDS: &[&str] = &[
@@ -51,11 +30,108 @@ const BLOCK_KEYWORDS: &[&str] = &[
     "test",
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Builtin,
+    Punct,
+    Text,
+    Word,
+}
+
+struct Token<'a> {
+    column: u64,
+    kind: Kind,
+    line: u64,
+    text: &'a str,
+}
+
+struct Lexed<'a> {
+    code_lines: BTreeSet<u64>,
+    comments: BTreeMap<u64, &'a str>,
+    tokens: Vec<Token<'a>>,
+}
+
 struct Frame {
     continues: bool,
     expression: bool,
     header_fn: bool,
     start: u64,
+}
+
+struct StdNames<'a> {
+    debug: BTreeSet<&'a str>,
+    std: BTreeSet<&'a str>,
+}
+
+impl<'a> StdNames<'a> {
+    fn collect(tokens: &[Token<'a>]) -> Self {
+        let mut names = StdNames {
+            debug: BTreeSet::new(),
+            std: BTreeSet::from(["std"]),
+        };
+        for want_debug in [false, true] {
+            for (i, token) in tokens.iter().enumerate() {
+                let (Some(name), Some(value)) = (tokens.get(i + 1), tokens.get(i + 3..)) else {
+                    continue;
+                };
+                if !is_word(Some(token), "const")
+                    || name.kind != Kind::Word
+                    || !is_punct(tokens.get(i + 2), "=")
+                {
+                    continue;
+                }
+                let len = if want_debug {
+                    names.debug_len(value)
+                } else {
+                    names.std_len(value)
+                };
+                if !len.is_some_and(|n| is_punct(value.get(n), ";")) {
+                    continue;
+                }
+                if want_debug {
+                    names.debug.insert(name.text);
+                } else {
+                    names.std.insert(name.text);
+                }
+            }
+        }
+        names
+    }
+
+    fn debug_len(&self, tokens: &[Token<'_>]) -> Option<usize> {
+        let first = tokens.first()?;
+        if first.kind == Kind::Word && self.debug.contains(first.text) {
+            return Some(1);
+        }
+        let n = self.std_len(tokens)?;
+        (is_punct(tokens.get(n), ".") && is_word(tokens.get(n + 1), "debug")).then_some(n + 2)
+    }
+
+    fn is_debug_print(&self, tokens: &[Token<'_>], i: usize) -> bool {
+        if i.checked_sub(1)
+            .is_some_and(|index| is_punct(tokens.get(index), "."))
+        {
+            return false;
+        }
+        let rest = tokens.get(i..).unwrap_or_default();
+        self.debug_len(rest)
+            .is_some_and(|n| is_punct(rest.get(n), ".") && is_word(rest.get(n + 1), "print"))
+    }
+
+    fn std_len(&self, tokens: &[Token<'_>]) -> Option<usize> {
+        let first = tokens.first()?;
+        if first.kind == Kind::Word && self.std.contains(first.text) {
+            return Some(1);
+        }
+        let import = first.kind == Kind::Builtin
+            && first.text == "@import"
+            && is_punct(tokens.get(1), "(")
+            && tokens
+                .get(2)
+                .is_some_and(|token| token.kind == Kind::Text && token.text == "\"std\"")
+            && is_punct(tokens.get(3), ")");
+        import.then_some(4)
+    }
 }
 
 /// Lists zig code that drops errors, panics on unfinished code, or casts without a SAFETY note.
@@ -225,82 +301,6 @@ fn opens_expression(head: Option<&Token<'_>>, header_fn: bool) -> bool {
         Kind::Word | Kind::Builtin => !header_fn && !BLOCK_KEYWORDS.contains(&token.text),
         Kind::Text => false,
     })
-}
-
-struct StdNames<'a> {
-    debug: BTreeSet<&'a str>,
-    std: BTreeSet<&'a str>,
-}
-
-impl<'a> StdNames<'a> {
-    fn collect(tokens: &[Token<'a>]) -> Self {
-        let mut names = StdNames {
-            debug: BTreeSet::new(),
-            std: BTreeSet::from(["std"]),
-        };
-        for want_debug in [false, true] {
-            for (i, token) in tokens.iter().enumerate() {
-                let (Some(name), Some(value)) = (tokens.get(i + 1), tokens.get(i + 3..)) else {
-                    continue;
-                };
-                if !is_word(Some(token), "const")
-                    || name.kind != Kind::Word
-                    || !is_punct(tokens.get(i + 2), "=")
-                {
-                    continue;
-                }
-                let len = if want_debug {
-                    names.debug_len(value)
-                } else {
-                    names.std_len(value)
-                };
-                if !len.is_some_and(|n| is_punct(value.get(n), ";")) {
-                    continue;
-                }
-                if want_debug {
-                    names.debug.insert(name.text);
-                } else {
-                    names.std.insert(name.text);
-                }
-            }
-        }
-        names
-    }
-
-    fn debug_len(&self, tokens: &[Token<'_>]) -> Option<usize> {
-        let first = tokens.first()?;
-        if first.kind == Kind::Word && self.debug.contains(first.text) {
-            return Some(1);
-        }
-        let n = self.std_len(tokens)?;
-        (is_punct(tokens.get(n), ".") && is_word(tokens.get(n + 1), "debug")).then_some(n + 2)
-    }
-
-    fn is_debug_print(&self, tokens: &[Token<'_>], i: usize) -> bool {
-        if i.checked_sub(1)
-            .is_some_and(|index| is_punct(tokens.get(index), "."))
-        {
-            return false;
-        }
-        let rest = tokens.get(i..).unwrap_or_default();
-        self.debug_len(rest)
-            .is_some_and(|n| is_punct(rest.get(n), ".") && is_word(rest.get(n + 1), "print"))
-    }
-
-    fn std_len(&self, tokens: &[Token<'_>]) -> Option<usize> {
-        let first = tokens.first()?;
-        if first.kind == Kind::Word && self.std.contains(first.text) {
-            return Some(1);
-        }
-        let import = first.kind == Kind::Builtin
-            && first.text == "@import"
-            && is_punct(tokens.get(1), "(")
-            && tokens
-                .get(2)
-                .is_some_and(|token| token.kind == Kind::Text && token.text == "\"std\"")
-            && is_punct(tokens.get(3), ")");
-        import.then_some(4)
-    }
 }
 
 fn cast_documented(lexed: &Lexed<'_>, frames: &[Frame], start: u64, line: u64) -> bool {

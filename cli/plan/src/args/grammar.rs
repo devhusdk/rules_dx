@@ -1,336 +1,3 @@
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::args::parser;
-    use clap::error::ErrorKind;
-    use core::iter;
-
-    fn kind_of(words: &[&str]) -> ErrorKind {
-        Cli::try_parse_from(
-            iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-        )
-        .err()
-        .map_or(ErrorKind::UnknownArgument, |error| error.kind())
-    }
-
-    #[test]
-    fn every_grammar_index_names_its_own_command() {
-        use clap::CommandFactory as _;
-        let cli = Cli::command();
-        for (index, entry) in COMMANDS.iter().enumerate() {
-            let command = &entry.command;
-            assert_eq!(
-                subcommand_args(*command).get_name(),
-                command.name(),
-                "{command:?} grammar index {index}"
-            );
-            let sub = cli
-                .find_subcommand(command.name())
-                .unwrap_or_else(|| panic!("{command:?} has a subcommand"));
-            assert_eq!(
-                sub.get_about().map(ToString::to_string).as_deref(),
-                Some(command.describe()),
-                "{command:?} about"
-            );
-        }
-    }
-
-    #[test]
-    fn takes_app_args_holds_for_run_and_deploy_only() {
-        use super::super::command::Command;
-        use clap::ValueEnum as _;
-        for command in Command::value_variants() {
-            assert_eq!(
-                takes_app_args(*command),
-                matches!(command, Command::Run | Command::Deploy),
-                "{command:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn bazel_option_parses_only_under_run() {
-        let parses = |words: &[&str]| {
-            Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            )
-            .is_ok()
-        };
-        assert!(parses(&["run", "--bazel-option=--jobs=4", "//a"]));
-        assert!(parses(&["run", "--bazel-option", "--config=ci", "//a"]));
-        for command in ["build", "test", "deploy", "watch", "lint"] {
-            assert!(!parses(&[command, "--bazel-option=--jobs=4"]), "{command}");
-        }
-    }
-
-    #[test]
-    fn the_grammar_rejects_conflicting_value_types() {
-        for words in [
-            vec!["build", "--debug", "--release"],
-            vec!["build", "--release", "--debug"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::ArgumentConflict,
-                "words: {words:?}"
-            );
-        }
-        for words in [
-            vec!["lint", "--report=sarif"],
-            vec!["docs", "--serve", "--port=0"],
-            vec!["docs", "--serve", "--port=notanumber"],
-            vec!["docs", "--serve", "--host="],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::ValueValidation,
-                "words: {words:?}"
-            );
-        }
-        for words in [
-            vec!["build", "--debug"],
-            vec!["build", "--release"],
-            vec!["lint", "--verbose"],
-            vec!["lint", "--report=sarif=out.sarif"],
-            vec!["docs", "--serve", "--port=1"],
-            vec!["docs", "--serve", "--port=65535"],
-            vec!["docs", "--serve", "--host=example.test"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::UnknownArgument,
-                "words: {words:?}"
-            );
-            drop(
-                Cli::try_parse_from(
-                    iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-                )
-                .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}")),
-            );
-        }
-    }
-
-    #[test]
-    fn output_modes_follow_the_command_family() {
-        let accepts = |words: &[&str]| kind_of(words) == ErrorKind::UnknownArgument;
-        for words in [
-            vec!["build", "-o", "json"],
-            vec!["lint", "--diff"],
-            vec!["lint", "-ojson"],
-            vec!["security", "--output", "text"],
-        ] {
-            assert!(accepts(&words), "words: {words:?}");
-        }
-        for (words, kind) in [
-            (vec!["build", "--diff"], ErrorKind::UnknownArgument),
-            (vec!["security", "--diff"], ErrorKind::UnknownArgument),
-            (
-                vec!["completion", "bash", "-o", "json"],
-                ErrorKind::UnknownArgument,
-            ),
-        ] {
-            let got = Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            );
-            assert_eq!(
-                got.err().map(|error| error.kind()),
-                Some(kind),
-                "words: {words:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn short_clusters_parse_the_output_value() {
-        for words in [
-            vec!["lint", "-qojson"],
-            vec!["lint", "-vo", "json"],
-            vec!["lint", "-qvojson"],
-            vec!["lint", "-qo=json"],
-        ] {
-            let cli = Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            )
-            .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
-            let (_, flags, _, _) = cli.verb.expect("verb").into_parts();
-            assert_eq!(flags.output.as_deref(), Some("json"), "words: {words:?}");
-        }
-    }
-
-    #[test]
-    fn value_options_list_every_value_taking_flag() {
-        let mut command = <Cli as clap::CommandFactory>::command();
-        command.build();
-        let mut stack = vec![&command];
-        let mut seen = 0i32;
-        while let Some(visiting) = stack.pop() {
-            for arg in visiting.get_arguments() {
-                let expected = takes_next_word(arg);
-                if let Some(letter) = arg.get_short() {
-                    seen += 1i32;
-                    assert!(
-                        short_flags().contains(&letter),
-                        "-{letter} is in short_flags"
-                    );
-                    assert_eq!(
-                        value_options().contains(format!("-{letter}").as_str()),
-                        expected,
-                        "-{letter} in {} must match value_options",
-                        visiting.get_name()
-                    );
-                }
-                if let Some(long) = arg.get_long() {
-                    assert_eq!(
-                        value_options().contains(format!("--{long}").as_str()),
-                        expected,
-                        "--{long} in {} must match value_options",
-                        visiting.get_name()
-                    );
-                }
-            }
-            stack.extend(visiting.get_subcommands());
-        }
-        assert!(seen > 0i32);
-        for option in ["--output", "-o", "--workspace", "--bazel-option"] {
-            assert!(value_options().contains(option), "{option} takes a value");
-        }
-        for flag in ["-q", "-v", "--verbose"] {
-            assert!(!value_options().contains(flag), "{flag} takes no value");
-        }
-    }
-
-    #[test]
-    fn short_cluster_mirrors_clap() {
-        let word = |name: &str, value: Option<&str>, used_next: bool| {
-            Some(OptionWord {
-                name: name.to_owned(),
-                value: value.map(str::to_owned),
-                used_next,
-            })
-        };
-        assert_eq!(option_at("-qojson", None), word("-o", Some("json"), false));
-        assert_eq!(
-            option_at("-vo", Some("json")),
-            word("-o", Some("json"), true)
-        );
-        assert_eq!(option_at("-qvojson", None), word("-o", Some("json"), false));
-        assert_eq!(option_at("-qo=json", None), word("-o", Some("json"), false));
-        assert_eq!(option_at("-o=", None), word("-o", Some(""), false));
-        assert_eq!(
-            option_at("-o", Some("text")),
-            word("-o", Some("text"), true)
-        );
-        assert_eq!(option_at("-qo", None), word("-o", None, false));
-        assert_eq!(option_at("-qo", Some("--quiet")), word("-o", None, false));
-        assert_eq!(option_at("-qo", Some("")), word("-o", None, false));
-        assert_eq!(
-            option_at("--output", Some("json")),
-            word("--output", Some("json"), true)
-        );
-        assert_eq!(
-            option_at("--output=json", Some("json")),
-            word("--output", Some("json"), false)
-        );
-        assert_eq!(
-            option_at("--output", Some("--quiet")),
-            word("--output", None, false)
-        );
-        assert_eq!(
-            option_at("--bazel-option", Some("--config=ci")),
-            word("--bazel-option", Some("--config=ci"), true)
-        );
-        assert_eq!(
-            option_at("--apply", Some("json")),
-            word("--apply", None, false)
-        );
-        assert_eq!(option_at("-q", Some("json")), None);
-        assert_eq!(option_at("-q=false", None), None);
-        assert_eq!(option_at("-json", None), None);
-        assert_eq!(option_at("-qv", Some("json")), None);
-        assert_eq!(option_at("-", Some("json")), None);
-        assert_eq!(option_at("--", Some("json")), None);
-        assert_eq!(option_at("lint", None), None);
-    }
-
-    #[test]
-    fn early_output_flag_matches_clap() {
-        for words in [
-            "-qojson",
-            "-vo json",
-            "-qo=json",
-            "--output json",
-            "--output=json",
-            "-o",
-            "--bazel-option --config=ci",
-            "-q=false",
-        ] {
-            let verb = if words.contains("bazel-option") {
-                "run"
-            } else {
-                "lint"
-            };
-            let mut args = vec!["dx", verb];
-            args.extend(words.split(' '));
-            let early = parser::early_output_flag(&args[1..]);
-            let expected = match Cli::try_parse_from(&args) {
-                Ok(cli) => cli.verb.expect("verb").into_parts().1.output,
-                Err(_) => None,
-            };
-            assert_eq!(early, expected, "words: {words}");
-        }
-    }
-
-    #[test]
-    fn the_grammar_rejects_the_prefix_flag_order() {
-        for words in [
-            vec!["--output=json", "lint"],
-            vec!["--workspace", "/repo", "lint"],
-            vec!["--quiet", "typecheck"],
-            vec!["--verbose", "lint"],
-            vec!["-v", "lint"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::UnknownArgument,
-                "words: {words:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn fuzz_seconds_rejects_budgets_the_engines_cannot_use() {
-        assert_eq!(fuzz_seconds("90"), Some(90));
-        assert_eq!(fuzz_seconds("5m"), Some(300));
-        assert_eq!(fuzz_seconds("1h"), Some(3600));
-        assert_eq!(fuzz_seconds("2147483647"), Some(0x7FFF_FFFF));
-        assert_eq!(fuzz_seconds("2147483648"), None);
-        assert_eq!(fuzz_seconds("3000000000"), None);
-        assert_eq!(fuzz_seconds("10000000000"), None);
-        assert_eq!(fuzz_seconds("35791395m"), None);
-        assert_eq!(fuzz_seconds("+5m"), None);
-        assert_eq!(fuzz_seconds("+90"), None);
-        assert_eq!(fuzz_seconds("-5m"), None);
-        assert_eq!(fuzz_seconds("m"), None);
-        assert_eq!(fuzz_seconds("0s"), None);
-    }
-
-    #[test]
-    fn every_command_names_its_own_registry_entry() {
-        let root = cli_command();
-        for entry in &COMMANDS {
-            let built = root
-                .get_subcommands()
-                .find(|sub| sub.get_name() == entry.name)
-                .unwrap_or_else(|| panic!("dx {} is not a subcommand", entry.name));
-            assert_eq!(
-                built.get_about().map(ToString::to_string).as_deref(),
-                Some(entry.describe),
-                "dx {} about must come from its registry row",
-                entry.name
-            );
-        }
-    }
-}
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 
@@ -646,279 +313,6 @@ pub(crate) struct OptionWord {
     pub name: String,
     pub used_next: bool,
     pub value: Option<String>,
-}
-
-fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
-    match raw.split_once('=') {
-        Some((format, destination)) if !format.is_empty() && !destination.is_empty() => {
-            Ok(ReportRequest {
-                format: format.to_owned(),
-                destination: destination.to_owned(),
-            })
-        }
-        _ => Err(dx_error::DxError::usage(format!(
-            "want <format>=<destination>, got {raw:?}"
-        ))),
-    }
-}
-
-fn non_empty(raw: &str) -> Result<String, dx_error::DxError> {
-    if raw.is_empty() {
-        Err(dx_error::DxError::usage("want a value".to_owned()))
-    } else {
-        Ok(raw.to_owned())
-    }
-}
-
-/// Fuzz seconds.
-#[must_use]
-#[inline]
-pub fn fuzz_seconds(raw: &str) -> Option<u64> {
-    let (digits, unit) = raw
-        .strip_suffix(['s', 'm', 'h'])
-        .map_or((raw, Some('s')), |digits| (digits, raw.chars().last()));
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let count: u64 = digits.parse().ok().filter(|count| *count > 0)?;
-    let scale = match unit? {
-        'm' => 60,
-        'h' => 3600,
-        _ => 1,
-    };
-    let max_seconds = u64::try_from(i32::MAX).ok()?;
-    count
-        .checked_mul(scale)
-        .filter(|seconds| *seconds <= max_seconds)
-}
-
-fn fuzz_duration(raw: &str) -> Result<String, dx_error::DxError> {
-    match fuzz_seconds(raw) {
-        Some(_) => Ok(raw.to_owned()),
-        None => Err(dx_error::DxError::usage(format!(
-            "want a duration such as 90s, 5m or 1h, got {raw:?}"
-        ))),
-    }
-}
-
-fn usage_of(command: super::command::Command) -> String {
-    let usage = command.meta().usage;
-    usage.strip_prefix("Usage: ").unwrap_or(usage).to_owned()
-}
-
-fn after_help_of(command: super::command::Command) -> String {
-    super::help::after_long_help(command)
-}
-
-/// Cli command.
-#[must_use]
-#[inline]
-pub fn cli_command() -> clap::Command {
-    use clap::CommandFactory as _;
-    let cwd = dx_process::current_directory().unwrap_or_else(|_| PathBuf::from("."));
-    let start = dx_process::workspace_start(&cwd);
-    super::completion::with_scope_completers(Cli::command(), env::args_os().skip(1), &start, &cwd)
-}
-
-/// Man page.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn man_page() -> io::Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    clap_mangen::Man::new(cli_command())
-        .section("1")
-        .render(&mut buffer)?;
-    Ok(buffer)
-}
-
-pub(crate) fn value_options() -> &'static BTreeSet<String> {
-    static OPTIONS: OnceLock<BTreeSet<String>> = OnceLock::new();
-    OPTIONS.get_or_init(|| {
-        let mut command = <Cli as clap::CommandFactory>::command();
-        command.build();
-        let mut options = BTreeSet::new();
-        collect_value_options(&command, &mut options);
-        options
-    })
-}
-
-fn collect_value_options(command: &clap::Command, options: &mut BTreeSet<String>) {
-    for arg in command.get_arguments().filter(|arg| takes_next_word(arg)) {
-        if let Some(short) = arg.get_short() {
-            options.extend([format!("-{short}")]);
-        }
-        if let Some(long) = arg.get_long() {
-            options.extend([format!("--{long}")]);
-        }
-    }
-    for sub in command.get_subcommands() {
-        collect_value_options(sub, options);
-    }
-}
-
-fn takes_next_word(arg: &clap::Arg) -> bool {
-    !arg.is_require_equals_set()
-        && arg.get_action().takes_values()
-        && arg
-            .get_num_args()
-            .is_some_and(|range| range.min_values() >= 1)
-}
-
-pub(crate) fn short_flags() -> &'static [char] {
-    static SHORTS: OnceLock<Vec<char>> = OnceLock::new();
-    SHORTS.get_or_init(|| {
-        let mut command = <Cli as clap::CommandFactory>::command();
-        command.build();
-        let mut letters = Vec::new();
-        collect_shorts(&command, &mut letters);
-        letters.sort_unstable();
-        letters.dedup();
-        letters
-    })
-}
-
-fn collect_shorts(command: &clap::Command, letters: &mut Vec<char>) {
-    letters.extend(command.get_arguments().filter_map(clap::Arg::get_short));
-    for sub in command.get_subcommands() {
-        collect_shorts(sub, letters);
-    }
-}
-
-pub(crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
-    let raw = clap_lex::RawArgs::new([word]);
-    let arg = raw.next(&mut raw.cursor())?;
-    let (name, value) = if let Some((long, inline)) = arg.to_long() {
-        let long_second = long.ok()?;
-        let inline_second = inline.map(|text| text.to_string_lossy().into_owned());
-        (format!("--{long_second}"), inline_second)
-    } else {
-        let mut cluster = arg.to_short()?;
-        let mut found = None;
-        while let Some(letter) = cluster.next_flag() {
-            let letter_second = letter.ok()?;
-            if !short_flags().contains(&letter_second) {
-                return None;
-            }
-            let name = format!("-{letter_second}");
-            if value_options().contains(&name) {
-                let raw_rest = cluster.next_value_os().map(|rest| rest.to_string_lossy());
-                let rest = raw_rest.map(|text| text.strip_prefix('=').unwrap_or(&text).to_owned());
-                found = Some((name, rest));
-                break;
-            }
-        }
-        found?
-    };
-    let used_next = value.is_none()
-        && value_options().contains(&name)
-        && next.is_some_and(|following| next_is_value(&name, following));
-    let resolved = match (value, used_next) {
-        (None, true) => next.map(str::to_owned),
-        (inline, _) => inline,
-    };
-    Some(OptionWord {
-        name,
-        value: resolved,
-        used_next,
-    })
-}
-
-fn next_is_value(name: &str, next: &str) -> bool {
-    if next.is_empty() {
-        return false;
-    }
-    if !next.starts_with('-') {
-        return true;
-    }
-    let options = hyphen_value_options();
-    let (hyphen, negative) = (&options.0, &options.1);
-    hyphen.contains(name)
-        || (negative.contains(name) && {
-            let raw = clap_lex::RawArgs::new([next]);
-            raw.next(&mut raw.cursor())
-                .is_some_and(|arg| arg.is_negative_number())
-        })
-}
-
-fn hyphen_value_options() -> &'static (BTreeSet<String>, BTreeSet<String>) {
-    static OPTIONS: OnceLock<(BTreeSet<String>, BTreeSet<String>)> = OnceLock::new();
-    OPTIONS.get_or_init(|| {
-        let mut command = <Cli as clap::CommandFactory>::command();
-        command.build();
-        let mut sets = (BTreeSet::new(), BTreeSet::new());
-        collect_hyphen_options(&command, &mut sets);
-        sets
-    })
-}
-
-fn collect_hyphen_options(
-    command: &clap::Command,
-    sets: &mut (BTreeSet<String>, BTreeSet<String>),
-) {
-    for arg in command.get_arguments().filter(|arg| takes_next_word(arg)) {
-        let mut names = Vec::new();
-        names.extend(arg.get_short().map(|short| format!("-{short}")));
-        names.extend(arg.get_long().map(|long| format!("--{long}")));
-        if arg.is_allow_hyphen_values_set() {
-            sets.0.extend(names.iter().cloned());
-        }
-        if arg.is_allow_negative_numbers_set() {
-            sets.1.extend(names);
-        }
-    }
-    for sub in command.get_subcommands() {
-        collect_hyphen_options(sub, sets);
-    }
-}
-
-/// Advertised flags.
-#[must_use]
-#[inline]
-pub fn advertised_flags(command: super::command::Command) -> Vec<String> {
-    let sub = subcommand_args(command);
-    let mut flags = Vec::new();
-    for arg in sub.get_arguments() {
-        if arg.is_hide_set() {
-            continue;
-        }
-        for name in arg.get_long_and_visible_aliases().into_iter().flatten() {
-            flags.push(name.to_owned());
-        }
-    }
-    flags.sort();
-    flags.dedup();
-    flags
-}
-
-/// Accepts long.
-#[must_use]
-#[inline]
-pub fn accepts_long(command: super::command::Command, long: &str) -> bool {
-    subcommand_args(command)
-        .get_arguments()
-        .any(|arg| arg.get_long() == Some(long))
-}
-
-/// Advertises passthrough.
-#[must_use]
-#[inline]
-pub fn advertises_passthrough(command: super::command::Command) -> bool {
-    subcommand_args(command)
-        .get_arguments()
-        .any(|arg| arg.is_last_set() && !arg.is_hide_set())
-}
-
-pub(crate) fn takes_app_args(command: super::command::Command) -> bool {
-    subcommand_args(command).get_arguments().any(|arg| {
-        arg.is_last_set()
-            && !arg.is_hide_set()
-            && arg
-                .get_value_names()
-                .is_some_and(|names| names.iter().any(|name| name.as_str() == "APP_ARGS"))
-    })
 }
 
 flag_group! {
@@ -1820,4 +1214,611 @@ command_args! {
         base: BaseFlag,
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
+}
+
+fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
+    match raw.split_once('=') {
+        Some((format, destination)) if !format.is_empty() && !destination.is_empty() => {
+            Ok(ReportRequest {
+                format: format.to_owned(),
+                destination: destination.to_owned(),
+            })
+        }
+        _ => Err(dx_error::DxError::usage(format!(
+            "want <format>=<destination>, got {raw:?}"
+        ))),
+    }
+}
+
+fn non_empty(raw: &str) -> Result<String, dx_error::DxError> {
+    if raw.is_empty() {
+        Err(dx_error::DxError::usage("want a value".to_owned()))
+    } else {
+        Ok(raw.to_owned())
+    }
+}
+
+/// Fuzz seconds.
+#[must_use]
+#[inline]
+pub fn fuzz_seconds(raw: &str) -> Option<u64> {
+    let (digits, unit) = raw
+        .strip_suffix(['s', 'm', 'h'])
+        .map_or((raw, Some('s')), |digits| (digits, raw.chars().last()));
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let count: u64 = digits.parse().ok().filter(|count| *count > 0)?;
+    let scale = match unit? {
+        'm' => 60,
+        'h' => 3600,
+        _ => 1,
+    };
+    let max_seconds = u64::try_from(i32::MAX).ok()?;
+    count
+        .checked_mul(scale)
+        .filter(|seconds| *seconds <= max_seconds)
+}
+
+fn fuzz_duration(raw: &str) -> Result<String, dx_error::DxError> {
+    match fuzz_seconds(raw) {
+        Some(_) => Ok(raw.to_owned()),
+        None => Err(dx_error::DxError::usage(format!(
+            "want a duration such as 90s, 5m or 1h, got {raw:?}"
+        ))),
+    }
+}
+
+fn usage_of(command: super::command::Command) -> String {
+    let usage = command.meta().usage;
+    usage.strip_prefix("Usage: ").unwrap_or(usage).to_owned()
+}
+
+fn after_help_of(command: super::command::Command) -> String {
+    super::help::after_long_help(command)
+}
+
+/// Cli command.
+#[must_use]
+#[inline]
+pub fn cli_command() -> clap::Command {
+    use clap::CommandFactory as _;
+    let cwd = dx_process::current_directory().unwrap_or_else(|_| PathBuf::from("."));
+    let start = dx_process::workspace_start(&cwd);
+    super::completion::with_scope_completers(Cli::command(), env::args_os().skip(1), &start, &cwd)
+}
+
+/// Man page.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn man_page() -> io::Result<Vec<u8>> {
+    let mut buffer = Vec::new();
+    clap_mangen::Man::new(cli_command())
+        .section("1")
+        .render(&mut buffer)?;
+    Ok(buffer)
+}
+
+pub(crate) fn value_options() -> &'static BTreeSet<String> {
+    static OPTIONS: OnceLock<BTreeSet<String>> = OnceLock::new();
+    OPTIONS.get_or_init(|| {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        command.build();
+        let mut options = BTreeSet::new();
+        collect_value_options(&command, &mut options);
+        options
+    })
+}
+
+fn collect_value_options(command: &clap::Command, options: &mut BTreeSet<String>) {
+    for arg in command.get_arguments().filter(|arg| takes_next_word(arg)) {
+        if let Some(short) = arg.get_short() {
+            options.extend([format!("-{short}")]);
+        }
+        if let Some(long) = arg.get_long() {
+            options.extend([format!("--{long}")]);
+        }
+    }
+    for sub in command.get_subcommands() {
+        collect_value_options(sub, options);
+    }
+}
+
+fn takes_next_word(arg: &clap::Arg) -> bool {
+    !arg.is_require_equals_set()
+        && arg.get_action().takes_values()
+        && arg
+            .get_num_args()
+            .is_some_and(|range| range.min_values() >= 1)
+}
+
+pub(crate) fn short_flags() -> &'static [char] {
+    static SHORTS: OnceLock<Vec<char>> = OnceLock::new();
+    SHORTS.get_or_init(|| {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        command.build();
+        let mut letters = Vec::new();
+        collect_shorts(&command, &mut letters);
+        letters.sort_unstable();
+        letters.dedup();
+        letters
+    })
+}
+
+fn collect_shorts(command: &clap::Command, letters: &mut Vec<char>) {
+    letters.extend(command.get_arguments().filter_map(clap::Arg::get_short));
+    for sub in command.get_subcommands() {
+        collect_shorts(sub, letters);
+    }
+}
+
+pub(crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
+    let raw = clap_lex::RawArgs::new([word]);
+    let arg = raw.next(&mut raw.cursor())?;
+    let (name, value) = if let Some((long, inline)) = arg.to_long() {
+        let long_second = long.ok()?;
+        let inline_second = inline.map(|text| text.to_string_lossy().into_owned());
+        (format!("--{long_second}"), inline_second)
+    } else {
+        let mut cluster = arg.to_short()?;
+        let mut found = None;
+        while let Some(letter) = cluster.next_flag() {
+            let letter_second = letter.ok()?;
+            if !short_flags().contains(&letter_second) {
+                return None;
+            }
+            let name = format!("-{letter_second}");
+            if value_options().contains(&name) {
+                let raw_rest = cluster.next_value_os().map(|rest| rest.to_string_lossy());
+                let rest = raw_rest.map(|text| text.strip_prefix('=').unwrap_or(&text).to_owned());
+                found = Some((name, rest));
+                break;
+            }
+        }
+        found?
+    };
+    let used_next = value.is_none()
+        && value_options().contains(&name)
+        && next.is_some_and(|following| next_is_value(&name, following));
+    let resolved = match (value, used_next) {
+        (None, true) => next.map(str::to_owned),
+        (inline, _) => inline,
+    };
+    Some(OptionWord {
+        name,
+        value: resolved,
+        used_next,
+    })
+}
+
+fn next_is_value(name: &str, next: &str) -> bool {
+    if next.is_empty() {
+        return false;
+    }
+    if !next.starts_with('-') {
+        return true;
+    }
+    let options = hyphen_value_options();
+    let (hyphen, negative) = (&options.0, &options.1);
+    hyphen.contains(name)
+        || (negative.contains(name) && {
+            let raw = clap_lex::RawArgs::new([next]);
+            raw.next(&mut raw.cursor())
+                .is_some_and(|arg| arg.is_negative_number())
+        })
+}
+
+fn hyphen_value_options() -> &'static (BTreeSet<String>, BTreeSet<String>) {
+    static OPTIONS: OnceLock<(BTreeSet<String>, BTreeSet<String>)> = OnceLock::new();
+    OPTIONS.get_or_init(|| {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        command.build();
+        let mut sets = (BTreeSet::new(), BTreeSet::new());
+        collect_hyphen_options(&command, &mut sets);
+        sets
+    })
+}
+
+fn collect_hyphen_options(
+    command: &clap::Command,
+    sets: &mut (BTreeSet<String>, BTreeSet<String>),
+) {
+    for arg in command.get_arguments().filter(|arg| takes_next_word(arg)) {
+        let mut names = Vec::new();
+        names.extend(arg.get_short().map(|short| format!("-{short}")));
+        names.extend(arg.get_long().map(|long| format!("--{long}")));
+        if arg.is_allow_hyphen_values_set() {
+            sets.0.extend(names.iter().cloned());
+        }
+        if arg.is_allow_negative_numbers_set() {
+            sets.1.extend(names);
+        }
+    }
+    for sub in command.get_subcommands() {
+        collect_hyphen_options(sub, sets);
+    }
+}
+
+/// Advertised flags.
+#[must_use]
+#[inline]
+pub fn advertised_flags(command: super::command::Command) -> Vec<String> {
+    let sub = subcommand_args(command);
+    let mut flags = Vec::new();
+    for arg in sub.get_arguments() {
+        if arg.is_hide_set() {
+            continue;
+        }
+        for name in arg.get_long_and_visible_aliases().into_iter().flatten() {
+            flags.push(name.to_owned());
+        }
+    }
+    flags.sort();
+    flags.dedup();
+    flags
+}
+
+/// Accepts long.
+#[must_use]
+#[inline]
+pub fn accepts_long(command: super::command::Command, long: &str) -> bool {
+    subcommand_args(command)
+        .get_arguments()
+        .any(|arg| arg.get_long() == Some(long))
+}
+
+/// Advertises passthrough.
+#[must_use]
+#[inline]
+pub fn advertises_passthrough(command: super::command::Command) -> bool {
+    subcommand_args(command)
+        .get_arguments()
+        .any(|arg| arg.is_last_set() && !arg.is_hide_set())
+}
+
+pub(crate) fn takes_app_args(command: super::command::Command) -> bool {
+    subcommand_args(command).get_arguments().any(|arg| {
+        arg.is_last_set()
+            && !arg.is_hide_set()
+            && arg
+                .get_value_names()
+                .is_some_and(|names| names.iter().any(|name| name.as_str() == "APP_ARGS"))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args::parser;
+    use clap::error::ErrorKind;
+    use core::iter;
+
+    fn kind_of(words: &[&str]) -> ErrorKind {
+        Cli::try_parse_from(
+            iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+        )
+        .err()
+        .map_or(ErrorKind::UnknownArgument, |error| error.kind())
+    }
+
+    #[test]
+    fn every_grammar_index_names_its_own_command() {
+        use clap::CommandFactory as _;
+        let cli = Cli::command();
+        for (index, entry) in COMMANDS.iter().enumerate() {
+            let command = &entry.command;
+            assert_eq!(
+                subcommand_args(*command).get_name(),
+                command.name(),
+                "{command:?} grammar index {index}"
+            );
+            let sub = cli
+                .find_subcommand(command.name())
+                .unwrap_or_else(|| panic!("{command:?} has a subcommand"));
+            assert_eq!(
+                sub.get_about().map(ToString::to_string).as_deref(),
+                Some(command.describe()),
+                "{command:?} about"
+            );
+        }
+    }
+
+    #[test]
+    fn takes_app_args_holds_for_run_and_deploy_only() {
+        use super::super::command::Command;
+        use clap::ValueEnum as _;
+        for command in Command::value_variants() {
+            assert_eq!(
+                takes_app_args(*command),
+                matches!(command, Command::Run | Command::Deploy),
+                "{command:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn bazel_option_parses_only_under_run() {
+        let parses = |words: &[&str]| {
+            Cli::try_parse_from(
+                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            )
+            .is_ok()
+        };
+        assert!(parses(&["run", "--bazel-option=--jobs=4", "//a"]));
+        assert!(parses(&["run", "--bazel-option", "--config=ci", "//a"]));
+        for command in ["build", "test", "deploy", "watch", "lint"] {
+            assert!(!parses(&[command, "--bazel-option=--jobs=4"]), "{command}");
+        }
+    }
+
+    #[test]
+    fn the_grammar_rejects_conflicting_value_types() {
+        for words in [
+            vec!["build", "--debug", "--release"],
+            vec!["build", "--release", "--debug"],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::ArgumentConflict,
+                "words: {words:?}"
+            );
+        }
+        for words in [
+            vec!["lint", "--report=sarif"],
+            vec!["docs", "--serve", "--port=0"],
+            vec!["docs", "--serve", "--port=notanumber"],
+            vec!["docs", "--serve", "--host="],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::ValueValidation,
+                "words: {words:?}"
+            );
+        }
+        for words in [
+            vec!["build", "--debug"],
+            vec!["build", "--release"],
+            vec!["lint", "--verbose"],
+            vec!["lint", "--report=sarif=out.sarif"],
+            vec!["docs", "--serve", "--port=1"],
+            vec!["docs", "--serve", "--port=65535"],
+            vec!["docs", "--serve", "--host=example.test"],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::UnknownArgument,
+                "words: {words:?}"
+            );
+            drop(
+                Cli::try_parse_from(
+                    iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                )
+                .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}")),
+            );
+        }
+    }
+
+    #[test]
+    fn output_modes_follow_the_command_family() {
+        let accepts = |words: &[&str]| kind_of(words) == ErrorKind::UnknownArgument;
+        for words in [
+            vec!["build", "-o", "json"],
+            vec!["lint", "--diff"],
+            vec!["lint", "-ojson"],
+            vec!["security", "--output", "text"],
+        ] {
+            assert!(accepts(&words), "words: {words:?}");
+        }
+        for (words, kind) in [
+            (vec!["build", "--diff"], ErrorKind::UnknownArgument),
+            (vec!["security", "--diff"], ErrorKind::UnknownArgument),
+            (
+                vec!["completion", "bash", "-o", "json"],
+                ErrorKind::UnknownArgument,
+            ),
+        ] {
+            let got = Cli::try_parse_from(
+                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            );
+            assert_eq!(
+                got.err().map(|error| error.kind()),
+                Some(kind),
+                "words: {words:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn short_clusters_parse_the_output_value() {
+        for words in [
+            vec!["lint", "-qojson"],
+            vec!["lint", "-vo", "json"],
+            vec!["lint", "-qvojson"],
+            vec!["lint", "-qo=json"],
+        ] {
+            let cli = Cli::try_parse_from(
+                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            )
+            .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
+            let (_, flags, _, _) = cli.verb.expect("verb").into_parts();
+            assert_eq!(flags.output.as_deref(), Some("json"), "words: {words:?}");
+        }
+    }
+
+    #[test]
+    fn value_options_list_every_value_taking_flag() {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        command.build();
+        let mut stack = vec![&command];
+        let mut seen = 0i32;
+        while let Some(visiting) = stack.pop() {
+            for arg in visiting.get_arguments() {
+                let expected = takes_next_word(arg);
+                if let Some(letter) = arg.get_short() {
+                    seen += 1i32;
+                    assert!(
+                        short_flags().contains(&letter),
+                        "-{letter} is in short_flags"
+                    );
+                    assert_eq!(
+                        value_options().contains(format!("-{letter}").as_str()),
+                        expected,
+                        "-{letter} in {} must match value_options",
+                        visiting.get_name()
+                    );
+                }
+                if let Some(long) = arg.get_long() {
+                    assert_eq!(
+                        value_options().contains(format!("--{long}").as_str()),
+                        expected,
+                        "--{long} in {} must match value_options",
+                        visiting.get_name()
+                    );
+                }
+            }
+            stack.extend(visiting.get_subcommands());
+        }
+        assert!(seen > 0i32);
+        for option in ["--output", "-o", "--workspace", "--bazel-option"] {
+            assert!(value_options().contains(option), "{option} takes a value");
+        }
+        for flag in ["-q", "-v", "--verbose"] {
+            assert!(!value_options().contains(flag), "{flag} takes no value");
+        }
+    }
+
+    #[test]
+    fn short_cluster_mirrors_clap() {
+        let word = |name: &str, value: Option<&str>, used_next: bool| {
+            Some(OptionWord {
+                name: name.to_owned(),
+                value: value.map(str::to_owned),
+                used_next,
+            })
+        };
+        assert_eq!(option_at("-qojson", None), word("-o", Some("json"), false));
+        assert_eq!(
+            option_at("-vo", Some("json")),
+            word("-o", Some("json"), true)
+        );
+        assert_eq!(option_at("-qvojson", None), word("-o", Some("json"), false));
+        assert_eq!(option_at("-qo=json", None), word("-o", Some("json"), false));
+        assert_eq!(option_at("-o=", None), word("-o", Some(""), false));
+        assert_eq!(
+            option_at("-o", Some("text")),
+            word("-o", Some("text"), true)
+        );
+        assert_eq!(option_at("-qo", None), word("-o", None, false));
+        assert_eq!(option_at("-qo", Some("--quiet")), word("-o", None, false));
+        assert_eq!(option_at("-qo", Some("")), word("-o", None, false));
+        assert_eq!(
+            option_at("--output", Some("json")),
+            word("--output", Some("json"), true)
+        );
+        assert_eq!(
+            option_at("--output=json", Some("json")),
+            word("--output", Some("json"), false)
+        );
+        assert_eq!(
+            option_at("--output", Some("--quiet")),
+            word("--output", None, false)
+        );
+        assert_eq!(
+            option_at("--bazel-option", Some("--config=ci")),
+            word("--bazel-option", Some("--config=ci"), true)
+        );
+        assert_eq!(
+            option_at("--apply", Some("json")),
+            word("--apply", None, false)
+        );
+        assert_eq!(option_at("-q", Some("json")), None);
+        assert_eq!(option_at("-q=false", None), None);
+        assert_eq!(option_at("-json", None), None);
+        assert_eq!(option_at("-qv", Some("json")), None);
+        assert_eq!(option_at("-", Some("json")), None);
+        assert_eq!(option_at("--", Some("json")), None);
+        assert_eq!(option_at("lint", None), None);
+    }
+
+    #[test]
+    fn early_output_flag_matches_clap() {
+        for words in [
+            "-qojson",
+            "-vo json",
+            "-qo=json",
+            "--output json",
+            "--output=json",
+            "-o",
+            "--bazel-option --config=ci",
+            "-q=false",
+        ] {
+            let verb = if words.contains("bazel-option") {
+                "run"
+            } else {
+                "lint"
+            };
+            let mut args = vec!["dx", verb];
+            args.extend(words.split(' '));
+            let early = parser::early_output_flag(&args[1..]);
+            let expected = match Cli::try_parse_from(&args) {
+                Ok(cli) => cli.verb.expect("verb").into_parts().1.output,
+                Err(_) => None,
+            };
+            assert_eq!(early, expected, "words: {words}");
+        }
+    }
+
+    #[test]
+    fn the_grammar_rejects_the_prefix_flag_order() {
+        for words in [
+            vec!["--output=json", "lint"],
+            vec!["--workspace", "/repo", "lint"],
+            vec!["--quiet", "typecheck"],
+            vec!["--verbose", "lint"],
+            vec!["-v", "lint"],
+        ] {
+            assert_eq!(
+                kind_of(&words),
+                ErrorKind::UnknownArgument,
+                "words: {words:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn fuzz_seconds_rejects_budgets_the_engines_cannot_use() {
+        assert_eq!(fuzz_seconds("90"), Some(90));
+        assert_eq!(fuzz_seconds("5m"), Some(300));
+        assert_eq!(fuzz_seconds("1h"), Some(3600));
+        assert_eq!(fuzz_seconds("2147483647"), Some(0x7FFF_FFFF));
+        assert_eq!(fuzz_seconds("2147483648"), None);
+        assert_eq!(fuzz_seconds("3000000000"), None);
+        assert_eq!(fuzz_seconds("10000000000"), None);
+        assert_eq!(fuzz_seconds("35791395m"), None);
+        assert_eq!(fuzz_seconds("+5m"), None);
+        assert_eq!(fuzz_seconds("+90"), None);
+        assert_eq!(fuzz_seconds("-5m"), None);
+        assert_eq!(fuzz_seconds("m"), None);
+        assert_eq!(fuzz_seconds("0s"), None);
+    }
+
+    #[test]
+    fn every_command_names_its_own_registry_entry() {
+        let root = cli_command();
+        for entry in &COMMANDS {
+            let built = root
+                .get_subcommands()
+                .find(|sub| sub.get_name() == entry.name)
+                .unwrap_or_else(|| panic!("dx {} is not a subcommand", entry.name));
+            assert_eq!(
+                built.get_about().map(ToString::to_string).as_deref(),
+                Some(entry.describe),
+                "dx {} about must come from its registry row",
+                entry.name
+            );
+        }
+    }
 }

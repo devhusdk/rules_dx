@@ -12,6 +12,10 @@ pub const RULE_ID: &str = "unused_deps";
 
 const UPSTREAM_SUFFIX: &str = "_upstream";
 
+const SCALAC_UNUSED_DEP_CODE: &str = "scalac.unused.dep";
+
+const SCALAC_MISSING_DEP_CODE: &str = "scalac.missing.dep";
+
 #[derive(Debug, Deserialize)]
 struct Header {
     label: String,
@@ -45,6 +49,39 @@ struct Indirect {
 struct Dep {
     jars: Vec<String>,
     label: String,
+}
+
+/// A dependency the code uses but the target does not declare.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingDependency {
+    /// Label of the missing dependency.
+    pub label: String,
+    /// Package of the target that needs it.
+    pub package: String,
+    /// Name of the target that needs it.
+    pub target: String,
+}
+
+impl MissingDependency {
+    /// Returns the message that tells the user what to add.
+    #[must_use]
+    pub fn message(&self) -> String {
+        format!(
+            "`{}` is used by `{}` but is not in its deps",
+            self.label, self.target
+        )
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ScalacLog {
+    diagnostics: Vec<ScalacDiagnostic>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ScalacDiagnostic {
+    code: String,
+    message: String,
 }
 
 fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
@@ -121,28 +158,6 @@ pub fn parse_unused_dependencies(
         .collect())
 }
 
-/// A dependency the code uses but the target does not declare.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MissingDependency {
-    /// Label of the missing dependency.
-    pub label: String,
-    /// Package of the target that needs it.
-    pub package: String,
-    /// Name of the target that needs it.
-    pub target: String,
-}
-
-impl MissingDependency {
-    /// Returns the message that tells the user what to add.
-    #[must_use]
-    pub fn message(&self) -> String {
-        format!(
-            "`{}` is used by `{}` but is not in its deps",
-            self.label, self.target
-        )
-    }
-}
-
 /// Parses the build output into the dependencies the code uses but the target does not declare.
 pub fn parse_missing_dependencies(
     tool: &'static str,
@@ -168,19 +183,6 @@ pub fn parse_missing_dependencies(
         })
         .collect())
 }
-
-#[derive(Debug, Deserialize)]
-struct ScalacLog {
-    diagnostics: Vec<ScalacDiagnostic>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ScalacDiagnostic {
-    code: String,
-    message: String,
-}
-
-const SCALAC_UNUSED_DEP_CODE: &str = "scalac.unused.dep";
 
 /// Parses the Scala compiler log into the dependencies the build declares but no code uses.
 pub fn parse_scalac_unused_dependencies(
@@ -225,8 +227,6 @@ pub fn parse_scalac_unused_dependencies(
     }
     Ok(found)
 }
-
-const SCALAC_MISSING_DEP_CODE: &str = "scalac.missing.dep";
 
 /// Parses the Scala compiler log into the dependencies the code uses but the target does not declare.
 pub fn parse_scalac_missing_dependencies(
@@ -351,6 +351,22 @@ fn varint(bytes: &[u8]) -> Result<(u64, usize), String> {
 mod tests {
     use super::*;
 
+    const MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib"}
+{"dep":"//a:used","jars":["a.jar"]}
+{"dep":"//b:idle","jars":["b.jar"]}
+{"dep":"//c:empty","jars":[]}"#;
+
+    const INDIRECT_MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib_upstream"}
+{"dep":"//a:direct","jars":["a.jar"]}
+{"jar":"a.jar","label":"//a:direct"}
+{"jar":"u.jar","label":"//u:used"}
+{"jar":"u2.jar","label":"//u:used_upstream"}
+{"jar":"i.jar","label":"//i:idle"}
+{"jar":"own.jar","label":"//p:lib_upstream"}
+{"known":"std.jar"}
+{"jar":"std.jar","label":"//t:stdlib"}
+"#;
+
     fn dependency(path: &str, kind: u8) -> Vec<u8> {
         let mut inner = vec![0x0a, u8::try_from(path.len()).expect("short path")];
         inner.extend(path.as_bytes());
@@ -359,11 +375,6 @@ mod tests {
         out.extend(inner);
         out
     }
-
-    const MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib"}
-{"dep":"//a:used","jars":["a.jar"]}
-{"dep":"//b:idle","jars":["b.jar"]}
-{"dep":"//c:empty","jars":[]}"#;
 
     #[test]
     fn names_the_dependency_whose_jar_is_not_used() {
@@ -413,17 +424,6 @@ mod tests {
                 .is_some()
         );
     }
-
-    const INDIRECT_MAP: &str = r#"{"package":"p","target":"lib","label":"//p:lib_upstream"}
-{"dep":"//a:direct","jars":["a.jar"]}
-{"jar":"a.jar","label":"//a:direct"}
-{"jar":"u.jar","label":"//u:used"}
-{"jar":"u2.jar","label":"//u:used_upstream"}
-{"jar":"i.jar","label":"//i:idle"}
-{"jar":"own.jar","label":"//p:lib_upstream"}
-{"known":"std.jar"}
-{"jar":"std.jar","label":"//t:stdlib"}
-"#;
 
     #[test]
     fn used_indirect_jar_is_missing_once_per_label() {

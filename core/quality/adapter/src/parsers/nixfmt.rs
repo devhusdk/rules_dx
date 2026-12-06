@@ -8,6 +8,11 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "nixfmt";
 
+enum Header<'input> {
+    Unformatted(&'input str),
+    Located(&'input str, u64, u64),
+}
+
 /// Parses nixfmt.
 ///
 /// # Errors
@@ -31,11 +36,6 @@ pub fn parse_nixfmt(
         Some(1) => records(err, files),
         _ => Err(ParseError::shape(TOOL, format!("exit {}", code_name(code)))),
     }
-}
-
-enum Header<'input> {
-    Unformatted(&'input str),
-    Located(&'input str, u64, u64),
 }
 
 fn records(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {

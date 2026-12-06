@@ -81,7 +81,9 @@ pub fn write_path_wrapper(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::fs;
+    #[cfg(unix)]
     use std::path::Path;
 
     #[cfg(unix)]

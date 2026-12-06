@@ -762,7 +762,10 @@ fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
 /// The first pattern, in order, that a stderr line matches, as that trimmed line without ANSI escapes.
 #[inline]
 #[must_use]
-pub fn crash_line<P: AsRef<str>>(patterns: &[P], stderr: &[u8]) -> Option<String> {
+pub fn crash_line<P>(patterns: &[P], stderr: &[u8]) -> Option<String>
+where
+    P: AsRef<str>,
+{
     let lines: Vec<Vec<char>> = String::from_utf8_lossy(stderr)
         .lines()
         .map(|line| strip_ansi(line).trim().chars().collect())

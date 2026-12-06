@@ -10,9 +10,17 @@ static SPAWNED: Mutex<Vec<Spawned>> = Mutex::new(Vec::new());
 
 static WRAPPERS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
+static DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+static CONFIGS: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
+
 static CLEAN_RUN: Mutex<CleanRun> = Mutex::new(nothing);
 
-fn recorded(argv: &[OsString], cwd: &Path, env: &[(OsString, OsString)]) -> io::Result<ChildOutput> {
+fn recorded(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
     let (stdout, stderr) = (*CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner))(argv);
     let tools_dir = env
         .iter()
@@ -33,6 +41,23 @@ fn recorded(argv: &[OsString], cwd: &Path, env: &[(OsString, OsString)]) -> io::
         files.sort();
         *WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner) = files;
     }
+    let scratch_root = cwd
+        .ancestors()
+        .find(|dir| {
+            dir.file_name()
+                .is_some_and(|name| text_of(name).starts_with("dx-scratch-"))
+        })
+        .map(Path::to_path_buf);
+    if let Some(root) = scratch_root {
+        *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = directories(&root);
+    }
+    let configs: Vec<(PathBuf, String)> = argv
+        .iter()
+        .map(PathBuf::from)
+        .filter(|path| path.extension().is_some_and(|ext| ext == "neon"))
+        .filter_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
+        .collect();
+    *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
     SPAWNED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -42,6 +67,20 @@ fn recorded(argv: &[OsString], cwd: &Path, env: &[(OsString, OsString)]) -> io::
         stdout: stdout.into_bytes(),
         stderr: stderr.into_bytes(),
     })
+}
+
+fn directories(root: &Path) -> Vec<PathBuf> {
+    let mut found = vec![root.to_path_buf()];
+    let mut next = 0;
+    while let Some(dir) = found.get(next).cloned() {
+        next += 1;
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                found.push(entry.path());
+            }
+        }
+    }
+    found
 }
 
 fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Spawned {
@@ -58,13 +97,26 @@ fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str
     spawned.remove(at)
 }
 
-fn planned_check(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Command {
+fn planned_check(
+    tool_id: &str,
+    tool: RealTool,
+    capability: &str,
+    file: &str,
+    staged: Vec<(String, String)>,
+) -> Command {
     let backend = backend_for(tool_id, tool, recorded);
     let known = BTreeSet::from([file.to_owned()]);
-    split_stage(&backend, tool_id, capability, vec![file.to_owned()], Vec::new(), &known)
-        .expect("split plan")
-        .check
-        .expect("check command")
+    split_stage(
+        &backend,
+        tool_id,
+        capability,
+        vec![file.to_owned()],
+        staged,
+        &known,
+    )
+    .expect("split plan")
+    .check
+    .expect("check command")
 }
 
 fn text_of(value: &OsStr) -> String {
@@ -106,7 +158,10 @@ fn djlint_clean(_argv: &[OsString]) -> (String, String) {
 }
 
 fn docstrfmt_clean(_argv: &[OsString]) -> (String, String) {
-    ("1 file was checked.\nDone! \u{1f389}\n".to_owned(), String::new())
+    (
+        "1 file was checked.\nDone! \u{1f389}\n".to_owned(),
+        String::new(),
+    )
 }
 
 fn checkmake_clean(argv: &[OsString]) -> (String, String) {
@@ -122,6 +177,13 @@ fn checkmake_clean(argv: &[OsString]) -> (String, String) {
     )
 }
 
+fn phpstan_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"totals":{"errors":0,"file_errors":0},"files":[],"errors":[]}"#.to_owned(),
+        String::new(),
+    )
+}
+
 fn vale_clean(_argv: &[OsString]) -> (String, String) {
     ("{}".to_owned(), String::new())
 }
@@ -131,15 +193,24 @@ fn last_arg(argv: &[OsString]) -> String {
 }
 
 fn gplint_clean(argv: &[OsString]) -> (String, String) {
-    (serde_json::json!([{ "errors": [], "filePath": last_arg(argv) }]).to_string(), String::new())
+    (
+        serde_json::json!([{ "errors": [], "filePath": last_arg(argv) }]).to_string(),
+        String::new(),
+    )
 }
 
 fn stylelint_clean(argv: &[OsString]) -> (String, String) {
-    (serde_json::json!([{ "source": last_arg(argv), "warnings": [] }]).to_string(), String::new())
+    (
+        serde_json::json!([{ "source": last_arg(argv), "warnings": [] }]).to_string(),
+        String::new(),
+    )
 }
 
 fn graphql_eslint_clean(argv: &[OsString]) -> (String, String) {
-    (serde_json::json!([{ "filePath": last_arg(argv), "messages": [] }]).to_string(), String::new())
+    (
+        serde_json::json!([{ "filePath": last_arg(argv), "messages": [] }]).to_string(),
+        String::new(),
+    )
 }
 
 struct Case {
@@ -305,6 +376,51 @@ const CASES: &[Case] = &[
         file: "web/a.css",
         key: RUNFILES_MANIFEST_FILE,
         tool_id: "stylelint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        file: "docs/a.tex",
+        key: "HOME",
+        tool_id: "latexindent",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: Some("latexindent.yaml"),
+        file: "docs/a.tex",
+        key: "HOME",
+        tool_id: "latexindent",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: phpstan_clean,
+        config: None,
+        file: "lib/a.php",
+        key: "TMPDIR",
+        tool_id: "phpstan",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: phpstan_clean,
+        config: Some("phpstan.neon"),
+        file: "lib/a.php",
+        key: "TMPDIR",
+        tool_id: "phpstan",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        file: "lib/a.rb",
+        key: "TMPDIR",
+        tool_id: "sorbet",
         path_tools: &[],
     },
     Case {
@@ -537,7 +653,9 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
     let (binary, runfiles) = match case.key {
         RUNFILES_DIR => {
             let binary = root.join(case.tool_id).join(case.tool_id);
-            let tree = root.join(case.tool_id).join(format!("{}.runfiles", case.tool_id));
+            let tree = root
+                .join(case.tool_id)
+                .join(format!("{}.runfiles", case.tool_id));
             std::fs::create_dir_all(&tree).expect("runfiles tree");
             (binary, Some(tree))
         }
@@ -554,7 +672,10 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
             PathBuf::from("external/texlive/bin/x86_64-linux/chktex"),
             None,
         ),
-        _ => (PathBuf::from(format!("external/{0}/{0}", case.tool_id)), None),
+        _ => (
+            PathBuf::from(format!("external/{0}/{0}", case.tool_id)),
+            None,
+        ),
     };
     let path_tools = case
         .path_tools
@@ -577,11 +698,20 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
     let exec_root_text = text_of(exec_root.as_os_str());
     let root = dx_test_scratch::scratch("split-spawns").expect("scratch");
     for case in CASES {
-        WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        WRAPPERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
         let tool_id = case.tool_id;
         let label = format!("{tool_id} {}", case.capability);
         let (planned_tool, runfiles) = case_tool(case, root.path());
-        let command = planned_check(tool_id, planned_tool, case.capability, case.file);
+        let command = planned_check(
+            tool_id,
+            planned_tool,
+            case.capability,
+            case.file,
+            Vec::new(),
+        );
         let (spawned_tool, _) = case_tool(case, root.path());
         *CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner) = case.clean_run;
         let (argv, cwd, env) = full_runner_spawn(tool_id, spawned_tool, case.capability, case.file);
@@ -635,9 +765,16 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                 Path::new(&spawned_env.remove(at).1).ends_with(wrapper::PATH_TOOLS_DIR),
                 "{label} PATH is the wrapper dir"
             );
-            let planned_wrappers = root.path().join("planned").join(format!("{tool_id}-{}", case.path_tools.join("-")));
+            let planned_wrappers = root
+                .path()
+                .join("planned")
+                .join(format!("{tool_id}-{}", case.path_tools.join("-")));
             std::fs::create_dir_all(&planned_wrappers).expect("planned wrappers");
-            assert_eq!(command.path_tools.len(), case.path_tools.len(), "{label} path tools");
+            assert_eq!(
+                command.path_tools.len(),
+                case.path_tools.len(),
+                "{label} path tools"
+            );
             for helper in &command.path_tools {
                 let binary = exec_root.join(&helper.binary);
                 let vars: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
@@ -664,8 +801,31 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                 })
                 .collect();
             planned_files.sort();
-            let spawned_files = WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let spawned_files = WRAPPERS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
             assert_eq!(spawned_files, planned_files, "{label} path tool wrappers");
+        }
+        let made_dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        for dir in &command.make_dirs {
+            assert!(
+                made_dirs.contains(&PathBuf::from(expand(dir))),
+                "{label} makes {dir} before the spawn: {made_dirs:?}"
+            );
+        }
+        let configs = CONFIGS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        for (path, content) in &command.make_files {
+            let at = PathBuf::from(expand(path));
+            let seen = configs.iter().find(|pair| pair.0 == at);
+            assert_eq!(
+                seen.map(|pair| pair.1.as_str()),
+                Some(expand(content).as_str()),
+                "{label} {path}"
+            );
         }
         planned_env.sort();
         spawned_env.sort();
@@ -678,4 +838,107 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             assert_eq!(found.1, text_of(path.as_os_str()), "{label} runfiles");
         }
     }
+}
+
+#[test]
+fn split_commands_name_the_dirs_and_files_their_tools_need() {
+    let root = dx_test_scratch::scratch("split-made").expect("scratch");
+    let mut by_tool: Vec<(&str, Command)> = Vec::new();
+    for case in CASES
+        .iter()
+        .filter(|case| matches!(case.tool_id, "latexindent" | "phpstan"))
+        .filter(|case| case.config.is_none())
+    {
+        let (tool, _) = case_tool(case, root.path());
+        by_tool.push((
+            case.tool_id,
+            planned_check(case.tool_id, tool, case.capability, case.file, Vec::new()),
+        ));
+    }
+    let made = |tool: &str| -> &Command {
+        &by_tool
+            .iter()
+            .find(|pair| pair.0 == tool)
+            .expect("planned")
+            .1
+    };
+    let latex = made("latexindent");
+    assert!(
+        latex
+            .make_dirs
+            .contains(&format!("{SCRATCH}/.dx-latexindent")),
+        "{latex:?}"
+    );
+    assert!(
+        latex
+            .make_dirs
+            .contains(&format!("{SCRATCH}/dx-latexindent/home")),
+        "{latex:?}"
+    );
+    let php = made("phpstan");
+    assert!(
+        php.make_dirs
+            .contains(&format!("{SCRATCH}/.dx-phpstan/tmp")),
+        "{php:?}"
+    );
+    let [(neon, text)] = php.make_files.as_slice() else {
+        panic!("one generated config: {php:?}");
+    };
+    assert_eq!(neon, &format!("{SCRATCH}/.dx-phpstan/dx.neon"));
+    assert!(
+        text.contains(&format!("tmpDir: '{SCRATCH}/.dx-phpstan/tmp'")),
+        "{text}"
+    );
+}
+
+#[test]
+fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
+    let root = dx_test_scratch::scratch("split-deps").expect("scratch");
+    let staged = vec![
+        ("dx-sorbet/dep/b/B.rb".to_owned(), "exec/b".to_owned()),
+        ("dx-sorbet/dep/a/A.rbi".to_owned(), "exec/a".to_owned()),
+    ];
+    let case = CASES
+        .iter()
+        .find(|case| case.tool_id == "sorbet")
+        .expect("sorbet case");
+    let (tool, _) = case_tool(case, root.path());
+    let command = planned_check("sorbet", tool, case.capability, case.file, staged.clone());
+    let want: Vec<String> = vec![
+        FILES.to_owned(),
+        format!("{SCRATCH}/dx-sorbet/dep/a/A.rbi"),
+        format!("{SCRATCH}/dx-sorbet/dep/b/B.rb"),
+    ];
+    let tail = &command.argv[command.argv.len() - 3..];
+    assert_eq!(tail, want.as_slice(), "{:?}", command.argv);
+    let (mut full, _) = case_tool(case, root.path());
+    full.tool_files = staged
+        .iter()
+        .map(|pair| (pair.0.clone(), Vec::new()))
+        .collect();
+    *CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner) = nothing;
+    let (argv, cwd, _) = full_runner_spawn("sorbet", full, case.capability, case.file);
+    let scratch: PathBuf = cwd
+        .ancestors()
+        .find(|dir| dir.join(&command.cwd) == cwd)
+        .expect("scratch")
+        .components()
+        .collect();
+    let scratch_text = text_of(scratch.as_os_str());
+    let spawned: Vec<String> = argv[argv.len() - 3..]
+        .iter()
+        .map(|arg| text_of(arg))
+        .collect();
+    let planned: Vec<String> = want
+        .iter()
+        .map(|arg| {
+            let arg = if arg == FILES {
+                format!("{SCRATCH}/{}", case.file)
+            } else {
+                arg.clone()
+            };
+            expanded(&arg, &scratch_text, "")
+        })
+        .collect();
+    assert_eq!(spawned, planned);
 }

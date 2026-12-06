@@ -43,6 +43,19 @@ fn list(files: &[String]) -> io::Result<i32> {
     Ok(0)
 }
 
+fn stat(paths: &[String]) -> io::Result<i32> {
+    let mut out = io::stdout().lock();
+    for path in paths {
+        let kind = match fs::metadata(path) {
+            Ok(meta) if meta.is_dir() => "dir".to_owned(),
+            Ok(_) => fs::read_to_string(path)?,
+            Err(_) => "missing".to_owned(),
+        };
+        writeln!(out, "{kind}")?;
+    }
+    Ok(0)
+}
+
 fn check(files: &[String]) -> io::Result<i32> {
     let mut code = 0i32;
     let mut out = io::stdout().lock();
@@ -69,6 +82,10 @@ fn run(args: &[String]) -> io::Result<i32> {
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
         "flip" => rewrite(files, flip),
         "list" => list(files),
+        "stat" => stat(files),
+        "crlf" => rewrite(files, |text| {
+            text.replace("\r\n", "\n").replace('\n', "\r\n")
+        }),
         "nbfix" => rewrite(files, |text| text.replace("x=1", "x = 1").replace('\n', "")),
         "nbstrip" => rewrite(files, |text| {
             text.replace("\"execution_count\": 3", "\"execution_count\": null")

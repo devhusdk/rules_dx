@@ -4,14 +4,14 @@ use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
     execution,
 };
-use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH};
+use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 /// What one variable is set to.
 #[derive(Debug, Clone, Copy)]
 enum Value {
-    /// A path beside the scratch root, created as a directory; only the full runner has one.
+    /// A path beside the scratch root, created as a directory.
     BesideScratchDir(&'static str),
     /// A path under the scratch root.
     Scratch(&'static str),
@@ -32,6 +32,8 @@ enum Value {
 enum Op {
     /// Makes a relative value of the variable absolute against the exec root.
     Absolute(&'static str),
+    /// Creates a directory under the scratch root.
+    MakeDir(&'static str),
     /// Replaces the variable.
     Set(&'static str, Value),
     /// Drops the variable.
@@ -78,6 +80,9 @@ pub(super) fn runfiles(tool_id: &str) -> Runfiles {
         .find(|&&(tool, _)| tool == tool_id)
         .map_or(Runfiles::None, |&(_, mode)| mode)
 }
+
+/// Where latexindent keeps its log and backups, under the scratch root.
+pub(super) const LATEXINDENT_CRUFT_REL: &str = ".dx-latexindent";
 
 const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));
 const SYSTEM32_PATH: Op = Op::Set("PATH", Value::System32);
@@ -128,6 +133,7 @@ const ROWS: &[Row] = &[
         ops: &[
             Op::Set("HOME", Value::ScratchDir("dx-latexindent/home")),
             Op::Set("USERPROFILE", Value::ScratchDir("dx-latexindent/home")),
+            Op::MakeDir(LATEXINDENT_CRUFT_REL),
             Op::WindowsSet("LC_ALL", Value::Text("C")),
             Op::WindowsSet(
                 "PAR_GLOBAL_TEMP",
@@ -207,6 +213,7 @@ const ROWS: &[Row] = &[
 /// One change with its value as a template; the value says what the full runner makes or resolves on the host.
 enum Change {
     Absolute(&'static str),
+    MakeDir(&'static str),
     Set(&'static str, Value, Option<String>),
     Unset(&'static str),
     UnsetPrefix(&'static str),
@@ -229,6 +236,7 @@ fn changes(
     for op in rows.flat_map(|row| row.ops.iter()) {
         out.push(match *op {
             Op::Absolute(key) => Change::Absolute(key),
+            Op::MakeDir(rel) => Change::MakeDir(rel),
             Op::Unset(key) => Change::Unset(key),
             Op::UnsetPrefix(prefix) => Change::UnsetPrefix(prefix),
             Op::WindowsSet(..) if !cfg!(windows) => continue,
@@ -273,7 +281,10 @@ fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<Strin
         }
         Value::TexLiveConfig => Some(tex_live_config(tool_id, &tool.binary)?),
         Value::Text(text) => Some(text.to_owned()),
-        Value::BesideScratchDir(_) | Value::System32 => None,
+        Value::BesideScratchDir(rel) => {
+            Some(utf8(tool_id, &Path::new(SCRATCH_PARENT).join(rel))?.to_owned())
+        }
+        Value::System32 => None,
     })
 }
 
@@ -300,7 +311,7 @@ fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) 
                 .to_ascii_uppercase()
                 .starts_with(prefix)
         }),
-        Change::Set(..) => {}
+        Change::MakeDir(_) | Change::Set(..) => {}
     }
 }
 
@@ -316,17 +327,26 @@ pub(super) fn apply(
     if changes.is_empty() {
         return Ok(());
     }
-    let exec_root = std::env::current_dir()
-        .map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
+    let exec_root =
+        std::env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
     let roots = (utf8(tool_id, scratch.root())?, utf8(tool_id, &exec_root)?);
     for change in &changes {
-        let Change::Set(key, value, ref planned) = *change else {
-            edit(env, change, &exec_root);
-            continue;
+        let (key, value, ref planned) = match *change {
+            Change::MakeDir(rel) => {
+                let dir = scratch.root().join(rel);
+                std::fs::create_dir_all(&dir)
+                    .map_err(|err| execution(tool_id, format!("{}: {err}", dir.display())))?;
+                continue;
+            }
+            Change::Set(key, value, ref planned) => (key, value, planned),
+            Change::Absolute(_) | Change::Unset(_) | Change::UnsetPrefix(_) => {
+                edit(env, change, &exec_root);
+                continue;
+            }
         };
         let resolved = match planned.as_deref() {
             Some(text) => PathBuf::from(quality_exec::expanded(text, roots.0, roots.1)),
-            None => match host_value(tool_id, scratch, value)? {
+            None => match host_value(value) {
                 Some(found) => found,
                 None => continue,
             },
@@ -337,25 +357,17 @@ pub(super) fn apply(
     Ok(())
 }
 
-fn host_value(
-    tool_id: &str,
-    scratch: &Scratch,
-    value: Value,
-) -> Result<Option<PathBuf>, RunnerError> {
+fn host_value(value: Value) -> Option<PathBuf> {
     match value {
-        Value::BesideScratchDir(name) => scratch
-            .root()
-            .parent()
-            .map(|parent| Some(parent.join(name)))
-            .ok_or_else(|| execution(tool_id, "scratch has no parent".to_owned())),
         Value::System32 => {
-            Ok(std::env::var_os("SystemRoot").map(|root| Path::new(&root).join("System32")))
+            std::env::var_os("SystemRoot").map(|root| Path::new(&root).join("System32"))
         }
-        Value::Scratch(_)
+        Value::BesideScratchDir(_)
+        | Value::Scratch(_)
         | Value::ScratchDir(_)
         | Value::ScratchFile(_)
         | Value::TexLiveConfig
-        | Value::Text(_) => Ok(None),
+        | Value::Text(_) => None,
     }
 }
 
@@ -371,28 +383,48 @@ fn prepare(tool_id: &str, value: Value, path: &Path) -> Result<(), RunnerError> 
     made.map_err(|err| execution(tool_id, format!("{}: {err}", path.display())))
 }
 
-/// Applies the tool's rows to a planned env as `${scratch}` and `${execroot}` templates.
+/// What a planned spawn has exec make first, as `${scratch}` and `${scratch_parent}` templates.
+#[derive(Debug, Default)]
+pub(super) struct Made {
+    pub dirs: Vec<String>,
+    pub files: Vec<(String, String)>,
+}
+
+/// Applies the tool's rows to a planned env as `${scratch}` and `${execroot}` templates, and lists what the spawn needs made first.
 ///
-/// A value the full runner must make first or resolve on the host has no split plan.
+/// A value only the host can resolve has no split plan.
 pub(super) fn plan(
     tool_id: &str,
     tool: &RealTool,
     program: Option<&Path>,
     env: &mut Vec<(OsString, OsString)>,
-) -> Result<(), RunnerError> {
+) -> Result<Made, RunnerError> {
+    let mut made = Made::default();
     for change in changes(tool_id, tool, program)? {
-        let Change::Set(key, value, planned) = change else {
-            edit(env, &change, Path::new(EXECROOT));
-            continue;
+        let (key, value, planned) = match change {
+            Change::MakeDir(rel) => {
+                made.dirs
+                    .push(utf8(tool_id, &Path::new(SCRATCH).join(rel))?.to_owned());
+                continue;
+            }
+            Change::Set(key, value, planned) => (key, value, planned),
+            Change::Absolute(_) | Change::Unset(_) | Change::UnsetPrefix(_) => {
+                edit(env, &change, Path::new(EXECROOT));
+                continue;
+            }
         };
-        let made = matches!(value, Value::ScratchDir(_) | Value::ScratchFile(_));
-        let Some(text) = planned.filter(|_| !made) else {
+        let Some(text) = planned else {
             return Err(execution(
                 tool_id,
                 format!("{tool_id} env {key} has no split plan"),
             ));
         };
+        match value {
+            Value::BesideScratchDir(_) | Value::ScratchDir(_) => made.dirs.push(text.clone()),
+            Value::ScratchFile(_) => made.files.push((text.clone(), String::new())),
+            Value::Scratch(_) | Value::System32 | Value::TexLiveConfig | Value::Text(_) => {}
+        }
         set(env, key, OsString::from(text));
     }
-    Ok(())
+    Ok(made)
 }

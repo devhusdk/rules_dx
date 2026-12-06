@@ -3,7 +3,7 @@ use crate::schema::{
 };
 use crate::scratch::Scratch;
 use crate::spawn::{self, Output};
-use crate::{expanded, launcher, quoted_parent_dirs, replaced, wrapper};
+use crate::{expanded, launcher, quoted_parent_dirs, tokenized, wrapper};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -277,8 +277,11 @@ impl Engine<'_> {
     ) -> Result<String, ExecError> {
         let bytes =
             fs::read(absolute).map_err(|err| failed(tool, format!("re-read fixed file: {err}")))?;
-        let text = String::from_utf8(bytes)
+        let mut text = String::from_utf8(bytes)
             .map_err(|err| failed(tool, format!("fixed file is not UTF-8: {err}")))?;
+        if fix.match_newlines && !before.contains('\r') {
+            text = text.replace("\r\n", "\n");
+        }
         if fix.cell_sources
             && Path::new(path)
                 .extension()
@@ -320,8 +323,8 @@ impl Engine<'_> {
             args,
             code: out.code,
             optional,
-            stderr: replaced(&out.stderr, root, SCRATCH),
-            stdout: replaced(&out.stdout, root, SCRATCH),
+            stderr: tokenized(&out.stderr, root),
+            stdout: tokenized(&out.stdout, root),
         }
     }
 
@@ -405,6 +408,7 @@ impl Engine<'_> {
             }
         }
         let exec_root = path_text(&self.exec_root)?;
+        Self::prepare(tool, command, root, &exec_root)?;
         let mut env: Vec<(OsString, OsString)> = command
             .env
             .iter()
@@ -445,6 +449,30 @@ impl Engine<'_> {
         Ok((recorded, out))
     }
 
+    fn prepare(
+        tool: &str,
+        command: &Command,
+        root: &str,
+        exec_root: &str,
+    ) -> Result<(), ExecError> {
+        for dir in &command.make_dirs {
+            let path = expanded(dir, root, exec_root);
+            fs::create_dir_all(&path)
+                .map_err(|err| failed(tool, format!("create dir {path}: {err}")))?;
+        }
+        for (path, text) in &command.make_files {
+            let target = PathBuf::from(expanded(path, root, exec_root));
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|err| {
+                    failed(tool, format!("create dir {}: {err}", parent.display()))
+                })?;
+            }
+            fs::write(&target, expanded(text, root, exec_root))
+                .map_err(|err| failed(tool, format!("write {}: {err}", target.display())))?;
+        }
+        Ok(())
+    }
+
     fn write_path_tools(
         &self,
         tool: &str,
@@ -455,16 +483,15 @@ impl Engine<'_> {
         fs::create_dir_all(&dir).map_err(|err| failed(tool, format!("path tools dir: {err}")))?;
         for helper in &command.path_tools {
             let binary = self.exec_root.join(&helper.binary);
-            let env: Vec<(String, String)> =
-                launcher::runfiles_env(helper.runfiles, &binary)
-                    .iter()
-                    .map(|pair| {
-                        (
-                            pair.0.to_string_lossy().into_owned(),
-                            pair.1.to_string_lossy().into_owned(),
-                        )
-                    })
-                    .collect();
+            let env: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
+                .iter()
+                .map(|pair| {
+                    (
+                        pair.0.to_string_lossy().into_owned(),
+                        pair.1.to_string_lossy().into_owned(),
+                    )
+                })
+                .collect();
             wrapper::write_path_wrapper(
                 &dir,
                 &helper.name,

@@ -1,7 +1,7 @@
 use super::real_fix::{FixFiles, split_fix};
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, fresh_scratch, staging, tool_env,
+    execution, fresh_scratch, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, Stage};
@@ -15,6 +15,7 @@ pub(super) struct CheckInput<'input> {
     pub dirs: &'input str,
     pub refs: &'input [&'input Path],
     pub scratch_root: &'input Path,
+    pub staged: &'input [&'input str],
     pub tool: &'input RealTool,
 }
 
@@ -128,8 +129,8 @@ impl Replay {
             if run.args == wanted {
                 return Ok(ChildOutput {
                     code: run.code,
-                    stderr: quality_exec::replaced(&run.stderr, SCRATCH, root),
-                    stdout: quality_exec::replaced(&run.stdout, SCRATCH, root),
+                    stderr: quality_exec::detokenized(&run.stderr, root),
+                    stdout: quality_exec::detokenized(&run.stdout, root),
                 });
             }
             if !run.optional {
@@ -172,12 +173,17 @@ fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
     check.invocation.is_some() && tool.upstream_diagnostics.is_empty()
 }
 
+/// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
+const SPAWNING_TYPECHECKERS: &[&str] = &["phpstan", "sorbet"];
+
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
     all_split_checks()
         .find(|check| {
             check.id == tool_id
                 && (matches!(capability, "format" | "lint")
-                    || (capability == "typecheck" && check.invocation.is_none()))
+                    || (capability == "typecheck"
+                        && (check.invocation.is_none()
+                            || SPAWNING_TYPECHECKERS.contains(&tool_id))))
         })
         .ok_or_else(|| execution(tool_id, format!("{tool_id} has no split plan")))
 }
@@ -232,7 +238,7 @@ fn planned_command(
         .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1)))
         .collect();
     let mut planned = exec::hermetic_env(Path::new(SCRATCH), &extra, &[]);
-    tool_env::plan(
+    let made = tool_env::plan(
         tool_id,
         tool,
         invocation.argv.first().map(Path::new),
@@ -251,6 +257,8 @@ fn planned_command(
     command.argv_limit = argv_limit;
     command.cwd.clone_from(&invocation.cwd_rel);
     command.env = env;
+    command.make_dirs = made.dirs;
+    command.make_files = made.files;
     command.runfiles = tool_env::runfiles(tool_id);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS
         .iter()
@@ -287,6 +295,31 @@ pub(crate) fn split_stage(
     built
 }
 
+/// What the check's own invocation reads that exec must make first, beyond what the tool's env rows make.
+fn made_by_check(
+    tool_id: &str,
+    input: &CheckInput<'_>,
+    root: &str,
+) -> Result<tool_env::Made, RunnerError> {
+    let mut made = tool_env::Made::default();
+    if tool_id == "phpstan" {
+        let setup = scripting::phpstan_setup(
+            &input.tool.binary,
+            input.staged,
+            input.scratch_root,
+            input.config,
+            input.refs,
+        );
+        made.dirs
+            .push(tokenized(tool_id, root, setup.tmp_dir.as_os_str())?);
+        made.files.push((
+            tokenized(tool_id, root, setup.neon.as_os_str())?,
+            tokenized(tool_id, root, OsStr::new(&setup.neon_text))?,
+        ));
+    }
+    Ok(made)
+}
+
 fn split_stage_in(
     backend: &RealBackend,
     scratch: &Scratch,
@@ -304,18 +337,23 @@ fn split_stage_in(
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = backend.config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
+    let staged: Vec<&str> = tool_files.iter().map(|pair| pair.0.as_str()).collect();
     let input = CheckInput {
         capability,
         config: config.as_deref(),
         dirs: FILE_DIRS,
         refs: &refs,
         scratch_root: scratch.root(),
+        staged: &staged,
         tool,
     };
-    let invocation = if spawns_check(check, tool) {
-        check.invocation.map(|build| build(&input)).transpose()?
+    let (invocation, made) = if spawns_check(check, tool) {
+        (
+            check.invocation.map(|build| build(&input)).transpose()?,
+            made_by_check(tool_id, &input, root)?,
+        )
     } else {
-        None
+        (None, tool_env::Made::default())
     };
     let fix_files = FixFiles {
         batch: &refs,
@@ -333,6 +371,7 @@ fn split_stage_in(
             fix.accept = fixer.accept;
             fix.batch_budget = u64::try_from(fixer.batch_budget).unwrap_or(u64::MAX);
             fix.cell_sources = fixer.cell_sources;
+            fix.match_newlines = fixer.match_newlines;
             fix.outputs_only = fixer.outputs_only;
             fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
             placeholders = fixer.placeholders;
@@ -354,7 +393,12 @@ fn split_stage_in(
         (false, commands::ArgTransport::Batched | commands::ArgTransport::Single, _) => None,
     };
     stage.check = match invocation {
-        Some(found) => Some(planned_command(tool_id, tool, &found, root)?),
+        Some(found) => {
+            let mut command = planned_command(tool_id, tool, &found, root)?;
+            command.make_dirs.extend(made.dirs);
+            command.make_files.extend(made.files);
+            Some(command)
+        }
         None => None,
     };
     stage.files = files;

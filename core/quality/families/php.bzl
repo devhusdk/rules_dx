@@ -17,10 +17,12 @@ TOOLS = {
     },
     "phpstan": {
         "attr": attr.label(default = "//config:tool_phpstan", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@rules_dx//php/private/tools:phpstan",
         "kind": "setting",
         "resources": "heavy",
         "shard": "php",
+        "split_typecheck": True,
     },
 }
 

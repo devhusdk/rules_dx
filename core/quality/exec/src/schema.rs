@@ -5,11 +5,15 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 8;
+pub const SCHEMA_VERSION: u64 = 9;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
 pub const EXECROOT: &str = "${execroot}";
+/// Stands for the directory that holds the scratch root, in templates.
+/// Stands for the scratch root inside JSON text, where a Windows root has its backslashes doubled.
+pub const SCRATCH_JSON: &str = "${scratch_json}";
+pub const SCRATCH_PARENT: &str = "${scratch_parent}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
 pub const FILES: &str = "${files}";
 /// Expands inside an argv element to the quoted parent directories of the files one spawn reads.
@@ -55,6 +59,10 @@ pub struct Command {
     pub env: Vec<(String, String)>,
     /// Ambient variables passed through when the env does not set them.
     pub inherit: Vec<String>,
+    /// Directory templates created, with their parents, before every spawn.
+    pub make_dirs: Vec<String>,
+    /// Path and content templates of the files written, with their parent directories, before every spawn.
+    pub make_files: Vec<(String, String)>,
     /// Tools put on `PATH` by name as wrapper scripts in the scratch root; empty leaves `PATH` unset.
     pub path_tools: Vec<PathTool>,
     /// Which runfiles the spawn points the program at.
@@ -112,6 +120,8 @@ pub struct Fix {
     pub cell_sources: bool,
     /// The fix spawn.
     pub command: Command,
+    /// Whether a rewrite of a file without carriage returns has its `\r\n` line ends turned back into `\n`.
+    pub match_newlines: bool,
     /// Whether the fixer may only strip notebook outputs and execution counts, so any other rewrite or a rejected exit fails the stage.
     pub outputs_only: bool,
 }
@@ -209,6 +219,8 @@ impl Command {
             cwd: text(field(doc, "cwd")?, "cwd")?,
             env: pairs(field(doc, "env")?, "env")?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
+            make_dirs: texts(field(doc, "make_dirs")?, "make_dirs")?,
+            make_files: pairs(field(doc, "make_files")?, "make_files")?,
             path_tools: field(doc, "path_tools")?
                 .as_array()
                 .ok_or_else(|| bad("path_tools is not an array"))?
@@ -229,6 +241,8 @@ impl Command {
             ("cwd", Value::String(self.cwd.clone())),
             ("env", pair_array(&self.env)),
             ("inherit", string_array(&self.inherit)),
+            ("make_dirs", string_array(&self.make_dirs)),
+            ("make_files", pair_array(&self.make_files)),
             (
                 "path_tools",
                 Value::Array(self.path_tools.iter().map(PathTool::to_value).collect()),
@@ -272,6 +286,7 @@ impl Fix {
             batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
             cell_sources: flag(field(doc, "cell_sources")?, "cell_sources")?,
             command: Command::from_value(field(doc, "command")?)?,
+            match_newlines: flag(field(doc, "match_newlines")?, "match_newlines")?,
             outputs_only: flag(field(doc, "outputs_only")?, "outputs_only")?,
         })
     }
@@ -285,6 +300,7 @@ impl Fix {
             ("batch_budget", Value::from(self.batch_budget)),
             ("cell_sources", Value::Bool(self.cell_sources)),
             ("command", self.command.to_value()),
+            ("match_newlines", Value::Bool(self.match_newlines)),
             ("outputs_only", Value::Bool(self.outputs_only)),
         ])
     }

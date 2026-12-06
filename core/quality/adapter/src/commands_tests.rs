@@ -2666,9 +2666,9 @@ fn phpstan_neon_includes_the_consumer_config_and_pins_our_values() {
         Some(Path::new("/s/ext")),
     );
     for fragment in [
-        "includes:\n    - \"/s/phpstan.neon\"\n",
-        "tmpDir: \"/s/.tmp\"",
-        "- \"/s/scan\"\n        - \"/s/pkg\"",
+        "includes:\n    - '/s/phpstan.neon'\n",
+        "tmpDir: '/s/.tmp'",
+        "- '/s/scan'\n        - '/s/pkg'",
         "maximumNumberOfProcesses: 1",
     ] {
         assert!(neon.contains(fragment), "{fragment} in {neon}");
@@ -2679,8 +2679,10 @@ fn phpstan_neon_includes_the_consumer_config_and_pins_our_values() {
             && !bare.contains("includes")
             && !bare.contains("scanDirectories")
     );
-    let odd = phpstan_neon(None, 5, Path::new("/s/a\"b"), &[], None);
-    assert!(odd.contains("\"/s/a\\\"b\""), "{odd}");
+    let odd = phpstan_neon(None, 5, Path::new("/s/a'b"), &[], None);
+    assert!(odd.contains("'/s/a''b'"), "{odd}");
+    let windows = phpstan_neon(None, 5, Path::new("C:\\s\\tmp"), &[], None);
+    assert!(windows.contains("tmpDir: 'C:\\s\\tmp'"), "{windows}");
 }
 
 #[test]
@@ -2695,7 +2697,7 @@ fn phpstan_neon_adds_unused_public_only_without_a_consumer_config() {
     .replace("\\\\", "/")
     .replace('\\', "/");
     assert!(
-        neon.starts_with("includes:\n    - \"/s/ext/unused-public/config/extension.neon\"\n"),
+        neon.starts_with("includes:\n    - '/s/ext/unused-public/config/extension.neon'\n"),
         "{neon}"
     );
     assert!(!neon.contains("bootstrapFiles"), "{neon}");

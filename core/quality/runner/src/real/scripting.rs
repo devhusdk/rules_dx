@@ -26,8 +26,8 @@ use super::check::{CheckCall, ToolDef, in_file, real_launcher};
 use super::single_run::paths;
 use super::split::{SplitCheck, required_config};
 use super::{
-    JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    execution, missing_base, parsed, with_stderr,
+    Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
+    RunnerError, execution, missing_base, parsed, with_stderr,
 };
 use core::slice;
 use std::ffi::OsString;
@@ -438,13 +438,47 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     Ok(findings)
 }
 
+/// What one phpstan spawn needs: the invocation, and the tmp dir and generated config it reads, as the full runner and the split plan both lay them out under `root`.
+pub(super) struct PhpstanSetup {
+    pub invocation: Invocation,
+    pub neon: PathBuf,
+    pub neon_text: String,
+    pub tmp_dir: PathBuf,
+}
+
+pub(super) fn phpstan_setup(
+    binary: &Path,
+    staged: &[&str],
+    root: &Path,
+    config: Option<&Path>,
+    files: &[&Path],
+) -> PhpstanSetup {
+    let work = root.join(".dx-phpstan");
+    let tmp_dir = work.join("tmp");
+    let scan_dirs: Vec<PathBuf> = ["dx-phpstan/scan", "dx-phpstan/pkg"]
+        .iter()
+        .filter(|dir| staged.iter().any(|rel| rel.starts_with(&format!("{dir}/"))))
+        .map(|dir| root.join(dir))
+        .collect();
+    let scan_refs: Vec<&Path> = scan_dirs.iter().map(PathBuf::as_path).collect();
+    let neon = work.join("dx.neon");
+    let neon_text = commands::phpstan_neon(config, PHPSTAN_LEVEL, &tmp_dir, &scan_refs, None);
+    let autoload = staged
+        .contains(&"dx-phpstan/ext/autoload.php")
+        .then(|| root.join("dx-phpstan/ext/autoload.php"));
+    PhpstanSetup {
+        invocation: commands::phpstan_check(binary, &neon, autoload.as_deref(), files),
+        neon,
+        neon_text,
+        tmp_dir,
+    }
+}
+
 fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    let config = call.config;
-    // PHPStan reports realpaths, so analyse and match the canonical ones.
     let root = real_launcher(scratch.root());
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
     for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
@@ -454,41 +488,25 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         }
         owned.push((real, absolute));
     }
-    let work = root.join(".dx-phpstan");
-    let tmp_dir = work.join("tmp");
-    fs::create_dir_all(&tmp_dir)
-        .map_err(|err| execution(tool_id, format!("stage phpstan tmp: {err}")))?;
-    let scan_dirs: Vec<PathBuf> = ["dx-phpstan/scan", "dx-phpstan/pkg"]
-        .iter()
-        .filter(|dir| {
-            tool.tool_files
-                .iter()
-                .any(|entry| entry.0.starts_with(&format!("{dir}/")))
-        })
-        .map(|dir| root.join(dir))
-        .collect();
-    let scan_refs: Vec<&Path> = scan_dirs.iter().map(PathBuf::as_path).collect();
-    let consumer = config.map(real_launcher);
-    let neon = work.join("dx.neon");
-    fs::write(
-        &neon,
-        commands::phpstan_neon(
-            consumer.as_deref(),
-            PHPSTAN_LEVEL,
-            &tmp_dir,
-            &scan_refs,
-            None,
-        ),
-    )
-    .map_err(|err| execution(tool_id, format!("write phpstan config: {err}")))?;
-    let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
-    let autoload = tool
+    let staged: Vec<&str> = tool
         .tool_files
         .iter()
-        .any(|entry| entry.0 == "dx-phpstan/ext/autoload.php")
-        .then(|| root.join("dx-phpstan/ext/autoload.php"));
-    let invocation = commands::phpstan_check(&tool.binary, &neon, autoload.as_deref(), &path_refs);
-    let out = backend.run(tool_id, tool, &invocation, scratch)?;
+        .map(|entry| entry.0.as_str())
+        .collect();
+    let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
+    let consumer = call.config.map(real_launcher);
+    let setup = phpstan_setup(
+        &tool.binary,
+        &staged,
+        &root,
+        consumer.as_deref(),
+        &path_refs,
+    );
+    fs::create_dir_all(&setup.tmp_dir)
+        .map_err(|err| execution(tool_id, format!("stage phpstan tmp: {err}")))?;
+    fs::write(&setup.neon, &setup.neon_text)
+        .map_err(|err| execution(tool_id, format!("write phpstan config: {err}")))?;
+    let out = backend.run(tool_id, tool, &setup.invocation, scratch)?;
     let real_names: Vec<String> = owned
         .iter()
         .map(|pair| pair.0.to_string_lossy().into_owned())
@@ -506,20 +524,29 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     Ok(findings)
 }
 
+/// The sorted staged dependency sources sorbet reads along with the owned files.
+pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Vec<PathBuf> {
+    let mut deps: Vec<PathBuf> = staged
+        .iter()
+        .filter(|rel| rel.starts_with("dx-sorbet/dep/"))
+        .map(|rel| root.join(rel))
+        .collect();
+    deps.sort();
+    deps
+}
+
 fn sorbet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let (refs, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-    // Owned and staged dependency sources go on the command line; only owned findings are kept.
-    let mut deps: Vec<PathBuf> = tool
+    let staged: Vec<&str> = tool
         .tool_files
         .iter()
-        .filter(|entry| entry.0.starts_with("dx-sorbet/dep/"))
-        .map(|entry| scratch.root().join(&entry.0))
+        .map(|entry| entry.0.as_str())
         .collect();
-    deps.sort();
+    let deps = sorbet_deps(&staged, scratch.root());
     let mut inputs: Vec<&Path> = refs.clone();
     inputs.extend(deps.iter().map(PathBuf::as_path));
     let invocation = commands::sorbet_check(&tool.binary, &inputs);
@@ -813,6 +840,32 @@ fn lint_family(
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
+        each_file: false,
+        id: "phpstan",
+        invocation: Some(|input| {
+            Ok(phpstan_setup(
+                &input.tool.binary,
+                input.staged,
+                input.scratch_root,
+                input.config,
+                input.refs,
+            )
+            .invocation)
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "sorbet",
+        invocation: Some(|input| {
+            let deps = sorbet_deps(input.staged, input.scratch_root);
+            let mut inputs: Vec<&Path> = input.refs.to_vec();
+            inputs.extend(deps.iter().map(PathBuf::as_path));
+            Ok(commands::sorbet_check(&input.tool.binary, &inputs))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         each_file: true,
         id: "ormolu",
         invocation: Some(|input| Ok(commands::ormolu_check(&input.tool.binary, input.refs))),
@@ -841,7 +894,8 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
             ))
         }),
         per_file_on_failure: |_| false,
-    },    SplitCheck {
+    },
+    SplitCheck {
         each_file: false,
         id: "yamllint",
         invocation: Some(|input| {

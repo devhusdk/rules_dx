@@ -50,6 +50,12 @@ const NOTEBOOK_OUTPUTS: Tool = Tool {
     id: "notebook_outputs",
 };
 
+const SORBET: Tool = Tool {
+    class: "ruby",
+    file: "lib/a.rb",
+    id: "sorbet",
+};
+
 struct Fixture {
     _dir: dx_test_scratch::TempDir,
     plan: PathBuf,
@@ -1182,6 +1188,73 @@ fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
     }
 }
 
+#[test]
+fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
+    let (dir, root, request) = tool_request(&SORBET, "typecheck", "# typed: true\n");
+    let dep = root.join("dep.rb");
+    fs::write(&dep, "# typed: true\n").unwrap();
+    let other = root.join("other.rb");
+    fs::write(&other, "# typed: true\n").unwrap();
+    let list = root.join("deps.txt");
+    fs::write(
+        &list,
+        format!(
+            "dx-sorbet/dep/b.rb\t{}\nlib/a.rb\t{}\ndx-sorbet/dep/a.rb\t{}\ndx-sorbet/dep/dup.rb\t{}\n",
+            other.to_str().unwrap(),
+            other.to_str().unwrap(),
+            dep.to_str().unwrap(),
+            dep.to_str().unwrap(),
+        ),
+    )
+    .unwrap();
+    edited(&request, |doc| {
+        doc["tools"]["sorbet"]["dep_lists"] = json!([list.to_str().unwrap()]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let staged: Vec<(&str, &str)> = planned.stages[0]
+        .tool_files
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .collect();
+    assert_eq!(
+        staged,
+        [
+            ("dx-sorbet/dep/b.rb", other.to_str().unwrap()),
+            ("dx-sorbet/dep/a.rb", dep.to_str().unwrap()),
+        ]
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let args = tool_staged_args(&fixture, &SORBET);
+    let tail: Vec<&str> = args
+        .iter()
+        .rev()
+        .take(3)
+        .rev()
+        .map(String::as_str)
+        .collect();
+    let scratch = Path::new(SCRATCH);
+    let dep_a = scratch.join("dx-sorbet/dep/a.rb");
+    let dep_b = scratch.join("dx-sorbet/dep/b.rb");
+    assert_eq!(
+        tail,
+        [
+            scratch.join("lib/a.rb").to_str().unwrap(),
+            dep_a.to_str().unwrap(),
+            dep_b.to_str().unwrap(),
+        ]
+    );
+    let mut replay = capture(vec![run(args, 0, Vec::new())]);
+    replay.convergence = Convergence::Stable;
+    replay.rounds = 1;
+    let result = parsed(&fixture, &replay).unwrap();
+    assert!(result.initial_diagnostics.is_empty(), "{result:?}");
+}
+
 const FULL_RUNNER_ONLY: &[&str] = &[
     "ansible_lint",
     "avro_tools",
@@ -1206,14 +1279,12 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "jet",
     "julialint",
     "kubeconform",
-    "latexindent",
     "luals",
     "markdown_check",
     "mix_format",
     "opa",
     "perltidy",
     "phpcs",
-    "phpstan",
     "pkl",
     "pkl_lsp",
     "psscriptanalyzer",
@@ -1222,7 +1293,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "regal",
     "rubocop",
     "scalafix",
-    "sorbet",
     "spotbugs",
     "sqlfluff",
     "swift_format",

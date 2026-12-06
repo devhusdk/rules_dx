@@ -1,10 +1,10 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, PathTool, Plan, Run, Runfiles,
-    SCRATCH, Stage,
+    SCRATCH, SCRATCH_PARENT, Stage,
 };
 use crate::scratch::Scratch;
-use crate::{execute, launcher, quoted_parent_dirs, run_cli, spawn};
+use crate::{detokenized, execute, launcher, quoted_parent_dirs, run_cli, spawn, tokenized};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use std::env;
@@ -49,6 +49,8 @@ fn command(mode: &str) -> Command {
         cwd: String::new(),
         env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
         inherit: vec!["SystemRoot".to_owned()],
+        make_dirs: Vec::new(),
+        make_files: Vec::new(),
         path_tools: Vec::new(),
         runfiles: Runfiles::None,
     }
@@ -80,6 +82,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         batch_budget,
         cell_sources: false,
         command: command(mode),
+        match_newlines: false,
         outputs_only: false,
     }
 }
@@ -205,6 +208,62 @@ fn argv_templates_expand_the_exec_root() {
         String::from_utf8_lossy(&run.stdout),
         format!("{probe}: lower\n")
     );
+}
+
+#[test]
+fn a_command_makes_its_dirs_and_files_before_every_spawn() {
+    let root = temp("make");
+    let sep = MAIN_SEPARATOR;
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "stat".to_owned(),
+        format!("{SCRATCH}{sep}a{sep}b"),
+        format!("{SCRATCH}{sep}c{sep}d.txt"),
+        format!("{SCRATCH_PARENT}{sep}beside"),
+    ]);
+    check.make_dirs = vec![
+        format!("{SCRATCH}{sep}a{sep}b"),
+        format!("{SCRATCH_PARENT}{sep}beside"),
+    ];
+    check.make_files = vec![(
+        format!("{SCRATCH}{sep}c{sep}d.txt"),
+        format!("at {SCRATCH}"),
+    )];
+    only.check = Some(check);
+    let parent = root.join("scratch");
+    fs::create_dir_all(&parent).expect("scratch parent");
+    let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+    let capture = {
+        let _spawning = spawning();
+        execute(&planned, &root, &parent, Duration::from_secs(60)).expect("execute")
+    };
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        format!("dir\nat {SCRATCH}\ndir\n")
+    );
+    assert!(parent.join("beside").is_dir());
+}
+
+#[test]
+fn a_match_newlines_fix_keeps_a_file_without_carriage_returns_without_them() {
+    for (before, kept) in [("a\nb\n", "a\nb\n"), ("a\r\nb\n", "a\r\nb\r\n")] {
+        let root = temp("newlines");
+        let mut crlf = fix("crlf", 24_000);
+        crlf.match_newlines = true;
+        let mut only = stage(&["a.toml"], Some(crlf));
+        only.check = None;
+        let capture = run_plan(&root, &plan(&root, &[("a.toml", before)], vec![only]));
+        let want = if kept == before {
+            BTreeMap::new()
+        } else {
+            BTreeMap::from([("a.toml".to_owned(), kept.to_owned())])
+        };
+        assert_eq!(capture.changed, want, "{before:?}");
+    }
 }
 
 #[cfg(unix)]
@@ -568,6 +627,9 @@ fn plan_and_capture_round_trip() {
     if let Some(ref mut planned_fix) = delegated.stages[0].fix {
         planned_fix.cell_sources = true;
         planned_fix.outputs_only = true;
+        planned_fix.match_newlines = true;
+        planned_fix.command.make_dirs = vec![format!("{SCRATCH}/d")];
+        planned_fix.command.make_files = vec![(format!("{SCRATCH}/f"), "t".to_owned())];
         planned_fix.command.runfiles = Runfiles::Own;
     }
     assert_eq!(
@@ -590,7 +652,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 8");
+    assert_eq!(older.0, "schema_version 6 is not 9");
 }
 
 #[test]
@@ -845,4 +907,20 @@ fn cli_writes_the_capture() {
     assert_eq!(capture.runs.len(), 1usize);
     assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);
     assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
+}
+
+#[test]
+fn output_tokenizes_a_windows_root_raw_and_json_escaped() {
+    let root = "C:\\s\\dx-scratch-1";
+    let output = br#"raw C:\s\dx-scratch-1\a.php json "C:\\s\\dx-scratch-1\\a.php""#;
+    let tokens = tokenized(output, root);
+    assert_eq!(
+        String::from_utf8_lossy(&tokens),
+        r#"raw ${scratch}\a.php json "${scratch_json}\\a.php""#
+    );
+    assert_eq!(detokenized(&tokens, root), output);
+    assert_eq!(
+        tokenized(b"/tmp/x/a /tmp/x", "/tmp/x"),
+        b"${scratch}/a ${scratch}"
+    );
 }

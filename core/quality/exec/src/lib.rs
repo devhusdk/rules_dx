@@ -54,13 +54,42 @@ where
     Some(quoted.join(", "))
 }
 
-/// Returns `template` with `${scratch}` and `${execroot}` replaced by the scratch root and the exec root.
+/// Returns `template` with `${scratch}`, `${scratch_parent}` and `${execroot}` replaced by the scratch root, its parent directory and the exec root.
 #[inline]
 #[must_use]
 pub fn expanded(template: &str, scratch: &str, exec_root: &str) -> String {
+    let parent = Path::new(scratch)
+        .parent()
+        .map_or("", |dir| dir.to_str().unwrap_or(""));
     template
+        .replace(schema::SCRATCH_PARENT, parent)
         .replace(schema::SCRATCH, scratch)
         .replace(schema::EXECROOT, exec_root)
+}
+
+fn json_escaped(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// Returns captured tool output with the scratch `root` replaced by `${scratch}`, and by `${scratch_json}` where a JSON string holds it escaped.
+#[inline]
+#[must_use]
+pub fn tokenized(bytes: &[u8], root: &str) -> Vec<u8> {
+    let escaped = json_escaped(root);
+    let once = if escaped == root {
+        bytes.to_vec()
+    } else {
+        replaced(bytes, &escaped, schema::SCRATCH_JSON)
+    };
+    replaced(&once, root, schema::SCRATCH)
+}
+
+/// Returns captured tool output with the tokens of [`tokenized`] replaced by the scratch `root` of this run.
+#[inline]
+#[must_use]
+pub fn detokenized(bytes: &[u8], root: &str) -> Vec<u8> {
+    let once = replaced(bytes, schema::SCRATCH_JSON, &json_escaped(root));
+    replaced(&once, schema::SCRATCH, root)
 }
 
 /// Returns `bytes` with every occurrence of `from` replaced by `to`.

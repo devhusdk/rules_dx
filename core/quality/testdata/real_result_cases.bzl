@@ -915,6 +915,7 @@ REAL_RESULT_CASES = [
     _split_case("google_java_format", "format", "java", "unformatted", "//java/tests/conformance:format_dirty", "java/tests/conformance/FormatDirty.java", "file is not formatted", config = "default"),
     _split_case("julia_format", "format", "julia", "clean", "//julia/tests/conformance:Greet", "julia/tests/conformance/src/Greet.jl", "file is not formatted"),
     _split_case("julia_format", "format", "julia", "unformatted", "//julia/tests/conformance:FormatDirty", "julia/tests/conformance/format_dirty/FormatDirty.jl", "file is not formatted"),
+    _split_case("julialint", "lint", "julia", "clean", "//julia/tests/conformance:Greet", "julia/tests/conformance/src/Greet.jl", "ambiguous `.` syntax"),
     _split_case("ktfmt", "format", "kotlin", "clean", "//kotlin/tests/conformance:conformance", "kotlin/tests/conformance/Greet.kt", "file is not formatted", config = "default"),
     _split_case("ktfmt", "format", "kotlin", "unformatted", "//kotlin/tests/conformance:format_dirty", "kotlin/tests/conformance/FormatDirty.kt", "file is not formatted", config = "default"),
     _split_case("perlcritic", "lint", "perl", "clean", "//perl/tests/conformance:conformance", "perl/tests/conformance/lib/Greet.pm", "RequireUseStrict"),

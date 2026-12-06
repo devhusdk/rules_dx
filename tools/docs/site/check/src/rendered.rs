@@ -498,7 +498,9 @@ pub fn asset(root: &Path, logical: &str) -> Result<PathBuf, AssetError> {
             .and_then(|rest| rest.strip_prefix('-'))
             .and_then(|rest| rest.strip_suffix(ext))
             .and_then(|rest| rest.strip_suffix('.'))
-            .is_some_and(|hash| !hash.is_empty() && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+            .is_some_and(|hash| {
+                !hash.is_empty() && hash.bytes().all(|item| item.is_ascii_hexdigit())
+            });
         if (file == name || hashed) && path.is_file() {
             found.push(path);
         }
@@ -563,7 +565,7 @@ fn check_page(
             continue;
         }
         let found = ids.get(&name);
-        let has = |id: &str| found.is_some_and(|found| found.iter().any(|f| f == id));
+        let has = |id: &str| found.is_some_and(|found| found.iter().any(|item| item == id));
         let decoded = decode_fragment(&anchor);
         if has(&anchor) || decoded.as_deref().is_some_and(has) {
             continue;

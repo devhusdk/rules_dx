@@ -181,8 +181,13 @@ pub fn check_correlation(value: &str) -> Result<(), OutputError> {
             value: value.to_owned(),
         });
     }
-    let ok = value.bytes().all(|b| {
-        b.is_ascii_alphanumeric() || b == b'/' || b == b'_' || b == b':' || b == b'.' || b == b'-'
+    let ok = value.bytes().all(|item| {
+        item.is_ascii_alphanumeric()
+            || item == b'/'
+            || item == b'_'
+            || item == b':'
+            || item == b'.'
+            || item == b'-'
     });
     if !ok {
         return Err(OutputError::BadCorrelation {

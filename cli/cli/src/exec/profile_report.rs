@@ -299,7 +299,12 @@ pub(crate) fn build(
         }
     }
     for list in [&mut report.critical, &mut report.slowest] {
-        list.sort_by(|a, b| b.micros.cmp(&a.micros).then_with(|| a.name.cmp(&b.name)));
+        list.sort_by(|item, right| {
+            right
+                .micros
+                .cmp(&item.micros)
+                .then_with(|| item.name.cmp(&right.name))
+        });
     }
     report.critical.truncate(CRITICAL_SHOWN);
     report.slowest.truncate(SLOWEST_SHOWN);

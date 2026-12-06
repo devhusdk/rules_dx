@@ -99,7 +99,7 @@ mod tests {
     fn docs(files: &[(&str, &str)]) -> BTreeMap<String, String> {
         files
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect()
     }
 
@@ -156,7 +156,13 @@ mod tests {
     #[test]
     fn parse_rejects_bad_flags() {
         let bad = |args: &[&str]| {
-            parse(&args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>()).is_err()
+            parse(
+                &args
+                    .iter()
+                    .map(|item| (*item).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+            .is_err()
         };
         assert!(bad(&["--root", "r"]));
         assert!(bad(&["--bogus", "x"]));

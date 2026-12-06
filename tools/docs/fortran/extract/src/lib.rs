@@ -364,7 +364,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> 
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|item, right| item.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),

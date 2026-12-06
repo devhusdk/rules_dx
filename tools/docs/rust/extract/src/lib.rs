@@ -273,7 +273,7 @@ impl<'a> Walker<'a> {
             let implements: BTreeSet<String> = entry
                 .implements
                 .iter()
-                .map(|r| resolve(&r.id).unwrap_or_else(|| r.fallback.clone()))
+                .map(|item| resolve(&item.id).unwrap_or_else(|| item.fallback.clone()))
                 .collect();
             let reexported_as: Vec<String> = reexported
                 .remove(&index)
@@ -292,7 +292,7 @@ impl<'a> Walker<'a> {
             }
             symbols.push(symbol);
         }
-        symbols.sort_by(|a, b| a.id.cmp(&b.id));
+        symbols.sort_by(|item, right| item.id.cmp(&right.id));
         Ok(symbols)
     }
 
@@ -739,7 +739,8 @@ pub fn extract(
         .get("format_version")
         .and_then(serde_json::Value::as_u64);
     if found != Some(u64::from(FORMAT_VERSION)) {
-        let found_text = found.map_or_else(|| "none".to_owned(), |v| ToString::to_string(&v));
+        let found_text =
+            found.map_or_else(|| "none".to_owned(), |value| ToString::to_string(&value));
         return Err(format!(
             "rustdoc JSON format_version {found_text} is not the supported {FORMAT_VERSION}"
         ));
@@ -821,7 +822,7 @@ fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, String>
                 }
             } else if let Some(rival) = rivals
                 .iter()
-                .find(|r| !matches!(r, &&&Cand::Alias(_, a) if a.glob))
+                .find(|item| !matches!(item, &&&Cand::Alias(_, a) if a.glob))
             {
                 let other = match **rival {
                     Cand::Entry(_, e) => e.symbol.signature_text.clone(),
@@ -1097,7 +1098,7 @@ pub fn signature(item: &Item, name: &str) -> String {
             let discriminant = variant
                 .discriminant
                 .as_ref()
-                .map(|d| format!(" = {}", d.expr))
+                .map(|item| format!(" = {}", item.expr))
                 .unwrap_or_default();
             format!("{name}{body}{discriminant}")
         }
@@ -1270,7 +1271,7 @@ fn input(name: &str, type_: &Type) -> String {
             } if matches!(inner.as_ref(), Type::Generic(g) if g == "Self") => {
                 let lifetime_text = lifetime
                     .as_ref()
-                    .map(|l| format!("{l} "))
+                    .map(|item| format!("{item} "))
                     .unwrap_or_default();
                 let mutable = if *is_mutable { "mut " } else { "" };
                 return format!("&{lifetime_text}{mutable}self");
@@ -1549,7 +1550,7 @@ pub fn ty(type_: &Type) -> String {
         } => {
             let lifetime_text = lifetime
                 .as_ref()
-                .map(|l| format!("{l} "))
+                .map(|item| format!("{item} "))
                 .unwrap_or_default();
             let mutable = if *is_mutable { "mut " } else { "" };
             format!("&{lifetime_text}{mutable}{}", ty(type_))

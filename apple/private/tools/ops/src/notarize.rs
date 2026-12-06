@@ -57,7 +57,7 @@ fn bundle_path(flags: &Flags, base: &Path) -> Result<(PathBuf, PathBuf), Failure
         .parent()
         .unwrap_or(base)
         .canonicalize()
-        .map_err(|e| usage(e.to_string()))?;
+        .map_err(|error| usage(error.to_string()))?;
     let app = parent.join(requested.file_name().unwrap_or_default());
     Ok((parent, app))
 }

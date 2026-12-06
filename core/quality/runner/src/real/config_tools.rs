@@ -137,7 +137,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     tool_id,
                     parse_opa_check(&out.stdout, &out.stderr, out.code, &known),
                 )?;
-                let reported: Vec<String> = findings.iter().map(|f| f.file.clone()).collect();
+                let reported: Vec<String> = findings.iter().map(|item| item.file.clone()).collect();
                 findings.retain(|found| strs.contains(&found.file.as_str()));
                 if findings.is_empty() && !reported.is_empty() {
                     return Err(dependency_failure(

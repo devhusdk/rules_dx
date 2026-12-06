@@ -382,10 +382,10 @@ mod tests {
             .as_array()
             .expect("records")
             .iter()
-            .map(|r| {
+            .map(|item| {
                 (
-                    r["operation"].as_str().unwrap().to_owned(),
-                    r["state"].as_str().unwrap().to_owned(),
+                    item["operation"].as_str().unwrap().to_owned(),
+                    item["state"].as_str().unwrap().to_owned(),
                 )
             })
             .collect()

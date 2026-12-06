@@ -1465,9 +1465,9 @@ pub fn checked_dest(dest: &str) -> Result<String, String> {
 pub fn failure_probe_name(label: &str) -> String {
     let body: String = label
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+                ch
             } else {
                 '_'
             }
@@ -1714,7 +1714,7 @@ fn versioned(entry: &str, name: &str) -> bool {
     entry
         .strip_prefix(name)
         .and_then(|rest| rest.strip_prefix('-'))
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        .is_some_and(|rest| rest.starts_with(|ch: char| ch.is_ascii_digit()))
 }
 
 /// Finds every ambient tool and its versioned variants under the given directories, resolved and deduplicated.
@@ -2147,7 +2147,7 @@ pub fn verify_evidence(evidence: &Value, commit: &str, manifest: &Manifest) -> R
     }
     for artifact in &artifacts {
         let digest = at(artifact, "/sha256").as_str().unwrap_or_default();
-        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if digest.len() != 64 || !digest.bytes().all(|item| item.is_ascii_hexdigit()) {
             return Err(format!("artifact {} has no sha256", at(artifact, "/path")));
         }
     }
@@ -2342,8 +2342,8 @@ pub fn relocatable(head: &[u8]) -> bool {
     }
     let Some(pe) = head
         .get(0x3c..0x40)
-        .and_then(|b| <[u8; 4]>::try_from(b).ok())
-        .map(|b| u32::from_le_bytes(b) as usize)
+        .and_then(|item| <[u8; 4]>::try_from(item).ok())
+        .map(|item| u32::from_le_bytes(item) as usize)
     else {
         return true;
     };
@@ -2694,7 +2694,7 @@ fn windows_output_base(output_root: &Path) -> String {
     let end = root
         .get(name..)
         .and_then(|rest| rest.chars().next())
-        .map_or(name, |c| name + c.len_utf8());
+        .map_or(name, |ch| name + ch.len_utf8());
     root.get(..end).unwrap_or(&root).to_owned()
 }
 
@@ -2822,7 +2822,7 @@ pub fn declares_local_rule(source: &str, rule: &str) -> bool {
         }
         let alias: String = value
             .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
             .collect();
         if alias.is_empty() || alias == name {
             return false;
@@ -2858,12 +2858,12 @@ fn call_arguments(call: &str) -> Vec<String> {
     let mut current = String::new();
     let mut depth = 0usize;
     let mut chars = call.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(ch) = chars.next() {
+        match ch {
             '"' | '\'' => {
                 current.push('"');
-                let second = chars.next_if_eq(&c).is_some();
-                let triple = second && chars.next_if_eq(&c).is_some();
+                let second = chars.next_if_eq(&ch).is_some();
+                let triple = second && chars.next_if_eq(&ch).is_some();
                 if second && !triple {
                     continue;
                 }
@@ -2872,7 +2872,7 @@ fn call_arguments(call: &str) -> Vec<String> {
                     if inner == '\\' {
                         let _unused27 = chars.next();
                         run = 0;
-                    } else if inner == c {
+                    } else if inner == ch {
                         run = run.saturating_add(1);
                         if !triple || run == 3 {
                             break;
@@ -2885,15 +2885,15 @@ fn call_arguments(call: &str) -> Vec<String> {
             '#' => while chars.next_if(|inner| *inner != '\n').is_some() {},
             '(' | '[' | '{' => {
                 depth = depth.saturating_add(1);
-                current.push(c);
+                current.push(ch);
             }
             ')' | ']' | '}' if depth == 0 => break,
             ')' | ']' | '}' => {
                 depth = depth.saturating_sub(1);
-                current.push(c);
+                current.push(ch);
             }
             ',' if depth == 0 => arguments.push(mem::take(&mut current)),
-            _ => current.push(c),
+            _ => current.push(ch),
         }
     }
     arguments.push(current);
@@ -2917,7 +2917,7 @@ pub fn detected_windows_sh(output_base: &Path) -> Option<String> {
     let build = fs::read_to_string(repo.join("BUILD")).ok()?;
     let (_, after_name) = build.split_once("name = \"windows_sh\"")?;
     let (_, rest) = after_name.split_once("path = ")?;
-    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let quote = rest.chars().next().filter(|ch| *ch == '"' || *ch == '\'')?;
     let value = rest.get(quote.len_utf8()..)?;
     Some(value.get(..value.find(quote)?)?.to_owned())
 }

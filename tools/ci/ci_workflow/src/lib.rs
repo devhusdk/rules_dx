@@ -137,7 +137,9 @@ pub fn matrix_refs(value: &Value, found: &mut Vec<String>) {
                         continue;
                     };
                     let before = head.chars().next_back();
-                    if before.is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-')) {
+                    if before
+                        .is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-'))
+                    {
                         continue;
                     }
                     let Some(rest) = tail.strip_prefix("matrix.") else {
@@ -145,7 +147,7 @@ pub fn matrix_refs(value: &Value, found: &mut Vec<String>) {
                     };
                     let name: String = rest
                         .chars()
-                        .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
+                        .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-'))
                         .collect();
                     if !name.is_empty() {
                         found.push(name);

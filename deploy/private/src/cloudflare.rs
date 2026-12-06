@@ -1299,7 +1299,10 @@ exit 7
         let dir = site(&[("index.html", "x")]);
         symlink(target.path().join("real.txt"), dir.path().join("app.txt")).expect("symlink");
         let files = pages_scan_site(dir.path()).expect("scan");
-        let linked = files.iter().find(|f| f.path == "app.txt").expect("linked");
+        let linked = files
+            .iter()
+            .find(|item| item.path == "app.txt")
+            .expect("linked");
         assert_eq!(linked.size, 5);
     }
 
@@ -1307,7 +1310,10 @@ exit 7
     fn scan_lists_files_sorted_with_sizes() {
         let dir = site(&SITE);
         let files = pages_scan_site(dir.path()).expect("scan");
-        let listed: Vec<(&str, u64)> = files.iter().map(|f| (f.path.as_str(), f.size)).collect();
+        let listed: Vec<(&str, u64)> = files
+            .iter()
+            .map(|item| (item.path.as_str(), item.size))
+            .collect();
         assert_eq!(
             listed,
             vec![

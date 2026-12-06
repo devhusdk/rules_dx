@@ -411,7 +411,7 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
                 .map(|name| name.trim_start_matches('@'))
                 .is_some_and(|name| {
                     name.chars()
-                        .all(|c| c.is_ascii_alphanumeric() || "_.~+-".contains(c))
+                        .all(|ch| ch.is_ascii_alphanumeric() || "_.~+-".contains(ch))
                 });
         let target_ok = rest
             .strip_prefix("//")
@@ -421,7 +421,7 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
                     && package
                         .chars()
                         .chain(name.chars())
-                        .all(|c| c.is_ascii_alphanumeric() || "_./+-".contains(c))
+                        .all(|ch| ch.is_ascii_alphanumeric() || "_./+-".contains(ch))
             });
         if !repo_ok || !target_ok {
             return Err(format!(

@@ -274,7 +274,7 @@ impl AqueryGraph {
         for action in self
             .actions
             .iter()
-            .filter(|a| a.mnemonic == COMPILE_MNEMONIC)
+            .filter(|item| item.mnemonic == COMPILE_MNEMONIC)
         {
             let target = targets
                 .get(&action.target_id)
@@ -336,7 +336,7 @@ impl AqueryGraph {
             .map(|(id, _)| *id)
             .collect();
         self.actions
-            .retain(|a| a.mnemonic != COMPILE_MNEMONIC || owned.contains(&a.target_id));
+            .retain(|item| item.mnemonic != COMPILE_MNEMONIC || owned.contains(&item.target_id));
     }
 }
 

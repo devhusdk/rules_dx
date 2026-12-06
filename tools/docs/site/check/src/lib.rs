@@ -187,7 +187,7 @@ impl Site {
     fn has_anchor(&self, route: &str, fragment: &str) -> bool {
         self.pages.get(route).is_some_and(|anchors| {
             anchors.contains(fragment)
-                || rendered::decode_fragment(fragment).is_some_and(|d| anchors.contains(&d))
+                || rendered::decode_fragment(fragment).is_some_and(|item| anchors.contains(&item))
         })
     }
 
@@ -360,7 +360,7 @@ pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
     let prose_texts = inputs
         .prose
         .iter()
-        .map(|p| read(p))
+        .map(|item| read(item))
         .collect::<Result<Vec<_>, _>>()?;
     let api_text = read(inputs.api.as_deref().unwrap_or_default())?;
     let pages = || prose_texts.iter().map(String::as_str).collect::<Vec<_>>();
@@ -512,7 +512,7 @@ fn has_empty_link_target(text: &str) -> bool {
 
 fn text_anchors(text: &str, prefix: &str) -> BTreeSet<String> {
     text.lines()
-        .filter(|l| l.starts_with(prefix))
+        .filter(|line| line.starts_with(prefix))
         .map(anchor_name)
         .collect()
 }
@@ -526,8 +526,8 @@ fn source_path(path: &str) -> &str {
 }
 
 fn common_root(paths: &[String]) -> String {
-    let mut dirs = paths.iter().map(|p| {
-        let mut parts: Vec<&str> = source_path(p).split('/').collect();
+    let mut dirs = paths.iter().map(|item| {
+        let mut parts: Vec<&str> = source_path(item).split('/').collect();
         let _unused8 = parts.pop();
         parts
     });
@@ -535,7 +535,11 @@ fn common_root(paths: &[String]) -> String {
         return String::new();
     };
     for dir in dirs {
-        let shared = common.iter().zip(&dir).take_while(|&(a, b)| a == b).count();
+        let shared = common
+            .iter()
+            .zip(&dir)
+            .take_while(|&(item, right)| item == right)
+            .count();
         common.truncate(shared);
     }
     common.join("/")
@@ -573,10 +577,10 @@ fn anchor_name(line: &str) -> String {
     let heading = line.trim().trim_start_matches('#').trim().replace('`', "");
     heading
         .chars()
-        .filter_map(|c| {
-            if c.is_alphanumeric() || c == '_' || c == '-' {
-                Some(c.to_ascii_lowercase())
-            } else if c.is_whitespace() {
+        .filter_map(|ch| {
+            if ch.is_alphanumeric() || ch == '_' || ch == '-' {
+                Some(ch.to_ascii_lowercase())
+            } else if ch.is_whitespace() {
                 Some('-')
             } else {
                 None

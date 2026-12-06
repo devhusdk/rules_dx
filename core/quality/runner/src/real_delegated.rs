@@ -734,7 +734,7 @@ fn julialint_behavior(
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let after = |name: &str| {
-        let at = text.iter().position(|a| a == name).expect("flag");
+        let at = text.iter().position(|item| item == name).expect("flag");
         text[at + 1].clone()
     };
     assert!(after("--scratch").contains(".dx-julialint"));
@@ -1993,7 +1993,10 @@ fn clang_syntax_tool(log: &Path, exit: Option<&str>) -> RealTool {
 }
 
 fn clang_syntax_driver_tool(log: &Path, exit: Option<&str>, driver: Option<&str>) -> RealTool {
-    let stem = log.file_stem().and_then(|s| s.to_str()).expect("stem");
+    let stem = log
+        .file_stem()
+        .and_then(|item| item.to_str())
+        .expect("stem");
     let mut tool = delegated_tool(log.to_path_buf());
     if let Some(text) = exit {
         tool.tool_files.push((
@@ -2010,7 +2013,10 @@ fn clang_syntax_driver_tool(log: &Path, exit: Option<&str>, driver: Option<&str>
     tool
 }
 fn nvcc_syntax_tool(log: &Path, exit: Option<&str>) -> RealTool {
-    let stem = log.file_stem().and_then(|s| s.to_str()).expect("stem");
+    let stem = log
+        .file_stem()
+        .and_then(|item| item.to_str())
+        .expect("stem");
     let mut tool = delegated_tool(log.to_path_buf());
     tool.tool_files = exit
         .map(|text| {
@@ -2024,7 +2030,10 @@ fn nvcc_syntax_tool(log: &Path, exit: Option<&str>) -> RealTool {
 }
 
 fn compile_check_tool(tool_id: &str, log: &Path, exit: Option<&str>) -> RealTool {
-    let stem = log.file_stem().and_then(|s| s.to_str()).expect("stem");
+    let stem = log
+        .file_stem()
+        .and_then(|item| item.to_str())
+        .expect("stem");
     let mut tool = delegated_tool(log.to_path_buf());
     tool.tool_files = exit
         .map(|text| {
@@ -2444,7 +2453,7 @@ fn delegated_scalac_reports_every_scala3_unused_warning() {
     .expect("findings");
     let found: Vec<(&str, &str)> = findings
         .iter()
-        .map(|f| (&*f.rule_id, &*f.message))
+        .map(|item| (&*item.rule_id, &*item.message))
         .collect();
     assert_eq!(
         found,

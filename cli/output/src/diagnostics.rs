@@ -195,11 +195,11 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
     let split = lines
         .iter()
         .position(|line| line.trim_start().starts_with("ERROR:"))
-        .and_then(|e| {
-            let head_len = (HEAD_AFTER + 1).min(n - e);
+        .and_then(|item| {
+            let head_len = (HEAD_AFTER + 1).min(n - item);
             let tail_len = max_lines.checked_sub(head_len + 1)?;
             let tail_start = n - tail_len.min(n);
-            (n > max_lines && e + head_len < tail_start).then_some((e, head_len, tail_start))
+            (n > max_lines && item + head_len < tail_start).then_some((item, head_len, tail_start))
         });
     let (mut head, mut tail, mut truncated) = match split {
         Some((e, head_len, tail_start)) => (

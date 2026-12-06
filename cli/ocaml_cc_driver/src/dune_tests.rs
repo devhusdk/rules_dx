@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| (*s).to_owned()).collect()
+    list.iter().map(|item| (*item).to_owned()).collect()
 }
 
 #[test]

@@ -189,7 +189,7 @@ mod tests {
     fn aggregate_gets_every_shard_once_in_order() {
         let shards = [PathBuf::from("/w/a/a.shard"), PathBuf::from("/w/b/b.shard")];
         let options = aggregate_options(&shards, Path::new("/w/.dx/local/docs/work"));
-        let shards: Vec<String> = options.shards.iter().map(|s| slashes(s)).collect();
+        let shards: Vec<String> = options.shards.iter().map(|item| slashes(item)).collect();
         assert_eq!(shards, ["/w/a/a.shard", "/w/b/b.shard"]);
         assert_eq!(slashes(&options.api_tree), "/w/.dx/local/docs/work/api");
         assert!(options.source_url.is_empty(), "{options:?}");

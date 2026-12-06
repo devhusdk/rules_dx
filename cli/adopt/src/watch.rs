@@ -688,7 +688,7 @@ mod tests {
         let bazelignore = [PathBuf::from("vendor")];
         let mut plan = Vec::new();
         assert!(plan_watches(&root, &root, &bazelignore, &mut plan));
-        plan.sort_by(|a, b| a.0.cmp(&b.0));
+        plan.sort_by(|item, right| item.0.cmp(&right.0));
         assert_eq!(
             plan,
             vec![

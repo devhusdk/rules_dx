@@ -19,7 +19,7 @@ fn uses_line(line: &str, action: &str, reference: &str) -> String {
         .map(str::trim_start)
         .map(|value| value.strip_prefix(['"', '\'']).unwrap_or(value));
     let Some(tail) = value
-        .and_then(|v| v.strip_prefix(action))
+        .and_then(|value| value.strip_prefix(action))
         .and_then(|rest| rest.strip_prefix('@'))
     else {
         return line.to_owned();
@@ -28,7 +28,7 @@ fn uses_line(line: &str, action: &str, reference: &str) -> String {
         return line.to_owned();
     };
     let len = tail
-        .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '#')
+        .find(|ch: char| ch.is_whitespace() || ch == '"' || ch == '\'' || ch == '#')
         .unwrap_or(tail.len());
     format!("{head}{reference}{}", tail.get(len..).unwrap_or_default())
 }
@@ -45,7 +45,11 @@ mod tests {
         let out = set_uses_ref(CI, ACTION, "bbbb");
         let before: Vec<_> = CI.split("\r\n").collect();
         let after: Vec<_> = out.split("\r\n").collect();
-        let changed: Vec<_> = before.iter().zip(&after).filter(|(a, b)| a != b).collect();
+        let changed: Vec<_> = before
+            .iter()
+            .zip(&after)
+            .filter(|(item, right)| item != right)
+            .collect();
         assert_eq!(changed.len(), 1);
         assert!(out.contains("@bbbb # pin\r\n"));
     }

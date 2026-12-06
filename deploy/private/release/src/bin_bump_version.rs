@@ -196,7 +196,7 @@ fn valid_version(text: &str) -> bool {
     let parts: Vec<&str> = core.split('.').collect();
     let number = |part: &&str| {
         !part.is_empty()
-            && part.chars().all(|c| c.is_ascii_digit())
+            && part.chars().all(|ch| ch.is_ascii_digit())
             && (*part == "0" || !part.starts_with('0'))
     };
     parts.len() == 3
@@ -205,12 +205,12 @@ fn valid_version(text: &str) -> bool {
             !pre.is_empty()
                 && pre
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-')
         })
 }
 
 fn valid_commit(text: &str) -> bool {
-    text.len() == 40 && text.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+    text.len() == 40 && text.chars().all(|ch| matches!(ch, '0'..='9' | 'a'..='f'))
 }
 
 fn rewrite(text: &str, edit: &Edit, value: &str) -> Option<String> {
@@ -224,7 +224,7 @@ fn rewrite(text: &str, edit: &Edit, value: &str) -> Option<String> {
                 let start = at + edit.marker.len();
                 let (head, tail) = line.split_at_checked(start).unwrap_or((line, ""));
                 let rest = tail
-                    .find(|c: char| matches!(c, '"' | '/') || c.is_whitespace())
+                    .find(|ch: char| matches!(ch, '"' | '/') || ch.is_whitespace())
                     .and_then(|n| tail.get(n..))
                     .unwrap_or("");
                 out.push_str(head);

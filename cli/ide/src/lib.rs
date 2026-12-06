@@ -173,7 +173,7 @@ fn refresh_with(
             plugin
                 .extensions
                 .iter()
-                .any(|e| extensions.iter().any(|x| x == e))
+                .any(|item| extensions.iter().any(|x| x == item))
         })
         .collect();
     let digest = inputs_digest(workspace, &active);
@@ -190,7 +190,7 @@ fn refresh_with(
     let mut labels: Vec<String> = Vec::new();
     for plugin in &active {
         for label in plugin.labels()? {
-            if !labels.iter().any(|l| l == label) {
+            if !labels.iter().any(|item| item == label) {
                 labels.push(label.to_owned());
             }
         }
@@ -269,7 +269,7 @@ fn walk(root: &Path, dir: &Path, ignored: &[PathBuf], found: &mut Vec<String>) {
             if !skip {
                 walk(root, &path, ignored, found);
             }
-        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        } else if let Some(ext) = path.extension().and_then(|item| item.to_str()) {
             let lower = ext.to_ascii_lowercase();
             if !found.contains(&lower) {
                 found.push(lower);
@@ -308,12 +308,12 @@ fn read_state(path: &Path) -> Option<State> {
     let errors = plugins
         .values()
         .filter_map(serde_json::Value::as_str)
-        .filter(|v| *v != "ok")
+        .filter(|value| *value != "ok")
         .map(str::to_owned)
         .collect();
     let ok = plugins
         .iter()
-        .filter(|&(_, v)| v.as_str() == Some("ok"))
+        .filter(|&(_, value)| value.as_str() == Some("ok"))
         .map(|(name, _)| name.clone())
         .collect();
     Some(State { digest, errors, ok })
@@ -326,7 +326,7 @@ fn write_state(
 ) -> Result<(), DxError> {
     let state = serde_json::json!({ "digest": digest, "plugins": results });
     let mut text =
-        serde_json::to_string_pretty(&state).map_err(|e| DxError::infra(e.to_string()))?;
+        serde_json::to_string_pretty(&state).map_err(|error| DxError::infra(error.to_string()))?;
     text.push('\n');
     dx_atomic_fs::write_atomic(path, text.as_bytes())
         .map_err(|error| DxError::from_io(format!("writing {STATE_FILE}: {error}"), &error))
@@ -334,7 +334,7 @@ fn write_state(
 
 fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     for plugin in all {
-        if !active.iter().any(|a| a.name == plugin.name) {
+        if !active.iter().any(|item| item.name == plugin.name) {
             dx_atomic_fs::discard_dir(workspace.join(IDE_DIR).join(plugin.name));
         }
     }
@@ -350,7 +350,7 @@ pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
     Some(
         plugins
             .iter()
-            .filter_map(|(name, v)| Some((name.clone(), v.as_str()?.to_owned())))
+            .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
             .filter(|entry| entry.1 != "ok")
             .collect(),
     )

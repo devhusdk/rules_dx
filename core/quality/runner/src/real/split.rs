@@ -1,10 +1,10 @@
+use super::explicit_steps::{self, Surroundings};
+use super::read_sources;
 use super::real_fix::{FixFiles, split_fix};
 use super::{
     BICEP_CONFIG_REL, ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch,
     cleaned, commands, exec, execution, fresh_scratch, scripting, staging, tool_env,
 };
-use super::explicit_steps::{self, Surroundings};
-use super::read_sources;
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{
     Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
@@ -163,9 +163,8 @@ fn restore_files(tool_id: &str, run: &Run, root: &str) -> Result<(), RunnerError
     for (path, bytes) in &run.files {
         let target = Path::new(&path.replace(SCRATCH, root)).to_path_buf();
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|err| {
-                execution(tool_id, format!("create {}: {err}", parent.display()))
-            })?;
+            fs::create_dir_all(parent)
+                .map_err(|err| execution(tool_id, format!("create {}: {err}", parent.display())))?;
         }
         fs::write(&target, quality_exec::detokenized(bytes, root))
             .map_err(|err| execution(tool_id, format!("restore {}: {err}", target.display())))?;
@@ -351,7 +350,10 @@ fn made_by_check(
             tokenized(
                 tool_id,
                 root,
-                input.scratch_root.join(super::cfn_lint::EMPTY_CONFIG_REL).as_os_str(),
+                input
+                    .scratch_root
+                    .join(super::cfn_lint::EMPTY_CONFIG_REL)
+                    .as_os_str(),
             )?,
             String::new(),
         ));
@@ -360,11 +362,7 @@ fn made_by_check(
         let docs = input.scratch_root.join(super::kubeconform::DOCS_REL);
         for (at, text) in input.documents.iter().enumerate() {
             made.files.push((
-                tokenized(
-                    tool_id,
-                    root,
-                    docs.join(format!("{at}.yaml")).as_os_str(),
-                )?,
+                tokenized(tool_id, root, docs.join(format!("{at}.yaml")).as_os_str())?,
                 text.clone(),
             ));
         }
@@ -372,10 +370,8 @@ fn made_by_check(
     if tool_id == "cmakelint"
         && let Some((path, body)) = super::cmakelint::planned_default(input)
     {
-        made.files.push((
-            tokenized(tool_id, root, path.as_os_str())?,
-            body.to_owned(),
-        ));
+        made.files
+            .push((tokenized(tool_id, root, path.as_os_str())?, body.to_owned()));
     }
     if tool_id == "phpstan" {
         let setup = scripting::phpstan_setup(
@@ -460,7 +456,9 @@ fn split_stage_in(
         tool,
     };
     let (invocations, made) = match check.invocation {
-        Some(_) if spawns_check(check, tool) && explicit_steps::is_explicit(tool_id, capability) => {
+        Some(_)
+            if spawns_check(check, tool) && explicit_steps::is_explicit(tool_id, capability) =>
+        {
             let explicit = explicit_steps::plan(tool_id, &input, &files, around, root)?;
             (explicit.invocations, explicit.made)
         }

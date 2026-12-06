@@ -290,7 +290,7 @@ fn member_symbol(
         many => Some(Returns {
             r#type: many
                 .iter()
-                .map(|r| string(r, "type", &item_at))
+                .map(|item| string(item, "type", &item_at))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
                 .filter(|t| !t.is_empty())
@@ -298,7 +298,7 @@ fn member_symbol(
                 .join(", "),
             doc: many
                 .iter()
-                .map(|r| string(r, "doc", &item_at).map(|d| normalize(&d)))
+                .map(|r| string(r, "doc", &item_at).map(|item| normalize(&item)))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
                 .filter(|d| !d.is_empty())
@@ -351,7 +351,7 @@ fn member_symbol(
         parent.config,
     );
     let examples = strings(item, "usage", &item_at)?;
-    symbol.examples = examples.iter().map(|e| normalize(e)).collect();
+    symbol.examples = examples.iter().map(|item| normalize(item)).collect();
     Ok(Some(symbol))
 }
 
@@ -436,7 +436,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|item, right| item.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),

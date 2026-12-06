@@ -62,10 +62,10 @@ impl CollectedInventory {
 
 fn entry_names(dir: &Path) -> Result<Vec<String>, Failure> {
     match fs::metadata(dir) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
             return Err(Failure::Install {
-                reason: format!("cannot list {}: {e}", dir.display()),
+                reason: format!("cannot list {}: {error}", dir.display()),
             });
         }
         Ok(meta) if !meta.is_dir() => {
@@ -77,8 +77,8 @@ fn entry_names(dir: &Path) -> Result<Vec<String>, Failure> {
     }
     let mut names = Vec::new();
     for item in walkdir::WalkDir::new(dir).max_depth(1).min_depth(1) {
-        let entry = item.map_err(|e| Failure::Install {
-            reason: format!("cannot list {}: {e}", dir.display()),
+        let entry = item.map_err(|error| Failure::Install {
+            reason: format!("cannot list {}: {error}", dir.display()),
         })?;
         names.push(entry.file_name().to_string_lossy().into_owned());
     }
@@ -135,8 +135,8 @@ pub fn collect_inventory(
                     ),
                 });
             }
-            let target = fs::read_link(&current_link).map_err(|e| Failure::CurrentInvalid {
-                reason: format!("cannot read {}: {e}", current_link.display()),
+            let target = fs::read_link(&current_link).map_err(|error| Failure::CurrentInvalid {
+                reason: format!("cannot read {}: {error}", current_link.display()),
             })?;
             let hex = target.to_str().unwrap_or_default().to_owned();
             if GenerationId::new(&hex).is_err() {

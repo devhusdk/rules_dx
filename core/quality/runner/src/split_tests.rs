@@ -926,7 +926,11 @@ fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
         let label = format!("{} {}", route.id, route.capability);
         assert_eq!(fix.accept, route.accept, "{label} accept");
         assert_eq!(fix.quiet_stderr, route.quiet_stderr, "{label} quiet_stderr");
-        assert_eq!(!fix.crash.is_empty(), route.id == "rubocop", "{label} crash");
+        assert_eq!(
+            !fix.crash.is_empty(),
+            route.id == "rubocop",
+            "{label} crash"
+        );
     }
 }
 

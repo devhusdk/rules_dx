@@ -79,20 +79,23 @@ fn an_accepted_submission_is_stapled_and_assessed() {
     );
     assert_eq!(outcome, Ok(0));
     let log = fake.log();
-    assert!(log.iter().any(|l| l.contains("notarytool submit")
-        && l.contains("--keychain-profile ci")
-        && l.contains("--wait")
-        && l.contains("--timeout 2h")));
-    assert!(log.iter().any(|l| l.starts_with("notarytool log sub-1")));
-    assert!(log.iter().any(|l| l.starts_with("stapler staple")));
-    assert!(log.iter().any(|l| l.starts_with("stapler validate")));
+    assert!(log.iter().any(|item| item.contains("notarytool submit")
+        && item.contains("--keychain-profile ci")
+        && item.contains("--wait")
+        && item.contains("--timeout 2h")));
+    assert!(
+        log.iter()
+            .any(|line| line.starts_with("notarytool log sub-1"))
+    );
+    assert!(log.iter().any(|line| line.starts_with("stapler staple")));
+    assert!(log.iter().any(|line| line.starts_with("stapler validate")));
     let calls = fake.calls.borrow();
-    assert_eq!(calls.last().map(|c| c.program.as_str()), Some(SPCTL));
+    assert_eq!(calls.last().map(|item| item.program.as_str()), Some(SPCTL));
     assert!(
         calls
             .iter()
-            .filter(|c| c.program == DITTO)
-            .all(|c| c.args[0] == "-c")
+            .filter(|item| item.program == DITTO)
+            .all(|item| item.args[0] == "-c")
     );
 }
 
@@ -118,9 +121,9 @@ fn key_credentials_are_passed_to_notarytool() {
         ],
     );
     assert_eq!(outcome, Ok(0));
-    assert!(fake.log().iter().any(|l| l.contains("--key-id K1")
-        && l.contains("--issuer I1")
-        && l.contains("--timeout 5m")));
+    assert!(fake.log().iter().any(|item| item.contains("--key-id K1")
+        && item.contains("--issuer I1")
+        && item.contains("--timeout 5m")));
 }
 
 #[test]
@@ -139,7 +142,7 @@ fn a_rejected_submission_exits_with_one_and_names_the_log() {
             .message
             .starts_with("submission sub-1 of Ledger.app is Invalid; see the notary log")
     );
-    assert!(!fake.log().iter().any(|l| l.starts_with("stapler")));
+    assert!(!fake.log().iter().any(|line| line.starts_with("stapler")));
 }
 
 #[test]

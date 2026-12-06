@@ -21,11 +21,11 @@ const USER_CONFIG: &str = "{\"clippy\": true}\n";
 
 fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     fs::create_dir_all(ctx.dir)
-        .map_err(|e| DxError::infra(format!("creating {}: {e}", ctx.dir.display())))?;
+        .map_err(|error| DxError::infra(format!("creating {}: {error}", ctx.dir.display())))?;
     copy(ctx, "flycheck")?;
     copy(ctx, "discover_bazel_rust_project")?;
     dx_atomic_fs::write_atomic(&ctx.dir.join("user_config.json"), USER_CONFIG.as_bytes())
-        .map_err(|e| DxError::infra(format!("writing user_config.json: {e}")))
+        .map_err(|error| DxError::infra(format!("writing user_config.json: {error}")))
 }
 
 fn copy(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
@@ -39,9 +39,10 @@ fn copy(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
         })
         .ok_or_else(|| DxError::failure(format!("{name} was not built")))?;
     let bytes = fs::read(source)
-        .map_err(|e| DxError::infra(format!("reading {}: {e}", source.display())))?;
+        .map_err(|error| DxError::infra(format!("reading {}: {error}", source.display())))?;
     let target: &Path = &ctx.dir.join(&exe);
     dx_atomic_fs::write_atomic(target, &bytes)
-        .map_err(|e| DxError::infra(format!("writing {exe}: {e}")))?;
-    make_executable(target).map_err(|e| DxError::infra(format!("making {exe} executable: {e}")))
+        .map_err(|error| DxError::infra(format!("writing {exe}: {error}")))?;
+    make_executable(target)
+        .map_err(|error| DxError::infra(format!("making {exe} executable: {error}")))
 }

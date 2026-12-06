@@ -292,7 +292,7 @@ mod tests {
             bytes in prop::array::uniform32(any::<u8>()),
         ) {
             let hex = to_hex(&bytes);
-            prop_assume!(hex.chars().any(|c| c.is_ascii_alphabetic()));
+            prop_assume!(hex.chars().any(|ch| ch.is_ascii_alphabetic()));
             prop_assert!(!is_hex(&hex.to_uppercase()));
             prop_assert!(parse_hex(&hex.to_uppercase()).is_err());
         }

@@ -352,7 +352,7 @@ impl Want {
     }
 
     fn render(&self) -> String {
-        let range = |r: &Range<usize>| format!("{}..{}", r.start, r.end);
+        let range = |item: &Range<usize>| format!("{}..{}", item.start, item.end);
         format!(
             "base={} reserve={}\n",
             range(&self.base),
@@ -1208,7 +1208,7 @@ pub(crate) fn parse_slot_memory(value: &str) -> Option<u64> {
     } else {
         (value.as_str(), 20i32)
     };
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.is_empty() || !digits.bytes().all(|item| item.is_ascii_digit()) {
         return None;
     }
     let bytes = digits.parse::<u64>().ok()?.checked_mul(1 << unit)?;
@@ -1380,7 +1380,7 @@ pub fn unusable_slot_files(dir: &Path) -> Vec<(PathBuf, io::Error)> {
             let name = entry.file_name();
             name.to_str()
                 .and_then(|n| n.strip_prefix("slot-")?.strip_suffix(".lock"))
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|item| item.is_ascii_digit()))
         })
         .filter_map(|entry| {
             let path = entry.path();
@@ -1393,7 +1393,7 @@ pub fn unusable_slot_files(dir: &Path) -> Vec<(PathBuf, io::Error)> {
             }
         })
         .collect();
-    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found.sort_by(|item, right| item.0.cmp(&right.0));
     found
 }
 
@@ -1836,7 +1836,9 @@ fn default_output_base(dir: &Path, root: &Path) -> bool {
         && dir
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()))
+            .is_some_and(|name| {
+                name.len() == 32 && name.bytes().all(|item| item.is_ascii_hexdigit())
+            })
 }
 
 fn own_server<'a>(

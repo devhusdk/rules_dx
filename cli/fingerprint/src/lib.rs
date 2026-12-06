@@ -38,10 +38,10 @@ where
 #[inline]
 pub fn ensure_ascii(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        let code = c as u32;
+    for ch in text.chars() {
+        let code = ch as u32;
         if code < 0x80 {
-            out.push(c);
+            out.push(ch);
         } else if code <= 0xFFFF {
             out.push_str(&format!("\\u{code:04x}"));
         } else {

@@ -194,7 +194,7 @@ fn the_fixture_shard_maps_every_shape() {
         assert_eq!(found.kind(), kind, "{qualified}");
         assert_eq!(found.display_name, display, "{qualified}");
     }
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|item| item.id.as_str()).collect();
     for hidden in ["cache_key", "recompute", "label~3D"] {
         assert!(
             !ids.iter().any(|id| id.ends_with(hidden)),
@@ -346,8 +346,8 @@ fn a_dependent_library_links_into_its_dependency() {
     assert!(
         ext.symbols
             .iter()
-            .all(|s| s.id.starts_with("ruby:geometry_ext:GeometryExt")
-                || s.id == "ruby:geometry_ext:Geometry.self.unit_square"),
+            .all(|item| item.id.starts_with("ruby:geometry_ext:GeometryExt")
+                || item.id == "ruby:geometry_ext:Geometry.self.unit_square"),
         "the dependency leaked into the shard"
     );
 }
@@ -439,7 +439,7 @@ fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
     let (code, stderr) = extract(&driver.out(), &out);
     assert_eq!(code, 0i32, "{stderr}");
     let shard = decode_shard(&bytes_of(&out)).expect("decode the shard");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(ids, ["ruby:geometry:Bare.self.extra"]);
     assert_eq!(
         shard.symbols[0]

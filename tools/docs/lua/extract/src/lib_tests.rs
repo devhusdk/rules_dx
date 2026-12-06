@@ -22,7 +22,7 @@ fn symbol<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == format!("lua:geo:{id}"))
+        .find(|item| item.id == format!("lua:geo:{id}"))
         .unwrap_or_else(|| panic!("{id} is missing"))
 }
 
@@ -68,7 +68,11 @@ fn skips_local_functions_and_marks_missing_docs() {
     let shard = convert(&document(vec![item("lfunction", "hidden"), bare]), "geo").unwrap();
     assert_eq!(shard.symbols.len(), 2);
     let bare = symbol(&shard, "geo.bare");
-    assert!(bare.extensions.iter().any(|e| e.key == KEY_INCOMPLETE));
+    assert!(
+        bare.extensions
+            .iter()
+            .any(|item| item.key == KEY_INCOMPLETE)
+    );
 }
 
 #[test]
@@ -130,7 +134,12 @@ fn run_reports_an_unreadable_input() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |value: &[&str]| {
+        value
+            .iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
     let ok = parse(&args(&["--json", "a", "--package", "p", "--out", "o"])).unwrap();
     assert_eq!(ok.package, "p");
 }

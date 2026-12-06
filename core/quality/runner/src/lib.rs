@@ -300,24 +300,24 @@ fn minimal_edit(original: &str, terminal: &str) -> Edit {
 }
 
 fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
-    diagnostics.sort_by(|a, b| {
+    diagnostics.sort_by(|item, right| {
         (
-            &a.path,
-            a.start_byte,
-            a.end_byte,
-            a.severity,
-            &a.tool_id,
-            &a.rule_id,
-            &a.message,
+            &item.path,
+            item.start_byte,
+            item.end_byte,
+            item.severity,
+            &item.tool_id,
+            &item.rule_id,
+            &item.message,
         )
             .cmp(&(
-                &b.path,
-                b.start_byte,
-                b.end_byte,
-                b.severity,
-                &b.tool_id,
-                &b.rule_id,
-                &b.message,
+                &right.path,
+                right.start_byte,
+                right.end_byte,
+                right.severity,
+                &right.tool_id,
+                &right.rule_id,
+                &right.message,
             ))
     });
 }

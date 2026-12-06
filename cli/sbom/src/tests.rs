@@ -89,13 +89,15 @@ fn reference_errors_reject_a_label_as_element_id() {
     document.packages.push(package("//a:b"));
     let errors = reference_errors(&document);
     assert!(
-        errors.iter().any(|e| e.contains("'//a:b' is not SPDXRef")),
+        errors
+            .iter()
+            .any(|item| item.contains("'//a:b' is not SPDXRef")),
         "{errors:?}"
     );
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("undeclared element '//services/payments:image'")),
+            .any(|item| item.contains("undeclared element '//services/payments:image'")),
         "{errors:?}"
     );
 }
@@ -108,7 +110,9 @@ fn reference_errors_reject_a_dangling_target() {
         .push(contains("SPDXRef-Root-1", "SPDXRef-Package-9"));
     let errors = reference_errors(&document);
     assert!(
-        errors.iter().any(|e| e.contains("'SPDXRef-Package-9'")),
+        errors
+            .iter()
+            .any(|item| item.contains("'SPDXRef-Package-9'")),
         "{errors:?}"
     );
 }
@@ -121,7 +125,7 @@ fn reference_errors_require_a_describes_root() {
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("no SPDXRef-DOCUMENT DESCRIBES")),
+            .any(|item| item.contains("no SPDXRef-DOCUMENT DESCRIBES")),
         "{errors:?}"
     );
 }
@@ -136,13 +140,15 @@ fn reference_errors_reject_a_reversed_describes() {
     };
     let errors = reference_errors(&document);
     assert!(
-        errors.iter().any(|e| e.contains("DESCRIBES must run from")),
+        errors
+            .iter()
+            .any(|item| item.contains("DESCRIBES must run from")),
         "{errors:?}"
     );
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("no SPDXRef-DOCUMENT DESCRIBES")),
+            .any(|item| item.contains("no SPDXRef-DOCUMENT DESCRIBES")),
         "{errors:?}"
     );
 }
@@ -153,7 +159,7 @@ fn reference_errors_reject_duplicate_ids() {
     document.packages.push(package("SPDXRef-Root-1"));
     let errors = reference_errors(&document);
     assert!(
-        errors.iter().any(|e| e.contains("declared twice")),
+        errors.iter().any(|item| item.contains("declared twice")),
         "{errors:?}"
     );
 }
@@ -280,7 +286,7 @@ fn describes_none_is_not_a_root() {
     assert!(
         errors
             .iter()
-            .any(|e| e.contains("no SPDXRef-DOCUMENT DESCRIBES")),
+            .any(|item| item.contains("no SPDXRef-DOCUMENT DESCRIBES")),
         "{errors:?}"
     );
 }
@@ -295,7 +301,7 @@ fn cyclonedx_reference_errors_reject_an_empty_bom_ref() {
     });
     let errors = cyclonedx::reference_errors(&document);
     assert!(
-        errors.iter().any(|e| e.contains("empty bom-ref")),
+        errors.iter().any(|item| item.contains("empty bom-ref")),
         "{errors:?}"
     );
 }
@@ -313,7 +319,9 @@ fn cyclonedx_reference_errors_reject_repeated_dependency_refs() {
     repeated.dependencies[0].depends_on.push("a".to_owned());
     let errors = cyclonedx::reference_errors(&repeated);
     assert!(
-        errors.iter().any(|e| e.contains("depends on 'a' twice")),
+        errors
+            .iter()
+            .any(|item| item.contains("depends on 'a' twice")),
         "{errors:?}"
     );
     let mut listed = document;
@@ -325,7 +333,7 @@ fn cyclonedx_reference_errors_reject_repeated_dependency_refs() {
     assert!(
         listed_errors
             .iter()
-            .any(|e| e.contains("dependency 'a' is listed twice")),
+            .any(|item| item.contains("dependency 'a' is listed twice")),
         "{listed_errors:?}"
     );
 }

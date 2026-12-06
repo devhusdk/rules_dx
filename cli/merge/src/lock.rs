@@ -105,7 +105,9 @@ fn members(raw: &str) -> Option<Members<'_>> {
 }
 
 fn find<'a>(all: &Members<'a>, key: &str) -> Option<&'a str> {
-    all.iter().find(|&&(name, _)| name == key).map(|&(_, v)| v)
+    all.iter()
+        .find(|&&(name, _)| name == key)
+        .map(|&(_, value)| value)
 }
 
 fn key_order<'a>(ours: &Members<'a>, theirs: &Members<'a>) -> Vec<&'a str> {
@@ -143,7 +145,8 @@ fn merge_value(
     path: &mut Vec<String>,
     dropped: &mut usize,
 ) -> Result<Option<String>, LockError> {
-    let same = |a: Option<&str>, b: Option<&str>| a.map(str::trim) == b.map(str::trim);
+    let same =
+        |item: Option<&str>, right: Option<&str>| item.map(str::trim) == right.map(str::trim);
     if same(ours, theirs) || same(theirs, base) {
         return Ok(ours.map(|text| text.trim().to_owned()));
     }
@@ -230,14 +233,14 @@ pub fn merge_lock(base_text: &str, ours: &str, theirs: &str) -> Result<(String, 
     }
     let version = |text: &str| {
         let all = members(text)?;
-        find(&all, "\"lockFileVersion\"").map(|v| v.trim().to_owned())
+        find(&all, "\"lockFileVersion\"").map(|value| value.trim().to_owned())
     };
     let (ours_version, theirs_version) = (version(ours), version(theirs));
     let base_version = version(base);
     if ours_version != theirs_version
         || base_version
             .as_ref()
-            .is_some_and(|v| Some(v) != ours_version.as_ref())
+            .is_some_and(|value| Some(value) != ours_version.as_ref())
     {
         return Err(LockError::Collision {
             path: "lockFileVersion".to_owned(),

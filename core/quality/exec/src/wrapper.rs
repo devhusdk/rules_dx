@@ -30,7 +30,7 @@ fn windows_wrapper(
 ) -> Result<String, String> {
     let bad = |text: &str| {
         text.chars()
-            .any(|c| matches!(c, '%' | '"' | '^' | '!' | '\n' | '\r'))
+            .any(|ch| matches!(ch, '%' | '"' | '^' | '!' | '\n' | '\r'))
     };
     let mut out = String::from("@echo off\r\n");
     for &(ref key, ref value) in env {
@@ -86,7 +86,10 @@ mod tests {
 
     #[cfg(unix)]
     fn run_stdout(dir: &Path, argv: &[&Path], env: &[(&str, &Path)]) -> String {
-        let argv: Vec<_> = argv.iter().map(|part| part.as_os_str().to_owned()).collect();
+        let argv: Vec<_> = argv
+            .iter()
+            .map(|part| part.as_os_str().to_owned())
+            .collect();
         let env: Vec<_> = env
             .iter()
             .map(|&(key, value)| (key.into(), value.as_os_str().to_owned()))
@@ -154,8 +157,7 @@ mod tests {
     fn a_path_wrapper_runs_the_launcher_with_its_env() {
         let dir = crate::tests::temp("path_wrapper");
         let launcher = dir.join("fake");
-        crate::spawn::write_executable(&launcher, b"#!/bin/sh\necho \"$1:$K\"\n")
-            .expect("write");
+        crate::spawn::write_executable(&launcher, b"#!/bin/sh\necho \"$1:$K\"\n").expect("write");
         let binary = launcher.to_str().expect("utf8");
         let env = [("K".to_owned(), "v".to_owned())];
         super::write_path_wrapper(&dir, "rst2html", binary, &[], &env).expect("wrapper");
@@ -172,8 +174,7 @@ mod tests {
     fn a_path_wrapper_lets_env_shebang_launchers_find_their_interpreter() {
         let dir = crate::tests::temp("path_wrapper_shebang");
         let launcher = dir.join("fake");
-        crate::spawn::write_executable(&launcher, b"#!/usr/bin/env sh\necho ok\n")
-            .expect("write");
+        crate::spawn::write_executable(&launcher, b"#!/usr/bin/env sh\necho ok\n").expect("write");
         super::write_path_wrapper(&dir, "tool", launcher.to_str().expect("utf8"), &[], &[])
             .expect("wrapper");
         let body = fs::read_to_string(dir.join("tool")).expect("read");
@@ -194,7 +195,8 @@ mod tests {
                         let mut failed = Vec::new();
                         for round in 0..40 {
                             let name = format!("tool{worker}_{round}");
-                            let wrote = super::write_path_wrapper(&dir, &name, "/bin/true", &[], &[]);
+                            let wrote =
+                                super::write_path_wrapper(&dir, &name, "/bin/true", &[], &[]);
                             let ran = wrote.map_err(std::io::Error::other).and_then(|()| {
                                 crate::spawn::run(
                                     &[dir.join(&name).into_os_string()],

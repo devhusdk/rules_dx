@@ -53,7 +53,7 @@ fn a_preset_developer_directory_wins_only_for_the_same_version() {
     let preset = other.to_string_lossy().into_owned();
     assert_eq!(developer_dir("15.2", Some(&preset), root.path()), Ok(other));
     assert_eq!(
-        developer_dir("16.0", Some(&preset), root.path()).map_err(|f| f.code),
+        developer_dir("16.0", Some(&preset), root.path()).map_err(|error| error.code),
         Err(127)
     );
     assert_eq!(developer_dir("15.2", None, root.path()), Ok(first));

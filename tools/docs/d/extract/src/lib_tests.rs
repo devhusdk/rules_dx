@@ -37,7 +37,7 @@ fn ids_kinds_and_visibility() {
             "d:geometry:geometry.maxN",
         ]
     );
-    let kinds: Vec<i32> = shard.symbols.iter().map(|s| s.kind).collect();
+    let kinds: Vec<i32> = shard.symbols.iter().map(|item| item.kind).collect();
     assert_eq!(kinds.get(2).copied(), Some(i32::from(SymbolKind::Method)));
     assert_eq!(kinds.get(5).copied(), Some(i32::from(SymbolKind::Constant)));
 }

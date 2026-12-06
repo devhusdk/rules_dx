@@ -354,8 +354,8 @@ fn nuget_identity_slot<'src>(
     version: &'src mut Vec<String>,
 ) -> Option<&'src mut Vec<String>> {
     match *stack {
-        [ref a, ref b, ref c] if a == "package" && b == "metadata" && c == "id" => Some(id),
-        [ref a, ref b, ref c] if a == "package" && b == "metadata" && c == "version" => {
+        [ref a, ref b, ref ch] if a == "package" && b == "metadata" && ch == "id" => Some(id),
+        [ref a, ref b, ref ch] if a == "package" && b == "metadata" && ch == "version" => {
             Some(version)
         }
         _ => None,
@@ -989,7 +989,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
 
     #[test]
     fn nuget_version_normalization_follows_nuget() {
-        let norm = |v: &str| nuget_normalize_version(v).expect("version");
+        let norm = |value: &str| nuget_normalize_version(value).expect("version");
         assert_eq!(norm("1.0"), "1.0.0");
         assert_eq!(norm("01.2.3.0"), "1.2.3");
         assert_eq!(norm("1.2.3.4"), "1.2.3.4");

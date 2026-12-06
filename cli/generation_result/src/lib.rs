@@ -591,7 +591,7 @@ fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
         if item.message.is_empty() {
             return Err(Error::EmptyErrorMessage { index });
         }
-        if let Some(package) = item.package.as_deref().filter(|p| !p.is_empty()) {
+        if let Some(package) = item.package.as_deref().filter(|path| !path.is_empty()) {
             check_path(&format!("errors[{index}]"), package)?;
         }
         let key = (
@@ -784,7 +784,7 @@ mod tests {
     fn errors_require_incomplete_scopes() {
         assert_error(
             failed(Mode::Default),
-            |m| m.scopes[0].results_complete = Some(true),
+            |item| item.scopes[0].results_complete = Some(true),
             Error::CompleteScopeWithErrors { index: 0 },
         );
     }
@@ -794,7 +794,7 @@ mod tests {
         let files = sample(Mode::Default).files;
         assert_error(
             failed(Mode::Default),
-            |m| m.files = files,
+            |item| item.files = files,
             Error::ErrorsWithFiles,
         );
     }
@@ -834,12 +834,12 @@ mod tests {
     fn errors_sorted_unique() {
         assert_error(
             failed(Mode::Default),
-            |m| m.errors.reverse(),
+            |item| item.errors.reverse(),
             Error::ErrorOrder { index: 1 },
         );
         assert_error(
             failed(Mode::Default),
-            |m| m.errors[1] = m.errors[0].clone(),
+            |item| item.errors[1] = item.errors[0].clone(),
             Error::DuplicateError { index: 1 },
         );
     }
@@ -848,12 +848,12 @@ mod tests {
     fn empty_error_fields_rejected() {
         assert_error(
             failed(Mode::Default),
-            |m| m.errors[0].language.clear(),
+            |item| item.errors[0].language.clear(),
             Error::EmptyErrorLanguage { index: 0 },
         );
         assert_error(
             failed(Mode::Default),
-            |m| m.errors[0].message.clear(),
+            |item| item.errors[0].message.clear(),
             Error::EmptyErrorMessage { index: 0 },
         );
     }
@@ -895,34 +895,34 @@ mod tests {
     fn header_and_scope_rules() {
         assert_error(
             sample(Mode::Check),
-            |m| m.mode = 99i32,
+            |item| item.mode = 99i32,
             Error::InvalidMode { found: 99i32 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.mode = 0i32,
+            |item| item.mode = 0i32,
             Error::InvalidMode { found: 0i32 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.scopes.clear(),
+            |item| item.scopes.clear(),
             Error::EmptyScopes,
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.scopes[0].value.clear(),
+            |item| item.scopes[0].value.clear(),
             Error::EmptyScope { index: 0 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.scopes.push(m.scopes[0].clone()),
+            |item| item.scopes.push(item.scopes[0].clone()),
             Error::DuplicateScope {
                 value: "//...".into(),
             },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.scopes[0].results_complete = None,
+            |item| item.scopes[0].results_complete = None,
             Error::ScopeCompletion { index: 0 },
         );
         let mut partial = sample(Mode::Default);
@@ -953,14 +953,14 @@ mod tests {
         }
         assert_error(
             sample(Mode::Check),
-            |m| m.files[0].path = "pkg/file.rs".into(),
+            |item| item.files[0].path = "pkg/file.rs".into(),
             Error::BadBuildBasename {
                 path: "pkg/file.rs".into(),
             },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.files[0].scope_index = 1,
+            |item| item.files[0].scope_index = 1,
             Error::ScopeIndex {
                 at: "file".into(),
                 found: 1,
@@ -968,7 +968,7 @@ mod tests {
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.files.push(m.files[0].clone()),
+            |item| item.files.push(item.files[0].clone()),
             Error::DuplicateFile {
                 path: "pkg/BUILD.bazel".into(),
             },
@@ -1133,42 +1133,42 @@ mod tests {
 
         let cases: Vec<(Box<dyn Fn(&mut Modification)>, Error)> = vec![
             (
-                Box::new(|m| m.original_digest.pop().map_or((), drop)),
+                Box::new(|item| item.original_digest.pop().map_or((), drop)),
                 Error::BadDigestLen {
                     path: "pkg/BUILD.bazel".into(),
                     found: 31,
                 },
             ),
             (
-                Box::new(|m| m.original_digest[0] ^= 1),
+                Box::new(|item| item.original_digest[0] ^= 1),
                 Error::DigestMismatch {
                     path: "pkg/BUILD.bazel".into(),
                 },
             ),
             (
-                Box::new(|m| m.edits.clear()),
+                Box::new(|item| item.edits.clear()),
                 Error::EmptyEdits {
                     path: "pkg/BUILD.bazel".into(),
                 },
             ),
             (
-                Box::new(|m| m.edits[0].start_byte = 2),
+                Box::new(|item| item.edits[0].start_byte = 2),
                 Error::InvertedEdit {
                     path: "pkg/BUILD.bazel".into(),
                     index: 0,
                 },
             ),
             (
-                Box::new(|m| m.edits[0].end_byte = 99),
+                Box::new(|item| item.edits[0].end_byte = 99),
                 Error::EditOutOfBounds {
                     path: "pkg/BUILD.bazel".into(),
                     index: 0,
                 },
             ),
             (
-                Box::new(|m| {
-                    m.edits[0].start_byte = u64::MAX - 1;
-                    m.edits[0].end_byte = u64::MAX;
+                Box::new(|item| {
+                    item.edits[0].start_byte = u64::MAX - 1;
+                    item.edits[0].end_byte = u64::MAX;
                 }),
                 Error::EditOutOfBounds {
                     path: "pkg/BUILD.bazel".into(),
@@ -1176,7 +1176,7 @@ mod tests {
                 },
             ),
             (
-                Box::new(|m| m.edits[0].replacement = vec![0xff]),
+                Box::new(|item| item.edits[0].replacement = vec![0xff]),
                 Error::InvalidUtf8Replacement {
                     path: "pkg/BUILD.bazel".into(),
                     index: 0,
@@ -1187,7 +1187,7 @@ mod tests {
                 },
             ),
             (
-                Box::new(|m| m.edits[0].replacement = b"a".to_vec()),
+                Box::new(|item| item.edits[0].replacement = b"a".to_vec()),
                 Error::NoopEdit {
                     path: "pkg/BUILD.bazel".into(),
                     index: 0,
@@ -1280,21 +1280,21 @@ mod tests {
     fn mode_outcome_consistency() {
         assert_error(
             sample(Mode::Check),
-            |m| m.files[0].outcome = WriteOutcome::Applied as i32,
+            |item| item.files[0].outcome = WriteOutcome::Applied as i32,
             Error::CheckOutcome {
                 path: "pkg/BUILD.bazel".into(),
             },
         );
         assert_error(
             sample(Mode::Default),
-            |m| m.files[0].outcome = 0i32,
+            |item| item.files[0].outcome = 0i32,
             Error::MissingOutcome {
                 path: "pkg/BUILD.bazel".into(),
             },
         );
         assert_error(
             sample(Mode::Default),
-            |m| m.files[0].outcome = 99i32,
+            |item| item.files[0].outcome = 99i32,
             Error::InvalidOutcome {
                 path: "pkg/BUILD.bazel".into(),
                 found: 99i32,
@@ -1302,7 +1302,7 @@ mod tests {
         );
         assert_error(
             sample(Mode::Default),
-            |m| m.files[0].failure_code = "write".into(),
+            |item| item.files[0].failure_code = "write".into(),
             Error::AppliedFailureCode {
                 path: "pkg/BUILD.bazel".into(),
             },
@@ -1323,7 +1323,7 @@ mod tests {
     fn ignored_import_shape_order_and_uniqueness() {
         assert_error(
             sample(Mode::Check),
-            |m| m.ignored_imports[0].path = "../x".into(),
+            |item| item.ignored_imports[0].path = "../x".into(),
             Error::BadPath {
                 at: "ignored_imports[0]".into(),
                 path: "../x".into(),
@@ -1332,7 +1332,7 @@ mod tests {
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.ignored_imports[0].scope_index = 1,
+            |item| item.ignored_imports[0].scope_index = 1,
             Error::ScopeIndex {
                 at: "ignored_import".into(),
                 found: 1,
@@ -1340,17 +1340,17 @@ mod tests {
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.ignored_imports[0].language.clear(),
+            |item| item.ignored_imports[0].language.clear(),
             Error::EmptyIgnoredLanguage { index: 0 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.ignored_imports[0].import.clear(),
+            |item| item.ignored_imports[0].import.clear(),
             Error::EmptyIgnoredImport { index: 0 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.ignored_imports.push(m.ignored_imports[0].clone()),
+            |item| item.ignored_imports.push(item.ignored_imports[0].clone()),
             Error::DuplicateIgnoredImport { index: 1 },
         );
         let mut unordered = sample(Mode::Check);

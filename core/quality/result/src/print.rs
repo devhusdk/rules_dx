@@ -46,7 +46,7 @@ const fn convergence_name(value: i32) -> &'static str {
 }
 
 fn opt_number(value: Option<u64>) -> String {
-    value.map_or_else(|| "-".to_owned(), |v| v.to_string())
+    value.map_or_else(|| "-".to_owned(), |value| value.to_string())
 }
 
 const fn rule_name(rule: &str) -> &str {

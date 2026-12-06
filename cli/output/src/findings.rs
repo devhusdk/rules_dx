@@ -436,7 +436,12 @@ fn package_value(package: &PackageRef) -> Value {
     if let Some(fixed) = package.fixed.as_ref() {
         let _unused18 = map.insert(
             "fixed".to_owned(),
-            Value::Array(fixed.iter().map(|v| Value::String(v.clone())).collect()),
+            Value::Array(
+                fixed
+                    .iter()
+                    .map(|value| Value::String(value.clone()))
+                    .collect(),
+            ),
         );
     }
     if let Some(license) = package.license.as_ref() {
@@ -475,47 +480,59 @@ fn related_value(item: &RelatedEvent, span: Option<Span>) -> Value {
 /// Implements sort diagnostics.
 #[inline]
 pub fn sort_diagnostics(diagnostics: &mut [DiagnosticEvent]) {
-    diagnostics.sort_by(|a, b| {
+    diagnostics.sort_by(|a, right| {
         a.snapshot
-            .cmp(&b.snapshot)
-            .then_with(|| a.path.is_none().cmp(&b.path.is_none()))
-            .then_with(|| a.path.cmp(&b.path))
-            .then_with(|| a.range.is_none().cmp(&b.range.is_none()))
-            .then_with(|| a.range.map(|r| r.0).cmp(&b.range.map(|r| r.0)))
-            .then_with(|| a.range.map(|r| r.1).cmp(&b.range.map(|r| r.1)))
-            .then_with(|| a.severity.rank().cmp(&b.severity.rank()))
-            .then_with(|| a.tool.cmp(&b.tool))
-            .then_with(|| a.rule.is_none().cmp(&b.rule.is_none()))
-            .then_with(|| a.rule.cmp(&b.rule))
-            .then_with(|| a.message.cmp(&b.message))
-            .then_with(|| a.origins.cmp(&b.origins))
-            .then_with(|| a.fixable.cmp(&b.fixable))
-            .then_with(|| a.unfixable_reason.cmp(&b.unfixable_reason))
-            .then_with(|| a.resolution.cmp(&b.resolution))
-            .then_with(|| package_key(a).cmp(&package_key(b)))
-            .then_with(|| related_key(a).cmp(&related_key(b)))
+            .cmp(&right.snapshot)
+            .then_with(|| a.path.is_none().cmp(&right.path.is_none()))
+            .then_with(|| a.path.cmp(&right.path))
+            .then_with(|| a.range.is_none().cmp(&right.range.is_none()))
+            .then_with(|| {
+                a.range
+                    .map(|item| item.0)
+                    .cmp(&right.range.map(|item| item.0))
+            })
+            .then_with(|| {
+                a.range
+                    .map(|item| item.1)
+                    .cmp(&right.range.map(|item| item.1))
+            })
+            .then_with(|| a.severity.rank().cmp(&right.severity.rank()))
+            .then_with(|| a.tool.cmp(&right.tool))
+            .then_with(|| a.rule.is_none().cmp(&right.rule.is_none()))
+            .then_with(|| a.rule.cmp(&right.rule))
+            .then_with(|| a.message.cmp(&right.message))
+            .then_with(|| a.origins.cmp(&right.origins))
+            .then_with(|| a.fixable.cmp(&right.fixable))
+            .then_with(|| a.unfixable_reason.cmp(&right.unfixable_reason))
+            .then_with(|| a.resolution.cmp(&right.resolution))
+            .then_with(|| package_key(a).cmp(&package_key(right)))
+            .then_with(|| related_key(a).cmp(&related_key(right)))
     });
 }
 
 fn package_key(event: &DiagnosticEvent) -> PackageKey<'_> {
-    event
-        .package
-        .as_ref()
-        .map(|p| (p.name.as_str(), p.version.as_str(), &p.fixed, &p.license))
+    event.package.as_ref().map(|item| {
+        (
+            item.name.as_str(),
+            item.version.as_str(),
+            &item.fixed,
+            &item.license,
+        )
+    })
 }
 
 fn related_key(event: &DiagnosticEvent) -> Vec<RelatedKey<'_>> {
     event
         .related
         .iter()
-        .map(|r| {
+        .map(|item| {
             (
-                r.role.as_str(),
-                r.message.as_str(),
-                &r.path,
-                &r.range,
-                &r.replacement,
-                &r.applicability,
+                item.role.as_str(),
+                item.message.as_str(),
+                &item.path,
+                &item.range,
+                &item.replacement,
+                &item.applicability,
             )
         })
         .collect()
@@ -581,7 +598,12 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
     if let Some(scope) = notice.scope.as_ref() {
         let _unused31 = map.insert(
             "scope".to_owned(),
-            Value::Array(scope.iter().map(|s| Value::String(s.clone())).collect()),
+            Value::Array(
+                scope
+                    .iter()
+                    .map(|item| Value::String(item.clone()))
+                    .collect(),
+            ),
         );
     }
     if let Some(path) = notice.path.as_ref() {
@@ -797,7 +819,7 @@ mod tests {
             },
         ];
         sort_diagnostics(&mut events);
-        let paths: Vec<Option<&str>> = events.iter().map(|e| e.path.as_deref()).collect();
+        let paths: Vec<Option<&str>> = events.iter().map(|item| item.path.as_deref()).collect();
         assert_eq!(paths, vec![Some("a.py"), Some("z.py"), None]);
         assert_eq!(events[2].snapshot, Snapshot::Terminal);
     }

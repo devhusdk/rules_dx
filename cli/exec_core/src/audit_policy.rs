@@ -38,7 +38,12 @@ pub enum PolicyError {
 #[inline]
 pub fn today_utc(pinned: Option<&str>) -> String {
     pinned
-        .filter(|date| date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
+        .filter(|date| {
+            date.len() == 10
+                && date
+                    .bytes()
+                    .all(|item| item.is_ascii_digit() || item == b'-')
+        })
         .map_or_else(
             || chrono::Utc::now().format("%Y-%m-%d").to_string(),
             str::to_owned,

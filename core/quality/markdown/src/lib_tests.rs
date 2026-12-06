@@ -3,7 +3,11 @@ use super::*;
 use std::collections::BTreeMap;
 
 fn kinds(outcome: &CheckOutcome) -> Vec<(u32, FindingKind)> {
-    outcome.findings.iter().map(|f| (f.line, f.kind)).collect()
+    outcome
+        .findings
+        .iter()
+        .map(|item| (item.line, item.kind))
+        .collect()
 }
 
 #[test]
@@ -250,7 +254,7 @@ fn mismatched_code_span_run_skips_gracefully() {
 fn cli_files(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
     files
         .iter()
-        .map(|&(k, v)| (k.to_owned(), v.as_bytes().to_vec()))
+        .map(|&(key, value)| (key.to_owned(), value.as_bytes().to_vec()))
         .collect()
 }
 

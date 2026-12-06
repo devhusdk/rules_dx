@@ -15,7 +15,7 @@ pub fn shard(var: &str) -> Result<DocIr, String> {
 #[must_use]
 #[inline]
 pub fn find<'a>(shard: &'a DocIr, id: &str) -> Option<&'a Symbol> {
-    shard.symbols.iter().find(|s| s.id == id)
+    shard.symbols.iter().find(|item| item.id == id)
 }
 
 /// Finds the symbol with the given id or reports it as missing.
@@ -28,7 +28,7 @@ pub fn symbol<'a>(shard: &'a DocIr, id: &str) -> Result<&'a Symbol, String> {
 #[must_use]
 #[inline]
 pub fn ids(shard: &DocIr) -> Vec<&str> {
-    shard.symbols.iter().map(|s| s.id.as_str()).collect()
+    shard.symbols.iter().map(|item| item.id.as_str()).collect()
 }
 
 /// Returns the UTF-8 value of the extension under `key`, if present.
@@ -38,7 +38,7 @@ pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, S
     symbol
         .extensions
         .iter()
-        .find(|e| e.key == key)
+        .find(|item| item.key == key)
         .map(|e| str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}")))
         .transpose()
 }

@@ -142,11 +142,11 @@ pub fn change_value(
                 change
                     .edits
                     .iter()
-                    .map(|e| {
+                    .map(|item| {
                         json!({
-                            "start_byte": e.start,
-                            "end_byte": e.end,
-                            "replacement": e.replacement,
+                            "start_byte": item.start,
+                            "end_byte": item.end,
+                            "replacement": item.replacement,
                         })
                     })
                     .collect(),

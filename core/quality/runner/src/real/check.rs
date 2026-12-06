@@ -401,7 +401,7 @@ impl RealBackend {
                 format!(
                     "exit {}: {}",
                     out.code
-                        .map_or_else(|| "by signal".to_owned(), |c| c.to_string()),
+                        .map_or_else(|| "by signal".to_owned(), |ch| ch.to_string()),
                     tail.trim()
                 ),
             ));

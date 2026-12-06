@@ -313,7 +313,7 @@ pub fn build(runtimes: &[ShippedRuntime]) -> Result<Vec<RuntimeRecord>, Runtimes
                 sha256,
             });
         }
-        files.sort_by(|a, b| a.name.cmp(&b.name));
+        files.sort_by(|item, right| item.name.cmp(&right.name));
         let notice = match &runtime.notice {
             Some(path) => Some(path_io::read_to_string(path).map_err(RuntimesError::Notice)?),
             None => None,
@@ -327,7 +327,7 @@ pub fn build(runtimes: &[ShippedRuntime]) -> Result<Vec<RuntimeRecord>, Runtimes
             notice,
         });
     }
-    records.sort_by(|a, b| a.name.cmp(&b.name));
+    records.sort_by(|item, right| item.name.cmp(&right.name));
     Ok(records)
 }
 
@@ -366,7 +366,7 @@ pub fn render_section(records: &[RuntimeRecord]) -> String {
         return String::new();
     }
     let mut sorted: Vec<&RuntimeRecord> = records.iter().collect();
-    sorted.sort_by(|a, b| a.name.cmp(&b.name));
+    sorted.sort_by(|item, right| item.name.cmp(&right.name));
     let mut out = format!("{SECTION_MARKER}\n");
     for record in sorted {
         match (&record.notice, record.redistribution.as_str()) {

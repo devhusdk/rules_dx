@@ -89,10 +89,10 @@ pub fn hold_current(
     }
     let dx_dir = state::local_dir(workspace_root);
     match fs::metadata(&dx_dir) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
             return Err(Failure::CurrentInvalid {
-                reason: format!("cannot inspect {}: {e}", dx_dir.display()),
+                reason: format!("cannot inspect {}: {error}", dx_dir.display()),
             }
             .into());
         }
@@ -106,9 +106,10 @@ pub fn hold_current(
     }
     let _lock =
         acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), timeout).map_err(map_lock_error)?;
-    let Some(pair) = read_current_pair(workspace_root).map_err(|e| Failure::CurrentInvalid {
-        reason: e.to_string(),
-    })?
+    let Some(pair) =
+        read_current_pair(workspace_root).map_err(|error| Failure::CurrentInvalid {
+            reason: error.to_string(),
+        })?
     else {
         return Ok(None);
     };
@@ -124,8 +125,8 @@ pub fn hold_current(
 }
 
 fn lease_side(dx_dir: &Path, kind: GenerationUse, hex: &str) -> Result<SharedLease, HoldError> {
-    lease::acquire_shared(dx_dir, kind, hex, Duration::ZERO).map_err(|e| {
-        if e.kind() == io::ErrorKind::WouldBlock {
+    lease::acquire_shared(dx_dir, kind, hex, Duration::ZERO).map_err(|error| {
+        if error.kind() == io::ErrorKind::WouldBlock {
             HoldError::Removing {
                 hex: hex.to_owned(),
                 kind: kind.dir_name(),
@@ -134,7 +135,7 @@ fn lease_side(dx_dir: &Path, kind: GenerationUse, hex: &str) -> Result<SharedLea
             HoldError::Lease {
                 hex: hex.to_owned(),
                 kind: kind.dir_name(),
-                reason: e.to_string(),
+                reason: error.to_string(),
             }
         }
     })
@@ -145,8 +146,8 @@ fn check_generation_dir(path: &Path) -> Result<(), HoldError> {
         Ok(meta) if meta.is_dir() => return Ok(()),
         Ok(meta) if meta.file_type().is_symlink() => "is a link, not a directory".to_owned(),
         Ok(_) => "is not a directory".to_owned(),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => "is missing".to_owned(),
-        Err(e) => format!("cannot inspect: {e}"),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => "is missing".to_owned(),
+        Err(error) => format!("cannot inspect: {error}"),
     };
     Err(HoldError::Generation {
         path: path.to_path_buf(),

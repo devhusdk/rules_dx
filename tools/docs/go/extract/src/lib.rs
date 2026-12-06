@@ -303,7 +303,7 @@ pub fn convert(json: &str) -> Result<DocIr, GoExtractError> {
     for (index, item) in items.iter().enumerate() {
         symbols.push(item_symbol(index, item, &prefix, &config)?);
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|item, right| item.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: importpath,

@@ -351,7 +351,7 @@ mod tests {
         std::fs::write(&artifact, b"payload").expect("artifact");
         let spdx = dir.path().join("dx.spdx.json");
         let source = dir.path().join("dx.source.json");
-        let path = |p: &Path| p.to_str().expect("utf-8 path").to_owned();
+        let path = |item: &Path| item.to_str().expect("utf-8 path").to_owned();
 
         let spdx_argv = vec![
             PROG.to_owned(),

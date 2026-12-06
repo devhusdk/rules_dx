@@ -21,14 +21,14 @@ fn document(objects: Vec<Value>) -> String {
 }
 
 fn ids(shard: &DocIr) -> Vec<&str> {
-    shard.symbols.iter().map(|s| s.id.as_str()).collect()
+    shard.symbols.iter().map(|item| item.id.as_str()).collect()
 }
 
 fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|item| item.id == id)
         .unwrap_or_else(|| panic!("{id} is missing: {:?}", ids(shard)))
 }
 
@@ -83,7 +83,7 @@ fn marks_missing_docs_incomplete() {
     let note = run
         .extensions
         .iter()
-        .find(|e| e.key == KEY_INCOMPLETE)
+        .find(|item| item.key == KEY_INCOMPLETE)
         .unwrap();
     assert_eq!(note.value, b"doc");
 }

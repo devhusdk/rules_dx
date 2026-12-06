@@ -475,7 +475,7 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                 let bare = word.strip_prefix("--").unwrap_or(word);
                 let named = bare
                     .split(['=', ','])
-                    .map(|item| item.trim_matches(|c| c == '"' || c == '\''))
+                    .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
                     .filter_map(repo_of)
                     .filter(|repo| !repo.is_empty())
                     .map(str::to_owned);
@@ -495,7 +495,7 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                 roots.flag_labels.extend(
                     value
                         .split(',')
-                        .map(|item| item.trim_matches(|c| c == '"' || c == '\''))
+                        .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
                         .filter(|item| item.starts_with("//") || item.starts_with('@'))
                         .map(|item| (name.to_owned(), item.to_owned())),
                 );
@@ -510,7 +510,7 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
                 list.extend(
                     value
                         .split(',')
-                        .map(|item| item.trim_matches(|c| c == '"' || c == '\''))
+                        .map(|item| item.trim_matches(|ch| ch == '"' || ch == '\''))
                         .filter(|item| !item.is_empty())
                         .map(str::to_owned),
                 );
@@ -628,7 +628,7 @@ fn extension_repo(name: &str, imports: &BTreeSet<String>, repo: &str) -> bool {
         || repo
             .strip_prefix('+')
             .and_then(|rest| rest.strip_prefix(name))
-            .map(|rest| rest.trim_start_matches(|c: char| c.is_ascii_digit()))
+            .map(|rest| rest.trim_start_matches(|ch: char| ch.is_ascii_digit()))
             .is_some_and(|rest| rest.starts_with('+'))
 }
 
@@ -1730,7 +1730,7 @@ fn toolchain_attr_labels(source: &str) -> Vec<&str> {
             continue;
         };
         let before = head.chars().next_back();
-        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+        if before.is_some_and(|ch| ch.is_alphanumeric() || ch == '_') {
             continue;
         }
         let Some(tail) = from_at.strip_prefix("toolchain") else {
@@ -2609,7 +2609,10 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
             .collect();
         let found = |pattern| pattern_builds(pattern, "a", &names, &builds);
         let rel = |packages: &[&str]| -> Vec<String> {
-            packages.iter().map(|p| format!("{p}/BUILD")).collect()
+            packages
+                .iter()
+                .map(|item| format!("{item}/BUILD"))
+                .collect()
         };
         assert_eq!(found("//..."), rel(&["", "a", "a/b", "c"]));
         assert_eq!(found("//a/..."), rel(&["a", "a/b"]));

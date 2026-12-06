@@ -61,7 +61,7 @@ impl Node {
         self.attrs
             .iter()
             .find(|&(k, _)| k == key)
-            .map_or("", |(_, v)| v.as_str())
+            .map_or("", |(_, value)| value.as_str())
     }
 
     fn first(&self, name: &str) -> Option<&Self> {
@@ -111,7 +111,7 @@ impl Sources {
 
     fn parse(manifest: &str) -> Result<Self, String> {
         let mut by_path = BTreeMap::new();
-        for line in manifest.lines().filter(|l| !l.is_empty()) {
+        for line in manifest.lines().filter(|line| !line.is_empty()) {
             let mut parts = line.split('\t');
             let (Some(exec), Some(rel), Some(generated), None) =
                 (parts.next(), parts.next(), parts.next(), parts.next())
@@ -387,7 +387,7 @@ fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
                 for item in child.all("parameteritem") {
                     let doc = item
                         .first("parameterdescription")
-                        .map(|d| paragraphs(d, &mut Described::default()))
+                        .map(|item| paragraphs(item, &mut Described::default()))
                         .unwrap_or_default();
                     for names in item.all("parameternamelist") {
                         for name in names.all("parametername") {
@@ -459,11 +459,11 @@ fn describe(member: &Node) -> Described {
     let mut described = Described::default();
     let brief = member
         .first("briefdescription")
-        .map(|d| paragraphs(d, &mut described))
+        .map(|item| paragraphs(item, &mut described))
         .unwrap_or_default();
     let detail = member
         .first("detaileddescription")
-        .map(|d| paragraphs(d, &mut described))
+        .map(|item| paragraphs(item, &mut described))
         .unwrap_or_default();
     described.markdown = [brief, detail]
         .into_iter()
@@ -480,20 +480,20 @@ fn segments(name: &str) -> Vec<String> {
     let bytes: Vec<char> = name.chars().collect();
     let mut index = 0;
     while index < bytes.len() {
-        let Some(&c) = bytes.get(index) else {
+        let Some(&ch) = bytes.get(index) else {
             break;
         };
-        match c {
+        match ch {
             '<' | '(' => depth += 1,
             '>' | ')' => depth = depth.saturating_sub(1),
             _ => {}
         }
-        if depth == 0 && c == ':' && bytes.get(index + 1) == Some(&':') {
+        if depth == 0 && ch == ':' && bytes.get(index + 1) == Some(&':') {
             parts.push(mem::take(&mut current));
             index += 2;
             continue;
         }
-        current.push(c);
+        current.push(ch);
         index += 1;
     }
     parts.push(current);
@@ -526,9 +526,9 @@ fn template_prefix(node: &Node) -> String {
     };
     let params: Vec<String> = list
         .all("param")
-        .map(|p| {
-            let kind = type_text(p.first("type"));
-            match p.first("declname") {
+        .map(|item| {
+            let kind = type_text(item.first("type"));
+            match item.first("declname") {
                 Some(name) => format!("{kind} {}", squeeze(&name.text())),
                 None => kind,
             }
@@ -571,7 +571,7 @@ fn define_signature(member: &Node, name: &str, described: &Described) -> (String
     let mut params = Vec::new();
     let args: Vec<String> = member
         .all("param")
-        .map(|p| squeeze(&p.first("defname").map(Node::text).unwrap_or_default()))
+        .map(|item| squeeze(&item.first("defname").map(Node::text).unwrap_or_default()))
         .collect();
     let head = if member.all("param").next().is_some() {
         format!("{name}({})", args.join(", "))
@@ -750,7 +750,7 @@ fn member_draft(
     let mut path = compound_path.to_vec();
     path.push(name);
     let mut extensions = incomplete_extensions(context, &undocumented);
-    extensions.sort_by(|a, b| a.key.cmp(&b.key));
+    extensions.sort_by(|item, right| item.key.cmp(&right.key));
     let owner_id = (!compound_path.is_empty() && !compound_id.is_empty())
         .then(|| format!("{prefix}{}", qualified(compound_path)));
     let symbol = Symbol {
@@ -922,8 +922,11 @@ fn namespace_draft(
     Some(Draft {
         order: (
             0,
-            source.as_ref().map(|s| s.file.clone()).unwrap_or_default(),
-            source.as_ref().map_or(0, |s| s.line),
+            source
+                .as_ref()
+                .map(|item| item.file.clone())
+                .unwrap_or_default(),
+            source.as_ref().map_or(0, |item| item.line),
         ),
         path,
         symbol: Symbol {
@@ -963,9 +966,9 @@ fn parse_compounds(documents: &[&str]) -> Result<(String, Vec<Node>), String> {
 fn compound_names_of(compounds: &[Node]) -> BTreeMap<String, Vec<String>> {
     compounds
         .iter()
-        .filter_map(|c| {
-            let name = c.first("compoundname")?.text();
-            Some((c.attr("id").to_owned(), segments(&squeeze(&name))))
+        .filter_map(|item| {
+            let name = item.first("compoundname")?.text();
+            Some((item.attr("id").to_owned(), segments(&squeeze(&name))))
         })
         .collect()
 }
@@ -987,7 +990,7 @@ fn compound_drafts(
         let scoped = matches!(kind, "class" | "struct" | "union" | "namespace");
         if scoped
             && (path.is_empty()
-                || path.iter().any(|p| p.starts_with('@'))
+                || path.iter().any(|path| path.starts_with('@'))
                 || (kind != "namespace" && compound.attr("prot") != "public"))
         {
             continue;
@@ -1056,7 +1059,10 @@ pub fn convert(
     let mut drafts = compound_drafts(&compounds, &compound_names, &context, &prefix);
 
     let mut namespaces: BTreeMap<Vec<String>, &Node> = BTreeMap::new();
-    for compound in compounds.iter().filter(|c| c.attr("kind") == "namespace") {
+    for compound in compounds
+        .iter()
+        .filter(|item| item.attr("kind") == "namespace")
+    {
         if let Some(path) = compound_names.get(compound.attr("id")) {
             let _unused3 = namespaces.insert(path.clone(), compound);
         }
@@ -1086,7 +1092,7 @@ pub fn convert(
             "Doxygen XML lists no public {language} API of package '{package}'"
         ));
     }
-    drafts.sort_by(|a, b| (&a.path, &a.order).cmp(&(&b.path, &b.order)));
+    drafts.sort_by(|item, right| (&item.path, &item.order).cmp(&(&right.path, &right.order)));
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
     let mut symbols = Vec::new();
     for mut draft in drafts {
@@ -1096,7 +1102,7 @@ pub fn convert(
         draft.symbol.id = if *n == 1 { base } else { format!("{base}@{n}") };
         symbols.push(draft.symbol);
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|item, right| item.id.cmp(&right.id));
     let shard = DocIr {
         language: language.to_owned(),
         package: package.to_owned(),

@@ -86,14 +86,14 @@ impl Version {
     pub fn parse(text: &str) -> Result<Self, VersionError> {
         let trimmed = text.trim();
         let body = match trimmed.strip_prefix('v') {
-            Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => rest,
+            Some(rest) if rest.starts_with(|ch: char| ch.is_ascii_digit()) => rest,
             _ => trimmed,
         };
         let (numeric, build) = body.split_once('+').unwrap_or((body, ""));
         let mut numbers = Vec::new();
         let mut rest = numeric;
         loop {
-            let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+            let tail = rest.trim_start_matches(|ch: char| ch.is_ascii_digit());
             let number = rest.strip_suffix(tail).unwrap_or_default();
             if number.is_empty() {
                 return Err(VersionError::NoNumber {
@@ -106,7 +106,7 @@ impl Version {
             })?;
             numbers.push(value);
             match tail.strip_prefix('.') {
-                Some(next) if next.starts_with(|c: char| c.is_ascii_digit()) => rest = next,
+                Some(next) if next.starts_with(|ch: char| ch.is_ascii_digit()) => rest = next,
                 _ => {
                     rest = tail;
                     break;

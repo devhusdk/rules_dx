@@ -178,7 +178,7 @@ fn calls(text: &str, function: &str) -> Vec<Call> {
             && let Some(body) = text.get(open + 1..close)
         {
             let fields = string_fields(body, open + 1);
-            found.push(fields.into_iter().map(|f| (f.0, f.1)).collect());
+            found.push(fields.into_iter().map(|item| (item.0, item.1)).collect());
         }
     }
     found

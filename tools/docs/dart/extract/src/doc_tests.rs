@@ -2,7 +2,7 @@ use super::*;
 
 fn pairs(rows: &[(&str, &str)]) -> Vec<(String, String)> {
     rows.iter()
-        .map(|&(a, b)| (a.to_owned(), b.to_owned()))
+        .map(|&(item, right)| (item.to_owned(), right.to_owned()))
         .collect()
 }
 
@@ -126,7 +126,7 @@ fn parse_reads_every_flag() {
         "h",
     ]
     .iter()
-    .map(|s| (*s).to_owned())
+    .map(|item| (*item).to_owned())
     .collect();
     let options = parse(&args).unwrap();
     assert_eq!(options.own, "o");

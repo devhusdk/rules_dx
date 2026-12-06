@@ -96,7 +96,7 @@ mod tests {
 
     fn graph_argv(startup: &[&str]) -> Vec<String> {
         let mut argv: Vec<String> = vec!["bazel".to_owned()];
-        argv.extend(startup.iter().map(|s| (*s).to_owned()));
+        argv.extend(startup.iter().map(|item| (*item).to_owned()));
         argv.extend(
             [
                 "query",

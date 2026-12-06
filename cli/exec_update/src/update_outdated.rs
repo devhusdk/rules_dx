@@ -951,10 +951,10 @@ fn read_texts(
             workspace::resolve_in_workspace(workspace, manifest).and_then(fs::read_to_string);
         match read {
             Ok(text) => texts.push(text),
-            Err(e) => errors.push(LookupError {
+            Err(error) => errors.push(LookupError {
                 set: set.to_owned(),
                 package: manifest.clone(),
-                reason: format!("cannot read {manifest}: {e}"),
+                reason: format!("cannot read {manifest}: {error}"),
             }),
         }
     }

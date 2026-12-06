@@ -902,7 +902,7 @@ fn griffe_changes(output: &str) -> Vec<String> {
         .lines()
         .filter(|line| {
             line.split_once(".py:")
-                .is_some_and(|(_, rest)| rest.starts_with(|c: char| c.is_ascii_digit()))
+                .is_some_and(|(_, rest)| rest.starts_with(|ch: char| ch.is_ascii_digit()))
         })
         .map(str::to_owned)
         .collect()

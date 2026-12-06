@@ -852,7 +852,7 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
     let count = |severity: Severity| {
         diagnostics
             .iter()
-            .filter(|d| d.severity == severity)
+            .filter(|item| item.severity == severity)
             .count()
     };
     let (errors, warnings, infos) = (
@@ -865,9 +865,9 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
     }
     let files: BTreeSet<_> = diagnostics
         .iter()
-        .filter_map(|d| d.path.as_deref())
+        .filter_map(|item| item.path.as_deref())
         .collect();
-    let fixable = diagnostics.iter().filter(|d| d.fixable).count();
+    let fixable = diagnostics.iter().filter(|item| item.fixable).count();
     let mut line = format!("{errors} error(s), {warnings} warning(s)");
     if infos > 0 {
         line.push_str(&format!(", {infos} info"));
@@ -1305,7 +1305,8 @@ fn warn_low_disk(
         return Ok(());
     }
     let below = disk::warn_below(env::var(WARN_BELOW_ENV).ok().as_deref());
-    let Some((path, free)) = disk::low(&|p| runner.free_disk_bytes(p), workspace, argv, below)
+    let Some((path, free)) =
+        disk::low(&|item| runner.free_disk_bytes(item), workspace, argv, below)
     else {
         return Ok(());
     };
@@ -1333,7 +1334,7 @@ fn host_failure(
     if code != BAZEL_LOCAL_ENVIRONMENT_EXIT {
         return None;
     }
-    let (path, free) = disk::shortage(&|p| runner.free_disk_bytes(p), workspace, argv)?;
+    let (path, free) = disk::shortage(&|item| runner.free_disk_bytes(item), workspace, argv)?;
     let mut failure =
         Failure::new(CODE_DISK_FULL, &disk::full_message(code, &path, free), code).without_usage();
     failure.status = Some(code);

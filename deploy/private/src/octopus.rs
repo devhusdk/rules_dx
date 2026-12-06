@@ -734,7 +734,9 @@ mod tests {
                     let Some((line, headers, body)) = fake_read_request(&mut stream_next) else {
                         continue;
                     };
-                    let route = line.rsplit_once(' ').map_or(line.as_str(), |(r, _)| r);
+                    let route = line
+                        .rsplit_once(' ')
+                        .map_or(line.as_str(), |(item, _)| item);
                     let (status, reply) = routes_next
                         .iter()
                         .find(|want_row| {

@@ -345,7 +345,7 @@ pub fn is_element_id(id: &str) -> bool {
         !rest.is_empty()
             && rest
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-')
     })
 }
 

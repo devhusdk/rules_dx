@@ -1832,7 +1832,7 @@ fn macos_profile_denies_network_except_loopback() {
     assert_eq!(command.get_program(), "/usr/bin/sandbox-exec");
     let args: Vec<_> = command
         .get_args()
-        .map(|a| a.to_string_lossy().into_owned())
+        .map(|item| item.to_string_lossy().into_owned())
         .collect();
     assert_eq!(args[0], "-p");
     assert_eq!(args[2..], ["--", "/bin/true"]);

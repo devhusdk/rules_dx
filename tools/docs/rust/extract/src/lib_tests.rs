@@ -209,19 +209,25 @@ fn parse_reads_every_flag() {
 fn mark_generated_flags_listed_docs_paths_only() {
     let marked = mark_generated(sources(), &["pkg/src/lib.rs".to_owned()]);
     assert_eq!(
-        marked.iter().map(|s| s.generated).collect::<Vec<_>>(),
+        marked.iter().map(|item| item.generated).collect::<Vec<_>>(),
         vec![true, true]
     );
     let unmarked = mark_generated(sources(), &[]);
     assert_eq!(
-        unmarked.iter().map(|s| s.generated).collect::<Vec<_>>(),
+        unmarked
+            .iter()
+            .map(|item| item.generated)
+            .collect::<Vec<_>>(),
         vec![false, true]
     );
 }
 
 #[test]
 fn sources_parse_and_map_by_exact_path_suffix_or_out_dir() {
-    assert_eq!(parse_sources("a\tb\t1\nc\td\t0\n").map(|s| s.len()), Ok(2));
+    assert_eq!(
+        parse_sources("a\tb\t1\nc\td\t0\n").map(|text| text.len()),
+        Ok(2)
+    );
     assert_eq!(
         parse_sources("a\tb\n"),
         Err("srcs line needs three fields: a\tb".to_owned())
@@ -263,7 +269,7 @@ fn public_items_become_sorted_symbols_with_signatures_and_aliases() {
     let shard = run(&demo()).expect("extract");
     assert_eq!(shard.language, "rust");
     assert_eq!(shard.package, "demo");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(
         ids,
         vec![
@@ -294,7 +300,7 @@ fn public_items_become_sorted_symbols_with_signatures_and_aliases() {
     assert_eq!(area.signature_text, "pub fn area(&self) -> f64");
     assert_eq!(area.kind, i32::from(SymbolKind::Method));
     assert_eq!(
-        area.relations.as_ref().map(|r| r.member_of.clone()),
+        area.relations.as_ref().map(|item| item.member_of.clone()),
         Some(vec!["rust:demo:shapes.Circle".to_owned()])
     );
     assert_eq!(shard.symbols[4].signature_text, "pub radius: f64");
@@ -305,7 +311,7 @@ fn a_reexport_of_a_private_module_item_becomes_its_canonical_symbol() {
     let mut value = demo();
     value["index"]["3"]["visibility"] = json!("default");
     let shard = run(&value).expect("extract");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(
         ids,
         vec![
@@ -319,7 +325,7 @@ fn a_reexport_of_a_private_module_item_becomes_its_canonical_symbol() {
         shard.symbols[0]
             .relations
             .as_ref()
-            .is_none_or(|r| r.reexported_as.is_empty())
+            .is_none_or(|item| item.reexported_as.is_empty())
     );
 }
 
@@ -332,10 +338,10 @@ fn an_external_reexport_keeps_its_use_statement() {
     let writer = shard
         .symbols
         .iter()
-        .find(|s| s.id == "rust:demo:Writer")
+        .find(|item| item.id == "rust:demo:Writer")
         .expect("re-export");
     assert_eq!(writer.signature_text, "pub use std::fmt::Write as Writer;");
-    assert_eq!(writer.source.as_ref().map(|s| s.line), Some(9));
+    assert_eq!(writer.source.as_ref().map(|item| item.line), Some(9));
 }
 
 #[test]
@@ -689,7 +695,7 @@ fn a_glob_of_a_foreign_module_becomes_one_glob_symbol() {
         shard
             .symbols
             .iter()
-            .map(|s| s.id.as_str())
+            .map(|item| item.id.as_str())
             .collect::<Vec<_>>(),
         vec!["rust:demo:cmp@glob"]
     );
@@ -711,7 +717,7 @@ fn glob_names_follow_rusts_shadowing_rules() {
     assert!(
         symbol(&shard, "rust:demo:m.S")
             .relations
-            .is_none_or(|r| r.reexported_as.is_empty())
+            .is_none_or(|item| item.reexported_as.is_empty())
     );
     let ambiguous = crate_json(
         vec![
@@ -729,7 +735,7 @@ fn glob_names_follow_rusts_shadowing_rules() {
         assert!(
             symbol(&shard, id)
                 .relations
-                .is_none_or(|r| r.reexported_as.is_empty())
+                .is_none_or(|item| item.reexported_as.is_empty())
         );
     }
 }

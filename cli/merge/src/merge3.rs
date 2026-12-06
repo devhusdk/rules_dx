@@ -55,16 +55,16 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
         if i >= base.len() && o >= our.len() && t >= their.len() {
             break;
         }
-        let next =
-            (i..base.len()).find_map(|k| Some((k, (*to_ours.get(k)?)?, (*to_theirs.get(k)?)?)));
+        let next = (i..base.len())
+            .find_map(|key| Some((key, (*to_ours.get(key)?)?, (*to_theirs.get(key)?)?)));
         let (k, oe, te) = next.unwrap_or((base.len(), our.len(), their.len()));
         let b = lines(&base, i, k);
         let x = lines(&our, o, oe);
         let y = lines(&their, t, te);
         if x == b {
-            y.iter().for_each(|l| out.push_str(l));
+            y.iter().for_each(|item| out.push_str(item));
         } else if y == b || x == y {
-            x.iter().for_each(|l| out.push_str(l));
+            x.iter().for_each(|item| out.push_str(item));
         } else {
             hunks += 1usize;
             marker(&mut out, "<<<<<<<", labels.ours, eol);
@@ -123,8 +123,8 @@ fn lines<'s, 'a>(all: &'s [&'a str], from: usize, to: usize) -> &'s [&'a str] {
 
 /// Writes one side of a conflict, ending the last line.
 fn side(out: &mut String, lines: &[&str], eol: &str) {
-    lines.iter().for_each(|l| out.push_str(l));
-    if lines.last().is_some_and(|l| !l.ends_with('\n')) {
+    lines.iter().for_each(|item| out.push_str(item));
+    if lines.last().is_some_and(|line| !line.ends_with('\n')) {
         out.push_str(eol);
     }
 }

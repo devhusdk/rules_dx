@@ -27,6 +27,23 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  trim-main-queue:
+    name: trim main queue
+    if: ${{ github.event_name == 'push' }}
+    timeout-minutes: 5
+    runs-on: ubuntu-slim
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: tools/ci/trim_main_queue.sh
+          persist-credentials: false
+      - name: Cancel the older main runs that have not started, keeping the oldest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/trim_main_queue.sh
   check:
     name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}

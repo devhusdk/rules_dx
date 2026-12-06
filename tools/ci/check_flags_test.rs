@@ -223,4 +223,68 @@ mod tests {
         };
         assert!(!push_base(&listing).0);
     }
+
+    /// Runs the trim script against a fake `gh`: `queue` lists the unfinished runs, `started` maps a run to its
+    /// started `check` jobs. Returns the ids the script cancelled.
+    fn trimmed(queue: &str, started: &[(&str, u32)]) -> Vec<String> {
+        let dir = dx_test_scratch::scratch("trim-main-queue").unwrap();
+        let cancelled = dir.path().join("cancelled");
+        let mut jobs = String::new();
+        for &(id, count) in started {
+            writeln!(jobs, "*/runs/{id}/jobs*) echo {count};;").unwrap();
+        }
+        let gh = dir.path().join("gh");
+        dx_testing::write(
+            &gh,
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = run ]; then echo \"$3\" >> '{cancelled}'; exit 0; fi\ncase \"$2\" in\n{jobs}*/jobs*) echo 0;;\n*) printf '%s' '{queue}';;\nesac\n",
+                cancelled = cancelled.display(),
+            ),
+        );
+        fs::set_permissions(&gh, Permissions::from_mode(0o755)).expect("make gh executable");
+        let path = format!(
+            "{}:{}",
+            dir.path().display(),
+            env::var("PATH").unwrap_or_default()
+        );
+        let done = Command::new("bash")
+            .arg(dx_testing::env_file("DX_TRIM_MAIN_QUEUE_SCRIPT"))
+            .env_clear()
+            .env("PATH", path)
+            .env("GITHUB_REPOSITORY", "owner/repo")
+            .env("GITHUB_REF_NAME", "main")
+            .env(
+                "GITHUB_WORKFLOW_REF",
+                "owner/repo/.github/workflows/ci.yml@refs/heads/main",
+            )
+            .env("GITHUB_RUN_ID", "500")
+            .output()
+            .expect("run trim_main_queue.sh");
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        fs::read_to_string(&cancelled)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn the_trim_keeps_the_oldest_waiting_run_and_cancels_the_rest() {
+        assert_eq!(trimmed("497\n498\n499\n500\n", &[]), ["498", "499"]);
+    }
+
+    #[test]
+    fn the_trim_never_touches_a_run_with_a_check_job_started() {
+        assert_eq!(
+            trimmed("495\n497\n498\n499\n", &[("495", 2), ("497", 0)]),
+            ["498", "499"]
+        );
+    }
+
+    #[test]
+    fn the_trim_leaves_newer_runs_and_a_lone_waiting_run_alone() {
+        let none: [&str; 0] = [];
+        assert_eq!(trimmed("499\n500\n501\n502\n", &[]), none);
+        assert_eq!(trimmed("", &[]), none);
+    }
 }

@@ -165,8 +165,10 @@ fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
 pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
     let prefixes = root_prefixes(root);
     let drive = matches!(root.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    let windows = drive || root.contains('\\');
     let mut out = Vec::with_capacity(text.len());
     let mut rest = text;
+    let mut in_path = false;
     while let Some((first, tail)) = rest.split_first() {
         let hit = prefixes.iter().find(|prefix| {
             rest.get(..prefix.len()).is_some_and(|head| {
@@ -179,8 +181,15 @@ pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
         });
         if let Some(prefix) = hit {
             rest = rest.get(prefix.len()..).unwrap_or_default();
+            in_path = windows;
         } else {
-            out.push(*first);
+            // The remainder of a stripped Windows path is written with `/`, as the parsers expect.
+            in_path = in_path && !b" \t\r\n:()[]<>\"',".contains(first);
+            out.push(if in_path && *first == b'\\' {
+                b'/'
+            } else {
+                *first
+            });
             rest = tail;
         }
     }

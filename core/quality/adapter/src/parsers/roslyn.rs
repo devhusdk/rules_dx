@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::common::{FileFinding, ParseError};
 use super::rust_unused_deps::UnusedDependency;
-use super::sarif::{file_url_path, parse_sarif, suppressed};
+use super::sarif::{file_url_path, parse_sarif, percent_decoded, suppressed};
 
 const TOOL: &str = "roslyn";
 
@@ -89,8 +89,19 @@ fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
             return true;
         }
         if !uri.starts_with("file:") {
-            // The worker writes execroot-relative URIs; generated and external files are not owned.
-            return !outside_the_main_repository(uri);
+            // The worker writes execroot-relative, percent-encoded URIs.
+            let decoded = percent_decoded(uri).replace('\\', "/");
+            let owned = files.iter().find(|file| {
+                let spelled = file.replace('\\', "/");
+                spelled == decoded || spelled.ends_with(&format!("/{decoded}"))
+            });
+            return match owned {
+                Some(file) => {
+                    artifact["uri"] = Value::String((*file).to_owned());
+                    true
+                }
+                None => false,
+            };
         }
         match owned_file(uri, files) {
             Some(file) => {
@@ -436,11 +447,8 @@ mod tests {
         )
         .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(
-            parse_exit_zero(SINGLE.as_bytes(), &["other.cs"])
-                .err()
-                .is_some()
-        );
+        let elsewhere = parse_exit_zero(SINGLE.as_bytes(), &["other.cs"]).expect("parsed");
+        assert!(elsewhere.is_empty(), "{elsewhere:?}");
         assert!(parse_exit_zero(b"not json", &["x"]).err().is_some());
         assert!(parse_exit_zero(&[0xff], &["x"]).err().is_some());
         let no_rule = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"","locations":[]}]}]}"#;
@@ -492,6 +500,18 @@ mod tests {
         let error =
             parse_exit_zero(broken.as_bytes(), &["core/Greeter.cs"]).expect_err("incomplete");
         assert!(error.to_string().contains("CS0103"), "{error}");
+    }
+
+    #[test]
+    fn roslyn_decodes_relative_paths_and_keeps_owned_generated_sources() {
+        let log = warnings_at(&[
+            "core/My%20File.cs",
+            "bazel-out/k8-fastbuild/bin/gen/Made.cs",
+            "bazel-out/k8-fastbuild/bin/gen/Other.cs",
+        ]);
+        let files = ["core/My File.cs", "bazel-out/k8-fastbuild/bin/gen/Made.cs"];
+        let findings = parse_exit_zero(log.as_bytes(), &files).expect("parsed");
+        assert_eq!(files_of(&findings), files.to_vec());
     }
 
     #[test]

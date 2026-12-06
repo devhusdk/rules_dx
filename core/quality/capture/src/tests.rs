@@ -332,6 +332,16 @@ fn relativize_handles_windows_roots_in_both_slash_styles_and_any_drive_case() {
     let text = br"C:\w\exec\src\a.cs(1,2) C:/w/exec/src/b.cs c:\w\exec\c.cs \\?\C:\w\exec\d.cs";
     assert_eq!(
         String::from_utf8(relativize(text, root)).unwrap(),
-        r"src\a.cs(1,2) src/b.cs c.cs d.cs"
+        "src/a.cs(1,2) src/b.cs c.cs d.cs"
+    );
+}
+
+#[test]
+fn relativize_writes_forward_slashes_in_a_windows_remainder() {
+    let root = r"D:\_b\execroot\_main";
+    let text = br"D:\_b\execroot\_main\cc\x.cc:12:3: warning: see D:\_b\execroot\_main\cc\sub\y.h";
+    assert_eq!(
+        String::from_utf8(relativize(text, root)).unwrap(),
+        "cc/x.cc:12:3: warning: see cc/sub/y.h"
     );
 }

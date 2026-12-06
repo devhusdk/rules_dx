@@ -29,10 +29,12 @@ TOOLS = {
     },
     "avro_tools": {
         "attr": attr.label(default = "//config:tool_avro", allow_files = True, cfg = "exec", executable = True),
+        "engine": "split",
         "fallback": " to an avro-tools binary",
         "kind": "setting",
         "resources": "light",
         "shard": "avro",
+        "split_typecheck": True,
     },
     "thrift": {
         "attr": attr.label(default = "//config:tool_thrift", allow_files = True, cfg = "exec", executable = True),

@@ -561,6 +561,16 @@ const CASES: &[Case] = &[
         path_tools: &[],
     },
     Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "schema/a.avsc",
+        key: "TMPDIR",
+        tool_id: "avro_tools",
+        path_tools: &[],
+    },
+    Case {
         capability: "typecheck",
         clean_run: thrift_clean,
         config: None,

@@ -174,9 +174,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let resolve_pairs = &call.staged.resolve_pairs;
             let sibling_pairs = &call.staged.sibling_pairs;
 
-            let root = fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-            })?;
+            let root =
+                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
+                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
+                )?);
             let out_dir = root.join(".dx-avro-out");
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
@@ -186,9 +187,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let mut findings = Vec::new();
             for pair in pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
-                let file = fs::canonicalize(root.join(workspace)).map_err(|err| {
-                    execution(call.tool_id, format!("resolve {workspace}: {err}"))
-                })?;
+                let file =
+                    dx_path::without_verbatim(&fs::canonicalize(root.join(workspace)).map_err(
+                        |err| execution(call.tool_id, format!("resolve {workspace}: {err}")),
+                    )?);
                 let deps: Vec<&Path> = staged
                     .iter()
                     .filter(|dep| dep.extension().is_some_and(|ext| ext == "avsc"))

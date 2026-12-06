@@ -10,7 +10,7 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
     use std::path::{Path, PathBuf};
-    use std::process::{Command, Output};
+    use std::process::{Command, Output, Stdio};
     use std::thread;
 
     struct Mac {
@@ -25,7 +25,14 @@ mod tests {
     }
 
     fn run(script: &str, args: &[&str], work: &Path, vars: &[(&str, &str)]) -> Output {
-        Command::new("bash")
+        command(script, args, work, vars)
+            .output()
+            .expect("run script")
+    }
+
+    fn command(script: &str, args: &[&str], work: &Path, vars: &[(&str, &str)]) -> Command {
+        let mut command = Command::new("bash");
+        let _unused: &mut Command = command
             .arg(dx_testing::env_file(script))
             .args(args)
             .current_dir(work)
@@ -37,9 +44,8 @@ mod tests {
             .env("RUNNER_TEMP", work.join("temp"))
             .env("GITHUB_PATH", work.join("github_path"))
             .env("GITHUB_ENV", work.join("github_env"))
-            .envs(vars.iter().copied())
-            .output()
-            .expect("run script")
+            .envs(vars.iter().copied());
+        command
     }
 
     #[test]
@@ -108,27 +114,27 @@ mod tests {
         executable(&work.join("bin/df"), "#!/bin/sh\n");
         executable(
             &work.join("bin/sudo"),
-            "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done; sleep 1 ;;\n  *Xcode*) sleep 1 ;;\nesac\nexec \"$@\"\n",
+            "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done; sleep 1 ;;\n  *Xcode*) sleep 1 ;;\nesac\nexec \"$@\"\n",
+        );
+        executable(
+            &work.join("bin/taskpolicy"),
+            &format!(
+                "#!/bin/sh\necho \"$1\" >> {}/taskpolicy_calls\nshift\nexec \"$@\"\n",
+                work.display()
+            ),
         );
         executable(
             &work.join("bin/lsregister"),
             &format!(
-                "#!/bin/sh\necho \"$*\" >> {}/lsregister_calls\n",
-                work.display()
+                "#!/bin/sh\nw={0}\ncase \"$1\" in\n  -u) echo \"$*\" >> \"$w/lsregister_calls\"; [ -z \"$LS_FAIL_UNREGISTER\" ] ;;\n  -dump)\n    echo x >> \"$w/dump_calls\"\n    [ ! -e \"$w/ls_empty\" ] || exit 0\n    printf 'path:   /Applications/Other.app (0x1)\\nidentifier:   com.example.other (0x1)\\n\\n'\n    printf 'path:   {1} (0x2)\\nidentifier:   com.apple.dt.Xcode (0x2)\\n\\n'\n    [ -e \"$w/ls_clean\" ] || [ \"$(wc -l < \"$w/dump_calls\")\" -gt \"$STALE_LISTINGS\" ] || printf 'path:   {2} (0x3)\\nidentifier:   com.apple.dt.Xcode (0x3)\\n'\n    ;;\nesac\n",
+                work.display(),
+                apps.join("Xcode_16.app").display(),
+                apps.join("Xcode_15.app").display()
             ),
         );
         executable(
             &work.join("bin/stat"),
             "#!/bin/sh\nfor path; do :; done\ncase \"$path\" in\n  *othervolume*) echo 2 ;;\n  *) echo 1 ;;\nesac\n",
-        );
-        executable(
-            &work.join("bin/mdfind"),
-            &format!(
-                "#!/bin/sh\ncalls={0}/mdfind_calls\necho x >> \"$calls\"\necho '{1}'\n[ \"$(wc -l < \"$calls\")\" -gt \"$STALE_LISTINGS\" ] || echo '{2}'\n",
-                work.display(),
-                apps.join("Xcode_16.app").display(),
-                apps.join("Xcode_15.app").display()
-            ),
         );
         fs::create_dir_all(work.join("temp")).expect("temp");
         let vars = vec![
@@ -137,6 +143,7 @@ mod tests {
                 work.join("bin/lsregister").display().to_string(),
             ),
             ("STALE_LISTINGS", "0".to_owned()),
+            ("LS_FAIL_UNREGISTER", String::new()),
             ("XCODE_HOLD", String::new()),
             ("DX_XCODE_POLL_SECONDS", "5".to_owned()),
             ("DX_APPLICATIONS", apps.display().to_string()),
@@ -207,10 +214,10 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_xcode_delete_fails_the_cleanup() {
+    fn a_failed_delete_of_the_moved_xcode_fails_the_cleanup() {
         let scratch = dx_test_scratch::scratch("free_macos_fail").unwrap();
         let work = scratch.path();
-        let mac = mac("Xcode_15", work, &["Xcode_16.app", "Xcode_15.app"]);
+        let mac = mac("Xcode_15.trash", work, &["Xcode_16.app", "Xcode_15.app"]);
         fs::write(work.join("android_go"), "").expect("release the Android delete");
         assert!(mac_run(&mac, work, "start").status.success());
         assert!(mac_run(&mac, work, "wait-xcode").status.success());
@@ -272,6 +279,10 @@ mod tests {
         fs::write(work.join("android_go"), "").expect("release the Android delete");
         assert_eq!(cleanup_status(work), "0");
         assert_eq!(trash_entries(&mac), Vec::<String>::new());
+        assert_eq!(
+            dx_testing::read(&work.join("taskpolicy_calls")).trim_end(),
+            "-b"
+        );
     }
 
     #[test]
@@ -290,7 +301,7 @@ mod tests {
         assert!(!mac.apps.join("Xcode_15.app").exists());
         assert!(!work.join("othervolume/trash/Xcode_15.trash").exists());
         assert!(!work.join("lsregister_calls").exists());
-        assert!(!work.join("mdfind_calls").exists());
+        assert!(!work.join("dump_calls").exists());
         assert!(!work.join("temp/dx-free-disk/xcode.moved").exists());
         assert_eq!(cleanup_status(work), "0");
     }
@@ -308,7 +319,7 @@ mod tests {
         set_var(&mut mac, "STALE_LISTINGS", "3".to_owned());
         assert!(mac_run(&mac, work, "start").status.success());
         assert!(mac_run(&mac, work, "wait-xcode").status.success());
-        let polls = dx_testing::read(&work.join("mdfind_calls")).lines().count();
+        let polls = dx_testing::read(&work.join("dump_calls")).lines().count();
         assert_eq!(polls, 4, "polled until the stale listing cleared");
         assert_eq!(
             trash_entries(&mac),
@@ -320,32 +331,97 @@ mod tests {
         assert_eq!(cleanup_status(work), "0");
     }
 
-    #[test]
-    fn a_listing_that_never_clears_falls_back_to_the_full_wait() {
-        let scratch = dx_test_scratch::scratch("free_macos_stale").unwrap();
-        let work = scratch.path();
+    fn assert_wait_blocks_until(mac: &Mac, work: &Path, unblock: impl FnOnce()) {
+        let vars: Vec<(&str, &str)> = mac
+            .vars
+            .iter()
+            .map(|&(key, ref value)| (key, value.as_str()))
+            .collect();
+        while !work.join("temp/dx-free-disk/xcode.moved").exists() {
+            thread::sleep(Duration::from_millis(50));
+        }
+        let mut waiter = command("DX_FREE_MACOS_SH", &["wait-xcode"], work, &vars)
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("spawn wait-xcode");
+        thread::sleep(Duration::from_secs(1));
+        assert!(
+            waiter.try_wait().expect("poll the wait").is_none(),
+            "the wait returned while the Xcode delete was still held"
+        );
+        unblock();
+        assert!(waiter.wait().expect("finish the wait").success());
+    }
+
+    fn held_mac(work: &Path) -> Mac {
         let mut mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
         set_var(
             &mut mac,
             "XCODE_HOLD",
             work.join("xcode_go").display().to_string(),
         );
-        let release = work.join("xcode_go");
-        let releaser = thread::spawn(move || {
-            thread::sleep(Duration::from_secs(3));
-            fs::write(release, "").expect("release the delete");
+        fs::write(work.join("android_go"), "").expect("release the Android delete");
+        mac
+    }
+
+    #[test]
+    fn a_listing_that_still_has_a_moved_xcode_keeps_the_wait_going() {
+        let scratch = dx_test_scratch::scratch("free_macos_stale").unwrap();
+        let work = scratch.path();
+        let mut mac = held_mac(work);
+        set_var(&mut mac, "STALE_LISTINGS", "100000".to_owned());
+        set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "60".to_owned());
+        assert!(mac_run(&mac, work, "start").status.success());
+        assert_wait_blocks_until(&mac, work, || {
+            fs::write(work.join("ls_clean"), "").expect("clear the listing");
         });
-        set_var(&mut mac, "STALE_LISTINGS", "1000".to_owned());
-        set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "1".to_owned());
+        assert_eq!(trash_entries(&mac), ["Xcode_15.trash"]);
+        fs::write(work.join("xcode_go"), "").expect("release the delete");
+        assert_eq!(cleanup_status(work), "0");
+    }
+
+    #[test]
+    fn an_empty_listing_does_not_end_the_wait() {
+        let scratch = dx_test_scratch::scratch("free_macos_empty").unwrap();
+        let work = scratch.path();
+        let mut mac = held_mac(work);
+        set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "60".to_owned());
+        fs::write(work.join("ls_empty"), "").expect("empty listing");
+        assert!(mac_run(&mac, work, "start").status.success());
+        assert_wait_blocks_until(&mac, work, || {
+            fs::write(work.join("xcode_go"), "").expect("release the delete");
+        });
+        assert_eq!(trash_entries(&mac), Vec::<String>::new());
+        assert_eq!(cleanup_status(work), "0");
+    }
+
+    #[test]
+    fn a_poll_that_times_out_falls_back_to_the_full_wait() {
+        let scratch = dx_test_scratch::scratch("free_macos_timeout").unwrap();
+        let work = scratch.path();
+        let mut mac = held_mac(work);
+        set_var(&mut mac, "STALE_LISTINGS", "100000".to_owned());
+        set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "0".to_owned());
+        assert!(mac_run(&mac, work, "start").status.success());
+        assert_wait_blocks_until(&mac, work, || {
+            fs::write(work.join("xcode_go"), "").expect("release the delete");
+        });
+        assert_eq!(trash_entries(&mac), Vec::<String>::new());
+        assert_eq!(cleanup_status(work), "0");
+    }
+
+    #[test]
+    fn an_xcode_that_cannot_be_unregistered_is_deleted_in_place() {
+        let scratch = dx_test_scratch::scratch("free_macos_unreg").unwrap();
+        let work = scratch.path();
+        let mut mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
+        set_var(&mut mac, "LS_FAIL_UNREGISTER", "1".to_owned());
         fs::write(work.join("android_go"), "").expect("release the Android delete");
         assert!(mac_run(&mac, work, "start").status.success());
         assert!(mac_run(&mac, work, "wait-xcode").status.success());
-        assert_eq!(
-            trash_entries(&mac),
-            Vec::<String>::new(),
-            "the wait covered the delete"
-        );
-        releaser.join().expect("releaser");
+        assert!(!mac.apps.join("Xcode_15.app").exists());
+        assert_eq!(trash_entries(&mac), Vec::<String>::new());
+        assert!(!work.join("dump_calls").exists());
         assert_eq!(cleanup_status(work), "0");
     }
 

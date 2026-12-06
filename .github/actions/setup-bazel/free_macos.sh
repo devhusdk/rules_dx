@@ -27,9 +27,8 @@ case "${1:?}" in
             if [[ ${real} != "${keep}" ]]; then
               doomed="${trash}/$(basename "${app}" .app).trash"
               if [[ ${same_volume} == 1 ]]; then
-                sudo "${lsregister}" -u "${app}" || true
-                if sudo mv "${app}" "${doomed}"; then
-                  sudo nice -n 20 rm -rf "${doomed}" &
+                if "${lsregister}" -u "${app}" && sudo mv "${app}" "${doomed}"; then
+                  sudo taskpolicy -b nice -n 20 rm -rf "${doomed}" &
                   pids+=("$!")
                   continue
                 fi
@@ -39,11 +38,11 @@ case "${1:?}" in
               pids+=("$!")
             fi
           done
+          find "${apps}" -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} + || failed=1
           [[ ${moved_all} == 0 ]] || touch "${state}/xcode.moved"
           for pid in ${pids[@]+"${pids[@]}"}; do
             wait "${pid}" || failed=1
           done
-          find "${apps}" -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} + || failed=1
           exit "${failed}"
         ) &
         xcode_pid=$!
@@ -75,20 +74,26 @@ case "${1:?}" in
     until [[ -f ${state}/xcode.moved ]] || ! kill -0 "${xcode}" 2> /dev/null; do
       sleep 0.1
     done
+    settled=0
     if [[ -f ${state}/xcode.moved ]]; then
       keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
       deadline=$((SECONDS + ${DX_XCODE_POLL_SECONDS:-30}))
       while ((SECONDS < deadline)) && kill -0 "${xcode}" 2> /dev/null; do
-        if listed="$(mdfind "kMDItemCFBundleIdentifier == 'com.apple.dt.Xcode'" 2> /dev/null)" \
-          && ! printf '%s\n' "${listed}" | grep -v -x -F -e "${keep}" -e '' > /dev/null; then
-          exit 0
+        listed="$("${lsregister}" -dump 2> /dev/null | awk '
+          /^path:/ { path = $0; sub(/^path:[ \t]+/, "", path); sub(/ \(0x[0-9a-f]+\)$/, "", path); sub(/\/$/, "", path) }
+          /^identifier:[ \t]+com\.apple\.dt\.Xcode([ \t]|$)/ { print path }
+        ' | sort -u)" || listed=""
+        if [[ ${listed} == "${keep}" ]]; then
+          settled=1
+          break
         fi
         sleep 0.5
       done
     fi
-    while kill -0 "${xcode}" 2> /dev/null; do
+    while [[ ${settled} == 0 ]] && kill -0 "${xcode}" 2> /dev/null; do
       sleep 1
     done
+    df -h /
     ;;
   *)
     echo "usage: free_macos.sh start|wait-xcode" >&2

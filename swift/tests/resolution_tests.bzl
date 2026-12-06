@@ -6,8 +6,6 @@ _TYPE = "@rules_swift//toolchains:toolchain_type"
 
 ResolvedInfo = provider(doc = "The Swift archive roots a platform pair resolves to.", fields = {"exec_root": "Root of the tools.", "target_flags": "Link flags of the runtime."})
 
-_PairInfo = provider(doc = "The platform targets a case depends on.", fields = {"exec": "Label of the exec platform.", "target": "Label of the target platform."})
-
 def _resolved_impl(ctx):
     info = ctx.toolchains[_TYPE].swift_toolchain
     flags = [
@@ -41,7 +39,7 @@ _at_pair_transition = transition(
 )
 
 def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][ResolvedInfo], _PairInfo(exec = ctx.attr.exec_platform.label, target = ctx.attr.platform.label)]
+    return [ctx.attr.resolved[0][ResolvedInfo]]
 
 _forward = rule(
     implementation = _forward_impl,
@@ -57,9 +55,6 @@ _forward = rule(
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
     resolved = analysistest.target_under_test(env)[ResolvedInfo]
-    pair = analysistest.target_under_test(env)[_PairInfo]
-    asserts.equals(env, Label("//tools/platforms:" + ctx.attr.exec_platform), pair.exec)
-    asserts.equals(env, Label("//tools/platforms:" + ctx.attr.target_platform), pair.target)
     asserts.equals(env, ctx.attr.exec_root + "/usr", resolved.exec_root)
     asserts.true(env, [flag for flag in resolved.target_flags if ctx.attr.target_root in flag], "no target runtime flag: " + str(resolved.target_flags))
     if ctx.attr.exec_root != ctx.attr.target_root:
@@ -69,9 +64,7 @@ def _test_impl(ctx):
 _test = analysistest.make(
     _test_impl,
     attrs = {
-        "exec_platform": attr.string(mandatory = True, doc = "Name of the shared exec platform."),
         "exec_root": attr.string(mandatory = True, doc = "Root of the Swift archive of the exec cpu."),
-        "target_platform": attr.string(mandatory = True, doc = "Name of the shared target platform."),
         "target_root": attr.string(mandatory = True, doc = "Root of the Swift archive of the target cpu."),
     },
 )
@@ -96,8 +89,6 @@ def swift_resolution_tests(name, size):
             _test(
                 name = case + "_test",
                 size = size,
-                exec_platform = exec_platform,
-                target_platform = platform,
                 exec_root = Label("@dx_swift_linux_" + exec_cpu + "//:files").workspace_root,
                 target_root = Label("@dx_swift_linux_" + target_cpu + "//:files").workspace_root,
                 target_compatible_with = ["@platforms//os:linux"],

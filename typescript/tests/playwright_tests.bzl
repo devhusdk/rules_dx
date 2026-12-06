@@ -23,7 +23,10 @@ def _make(platform):
     label = platform + "_no_msvc" if platform.startswith("windows") else platform
     return analysistest.make(
         _impl,
-        attrs = {"expected": attr.string_list()},
+        attrs = {
+            "expected": attr.string_list(),
+            "_platform": attr.label(default = Label("//tools/platforms:" + label), providers = [platform_common.PlatformInfo]),
+        },
         config_settings = {"//command_line_option:platforms": [str(Label("//tools/platforms:" + label))]},
     )
 

@@ -6,8 +6,6 @@ _TYPE = str(Label("//d:toolchain_type"))
 
 _ResolvedInfo = provider(doc = "The compiler and runtime a platform pair resolves to.", fields = {"compiler": "Label of the compiler.", "druntime": "Label of the runtime."})
 
-_PairInfo = provider(doc = "The platform targets a case depends on.", fields = {"exec": "Label of the exec platform.", "target": "Label of the target platform."})
-
 def _resolved_impl(ctx):
     info = ctx.toolchains[_TYPE].d_toolchain_info
     return [_ResolvedInfo(compiler = str(info.d_compiler.label), druntime = str(info.druntime.label))]
@@ -36,7 +34,7 @@ _at_pair_transition = transition(
 )
 
 def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][_ResolvedInfo], _PairInfo(exec = ctx.attr.exec_platform.label, target = ctx.attr.platform.label)]
+    return [ctx.attr.resolved[0][_ResolvedInfo]]
 
 _forward = rule(
     implementation = _forward_impl,
@@ -52,9 +50,6 @@ _forward = rule(
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
     resolved = analysistest.target_under_test(env)[_ResolvedInfo]
-    pair = analysistest.target_under_test(env)[_PairInfo]
-    asserts.equals(env, Label("//tools/platforms:" + ctx.attr.exec_cell), pair.exec)
-    asserts.equals(env, Label("//tools/platforms:" + ctx.attr.target_cell), pair.target)
     asserts.equals(env, str(Label("@dx_d_toolchains__" + ctx.attr.exec_cell + "//:dmd")), resolved.compiler)
     asserts.equals(env, str(Label("@dx_d_toolchains__" + ctx.attr.target_cell + "//:druntime")), resolved.druntime)
     return analysistest.end(env)

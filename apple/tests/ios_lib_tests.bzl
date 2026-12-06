@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/ios:defs.bzl", "AppleIosLibInfo")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
 
@@ -68,7 +69,7 @@ def _lib_impl(ctx):
     asserts.true(env, ctx.attr.report in files, "want the report in the outputs, got {}".format(files))
     return analysistest.end(env)
 
-_lib_test = analysistest.make(
+_lib_test = platform_analysistest(
     _lib_impl,
     attrs = {"report": attr.string(mandatory = True)},
     config_settings = {

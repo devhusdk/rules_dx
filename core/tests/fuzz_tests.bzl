@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:fuzz.bzl", "DxFuzzBinaryInfo", "dx_fuzz_binary_select")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//tools/testing:stub_target.bzl", "stub_target")
 
 def _settings_impl(ctx):
@@ -13,12 +14,12 @@ def _settings_impl(ctx):
 
 _attrs = {"want_asan": attr.bool(), "want_fuzzer": attr.bool()}
 
-_windows_test = analysistest.make(
+_windows_test = platform_analysistest(
     _settings_impl,
     attrs = _attrs,
     config_settings = {"//command_line_option:platforms": str(Label("//core/tests:fuzz_windows_platform"))},
 )
-_linux_test = analysistest.make(
+_linux_test = platform_analysistest(
     _settings_impl,
     attrs = _attrs,
     config_settings = {"//command_line_option:platforms": str(Label("//core/tests:fuzz_linux_platform"))},

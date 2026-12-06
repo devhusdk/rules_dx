@@ -1577,19 +1577,89 @@ fn literal_constant(source: &str, tail: &str) -> bool {
     literal && bound.next().is_none()
 }
 
-fn is_shadowed(source: &str, name: &str) -> bool {
-    source.lines().any(|line| {
-        let mut words = line
-            .split(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
-            .filter(|word| !word.is_empty());
-        if !words.clone().any(|word| word == name) {
-            return false;
+fn has_word(text: &str, name: &str) -> bool {
+    text.split(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+        .any(|word| word == name)
+}
+
+fn binds_parameter(list: &str, name: &str) -> bool {
+    let mut depth = 0u32;
+    let mut start = 0;
+    let mut pieces = Vec::new();
+    for (index, ch) in list.char_indices() {
+        match ch {
+            '(' | '[' | '{' => depth = depth.saturating_add(1),
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                pieces.push(list.get(start..index).unwrap_or_default());
+                start = index.saturating_add(1);
+            }
+            _ => {}
         }
-        let head = line.trim_start();
-        line.starts_with([' ', '\t'])
-            || head.starts_with("def ")
-            || words.any(|word| word == "lambda" || word == "for")
+    }
+    pieces.push(list.get(start..).unwrap_or_default());
+    pieces.iter().any(|piece| {
+        let bare = piece.trim_start().trim_start_matches('*');
+        bare.split(['=', ':']).next().unwrap_or_default().trim() == name
     })
+}
+
+fn signature(tail: &str) -> &str {
+    let Some((_, after)) = tail.split_once('(') else {
+        return "";
+    };
+    let mut depth = 1u32;
+    for (index, ch) in after.char_indices() {
+        match ch {
+            '(' => depth = depth.saturating_add(1),
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth == 0 {
+            return after.get(..index).unwrap_or_default();
+        }
+    }
+    after
+}
+
+fn is_shadowed(source: &str, name: &str) -> bool {
+    let after = |keyword: &str| {
+        source
+            .match_indices(keyword)
+            .filter(|&(at, _)| {
+                source
+                    .get(..at)
+                    .and_then(|before| before.chars().next_back())
+                    .is_none_or(|ch| !(ch.is_alphanumeric() || ch == '_'))
+            })
+            .filter_map(|(at, _)| source.get(at.saturating_add(keyword.len())..))
+            .collect::<Vec<_>>()
+    };
+    after("def ")
+        .iter()
+        .any(|tail| binds_parameter(signature(tail), name))
+        || after("lambda ")
+            .iter()
+            .any(|tail| binds_parameter(tail.split(':').next().unwrap_or_default(), name))
+        || after("for ").iter().any(|tail| {
+            has_word(
+                tail.split(" in ")
+                    .next()
+                    .unwrap_or_default()
+                    .lines()
+                    .next()
+                    .unwrap_or_default(),
+                name,
+            )
+        })
+        || source.lines().any(|line| {
+            line.starts_with([' ', '\t'])
+                && line
+                    .trim_start()
+                    .strip_prefix(name)
+                    .map(str::trim_start)
+                    .is_some_and(|rest| rest.starts_with('=') && !rest.starts_with("=="))
+        })
 }
 
 fn computed_prefixes(text: &str) -> BTreeSet<String> {
@@ -3296,6 +3366,10 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
         let constant = "X = \"//a:b\"\n";
         for (tail, literal) in [
             ("Label(X)\n", true),
+            (
+                "r = rule(\n    attrs = {\n        \"t\": attr.label(\n            default = Label(X),\n        ),\n    },\n)\n",
+                true,
+            ),
             ("def f(a, X = None, *rest):\n    return Label(X)\n", false),
             (
                 "def f(\n    a,\n    X = None,\n):\n    return Label(X)\n",

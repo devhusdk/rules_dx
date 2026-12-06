@@ -1844,6 +1844,12 @@ test_suite(
     ],
 )
 
+rust_library(
+    name = "suite_membership_lint_subject",
+    srcs = ["lint_subject.rs"],
+    crate_name = "suite_membership_lint_subject",
+)
+
 suite_membership_test(
     name = "suite_membership_test",
     views = [

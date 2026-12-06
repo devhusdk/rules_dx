@@ -1235,7 +1235,10 @@ fn hub_aliases(
                 let _inserted_second = out.entry(alias.to_owned()).or_default().insert(dep_second);
             }
         }
-        if let Some(extra) = entry.get("extra_aliased_targets").and_then(serde_json::Value::as_object) {
+        if let Some(extra) = entry
+            .get("extra_aliased_targets")
+            .and_then(serde_json::Value::as_object)
+        {
             for name in extra.keys() {
                 let _inserted = out.entry(name.clone()).or_default().insert(key.clone());
             }

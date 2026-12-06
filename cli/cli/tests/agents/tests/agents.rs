@@ -7,7 +7,9 @@ mod tests {
     use dx_testing::serde_json;
     use dx_testing::serde_json::Value;
     use std::fs;
+    use std::env::var;
     use std::io::Write as _;
+    use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
@@ -43,12 +45,12 @@ mod tests {
         fs::create_dir_all(&bin).expect("dx bin dir");
         let link = bin.join("dx");
         if !link.exists() {
-            std::os::unix::fs::symlink(env_file("DX_BIN"), &link).expect("link dx");
+            symlink(env_file("DX_BIN"), &link).expect("link dx");
         }
         format!(
             "{}:{}",
             bin.display(),
-            std::env::var("PATH").unwrap_or_default()
+            var("PATH").unwrap_or_default()
         )
     }
 

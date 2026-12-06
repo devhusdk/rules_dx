@@ -15,8 +15,8 @@ use quality_adapter::launch::ResolvedTool;
 use quality_adapter::{ColumnEncoding, place_finding};
 
 struct Run {
-    combined: String,
     code: Option<i32>,
+    combined: String,
     stdout: String,
 }
 

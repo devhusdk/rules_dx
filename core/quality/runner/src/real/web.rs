@@ -27,170 +27,8 @@ use std::fs;
 
 const TAPLO_SCHEMAS_REL: &str = "dx-taplo-schemas/schemas.json";
 
-fn remote_schema(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    remote_schema_of(&bytes)
-}
-
-fn remote_schema_of(bytes: &[u8]) -> Option<String> {
-    declared_schema(bytes, Filetype::Toml)
-        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
-}
-
-/// The taplo typecheck spawns for the staged files, in the order the full runner runs them: one for every file without a remote schema, then one per file whose remote schema has a local stand-in.
-pub(super) fn taplo_typecheck_invocations(
-    input: &CheckInput<'_>,
-    files: &[(String, Vec<u8>)],
-) -> Result<Vec<Invocation>, RunnerError> {
-    let stand_ins = taplo_stand_ins("taplo", input.tool, input.scratch_root)?;
-    let mut plain: Vec<PathBuf> = Vec::new();
-    let mut pinned: Vec<(PathBuf, String)> = Vec::new();
-    for file in files {
-        let absolute = super::explicit_steps::staged_path(input.scratch_root, &file.0);
-        let Some(url) = remote_schema_of(&file.1) else {
-            plain.push(absolute);
-            continue;
-        };
-        if let Some(local) = stand_ins
-            .as_ref()
-            .and_then(|config| json_schema::stand_in_url(config, &url))
-        {
-            // The plan swaps the scratch root for its token in the argv text, which only finds a root spelt as the URL spells it.
-            if !local.contains(&*input.scratch_root.to_string_lossy()) {
-                return Err(execution(
-                    "taplo",
-                    format!("the stand-in for {url} is {local}, which does not name the scratch root as a path"),
-                ));
-            }
-            pinned.push((absolute, local));
-        }
-    }
-    let mut invocations = Vec::new();
-    if !plain.is_empty() {
-        let refs: Vec<&Path> = plain.iter().map(PathBuf::as_path).collect();
-        invocations.push(commands::taplo_typecheck(
-            &input.tool.binary,
-            &refs,
-            input.config,
-            None,
-        ));
-    }
-    for pin in &pinned {
-        invocations.push(commands::taplo_typecheck(
-            &input.tool.binary,
-            slice::from_ref(&pin.0.as_path()),
-            input.config,
-            Some(&pin.1),
-        ));
-    }
-    Ok(invocations)
-}
-
-fn taplo_stand_ins(
-    tool_id: &str,
-    tool: &RealTool,
-    root: &Path,
-) -> Result<Option<json_schema::Config>, RunnerError> {
-    let Some((rel, bytes)) = tool
-        .tool_files
-        .iter()
-        .find(|entry| entry.0 == TAPLO_SCHEMAS_REL)
-    else {
-        return Ok(None);
-    };
-    json_schema::parse_config(&super::explicit_steps::staged_path(root, rel), bytes)
-        .map(Some)
-        .map_err(|err| execution(tool_id, err))
-}
-
-fn taplo_typecheck(
-    backend: &RealBackend,
-    call: &CheckCall<'_>,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
-    let tool = call.tool;
-    let scratch = &call.staged.scratch;
-    let stand_ins = taplo_stand_ins(tool_id, tool, scratch.root())?;
-    let mut plain: Vec<&Path> = Vec::new();
-    let mut pinned: Vec<(&Path, String)> = Vec::new();
-    let mut findings = Vec::new();
-    for (_, absolute) in &call.staged.pairs {
-        let Some(url) = remote_schema(absolute) else {
-            plain.push(absolute);
-            continue;
-        };
-        match stand_ins
-            .as_ref()
-            .and_then(|config| json_schema::stand_in_url(config, &url))
-        {
-            Some(local) => pinned.push((absolute, local)),
-            None => findings.push(taplo_schema_offline(&absolute.to_string_lossy(), &url)),
-        }
-    }
-    let mut run = |files: &[&Path], schema: Option<&str>| -> Result<(), RunnerError> {
-        let names: Vec<String> = files
-            .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect();
-        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let invocation = commands::taplo_typecheck(&tool.binary, files, call.config, schema);
-        let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        findings.extend(parsed(
-            tool_id,
-            parse_taplo_lint(&out.stderr, out.code, &strs),
-        )?);
-        Ok(())
-    };
-    if !plain.is_empty() {
-        run(&plain, None)?;
-    }
-    for (path, local) in &pinned {
-        run(slice::from_ref(path), Some(local))?;
-    }
-    Ok(findings)
-}
-
 pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
-
-pub(super) fn vale_check_invocation(
-    tool: &RealTool,
-    refs: &[&Path],
-    config: Option<&Path>,
-) -> Result<commands::Invocation, RunnerError> {
-    let ini = config.ok_or_else(|| missing_base("vale"))?;
-    let cwd_rel = RealBackend::cwd_rel("vale", tool.config_rel.as_deref());
-    Ok(commands::vale_check(&tool.binary, ini, refs, &cwd_rel))
-}
-
-pub(super) fn taplo_check_invocation(
-    binary: &Path,
-    capability: &str,
-    refs: &[&Path],
-    config: Option<&Path>,
-    scratch_root: &Path,
-) -> commands::Invocation {
-    if capability == "format" {
-        commands::taplo_format(binary, refs, config, true)
-    } else {
-        commands::taplo_lint(binary, refs, config, scratch_root)
-    }
-}
-
-fn biome_check_invocation(
-    tool: &RealTool,
-    capability: &str,
-    refs: &[&Path],
-    config_dir: &Path,
-) -> commands::Invocation {
-    let mut invocation = if capability == "format" {
-        commands::biome_format_check(&tool.binary, refs, config_dir)
-    } else {
-        commands::biome_lint_check(&tool.binary, refs, config_dir)
-    };
-    invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
-    invocation
-}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -671,26 +509,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
-fn launched(
-    tool_id: &str,
-    input: &CheckInput<'_>,
-    build: impl FnOnce(&ResolvedTool) -> Result<Invocation, LaunchError>,
-) -> Result<Invocation, RunnerError> {
-    build(&ResolvedTool::direct(tool_id, &input.tool.binary))
-        .map_err(|err| execution(tool_id, err.to_string()))
-}
-
-fn bound_config<'input>(
-    tool_id: &str,
-    input: &CheckInput<'input>,
-) -> Result<&'input Path, RunnerError> {
-    input.config.ok_or_else(|| missing_base(tool_id))
-}
-
-pub(super) fn tombi_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(TOMBI_REPORT_REL)
-}
-
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
@@ -819,3 +637,187 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
+
+fn remote_schema(path: &Path) -> Option<String> {
+    let bytes = fs::read(path).ok()?;
+    remote_schema_of(&bytes)
+}
+
+fn remote_schema_of(bytes: &[u8]) -> Option<String> {
+    declared_schema(bytes, Filetype::Toml)
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+}
+
+/// The taplo typecheck spawns for the staged files, in the order the full runner runs them: one for every file without a remote schema, then one per file whose remote schema has a local stand-in.
+pub(super) fn taplo_typecheck_invocations(
+    input: &CheckInput<'_>,
+    files: &[(String, Vec<u8>)],
+) -> Result<Vec<Invocation>, RunnerError> {
+    let stand_ins = taplo_stand_ins("taplo", input.tool, input.scratch_root)?;
+    let mut plain: Vec<PathBuf> = Vec::new();
+    let mut pinned: Vec<(PathBuf, String)> = Vec::new();
+    for file in files {
+        let absolute = super::explicit_steps::staged_path(input.scratch_root, &file.0);
+        let Some(url) = remote_schema_of(&file.1) else {
+            plain.push(absolute);
+            continue;
+        };
+        if let Some(local) = stand_ins
+            .as_ref()
+            .and_then(|config| json_schema::stand_in_url(config, &url))
+        {
+            // The plan swaps the scratch root for its token in the argv text, which only finds a root spelt as the URL spells it.
+            if !local.contains(&*input.scratch_root.to_string_lossy()) {
+                return Err(execution(
+                    "taplo",
+                    format!(
+                        "the stand-in for {url} is {local}, which does not name the scratch root as a path"
+                    ),
+                ));
+            }
+            pinned.push((absolute, local));
+        }
+    }
+    let mut invocations = Vec::new();
+    if !plain.is_empty() {
+        let refs: Vec<&Path> = plain.iter().map(PathBuf::as_path).collect();
+        invocations.push(commands::taplo_typecheck(
+            &input.tool.binary,
+            &refs,
+            input.config,
+            None,
+        ));
+    }
+    for pin in &pinned {
+        invocations.push(commands::taplo_typecheck(
+            &input.tool.binary,
+            slice::from_ref(&pin.0.as_path()),
+            input.config,
+            Some(&pin.1),
+        ));
+    }
+    Ok(invocations)
+}
+
+fn taplo_stand_ins(
+    tool_id: &str,
+    tool: &RealTool,
+    root: &Path,
+) -> Result<Option<json_schema::Config>, RunnerError> {
+    let Some((rel, bytes)) = tool
+        .tool_files
+        .iter()
+        .find(|entry| entry.0 == TAPLO_SCHEMAS_REL)
+    else {
+        return Ok(None);
+    };
+    json_schema::parse_config(&super::explicit_steps::staged_path(root, rel), bytes)
+        .map(Some)
+        .map_err(|err| execution(tool_id, err))
+}
+
+fn taplo_typecheck(
+    backend: &RealBackend,
+    call: &CheckCall<'_>,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let tool_id = call.tool_id;
+    let tool = call.tool;
+    let scratch = &call.staged.scratch;
+    let stand_ins = taplo_stand_ins(tool_id, tool, scratch.root())?;
+    let mut plain: Vec<&Path> = Vec::new();
+    let mut pinned: Vec<(&Path, String)> = Vec::new();
+    let mut findings = Vec::new();
+    for (_, absolute) in &call.staged.pairs {
+        let Some(url) = remote_schema(absolute) else {
+            plain.push(absolute);
+            continue;
+        };
+        match stand_ins
+            .as_ref()
+            .and_then(|config| json_schema::stand_in_url(config, &url))
+        {
+            Some(local) => pinned.push((absolute, local)),
+            None => findings.push(taplo_schema_offline(&absolute.to_string_lossy(), &url)),
+        }
+    }
+    let mut run = |files: &[&Path], schema: Option<&str>| -> Result<(), RunnerError> {
+        let names: Vec<String> = files
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let invocation = commands::taplo_typecheck(&tool.binary, files, call.config, schema);
+        let out = backend.run(tool_id, tool, &invocation, scratch)?;
+        findings.extend(parsed(
+            tool_id,
+            parse_taplo_lint(&out.stderr, out.code, &strs),
+        )?);
+        Ok(())
+    };
+    if !plain.is_empty() {
+        run(&plain, None)?;
+    }
+    for (path, local) in &pinned {
+        run(slice::from_ref(path), Some(local))?;
+    }
+    Ok(findings)
+}
+
+pub(super) fn vale_check_invocation(
+    tool: &RealTool,
+    refs: &[&Path],
+    config: Option<&Path>,
+) -> Result<commands::Invocation, RunnerError> {
+    let ini = config.ok_or_else(|| missing_base("vale"))?;
+    let cwd_rel = RealBackend::cwd_rel("vale", tool.config_rel.as_deref());
+    Ok(commands::vale_check(&tool.binary, ini, refs, &cwd_rel))
+}
+
+pub(super) fn taplo_check_invocation(
+    binary: &Path,
+    capability: &str,
+    refs: &[&Path],
+    config: Option<&Path>,
+    scratch_root: &Path,
+) -> commands::Invocation {
+    if capability == "format" {
+        commands::taplo_format(binary, refs, config, true)
+    } else {
+        commands::taplo_lint(binary, refs, config, scratch_root)
+    }
+}
+
+fn biome_check_invocation(
+    tool: &RealTool,
+    capability: &str,
+    refs: &[&Path],
+    config_dir: &Path,
+) -> commands::Invocation {
+    let mut invocation = if capability == "format" {
+        commands::biome_format_check(&tool.binary, refs, config_dir)
+    } else {
+        commands::biome_lint_check(&tool.binary, refs, config_dir)
+    };
+    invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
+    invocation
+}
+
+fn launched(
+    tool_id: &str,
+    input: &CheckInput<'_>,
+    build: impl FnOnce(&ResolvedTool) -> Result<Invocation, LaunchError>,
+) -> Result<Invocation, RunnerError> {
+    build(&ResolvedTool::direct(tool_id, &input.tool.binary))
+        .map_err(|err| execution(tool_id, err.to_string()))
+}
+
+fn bound_config<'input>(
+    tool_id: &str,
+    input: &CheckInput<'input>,
+) -> Result<&'input Path, RunnerError> {
+    input.config.ok_or_else(|| missing_base(tool_id))
+}
+
+pub(super) fn tombi_report(scratch_root: &Path) -> PathBuf {
+    scratch_root.join(TOMBI_REPORT_REL)
+}

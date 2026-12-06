@@ -10,9 +10,9 @@ use dx_release_tools::ReleaseError;
 const TOOL: &str = "docs_archive";
 
 struct DocsArchiveInputs<'a> {
-    tag: &'a str,
     commit: &'a str,
     out_dir: PathBuf,
+    tag: &'a str,
 }
 
 fn parse_docs_archive_args(argv: &[String]) -> Option<DocsArchiveInputs<'_>> {

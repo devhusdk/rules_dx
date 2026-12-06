@@ -5,349 +5,6 @@
 )]
 #[cfg(test)]
 mod tests {
-    use dx_path::state;
-    use dx_testing::env_file;
-    use std::fs;
-    use std::path::{Path, PathBuf};
-
-    use dx_process::rc::BazelRcPolicy;
-
-    const REMOTE_CACHE_ON: &str = "common --config=bb-ro\n";
-
-    const REMOTE_CACHE_CASES: &[(&[(&str, &str)], Option<&str>)] = &[
-        (&[], None),
-        (&[("BUILDBUDDY_API_KEY", "")], None),
-        (&[("BUILDBUDDY_API_KEY", "k")], Some(REMOTE_CACHE_ON)),
-        (
-            &[("REMOTE_CACHE_HEADER", "x-buildbuddy-api-key=k")],
-            Some(REMOTE_CACHE_ON),
-        ),
-        (&[("BUILDBUDDY_API_KEY", "k"), ("CI", "true")], None),
-        (&[("BUILDBUDDY_API_KEY", "k"), ("CI", "1")], None),
-    ];
-
-    const MAIN_CHECKOUT_LAYOUTS: [(&str, Option<&str>); 4] = [
-        ("objects", None),
-        (
-            "config",
-            Some("[core]\n\tbare = false\n[dx]\n\tprimary = protected\n"),
-        ),
-        ("worktrees/1", None),
-        ("config", None),
-    ];
-
-    const WS_USER: &str = "try-import %workspace%/user.bazelrc\n";
-
-    const RC_CASES: &[RcCase] = &[
-        case("no rc files", &[], &[], Expect::Default),
-        case(
-            "XDG_CACHE_HOME",
-            &[("XDG_CACHE_HOME", "{xdg}")],
-            &[],
-            Expect::Xdg,
-        ),
-        case(
-            "empty XDG_CACHE_HOME",
-            &[("XDG_CACHE_HOME", "")],
-            &[],
-            Expect::Default,
-        ),
-        case(
-            "relative XDG_CACHE_HOME",
-            &[("XDG_CACHE_HOME", "rel")],
-            &[],
-            Expect::Default,
-        ),
-        case(
-            "home rc",
-            &[],
-            &[(Rc::Home, "build --disk_cache=/x\n")],
-            Expect::Unset,
-        ),
-        case(
-            "try-import",
-            &[],
-            &[
-                (Rc::Workspace, WS_USER),
-                (Rc::Extra("user.bazelrc"), "common --nodisk_cache\n"),
-            ],
-            Expect::Unset,
-        ),
-        case(
-            "comment",
-            &[],
-            &[(Rc::Home, "# build --disk_cache=/x\n")],
-            Expect::Default,
-        ),
-        case(
-            "quoted",
-            &[],
-            &[(Rc::Home, "build \"--disk_cache=/x\"\n")],
-            Expect::Unset,
-        ),
-        case(
-            "single-quoted",
-            &[],
-            &[(Rc::Home, "build '--disk_cache=/x'\n")],
-            Expect::Unset,
-        ),
-        case(
-            "split form",
-            &[],
-            &[(Rc::Home, "build --disk_cache /x\n")],
-            Expect::Unset,
-        ),
-        case(
-            "config line",
-            &[],
-            &[(Rc::Home, "build:cfg --disk_cache=/x\n")],
-            Expect::Unset,
-        ),
-        case(
-            "rc contents cache age",
-            &[],
-            &[(Rc::Home, "common --repo_contents_cache_gc_max_age=60d\n")],
-            Expect::Default,
-        ),
-        case(
-            "imported contents cache age with a disk cache",
-            &[],
-            &[
-                (Rc::Workspace, WS_USER),
-                (
-                    Rc::Extra("user.bazelrc"),
-                    "build --disk_cache=/x\ncommon --repo_contents_cache_gc_max_age=9d\n",
-                ),
-            ],
-            Expect::Unset,
-        ),
-        RcCase {
-            rc_gc: true,
-            ..case(
-                "rc gc bound",
-                &[],
-                &[(
-                    Rc::Home,
-                    "common --experimental_disk_cache_gc_max_size=40G\n",
-                )],
-                Expect::Default,
-            )
-        },
-        RcCase {
-            rc_gc: true,
-            ..case(
-                "imported gc bound",
-                &[],
-                &[
-                    (Rc::Workspace, WS_USER),
-                    (
-                        Rc::Extra("user.bazelrc"),
-                        "build:x \"--experimental_disk_cache_gc_max_age=3d\"\n",
-                    ),
-                ],
-                Expect::Default,
-            )
-        },
-        case(
-            "longer gc flag",
-            &[],
-            &[(
-                Rc::Home,
-                "common --experimental_disk_cache_gc_max_size_x=1\n",
-            )],
-            Expect::Default,
-        ),
-        case(
-            "import",
-            &[],
-            &[
-                (Rc::Workspace, "import %workspace%/user.bazelrc\n"),
-                (Rc::Extra("user.bazelrc"), "build --disk_cache=/x\n"),
-            ],
-            Expect::Unset,
-        ),
-        case(
-            "relative import",
-            &[],
-            &[
-                (Rc::Workspace, "import user.bazelrc\n"),
-                (Rc::Extra("user.bazelrc"), "build --disk_cache=/x\n"),
-            ],
-            Expect::Unset,
-        ),
-        case(
-            "quoted import",
-            &[],
-            &[
-                (Rc::Workspace, "try-import \"%workspace%/user.bazelrc\"\n"),
-                (Rc::Extra("user.bazelrc"), "build --disk_cache=/x\n"),
-            ],
-            Expect::Unset,
-        ),
-        case(
-            "missing try-import",
-            &[],
-            &[(Rc::Workspace, "try-import %workspace%/missing.bazelrc\n")],
-            Expect::Default,
-        ),
-        case(
-            "nested import",
-            &[],
-            &[
-                (Rc::Workspace, "import %workspace%/a.bazelrc\n"),
-                (Rc::Extra("a.bazelrc"), "import %workspace%/b.bazelrc\n"),
-                (Rc::Extra("b.bazelrc"), "build --disk_cache=/x\n"),
-            ],
-            Expect::Unset,
-        ),
-        case(
-            "import cycle",
-            &[],
-            &[
-                (Rc::Workspace, "import %workspace%/a.bazelrc\n"),
-                (Rc::Extra("a.bazelrc"), "import %workspace%/b.bazelrc\n"),
-                (Rc::Extra("b.bazelrc"), "import %workspace%/a.bazelrc\n"),
-            ],
-            Expect::Default,
-        ),
-        case("CI", &[("CI", "true")], &[], Expect::Unset),
-        case("BAZEL_TEST", &[("BAZEL_TEST", "1")], &[], Expect::Unset),
-        RcCase {
-            ..case(
-                "ProgramData rc",
-                &[],
-                &[(Rc::System, "build --disk_cache=C:\\x\n")],
-                Expect::Unset,
-            )
-        },
-        RcCase {
-            rc_gc: true,
-            ..case(
-                "ProgramData gc bound",
-                &[],
-                &[(
-                    Rc::System,
-                    "common --experimental_disk_cache_gc_max_age=3d\n",
-                )],
-                Expect::Default,
-            )
-        },
-    ];
-
-    #[derive(Clone, Copy)]
-    enum Rc {
-        Extra(&'static str),
-        Home,
-        System,
-        Workspace,
-    }
-
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Expect {
-        Default,
-        Unset,
-        Xdg,
-    }
-
-    struct RcCase {
-        env: &'static [(&'static str, &'static str)],
-        expect: Expect,
-        files: &'static [(Rc, &'static str)],
-        name: &'static str,
-        rc_gc: bool,
-    }
-
-    fn state(root: &Path) -> PathBuf {
-        state::launcher_dir(root)
-    }
-
-    fn remote_cache_rc(root: &Path) -> PathBuf {
-        root.join(".dx/local/remote_cache.bazelrc")
-    }
-
-    fn remote_cache_text(root: &Path) -> Option<String> {
-        fs::read_to_string(remote_cache_rc(root))
-            .ok()
-            .map(|text| text.replace("\r\n", "\n"))
-    }
-
-    fn bazelisk_accepts_patched_version(version: &str) -> bool {
-        let Some((base, suffix)) = version.split_once('-') else {
-            return false;
-        };
-        let parts: Vec<&str> = base.split('.').collect();
-        parts.len() == 3
-            && parts
-                .iter()
-                .all(|path| !path.is_empty() && path.bytes().all(|item| item.is_ascii_digit()))
-            && !suffix.is_empty()
-            && suffix
-                .bytes()
-                .all(|item| item.is_ascii_alphanumeric() || item == b'_')
-    }
-
-    #[test]
-    fn the_bazel_pin_matches_the_pattern_bazelisk_accepts() {
-        assert!(bazelisk_accepts_patched_version("9.4.0-dx6"));
-        assert!(!bazelisk_accepts_patched_version("9.4.0-dx.1"));
-        assert!(!bazelisk_accepts_patched_version("9.3-dx1"));
-        let text = fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
-        let pin = text.trim();
-        let version = pin.rsplit_once('/').map_or(pin, |(_, version)| version);
-        assert!(
-            !version.contains('-') || bazelisk_accepts_patched_version(version),
-            ".bazelversion pin {pin:?} would be rejected by Bazelisk: the version must match ^(\\d+\\.\\d+\\.\\d+)-([\\w\\d]+)$"
-        );
-    }
-
-    fn lay_out_git(root: &Path, entry: &str, text: Option<&str>) {
-        let path = root.join(".git").join(entry);
-        match text {
-            Some(contents) => {
-                fs::create_dir_all(root.join(".git")).expect("git dir");
-                fs::write(&path, contents)
-            }
-            None => fs::create_dir_all(&path),
-        }
-        .expect("git layout");
-    }
-
-    const fn case(
-        name: &'static str,
-        env: &'static [(&'static str, &'static str)],
-        files: &'static [(Rc, &'static str)],
-        expect: Expect,
-    ) -> RcCase {
-        RcCase {
-            env,
-            expect,
-            files,
-            name,
-            rc_gc: false,
-        }
-    }
-
-    fn rc_names() -> Vec<&'static str> {
-        let mut names: Vec<&str> = RC_CASES
-            .iter()
-            .flat_map(|rc| rc.files.iter())
-            .filter_map(|entry| match entry.0 {
-                Rc::Extra(name) => Some(name),
-                Rc::System | Rc::Workspace | Rc::Home => None,
-            })
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        names
-    }
-
-    fn policy_flags(policy: &BazelRcPolicy) -> Vec<String> {
-        policy
-            .verb_options("build", None, &[])
-            .into_iter()
-            .filter(|flag| !flag.starts_with("--experimental_disk_cache_gc_idle_delay"))
-            .collect()
-    }
 
     #[cfg(unix)]
     mod sh {
@@ -3888,5 +3545,348 @@ mod tests {
             assert_eq!(code, Some(0), "{out}");
             assert_eq!(repo.builds(), 1);
         }
+    }
+    use dx_path::state;
+    use dx_testing::env_file;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use dx_process::rc::BazelRcPolicy;
+
+    const REMOTE_CACHE_ON: &str = "common --config=bb-ro\n";
+
+    const REMOTE_CACHE_CASES: &[(&[(&str, &str)], Option<&str>)] = &[
+        (&[], None),
+        (&[("BUILDBUDDY_API_KEY", "")], None),
+        (&[("BUILDBUDDY_API_KEY", "k")], Some(REMOTE_CACHE_ON)),
+        (
+            &[("REMOTE_CACHE_HEADER", "x-buildbuddy-api-key=k")],
+            Some(REMOTE_CACHE_ON),
+        ),
+        (&[("BUILDBUDDY_API_KEY", "k"), ("CI", "true")], None),
+        (&[("BUILDBUDDY_API_KEY", "k"), ("CI", "1")], None),
+    ];
+
+    const MAIN_CHECKOUT_LAYOUTS: [(&str, Option<&str>); 4] = [
+        ("objects", None),
+        (
+            "config",
+            Some("[core]\n\tbare = false\n[dx]\n\tprimary = protected\n"),
+        ),
+        ("worktrees/1", None),
+        ("config", None),
+    ];
+
+    const WS_USER: &str = "try-import %workspace%/user.bazelrc\n";
+
+    const RC_CASES: &[RcCase] = &[
+        case("no rc files", &[], &[], Expect::Default),
+        case(
+            "XDG_CACHE_HOME",
+            &[("XDG_CACHE_HOME", "{xdg}")],
+            &[],
+            Expect::Xdg,
+        ),
+        case(
+            "empty XDG_CACHE_HOME",
+            &[("XDG_CACHE_HOME", "")],
+            &[],
+            Expect::Default,
+        ),
+        case(
+            "relative XDG_CACHE_HOME",
+            &[("XDG_CACHE_HOME", "rel")],
+            &[],
+            Expect::Default,
+        ),
+        case(
+            "home rc",
+            &[],
+            &[(Rc::Home, "build --disk_cache=/x\n")],
+            Expect::Unset,
+        ),
+        case(
+            "try-import",
+            &[],
+            &[
+                (Rc::Workspace, WS_USER),
+                (Rc::Extra("user.bazelrc"), "common --nodisk_cache\n"),
+            ],
+            Expect::Unset,
+        ),
+        case(
+            "comment",
+            &[],
+            &[(Rc::Home, "# build --disk_cache=/x\n")],
+            Expect::Default,
+        ),
+        case(
+            "quoted",
+            &[],
+            &[(Rc::Home, "build \"--disk_cache=/x\"\n")],
+            Expect::Unset,
+        ),
+        case(
+            "single-quoted",
+            &[],
+            &[(Rc::Home, "build '--disk_cache=/x'\n")],
+            Expect::Unset,
+        ),
+        case(
+            "split form",
+            &[],
+            &[(Rc::Home, "build --disk_cache /x\n")],
+            Expect::Unset,
+        ),
+        case(
+            "config line",
+            &[],
+            &[(Rc::Home, "build:cfg --disk_cache=/x\n")],
+            Expect::Unset,
+        ),
+        case(
+            "rc contents cache age",
+            &[],
+            &[(Rc::Home, "common --repo_contents_cache_gc_max_age=60d\n")],
+            Expect::Default,
+        ),
+        case(
+            "imported contents cache age with a disk cache",
+            &[],
+            &[
+                (Rc::Workspace, WS_USER),
+                (
+                    Rc::Extra("user.bazelrc"),
+                    "build --disk_cache=/x\ncommon --repo_contents_cache_gc_max_age=9d\n",
+                ),
+            ],
+            Expect::Unset,
+        ),
+        RcCase {
+            rc_gc: true,
+            ..case(
+                "rc gc bound",
+                &[],
+                &[(
+                    Rc::Home,
+                    "common --experimental_disk_cache_gc_max_size=40G\n",
+                )],
+                Expect::Default,
+            )
+        },
+        RcCase {
+            rc_gc: true,
+            ..case(
+                "imported gc bound",
+                &[],
+                &[
+                    (Rc::Workspace, WS_USER),
+                    (
+                        Rc::Extra("user.bazelrc"),
+                        "build:x \"--experimental_disk_cache_gc_max_age=3d\"\n",
+                    ),
+                ],
+                Expect::Default,
+            )
+        },
+        case(
+            "longer gc flag",
+            &[],
+            &[(
+                Rc::Home,
+                "common --experimental_disk_cache_gc_max_size_x=1\n",
+            )],
+            Expect::Default,
+        ),
+        case(
+            "import",
+            &[],
+            &[
+                (Rc::Workspace, "import %workspace%/user.bazelrc\n"),
+                (Rc::Extra("user.bazelrc"), "build --disk_cache=/x\n"),
+            ],
+            Expect::Unset,
+        ),
+        case(
+            "relative import",
+            &[],
+            &[
+                (Rc::Workspace, "import user.bazelrc\n"),
+                (Rc::Extra("user.bazelrc"), "build --disk_cache=/x\n"),
+            ],
+            Expect::Unset,
+        ),
+        case(
+            "quoted import",
+            &[],
+            &[
+                (Rc::Workspace, "try-import \"%workspace%/user.bazelrc\"\n"),
+                (Rc::Extra("user.bazelrc"), "build --disk_cache=/x\n"),
+            ],
+            Expect::Unset,
+        ),
+        case(
+            "missing try-import",
+            &[],
+            &[(Rc::Workspace, "try-import %workspace%/missing.bazelrc\n")],
+            Expect::Default,
+        ),
+        case(
+            "nested import",
+            &[],
+            &[
+                (Rc::Workspace, "import %workspace%/a.bazelrc\n"),
+                (Rc::Extra("a.bazelrc"), "import %workspace%/b.bazelrc\n"),
+                (Rc::Extra("b.bazelrc"), "build --disk_cache=/x\n"),
+            ],
+            Expect::Unset,
+        ),
+        case(
+            "import cycle",
+            &[],
+            &[
+                (Rc::Workspace, "import %workspace%/a.bazelrc\n"),
+                (Rc::Extra("a.bazelrc"), "import %workspace%/b.bazelrc\n"),
+                (Rc::Extra("b.bazelrc"), "import %workspace%/a.bazelrc\n"),
+            ],
+            Expect::Default,
+        ),
+        case("CI", &[("CI", "true")], &[], Expect::Unset),
+        case("BAZEL_TEST", &[("BAZEL_TEST", "1")], &[], Expect::Unset),
+        RcCase {
+            ..case(
+                "ProgramData rc",
+                &[],
+                &[(Rc::System, "build --disk_cache=C:\\x\n")],
+                Expect::Unset,
+            )
+        },
+        RcCase {
+            rc_gc: true,
+            ..case(
+                "ProgramData gc bound",
+                &[],
+                &[(
+                    Rc::System,
+                    "common --experimental_disk_cache_gc_max_age=3d\n",
+                )],
+                Expect::Default,
+            )
+        },
+    ];
+
+    #[derive(Clone, Copy)]
+    enum Rc {
+        Extra(&'static str),
+        Home,
+        System,
+        Workspace,
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Expect {
+        Default,
+        Unset,
+        Xdg,
+    }
+
+    struct RcCase {
+        env: &'static [(&'static str, &'static str)],
+        expect: Expect,
+        files: &'static [(Rc, &'static str)],
+        name: &'static str,
+        rc_gc: bool,
+    }
+
+    fn state(root: &Path) -> PathBuf {
+        state::launcher_dir(root)
+    }
+
+    fn remote_cache_rc(root: &Path) -> PathBuf {
+        root.join(".dx/local/remote_cache.bazelrc")
+    }
+
+    fn remote_cache_text(root: &Path) -> Option<String> {
+        fs::read_to_string(remote_cache_rc(root))
+            .ok()
+            .map(|text| text.replace("\r\n", "\n"))
+    }
+
+    fn bazelisk_accepts_patched_version(version: &str) -> bool {
+        let Some((base, suffix)) = version.split_once('-') else {
+            return false;
+        };
+        let parts: Vec<&str> = base.split('.').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|path| !path.is_empty() && path.bytes().all(|item| item.is_ascii_digit()))
+            && !suffix.is_empty()
+            && suffix
+                .bytes()
+                .all(|item| item.is_ascii_alphanumeric() || item == b'_')
+    }
+
+    #[test]
+    fn the_bazel_pin_matches_the_pattern_bazelisk_accepts() {
+        assert!(bazelisk_accepts_patched_version("9.4.0-dx6"));
+        assert!(!bazelisk_accepts_patched_version("9.4.0-dx.1"));
+        assert!(!bazelisk_accepts_patched_version("9.3-dx1"));
+        let text = fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
+        let pin = text.trim();
+        let version = pin.rsplit_once('/').map_or(pin, |(_, version)| version);
+        assert!(
+            !version.contains('-') || bazelisk_accepts_patched_version(version),
+            ".bazelversion pin {pin:?} would be rejected by Bazelisk: the version must match ^(\\d+\\.\\d+\\.\\d+)-([\\w\\d]+)$"
+        );
+    }
+
+    fn lay_out_git(root: &Path, entry: &str, text: Option<&str>) {
+        let path = root.join(".git").join(entry);
+        match text {
+            Some(contents) => {
+                fs::create_dir_all(root.join(".git")).expect("git dir");
+                fs::write(&path, contents)
+            }
+            None => fs::create_dir_all(&path),
+        }
+        .expect("git layout");
+    }
+
+    const fn case(
+        name: &'static str,
+        env: &'static [(&'static str, &'static str)],
+        files: &'static [(Rc, &'static str)],
+        expect: Expect,
+    ) -> RcCase {
+        RcCase {
+            env,
+            expect,
+            files,
+            name,
+            rc_gc: false,
+        }
+    }
+
+    fn rc_names() -> Vec<&'static str> {
+        let mut names: Vec<&str> = RC_CASES
+            .iter()
+            .flat_map(|rc| rc.files.iter())
+            .filter_map(|entry| match entry.0 {
+                Rc::Extra(name) => Some(name),
+                Rc::System | Rc::Workspace | Rc::Home => None,
+            })
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    fn policy_flags(policy: &BazelRcPolicy) -> Vec<String> {
+        policy
+            .verb_options("build", None, &[])
+            .into_iter()
+            .filter(|flag| !flag.starts_with("--experimental_disk_cache_gc_idle_delay"))
+            .collect()
     }
 }

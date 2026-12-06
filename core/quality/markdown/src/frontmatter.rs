@@ -10,8 +10,8 @@ pub(crate) struct Heading {
 }
 
 pub(crate) struct CodeRegion {
-    pub start_line: u32,
     pub fence_info: Option<String>,
+    pub start_line: u32,
     pub unclosed: bool,
 }
 
@@ -193,8 +193,8 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                         }
                     };
                     regions.push(CodeRegion {
-                        start_line,
                         fence_info,
+                        start_line,
                         unclosed,
                     });
                 }

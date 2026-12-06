@@ -42,8 +42,8 @@ impl Pressure for HostPressure {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PressurePause {
     cap: Duration,
-    since: Option<Instant>,
     expired: bool,
+    since: Option<Instant>,
 }
 
 impl PressurePause {

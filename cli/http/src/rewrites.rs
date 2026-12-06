@@ -8,10 +8,10 @@ use std::fs;
 /// Rewrites.
 #[derive(Clone, Debug, Default)]
 pub struct Rewrites {
-    rewrites: Vec<(Regex, Vec<String>)>,
+    all_blocked_message: Option<String>,
     allow: Vec<String>,
     block: Vec<String>,
-    all_blocked_message: Option<String>,
+    rewrites: Vec<(Regex, Vec<String>)>,
 }
 
 impl Rewrites {

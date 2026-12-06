@@ -22,18 +22,18 @@ use rustdoc_types::{
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// Json.
-    pub json: String,
-    /// Package.
-    pub package: String,
-    /// Krate.
-    pub krate: String,
-    /// Srcs file.
-    pub srcs_file: String,
     /// Generated.
     pub generated: Vec<String>,
+    /// Json.
+    pub json: String,
+    /// Krate.
+    pub krate: String,
     /// Out.
     pub out: String,
+    /// Package.
+    pub package: String,
+    /// Srcs file.
+    pub srcs_file: String,
 }
 
 /// One crate source as the build sees it and as the docs show it.
@@ -50,49 +50,49 @@ pub struct Source {
 type Pos = (String, u64, u64);
 
 struct Ref {
-    id: Id,
     fallback: String,
+    id: Id,
 }
 
 struct Entry {
     base: String,
-    rank: u8,
-    tag: &'static str,
     forced: bool,
-    pos: Pos,
-    symbol: Symbol,
-    owner: Option<Id>,
     implements: Vec<Ref>,
+    owner: Option<Id>,
+    pos: Pos,
+    rank: u8,
     relations: bool,
+    symbol: Symbol,
+    tag: &'static str,
 }
 
 struct AliasCand {
     base: String,
+    glob: bool,
+    pos: Pos,
     rank: u8,
     tag: &'static str,
-    pos: Pos,
     target: Id,
-    glob: bool,
 }
 
 #[derive(Clone, Copy)]
 enum Cand<'x> {
-    Entry(usize, &'x Entry),
     Alias(usize, &'x AliasCand),
+    Entry(usize, &'x Entry),
 }
 
 type FinalIds = (BTreeMap<usize, String>, BTreeMap<usize, String>);
 
 struct Walker<'a> {
-    krate: &'a Crate,
-    prefix: String,
-    sources: &'a [Source],
+    aliases: Vec<AliasCand>,
     canonical: BTreeMap<Id, usize>,
     entries: Vec<Entry>,
-    uses: VecDeque<(Id, Vec<String>, bool)>,
     globs: VecDeque<(Id, Vec<String>, bool)>,
+    krate: &'a Crate,
+    prefix: String,
     seen: BTreeSet<(Id, Vec<String>)>,
-    aliases: Vec<AliasCand>,
+    sources: &'a [Source],
+    uses: VecDeque<(Id, Vec<String>, bool)>,
 }
 
 impl<'a> Walker<'a> {

@@ -364,10 +364,10 @@ impl RealBackend {
         mirrors.extend(tools);
         write_all(&scratch, tool_id, &mirrors)?;
         Ok(StagedScratch {
-            scratch,
             pairs,
-            sibling_pairs,
             resolve_pairs,
+            scratch,
+            sibling_pairs,
         })
     }
 }

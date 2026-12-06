@@ -56,6 +56,8 @@ pub enum ComponentExtractError {
         /// The `found` field.
         found: String,
     },
+    /// The `Write` variant.
+    Write(WriteShardError),
     /// The `WrongFramework` variant.
     WrongFramework {
         /// The `expected` field.
@@ -63,8 +65,6 @@ pub enum ComponentExtractError {
         /// The `found` field.
         found: String,
     },
-    /// The `Write` variant.
-    Write(WriteShardError),
 }
 
 impl fmt::Display for ComponentExtractError {

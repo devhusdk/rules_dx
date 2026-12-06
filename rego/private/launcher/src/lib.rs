@@ -5,12 +5,12 @@
     reason = "runs local tools that exit on their own"
 )]
 
-use std::io::{self, Write as _};
-use std::process::ExitCode;
-
 mod opa;
 #[cfg(test)]
 mod opa_tests;
+
+use std::io::{self, Write as _};
+use std::process::ExitCode;
 
 /// Runs `opa test` and returns its exit code.
 #[inline]

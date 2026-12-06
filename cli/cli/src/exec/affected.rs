@@ -1781,11 +1781,11 @@ pub(crate) struct AffectedPlan {
     pub generate: Vec<String>,
     pub graph: Option<RuleGraph>,
     pub lint: Vec<String>,
+    pub skipped_packages: Vec<String>,
     pub targets: Vec<String>,
     pub tests: Vec<String>,
     pub typecheck: Vec<String>,
     pub unscoped: bool,
-    pub skipped_packages: Vec<String>,
     pub whole_repo: bool,
     pub widened: Vec<WidenedScope>,
 }

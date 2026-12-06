@@ -26,15 +26,6 @@ pub(super) struct CheckInput<'input> {
     pub tool: &'input RealTool,
 }
 
-pub(super) fn required_config<'input>(
-    input: &CheckInput<'input>,
-    tool_id: &str,
-) -> Result<&'input Path, RunnerError> {
-    input
-        .config
-        .ok_or_else(|| execution(tool_id, format!("{tool_id} needs a config path")))
-}
-
 pub(super) type CheckInvocation = fn(&CheckInput<'_>) -> Result<Invocation, RunnerError>;
 
 /// One tool the split engine plans; a row without an invocation spawns nothing and its parser reads upstream diagnostics.
@@ -156,6 +147,15 @@ impl Replay {
             format!("capture has no run for {wanted:?}"),
         ))
     }
+}
+
+pub(super) fn required_config<'input>(
+    input: &CheckInput<'input>,
+    tool_id: &str,
+) -> Result<&'input Path, RunnerError> {
+    input
+        .config
+        .ok_or_else(|| execution(tool_id, format!("{tool_id} needs a config path")))
 }
 
 /// Writes the files exec captured beside a run where the spawn left them, so the parser reads them as the full runner does.
@@ -545,7 +545,9 @@ fn split_stage_in(
         step.optional = explicit_steps::may_skip_spawns(tool_id);
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());
-        step.command.make_archives.extend(made.archives.iter().cloned());
+        step.command
+            .make_archives
+            .extend(made.archives.iter().cloned());
         step.command.make_copies.extend(made.copies.iter().cloned());
         step.command.make_extracts.extend(made.extracts.iter().cloned());
         step.command.outputs.extend(made.outputs.iter().cloned());

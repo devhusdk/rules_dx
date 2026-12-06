@@ -312,7 +312,7 @@ CLIPPY_DEBT = {
             "unused_results": 4,
         },
         "cc/private/tools/context:cc_context": {
-            "clippy::arbitrary_source_item_ordering": 26,
+            "clippy::arbitrary_source_item_ordering": 6,
             "clippy::arithmetic_side_effects": 11,
             "clippy::error_impl_error": 1,
             "clippy::exhaustive_enums": 3,
@@ -329,7 +329,7 @@ CLIPPY_DEBT = {
             "unused_results": 4,
         },
         "cc/private/tools/context:cc_context_test": {
-            "clippy::arbitrary_source_item_ordering": 26,
+            "clippy::arbitrary_source_item_ordering": 6,
             "clippy::arithmetic_side_effects": 11,
             "clippy::assert_is_empty": 1,
             "clippy::error_impl_error": 1,
@@ -350,7 +350,6 @@ CLIPPY_DEBT = {
             "unused_results": 7,
         },
         "cc/private/tools/context:qualify": {
-            "clippy::arbitrary_source_item_ordering": 3,
             "clippy::print_stderr": 1,
             "clippy::print_stdout": 3,
             "clippy::shadow_unrelated": 1,
@@ -380,7 +379,6 @@ CLIPPY_DEBT = {
             "clippy::doc_markdown": 1,
         },
         "cli/adopt:dx_adopt": {
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 10,
             "clippy::case_sensitive_file_extension_comparisons": 2,
             "clippy::clone_on_ref_ptr": 2,
@@ -419,7 +417,6 @@ CLIPPY_DEBT = {
         },
         "cli/adopt:dx_adopt_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 2,
             "clippy::arithmetic_side_effects": 10,
             "clippy::case_sensitive_file_extension_comparisons": 2,
             "clippy::clone_on_ref_ptr": 2,
@@ -657,7 +654,6 @@ CLIPPY_DEBT = {
         },
         "cli/cli/tests/agents:dev_launcher_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 2,
             "clippy::default_numeric_fallback": 1,
             "clippy::else_if_without_else": 1,
@@ -699,7 +695,6 @@ CLIPPY_DEBT = {
         },
         "cli/cli:dx_cli": {
             "clippy::absolute_paths": 22,
-            "clippy::arbitrary_source_item_ordering": 6,
             "clippy::arithmetic_side_effects": 11,
             "clippy::as_conversions": 3,
             "clippy::branches_sharing_code": 1,
@@ -740,7 +735,6 @@ CLIPPY_DEBT = {
         },
         "cli/cli:dx_cli_test": {
             "clippy::absolute_paths": 146,
-            "clippy::arbitrary_source_item_ordering": 7,
             "clippy::arithmetic_side_effects": 24,
             "clippy::as_conversions": 6,
             "clippy::assert_is_empty": 11,
@@ -832,10 +826,8 @@ CLIPPY_DEBT = {
             "clippy::absolute_paths": 1,
         },
         "cli/coverage_summary:dx_coverage_summary": {
-            "clippy::arbitrary_source_item_ordering": 1,
         },
         "cli/coverage_summary:dx_coverage_summary_test": {
-            "clippy::arbitrary_source_item_ordering": 1,
         },
         "cli/depcheck:depcheck_lib": {
             "clippy::arithmetic_side_effects": 7,
@@ -919,7 +911,6 @@ CLIPPY_DEBT = {
         },
         "cli/docs_serve:dx_docs_serve_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 2,
             "clippy::arithmetic_side_effects": 1,
             "clippy::as_conversions": 1,
             "clippy::format_push_string": 1,
@@ -1043,7 +1034,6 @@ CLIPPY_DEBT = {
             "unused_results": 1,
         },
         "cli/exec_core:dx_exec_core": {
-            "clippy::arbitrary_source_item_ordering": 30,
             "clippy::arithmetic_side_effects": 5,
             "clippy::else_if_without_else": 2,
             "clippy::exhaustive_enums": 5,
@@ -1067,7 +1057,7 @@ CLIPPY_DEBT = {
             "missing_debug_implementations": 5,
         },
         "cli/exec_core:dx_exec_core_test": {
-            "clippy::arbitrary_source_item_ordering": 34,
+            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 6,
             "clippy::as_conversions": 3,
             "clippy::else_if_without_else": 2,
@@ -1286,7 +1276,6 @@ CLIPPY_DEBT = {
             "unused_qualifications": 5,
         },
         "cli/fingerprint:dx_fingerprint": {
-            "clippy::arbitrary_source_item_ordering": 4,
             "clippy::arithmetic_side_effects": 5,
             "clippy::as_conversions": 1,
             "clippy::exhaustive_enums": 1,
@@ -1296,7 +1285,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 1,
         },
         "cli/fingerprint:dx_fingerprint_test": {
-            "clippy::arbitrary_source_item_ordering": 4,
             "clippy::arithmetic_side_effects": 5,
             "clippy::as_conversions": 1,
             "clippy::exhaustive_enums": 1,
@@ -1316,7 +1304,6 @@ CLIPPY_DEBT = {
         },
         "cli/generate:dx_generate": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 6,
             "clippy::arithmetic_side_effects": 16,
             "clippy::as_conversions": 5,
             "clippy::exhaustive_enums": 3,
@@ -1336,7 +1323,6 @@ CLIPPY_DEBT = {
         },
         "cli/generate:dx_generate_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 6,
             "clippy::arithmetic_side_effects": 17,
             "clippy::as_conversions": 5,
             "clippy::cognitive_complexity": 1,
@@ -1364,7 +1350,6 @@ CLIPPY_DEBT = {
             "missing_debug_implementations": 1,
         },
         "cli/generation_result:generation_result": {
-            "clippy::arbitrary_source_item_ordering": 23,
             "clippy::arithmetic_side_effects": 1,
             "clippy::error_impl_error": 1,
             "clippy::exhaustive_enums": 2,
@@ -1379,7 +1364,6 @@ CLIPPY_DEBT = {
             "unused_results": 1,
         },
         "cli/generation_result:generation_result_test": {
-            "clippy::arbitrary_source_item_ordering": 23,
             "clippy::arithmetic_side_effects": 1,
             "clippy::as_conversions": 4,
             "clippy::error_impl_error": 1,
@@ -1407,7 +1391,7 @@ CLIPPY_DEBT = {
         },
         "cli/http:dx_http": {
             "clippy::absolute_paths": 5,
-            "clippy::arbitrary_source_item_ordering": 17,
+            "clippy::arbitrary_source_item_ordering": 3,
             "clippy::arithmetic_side_effects": 3,
             "clippy::error_impl_error": 1,
             "clippy::exhaustive_enums": 3,
@@ -1427,7 +1411,7 @@ CLIPPY_DEBT = {
         },
         "cli/http:dx_http_test": {
             "clippy::absolute_paths": 5,
-            "clippy::arbitrary_source_item_ordering": 22,
+            "clippy::arbitrary_source_item_ordering": 3,
             "clippy::arithmetic_side_effects": 3,
             "clippy::as_conversions": 4,
             "clippy::error_impl_error": 1,
@@ -1479,14 +1463,12 @@ CLIPPY_DEBT = {
         },
         "cli/launcher:exec_launcher": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::assigning_clones": 1,
             "clippy::inline_trait_bounds": 1,
             "clippy::pattern_type_mismatch": 3,
         },
         "cli/launcher:exec_launcher_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::assigning_clones": 1,
             "clippy::inline_trait_bounds": 1,
             "clippy::pattern_type_mismatch": 3,
@@ -1590,7 +1572,6 @@ CLIPPY_DEBT = {
         },
         "cli/module_bazel:dx_module_bazel": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 14,
             "clippy::double_must_use": 1,
             "clippy::else_if_without_else": 1,
@@ -1615,7 +1596,6 @@ CLIPPY_DEBT = {
         },
         "cli/module_bazel:dx_module_bazel_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 14,
             "clippy::assertions_on_result_states": 1,
             "clippy::double_must_use": 1,
@@ -1726,7 +1706,7 @@ CLIPPY_DEBT = {
         },
         "cli/plan:dx_plan": {
             "clippy::absolute_paths": 41,
-            "clippy::arbitrary_source_item_ordering": 45,
+            "clippy::arbitrary_source_item_ordering": 14,
             "clippy::arithmetic_side_effects": 19,
             "clippy::as_conversions": 4,
             "clippy::cognitive_complexity": 2,
@@ -1773,7 +1753,7 @@ CLIPPY_DEBT = {
         },
         "cli/plan:dx_plan_test": {
             "clippy::absolute_paths": 72,
-            "clippy::arbitrary_source_item_ordering": 53,
+            "clippy::arbitrary_source_item_ordering": 16,
             "clippy::arithmetic_side_effects": 28,
             "clippy::as_conversions": 31,
             "clippy::assertions_on_result_states": 13,
@@ -1946,14 +1926,12 @@ CLIPPY_DEBT = {
             "clippy::tests_outside_test_module": 3,
         },
         "cli/tests/entrypoint:consumer_dx_entry": {
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::expect_used": 4,
             "clippy::panic": 3,
             "clippy::redundant_type_annotations": 1,
             "clippy::tests_outside_test_module": 11,
         },
         "cli/tool_resolve:dx_tool_resolve": {
-            "clippy::arbitrary_source_item_ordering": 3,
             "clippy::arithmetic_side_effects": 1,
             "clippy::exhaustive_enums": 1,
             "clippy::exhaustive_structs": 1,
@@ -1967,7 +1945,6 @@ CLIPPY_DEBT = {
             "missing_debug_implementations": 1,
         },
         "cli/tool_resolve:dx_tool_resolve_test": {
-            "clippy::arbitrary_source_item_ordering": 3,
             "clippy::arithmetic_side_effects": 1,
             "clippy::exhaustive_enums": 1,
             "clippy::exhaustive_structs": 1,
@@ -2188,7 +2165,6 @@ CLIPPY_DEBT = {
         },
         "core/quality/exec:quality_exec_lib": {
             "clippy::absolute_paths": 6,
-            "clippy::arbitrary_source_item_ordering": 2,
             "clippy::format_push_string": 6,
             "clippy::inline_trait_bounds": 1,
             "clippy::module_name_repetitions": 1,
@@ -2201,7 +2177,6 @@ CLIPPY_DEBT = {
         },
         "core/quality/exec:quality_exec_test": {
             "clippy::absolute_paths": 18,
-            "clippy::arbitrary_source_item_ordering": 2,
             "clippy::default_numeric_fallback": 6,
             "clippy::field_reassign_with_default": 2,
             "clippy::format_push_string": 6,
@@ -2216,7 +2191,6 @@ CLIPPY_DEBT = {
             "clippy::struct_excessive_bools": 1,
         },
         "core/quality/markdown:quality_markdown_lib": {
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 4,
             "clippy::as_conversions": 2,
             "clippy::exhaustive_enums": 2,
@@ -2233,7 +2207,6 @@ CLIPPY_DEBT = {
             "unused_results": 1,
         },
         "core/quality/markdown:quality_markdown_test": {
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 4,
             "clippy::as_conversions": 2,
             "clippy::exhaustive_enums": 2,
@@ -2347,14 +2320,13 @@ CLIPPY_DEBT = {
         },
         "core/quality/runner:quality_runner_lib": {
             "clippy::absolute_paths": 71,
-            "clippy::arbitrary_source_item_ordering": 13,
+            "clippy::arbitrary_source_item_ordering": 6,
             "clippy::arithmetic_side_effects": 40,
             "clippy::as_conversions": 10,
             "clippy::assigning_clones": 1,
             "clippy::else_if_without_else": 5,
             "clippy::exhaustive_enums": 3,
             "clippy::exhaustive_structs": 5,
-            "clippy::inconsistent_struct_constructor": 1,
             "clippy::inline_trait_bounds": 1,
             "clippy::integer_division": 1,
             "clippy::integer_division_remainder_used": 1,
@@ -2383,7 +2355,7 @@ CLIPPY_DEBT = {
         },
         "core/quality/runner:quality_runner_test": {
             "clippy::absolute_paths": 343,
-            "clippy::arbitrary_source_item_ordering": 48,
+            "clippy::arbitrary_source_item_ordering": 35,
             "clippy::arithmetic_side_effects": 121,
             "clippy::as_conversions": 102,
             "clippy::assert_is_empty": 1,
@@ -2394,7 +2366,6 @@ CLIPPY_DEBT = {
             "clippy::else_if_without_else": 9,
             "clippy::exhaustive_enums": 3,
             "clippy::exhaustive_structs": 5,
-            "clippy::inconsistent_struct_constructor": 1,
             "clippy::inline_trait_bounds": 2,
             "clippy::integer_division": 1,
             "clippy::integer_division_remainder_used": 1,
@@ -2464,7 +2435,6 @@ CLIPPY_DEBT = {
         },
         "core/quality/tests:column_units_test": {
             "clippy::absolute_paths": 3,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 2,
             "clippy::as_conversions": 2,
             "clippy::expect_used": 8,
@@ -2618,7 +2588,6 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:bump_version": {
             "clippy::absolute_paths": 11,
-            "clippy::arbitrary_source_item_ordering": 7,
             "clippy::arithmetic_side_effects": 3,
             "clippy::format_push_string": 1,
             "clippy::pattern_type_mismatch": 3,
@@ -2630,7 +2599,6 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:bump_version_bin_test": {
             "clippy::absolute_paths": 12,
-            "clippy::arbitrary_source_item_ordering": 7,
             "clippy::arithmetic_side_effects": 4,
             "clippy::format_push_string": 1,
             "clippy::pattern_type_mismatch": 3,
@@ -2653,14 +2621,12 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:docs_archive": {
             "clippy::absolute_paths": 5,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::pattern_type_mismatch": 2,
             "clippy::print_stdout": 1,
             "clippy::single_char_lifetime_names": 1,
         },
         "deploy/private/release:docs_archive_bin_test": {
             "clippy::absolute_paths": 9,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::as_conversions": 1,
             "clippy::pattern_type_mismatch": 2,
             "clippy::print_stdout": 1,
@@ -2671,7 +2637,7 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:dx_release_tools": {
             "clippy::absolute_paths": 57,
-            "clippy::arbitrary_source_item_ordering": 66,
+            "clippy::arbitrary_source_item_ordering": 26,
             "clippy::arithmetic_side_effects": 7,
             "clippy::exhaustive_enums": 14,
             "clippy::exhaustive_structs": 10,
@@ -2704,7 +2670,7 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:dx_release_tools_test": {
             "clippy::absolute_paths": 85,
-            "clippy::arbitrary_source_item_ordering": 66,
+            "clippy::arbitrary_source_item_ordering": 26,
             "clippy::arithmetic_side_effects": 7,
             "clippy::as_conversions": 3,
             "clippy::assertions_on_result_states": 1,
@@ -2781,7 +2747,6 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:release_driver": {
             "clippy::absolute_paths": 13,
-            "clippy::arbitrary_source_item_ordering": 2,
             "clippy::pattern_type_mismatch": 2,
             "clippy::print_stdout": 2,
             "clippy::shadow_reuse": 2,
@@ -2789,7 +2754,6 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:release_driver_bin_test": {
             "clippy::absolute_paths": 20,
-            "clippy::arbitrary_source_item_ordering": 2,
             "clippy::as_conversions": 2,
             "clippy::panic_in_result_fn": 1,
             "clippy::pattern_type_mismatch": 2,
@@ -2806,7 +2770,6 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:source_archive": {
             "clippy::absolute_paths": 2,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::pattern_type_mismatch": 7,
             "clippy::print_stdout": 1,
             "clippy::shadow_reuse": 1,
@@ -2814,7 +2777,6 @@ CLIPPY_DEBT = {
         },
         "deploy/private/release:source_archive_bin_test": {
             "clippy::absolute_paths": 2,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::as_conversions": 1,
             "clippy::pattern_type_mismatch": 7,
             "clippy::print_stdout": 1,
@@ -3081,7 +3043,6 @@ CLIPPY_DEBT = {
         },
         "javascript/tests:js_launcher_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 2,
             "clippy::assigning_clones": 2,
             "clippy::else_if_without_else": 1,
             "clippy::expect_used": 9,
@@ -3193,10 +3154,8 @@ CLIPPY_DEBT = {
             "clippy::absolute_paths": 2,
         },
         "rego/private/launcher:dx_opa_test": {
-            "clippy::arbitrary_source_item_ordering": 1,
         },
         "rego/private/launcher:dx_opa_test_test": {
-            "clippy::arbitrary_source_item_ordering": 1,
         },
         "rust/private/tools/clippy_findings:clippy_findings": {
             "clippy::verbose_file_reads": 1,
@@ -3323,7 +3282,6 @@ CLIPPY_DEBT = {
         },
         "rust/tests:lint_verdict_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 4,
             "clippy::format_push_string": 1,
             "clippy::shadow_reuse": 2,
             "clippy::shadow_unrelated": 2,
@@ -3470,13 +3428,6 @@ CLIPPY_DEBT = {
         "tools/ci:cargo_deny_test": {
             "clippy::needless_borrowed_reference": 3,
         },
-        "tools/ci:check_flags_test": {
-            "clippy::arbitrary_source_item_ordering": 2,
-            "clippy::format_collect": 1,
-            "clippy::pattern_type_mismatch": 1,
-            "clippy::single_char_lifetime_names": 1,
-            "elided_lifetimes_in_paths": 1,
-        },
         "tools/ci:config_consistency_test": {
             "clippy::pattern_type_mismatch": 5,
         },
@@ -3556,7 +3507,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 3,
         },
         "tools/docs/components/extract:dx_docs_component_extract": {
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::as_conversions": 2,
             "clippy::exhaustive_enums": 1,
             "clippy::exhaustive_structs": 2,
@@ -3568,7 +3518,6 @@ CLIPPY_DEBT = {
             "clippy::use_debug": 1,
         },
         "tools/docs/components/extract:dx_docs_component_extract_test": {
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::as_conversions": 9,
             "clippy::exhaustive_enums": 1,
             "clippy::exhaustive_structs": 2,
@@ -3851,7 +3800,6 @@ CLIPPY_DEBT = {
             "unused_results": 2,
         },
         "tools/docs/rust/extract:dx_docs_rust_extract": {
-            "clippy::arbitrary_source_item_ordering": 12,
             "clippy::arithmetic_side_effects": 4,
             "clippy::else_if_without_else": 4,
             "clippy::exhaustive_structs": 2,
@@ -3867,7 +3815,6 @@ CLIPPY_DEBT = {
             "unused_results": 8,
         },
         "tools/docs/rust/extract:dx_docs_rust_extract_test": {
-            "clippy::arbitrary_source_item_ordering": 12,
             "clippy::arithmetic_side_effects": 4,
             "clippy::else_if_without_else": 4,
             "clippy::exhaustive_structs": 2,
@@ -3941,7 +3888,7 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 14,
         },
         "tools/docs/site/build:dx_site_build": {
-            "clippy::arbitrary_source_item_ordering": 5,
+            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 2,
             "clippy::exhaustive_enums": 2,
             "clippy::exhaustive_structs": 2,
@@ -3953,7 +3900,7 @@ CLIPPY_DEBT = {
             "unused_results": 2,
         },
         "tools/docs/site/build:dx_site_build_test": {
-            "clippy::arbitrary_source_item_ordering": 5,
+            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 2,
             "clippy::exhaustive_enums": 2,
             "clippy::exhaustive_structs": 2,
@@ -4639,7 +4586,6 @@ CLIPPY_DEBT = {
         },
         "tools/testing:repo_rule_closure_test": {
             "clippy::absolute_paths": 1,
-            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::case_sensitive_file_extension_comparisons": 1,
             "clippy::else_if_without_else": 1,
             "clippy::filetype_is_file": 1,
@@ -4675,7 +4621,6 @@ CLIPPY_DEBT = {
             "unused_results": 14,
         },
         "zig/private/tools/lock:zig_lock_lib": {
-            "clippy::arbitrary_source_item_ordering": 6,
             "clippy::arithmetic_side_effects": 9,
             "clippy::case_sensitive_file_extension_comparisons": 2,
             "clippy::else_if_without_else": 2,

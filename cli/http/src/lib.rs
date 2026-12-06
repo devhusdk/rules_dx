@@ -40,22 +40,22 @@ const CHUNK: usize = 64 * 1024;
 /// Settings.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
-    /// Https only.
-    pub https_only: bool,
-    /// User agent.
-    pub user_agent: String,
-    /// Connect timeout.
-    pub connect_timeout: Duration,
-    /// Idle timeout.
-    pub idle_timeout: Duration,
     /// Attempts.
     pub attempts: u32,
+    /// Connect timeout.
+    pub connect_timeout: Duration,
     /// First backoff.
     pub first_backoff: Duration,
-    /// Max backoff.
-    pub max_backoff: Duration,
     /// Follow redirects.
     pub follow_redirects: bool,
+    /// Https only.
+    pub https_only: bool,
+    /// Idle timeout.
+    pub idle_timeout: Duration,
+    /// Max backoff.
+    pub max_backoff: Duration,
+    /// User agent.
+    pub user_agent: String,
 }
 
 impl Default for Settings {
@@ -77,6 +77,9 @@ impl Default for Settings {
 /// Error.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum Error {
+    /// Blocked.
+    #[error("{0}")]
+    Blocked(String),
     /// Config.
     #[error("{0}")]
     Config(String),
@@ -88,14 +91,6 @@ pub enum Error {
         /// HTTP status code.
         code: u16,
     },
-    /// Transport.
-    #[error("{url}: {message}")]
-    Transport {
-        /// URL concerned.
-        url: String,
-        /// Description of the failure.
-        message: String,
-    },
     /// Too large.
     #[error("{url}: the body is larger than {limit} bytes")]
     TooLarge {
@@ -103,6 +98,14 @@ pub enum Error {
         url: String,
         /// Largest size allowed in bytes.
         limit: u64,
+    },
+    /// Transport.
+    #[error("{url}: {message}")]
+    Transport {
+        /// URL concerned.
+        url: String,
+        /// Description of the failure.
+        message: String,
     },
     /// Write.
     #[error("cannot store {url}: {message}")]
@@ -112,9 +115,6 @@ pub enum Error {
         /// Description of the failure.
         message: String,
     },
-    /// Blocked.
-    #[error("{0}")]
-    Blocked(String),
 }
 
 /// Client.
@@ -122,8 +122,8 @@ pub enum Error {
 pub struct Client {
     agent: ureq::Agent,
     proxies: Proxies,
-    settings: Settings,
     rewrites: Rewrites,
+    settings: Settings,
 }
 
 impl Client {
@@ -240,9 +240,9 @@ impl Client {
             .read_to_end(&mut body)
             .map_err(|error| classify(url, ureq::Error::from(error)))?;
         Ok(Response {
-            status,
-            headers,
             body,
+            headers,
+            status,
         })
     }
 
@@ -465,27 +465,27 @@ impl Client {
 /// Method.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Method {
+    /// Delete.
+    Delete,
     /// Get.
     Get,
     /// Head.
     Head,
+    /// Patch.
+    Patch,
     /// Post.
     Post,
     /// Put.
     Put,
-    /// Patch.
-    Patch,
-    /// Delete.
-    Delete,
 }
 
 /// Body.
 #[derive(Debug)]
 pub enum Body<'a> {
-    /// Empty.
-    Empty,
     /// Bytes.
     Bytes(&'a [u8]),
+    /// Empty.
+    Empty,
     /// File.
     File(File),
 }
@@ -506,12 +506,12 @@ impl Body<'_> {
 /// Response.
 #[derive(Debug)]
 pub struct Response {
-    /// Status.
-    pub status: u16,
-    /// Headers.
-    pub headers: HeaderMap,
     /// Body.
     pub body: Vec<u8>,
+    /// Headers.
+    pub headers: HeaderMap,
+    /// Status.
+    pub status: u16,
 }
 
 impl Response {
@@ -532,8 +532,8 @@ impl Response {
 }
 
 enum Failure {
-    Transient(Error),
     Final(Error),
+    Transient(Error),
 }
 
 impl Failure {

@@ -22,16 +22,6 @@ const IDENTITIES: [&str; 2] = [
     "//cc/private/tools/context:identity_exec",
 ];
 
-fn main() -> ExitCode {
-    match run(env::args().skip(1).collect()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            eprintln!("{err}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 struct Runner {
     bazel: String,
     cwd: PathBuf,
@@ -69,11 +59,21 @@ impl Runner {
 }
 
 struct Options {
-    targets: Vec<String>,
-    flags: Vec<String>,
-    output: Option<String>,
     bazel: String,
     compiler: Option<String>,
+    flags: Vec<String>,
+    output: Option<String>,
+    targets: Vec<String>,
+}
+
+fn main() -> ExitCode {
+    match run(env::args().skip(1).collect()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn parse(args: Vec<String>) -> Result<Options, Error> {
@@ -107,11 +107,11 @@ fn parse(args: Vec<String>) -> Result<Options, Error> {
         return Err(Error::Usage("'--target' is required".to_owned()));
     }
     Ok(Options {
-        targets,
-        flags,
-        output,
         bazel,
         compiler,
+        flags,
+        output,
+        targets,
     })
 }
 

@@ -577,11 +577,11 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
+    use quality_adapter::parsers::common::ParseError;
+
     fn out(scratch: &dx_test_scratch::TempDir) -> PathBuf {
         scratch.path().join("out")
     }
-
-    use quality_adapter::parsers::common::ParseError;
 
     #[test]
     fn incomplete_analysis_is_a_tool_execution_failure() {

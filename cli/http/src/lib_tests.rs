@@ -14,16 +14,16 @@ const CA: &str = include_str!("../testdata/ca.pem");
 
 #[derive(Clone)]
 enum Reply {
-    Full(u16, &'static [u8]),
     Cut(usize, &'static [u8]),
-    Stall(usize, &'static [u8]),
+    Full(u16, &'static [u8]),
     Redirect(&'static str),
+    Stall(usize, &'static [u8]),
 }
 
 #[derive(Clone, Debug, Default)]
 struct Seen {
-    headers: Vec<(String, String)>,
     body: Vec<u8>,
+    headers: Vec<(String, String)>,
 }
 
 impl Seen {
@@ -36,9 +36,9 @@ impl Seen {
 }
 
 struct Server {
-    url: String,
-    seen: Arc<Mutex<Vec<String>>>,
     full: Arc<Mutex<Vec<Seen>>>,
+    seen: Arc<Mutex<Vec<String>>>,
+    url: String,
 }
 
 impl Server {
@@ -71,7 +71,7 @@ impl Server {
                 thread::spawn(move || answer(stream, &reply, &log, &full_log));
             }
         });
-        Self { url, seen, full }
+        Self { full, seen, url }
     }
 }
 

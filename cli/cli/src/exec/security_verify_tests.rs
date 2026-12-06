@@ -11,9 +11,9 @@ use std::io;
 const SIGNER: &str = "https://github.com/acme/tool/.github/workflows/release.yml@refs/tags/v1.0.0";
 
 struct VerifyRunner {
+    calls: RefCell<Vec<Vec<String>>>,
     cosign: i32,
     gh: Option<i32>,
-    calls: RefCell<Vec<Vec<String>>>,
 }
 
 impl Runner for VerifyRunner {

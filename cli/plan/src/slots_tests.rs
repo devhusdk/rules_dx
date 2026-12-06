@@ -199,8 +199,8 @@ impl Warm for FakeWarm {
 }
 
 struct ReleasingWarm {
-    inner: FakeWarm,
     holder: RefCell<Option<Slot>>,
+    inner: FakeWarm,
 }
 
 impl Warm for ReleasingWarm {

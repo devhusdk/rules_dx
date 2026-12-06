@@ -19,12 +19,12 @@ const POLL: Duration = Duration::from_secs(2);
 /// Slot sizing for one workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Slot number.
-    pub slot: u64,
     /// Free slots.
     pub free: u64,
     /// Servers available.
     pub servers: usize,
+    /// Slot number.
+    pub slot: u64,
 }
 
 impl Limits {
@@ -339,12 +339,12 @@ mod tests {
 
     struct Fake {
         free: RefCell<Vec<Option<u64>>>,
-        servers: RefCell<Vec<Listed>>,
-        now: Cell<SystemTime>,
-        pauses: Cell<usize>,
-        stop_after: Option<usize>,
         idle: RefCell<Vec<u32>>,
         locked: Cell<bool>,
+        now: Cell<SystemTime>,
+        pauses: Cell<usize>,
+        servers: RefCell<Vec<Listed>>,
+        stop_after: Option<usize>,
     }
 
     impl Fake {

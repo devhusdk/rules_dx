@@ -13,6 +13,253 @@ use std::io::Cursor;
 use std::io::Read;
 use std::io::Write;
 
+const MEMBER_LIMIT: u64 = 8 << 20i32;
+
+const LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: 1 << 16i32,
+    max_entry_bytes: MEMBER_LIMIT,
+    max_total_bytes: 64 << 20i32,
+};
+
+const XZ_TAR_LIMIT: u64 = 2 * LIMITS.max_total_bytes;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The dependency.
+pub struct Dependency {
+    /// The hash.
+    pub hash: String,
+    /// The name.
+    pub name: String,
+    /// The url.
+    pub url: String,
+}
+
+/// The zig.
+pub struct Zig<'a> {
+    download: &'a dyn Download,
+    manifest: String,
+}
+
+struct Described {
+    dependency: Dependency,
+    deps: Vec<String>,
+    main: String,
+    sha256: String,
+    strip_prefix: String,
+}
+
+impl<'a> Zig<'a> {
+    fn describe(
+        &self,
+        dependency: &Dependency,
+        selected: &BTreeMap<String, Dependency>,
+    ) -> Result<Described, Error> {
+        let name = &dependency.name;
+        let failed = |message: String| Error::new(format!("dependency {name}: {message}"));
+        let url = &dependency.url;
+        let kind = archive_kind(url).ok_or_else(|| {
+            failed(format!(
+                "{url} is not supported; supported archives are .tar.gz, .tgz, .tar.xz, .tar.zst and .zip"
+            ))
+        })?;
+        let bytes = self
+            .download
+            .bytes(url)
+            .map_err(|error| failed(format!("{url}: {error}")))?;
+        let wanted = main_candidates(name)
+            .into_iter()
+            .chain([self.manifest.clone()])
+            .collect::<Vec<_>>();
+        let members = read_members(&bytes, kind, &wanted)
+            .map_err(|error| failed(format!("{url}: {error}")))?;
+        let tops: BTreeSet<&str> = members
+            .names
+            .iter()
+            .filter_map(|member| member.split_once('/').map(|(top, _)| top))
+            .collect();
+        let strip_prefix = match tops.iter().collect::<Vec<_>>().as_slice() {
+            [top] if members.names.iter().all(|member| member.contains('/')) => (**top).to_owned(),
+            _ => String::new(),
+        };
+        let path = |file: &str| {
+            if strip_prefix.is_empty() {
+                file.to_owned()
+            } else {
+                format!("{strip_prefix}/{file}")
+            }
+        };
+        let main = main_candidates(name)
+            .into_iter()
+            .find(|candidate| members.names.contains(&path(candidate)))
+            .ok_or_else(|| {
+                failed(format!(
+                    "no root source file; expected one of {}",
+                    main_candidates(name).join(", ")
+                ))
+            })?;
+        let deps = match members.files.get(&path(&self.manifest)) {
+            Some(zon) => {
+                nested_dependencies(&self.manifest, &String::from_utf8_lossy(zon), selected)
+                    .map_err(failed)?
+            }
+            None => Vec::new(),
+        };
+        Ok(Described {
+            dependency: dependency.clone(),
+            deps,
+            main,
+            sha256: dx_digest::sha256_hex(&bytes),
+            strip_prefix,
+        })
+    }
+
+    #[must_use]
+    /// Implements new.
+    #[inline]
+    pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
+        Self {
+            download,
+            manifest: spec.manifest.first().cloned().unwrap_or_default(),
+        }
+    }
+
+    #[must_use]
+    /// Implements spec.
+    #[inline]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    TarGz,
+    TarXz,
+    TarZst,
+    Zip,
+}
+
+struct Members {
+    files: BTreeMap<String, Vec<u8>>,
+    names: BTreeSet<String>,
+}
+
+impl Members {
+    fn add(
+        &mut self,
+        wanted: &[String],
+    ) -> impl FnMut(&str, dx_archive::EntryKind, &mut dyn Read) -> io::Result<()> {
+        |name, kind, body| {
+            if kind != dx_archive::EntryKind::File {
+                return Ok(());
+            }
+            let is_wanted = wanted.iter().any(|file| {
+                name == file || name.split_once('/').is_some_and(|(_, rest)| rest == file)
+            });
+            if is_wanted {
+                let mut bytes = Vec::new();
+                let _unused2 = body.read_to_end(&mut bytes)?;
+                let _unused3 = self.files.insert(name.to_owned(), bytes);
+            }
+            let _unused4 = self.names.insert(name.to_owned());
+            Ok(())
+        }
+    }
+}
+
+struct CappedTar {
+    bytes: Vec<u8>,
+    exceeded: bool,
+}
+
+impl Write for CappedTar {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
+        if total > XZ_TAR_LIMIT {
+            self.exceeded = true;
+            return Err(io::Error::other(format!(
+                "xz stream exceeds {XZ_TAR_LIMIT} bytes"
+            )));
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+}
+
+impl Resolver for Zig<'_> {
+    #[inline]
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+        let text = fs::read_to_string(scratch.set().join(&self.manifest))
+            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
+        let selected = parse_dependencies(&text)
+            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
+        let mut kept: BTreeMap<&str, &Package> = selected
+            .values()
+            .filter_map(|dependency| {
+                Some((
+                    dependency.name.as_str(),
+                    old.and_then(|lock| unchanged(lock, dependency))?,
+                ))
+            })
+            .collect();
+        loop {
+            let stale: Vec<&str> = kept
+                .iter()
+                .filter(|(_, package)| {
+                    package
+                        .deps
+                        .iter()
+                        .any(|dep| !kept.contains_key(dep.as_str()))
+                })
+                .map(|(name, _)| *name)
+                .collect();
+            if stale.is_empty() {
+                break;
+            }
+            for name in stale {
+                let _unused5 = kept.remove(name);
+            }
+        }
+        let mut packages = Vec::new();
+        for dependency in selected.values() {
+            if let Some(package) = kept.get(dependency.name.as_str()) {
+                packages.push((*package).clone());
+                continue;
+            }
+            let described = self.describe(dependency, &selected)?;
+            let mut extra = BTreeMap::new();
+            let _unused6 = extra.insert("zig_main".to_owned(), json!(described.main));
+            packages.push(Package {
+                archives: vec![Archive {
+                    kind: String::new(),
+                    platform: String::new(),
+                    sha256: described.sha256,
+                    strip_prefix: described.strip_prefix,
+                    urls: vec![described.dependency.url.clone()],
+                }],
+                deps: described.deps,
+                dev: false,
+                extra,
+                name: described.dependency.name.clone(),
+                provides: vec![described.dependency.name.clone()],
+                version: described.dependency.hash.clone(),
+            });
+        }
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages,
+        })
+    }
+}
+
 #[must_use]
 /// Implements main candidates.
 #[inline]
@@ -25,17 +272,6 @@ pub fn main_candidates(name: &str) -> Vec<String> {
         "root.zig".to_owned(),
         "main.zig".to_owned(),
     ]
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The dependency.
-pub struct Dependency {
-    /// The hash.
-    pub hash: String,
-    /// The name.
-    pub name: String,
-    /// The url.
-    pub url: String,
 }
 
 fn strip_comments(text: &str) -> String {
@@ -169,117 +405,6 @@ pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Er
     Ok(deps)
 }
 
-/// The zig.
-pub struct Zig<'a> {
-    download: &'a dyn Download,
-    manifest: String,
-}
-
-struct Described {
-    dependency: Dependency,
-    deps: Vec<String>,
-    main: String,
-    sha256: String,
-    strip_prefix: String,
-}
-
-impl<'a> Zig<'a> {
-    fn describe(
-        &self,
-        dependency: &Dependency,
-        selected: &BTreeMap<String, Dependency>,
-    ) -> Result<Described, Error> {
-        let name = &dependency.name;
-        let failed = |message: String| Error::new(format!("dependency {name}: {message}"));
-        let url = &dependency.url;
-        let kind = archive_kind(url).ok_or_else(|| {
-            failed(format!(
-                "{url} is not supported; supported archives are .tar.gz, .tgz, .tar.xz, .tar.zst and .zip"
-            ))
-        })?;
-        let bytes = self
-            .download
-            .bytes(url)
-            .map_err(|error| failed(format!("{url}: {error}")))?;
-        let wanted = main_candidates(name)
-            .into_iter()
-            .chain([self.manifest.clone()])
-            .collect::<Vec<_>>();
-        let members = read_members(&bytes, kind, &wanted)
-            .map_err(|error| failed(format!("{url}: {error}")))?;
-        let tops: BTreeSet<&str> = members
-            .names
-            .iter()
-            .filter_map(|member| member.split_once('/').map(|(top, _)| top))
-            .collect();
-        let strip_prefix = match tops.iter().collect::<Vec<_>>().as_slice() {
-            [top] if members.names.iter().all(|member| member.contains('/')) => (**top).to_owned(),
-            _ => String::new(),
-        };
-        let path = |file: &str| {
-            if strip_prefix.is_empty() {
-                file.to_owned()
-            } else {
-                format!("{strip_prefix}/{file}")
-            }
-        };
-        let main = main_candidates(name)
-            .into_iter()
-            .find(|candidate| members.names.contains(&path(candidate)))
-            .ok_or_else(|| {
-                failed(format!(
-                    "no root source file; expected one of {}",
-                    main_candidates(name).join(", ")
-                ))
-            })?;
-        let deps = match members.files.get(&path(&self.manifest)) {
-            Some(zon) => {
-                nested_dependencies(&self.manifest, &String::from_utf8_lossy(zon), selected)
-                    .map_err(failed)?
-            }
-            None => Vec::new(),
-        };
-        Ok(Described {
-            dependency: dependency.clone(),
-            deps,
-            main,
-            sha256: dx_digest::sha256_hex(&bytes),
-            strip_prefix,
-        })
-    }
-
-    #[must_use]
-    /// Implements new.
-    #[inline]
-    pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
-        Self {
-            download,
-            manifest: spec.manifest.first().cloned().unwrap_or_default(),
-        }
-    }
-
-    #[must_use]
-    /// Implements spec.
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-}
-
-const MEMBER_LIMIT: u64 = 8 << 20i32;
-
-#[derive(Clone, Copy)]
-enum Kind {
-    TarGz,
-    TarXz,
-    TarZst,
-    Zip,
-}
-
 fn archive_kind(url: &str) -> Option<Kind> {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     if path.ends_with(".tar.gz") || path.ends_with(".tgz") {
@@ -292,65 +417,6 @@ fn archive_kind(url: &str) -> Option<Kind> {
         Some(Kind::Zip)
     } else {
         None
-    }
-}
-
-struct Members {
-    files: BTreeMap<String, Vec<u8>>,
-    names: BTreeSet<String>,
-}
-
-impl Members {
-    fn add(
-        &mut self,
-        wanted: &[String],
-    ) -> impl FnMut(&str, dx_archive::EntryKind, &mut dyn Read) -> io::Result<()> {
-        |name, kind, body| {
-            if kind != dx_archive::EntryKind::File {
-                return Ok(());
-            }
-            let is_wanted = wanted.iter().any(|file| {
-                name == file || name.split_once('/').is_some_and(|(_, rest)| rest == file)
-            });
-            if is_wanted {
-                let mut bytes = Vec::new();
-                let _unused2 = body.read_to_end(&mut bytes)?;
-                let _unused3 = self.files.insert(name.to_owned(), bytes);
-            }
-            let _unused4 = self.names.insert(name.to_owned());
-            Ok(())
-        }
-    }
-}
-
-const LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 16i32,
-    max_entry_bytes: MEMBER_LIMIT,
-    max_total_bytes: 64 << 20i32,
-};
-
-const XZ_TAR_LIMIT: u64 = 2 * LIMITS.max_total_bytes;
-
-struct CappedTar {
-    bytes: Vec<u8>,
-    exceeded: bool,
-}
-
-impl Write for CappedTar {
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
-        if total > XZ_TAR_LIMIT {
-            self.exceeded = true;
-            return Err(io::Error::other(format!(
-                "xz stream exceeds {XZ_TAR_LIMIT} bytes"
-            )));
-        }
-        self.bytes.extend_from_slice(buf);
-        Ok(buf.len())
     }
 }
 
@@ -426,72 +492,6 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
             && matches!(package.archives.as_slice(), [archive] if archive.urls == [dependency.url.as_str()])
             && package.extra.contains_key("zig_main")
     })
-}
-
-impl Resolver for Zig<'_> {
-    #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let text = fs::read_to_string(scratch.set().join(&self.manifest))
-            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let selected = parse_dependencies(&text)
-            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let mut kept: BTreeMap<&str, &Package> = selected
-            .values()
-            .filter_map(|dependency| {
-                Some((
-                    dependency.name.as_str(),
-                    old.and_then(|lock| unchanged(lock, dependency))?,
-                ))
-            })
-            .collect();
-        loop {
-            let stale: Vec<&str> = kept
-                .iter()
-                .filter(|(_, package)| {
-                    package
-                        .deps
-                        .iter()
-                        .any(|dep| !kept.contains_key(dep.as_str()))
-                })
-                .map(|(name, _)| *name)
-                .collect();
-            if stale.is_empty() {
-                break;
-            }
-            for name in stale {
-                let _unused5 = kept.remove(name);
-            }
-        }
-        let mut packages = Vec::new();
-        for dependency in selected.values() {
-            if let Some(package) = kept.get(dependency.name.as_str()) {
-                packages.push((*package).clone());
-                continue;
-            }
-            let described = self.describe(dependency, &selected)?;
-            let mut extra = BTreeMap::new();
-            let _unused6 = extra.insert("zig_main".to_owned(), json!(described.main));
-            packages.push(Package {
-                archives: vec![Archive {
-                    kind: String::new(),
-                    platform: String::new(),
-                    sha256: described.sha256,
-                    strip_prefix: described.strip_prefix,
-                    urls: vec![described.dependency.url.clone()],
-                }],
-                deps: described.deps,
-                dev: false,
-                extra,
-                name: described.dependency.name.clone(),
-                provides: vec![described.dependency.name.clone()],
-                version: described.dependency.hash.clone(),
-            });
-        }
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
-    }
 }
 
 /// Implements run process.

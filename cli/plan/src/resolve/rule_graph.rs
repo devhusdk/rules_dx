@@ -47,16 +47,16 @@ const QUERY_FLAGS: [&str; 8] = [
 /// The build graph of the workspace, loaded from one query of the BUILD rules.
 #[derive(Debug)]
 pub struct RuleGraph {
+    filter_tags: HashMap<String, Vec<String>>,
+    generators: HashMap<String, String>,
     inputs: BTreeMap<String, Vec<String>>,
-    users: HashMap<String, Vec<String>>,
+    kinds: HashMap<String, String>,
     manual: HashSet<String>,
     release: HashSet<String>,
-    kinds: HashMap<String, String>,
-    filter_tags: HashMap<String, Vec<String>>,
-    test_tags: HashMap<String, Vec<String>>,
     source_readers: HashMap<String, Vec<String>>,
-    generators: HashMap<String, String>,
+    test_tags: HashMap<String, Vec<String>>,
     unloaded: Option<Unloaded>,
+    users: HashMap<String, Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -67,8 +67,8 @@ struct Unloaded {
 }
 
 struct Reached<'a> {
-    seeds: &'a [String],
     reached: HashSet<&'a str>,
+    seeds: &'a [String],
 }
 
 impl RuleGraph {
@@ -95,7 +95,7 @@ impl RuleGraph {
     #[inline]
     pub fn affected_tests(&self, seeds: &[String], rules: &[String]) -> Vec<String> {
         let reached = self.reach(seeds);
-        self.collect_tests(rules, Some(&Reached { seeds, reached }))
+        self.collect_tests(rules, Some(&Reached { reached, seeds }))
     }
 
     /// Returns the rules without those of kinds that dx does not check, such as filegroups and genrules.
@@ -945,9 +945,9 @@ mod tests {
     const HUB_PERL_LOCK: &str = "@@+dx_prebuilt+dx_prebuilt//dx:perl_lock";
 
     pub(crate) struct Answer {
+        pub(crate) argv: RefCell<Vec<Vec<String>>>,
         pub(crate) code: Option<i32>,
         pub(crate) stdout: String,
-        pub(crate) argv: RefCell<Vec<Vec<String>>>,
     }
 
     impl QueryRunner for Answer {

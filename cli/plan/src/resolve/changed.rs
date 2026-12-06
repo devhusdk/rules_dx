@@ -21,41 +21,41 @@ const SHOWN_REPOS: usize = 5;
 /// A scope that was widened and the repositories it covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidenedScope {
-    /// Scope that was widened.
-    pub scope: String,
     /// Why the scope was widened.
     pub reason: String,
     /// Repositories the widened scope covers.
     pub repos: Vec<String>,
+    /// Scope that was widened.
+    pub scope: String,
 }
 
 /// Aspects a change reaches, with the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AspectWidening {
-    /// Why the aspects widen.
-    pub reason: String,
     /// Labels of the aspects the change reaches.
     pub aspects: BTreeSet<String>,
+    /// Why the aspects widen.
+    pub reason: String,
 }
 
 /// The targets selected for a change, with what was widened.
 #[derive(Debug)]
 pub struct AffectedSelection {
-    /// Labels selected for the change.
-    pub targets: Vec<String>,
-    /// Scopes widened to their owners.
-    pub widened: Vec<WidenedScope>,
     /// Aspects widened through aspect edges.
     pub aspect_widened: Vec<AspectWidening>,
     /// Rule graph the selection was built from, when loaded.
     pub graph: Option<RuleGraph>,
+    /// Labels selected for the change.
+    pub targets: Vec<String>,
+    /// Scopes widened to their owners.
+    pub widened: Vec<WidenedScope>,
 }
 
 struct ModuleInputPaths {
-    paths: BTreeSet<String>,
-    routed: BTreeSet<String>,
-    readers: BTreeMap<String, BTreeSet<(String, String)>>,
     fallback: bool,
+    paths: BTreeSet<String>,
+    readers: BTreeMap<String, BTreeSet<(String, String)>>,
+    routed: BTreeSet<String>,
 }
 
 impl ModuleInputPaths {
@@ -66,10 +66,10 @@ impl ModuleInputPaths {
 }
 
 struct ModuleEdit {
-    path: String,
-    modules: BTreeSet<String>,
-    scopes: BTreeSet<Scope>,
     loads: Vec<String>,
+    modules: BTreeSet<String>,
+    path: String,
+    scopes: BTreeSet<Scope>,
 }
 
 type ModuleFiles = (Vec<Option<String>>, Vec<dx_module_bazel::ModuleFile>);
@@ -84,9 +84,9 @@ enum Fallback {
 type Extensions = BTreeMap<String, BTreeSet<String>>;
 
 struct Users<'a> {
-    workspace: &'a Path,
     aspect_labels: &'a [String],
     graph: &'a RuleGraph,
+    workspace: &'a Path,
 }
 
 impl Users<'_> {
@@ -1919,10 +1919,10 @@ pub fn resolve_affected(
     targets.sort();
     targets.dedup();
     Ok(AffectedSelection {
-        targets,
-        widened,
         aspect_widened,
         graph,
+        targets,
+        widened,
     })
 }
 
@@ -1983,10 +1983,10 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     struct Update {
         leaf: &'static str,
         leaf_extra: &'static str,
-        user_extra: &'static str,
+        lock_extra: serde_json::Value,
         other_extra: &'static str,
         root_extra: &'static str,
-        lock_extra: serde_json::Value,
+        user_extra: &'static str,
     }
 
     struct EditWorkspace {

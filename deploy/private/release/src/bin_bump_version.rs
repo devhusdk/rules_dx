@@ -25,32 +25,26 @@ const CONSUMER_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"";
 const MODULE_NAME: &str = "name = \"rules_dx\"";
 
 struct Edit {
-    marker: &'static str,
     after: Option<&'static str>,
+    marker: &'static str,
     pin: bool,
 }
 
 #[derive(Debug)]
 enum BumpError {
-    Version {
-        version: String,
-    },
     Commit {
         commit: String,
     },
-    NoMarker {
-        file: String,
-        marker: &'static str,
-    },
+    DigestInput(PathIoError),
     DigestLine {
         line: String,
     },
-    DigestInput(PathIoError),
-    Io(PathIoError),
     Git {
         args: String,
         source: RunError,
     },
+    Io(PathIoError),
+    Lock(String),
     MissingInput {
         commit: String,
         file: String,
@@ -59,13 +53,19 @@ enum BumpError {
     NoAffectedOnPr {
         commit: String,
     },
-    WorkflowRefValue,
+    NoMarker {
+        file: String,
+        marker: &'static str,
+    },
     Unexpected {
         arg: String,
     },
     Usage,
+    Version {
+        version: String,
+    },
+    WorkflowRefValue,
     Workspace,
-    Lock(String),
 }
 
 impl fmt::Display for BumpError {

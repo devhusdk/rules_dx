@@ -24,8 +24,8 @@ pub struct Inputs {
 /// The workflow run that produced the cell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
-    repository: String,
     id: String,
+    repository: String,
     server_url: String,
     sha: String,
 }

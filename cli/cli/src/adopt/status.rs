@@ -35,8 +35,8 @@ const BAZEL_WRAPPER_PS1_REL: &str = "tools/bazel.ps1";
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
-    tools: Vec<FamilyToolsEvent>,
     problem: Option<dx_adopt::StatusCheck>,
+    tools: Vec<FamilyToolsEvent>,
 }
 
 fn effect_of(command: Command) -> &'static str {
@@ -348,8 +348,8 @@ fn bindings(workspace: &Path) -> Bindings {
     };
     Bindings {
         configs,
-        tools,
         problem,
+        tools,
     }
 }
 

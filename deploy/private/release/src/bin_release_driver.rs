@@ -20,9 +20,9 @@ const DEFAULT_REPO: &str = "devhusdk/rules_dx";
 const GH_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(300);
 
 struct GhBackend {
+    api: String,
     program: String,
     token: Option<String>,
-    api: String,
 }
 
 impl GhBackend {
@@ -62,8 +62,8 @@ type StagedAssets = (Vec<(String, String)>, BTreeMap<String, String>);
 
 #[derive(Debug)]
 enum StageError {
-    InvalidPath { asset: String },
     Hash { asset: String, source: io::Error },
+    InvalidPath { asset: String },
 }
 
 impl fmt::Display for StageError {

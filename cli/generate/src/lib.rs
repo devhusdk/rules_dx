@@ -175,9 +175,14 @@ pub struct Inputs {
 /// The `GenerateError` enum.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
-    /// The `Selection` variant.
-    #[error(transparent)]
-    Selection(#[from] SelectionProblem),
+    /// The `Merge` variant.
+    #[error("{build}: {source}")]
+    Merge {
+        /// The `build` field.
+        build: String,
+        /// The `source` field.
+        source: dx_merge::Error,
+    },
     /// The `NarrowExport` variant.
     #[error(
         "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
@@ -214,14 +219,9 @@ pub enum GenerateError {
         /// The `problem` field.
         problem: String,
     },
-    /// The `Merge` variant.
-    #[error("{build}: {source}")]
-    Merge {
-        /// The `build` field.
-        build: String,
-        /// The `source` field.
-        source: dx_merge::Error,
-    },
+    /// The `Selection` variant.
+    #[error(transparent)]
+    Selection(#[from] SelectionProblem),
 }
 
 struct Tool {
@@ -239,9 +239,9 @@ impl Tool {
 }
 
 enum Value {
-    Str(String),
-    List(Vec<Self>),
     Dict(Vec<(String, Self)>),
+    List(Vec<Self>),
+    Str(String),
 }
 
 struct Literal<'input> {

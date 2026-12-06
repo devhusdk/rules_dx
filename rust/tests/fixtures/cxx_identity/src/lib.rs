@@ -1,3 +1,5 @@
+//! Fixture library whose identity the cxx bridge test checks.
+
 /// Implements identity version.
 #[inline]
 #[must_use]

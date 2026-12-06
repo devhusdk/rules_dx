@@ -5,6 +5,7 @@ use std::pin::Pin;
 use cxx_qt::CxxQtType;
 use ledger::Ledger;
 
+/// Bridge that exposes the ledger model to QML.
 #[cxx_qt::bridge]
 pub mod qobject {
     extern "RustQt" {
@@ -15,14 +16,17 @@ pub mod qobject {
         #[qproperty(i64, checksum, READ, NOTIFY)]
         type LedgerModel = super::LedgerRust;
 
+        /// Adds the amount to the ledger and reports whether it was accepted.
         #[qinvokable]
         fn add(self: Pin<&mut LedgerModel>, amount: i32) -> bool;
 
+        /// Emitted when the ledger rejects an amount.
         #[qsignal]
         fn rejected(self: Pin<&mut LedgerModel>, amount: i32);
     }
 }
 
+/// Rust state behind the ledger model.
 pub struct LedgerRust {
     count: i32,
     total: i32,
@@ -43,6 +47,7 @@ impl Default for LedgerRust {
 }
 
 impl qobject::LedgerModel {
+    /// Adds the amount to the ledger, updates the properties and emits the change signals.
     pub fn add(mut self: Pin<&mut Self>, amount: i32) -> bool {
         let mut rust = self.as_mut().rust_mut();
         if rust.ledger.add(amount).is_err() {

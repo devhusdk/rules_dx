@@ -56,11 +56,20 @@ pub enum ArgsError {
     /// The api pair case.
     ApiPair,
     /// The missing value.
-    MissingValue { flag: String },
+    MissingValue {
+        /// The command-line flag.
+        flag: String,
+    },
     /// The required.
-    Required { flag: String },
+    Required {
+        /// The command-line flag.
+        flag: String,
+    },
     /// The unknown.
-    Unknown { flag: String },
+    Unknown {
+        /// The command-line flag.
+        flag: String,
+    },
 }
 
 impl fmt::Display for ArgsError {

@@ -1,3 +1,5 @@
+//! Renders the dx preset bazelrc.
+
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
@@ -430,7 +432,10 @@ pub enum ImportState {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PresetError {
     /// Root file repeats preset lines.
-    OwnedCollision { lines: String },
+    OwnedCollision {
+        /// The preset lines the root file repeats.
+        lines: String,
+    },
 }
 
 impl core::fmt::Display for PresetError {

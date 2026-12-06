@@ -1,3 +1,5 @@
+//! Tests the dynamic libraries of the Qt tools.
+
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

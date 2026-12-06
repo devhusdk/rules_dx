@@ -1,3 +1,5 @@
+//! Extracts the documentation IR from Avro schemas.
+
 #[cfg(test)]
 mod lib_tests;
 use std::collections::BTreeMap;
@@ -25,7 +27,12 @@ pub enum ArgsError {
     /// `NotPair`.
     /// `NotPair`.
     /// `NotPair`.
-    NotPair { flag: String, value: String },
+    NotPair {
+        /// The command-line flag.
+        flag: String,
+        /// The value given for the flag.
+        value: String,
+    },
 }
 
 impl fmt::Display for ArgsError {

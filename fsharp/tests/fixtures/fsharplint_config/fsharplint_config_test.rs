@@ -1,3 +1,5 @@
+//! Tests the `FSharpLint` configuration.
+
 fn rules(env: &str) -> Vec<String> {
     let text = std::fs::read_to_string(dx_testing::env_file(env)).expect("read lint output");
     text.lines()

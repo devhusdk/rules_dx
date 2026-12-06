@@ -508,6 +508,7 @@ pub fn executable_script(path: &Path, body: &str) {
     fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod script");
 }
 
+/// Writes the script body to the path; a script is runnable without a mode change off Unix.
 #[cfg(not(unix))]
 #[track_caller]
 #[expect(

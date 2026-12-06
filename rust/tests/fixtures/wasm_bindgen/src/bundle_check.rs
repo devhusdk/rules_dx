@@ -1,3 +1,5 @@
+//! Checks the wasm bundles built from the `wasm_bindgen` fixture.
+
 use std::path::PathBuf;
 
 fn bundle_path(name: &str) -> PathBuf {

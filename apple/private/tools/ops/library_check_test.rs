@@ -1,3 +1,5 @@
+//! Tests the library check operation.
+
 mod fake;
 
 use dx_apple_ops::library_check::run;

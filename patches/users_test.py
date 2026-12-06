@@ -201,7 +201,7 @@ class UsersTest(unittest.TestCase):
             'text: include_str!("copies/foo/a.patch") }] }' in text
         )
         assert '("linux_amd64", "go.tgz", "abc")' in text
-        assert "//" not in text
+        assert "copies//" not in text
 
 
 if __name__ == "__main__":

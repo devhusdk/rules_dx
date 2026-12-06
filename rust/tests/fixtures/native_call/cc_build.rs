@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::write(
         out_dir.join("cc_probe.rs"),
         format!(
-            "pub const CC_PATH: &str = {:?};\n",
+            "/// Path of the C compiler the build script found.\npub const CC_PATH: &str = {:?};\n",
             compiler.path().display().to_string()
         ),
     )?;

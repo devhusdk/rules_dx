@@ -21,9 +21,15 @@ const KEY_EXCLUDED: &str = "go.excluded";
 /// The go extract error.
 pub enum GoExtractError {
     /// The empty name.
-    EmptyName { at: String },
+    EmptyName {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// The invalid importpath.
-    InvalidImportpath { importpath: String },
+    InvalidImportpath {
+        /// The rejected import path.
+        importpath: String,
+    },
     /// The invalid ir case.
     InvalidIr(documentation_ir::Error),
     /// The json case.
@@ -33,17 +39,38 @@ pub enum GoExtractError {
     /// The no symbols case.
     NoSymbols,
     /// The not object.
-    NotObject { at: String },
+    NotObject {
+        /// Where in the input the problem was found.
+        at: String,
+    },
     /// The read case.
     Read(PathIoError),
     /// The receiver mismatch.
-    ReceiverMismatch { at: String, name: String },
+    ReceiverMismatch {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The receiver name that does not match.
+        name: String,
+    },
     /// The unknown kind.
-    UnknownKind { at: String, kind: String },
+    UnknownKind {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The kind that is not recognized.
+        kind: String,
+    },
     /// The unknown type kind.
-    UnknownTypeKind { at: String, type_kind: String },
+    UnknownTypeKind {
+        /// Where in the input the problem was found.
+        at: String,
+        /// The type kind that is not recognized.
+        type_kind: String,
+    },
     /// The unsupported schema.
-    UnsupportedSchema { found: u64 },
+    UnsupportedSchema {
+        /// The schema version found in the input.
+        found: u64,
+    },
     /// The write case.
     Write(WriteShardError),
 }

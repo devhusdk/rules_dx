@@ -27,27 +27,57 @@ pub enum Problem {
     /// The `HostLine` variant.
     HostLine(String),
     /// The `MatrixExclude` variant.
-    MatrixExclude { job: String },
+    MatrixExclude {
+        /// The workflow job.
+        job: String,
+    },
     /// The `MatrixPlatform` variant.
-    MatrixPlatform { job: String },
+    MatrixPlatform {
+        /// The workflow job.
+        job: String,
+    },
     /// The `NoJobs` variant.
     NoJobs,
     /// The `NoMatrixInclude` variant.
-    NoMatrixInclude { job: String },
+    NoMatrixInclude {
+        /// The workflow job.
+        job: String,
+    },
     /// The `NoRunsOn` variant.
-    NoRunsOn { job: String },
+    NoRunsOn {
+        /// The workflow job.
+        job: String,
+    },
     /// The `NotList` variant.
     NotList(&'static str),
     /// The `NotString` variant.
     NotString(&'static str),
     /// The `PlatformWithoutRunner` variant.
-    PlatformWithoutRunner { job: String, platform: String },
+    PlatformWithoutRunner {
+        /// The workflow job.
+        job: String,
+        /// The platform that has no runner.
+        platform: String,
+    },
     /// The `TagPattern` variant.
-    TagPattern { job: String, tag: String },
+    TagPattern {
+        /// The workflow job.
+        job: String,
+        /// The tag pattern.
+        tag: String,
+    },
     /// The `UnknownRunner` variant.
-    UnknownRunner { job: String, label: String },
+    UnknownRunner {
+        /// The workflow job.
+        job: String,
+        /// The runner label that is not recognized.
+        label: String,
+    },
     /// The `UnterminatedTag` variant.
-    UnterminatedTag { job: String },
+    UnterminatedTag {
+        /// The workflow job.
+        job: String,
+    },
     /// The `Yaml` variant.
     Yaml(yaml_serde::Error),
 }

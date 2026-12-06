@@ -1,3 +1,5 @@
+//! Command-line entry point of the Swift lock tool.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::io::{self, Write as _};

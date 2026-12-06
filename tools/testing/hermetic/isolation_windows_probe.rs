@@ -1,3 +1,5 @@
+//! Probes what a Windows `AppContainer` isolates.
+
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs as _};
 use std::process::{Command, ExitCode, Stdio};

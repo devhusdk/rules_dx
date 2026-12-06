@@ -303,6 +303,7 @@ pub(crate) fn identity_regexp(repository: &str) -> String {
     )
 }
 
+/// Builds the cosign argv that signs an asset into a bundle.
 #[must_use]
 #[inline]
 pub fn sign_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<String> {
@@ -324,6 +325,7 @@ pub(crate) fn sign_key_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<Stri
     argv
 }
 
+/// Builds the cosign argv that verifies an asset against its bundle.
 #[must_use]
 #[inline]
 pub fn verify_argv(
@@ -382,6 +384,7 @@ pub(crate) fn verify_regexp_argv(
     )
 }
 
+/// Extracts the git version from the cosign version output.
 #[inline]
 pub fn cosign_git_version(version_output: &str) -> Option<&str> {
     version_output
@@ -390,6 +393,7 @@ pub fn cosign_git_version(version_output: &str) -> Option<&str> {
         .map(str::trim)
 }
 
+/// Whether the cosign version output reports the wanted version.
 #[must_use]
 #[inline]
 pub fn signing_version_ok(version_output: &str, want: &str) -> bool {
@@ -412,6 +416,7 @@ fn inherited_command(binary: &str) -> Command {
     command
 }
 
+/// Checks that the installed cosign matches the pinned version.
 #[inline]
 pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     let actual =
@@ -439,6 +444,7 @@ pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     Ok(())
 }
 
+/// Signs one asset into its bundle and verifies it when asked.
 #[inline]
 pub fn sign_one(
     pin: &CosignPin<'_>,

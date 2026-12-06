@@ -1486,7 +1486,7 @@ fn rust_names(name: &str, doc: &str, names: &[String]) -> Result<String, String>
 fn platforms_rs(table: &Value) -> Result<String, String> {
     let parsed = platform_table(table)?;
     Ok(format!(
-        "{}{}",
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n{}{}",
         rust_names(
             "HOST_PLATFORMS",
             "Platforms that can host the toolchain.",
@@ -2132,7 +2132,7 @@ mod tests {
         assert!(text.contains("visibility(\"public\")"), "{text}");
         assert_eq!(
             platforms_rs(&sample_platforms()).unwrap(),
-            "/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n"
+            "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n"
         );
     }
 

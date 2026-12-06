@@ -1,3 +1,5 @@
+//! Tests the Perl lock resolver.
+
 use dx_lock::{Args, Error, Outcome, run};
 use dx_lock_testing::FixtureFetch;
 use perl_lock::{Cpan, packages, parse_requires, parse_snapshot};

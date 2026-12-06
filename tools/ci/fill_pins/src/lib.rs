@@ -1,3 +1,5 @@
+//! Fills the pinned checksums of the release manifests.
+
 extern crate alloc;
 
 use alloc::collections::BTreeMap;

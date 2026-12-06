@@ -1,3 +1,5 @@
+//! Helpers shared by the documentation shard tests.
+
 use documentation_ir::decode_shard;
 use documentation_ir::proto::{DocIr, Symbol};
 

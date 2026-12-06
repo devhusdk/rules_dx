@@ -14,7 +14,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::write(
         out_dir.join("build_probe.rs"),
         format!(
-            "pub const BUILD_SCRIPT_HOST: &str = {host:?};\n\
+            "/// Host the build script ran on.\n\
+            pub const BUILD_SCRIPT_HOST: &str = {host:?};\n\
+            /// Target the build script built for.\n\
             pub const BUILD_SCRIPT_TARGET: &str = {target:?};\n"
         ),
     )?;

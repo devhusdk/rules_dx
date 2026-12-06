@@ -382,6 +382,7 @@ REAL_SUBJECT_BY_CLASS = {
     "cue": _real_aspect_subject,
     "pkl": _real_aspect_subject,
     "flatbuffers": _real_aspect_subject,
+    "protobuf": _real_aspect_subject,
     "fortran": _real_aspect_subject,
     "elixir": real_beam_aspect_subject,
     "erlang": real_beam_aspect_subject,

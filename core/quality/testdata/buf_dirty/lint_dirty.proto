@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package lintdirty;
+
+message lint_dirty {
+  string Name = 1;
+}

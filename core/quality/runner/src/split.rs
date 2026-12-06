@@ -64,7 +64,20 @@ fn split_tool(
         config_rel: entry.config_rel.clone(),
         dialect: entry.dialect.clone(),
         edition: entry.edition.clone(),
-        extra_env: entry.env.clone(),
+        extra_env: entry
+            .env
+            .iter()
+            .map(|pair| {
+                if tool_id == "buf" && pair.0 == "DX_BUF_BREAKING_AGAINST" {
+                    (
+                        pair.0.clone(),
+                        Path::new(EXECROOT).join(&pair.1).to_string_lossy().into_owned(),
+                    )
+                } else {
+                    pair.clone()
+                }
+            })
+            .collect(),
         path_tools: entry.path_tools.clone(),
         search_paths: entry
             .search_paths

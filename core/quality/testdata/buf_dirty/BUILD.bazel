@@ -1,0 +1,17 @@
+load("@rules_proto//proto:defs.bzl", "proto_library")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+[
+    proto_library(
+        name = name,
+        testonly = True,
+        srcs = [name + ".proto"],
+        tags = ["manual"],
+    )
+    for name in [
+        "lint_dirty",
+        "typecheck_dirty",
+        "format_dirty",
+    ]
+]

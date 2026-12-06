@@ -11,6 +11,7 @@ use super::config_tools::{
     DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
     preflight_invocation, structure_test_configs, trivy_severities,
 };
+use super::schema::{breaking_image, check_buf_config, matching_import};
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::sqlfluff::plan_sqlfluff;
 use super::staging::qml_import_roots_of_texts;
@@ -31,6 +32,7 @@ use std::path::{Component, Path, PathBuf};
 /// Rows for the tools that plan through `plan`; the row itself builds nothing.
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("avro_tools"),
+    row("buf"),
     row("capnp"),
     row("container_structure_test"),
     row("credo"),
@@ -195,6 +197,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
         "typecheck" => matches!(
             tool_id,
             "avro_tools"
+                | "buf"
                 | "capnp"
                 | "container_structure_test"
                 | "cue"
@@ -213,6 +216,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
         "lint" => matches!(
             tool_id,
             "avro_tools"
+                | "buf"
                 | "capnp"
                 | "credo"
                 | "elvis"
@@ -236,7 +240,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "weeder"
                 | "zanuda"
         ),
-        "format" => tool_id == "sqlfluff",
+        "format" => matches!(tool_id, "buf" | "sqlfluff"),
         _ => false,
     }
 }
@@ -300,17 +304,7 @@ pub(super) fn plan(
                 })
                 .collect()
         }
-        "thrift" => {
-            let out = input.scratch_root.join(".dx-thrift-out");
-            made.dirs.push(tokenized(tool_id, root, out.as_os_str())?);
-            files
-                .iter()
-                .map(|name| {
-                    let file = staged_path(input.scratch_root, name);
-                    commands::thrift_check(binary, &file, input.scratch_root, &out)
-                })
-                .collect()
-        }
+        "thrift" => thrift_steps(input, files, root, &mut made)?,
         "trivy_image_config" => trivy_steps(input, files, root, &mut made)?,
         "container_structure_test" => structure_test_steps(input, files, root, &mut made)?,
         "cue" => cue_steps(input, files, around)?,
@@ -348,6 +342,7 @@ pub(super) fn plan(
             // `--dir` once per file, as the full runner passes it; `${files}` would expand to one flag.
             vec![commands::pmd_check(binary, &refs, required(tool_id, input)?)]
         }
+        "buf" => buf_steps(input, files, around, root, &mut made)?,
         "fortitude" => fortitude_steps(input, files),
         "fsharplint" => fsharplint_steps(input, files, around)?,
         "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
@@ -550,6 +545,25 @@ fn ty_steps(
     )])
 }
 
+/// One thrift compile per file into one output directory exec makes first.
+fn thrift_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "thrift";
+    let out = input.scratch_root.join(".dx-thrift-out");
+    made.dirs.push(tokenized(TOOL, root, out.as_os_str())?);
+    Ok(files
+        .iter()
+        .map(|name| {
+            let file = staged_path(input.scratch_root, name);
+            commands::thrift_check(&input.tool.binary, &file, input.scratch_root, &out)
+        })
+        .collect())
+}
+
 /// One fsharplint spawn over the staged files, with the compile context the F# aspect wrote among the tool files.
 fn fsharplint_steps(
     input: &CheckInput<'_>,
@@ -585,6 +599,105 @@ fn fsharplint_steps(
         &flags,
         input.config,
     )])
+}
+
+/// The buf spawns of one stage, after the config check the full runner makes first: a format check per file, or one lint or build over the files with each import copy standing in for the file it matches, then the breaking check against the base image when one is named.
+fn buf_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "buf";
+    if let Some(text) = buf_config_text(input, around)? {
+        check_buf_config(TOOL, &text)?;
+    }
+    let binary = &input.tool.binary;
+    let scratch_root = input.scratch_root;
+    let cwd = scratch_root.join(RealBackend::cwd_rel(TOOL, input.tool.config_rel.as_deref()));
+    if input.capability == "format" {
+        return Ok(files
+            .iter()
+            .map(|name| {
+                let file = staged_path(scratch_root, name);
+                commands::buf_format_check(binary, &[file.as_path()], &cwd, input.config)
+            })
+            .collect());
+    }
+    let mut candidates = Vec::with_capacity(around.resolves.len());
+    for name in around.resolves {
+        candidates.push((
+            name.as_str(),
+            staged_path(scratch_root, name),
+            source(TOOL, name, around.sources)?.to_vec(),
+        ));
+    }
+    let borrowed: Vec<(&str, &Path, Vec<u8>)> = candidates
+        .iter()
+        .map(|candidate| (candidate.0, candidate.1.as_path(), candidate.2.clone()))
+        .collect();
+    let mut targets: Vec<PathBuf> = Vec::with_capacity(files.len());
+    for name in files {
+        let copy = matching_import(name, source(TOOL, name, around.sources)?, &borrowed);
+        targets.push(copy.unwrap_or_else(|| staged_path(scratch_root, name)));
+    }
+    let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
+    let image_dir = scratch_root.join(".dx-buf-out");
+    made.dirs
+        .push(tokenized(TOOL, root, image_dir.as_os_str())?);
+    let typecheck = input.capability == "typecheck";
+    let mut steps = vec![if typecheck {
+        commands::buf_build_check(
+            binary,
+            &refs,
+            &cwd,
+            input.config,
+            &image_dir.join("image.binpb"),
+        )
+    } else {
+        commands::buf_lint_check(binary, &refs, &cwd, input.config)
+    }];
+    if !typecheck && let Some(image) = breaking_image(TOOL, input.tool)? {
+        steps.push(commands::buf_breaking_check(
+            binary,
+            &image,
+            &cwd,
+            input.config,
+        ));
+    }
+    Ok(steps)
+}
+
+/// The text of the config the full runner would read: the bound one, or a `buf.yaml` the stage holds at its root.
+fn buf_config_text(
+    input: &CheckInput<'_>,
+    around: &Surroundings<'_>,
+) -> Result<Option<String>, RunnerError> {
+    const TOOL: &str = "buf";
+    let bytes = if input.config.is_some() {
+        Some(
+            input
+                .tool
+                .bound_config()
+                .ok_or_else(|| execution(TOOL, "read config: the bound config was not staged".to_owned()))?,
+        )
+    } else {
+        around
+            .sources
+            .iter()
+            .find(|source| source.path == "buf.yaml")
+            .map(|source| source.bytes.as_slice())
+            .or_else(|| {
+                input
+                    .tool
+                    .tool_files
+                    .iter()
+                    .find(|entry| entry.0 == "buf.yaml")
+                    .map(|entry| entry.1.as_slice())
+            })
+    };
+    bytes.map(|found| text(TOOL, "config", found)).transpose()
 }
 
 /// One pkl-lsp spawn over the staged files, with the home directory it writes its caches to made first.

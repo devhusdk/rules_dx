@@ -1,2 +1,13 @@
----
-rules: {}
+rules:
+  custom:
+    chained-rule-body:
+      level: error
+    narrow-argument:
+      level: error
+    one-liner-rule:
+      level: error
+    prefer-value-in-head:
+      level: error
+  performance:
+    equals-over-count:
+      level: error

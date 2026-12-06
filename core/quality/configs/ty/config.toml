@@ -1,5 +1,6 @@
 [rules]
 all = "error"
+# redundant-condition-strict: preview, ty keeps it off by default while it reports false positives
 redundant-condition-strict = "ignore"
 
 [terminal]

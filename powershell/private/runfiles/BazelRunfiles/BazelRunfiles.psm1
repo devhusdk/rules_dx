@@ -238,7 +238,8 @@ function Read-BazelRunfilesRepoMapping {
         # Bazel writes one `prefix*` row for every repo of a module extension that shares a mapping.
         if ($fields[0].EndsWith('*')) {
             $Context.PrefixMapping.Add(@($fields[0].Substring(0, $fields[0].Length - 1), $fields[1], $fields[2]))
-        } else {
+        }
+        else {
             $Context.RepoMapping["$($fields[0]),$($fields[1])"] = $fields[2]
         }
     }

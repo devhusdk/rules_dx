@@ -2,18 +2,25 @@ package main;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use DxBench qw(run_benchmarks);
 
-my @numbers = ( 1 .. 1000 );
+use constant MAX_NUMBER => 1000;
+
+my @numbers = ( 1 .. MAX_NUMBER );
 
 run_benchmarks(
     [
         sum_loop => sub {
             my $total = 0;
-            $total += $_ for @numbers;
+            for my $number (@numbers) {
+                $total += $number;
+            }
             return $total;
         },
-        sum_join => sub { return length join '+', @numbers },
+        sum_join => sub { return length join q{+}, @numbers },
     ],
     iterations => 20,
     rounds     => 3,

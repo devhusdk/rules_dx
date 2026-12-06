@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_lua_selene_complexity
+capability LINT
+stages 1
+stage selene classes=lua sources=matrix/selene_config/complex.lua
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING selene high_cyclomatic_complexity matrix/selene_config/complex.lua 6 30 fixable=false "cyclomatic complexity is too high (46 > 40)"
+terminal 1
+terminal WARNING selene high_cyclomatic_complexity matrix/selene_config/complex.lua 6 30 fixable=false "cyclomatic complexity is too high (46 > 40)"
+replacements 0

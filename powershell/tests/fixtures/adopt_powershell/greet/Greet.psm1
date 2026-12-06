@@ -2,7 +2,7 @@
 function Get-AdoptGreeting {
     [OutputType([string])]
     param(
-        [string]$Name = "powershell"
+        [string]$Name = 'powershell'
     )
     return "hello $Name"
 }

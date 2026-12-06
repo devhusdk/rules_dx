@@ -31,6 +31,7 @@ def _php_impl(mctx):
     for name, pin in [
         ("dx_unused_public", tools["unused_public"]),
         ("dx_webmozart_assert", tools["webmozart_assert"]),
+        ("dx_phpstan_deprecation_rules", tools["phpstan_deprecation_rules"]),
         ("dx_phpstan_strict_rules", tools["phpstan_strict_rules"]),
     ]:
         php_archive(

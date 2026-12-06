@@ -2,14 +2,19 @@ package main;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use English qw(-no_match_vars);
 
 use Test::More tests => 4;
 use Inventory::Item;
 
-my $item = Inventory::Item->new( name => 'pears', units => 24 );
+use constant PEARS => 24;
+
+my $item = Inventory::Item->new( name => 'pears', units => PEARS );
 is( $item->name,  'pears', 'keeps the name' );
-is( $item->units, 24,      'keeps the units' );
+is( $item->units, PEARS,   'keeps the units' );
 
 my $zero_lived = eval { Inventory::Item->new( name => 'pears', units => 0 ); 1 };
 is(

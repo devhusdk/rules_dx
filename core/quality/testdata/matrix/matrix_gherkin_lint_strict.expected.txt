@@ -1,0 +1,49 @@
+producer //core/quality/testdata:matrix_gherkin_lint_strict
+capability LINT
+stages 1
+stage gplint classes=gherkin sources=matrix/gplint_strict_a.feature,matrix/gplint_strict_b.feature,matrix/gplint_strict_c.feature
+completed_rounds 1
+convergence STABLE
+initial 20
+initial WARNING gplint allow-all-caps matrix/gplint_strict_a.feature 17 17 fixable=false "Scenario with all caps are not allowed."
+initial WARNING gplint name-length matrix/gplint_strict_a.feature 56 56 fixable=false "Scenario name is too long. Length of 79 is longer than the maximum allowed: 70"
+initial WARNING gplint scenario-size matrix/gplint_strict_a.feature 170 170 fixable=false "Element Scenario too long: actual 16, expected 15"
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 205 205 fixable=false "Step \"Given step 1\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 222 222 fixable=false "Step \"Given step 2\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 239 239 fixable=false "Step \"Given step 3\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 256 256 fixable=false "Step \"Given step 4\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 273 273 fixable=false "Step \"Given step 5\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 290 290 fixable=false "Step \"Given step 6\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 307 307 fixable=false "Step \"Given step 7\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 324 324 fixable=false "Step \"Given step 8\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 341 341 fixable=false "Step \"Given step 9\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 358 358 fixable=false "Step \"Given step 10\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 376 376 fixable=false "Step \"Given step 11\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 394 394 fixable=false "Step \"Given step 12\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 412 412 fixable=false "Step \"Given step 13\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 430 430 fixable=false "Step \"Given step 14\" should use And instead of Given "
+initial WARNING gplint use-and matrix/gplint_strict_a.feature 448 448 fixable=false "Step \"Given step 15\" should use And instead of Given "
+initial WARNING gplint no-dupe-feature-names matrix/gplint_strict_b.feature 0 0 fixable=false "Feature name is already used in: matrix/gplint_strict_a.feature"
+initial WARNING gplint max-scenarios-per-file matrix/gplint_strict_c.feature 0 13 fixable=false "Number of scenarios exceeds maximum: 11/10"
+terminal 20
+terminal WARNING gplint allow-all-caps matrix/gplint_strict_a.feature 17 17 fixable=false "Scenario with all caps are not allowed."
+terminal WARNING gplint name-length matrix/gplint_strict_a.feature 56 56 fixable=false "Scenario name is too long. Length of 79 is longer than the maximum allowed: 70"
+terminal WARNING gplint scenario-size matrix/gplint_strict_a.feature 170 170 fixable=false "Element Scenario too long: actual 16, expected 15"
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 205 205 fixable=false "Step \"Given step 1\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 222 222 fixable=false "Step \"Given step 2\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 239 239 fixable=false "Step \"Given step 3\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 256 256 fixable=false "Step \"Given step 4\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 273 273 fixable=false "Step \"Given step 5\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 290 290 fixable=false "Step \"Given step 6\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 307 307 fixable=false "Step \"Given step 7\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 324 324 fixable=false "Step \"Given step 8\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 341 341 fixable=false "Step \"Given step 9\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 358 358 fixable=false "Step \"Given step 10\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 376 376 fixable=false "Step \"Given step 11\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 394 394 fixable=false "Step \"Given step 12\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 412 412 fixable=false "Step \"Given step 13\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 430 430 fixable=false "Step \"Given step 14\" should use And instead of Given "
+terminal WARNING gplint use-and matrix/gplint_strict_a.feature 448 448 fixable=false "Step \"Given step 15\" should use And instead of Given "
+terminal WARNING gplint no-dupe-feature-names matrix/gplint_strict_b.feature 0 0 fixable=false "Feature name is already used in: matrix/gplint_strict_a.feature"
+terminal WARNING gplint max-scenarios-per-file matrix/gplint_strict_c.feature 0 13 fixable=false "Number of scenarios exceeds maximum: 11/10"
+replacements 0

@@ -2,6 +2,9 @@ package main;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use English qw(-no_match_vars);
 
 use File::Basename qw(dirname);
@@ -29,9 +32,9 @@ if ( !$ENV{COVERAGE} ) {
 my $tmp      = $ENV{TEST_TMPDIR};
 my $manifest = File::Spec->catfile( $tmp, 'manifest.txt' );
 my $out      = File::Spec->catfile( $tmp, 'child.dat' );
-open my $fh, '>', $manifest or die "manifest: $OS_ERROR";
-print {$fh} "$sf\n" or die "manifest: $OS_ERROR";
-close $fh or die "manifest: $OS_ERROR";
+open my $fh, '>', $manifest or die "manifest: $OS_ERROR\n";
+print {$fh} "$sf\n" or die "manifest: $OS_ERROR\n";
+close $fh or die "manifest: $OS_ERROR\n";
 
 my $child =
   File::Spec->rel2abs( File::Spec->catfile( dirname(__FILE__), 'hello.pl' ) );
@@ -42,7 +45,7 @@ my $child =
 }
 
 my $lcov = slurp($out);
-like( $lcov, qr{^SF:\Q$sf\E$}m, 'LCOV names the script by its workspace path' );
-like( $lcov, qr{^DA:6,1$}m,     'the greet body ran once' );
+like( $lcov, qr{^SF:\Q$sf\E$}msx, 'LCOV names the script by its workspace path' );
+like( $lcov, qr{^DA:6,1$}msx, 'the greet body ran once' );
 
 1;

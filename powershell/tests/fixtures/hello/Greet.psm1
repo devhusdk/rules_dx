@@ -2,5 +2,5 @@
 function Get-Greeting {
     [OutputType([string])]
     param()
-    return "hello powershell"
+    return 'hello powershell'
 }

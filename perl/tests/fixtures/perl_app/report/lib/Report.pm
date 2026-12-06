@@ -2,6 +2,9 @@ package Report;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use English qw(-no_match_vars);
 
 use Runfiles;
@@ -13,7 +16,9 @@ my @UNITS_REPOS = ('_main');
 sub units_table {
     my $runfiles = Runfiles->create();
     my ($path) = grep { defined && -e } map { $runfiles->rlocation("$_/$UNITS_CSV") } @UNITS_REPOS;
-    die "error: cannot locate $UNITS_CSV in runfiles\n" unless defined $path;
+    if ( !defined $path ) {
+        die "error: cannot locate $UNITS_CSV in runfiles\n";
+    }
     my $csv = Text::CSV->new( { binary => 1, auto_diag => 1 } );
     open my $fh, '<:encoding(UTF-8)', $path
       or die "error: cannot open $path: $OS_ERROR\n";
@@ -28,7 +33,7 @@ sub units_table {
 
 sub quantity {
     my ( $table, $count, $unit ) = @_;
-    die "error: $count is not a whole number\n" if $count !~ /\A\d+\z/a;
+    die "error: $count is not a whole number\n" if $count !~ /\A\d+\z/amsx;
     my $per = $table->{ $unit // 'each' };
     die "error: unknown unit: $unit\n" if !defined $per;
     return $count * $per;
@@ -37,7 +42,7 @@ sub quantity {
 sub render {
     my (@rows) = @_;
     my $csv    = Text::CSV->new( { binary => 1, eol => "\n" } );
-    my $out    = '';
+    my $out    = q{};
     for my $row ( [ 'name', 'units' ], @rows ) {
         $csv->combine( @{$row} ) or die 'error: ' . $csv->error_diag . "\n";
         $out .= $csv->string;

@@ -14,6 +14,7 @@
     <rule ref="Generic.CodeAnalysis.UselessOverridingMethod"/>
     <rule ref="Generic.Commenting.Fixme"/>
     <rule ref="Generic.Commenting.Todo"/>
+    <rule ref="Generic.Files.ByteOrderMark"/>
     <rule ref="Generic.Files.InlineHTML"/>
     <rule ref="Generic.Files.OneObjectStructurePerFile"/>
     <rule ref="Generic.Metrics.CyclomaticComplexity"/>
@@ -66,7 +67,11 @@
     <rule ref="Generic.Strings.UnnecessaryHeredoc"/>
     <rule ref="Generic.Strings.UnnecessaryStringConcat"/>
     <rule ref="Generic.VersionControl.GitMergeConflict"/>
+    <rule ref="PSR1.Files.SideEffects"/>
+    <rule ref="PSR12.Properties.ConstantVisibility"/>
     <rule ref="Squiz.Classes.SelfMemberReference"/>
+    <rule ref="Squiz.Commenting.EmptyCatchComment"/>
+    <rule ref="Squiz.Classes.ValidClassName"/>
     <rule ref="Squiz.NamingConventions.ValidFunctionName">
         <exclude name="Squiz.NamingConventions.ValidFunctionName.PrivateNoUnderscore"/>
     </rule>

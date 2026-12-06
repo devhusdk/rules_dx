@@ -4,8 +4,10 @@ stages 1
 stage perlcritic classes=perl sources=matrix/perlcritic_clean.pl
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
+initial WARNING perlcritic Modules::RequireVersionVar matrix/perlcritic_clean.pl 0 0 fixable=false "No package-scoped \"$VERSION\" variable found"
 initial WARNING perlcritic InputOutput::RequireCheckedSyscalls matrix/perlcritic_clean.pl 40 40 fixable=false "Return value of flagged function ignored - print"
-terminal 1
+terminal 2
+terminal WARNING perlcritic Modules::RequireVersionVar matrix/perlcritic_clean.pl 0 0 fixable=false "No package-scoped \"$VERSION\" variable found"
 terminal WARNING perlcritic InputOutput::RequireCheckedSyscalls matrix/perlcritic_clean.pl 40 40 fixable=false "Return value of flagged function ignored - print"
 replacements 0

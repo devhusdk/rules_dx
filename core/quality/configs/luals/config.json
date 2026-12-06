@@ -1,6 +1,8 @@
 {
 	"diagnostics.disable": [],
 	"diagnostics.groupFileStatus": {
+		"await": "Any",
+		"conventions": "Any",
 		"duplicate": "Any",
 		"redefined": "Any",
 		"strict": "Any",
@@ -9,6 +11,8 @@
 	},
 	"diagnostics.groupSeverity": {
 		"ambiguity": "Error",
+		"await": "Error",
+		"conventions": "Error",
 		"duplicate": "Error",
 		"global": "Error",
 		"luadoc": "Error",
@@ -17,6 +21,11 @@
 		"type-check": "Error",
 		"unbalanced": "Error",
 		"unused": "Error"
+	},
+	"diagnostics.neededFileStatus": {
+		"incomplete-signature-doc": "Any",
+		"missing-global-doc": "Any",
+		"missing-local-export-doc": "Any"
 	},
 	"diagnostics.severity": {
 		"assign-type-mismatch": "Error",
@@ -37,10 +46,13 @@
 		"duplicate-set-field": "Error",
 		"empty-block": "Error",
 		"global-in-nil-env": "Error",
+		"incomplete-signature-doc": "Error",
 		"inject-field": "Error",
 		"invisible": "Error",
 		"lowercase-global": "Error",
 		"missing-fields": "Error",
+		"missing-global-doc": "Error",
+		"missing-local-export-doc": "Error",
 		"missing-parameter": "Error",
 		"missing-return": "Error",
 		"missing-return-value": "Error",

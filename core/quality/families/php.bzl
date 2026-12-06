@@ -28,6 +28,7 @@ TOOLS = {
 }
 
 _PHPSTAN_ATTRS = {
+    "_phpstan_deprecation_rules": attr.label(default = "@dx_phpstan_deprecation_rules//:files", cfg = "exec", doc = "The pinned phpstan-deprecation-rules the shipped config includes."),
     "_phpstan_strict_rules": attr.label(default = "@dx_phpstan_strict_rules//:files", cfg = "exec", doc = "The pinned phpstan-strict-rules the shipped config includes."),
 }
 
@@ -60,6 +61,8 @@ def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     info = target[PhpInfo]
     tool_files = []
     inputs = []
+    for f in ctx.files._phpstan_deprecation_rules:
+        stage(tool_files, inputs, "vendor/phpstan/phpstan-deprecation-rules/" + f.short_path.split("/", 2)[2], f)
     for f in ctx.files._phpstan_strict_rules:
         stage(tool_files, inputs, "vendor/phpstan/phpstan-strict-rules/" + f.short_path.split("/", 2)[2], f)
     return real_context(

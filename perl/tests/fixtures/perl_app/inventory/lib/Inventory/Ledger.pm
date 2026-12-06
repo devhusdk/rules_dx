@@ -3,11 +3,15 @@ package Inventory::Ledger;
 use strict;
 use warnings;
 
+our $VERSION = '0.01';
+
+use constant DEFAULT_LIMIT => 60;
+
 sub new {
     my ( $class, %args ) = @_;
-    my $limit = $args{limit} // 60;
+    my $limit = $args{limit} // DEFAULT_LIMIT;
     die "error: the limit must be a positive whole number\n"
-      if $limit !~ /\A[1-9]\d*\z/a;
+      if $limit !~ /\A[1-9]\d*\z/amsx;
     return bless { limit => 0 + $limit, stock => {} }, $class;
 }
 
@@ -19,9 +23,10 @@ sub limit {
 sub add {
     my ( $self, $item ) = @_;
     my $total = $self->count( $item->name ) + $item->units;
-    die sprintf "error: %s would exceed the limit of %d\n", $item->name,
-      $self->{limit}
-      if $total > $self->{limit};
+    if ( $total > $self->{limit} ) {
+        die q{error: } . $item->name
+          . " would exceed the limit of $self->{limit}\n";
+    }
     $self->{stock}{ $item->name } = $total;
     return $total;
 }

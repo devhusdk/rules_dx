@@ -339,6 +339,14 @@ PINS = {
                 ],
                 "version": "2.3.5",
             },
+            "phpstan_deprecation_rules": {
+                "sha256": "25407cfd8da516aaedc53fbad5f42f31587e5bc98e544649e4957a21582c3b47",
+                "strip_prefix": "phpstan-deprecation-rules-2.0.7",
+                "urls": [
+                    "https://github.com/phpstan/phpstan-deprecation-rules/archive/refs/tags/2.0.7.tar.gz",
+                ],
+                "version": "2.0.7",
+            },
             "phpstan_strict_rules": {
                 "sha256": "26262cc118f6b4fefdeb8f0f8dc972d47285a09e2c7818c379f78c51cd0f8d5b",
                 "strip_prefix": "phpstan-strict-rules-2.1.1",

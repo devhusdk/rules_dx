@@ -54,8 +54,14 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
             .cache
             .borrow()
             .iter()
-            .find(|(key, dir, _)| key == argv && dir == cwd)
-            .map(|(_, _, result)| result.clone());
+            .find(|entry| {
+                let (key, dir) = (&entry.0, &entry.1);
+                key == argv && dir == cwd
+            })
+            .map(|entry| {
+                let result = &entry.2;
+                result.clone()
+            });
         if let Some(result) = hit {
             return Ok(result);
         }

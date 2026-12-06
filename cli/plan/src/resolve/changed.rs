@@ -138,11 +138,10 @@ impl Users<'_> {
             );
         }
         let reached: BTreeSet<&str> = reached.iter().map(String::as_str).collect();
-        for (value, settings) in implicit
-            .settings
-            .iter()
-            .filter(|(value, _)| reached.contains(value.as_str()))
-        {
+        for (value, settings) in implicit.settings.iter().filter(|entry| {
+            let value = &entry.0;
+            reached.contains(value.as_str())
+        }) {
             let settings: Vec<String> = settings.iter().cloned().collect();
             let readers = self.graph.readers_of(&settings);
             self.widen_toolchain(&readers, &format!("readers of {value}"), widened);
@@ -549,7 +548,10 @@ pub fn local_override_changes(
     }
     let pathspecs: Vec<String> = roots
         .iter()
-        .map(|(root, _)| format!(":(top){root}"))
+        .map(|entry| {
+            let root = &entry.0;
+            format!(":(top){root}")
+        })
         .collect();
     let mut diff = vec![
         "diff".to_owned(),
@@ -582,7 +584,8 @@ pub fn local_override_changes(
             {
                 return None;
             }
-            roots.iter().find_map(|(root, shown)| {
+            roots.iter().find_map(|entry| {
+                let (root, shown) = (&entry.0, &entry.1);
                 file.strip_prefix(&format!("{root}/"))
                     .filter(|rest| !dx_adopt::is_dx_state(rest))
                     .map(|rest| format!("{shown}/{rest}"))
@@ -746,7 +749,8 @@ fn fallback_inputs() -> [&'static str; 8] {
 }
 
 fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &str) -> bool {
-    extension.is_some_and(|(bzl, name)| {
+    extension.is_some_and(|entry| {
+        let (bzl, name) = (&entry.0, &entry.1);
         lock_inputs::is_crate_extension(bzl, name) && matches!(tag, "from_cargo" | "from_specs")
     })
 }
@@ -779,7 +783,7 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
                     None => segments_ok = false,
                 }
             }
-            if let Some(extension) = &file.extension {
+            if let Some(extension) = file.extension.as_ref() {
                 let dir = file
                     .path
                     .strip_suffix(file_name_of(&file.path))
@@ -1050,11 +1054,10 @@ fn module_change(
             if let Some(reason) = module_inputs::shared_scope(&graph, scope, &affected) {
                 return Err(dx_error::DxError::failure(reason));
             }
-            if let Some((module, _)) = old_graph
-                .registered
-                .iter()
-                .find(|(_, registered)| registered.iter().any(|known| known.overlaps(scope)))
-            {
+            if let Some((module, _)) = old_graph.registered.iter().find(|entry| {
+                let registered = &entry.1;
+                registered.iter().any(|known| known.overlaps(scope))
+            }) {
                 return Err(dx_error::DxError::failure(format!(
                     "module {module} registers toolchains from {}",
                     scope.display()
@@ -1078,11 +1081,10 @@ fn module_change(
         {
             return Err(dx_error::DxError::failure(reason));
         }
-        if let Some((key, _)) = lock
-            .owned
-            .iter()
-            .find(|(_, module)| !affected.contains(module))
-        {
+        if let Some((key, _)) = lock.owned.iter().find(|entry| {
+            let module = &entry.1;
+            !affected.contains(module)
+        }) {
             return Err(dx_error::DxError::failure(format!(
                 "{ROOT_LOCK} changed {key}"
             )));
@@ -1183,7 +1185,8 @@ fn lock_repos(
     let (_, files) = module_files(&text, &read_head)?;
     let names = Names::of(&files, extension_scope::ROOT);
     let mut scopes = BTreeSet::new();
-    for (bzl, name) in readers {
+    for entry in readers {
+        let (bzl, name) = (&entry.0, &entry.1);
         scopes.insert(names.extension(bzl, name).ok_or_else(|| {
             dx_error::DxError::failure(format!("{path} feeds extension {name} of {bzl}"))
         })?);
@@ -1217,7 +1220,10 @@ fn lock_repos(
     }
     Ok(module_diff::imported(&files, extension_scope::ROOT)
         .into_iter()
-        .filter(|(_, repo)| scopes.iter().any(|scope| module_diff::covers(scope, repo)))
+        .filter(|entry| {
+            let repo = &entry.1;
+            scopes.iter().any(|scope| module_diff::covers(scope, repo))
+        })
         .map(|(name, _)| name)
         .collect())
 }
@@ -1683,13 +1689,17 @@ pub fn resolve_affected(
         || !fixtures.is_empty()
     {
         let loaded = RuleGraph::load(workspace, runner, startup_options)?;
-        loaded.require_loaded(candidates.iter().map(|(_, label, _)| label.as_str()))?;
+        loaded.require_loaded(candidates.iter().map(|entry| {
+            let label = &entry.1;
+            label.as_str()
+        }))?;
         let users = Users {
             workspace,
             aspect_labels,
             graph: &loaded,
         };
-        for (path, label, names) in &edited {
+        for entry in &edited {
+            let (path, label, names) = (&entry.0, &entry.1, &entry.2);
             let package = Label::parse(label).map_or("", |label| label.package);
             let seeds = loaded.declared_by(package, names);
             users.widen_repo_users(
@@ -1756,11 +1766,13 @@ pub fn resolve_affected(
             .filter(|hub| hub.gems)
             .map(|hub| &hub.name)
             .collect();
-        for (path, changed) in &narrowed {
+        for slot in &narrowed {
+            let (path, locks) = (&slot.0, &slot.1);
             let mut repos: BTreeSet<String> = BTreeSet::new();
             let mut seeds: Vec<String> = Vec::new();
-            let go_changed = changed.iter().any(|(_, change)| change.go);
-            for (hub, change) in changed {
+            let go_changed = locks.iter().any(|pair| pair.1.go);
+            for entry in locks {
+                let (hub, change) = (&entry.0, &entry.1);
                 let LockChange {
                     crates,
                     aliases,
@@ -1868,7 +1880,10 @@ pub fn resolve_affected(
     if let Some(loaded) = graph.as_ref().filter(|_| !candidates.is_empty()) {
         let labels: Vec<String> = candidates
             .iter()
-            .map(|(_, label, _)| label.clone())
+            .map(|entry| {
+                let label = &entry.1;
+                label.clone()
+            })
             .collect();
         let owners = loaded.owners_of(&labels);
         let users = Users {
@@ -1884,7 +1899,8 @@ pub fn resolve_affected(
             &mut targets,
         );
         if owners.is_empty() {
-            for (path, _, fallback) in &candidates {
+            for entry in &candidates {
+                let (path, fallback) = (&entry.0, &entry.2);
                 if let Some((scope, reason)) = unowned(workspace, loaded, path, fallback) {
                     push_widened(&mut widened, scope, reason);
                 }
@@ -1893,7 +1909,8 @@ pub fn resolve_affected(
             targets.extend(owners);
         } else {
             let sources = loaded.inputs_of(&owners);
-            for (path, label, fallback) in &candidates {
+            for entry in &candidates {
+                let (path, label, fallback) = (&entry.0, &entry.1, &entry.2);
                 if sources.contains(label.as_str()) {
                     continue;
                 }
@@ -2024,7 +2041,8 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn graph(rules: &[(&str, &[&str])]) -> QueryResult {
         let lines: Vec<String> = rules
             .iter()
-            .map(|(name, inputs)| {
+            .map(|entry| {
+                let (name, inputs) = (&entry.0, &entry.1);
                 serde_json::json!({"type": "RULE", "rule": {"name": name, "ruleInput": inputs}})
                     .to_string()
             })
@@ -2035,7 +2053,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn graph_with_kinds(rules: &[(&str, &str, &[&str])]) -> QueryResult {
         let lines: Vec<String> = rules
             .iter()
-            .map(|(name, class, inputs)| {
+            .map(|entry| { let (name, class, inputs) = (&entry.0, &entry.1, &entry.2);
                 serde_json::json!({"type": "RULE", "rule": {"name": name, "ruleClass": class, "ruleInput": inputs}})
                     .to_string()
             })
@@ -3523,7 +3541,8 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         )
         .unwrap();
         let mut hashes = serde_json::Map::new();
-        for (name, text) in registry {
+        for entry in registry {
+            let (name, text) = (&entry.0, &entry.1);
             hashes.insert(
                 format!("https://bcr.bazel.build/modules/{name}/1.0/MODULE.bazel"),
                 cache_put(workspace, text).into(),
@@ -4458,10 +4477,13 @@ use_repo(pip, \"pypi\")\n"
     fn widened(entries: &[(&str, &str)]) -> Vec<WidenedScope> {
         entries
             .iter()
-            .map(|(scope, reason)| WidenedScope {
-                scope: (*scope).to_owned(),
-                reason: (*reason).to_owned(),
-                repos: Vec::new(),
+            .map(|entry| {
+                let (scope, reason) = (&entry.0, &entry.1);
+                WidenedScope {
+                    scope: (*scope).to_owned(),
+                    reason: (*reason).to_owned(),
+                    repos: Vec::new(),
+                }
             })
             .collect()
     }
@@ -5220,15 +5242,17 @@ use_repo(pip, \"pypi\")\n"
         assert!(!calls[1].0.contains(&"--cached".to_owned()), "{calls:?}");
         assert!(calls[2].0.contains(&"ls-files".to_owned()), "{calls:?}");
         assert!(
-            calls[..2]
-                .iter()
-                .all(|(argv, _)| argv.contains(&"--relative".to_owned())),
+            calls[..2].iter().all(|entry| {
+                let argv = &entry.0;
+                argv.contains(&"--relative".to_owned())
+            }),
             "{calls:?}"
         );
         assert!(
-            calls
-                .iter()
-                .all(|(argv, _)| argv.contains(&"-z".to_owned())),
+            calls.iter().all(|entry| {
+                let argv = &entry.0;
+                argv.contains(&"-z".to_owned())
+            }),
             "{calls:?}"
         );
     }

@@ -1068,7 +1068,8 @@ fn closure(base: &Nodes, head: &Nodes) -> ChangedCrates {
         }
     }
     let mut out = ChangedCrates::new();
-    for (name, version) in changed {
+    for entry in changed {
+        let (name, version) = (&entry.0, &entry.1);
         let _inserted = out.entry(name.clone()).or_default().insert(version.clone());
     }
     out
@@ -1820,7 +1821,8 @@ fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError>
     };
     let (base_parsed, head_parsed) = (gems(base)?, gems(head)?);
     let mut crates = ChangedCrates::new();
-    for (name, version) in base_parsed.symmetric_difference(&head_parsed) {
+    for entry in base_parsed.symmetric_difference(&head_parsed) {
+        let (name, version) = (&entry.0, &entry.1);
         let _inserted = crates
             .entry(name.clone())
             .or_default()
@@ -1890,7 +1892,8 @@ pub(crate) fn changed_npm_packages(
     };
     let (base_parsed, head_parsed) = (packages(base)?, packages(head)?);
     let mut crates = ChangedCrates::new();
-    for (name, version) in base_parsed.symmetric_difference(&head_parsed) {
+    for entry in base_parsed.symmetric_difference(&head_parsed) {
+        let (name, version) = (&entry.0, &entry.1);
         let _inserted = crates
             .entry(name.clone())
             .or_default()

@@ -313,7 +313,10 @@ fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
         || {
             let latest = tickets(dir)
                 .iter()
-                .filter_map(|(_, path)| path.metadata().ok()?.modified().ok())
+                .filter_map(|entry| {
+                    let path = &entry.1;
+                    path.metadata().ok()?.modified().ok()
+                })
                 .max();
             if let Some(latest) = latest.filter(|latest| *latest > seen) {
                 seen = latest;

@@ -176,7 +176,8 @@ fn pending(
             let (at, path) = line.split_once(' ')?;
             Some((at.parse::<u64>().ok()?, PathBuf::from(path)))
         })
-        .filter(|(at, path)| {
+        .filter(|entry| {
+            let (at, path) = (&entry.0, &entry.1);
             now.saturating_sub(*at) < YOUNG.as_secs()
                 && !host::same_path(path, workspace)
                 && !has_server(servers, path)
@@ -271,7 +272,10 @@ pub fn admit(
                 pending.push((seconds(machine.now()), workspace.to_path_buf()));
                 let text: String = pending
                     .iter()
-                    .map(|(at, path)| format!("{at} {}\n", path.display()))
+                    .map(|entry| {
+                        let (at, path) = (&entry.0, &entry.1);
+                        format!("{at} {}\n", path.display())
+                    })
                     .collect();
                 drop(dx_atomic_fs::write_atomic(
                     &record_path(dir),
@@ -373,7 +377,10 @@ mod tests {
         fn age(&self, server: &Server) -> Option<Duration> {
             Self::current(&self.servers)
                 .into_iter()
-                .find(|(listed, _)| listed.pid == server.pid)
+                .find(|entry| {
+                    let listed = &entry.0;
+                    listed.pid == server.pid
+                })
                 .map(|(_, age)| Duration::from_secs(age))
         }
 

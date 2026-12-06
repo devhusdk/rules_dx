@@ -157,7 +157,10 @@ fn decode_markup(out: &mut String, text: &str) {
         out.push_str(before);
         let decoded = tail
             .split_once(';')
-            .filter(|(digits, _)| digits.len() <= 8)
+            .filter(|entry| {
+                let digits = &entry.0;
+                digits.len() <= 8
+            })
             .and_then(|(digits, after)| {
                 let code = match digits.strip_prefix(['x', 'X']) {
                     Some(hex) => u32::from_str_radix(hex, 16).ok()?,

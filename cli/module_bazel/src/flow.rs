@@ -373,7 +373,10 @@ impl Walk {
                 named: call
                     .named
                     .iter()
-                    .map(|(name, raw)| (name.clone(), arg(raw)))
+                    .map(|entry| {
+                        let (name, raw) = (&entry.0, &entry.1);
+                        (name.clone(), arg(raw))
+                    })
                     .collect(),
                 positional: call.positional.iter().map(arg).collect(),
                 unpacked: call.unpacked.as_ref().map(expand),

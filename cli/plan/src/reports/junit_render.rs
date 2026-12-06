@@ -30,29 +30,29 @@ fn junit_duration(time: f64) -> core::time::Duration {
 }
 
 fn junit_status(case: &JunitCase) -> quick_junit::TestCaseStatus {
-    if let Some(failure) = &case.failure {
+    if let Some(failure) = case.failure.as_ref() {
         let mut status =
             quick_junit::TestCaseStatus::non_success(quick_junit::NonSuccessKind::Failure);
-        if let Some(note) = &failure.message {
+        if let Some(note) = failure.message.as_ref() {
             status.set_message(note.as_str());
         }
         if !failure.text.is_empty() {
             status.set_description(failure.text.as_str());
         }
         status
-    } else if let Some(error) = &case.error {
+    } else if let Some(error) = case.error.as_ref() {
         let mut status =
             quick_junit::TestCaseStatus::non_success(quick_junit::NonSuccessKind::Error);
-        if let Some(note) = &error.message {
+        if let Some(note) = error.message.as_ref() {
             status.set_message(note.as_str());
         }
         if !error.text.is_empty() {
             status.set_description(error.text.as_str());
         }
         status
-    } else if let Some(skipped) = &case.skipped {
+    } else if let Some(skipped) = case.skipped.as_ref() {
         let mut status = quick_junit::TestCaseStatus::skipped();
-        if let Some(note) = &skipped.message {
+        if let Some(note) = skipped.message.as_ref() {
             status.set_message(note.as_str());
         }
         if !skipped.text.is_empty() {
@@ -72,7 +72,8 @@ fn junit_status(case: &JunitCase) -> quick_junit::TestCaseStatus {
 #[inline]
 pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super::ReportError> {
     let mut ordered: Vec<(String, Vec<JunitCase>)> = suites.to_vec();
-    for (_, cases) in &mut ordered {
+    for entry in &mut ordered {
+        let cases = &mut entry.1;
         cases.sort_by(|left, right| {
             left.name
                 .as_bytes()
@@ -87,7 +88,8 @@ pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super
 
     let mut report = quick_junit::Report::new("dx");
     let mut total_time = core::time::Duration::ZERO;
-    for (label, cases) in &ordered {
+    for entry in &ordered {
+        let (label, cases) = (&entry.0, &entry.1);
         let mut suite = quick_junit::TestSuite::new(label.as_str());
         let mut suite_time = core::time::Duration::ZERO;
         let first = cases.first();

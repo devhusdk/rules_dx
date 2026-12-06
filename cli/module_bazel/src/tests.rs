@@ -1122,7 +1122,10 @@ fn labeled_loader_pairs_files_with_include_labels() {
         load_with_includes_labeled("include(\"//:a.MODULE.bazel\")\n", &read).expect("loads");
     let labels: Vec<Option<&str>> = files
         .iter()
-        .map(|(line_value, _)| line_value.as_deref())
+        .map(|entry| {
+            let line_value = &entry.0;
+            line_value.as_deref()
+        })
         .collect();
     assert_eq!(
         labels,

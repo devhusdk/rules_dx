@@ -2722,8 +2722,8 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             Some(base()),
         )
         .expect("gc cap resolves");
-        assert_eq!(selection.targets, [] as [String; 0]);
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.targets, Vec::<String>::new());
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
         assert_eq!(selection.aspect_widened, []);
     }
 

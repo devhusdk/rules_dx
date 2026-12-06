@@ -19,8 +19,8 @@ use super::{
     MODULE_VERSION, read_module_dependency, render_consumer_module_setup,
     version_pin_matches_module,
 };
-use crate::version::version_move_hint;
 use crate::AdoptError;
+use crate::version::version_move_hint;
 
 const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
     LanguageToolchain {
@@ -205,7 +205,8 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
         (Err(_), None) => check(
             "bazel",
             "warn",
-            "unknown: no .bazelversion and no bazel or bazelisk on PATH; install Bazelisk".to_owned(),
+            "unknown: no .bazelversion and no bazel or bazelisk on PATH; install Bazelisk"
+                .to_owned(),
             "write .bazelversion and install Bazelisk",
         ),
     }

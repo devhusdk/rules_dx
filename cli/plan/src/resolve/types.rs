@@ -487,9 +487,7 @@ impl QueryFailure {
     pub fn launch(error: &io::Error) -> Self {
         let mut detail = error.to_string();
         if error.kind() == io::ErrorKind::NotFound {
-            detail.push_str(
-                "; install Bazelisk as `bazel`, then run dx status",
-            );
+            detail.push_str("; install Bazelisk as `bazel`, then run dx status");
         }
         Self::Launch { detail }
     }

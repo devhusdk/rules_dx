@@ -260,14 +260,7 @@ fn refuse(
 }
 
 fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<String>, usize) {
-    let Preview {
-        workspace,
-        to,
-        pin: _,
-        rerun: _,
-        edit,
-        invocation: _,
-    } = *preview;
+    let (workspace, to, edit) = (preview.workspace, preview.to, preview.edit);
     let edits_module = edit.old != edit.new;
     let mut lines = Vec::new();
     if edits_module {

@@ -6,8 +6,10 @@ mod tests {
     use dx_testing::env_file;
     use dx_testing::serde_json;
     use dx_testing::serde_json::Value;
+    use std::env::var;
     use std::fs;
     use std::io::Write as _;
+    use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
@@ -43,13 +45,9 @@ mod tests {
         fs::create_dir_all(&bin).expect("dx bin dir");
         let link = bin.join("dx");
         if !link.exists() {
-            std::os::unix::fs::symlink(env_file("DX_BIN"), &link).expect("link dx");
+            symlink(env_file("DX_BIN"), &link).expect("link dx");
         }
-        format!(
-            "{}:{}",
-            bin.display(),
-            std::env::var("PATH").unwrap_or_default()
-        )
+        format!("{}:{}", bin.display(), var("PATH").unwrap_or_default())
     }
 
     fn run_with(program: &str, args: &[&str], cwd: &Path, env: &Env, stdin: &str) -> Out {
@@ -308,7 +306,10 @@ mod tests {
         assert_eq!(added.code, 0, "{}{}", added.stdout, added.stderr);
         let slot = PathBuf::from(added.stdout.trim());
         assert!(slot.join(".git").exists(), "{slot:?}");
-        assert!(!slot.join("dx").exists(), "dx writes no launcher into a slot");
+        assert!(
+            !slot.join("dx").exists(),
+            "dx writes no launcher into a slot"
+        );
 
         let taken = run_with(
             launcher,

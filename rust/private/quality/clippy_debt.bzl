@@ -4779,9 +4779,12 @@ CLIPPY_DEBT = {
             "unused_results": 1,
         },
         "tools/testing:repo_rule_closure_test": {
+            "clippy::absolute_paths": 1,
+            "clippy::arbitrary_source_item_ordering": 1,
             "clippy::case_sensitive_file_extension_comparisons": 1,
             "clippy::else_if_without_else": 1,
             "clippy::filetype_is_file": 1,
+            "clippy::pattern_type_mismatch": 2,
             "clippy::separated_literal_suffix": 1,
             "clippy::shadow_reuse": 2,
             "clippy::std_instead_of_alloc": 1,

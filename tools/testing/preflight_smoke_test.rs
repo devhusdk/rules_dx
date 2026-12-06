@@ -93,19 +93,19 @@ fn host_arch() -> String {
     )
 }
 
+#[cfg(target_os = "macos")]
+fn translated() -> bool {
+    parse_sysctl_flag(sysctl("sysctl.proc_translated").as_deref()) == Some(true)
+}
+
+#[cfg(windows)]
+fn translated() -> bool {
+    std::env::var("PROCESSOR_ARCHITEW6432").is_ok()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 const fn translated() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        parse_sysctl_flag(sysctl("sysctl.proc_translated").as_deref()) == Some(true)
-    }
-    #[cfg(windows)]
-    {
-        std::env::var("PROCESSOR_ARCHITEW6432").is_ok()
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        false
-    }
+    false
 }
 
 fn staged_machine(path: &Path) -> String {

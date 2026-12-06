@@ -93,7 +93,7 @@ mod tests {
         let mut lines = vec!["common --color=yes".to_owned()];
         lines.extend(user_root.map(|root| format!("startup --output_user_root={root}")));
         lines.push("startup --experimental_remote_repo_contents_cache".to_owned());
-        lines.push("startup --host_jvm_args=-XX:MaxRAMPercentage=50".to_owned());
+        lines.push("startup --host_jvm_args=-XX:MaxRAMPercentage=75".to_owned());
         lines
     }
 

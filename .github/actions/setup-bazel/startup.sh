@@ -33,7 +33,7 @@ for rc in "${rcs[@]}"; do
     if [[ "${REMOTE_REPO_CONTENTS_CACHE:-}" == true ]]; then
       echo "startup --experimental_remote_repo_contents_cache"
     fi
-    echo "startup --host_jvm_args=-XX:MaxRAMPercentage=50"
+    echo "startup --host_jvm_args=-XX:MaxRAMPercentage=75"
   } > "${rc}.dx"
   mv "${rc}.dx" "${rc}"
 done

@@ -1175,7 +1175,10 @@ fn function_signature(vis: &str, name: &str, function: &rustdoc_types::Function)
         .sig
         .inputs
         .iter()
-        .map(|(arg, arg_ty)| input(arg, arg_ty))
+        .map(|entry| {
+            let (arg, arg_ty) = (&entry.0, &entry.1);
+            input(arg, arg_ty)
+        })
         .chain(function.sig.is_c_variadic.then(|| "...".to_owned()))
         .collect();
     write!(
@@ -1509,7 +1512,8 @@ pub fn ty(type_: &Type) -> String {
                 .sig
                 .inputs
                 .iter()
-                .map(|(name, type_)| {
+                .map(|entry| {
+                    let (name, type_) = (&entry.0, &entry.1);
                     if name.is_empty() || name == "_" {
                         ty(type_)
                     } else {

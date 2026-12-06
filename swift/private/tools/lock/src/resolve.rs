@@ -249,7 +249,8 @@ impl<'a> Swift<'a> {
         let quoted = |raw: &str| Value::from(raw).to_string();
         let entries: Vec<String> = pins
             .iter()
-            .map(|(identity, (url, version, revision))| {
+            .map(|(identity, pin)| {
+                let (url, version, revision) = (&pin.0, &pin.1, &pin.2);
                 format!(
                     "    {{\n      \"identity\" : {},\n      \"kind\" : \"remoteSourceControl\",\n      \"location\" : {},\n      \"state\" : {{\n        \"revision\" : {},\n        \"version\" : {}\n      }}\n    }}",
                     quoted(identity),
@@ -321,7 +322,7 @@ fn github_repository(location: &str) -> Option<(&str, &str)> {
         .strip_prefix("https://github.com/")
         .map(|rest| rest.trim_end_matches('/').trim_end_matches(".git"))
         .and_then(|rest| rest.split_once('/'))
-        .filter(|(owner, repo)| !owner.is_empty() && !repo.is_empty() && !repo.contains('/'))
+        .filter(|&(owner, repo)| !owner.is_empty() && !repo.is_empty() && !repo.contains('/'))
 }
 
 fn set_field(value: &mut Value, key: &str, field: Value) {
@@ -515,7 +516,7 @@ fn target_json(
     let mut deps = Vec::new();
     for product in strings(&target["product_dependencies"]) {
         let owner = match owners.get(product.as_str()).map(Vec::as_slice) {
-            Some([owner]) => *owner,
+            Some(&[owner]) => owner,
             Some(many) => {
                 return Err(Error::new(format!(
                     "pin {identity}: product {product} is in {}",

@@ -60,8 +60,14 @@ impl Node {
     fn attr(&self, key: &str) -> &str {
         self.attrs
             .iter()
-            .find(|&(candidate_key, _)| candidate_key == key)
-            .map_or("", |(_, value)| value.as_str())
+            .find(|&entry| {
+                let candidate_key = &entry.0;
+                candidate_key == key
+            })
+            .map_or("", |entry| {
+                let value = &entry.1;
+                value.as_str()
+            })
     }
 
     fn first(&self, name: &str) -> Option<&Self> {
@@ -216,7 +222,13 @@ pub fn run(options: &Options) -> Result<(), String> {
     documents.sort();
     let manifest = fs::read_to_string(&options.srcs)
         .map_err(|error| format!("cannot read {}: {error}", options.srcs))?;
-    let docs: Vec<&str> = documents.iter().map(|(_, text)| text.as_str()).collect();
+    let docs: Vec<&str> = documents
+        .iter()
+        .map(|entry| {
+            let text = &entry.1;
+            text.as_str()
+        })
+        .collect();
     let shard = convert(&docs, &manifest, &options.package, &options.language)?;
     tool::write_shard(&options.out, &shard).map_err(String::from)
 }

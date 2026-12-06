@@ -74,7 +74,8 @@ mod tests {
         let staged = dx_test_scratch::scratch("actionlint").unwrap();
         let root = staged.path();
         fs::create_dir_all(root.join(PROJECT_MARKER)).expect("project marker");
-        for (source, target) in files {
+        for entry in files {
+            let (source, target) = (&entry.0, &entry.1);
             let path = root.join(target);
             fs::create_dir_all(path.parent().expect("staged parent")).expect("staged directory");
             let _unused = fs::copy(runfiles_root().join(source), &path).expect("staged workflow");
@@ -129,7 +130,10 @@ mod tests {
     fn workflows(files: &[(String, String)]) -> Vec<String> {
         files
             .iter()
-            .map(|(_, target)| target.clone())
+            .map(|entry| {
+                let target = &entry.1;
+                target.clone()
+            })
             .skip(1)
             .collect()
     }
@@ -227,7 +231,8 @@ mod tests {
             .zip(paths)
             .collect();
         assert!(!actions.is_empty(), "DX_ACTIONS names no action");
-        for (name, path) in &actions {
+        for entry in &actions {
+            let (name, path) = (&entry.0, &entry.1);
             let directory = name
                 .strip_prefix(ACTIONS)
                 .and_then(|rest| rest.strip_suffix(ACTION_FILE))
@@ -267,14 +272,18 @@ mod tests {
     fn schema_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
         let names: BTreeMap<String, &str> = actions
             .iter()
-            .map(|(name, path)| (dx_testing::path_text(path), name.as_str()))
+            .map(|entry| {
+                let (name, path) = (&entry.0, &entry.1);
+                (dx_testing::path_text(path), name.as_str())
+            })
             .collect();
         let mut command = Command::new(tool("DX_CHECK_JSONSCHEMA"));
         let _unused = command.arg("--builtin-schema").arg(ACTION_SCHEMA);
         let _unused = command.arg("--output-format").arg("json");
         let _unused = command.arg("--verbose");
         let _unused = command.arg("--color").arg("never");
-        for (_, path) in actions {
+        for entry in actions {
+            let path = &entry.1;
             let _unused = command.arg(path);
         }
         let run = command.output().expect("check-jsonschema runs");
@@ -393,7 +402,8 @@ mod tests {
 
     fn script_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
         let mut found = Vec::new();
-        for (name, path) in actions {
+        for entry in actions {
+            let (name, path) = (&entry.0, &entry.1);
             let text = fs::read_to_string(path).expect("action metadata reads");
             let Ok(action) = ci_workflow::parse(name, &text) else {
                 continue;

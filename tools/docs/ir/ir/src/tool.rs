@@ -88,9 +88,10 @@ impl Flags {
     /// Takes every value given for `flag`.
     #[inline]
     pub fn many(&mut self, flag: &str) -> Vec<String> {
-        let (taken, rest) = mem::take(&mut self.pairs)
-            .into_iter()
-            .partition(|(name, _)| name == flag);
+        let (taken, rest) = mem::take(&mut self.pairs).into_iter().partition(|entry| {
+            let name = &entry.0;
+            name == flag
+        });
         self.pairs = rest;
         taken.into_iter().map(|(_, value)| value).collect()
     }

@@ -13,7 +13,7 @@ pub enum Repo<'text> {
 impl fmt::Display for Repo<'_> {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
+        match *self {
             Repo::Local => Ok(()),
             Repo::Apparent(name) => write!(f, "@{name}"),
             Repo::Canonical(name) => write!(f, "@@{name}"),

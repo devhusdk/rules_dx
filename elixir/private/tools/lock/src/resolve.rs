@@ -313,7 +313,8 @@ fn mix_packages(text: &str) -> Result<Vec<Package>, Error> {
         return Err(Error::new("the lock must hold one map"));
     };
     let mut packages = Vec::new();
-    for (key, entry) in &entries {
+    for pair in &entries {
+        let (key, entry) = (&pair.0, &pair.1);
         let name = key.text().unwrap_or_default();
         let items = entry.items().unwrap_or_default();
         let kind = items.first().and_then(Term::text).unwrap_or_default();

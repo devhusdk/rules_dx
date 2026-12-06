@@ -202,7 +202,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
             let mut value = String::new();
             at += 1;
             loop {
-                match chars.get(at) {
+                match chars.get(at).copied() {
                     None | Some('\n') => return Err("unterminated string".to_owned()),
                     Some('\\') => {
                         let next = chars.get(at + 1).ok_or("unterminated string")?;
@@ -213,11 +213,11 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
                         });
                         at += 2;
                     }
-                    Some(&end) if end == ch => {
+                    Some(end) if end == ch => {
                         at += 1;
                         break;
                     }
-                    Some(&other) => {
+                    Some(other) => {
                         value.push(other);
                         at += 1;
                     }

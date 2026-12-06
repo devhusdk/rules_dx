@@ -528,7 +528,8 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
             "{STACK_LOCK} names no completed snapshot"
         )));
     }
-    for (snapshot, pin) in &lock.snapshots {
+    for entry in &lock.snapshots {
+        let (snapshot, pin) = (&entry.0, &entry.1);
         if !is_url(snapshot) {
             return Err(Error::new(format!(
                 "{STACK_LOCK}: {snapshot} is not an https URL"
@@ -565,7 +566,8 @@ pub fn stack_pins(
     download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
 ) -> Result<BTreeMap<String, String>, Error> {
     let mut pins = BTreeMap::new();
-    for (snapshot, pin) in &lock.snapshots {
+    for entry in &lock.snapshots {
+        let (snapshot, pin) = (&entry.0, &entry.1);
         let bytes =
             download(snapshot).map_err(|error| Error::new(format!("{snapshot}: {error}")))?;
         let sha256 = dx_digest::sha256_hex(&bytes);

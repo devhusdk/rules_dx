@@ -62,14 +62,14 @@ impl Ord for Version {
     }
 
     fn cmp(&self, other: &Self) -> Ordering {
-        self.numbers
-            .cmp(&other.numbers)
-            .then_with(|| match (&self.pre, &other.pre) {
+        self.numbers.cmp(&other.numbers).then_with(|| {
+            match (self.pre.as_ref(), other.pre.as_ref()) {
                 (None, None) => Ordering::Equal,
                 (None, Some(_)) => Ordering::Greater,
                 (Some(_), None) => Ordering::Less,
                 (Some(left_value), Some(second)) => left_value.cmp(second),
-            })
+            }
+        })
     }
 
     fn max(self, other: Self) -> Self
@@ -226,7 +226,7 @@ impl<'input> Dub<'input> {
             .iter()
             .filter_map(|member| member.split_once('/').map(|(top, _)| top))
             .collect();
-        let strip_prefix = match tops.iter().collect::<Vec<_>>().as_slice() {
+        let strip_prefix = match tops.iter().collect::<Vec<_>>()[..] {
             [top] if members.names.iter().all(|member| member.contains('/')) => (**top).to_owned(),
             _ => String::new(),
         };
@@ -344,9 +344,9 @@ impl<'input> Dub<'input> {
         };
         candidates
             .iter()
-            .filter(|(version, _)| allowed(version))
+            .filter(|entry| allowed(&entry.0))
             .max_by(|left_value, second| left_value.0.cmp(&second.0))
-            .map(|(_, text)| text.clone())
+            .map(|entry| entry.1.clone())
             .ok_or_else(|| {
                 let wanted: Vec<&str> = ranges.iter().map(|range| range.text.as_str()).collect();
                 Error::new(format!(

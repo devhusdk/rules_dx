@@ -1,4 +1,5 @@
 Upstream: bazelverse/rules_elixir#6
+Limitation: string constants a module builds from __DIR__ (StrT chunk) keep the build directory
 diff --git a/private/elixir_bytecode.bzl b/private/elixir_bytecode.bzl
 --- a/private/elixir_bytecode.bzl
 +++ b/private/elixir_bytecode.bzl
@@ -11,17 +12,18 @@ diff --git a/private/elixir_bytecode.bzl b/private/elixir_bytecode.bzl
  {env}
  
  {setup}
-@@ -77,6 +79,48 @@
+@@ -77,6 +79,53 @@
      status=1
  fi
  rm -f "$diagnostics"
 +if [ "$status" = 0 ]; then
 +    "${{ABS_ELIXIR_HOME}}"/bin/elixir -e '
-+cwd = File.cwd!() <> "/"
++cwd = File.cwd!()
++strip = fn string -> if string == cwd, do: ".", else: String.replace(string, cwd <> "/", "") end
 +scrub = fn
-+  _, term when is_binary(term) -> String.replace(term, cwd, "")
++  _, term when is_binary(term) -> strip.(term)
 +  scrub, [head | tail] = term ->
-+    if List.ascii_printable?(term), do: term |> List.to_string() |> String.replace(cwd, "") |> String.to_charlist(), else: [scrub.(scrub, head) | scrub.(scrub, tail)]
++    if List.ascii_printable?(term), do: term |> List.to_string() |> strip.() |> String.to_charlist(), else: [scrub.(scrub, head) | scrub.(scrub, tail)]
 +  scrub, term when is_tuple(term) -> term |> Tuple.to_list() |> Enum.map(&scrub.(scrub, &1)) |> List.to_tuple()
 +  scrub, term when is_map(term) -> :maps.map(fn _key, value -> scrub.(scrub, value) end, term)
 +  _, term -> term
@@ -30,23 +32,27 @@ diff --git a/private/elixir_bytecode.bzl b/private/elixir_bytecode.bzl
 +  ~c"LitT", <<size::32, packed::binary>> ->
 +    <<count::32, literals::binary>> = if size == 0, do: packed, else: :zlib.uncompress(packed)
 +    body = for <<size::32, term::binary-size(size) <- literals>>, into: <<count::32>> do
-+      bin = :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(term)))
++      bin = :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(term)), [:deterministic])
 +      <<byte_size(bin)::32, bin::binary>>
 +    end
 +    if size == 0, do: <<0::32, body::binary>>, else: <<byte_size(body)::32, :zlib.compress(body)::binary>>
-+  ~c"Dbgi", data -> :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(data)), [:compressed])
-+  ~c"Docs", data -> :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(data)), [:compressed])
++  ~c"Dbgi", data -> :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(data)), [:compressed, :deterministic])
++  ~c"Docs", data -> :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(data)), [:compressed, :deterministic])
 +  _, data -> data
 +end
 +for beam <- Path.wildcard(Path.join(hd(System.argv()), "*.beam")) do
 +  {{:ok, _module, chunks}} = :beam_lib.all_chunks(String.to_charlist(beam))
++  {{:ok, {{_, md5}}}} = :beam_lib.md5(String.to_charlist(beam))
 +  chunks = for {{id, data}} <- chunks, do: {{id, rewrite.(id, data)}}
 +  seed = :erlang.md5(for {{id, data}} <- chunks, id in [~c"AtU8", ~c"Code", ~c"StrT", ~c"ImpT", ~c"ExpT", ~c"LitT"], do: data)
 +  <<uniq::32, _::binary>> = seed
 +  chunks =
 +    for {{id, data}} <- chunks do
 +      case id do
-+        ~c"Attr" -> {{id, :erlang.term_to_binary(Keyword.replace(:erlang.binary_to_term(data), :vsn, [:binary.decode_unsigned(seed)]))}}
++        ~c"Attr" ->
++          attrs = :erlang.binary_to_term(data)
++          attrs = if attrs[:vsn] == [:binary.decode_unsigned(md5)], do: Keyword.replace(attrs, :vsn, [:binary.decode_unsigned(seed)]), else: attrs
++          {{id, :erlang.term_to_binary(attrs, [:deterministic])}}
 +        ~c"FunT" -> <<count::32, funs::binary>> = data
 +                    {{id, <<count::32, (for <<head::binary-size(20), _::32 <- funs>>, into: <<>>, do: <<head::binary, uniq::32>>)::binary>>}}
 +        _ -> {{id, data}}

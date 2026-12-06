@@ -42,7 +42,7 @@ erlang_eunit_test(
     data = [":repro_escript_upstream"],
     target = ":test_erlang_app",
     target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
-    test_env = {"TZ": "America/New_York"},
+    test_env = {"TZ": "Pacific/Kiritimati"},
 )
 
 real_source_target(

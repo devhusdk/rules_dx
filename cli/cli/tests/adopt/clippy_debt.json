@@ -3,7 +3,6 @@
     "adopt_test": {
       "clippy::expect_used": 10,
       "clippy::panic": 3,
-      "clippy::shadow_unrelated": 3,
       "clippy::tests_outside_test_module": 9,
       "clippy::unwrap_used": 1,
       "unused_results": 3

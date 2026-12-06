@@ -30,6 +30,10 @@ def dx_syntax_resources(os_name, _inputs_size):
     """Resource set for a one-file compiler syntax check or clang-tidy run, which uses one core."""
     return {"cpu": 1, "memory": _memory(os_name, 2048)}
 
+def dx_quality_worker_resources(_os_name, _inputs_size):
+    """Resource set for a quality plan or parse request, which spends about 10 ms of CPU in a persistent worker and mostly waits on staging its inputs, so a full core would cap them at one per CPU."""
+    return {"cpu": 0.25, "memory": 64}
+
 DX_QUALITY_TIERS = ["light", "medium", "heavy"]
 
 _DX_QUALITY_TIER_RESOURCES = {

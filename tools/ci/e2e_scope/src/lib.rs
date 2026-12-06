@@ -64,8 +64,6 @@ pub fn lint_query(events: Option<&str>) -> Result<Option<String>, String> {
 
 /// Returns the labels of `labels` (one per line) that fall in shard `index` of `count`, in their order.
 ///
-/// A label's shard is a hash of its text, so the shards of one list are disjoint and together hold every label, however the list is ordered.
-///
 /// # Errors
 ///
 /// Returns a message when `count` is zero or `index` is not below it.

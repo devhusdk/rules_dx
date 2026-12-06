@@ -20,10 +20,6 @@ use serde_json::{Value, json};
 /// Lints the config leaves out. The pinned analyzer reports each one as `incompatible_lint` next to a config lint.
 const EXCLUDED: &[(&str, &str)] = &[
     (
-        "avoid_final_parameters",
-        "contradicts prefer_final_parameters",
-    ),
-    (
         "always_specify_types",
         "contradicts avoid_types_on_closure_parameters and the omit_obvious_* lints",
     ),
@@ -44,6 +40,15 @@ const EXCLUDED: &[(&str, &str)] = &[
         "unnecessary_final",
         "contradicts prefer_final_in_for_each and prefer_final_locals",
     ),
+];
+
+/// Lints the pinned SDK deprecates; the analyzer warns about any config that names one.
+const DEPRECATED: &[&str] = &[
+    "avoid_null_checks_in_equality_operators",
+    "avoid_private_typedef_functions",
+    "prefer_final_parameters",
+    "unnecessary_await_in_return",
+    "use_if_null_to_convert_nulls_to_bools",
 ];
 
 /// Lints the config leaves out because the language needs what they forbid.
@@ -282,7 +287,8 @@ fn options(extra: &[&str]) -> String {
 
 #[test]
 fn config_is_every_lint_of_the_pinned_analyzer_minus_the_documented_exclusions() {
-    let all = analyzer_lints();
+    let mut all = analyzer_lints();
+    all.retain(|lint| !DEPRECATED.contains(&lint.as_str()));
     assert!(all.len() > 200, "read only {} lints", all.len());
     let excluded: Set = EXCLUDED
         .iter()
@@ -324,7 +330,12 @@ fn config_turns_on_every_language_mode() {
 fn config_has_no_incompatible_lints() {
     let root = project("compatible", &options(&[]), "void main() {}\n");
     let found = codes(&analyze(&root));
-    for code in ["incompatible_lint", "undefined_lint"] {
+    for code in [
+        "incompatible_lint",
+        "undefined_lint",
+        "deprecated_lint",
+        "removed_lint",
+    ] {
         assert!(
             !found.contains(code),
             "the config reports {code}: {found:?}"

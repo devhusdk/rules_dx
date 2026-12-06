@@ -166,6 +166,26 @@ dx_wrapper_contract_tests(
             "select",
         ),
         expect_equal(
+            "empty enables nullable",
+            csharp_tfm_with_defaults({})["nullable"],
+            "enable",
+        ),
+        expect_equal(
+            "empty raises the warning level to the maximum",
+            csharp_tfm_with_defaults({})["warning_level"],
+            9999,
+        ),
+        expect_equal(
+            "explicit nullable wins",
+            csharp_tfm_with_defaults({"nullable": "disable"})["nullable"],
+            "disable",
+        ),
+        expect_equal(
+            "explicit warning level wins",
+            csharp_tfm_with_defaults({"warning_level": 4})["warning_level"],
+            4,
+        ),
+        expect_equal(
             "explicit tfm wins",
             csharp_tfm_with_defaults({"target_frameworks": ["net9.0"]})["target_frameworks"],
             ["net9.0"],

@@ -1,3 +1,4 @@
+import comments from "@eslint-community/eslint-plugin-eslint-comments";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -20,6 +21,11 @@ const testOnly = [
 			"Remove focused and disabled test calls before committing; every test runs.",
 	},
 ];
+
+// Core rules left out of `core`, by reason class:
+// project input: camelcase capitalized-comments complexity consistent-this func-names func-style id-denylist id-length id-match max-classes-per-file max-depth max-lines max-lines-per-function max-nested-callbacks max-statements no-continue no-implicit-globals no-restricted-exports no-restricted-globals no-restricted-imports no-restricted-properties no-undefined no-underscore-dangle no-warning-comments sort-imports sort-keys sort-vars strict
+// contradicting pair: no-ternary (no-nested-ternary, no-unneeded-ternary), no-void (no-floating-promises ignoreVoid), one-var (init-declarations, prefer-const), vars-on-top (no-var)
+// formatter conflict: no-inline-comments
 
 const core = {
 	"constructor-super": "error",
@@ -149,6 +155,49 @@ const core = {
 	"require-yield": "error",
 	"use-isnan": "error",
 	"valid-typeof": "error",
+	"accessor-pairs": "error",
+	"array-callback-return": "error",
+	"arrow-body-style": "error",
+	"block-scoped-var": "error",
+	"default-case": "error",
+	"default-case-last": "error",
+	"func-name-matching": "error",
+	"grouped-accessor-pairs": "error",
+	"guard-for-in": "error",
+	"logical-assignment-operators": "error",
+	"new-cap": "error",
+	"no-constructor-return": "error",
+	"no-div-regex": "error",
+	"no-duplicate-imports": "error",
+	"no-eq-null": "error",
+	"no-extra-label": "error",
+	"no-implicit-coercion": "error",
+	"no-inner-declarations": "error",
+	"no-invalid-this": "error",
+	"no-object-constructor": "error",
+	"no-promise-executor-return": "error",
+	"no-self-compare": "error",
+	"no-template-curly-in-string": "error",
+	"no-unmodified-loop-condition": "error",
+	"no-unreachable-loop": "error",
+	"no-useless-call": "error",
+	"operator-assignment": "error",
+	"prefer-named-capture-group": "error",
+	"prefer-numeric-literals": "error",
+	"prefer-object-has-own": "error",
+	"prefer-regex-literals": "error",
+	"require-unicode-regexp": "error",
+	"symbol-description": "error",
+};
+
+// no-restricted-disable: project input (needs a list of rules); no-use: contradicting pair with no-unlimited-disable and require-description, which keep directives scoped and explained; no-unused-disable: contradicting pair with reportUnusedDisableDirectives.
+const directives = {
+	"@eslint-community/eslint-comments/disable-enable-pair": "error",
+	"@eslint-community/eslint-comments/no-aggregating-enable": "error",
+	"@eslint-community/eslint-comments/no-duplicate-disable": "error",
+	"@eslint-community/eslint-comments/no-unlimited-disable": "error",
+	"@eslint-community/eslint-comments/no-unused-enable": "error",
+	"@eslint-community/eslint-comments/require-description": "error",
 };
 
 const typescript = {
@@ -353,6 +402,11 @@ export default defineConfig(
 		rules: core,
 	},
 	{
+		files: ["**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", ...typescriptFiles],
+		plugins: { "@eslint-community/eslint-comments": comments },
+		rules: directives,
+	},
+	{
 		files: typescriptFiles,
 		extends: [
 			tseslint.configs.base,
@@ -370,5 +424,10 @@ export default defineConfig(
 	},
 	frameworks,
 	frameworkRules,
-	{ linterOptions: { reportUnusedDisableDirectives: "error" } },
+	{
+		linterOptions: {
+			reportUnusedDisableDirectives: "error",
+			reportUnusedInlineConfigs: "error",
+		},
+	},
 );

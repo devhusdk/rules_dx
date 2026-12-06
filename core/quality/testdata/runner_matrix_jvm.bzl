@@ -80,6 +80,17 @@ JVM_CASES = [
         config = "//core/quality/configs/detekt:config.yml",
     ),
     matrix_case(
+        name = "matrix_kotlin_detekt_test_paths",
+        capability = "lint",
+        tool = "detekt",
+        binary = "//java/private/quality/tools:detekt",
+        source_class = "kotlin",
+        generated = {
+            "matrix/detekttest/src/test/kotlin/Answer.kt": "package matrix.detekttest\n\n/** Answers. */\nclass Answer {\n    /** The answer. */\n    fun value(): Int = 4217\n}\n",
+        },
+        config = "//core/quality/configs/detekt:config.yml",
+    ),
+    matrix_case(
         name = "matrix_kotlin_detekt_guards",
         capability = "lint",
         tool = "detekt",

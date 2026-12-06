@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const MANAGED = ["stylelint-config-recess-order", "stylelint-config-standard", "stylelint-order"];
+const MANAGED = ["stylelint-config-recess-order", "stylelint-config-standard", "stylelint-order", "stylelint-scss"];
 
 const global = mkdtempSync(join(tmpdir(), "dx-stylelint-"));
 const modules = join(global, "lib", "node_modules");

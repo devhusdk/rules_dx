@@ -737,11 +737,12 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
             ("--rulesets", "/scratch/pmd.xml"),
         ],
     );
-    let spot = spotbugs_check(Path::new(BIN), &[java], &[], "default", None).expect("spot");
+    let spot = spotbugs_check(Path::new(BIN), &[java], &[], &[], "default", None).expect("spot");
     assert_argv(&spot, &["-textui", "-effort:default", "-sarif"], &[]);
     let strict = spotbugs_check(
         Path::new(BIN),
         &[java],
+        &[],
         &[],
         "max",
         Some(Path::new("/scratch/filter.xml")),
@@ -756,6 +757,7 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
         Path::new(BIN),
         &[java],
         &[Path::new("/scratch/a.jar"), Path::new("/scratch/b.jar")],
+        &[],
         "default",
         None,
     )
@@ -772,7 +774,10 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
         &[Path::new("/scratch/A.kt"), Path::new("/scratch/B.kt")],
         Path::new("/scratch/dx-detekt-default/detekt.yml"),
         Path::new("/scratch/.dx-detekt/report.xml"),
-    );
+        &[],
+        None,
+    )
+    .expect("detekt");
     assert_argv(
         &detekt,
         &[],
@@ -782,6 +787,49 @@ fn jvm_lint_checks_use_sarif_with_explicit_config() {
             ("--input", "/scratch/A.kt,/scratch/B.kt"),
         ],
     );
+}
+
+#[test]
+fn scalafmt_dialect_config_appends_the_dialect_after_the_bound_config() {
+    assert_eq!(
+        scalafmt_dialect_config(b"version = 3.11.5\nrunner.dialect = scala213", "scala3"),
+        b"version = 3.11.5\nrunner.dialect = scala213\nrunner.dialect = scala3\n"
+    );
+    assert_eq!(
+        scalafmt_dialect_config(b"", "scala3"),
+        b"runner.dialect = scala3\n"
+    );
+}
+
+#[test]
+fn detekt_check_enables_type_resolution_with_classpath_and_jvm_target() {
+    let report = Path::new("/scratch/.dx-detekt/report.xml");
+    let config = Path::new("/scratch/detekt.yml");
+    let file = Path::new("/scratch/A.kt");
+    let resolved = detekt_check(
+        Path::new(BIN),
+        &[file],
+        config,
+        report,
+        &[Path::new("/scratch/a.jar"), Path::new("/scratch/b.jar")],
+        Some("21"),
+    )
+    .expect("resolved");
+    let joined = std::env::join_paths(["/scratch/a.jar", "/scratch/b.jar"]).expect("join");
+    let joined = joined.to_str().expect("utf8").to_owned();
+    assert_argv(
+        &resolved,
+        &[],
+        &[("--classpath", joined.as_str()), ("--jvm-target", "21")],
+    );
+    let plain = detekt_check(Path::new(BIN), &[file], config, report, &[], None).expect("plain");
+    assert!(!plain.argv.iter().any(|arg| arg == "--classpath" || arg == "--jvm-target"));
+    let bad = if cfg!(windows) {
+        "/scratch/a\".jar"
+    } else {
+        "/scratch/a:b.jar"
+    };
+    assert!(detekt_check(Path::new(BIN), &[file], config, report, &[Path::new(bad)], None).is_err());
 }
 
 #[test]
@@ -2354,6 +2402,19 @@ fn probe_spawn_preserves_shell_metacharacters() {
 }
 
 #[test]
+fn spotbugs_check_loads_security_plugin_by_plugin_list() {
+    let java = Path::new("/scratch/src/Hello.java");
+    let plugin = Path::new("/scratch/findsecbugs-plugin.jar");
+    let invocation =
+        spotbugs_check(Path::new(BIN), &[java], &[], &[plugin], "max", None).expect("plugin");
+    assert_argv(
+        &invocation,
+        &["-textui", "-sarif"],
+        &[("-pluginList", "/scratch/findsecbugs-plugin.jar")],
+    );
+}
+
+#[test]
 fn spotbugs_check_rejects_aux_jar_that_cannot_be_joined() {
     let bad = if cfg!(windows) {
         "/scratch/a\".jar"
@@ -2361,9 +2422,9 @@ fn spotbugs_check_rejects_aux_jar_that_cannot_be_joined() {
         "/scratch/a:b.jar"
     };
     let java = Path::new("/scratch/src/Hello.java");
-    assert!(spotbugs_check(Path::new(BIN), &[java], &[Path::new(bad)], "default", None).is_err());
+    assert!(spotbugs_check(Path::new(BIN), &[java], &[Path::new(bad)], &[], "default", None).is_err());
     let colon_target = Path::new("/scratch/src/He:llo.java");
-    assert!(spotbugs_check(Path::new(BIN), &[colon_target], &[], "default", None).is_ok());
+    assert!(spotbugs_check(Path::new(BIN), &[colon_target], &[], &[], "default", None).is_ok());
 }
 
 #[expect(

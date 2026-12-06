@@ -49,6 +49,12 @@ kotlin_library(
 )
 
 kotlin_library(
+    name = "kotlin_type_dirty",
+    srcs = ["KotlinTypeDirty.kt"],
+    tags = ["manual"],
+)
+
+kotlin_library(
     name = "kotlin_associate_dep",
     srcs = ["KotlinAssociateDep.kt"],
     associates = [":kt_kept_helper"],
@@ -112,5 +118,19 @@ scala_library(
     name = "scala_unused_silenced",
     srcs = ["ScalaUnusedSilenced.scala"],
     scalacopts = ["-Wconf:cat=unused:s"],
+    tags = ["manual"],
+)
+
+scala_library(
+    name = "scala3_strict_equality",
+    srcs = ["Scala3StrictEquality.scala"],
+    scala_version = "3.3.9",
+    tags = ["manual"],
+)
+
+scala_library(
+    name = "scala3_format_dirty",
+    srcs = ["Scala3FormatDirty.scala"],
+    scala_version = "3.3.9",
     tags = ["manual"],
 )

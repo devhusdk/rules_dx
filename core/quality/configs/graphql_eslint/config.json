@@ -1,7 +1,21 @@
 {
 	"rules": {
 		"schema": {
+			"@graphql-eslint/alphabetize": [
+				"error",
+				{
+					"fields": [
+						"ObjectTypeDefinition",
+						"InterfaceTypeDefinition",
+						"InputObjectTypeDefinition"
+					],
+					"values": true,
+					"arguments": ["FieldDefinition", "DirectiveDefinition"],
+					"definitions": true
+				}
+			],
 			"@graphql-eslint/description-style": "error",
+			"@graphql-eslint/input-name": ["error", { "checkInputType": true }],
 			"@graphql-eslint/known-argument-names": "error",
 			"@graphql-eslint/known-directives": "error",
 			"@graphql-eslint/known-type-names": "error",
@@ -59,6 +73,9 @@
 					"rootField": true
 				}
 			],
+			"@graphql-eslint/require-deprecation-date": "error",
+			"@graphql-eslint/require-nullable-fields-with-oneof": "error",
+			"@graphql-eslint/require-nullable-result-in-root": "error",
 			"@graphql-eslint/strict-id-in-types": "error",
 			"@graphql-eslint/unique-directive-names": "error",
 			"@graphql-eslint/unique-directive-names-per-location": "error",
@@ -68,6 +85,14 @@
 			"@graphql-eslint/unique-type-names": "error"
 		},
 		"operations": {
+			"@graphql-eslint/alphabetize": [
+				"error",
+				{
+					"selections": ["OperationDefinition", "FragmentDefinition"],
+					"variables": true,
+					"arguments": ["Field", "Directive"]
+				}
+			],
 			"@graphql-eslint/executable-definitions": "error",
 			"@graphql-eslint/fields-on-correct-type": "error",
 			"@graphql-eslint/fragments-on-composite-type": "error",
@@ -76,6 +101,7 @@
 			"@graphql-eslint/known-fragment-names": "error",
 			"@graphql-eslint/known-type-names": "error",
 			"@graphql-eslint/lone-anonymous-operation": "error",
+			"@graphql-eslint/lone-executable-definition": "error",
 			"@graphql-eslint/naming-convention": [
 				"error",
 				{

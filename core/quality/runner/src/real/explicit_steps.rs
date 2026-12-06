@@ -960,10 +960,13 @@ fn spotbugs_step(tool_id: &str, input: &CheckInput<'_>) -> Result<Invocation, Ru
     let auxiliary = jars("dx-spotbugs/aux/");
     let targets: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
     let aux_refs: Vec<&Path> = auxiliary.iter().map(PathBuf::as_path).collect();
+    let plugins = jars("dx-spotbugs/plugin/");
+    let plugin_refs: Vec<&Path> = plugins.iter().map(PathBuf::as_path).collect();
     commands::spotbugs_check(
         &input.tool.binary,
         &targets,
         &aux_refs,
+        &plugin_refs,
         input.tool.args.first().map_or("default", String::as_str),
         input.config,
     )

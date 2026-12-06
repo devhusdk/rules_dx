@@ -23,4 +23,4 @@ SCALA2_STRICT_FLAGS = [
     "-Werror",
 ]
 
-SCALA3_STRICT_FLAGS = ["-deprecation", "-feature", "-explain", "-Ysafe-init", "-Wall", "-Werror"]
+SCALA3_STRICT_FLAGS = ["-deprecation", "-feature", "-explain", "-language:strictEquality", "-Ysafe-init", "-Wall", "-Werror"]

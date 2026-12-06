@@ -3905,6 +3905,7 @@ use_repo(
     "dx_zizmor_windows_x86_64",
     "jvm_avro_tools",
     "jvm_detekt",
+    "jvm_findsecbugs",
     "jvm_google_java_format",
     "jvm_ktfmt",
     "jvm_pkl_lsp",

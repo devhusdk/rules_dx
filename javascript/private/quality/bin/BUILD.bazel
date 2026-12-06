@@ -29,16 +29,19 @@ js_library(
 js_binary(
     name = "eslint_generated",
     data = [
+        "//javascript/private/quality:node_modules/@eslint-community/eslint-plugin-eslint-comments",
         "//javascript/private/quality:node_modules/@eslint-react/eslint-plugin",
         "//javascript/private/quality:node_modules/@eslint/js",
         "//javascript/private/quality:node_modules/@typescript-eslint/parser",
         "//javascript/private/quality:node_modules/astro-eslint-parser",
         "//javascript/private/quality:node_modules/eslint",
         "//javascript/private/quality:node_modules/eslint-plugin-astro",
+        "//javascript/private/quality:node_modules/eslint-plugin-jsx-a11y-x",
         "//javascript/private/quality:node_modules/eslint-plugin-mdx",
         "//javascript/private/quality:node_modules/eslint-plugin-react-hooks",
         "//javascript/private/quality:node_modules/eslint-plugin-svelte",
         "//javascript/private/quality:node_modules/eslint-plugin-vue",
+        "//javascript/private/quality:node_modules/eslint-plugin-vuejs-accessibility",
         "//javascript/private/quality:node_modules/globals",
         "//javascript/private/quality:node_modules/svelte",
         "//javascript/private/quality:node_modules/svelte-eslint-parser",
@@ -192,6 +195,7 @@ js_binary(
         "//javascript/private/quality:node_modules/stylelint-config-recess-order",
         "//javascript/private/quality:node_modules/stylelint-config-standard",
         "//javascript/private/quality:node_modules/stylelint-order",
+        "//javascript/private/quality:node_modules/stylelint-scss",
     ],
     entry_point = "stylelint.mjs",
 )

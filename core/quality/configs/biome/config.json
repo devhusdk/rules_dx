@@ -668,6 +668,7 @@
 				"useBlockStatementOverIife": "error",
 				"useCapitalizedConstructors": "error",
 				"useConsistentBlockLang": "error",
+				"useConsistentFunctionStyle": "error",
 				"useConsistentHeadingLevel": "error",
 				"useConsistentJsonFileRead": "error",
 				"useConsistentLightnessNotation": "error",
@@ -689,6 +690,7 @@
 				"useMathAbs": "error",
 				"useMathTrunc": "error",
 				"useModernMathApis": "error",
+				"useNamedFunction": "error",
 				"useNamedLayer": "error",
 				"useNextScriptForGoogleAnalytics": "error",
 				"useNullishCoalescing": "error",
@@ -735,6 +737,7 @@
 				"useVueConsistentPropNameCasing": "error",
 				"useVueConsistentVForDelimiter": "error",
 				"useVueConsistentVSlotStyle": "error",
+				"useVueDefaultExport": "error",
 				"useVueDefaultProp": "error",
 				"useVueDefineOptions": "error",
 				"useVueDefinePropsDestructuring": "error",
@@ -772,6 +775,16 @@
 		}
 	},
 	"overrides": [
+		{
+			"includes": ["**/*.vue"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noDefaultExport": "off"
+					}
+				}
+			}
+		},
 		{
 			"includes": [
 				"**/*.config.{js,mjs,cjs,ts,mts,cts}",

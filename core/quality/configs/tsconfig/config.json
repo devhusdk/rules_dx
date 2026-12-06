@@ -12,6 +12,7 @@
 		"allowUnusedLabels": false,
 		"noPropertyAccessFromIndexSignature": true,
 		"verbatimModuleSyntax": true,
+		"erasableSyntaxOnly": true,
 		"noUncheckedSideEffectImports": true
 	}
 }

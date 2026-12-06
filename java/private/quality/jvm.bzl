@@ -65,6 +65,11 @@ SHARD_SPECS = {
                 providers = [JavaInfo],
                 doc = "JaCoCo runtime SpotBugs needs to resolve coverage-instrumented classes.",
             ),
+            "_findsecbugs": attr.label(
+                default = "@jvm_findsecbugs//file",
+                allow_single_file = True,
+                doc = "Find Security Bugs plugin loaded into every SpotBugs run.",
+            ),
         },
         "required_aspect_providers": [[JvmAndroidSdkInfo]],
         "shard": "jvm",
@@ -94,6 +99,14 @@ def _jvm_jar_key(jar):
 def _jacoco_runtime_jars(ctx):
     """Returns the jacoco agent runtime jars (a separate target, not a tool classpath)."""
     return ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars.to_list()
+
+def jvm_owned_jars(java_info):
+    """Returns the class jars a JVM target builds, keyed by path."""
+    owned = {}
+    for output in java_info.java_outputs:
+        if output.class_jar != None and ".." not in output.class_jar.short_path.split("/"):
+            owned[output.class_jar.path] = output.class_jar
+    return owned
 
 def jvm_aux_jars(java_info, owned):
     """Returns the runtime classpath jars plus compile-only jars not in owned."""
@@ -125,10 +138,7 @@ def jvm_aux_jars(java_info, owned):
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
         return without(resolved, "spotbugs")
-    owned = {}
-    for output in target[JavaInfo].java_outputs:
-        if output.class_jar != None and ".." not in output.class_jar.short_path.split("/"):
-            owned[output.class_jar.path] = output.class_jar
+    owned = jvm_owned_jars(target[JavaInfo])
     auxiliary = jvm_aux_jars(target[JavaInfo], owned)
     for jar in android_sdk_jars(target).to_list():
         if jar.path not in owned:
@@ -145,6 +155,7 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
         stage(tool_files, inputs, "dx-spotbugs/owned/" + jar.short_path, jar)
     for index, jar in enumerate(sorted(auxiliary.values(), key = lambda f: f.short_path)):
         stage(tool_files, inputs, "dx-spotbugs/aux/%d-%s" % (index, jar.basename), jar)
+    stage(tool_files, inputs, "dx-spotbugs/plugin/" + ctx.file._findsecbugs.basename, ctx.file._findsecbugs)
     return real_context(tool_files = tool_files, inputs = inputs, options = {"args": ["max"]})
 
 def jvm_check_hook(tool):

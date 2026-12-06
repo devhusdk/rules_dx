@@ -1,8 +1,11 @@
 import vue from "eslint-plugin-vue";
+import vueA11y from "eslint-plugin-vuejs-accessibility";
 import tseslint from "typescript-eslint";
 
 export default [
 	...vue.configs["flat/recommended"],
+	vue.configs["no-layout-rules"],
+	...vueA11y.configs["flat/recommended"],
 	{
 		files: ["**/*.vue"],
 		languageOptions: { parserOptions: { parser: "@typescript-eslint/parser" } },
@@ -39,11 +42,17 @@ export const strict = [
 			"vue/no-sparse-arrays": "error",
 			"vue/no-template-target-blank": "error",
 			"vue/no-this-in-before-route-enter": "error",
+			"vue/no-undef-properties": "error",
+			"vue/no-unused-properties": "error",
+			"vue/no-unused-refs": "error",
 			"vue/prefer-prop-type-boolean-first": "error",
 			"vue/require-default-export": "error",
 			"vue/require-explicit-slots": "error",
+			"vue/require-typed-ref": "error",
 			"vue/restricted-component-names": "error",
 			"vue/v-if-else-key": "error",
+			"vuejs-accessibility/no-aria-hidden-on-focusable": "error",
+			"vuejs-accessibility/no-role-presentation-on-focusable": "error",
 		},
 	},
 ];

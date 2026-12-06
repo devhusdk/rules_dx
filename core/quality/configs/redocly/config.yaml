@@ -2,6 +2,7 @@
 extends:
   - all
 rules:
+  # contradicting pair: `all` limits response-mime-type to application/json, but its operation-4xx-problem-details-rfc7807 requires application/problem+json
   response-mime-type:
     allowedValues:
       - application/json

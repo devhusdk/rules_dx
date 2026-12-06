@@ -1,4 +1,4 @@
-use quality_adapter::commands;
+use quality_adapter::commands::{self, Invocation};
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::detekt::parse_detekt;
 use quality_adapter::parsers::fantomas::parse_fantomas;
@@ -269,10 +269,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let auxiliary = staged("dx-spotbugs/aux/");
                 let targets: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
                 let aux_refs: Vec<&Path> = auxiliary.iter().map(PathBuf::as_path).collect();
+                let plugins = staged("dx-spotbugs/plugin/");
+                let plugin_refs: Vec<&Path> = plugins.iter().map(PathBuf::as_path).collect();
                 let invocation = commands::spotbugs_check(
                     &tool.binary,
                     &targets,
                     &aux_refs,
+                    &plugin_refs,
                     tool.args.first().map_or("default", String::as_str),
                     call.config,
                 )
@@ -307,7 +310,24 @@ pub(super) const TOOLS: &[ToolDef] = &[
                         execution(tool_id, format!("stage detekt work dir: {err}"))
                     })?;
                 }
-                let invocation = commands::detekt_check(&tool.binary, &refs, cfg, &report);
+                let classpath: Vec<PathBuf> = tool
+                    .tool_files
+                    .iter()
+                    .filter(|pair| {
+                        pair.0.starts_with(DETEKT_CLASSPATH_PREFIX)
+                            && super::has_extension(&pair.0, "jar")
+                    })
+                    .map(|pair| scratch.root().join(&pair.0))
+                    .collect();
+                let invocation = detekt_invocation(
+                    &tool.binary,
+                    &refs,
+                    cfg,
+                    &report,
+                    &classpath,
+                    tool.args.first().map(String::as_str),
+                )
+                .map_err(|err| execution(tool_id, err.to_string()))?;
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 let body = fs::read(report).map_err(|err| {
                     execution(
@@ -329,18 +349,42 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
+const DETEKT_CLASSPATH_PREFIX: &str = "dx-detekt/classpath/";
+
+fn detekt_invocation(
+    binary: &Path,
+    files: &[&Path],
+    config: &Path,
+    report: &Path,
+    classpath: &[PathBuf],
+    jvm_target: Option<&str>,
+) -> Result<Invocation, std::env::JoinPathsError> {
+    let refs: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
+    commands::detekt_check(binary, files, config, report, &refs, jvm_target)
+}
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
         id: "detekt",
         invocation: Some(|input| {
-            Ok(commands::detekt_check(
+            let classpath: Vec<PathBuf> = input
+                .staged
+                .iter()
+                .filter(|name| {
+                    name.starts_with(DETEKT_CLASSPATH_PREFIX) && super::has_extension(name, "jar")
+                })
+                .map(|name| input.scratch_root.join(name))
+                .collect();
+            detekt_invocation(
                 &input.tool.binary,
                 &[Path::new(FILES_COMMA_JOINED)],
                 required_config(input, "detekt")?,
                 &detekt_report(input.scratch_root),
-            ))
+                &classpath,
+                input.tool.args.first().map(String::as_str),
+            )
+            .map_err(|err| execution("detekt", err.to_string()))
         }),
         per_file_on_failure: |_| false,
     },

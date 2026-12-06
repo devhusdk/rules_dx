@@ -1,6 +1,7 @@
 use alloc::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use quality_adapter::commands;
 use quality_adapter::exec::{MirrorContents, MirrorFile};
 
 use super::{
@@ -256,6 +257,17 @@ impl RealBackend {
             mirrors.push(MirrorFile {
                 mirror_rel: PathBuf::from(rel),
                 contents: MirrorContents::Bytes(bytes.clone()),
+            });
+        }
+        if let (Some(dialect), Some(rel), Some(bound)) = (
+            tool.dialect.as_deref().filter(|_| tool_id == "scalafmt"),
+            tool.config_rel.as_deref(),
+            tool.bound_config(),
+        ) {
+            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(rel));
+            mirrors.push(MirrorFile {
+                mirror_rel: PathBuf::from(rel),
+                contents: MirrorContents::Bytes(commands::scalafmt_dialect_config(bound, dialect)),
             });
         }
         if tool_id == "bicep" {

@@ -1123,6 +1123,18 @@ pub fn markdown_check(
     }
 }
 
+/// The scalafmt config with the dialect of the target's Scala version last, so it wins over
+/// the dialect the shipped config sets for the default Scala version.
+#[must_use]
+pub fn scalafmt_dialect_config(bound: &[u8], dialect: &str) -> Vec<u8> {
+    let mut out = bound.to_vec();
+    if out.last().is_some_and(|byte| *byte != b'\n') {
+        out.push(b'\n');
+    }
+    out.extend_from_slice(format!("runner.dialect = {dialect}\n").as_bytes());
+    out
+}
+
 /// Returns the command that checks files with scalafmt.
 #[must_use]
 pub fn scalafmt_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
@@ -1399,11 +1411,16 @@ pub fn spotbugs_check(
     binary: &Path,
     files: &[&Path],
     auxiliary: &[&Path],
+    plugins: &[&Path],
     effort: &str,
     exclude_filter: Option<&Path>,
 ) -> Result<Invocation, std::env::JoinPathsError> {
     let mut argv = vec![binary.as_os_str().to_owned()];
     argv.push(OsString::from("-textui"));
+    if !plugins.is_empty() {
+        argv.push(OsString::from("-pluginList"));
+        argv.push(std::env::join_paths(plugins)?);
+    }
     argv.push(OsString::from(format!("-effort:{effort}")));
     if let Some(filter) = exclude_filter {
         argv.push(OsString::from("-low"));
@@ -1627,9 +1644,21 @@ pub fn phpstan_neon(
     out
 }
 
-/// `--config` replaces detekt's own defaults; the XML report is the only write.
-#[must_use]
-pub fn detekt_check(binary: &Path, files: &[&Path], config: &Path, report: &Path) -> Invocation {
+/// `--config` replaces detekt's own defaults; the XML report is the only write. Rules that
+/// need type resolution only run when `--classpath` is given, so a target's compile classpath
+/// and `--jvm-target` are passed whenever the caller knows them.
+///
+/// # Errors
+///
+/// Returns an error when a classpath entry cannot be joined into the search path.
+pub fn detekt_check(
+    binary: &Path,
+    files: &[&Path],
+    config: &Path,
+    report: &Path,
+    classpath: &[&Path],
+    jvm_target: Option<&str>,
+) -> Result<Invocation, std::env::JoinPathsError> {
     let mut report_arg = OsString::from("xml:");
     report_arg.push(report);
     let mut input = OsString::new();
@@ -1639,18 +1668,27 @@ pub fn detekt_check(binary: &Path, files: &[&Path], config: &Path, report: &Path
         }
         input.push(file);
     }
-    Invocation {
-        argv: vec![
-            binary.as_os_str().to_owned(),
-            OsString::from("--config"),
-            config.as_os_str().to_owned(),
-            OsString::from("--report"),
-            report_arg,
-            OsString::from("--input"),
-            input,
-        ],
-        cwd_rel: String::new(),
+    let mut argv = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--config"),
+        config.as_os_str().to_owned(),
+        OsString::from("--report"),
+        report_arg,
+        OsString::from("--input"),
+        input,
+    ];
+    if !classpath.is_empty() {
+        argv.push(OsString::from("--classpath"));
+        argv.push(std::env::join_paths(classpath)?);
     }
+    if let Some(target) = jvm_target {
+        argv.push(OsString::from("--jvm-target"));
+        argv.push(OsString::from(target));
+    }
+    Ok(Invocation {
+        argv,
+        cwd_rel: String::new(),
+    })
 }
 
 fn buf(

@@ -3023,6 +3023,23 @@
       ],
       "version": "1.23.8"
     },
+    "findsecbugs": {
+      "downloaded_file_path": "findsecbugs-plugin.jar",
+      "kind": "file",
+      "licenses": [
+        {
+          "name": "LGPL-3.0-only",
+          "source": "https://github.com/find-sec-bugs/find-sec-bugs/blob/HEAD/LICENSE"
+        }
+      ],
+      "repo": "jvm_findsecbugs",
+      "sha256": "6fa340344fa433ff46c2985dab1010e8bc739f9395c983594a5240095e92abc8",
+      "tool": "findsecbugs",
+      "urls": [
+        "https://repo1.maven.org/maven2/com/h3xstream/findsecbugs/findsecbugs-plugin/{version}/findsecbugs-plugin-{version}.jar"
+      ],
+      "version": "1.14.0"
+    },
     "google_java_format": {
       "downloaded_file_path": "google-java-format.jar",
       "kind": "file",

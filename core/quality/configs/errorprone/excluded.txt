@@ -7,7 +7,7 @@ ReturnMissingNullable: targets nullness annotations the repo does not use
 VoidMissingNullable: targets nullness annotations the repo does not use
 Java8ApiChecker: needs an Android API level the repo does not configure
 StaticOrDefaultInterfaceMethod: needs an Android API level the repo does not configure
-Var: contradicts the explicit-types rule strict keeps (PMD UseExplicitTypes)
+Var: project input: needs the errorprone annotations library for @Var, which consumers do not have
 Varifier: contradicts the explicit-types rule strict keeps (PMD UseExplicitTypes)
 UnnecessaryFinal: contradicts final-everywhere, which strict keeps
 MissingDefault: contradicts UnnecessaryDefaultInEnumSwitch, which stays

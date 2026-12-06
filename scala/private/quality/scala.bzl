@@ -5,7 +5,7 @@ load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_aux_jars", "jvm_check_hook")
-load(":scalac_check.bzl", "scalac_check_aspect")
+load(":scalac_check.bzl", "SCALA_TOOLCHAIN_TYPE", "scalac_check_aspect")
 
 TOOLS = {
     "scalac": {
@@ -37,8 +37,9 @@ TOOLS = {
 SHARD_SPECS = {
     "real_scala_format": {
         "capability": "format",
-        "doc": "Additive Scala format family aspect (scalafmt).",
+        "doc": "Additive Scala format family aspect (scalafmt, with the dialect of the target's Scala version).",
         "shard": "scala",
+        "toolchains": [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_scala_lint": {
         "capability": "lint",
@@ -81,9 +82,16 @@ def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
         stage(tool_files, inputs, "dx-scalafix/aux/%d-%s" % (index, jar.basename), jar)
     return real_context(tool_files = tool_files, inputs = inputs)
 
-HOOK_ORDER = ["scalafix", "scalac"]
+def _scalafmt_hook(_target, ctx, _resolved, _capability, _what, _shared):
+    toolchain = ctx.toolchains[SCALA_TOOLCHAIN_TYPE]
+    if toolchain == None or not toolchain.scala_version.startswith("3."):
+        return real_context()
+    return real_context(options = {"dialect": "scala3"})
+
+HOOK_ORDER = ["scalafix", "scalafmt", "scalac"]
 
 HOOKS = {
+    "scalafmt": _scalafmt_hook,
     "scalafix": _scalafix_hook,
     "scalac": jvm_check_hook("scalac"),
 }

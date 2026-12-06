@@ -2,18 +2,14 @@
   "linux_x86_64": {
     "ocaml_cc_driver": {
       "clippy::absolute_paths": 1,
-      "clippy::branches_sharing_code": 1,
       "clippy::format_collect": 1,
-      "clippy::format_push_string": 2,
       "clippy::match_ref_pats": 1,
       "clippy::needless_borrowed_reference": 3,
       "clippy::print_stderr": 2
     },
     "ocaml_cc_driver_test": {
       "clippy::absolute_paths": 2,
-      "clippy::branches_sharing_code": 1,
       "clippy::format_collect": 1,
-      "clippy::format_push_string": 2,
       "clippy::match_ref_pats": 1,
       "clippy::needless_borrowed_reference": 3,
       "clippy::print_stderr": 2,

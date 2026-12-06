@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::Error;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -226,14 +226,6 @@ pub(crate) fn expand_root(
         .collect()
 }
 
-// Relative to the execroot: an absolute rpath would put the sandbox path into each executable.
-pub(crate) fn rpath_lib(ocaml_bin: &str) -> PathBuf {
-    Path::new(ocaml_bin)
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join("lib")
-}
-
 fn encode_prefix(path: &Path) -> String {
     path.to_string_lossy()
         .replace('%', "%#")
@@ -259,11 +251,19 @@ pub(crate) fn c_prefix_flags(root: &Path, scratch: &Path) -> String {
     )
 }
 
+// Never an rpath: a relative one resolves against the cwd, an absolute one names the sandbox.
+pub(crate) fn mkexe_command(mkexe: &str, lib: &Path, static_dir: Option<&Path>) -> String {
+    match static_dir {
+        Some(dir) => format!("{mkexe} -Wl,-search_paths_first -L{}", dir.display()),
+        None if cfg!(target_os = "macos") => mkexe.to_owned(),
+        None => format!("{mkexe} -L{}", lib.display()),
+    }
+}
+
 fn step_env(
     root: &Path,
     scratch: &Path,
     ocaml_bin: &Path,
-    rpath: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
     let mut env = expand_root(env::vars(), root);
     let home = scratch.join("home");
@@ -287,33 +287,32 @@ fn step_env(
     set(&mut env, "XDG_CONFIG_HOME", &home.join(".config"));
     set(&mut env, "XDG_DATA_HOME", &home.join(".local"));
     set(&mut env, "TMPDIR", &tmp);
+    let lib_dir = ocaml_bin.join("../lib");
+    let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
+    let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
+    let mut static_dir = None;
     if cfg!(target_os = "macos") {
-        let lib_dir = ocaml_bin.join("../lib");
-        let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
-        let mut mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
         let zstd = lib.join("libzstd.a");
         if zstd.is_file() {
-            let static_dir = scratch.join("static");
-            fs::create_dir_all(&static_dir).map_err(|error| io("static", &error))?;
+            let dir = scratch.join("static");
+            fs::create_dir_all(&dir).map_err(|error| io("static", &error))?;
             #[cfg(unix)]
-            std::os::unix::fs::symlink(&zstd, static_dir.join("libzstd.a"))
+            std::os::unix::fs::symlink(&zstd, dir.join("libzstd.a"))
                 .map_err(|error| io("libzstd.a", &error))?;
-            mkexe.push_str(&format!(
-                " -Wl,-search_paths_first -L{}",
-                static_dir.display()
-            ));
+            static_dir = Some(dir);
         }
-        mkexe.push_str(&format!(" -Wl,-rpath,{}", rpath.display()));
-        let _unused4 = env.insert("CONDA_OCAML_MKEXE".to_owned(), mkexe);
     } else {
-        let lib_dir = ocaml_bin.join("../lib");
-        let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
-        let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
-        let _unused5 = env.insert(
-            "CONDA_OCAML_MKEXE".to_owned(),
-            format!("{mkexe} -L{} -Wl,-rpath,{}", lib.display(), rpath.display()),
-        );
+        // Bytecode run inside the action finds libzstd here; the outputs carry no rpath.
+        let search = match env.get("LD_LIBRARY_PATH") {
+            Some(old) if !old.is_empty() => format!("{}:{old}", lib.display()),
+            _ => lib.display().to_string(),
+        };
+        let _unused7 = env.insert("LD_LIBRARY_PATH".to_owned(), search);
     }
+    let _unused4 = env.insert(
+        "CONDA_OCAML_MKEXE".to_owned(),
+        mkexe_command(&mkexe, &lib, static_dir.as_deref()),
+    );
     Ok(env)
 }
 
@@ -401,7 +400,6 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
         &root,
         scratch.path(),
         &ocaml_bin,
-        &rpath_lib(&request.ocaml_bin),
     )?;
     let jobs = request.jobs.as_str();
     match &request.step {

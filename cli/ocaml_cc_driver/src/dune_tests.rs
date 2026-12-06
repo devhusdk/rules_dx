@@ -141,11 +141,12 @@ fn inherited_sdkroot_keeps_its_expanded_root() {
 }
 
 #[test]
-fn rpath_stays_relative_to_the_execroot() {
-    assert_eq!(
-        rpath_lib("external/+ocaml+toolchain/bin"),
-        Path::new("external/+ocaml+toolchain/lib")
-    );
+fn link_args_carry_no_rpath() {
+    let lib = Path::new("/abs/lib");
+    for static_dir in [None, Some(Path::new("/scratch/static"))] {
+        let args = mkexe_command("cc -o", lib, static_dir);
+        assert!(!args.contains("rpath"), "{args}");
+    }
 }
 
 #[test]

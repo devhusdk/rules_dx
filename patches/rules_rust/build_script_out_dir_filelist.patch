@@ -1,4 +1,4 @@
-Upstream: none (not yet filed upstream: libtool .filelist outputs name absolute sandbox paths; tracked in devhusdk/rules_dx#16148)
+Upstream: devhusdk/rules_dx#16148
 diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
 --- a/cargo/private/cargo_build_script_runner/bin.rs
 +++ b/cargo/private/cargo_build_script_runner/bin.rs

@@ -1,5 +1,7 @@
 //! Parser for biome output.
 
+use std::path::Path;
+
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known_native, unformatted_at};
@@ -61,6 +63,43 @@ fn biome_position(
     })
 }
 
+const MIGRATE_HINT: &str = "run `biome migrate --write`";
+
+fn is_config_diagnostic(diagnostic: &BiomeDiagnostic) -> bool {
+    matches!(diagnostic.category.as_str(), "deserialize" | "migrate")
+        && Path::new(&diagnostic.location.path)
+            .file_name()
+            .is_some_and(|name| name == "biome.json" || name == "biome.jsonc")
+}
+
+/// Config diagnostics name the config file, which is not one of the checked files.
+fn finding_file(
+    tool: &'static str,
+    files: &[&str],
+    diagnostic: &BiomeDiagnostic,
+) -> Result<String, ParseError> {
+    match known_native(tool, files, &diagnostic.location.path) {
+        Ok(checked) => Ok(checked.to_owned()),
+        Err(_) if is_config_diagnostic(diagnostic) => Ok(diagnostic.location.path.clone()),
+        Err(err) => Err(err),
+    }
+}
+
+fn diagnostic_message(diagnostic: &BiomeDiagnostic) -> String {
+    if is_config_diagnostic(diagnostic) {
+        format!("{} ({MIGRATE_HINT})", diagnostic.message)
+    } else {
+        diagnostic.message.clone()
+    }
+}
+
+fn lenient_position(position: &BiomePosition) -> TextPosition {
+    TextPosition {
+        line: position.line.max(1),
+        column: position.column.max(1),
+    }
+}
+
 /// Parses biome lint.
 ///
 /// # Errors
@@ -85,7 +124,7 @@ pub fn parse_biome_lint(
     }
     let mut findings = Vec::with_capacity(report.diagnostics.len());
     for diagnostic in &report.diagnostics {
-        let checked = known_native(TOOL, files, &diagnostic.location.path)?;
+        let checked = finding_file(TOOL, files, diagnostic)?;
         if diagnostic.category.is_empty() || diagnostic.message.is_empty() {
             return Err(ParseError::Shape {
                 detail: "diagnostic with an empty category or message".to_owned(),
@@ -95,11 +134,11 @@ pub fn parse_biome_lint(
         let start = biome_position(TOOL, "start", &diagnostic.location.start)?;
         let end = biome_position(TOOL, "end", &diagnostic.location.end)?;
         findings.push(FileFinding {
-            file: checked.to_owned(),
+            file: checked,
             finding: Finding {
                 tool_id: TOOL.to_owned(),
                 rule_id: diagnostic.category.clone(),
-                message: diagnostic.message.clone(),
+                message: diagnostic_message(diagnostic),
                 severity: biome_severity(&diagnostic.severity)?,
                 start,
                 end: Some(end),
@@ -143,6 +182,23 @@ pub fn parse_biome_format(
     }
     let mut findings = Vec::with_capacity(report.diagnostics.len());
     for diagnostic in &report.diagnostics {
+        if diagnostic.category == "parse" || is_config_diagnostic(diagnostic) {
+            findings.push(FileFinding {
+                file: finding_file(TOOL, files, diagnostic)?,
+                finding: Finding {
+                    tool_id: REGISTRY.to_owned(),
+                    rule_id: diagnostic.category.clone(),
+                    message: diagnostic_message(diagnostic),
+                    severity: biome_severity(&diagnostic.severity)?,
+                    start: lenient_position(&diagnostic.location.start),
+                    end: Some(lenient_position(&diagnostic.location.end)),
+                    suggestions: Vec::new(),
+                    encoding: ColumnEncoding::Scalars,
+                    related: Vec::new(),
+                },
+            });
+            continue;
+        }
         if diagnostic.category != "format" {
             return Err(ParseError::Shape {
                 detail: format!("unexpected category {:?}", diagnostic.category),
@@ -309,6 +365,77 @@ mod tests {
         );
         assert!(
             parse_biome_format(nonzero_pos.as_bytes(), Some(1i32), &["/s/fmt.js"])
+                .err()
+                .is_some()
+        );
+    }
+
+    fn schema_version(config: &str) -> String {
+        let value: serde_json::Value = serde_json::from_str(config).expect("biome config json");
+        let url = value["$schema"].as_str().expect("$schema");
+        url.strip_prefix("https://biomejs.dev/schemas/")
+            .and_then(|rest| rest.strip_suffix("/schema.json"))
+            .expect("biome schema url")
+            .to_owned()
+    }
+
+    fn read_env_file(name: &str) -> String {
+        std::fs::read_to_string(dx_testing::env_file(name)).expect("read test data")
+    }
+
+    #[test]
+    fn root_biome_schema_matches_the_pinned_biome() {
+        let pins: serde_json::Value =
+            serde_json::from_str(&read_env_file("DX_PINS_JSON")).expect("pins json");
+        let pinned = pins["tools"]["biome"]["version"]
+            .as_str()
+            .expect("pinned biome version");
+        assert_eq!(schema_version(&read_env_file("DX_BIOME_JSON")), pinned);
+    }
+
+    #[test]
+    fn outdated_config_is_a_finding_and_other_files_are_still_checked() {
+        let pins: serde_json::Value =
+            serde_json::from_str(&read_env_file("DX_PINS_JSON")).expect("pins json");
+        let pinned = pins["tools"]["biome"]["version"]
+            .as_str()
+            .expect("pinned biome version");
+        let fixture = read_env_file("DX_OUTDATED_BIOME");
+        let found = schema_version(&fixture);
+        assert_ne!(found, pinned, "the fixture must stay on an old schema");
+        let message =
+            format!("The configuration schema version does not match the CLI version {pinned}");
+        let lint = format!(
+            r#"{{"summary":{{}},"diagnostics":[{{"severity":"info","message":"{message}","category":"deserialize","location":{{"path":"biome.json","start":{{"line":2,"column":14}},"end":{{"line":2,"column":62}}}},"advices":[]}},{{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{{"path":"/s/dirty.js","start":{{"line":1,"column":7}},"end":{{"line":1,"column":16}}}},"advices":[]}}],"command":"lint"}}"#
+        );
+        let findings = parse_biome_lint(lint.as_bytes(), Some(1i32), &["/s/dirty.js"])
+            .expect("config notice must not fail the parse");
+        assert_eq!(findings.len(), 2, "{findings:?}");
+        assert_eq!(findings[0].file, "biome.json");
+        assert_eq!(findings[0].finding.rule_id, "deserialize");
+        assert!(findings[0].finding.message.contains(&message));
+        assert!(findings[0].finding.message.contains("biome migrate"));
+        assert_eq!(findings[1].file, "/s/dirty.js");
+        assert_eq!(
+            findings[1].finding.rule_id,
+            "lint/correctness/noUnusedVariables"
+        );
+    }
+
+    #[test]
+    fn format_parse_errors_and_config_notices_are_findings() {
+        let report = r#"{"summary":{},"diagnostics":[{"severity":"error","message":"Expected a property","category":"parse","location":{"path":"/s/a.json","start":{"line":5,"column":5},"end":{"line":5,"column":98}},"advices":[]},{"severity":"info","message":"The configuration schema version does not match the CLI version 2.6.6","category":"deserialize","location":{"path":"/s/biome.json","start":{"line":2,"column":14},"end":{"line":2,"column":62}},"advices":[]},{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/b.json","start":{"line":0,"column":0},"end":{"line":0,"column":0}},"advices":[]}],"command":"format"}"#;
+        let findings =
+            parse_biome_format(report.as_bytes(), Some(1i32), &["/s/a.json", "/s/b.json"])
+                .expect("parsed");
+        let files: Vec<&str> = findings.iter().map(|found| found.file.as_str()).collect();
+        assert_eq!(files, ["/s/a.json", "/s/biome.json", "/s/b.json"]);
+        assert_eq!(findings[0].finding.rule_id, "parse");
+        assert_eq!(findings[1].finding.rule_id, "deserialize");
+        assert_eq!(findings[2].finding.message, "file is not formatted");
+        let stray = report.replace("/s/a.json", "/s/unknown.json");
+        assert!(
+            parse_biome_format(stray.as_bytes(), Some(1i32), &["/s/b.json"])
                 .err()
                 .is_some()
         );

@@ -21,6 +21,7 @@ TOOLS = {
     },
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
+        "classes": ["helm", "kubernetes"],
         "kind": "file",
         "resources": "light",
         "shard": "kubernetes",

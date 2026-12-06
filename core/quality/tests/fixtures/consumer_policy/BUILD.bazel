@@ -348,7 +348,10 @@ quality_family(
     disabled = ["typecheck"],
     family_id = "terraform",
     format = ["terraform"],
-    lint = ["tflint"],
+    lint = [
+        "tflint",
+        "trivy_config",
+    ],
 )
 
 filegroup(

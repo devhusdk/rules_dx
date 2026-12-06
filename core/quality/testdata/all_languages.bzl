@@ -494,6 +494,7 @@ _HOOK_ORDER = [
     "cue",
     "pkl",
     "terraform",
+    "trivy_config",
     "opa",
     "bicep",
     "jsonnetfmt",

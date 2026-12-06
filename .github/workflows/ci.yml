@@ -55,6 +55,12 @@ jobs:
         env:
           SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (github.event_name == 'push' && '//...' || '--affected --base=HEAD^1') }}
         run: tools/ci/check.sh
+      - name: Save the dx rule graph even when the job failed
+        if: ${{ always() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dx/local/rule_graph
+          key: dx-rule-graph-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree
         with:

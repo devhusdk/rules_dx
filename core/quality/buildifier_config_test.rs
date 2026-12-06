@@ -9,7 +9,7 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    const UNSORTED: &str = "test_suite(\n    name = \"suite\",\n    tests = [\n        \":b_test\",\n        \":a_test\",\n    ],\n)\n";
+    const UNSORTED: &str = "load(\":a.bzl\", \"x\")\n\ntest_suite(\n    name = \"suite\",\n    tests = [\n        \":b_test\",\n        \":a_test\",\n    ],\n)\n";
 
     fn run_invocation(invocation: &Invocation, dir: &Path) -> Run {
         let (program, args) = invocation.argv.split_first().expect("program");
@@ -34,13 +34,25 @@ mod tests {
 
         let flagged = run_invocation(&buildifier_check(&buildifier, &files, Some("")), &dir);
         assert!(
-            flagged.stdout.contains("\"formatted\":false"),
+            flagged.stdout.contains("\"success\":false")
+                && flagged.stdout.contains("\"formatted\":false"),
             "check must flag the unsorted list: {flagged:?}"
+        );
+        assert!(
+            flagged.stdout.contains("\"category\":\"load\""),
+            "check must flag the unused load: {flagged:?}"
         );
         let fixed = run_invocation(&buildifier_fix(&buildifier, &files, Some("")), &dir);
         assert!(fixed.status.success(), "fix failed: {fixed:?}");
         let clean = run_invocation(&buildifier_check(&buildifier, &files, Some("")), &dir);
-        assert!(clean.status.success(), "check after fix: {clean:?}");
+        assert!(
+            clean.stdout.contains("\"success\":true"),
+            "check after fix: {clean:?}"
+        );
+        assert!(
+            !read_text(&build).contains("load("),
+            "fix must remove the unused load"
+        );
         assert!(
             read_text(&build).find(":a_test") < read_text(&build).find(":b_test"),
             "entries were not sorted"

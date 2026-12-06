@@ -600,7 +600,6 @@ fn cwd_invocation(
     }
 }
 
-/// Builds a buildifier command; check and fix share this so they resolve the same config.
 fn buildifier(
     binary: &Path,
     mode_args: &[&str],

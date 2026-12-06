@@ -6697,7 +6697,8 @@ fn add_copies_user_bazelrc_only_from_a_bounded_regular_file() {
     assert!(!added.path.join("user.bazelrc").exists());
     fs::remove_file(&source).expect("unlink");
     fs::write(&source, "#".repeat(2 << 20)).expect("large");
-    let _refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("too large");
+    let refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("too large");
+    assert_eq!(refused.code, "include_too_large");
 }
 
 #[test]

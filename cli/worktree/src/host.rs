@@ -1,4 +1,8 @@
+#[cfg(target_os = "linux")]
+use alloc::rc::Rc;
 use core::cell::OnceCell;
+#[cfg(target_os = "linux")]
+use core::cell::RefCell;
 use core::iter;
 use core::mem;
 use core::time::Duration;
@@ -10,6 +14,8 @@ use dx_os_sys::process::acts_for;
 use dx_path::lookup;
 use dx_process::rc;
 use dx_process_core::procs;
+#[cfg(target_os = "linux")]
+use std::collections::HashMap;
 use std::env;
 #[cfg(target_os = "linux")]
 use std::ffi::OsStr;
@@ -213,6 +219,8 @@ pub struct Foreign {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Mounted {
+    /// Whether the process sees the directory at the same path as the host, as a snap or sandbox that mirrors `/home` does.
+    pub mirror: bool,
     /// The host directory.
     pub path: PathBuf,
     /// Whether the process may write through the mount.
@@ -220,15 +228,31 @@ pub struct Mounted {
 }
 
 impl Mounted {
-    /// The host directory `path`, mounted read-write when `writable`.
+    /// The host directory `path`, mounted read-write when `writable` at the path the host uses.
+    #[must_use]
+    #[inline]
+    pub const fn mirrored(path: PathBuf, writable: bool) -> Self {
+        Self {
+            mirror: true,
+            path,
+            writable,
+        }
+    }
+
+    /// The host directory `path`, mounted read-write when `writable` at another path than the host's.
     #[must_use]
     #[inline]
     pub const fn new(path: PathBuf, writable: bool) -> Self {
-        Self { path, writable }
+        Self {
+            mirror: false,
+            path,
+            writable,
+        }
     }
 
     fn reaches(&self, root: &Path) -> bool {
-        self.path.starts_with(root) || (self.writable && root.starts_with(&self.path))
+        self.path.starts_with(root)
+            || (self.writable && !self.mirror && root.starts_with(&self.path))
     }
 }
 
@@ -335,6 +359,43 @@ type Found = Vec<(u32, Seen)>;
 struct OwnMounts<'own> {
     mounts: &'own [Mount],
     namespace: Option<&'own Path>,
+    views: &'own RefCell<HashMap<PathBuf, Rc<View>>>,
+}
+
+#[cfg(target_os = "linux")]
+struct View {
+    mounted: Vec<Mounted>,
+    places: Vec<(PathBuf, Option<PathBuf>)>,
+}
+
+#[cfg(target_os = "linux")]
+impl View {
+    fn new(theirs: &[Mount], own: &[Mount]) -> Self {
+        let mounted = host_paths(theirs, own)
+            .into_iter()
+            .map(|found| Mounted {
+                path: resolved(&found.path),
+                ..found
+            })
+            .collect();
+        let places = theirs
+            .iter()
+            .map(|mount| {
+                let host = on_host(&mount.device, &mount.root, own).map(|path| resolved(&path));
+                (mount.point.clone(), host)
+            })
+            .collect();
+        Self { mounted, places }
+    }
+
+    fn on_host(&self, path: &Path) -> Option<PathBuf> {
+        let place = self
+            .places
+            .iter()
+            .filter(|place| path.starts_with(&place.0))
+            .max_by_key(|place| place.0.components().count())?;
+        Some(place.1.as_ref()?.join(path.strip_prefix(&place.0).ok()?))
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -1167,6 +1228,7 @@ pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Proces
     let ancestors: Vec<u32> = lineage(caller, |pid| linux_parent(proc_root, pid))
         .skip(1)
         .collect();
+    let views = RefCell::new(HashMap::new());
     let found = entries
         .flatten()
         .filter_map(|entry| {
@@ -1182,6 +1244,7 @@ pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Proces
             let mounts = OwnMounts {
                 mounts: &own_mounts,
                 namespace: own_namespace.as_deref(),
+                views: &views,
             };
             Some((pid, linux_seen(proc_root, pid, &own, &mounts)?))
         });
@@ -1302,7 +1365,13 @@ fn host_paths(theirs: &[Mount], own: &[Mount]) -> Vec<Mounted> {
         .filter(|mount| !(cloned && mirrored(mount)))
         .flat_map(|mount| {
             on_host(&mount.device, &mount.root, own)
-                .map(|path| Mounted::new(path, mount.writable))
+                .map(|path| {
+                    if path == mount.point {
+                        Mounted::mirrored(path, mount.writable)
+                    } else {
+                        Mounted::new(path, mount.writable)
+                    }
+                })
                 .into_iter()
                 .chain(
                     mount
@@ -1324,31 +1393,23 @@ fn on_host(device: &str, inner: &Path, own: &[Mount]) -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn seen_from_host(path: &Path, theirs: &[Mount], own: &[Mount]) -> Option<PathBuf> {
-    let mount = theirs
-        .iter()
-        .filter(|mount| path.starts_with(&mount.point))
-        .max_by_key(|mount| mount.point.components().count())?;
-    let rest = path.strip_prefix(&mount.point).ok()?;
-    on_host(&mount.device, &mount.root.join(rest), own)
-}
-
-#[cfg(target_os = "linux")]
-fn their_mounts(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Option<Vec<Mount>>> {
+fn their_view(proc_dir: &Path, own: &OwnMounts<'_>) -> io::Result<Option<Rc<View>>> {
     let namespace = fs::read_link(proc_dir.join("ns").join("mnt")).ok();
     if namespace.is_some() && namespace.as_deref() == own.namespace {
         return Ok(None);
     }
+    if let Some(seen) = namespace
+        .as_ref()
+        .and_then(|key| own.views.borrow().get(key).cloned())
+    {
+        return Ok(Some(seen));
+    }
     let mountinfo = fs::read_to_string(proc_dir.join("mountinfo"))?;
-    Ok(Some(parse_mounts(&mountinfo)))
-}
-
-#[cfg(target_os = "linux")]
-fn other_mounts(theirs: &[Mount], own: &OwnMounts<'_>) -> Vec<Mounted> {
-    host_paths(theirs, own.mounts)
-        .into_iter()
-        .map(|mounted| Mounted::new(resolved(&mounted.path), mounted.writable))
-        .collect()
+    let view = Rc::new(View::new(&parse_mounts(&mountinfo), own.mounts));
+    if let Some(key) = namespace {
+        let _replaced = own.views.borrow_mut().insert(key, Rc::clone(&view));
+    }
+    Ok(Some(view))
 }
 
 #[cfg(target_os = "linux")]
@@ -1356,21 +1417,16 @@ fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner, mounts: &OwnMounts<'_
     let proc_dir = proc_root.join(pid.to_string());
     match linux_paths(&proc_dir) {
         Ok(None) => None,
-        Ok(Some(paths)) => Some(match their_mounts(&proc_dir, mounts) {
+        Ok(Some(paths)) => Some(match their_view(&proc_dir, mounts) {
             Ok(None) => Seen::Paths(paths),
-            Ok(Some(theirs)) => {
-                let mut found: Vec<PathBuf> = paths
-                    .into_iter()
-                    .map(|path| {
-                        seen_from_host(&path, &theirs, mounts.mounts)
-                            .map_or(path, |host| resolved(&host))
-                    })
-                    .collect();
-                found.extend(
-                    other_mounts(&theirs, mounts)
-                        .into_iter()
-                        .map(|mounted| mounted.path),
-                );
+            Ok(Some(view)) => {
+                let mut found = Vec::with_capacity(paths.len().saturating_mul(2));
+                for path in paths {
+                    let host = view.on_host(&path).filter(|host| *host != path);
+                    found.push(path);
+                    found.extend(host);
+                }
+                found.extend(view.mounted.iter().map(|mounted| mounted.path.clone()));
                 Seen::Paths(found)
             }
             Err(error) if error.kind() == ErrorKind::NotFound => return None,
@@ -1385,11 +1441,9 @@ fn linux_seen(proc_root: &Path, pid: u32, own: &ProcOwner, mounts: &OwnMounts<'_
                     let uid = target?.uid;
                     let read = fs::read_to_string(proc_dir.join("status"))
                         .map(|status| parse_groups(&status));
-                    match read.and_then(|ids| Ok((ids, their_mounts(&proc_dir, mounts)?))) {
-                        Ok((ids, theirs)) => {
-                            let found = theirs
-                                .map(|seen| other_mounts(&seen, mounts))
-                                .unwrap_or_default();
+                    match read.and_then(|ids| Ok((ids, their_view(&proc_dir, mounts)?))) {
+                        Ok((ids, view)) => {
+                            let found = view.map(|seen| seen.mounted.clone()).unwrap_or_default();
                             Some(Seen::Foreign(Foreign::new(uid, ids, found)))
                         }
                         Err(failure) if failure.kind() == ErrorKind::NotFound => None,
@@ -1848,7 +1902,7 @@ mod tests {
             vec![
                 Mounted::new(PathBuf::from("/home/me/wt"), true),
                 Mounted::new(PathBuf::from("/srv/my dir"), true),
-                Mounted::new(PathBuf::from("/home"), true)
+                Mounted::mirrored(PathBuf::from("/home"), true)
             ]
         );
         assert_eq!(host_paths(&own, &own), Vec::<Mounted>::new());
@@ -1922,32 +1976,58 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn a_read_only_bind_of_a_parent_does_not_hold_the_worktree() {
-        let own = parse_mounts("1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n");
-        let protect_home = parse_mounts(
-            "1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n\
-             2 1 259:5 /home /home ro,nosuid,nodev,relatime - ext4 /dev/sda1 rw\n",
-        );
-        let read_only_fs = parse_mounts(
-            "1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n\
-             2 1 259:5 /home /home rw,relatime - ext4 /dev/sda1 ro\n",
-        );
-        let container = parse_mounts(
-            "1 0 0:90 / / rw - overlay overlay rw\n\
-             2 1 259:5 /home /home rw,relatime - ext4 /dev/sda1 rw\n",
-        );
-        let worktree = Path::new("/home/me/.cache/dx/worktrees/app/3");
-        let verdict = |theirs: &[Mount]| {
-            Processes::known(vec![Seen::Foreign(Foreign::new(
-                0,
-                Vec::new(),
-                host_paths(theirs, &own),
-            ))])
-            .inside(worktree)
-        };
-        assert_eq!(verdict(&protect_home), Some(false));
-        assert_eq!(verdict(&read_only_fs), Some(false));
-        assert_eq!(verdict(&container), Some(true));
+    fn a_parent_mount_holds_the_worktree_only_when_writable_and_not_a_mirror() {
+        let shared_root = "1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n";
+        let home_partition = "1 0 259:5 / / rw,relatime - ext4 /dev/sda1 rw\n\
+                              2 1 259:6 / /home rw,relatime - ext4 /dev/sda2 rw\n";
+        let snap = "1 0 7:3 / / ro,nodev,relatime - squashfs /dev/loop3 ro\n";
+        let wt = "/home/me/.cache/dx/worktrees/app/3";
+        let cases = [
+            (
+                shared_root,
+                format!(
+                    "{shared_root}2 1 259:5 /home /home ro,nosuid,nodev,relatime - ext4 /dev/sda1 rw\n"
+                ),
+                false,
+            ),
+            (
+                shared_root,
+                format!("{shared_root}2 1 259:5 /home /home rw,relatime - ext4 /dev/sda1 ro\n"),
+                false,
+            ),
+            (
+                shared_root,
+                format!("{snap}2 1 259:5 /home /home rw,relatime - ext4 /dev/sda1 rw\n"),
+                false,
+            ),
+            (
+                home_partition,
+                format!("{snap}2 1 259:6 / /home rw,relatime - ext4 /dev/sda2 rw\n"),
+                false,
+            ),
+            (
+                shared_root,
+                format!("{snap}2 1 259:5 /home /data rw,relatime - ext4 /dev/sda1 rw\n"),
+                true,
+            ),
+            (
+                home_partition,
+                format!(
+                    "{snap}2 1 259:6 /me /home/me rw,relatime - ext4 /dev/sda2 rw\n\
+                                      3 1 259:6 /me/.cache/dx/worktrees/app/3 {wt} rw,relatime - ext4 /dev/sda2 rw\n"
+                ),
+                true,
+            ),
+        ];
+        for (index, (own, theirs, want)) in cases.into_iter().enumerate() {
+            let found = host_paths(&parse_mounts(&theirs), &parse_mounts(own));
+            let seen = Seen::Foreign(Foreign::new(0, Vec::new(), found));
+            assert_eq!(
+                Processes::known(vec![seen]).inside(Path::new(wt)),
+                Some(want),
+                "case {index}"
+            );
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -2103,9 +2183,17 @@ mod tests {
                 false,
             ),
             (
-                "/",
+                "/home-view/pool/3/src",
                 format!(
-                    "2 1 8:1 {0} {0} rw - ext4 /dev/sda1 rw\n",
+                    "2 1 8:1 {} /home-view rw - ext4 /dev/sda1 rw\n",
+                    scratch.path().display()
+                ),
+                true,
+            ),
+            (
+                "/home-view/pool/30",
+                format!(
+                    "2 1 8:1 {} /home-view rw - ext4 /dev/sda1 rw\n",
                     scratch.path().display()
                 ),
                 false,
@@ -2125,6 +2213,77 @@ mod tests {
             );
             fs::remove_dir_all(&container).expect("exit");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_same_path_bind_counts_when_a_deeper_host_mount_wins_the_mapping() {
+        let scratch = dx_test_scratch::scratch("dx-wt-samepath-").unwrap();
+        let slot = resolved(&scratch.path().join("pool/3"));
+        fs::create_dir_all(slot.join("src")).expect("slot");
+        let proc = FakeProc {
+            root: scratch.path().join("proc"),
+        };
+        let _init = proc.process(1, 0, Some(Path::new("/")));
+        let dx = proc.caller(100, 1, Some(Path::new("/")));
+        fs::write(
+            dx.join("mountinfo"),
+            format!(
+                "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
+                 3 1 8:1 {} /elsewhere rw - ext4 /dev/sda1 rw\n\
+                 22 1 0:5 / {} rw,nosuid - proc proc rw\n",
+                resolved(scratch.path()).display(),
+                proc.root.display()
+            ),
+        )
+        .expect("own mounts");
+        let container = proc.process(200, 1, Some(&slot.join("src")));
+        fs::write(
+            container.join("mountinfo"),
+            format!(
+                "1 0 0:90 / / rw - overlay overlay rw\n2 1 8:1 {0} {0} rw - ext4 /dev/sda1 rw\n",
+                slot.display()
+            ),
+        )
+        .expect("container mounts");
+        assert_eq!(
+            linux_scan(&proc.root, 100, INIT_PID_NAMESPACE.as_ref()).inside(&slot),
+            Some(true)
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn processes_in_one_mount_namespace_share_one_mapping() {
+        let scratch = dx_test_scratch::scratch("dx-wt-nscache-").unwrap();
+        let proc = FakeProc {
+            root: scratch.path().join("proc"),
+        };
+        let views = RefCell::new(HashMap::new());
+        let mounts = OwnMounts {
+            mounts: &parse_mounts("1 0 8:1 / / rw - ext4 /dev/sda1 rw\n"),
+            namespace: None,
+            views: &views,
+        };
+        let pids = [200, 201];
+        for pid in pids {
+            let dir = proc.process(pid, 1, Some(Path::new("/src")));
+            symlink("mnt:[4026532001]", dir.join("ns").join("mnt")).expect("ns");
+            fs::write(
+                dir.join("mountinfo"),
+                "1 0 0:90 / / rw - overlay overlay rw\n2 1 8:1 /srv /src rw - ext4 /dev/sda1 rw\n",
+            )
+            .expect("mounts");
+        }
+        let first = their_view(&proc.root.join("200"), &mounts)
+            .expect("view")
+            .expect("other namespace");
+        fs::remove_file(proc.root.join("201").join("mountinfo")).expect("gone");
+        let second = their_view(&proc.root.join("201"), &mounts)
+            .expect("cached")
+            .expect("other namespace");
+        assert!(Rc::ptr_eq(&first, &second));
+        assert_eq!(views.borrow().len(), 1);
     }
 
     #[cfg(target_os = "linux")]
@@ -2238,9 +2397,11 @@ mod tests {
         fs::write(worker.join("maps"), "").expect("maps");
         fs::write(proc_dir.join("mountinfo"), "").expect("mountinfo");
         symlink(slot.join("src"), worker.join("cwd")).expect("cwd");
+        let views = RefCell::new(HashMap::new());
         let mounts = OwnMounts {
             mounts: &[],
             namespace: None,
+            views: &views,
         };
         let seen = linux_seen(&proc_root, 77, &OWN, &mounts)
             .into_iter()

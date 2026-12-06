@@ -10,6 +10,7 @@ use super::config_tools::{
     DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
     preflight_invocation, structure_test_configs, trivy_severities,
 };
+use super::sqlfluff::plan_sqlfluff;
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::tool_env::Made;
 use super::{Invocation, RunnerError, execution};
@@ -42,6 +43,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("regal"),
     row("scalafix"),
     row("spotbugs"),
+    row("sqlfluff"),
     row("tflint"),
     row("thrift"),
     row("trivy_config"),
@@ -210,6 +212,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "regal"
                 | "scalafix"
                 | "spotbugs"
+                | "sqlfluff"
                 | "tflint"
                 | "thrift"
                 | "trivy_config"
@@ -217,6 +220,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "weeder"
                 | "zanuda"
         ),
+        "format" => tool_id == "sqlfluff",
         _ => false,
     }
 }
@@ -335,6 +339,7 @@ pub(super) fn plan(
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
         "spotbugs" => vec![spotbugs_step(tool_id, input)?],
+        "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
         "trivy_config" => return trivy_config(input, files),
         "zanuda" => return zanuda(input, files, root),
@@ -353,6 +358,42 @@ pub(super) fn plan(
         made,
         ..Explicit::default()
     })
+}
+
+/// One sqlfluff spawn per config and dialect over the stage's staged files. A merged config of nested `.sqlfluff` files is written by exec, as the full runner writes it beside the files.
+fn sqlfluff(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "sqlfluff";
+    let config = required(TOOL, input)?;
+    let staged: Vec<PathBuf> = files
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    let runs = plan_sqlfluff(TOOL, input.tool, input.scratch, config, &refs)?;
+    let mut explicit = Explicit::default();
+    for run in &runs {
+        let run_files: Vec<&Path> = run.files.iter().map(PathBuf::as_path).collect();
+        let binary = &input.tool.binary;
+        explicit.invocations.push(if input.capability == "format" {
+            commands::sqlfluff_format_check(binary, &run_files, &run.config, run.dialect)
+        } else {
+            commands::sqlfluff_check(binary, &run_files, &run.config, run.dialect)
+        });
+        if let Some(merged) = run.merged.as_ref() {
+            let made = (
+                tokenized(TOOL, root, run.config.as_os_str())?,
+                merged.clone(),
+            );
+            if !explicit.made.files.contains(&made) {
+                explicit.made.files.push(made);
+            }
+        }
+    }
+    Ok(explicit)
 }
 
 /// One taplo typecheck over the stage's files, read from the plan's sources.

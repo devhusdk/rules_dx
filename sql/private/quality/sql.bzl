@@ -6,6 +6,7 @@ load("//sql/private:providers.bzl", "SqlDialectInfo")
 TOOLS = {
     "sqlfluff": {
         "attr": attr.label(default = "//config:tool_sqlfluff", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "shard": "sql",

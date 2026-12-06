@@ -48,16 +48,24 @@ struct Session {
 }
 
 impl Engine<'_> {
+    /// Splits `files` into batches that each fit `budget` beside the longest of `commands`, which are the spawns one batch runs.
     fn batches(
         &self,
-        command: &Command,
+        commands: &[&Command],
         budget: u64,
         root: &str,
         files: &[String],
     ) -> Result<Vec<Vec<usize>>, ExecError> {
         let limit = usize::try_from(budget).unwrap_or(usize::MAX);
-        let (head_bytes, head_units) = argv_units(&self.expand(command, root, &[])?);
-        let lists_dirs = command.argv.iter().any(|item| item.contains(FILE_DIRS));
+        let (mut head_bytes, mut head_units) = (0, 0);
+        for command in commands {
+            let (bytes, units) = argv_units(&self.expand(command, root, &[])?);
+            head_bytes = head_bytes.max(bytes);
+            head_units = head_units.max(units);
+        }
+        let lists_dirs = commands
+            .iter()
+            .any(|command| command.argv.iter().any(|item| item.contains(FILE_DIRS)));
         let mut batches: Vec<Vec<usize>> = Vec::new();
         let mut current: Vec<usize> = Vec::new();
         let mut bytes = head_bytes;
@@ -135,7 +143,7 @@ impl Engine<'_> {
         }
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
-            Some(budget) => self.batches(&first.command, budget, &root, &files)?,
+            Some(budget) => self.batches(&[&first.command], budget, &root, &files)?,
             None => vec![(0..files.len()).collect()],
         };
         for batch in layout {
@@ -255,7 +263,9 @@ impl Engine<'_> {
         }
         let root = utf8_root(&session.scratch)?.to_owned();
         let mut fixed = Texts::new();
-        for batch in self.batches(&fix.command, fix.batch_budget, &root, &absolute)? {
+        let mut spawns: Vec<&Command> = vec![&fix.command];
+        spawns.extend(fix.groups.iter().map(|group| &group.command));
+        for batch in self.batches(&spawns, fix.batch_budget, &root, &absolute)? {
             let mut batch_targets = Vec::with_capacity(batch.len());
             let mut batch_files = Vec::with_capacity(batch.len());
             for at in &batch {
@@ -266,7 +276,7 @@ impl Engine<'_> {
                 batch_files.push(file.clone());
             }
             Self::stage(session, stage, current, &batch_targets)?;
-            let accepted = self.spawn_fix(tool, fix, session, &batch_files)?;
+            let accepted = self.spawn_fix(tool, fix, session, &batch_targets, &batch_files)?;
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
                     let text = if accepted {
@@ -280,7 +290,13 @@ impl Engine<'_> {
             }
             for (path, file) in batch_targets.iter().zip(&batch_files) {
                 Self::stage(session, stage, current, slice::from_ref(path))?;
-                let text = if self.spawn_fix(tool, fix, session, slice::from_ref(file))? {
+                let text = if self.spawn_fix(
+                    tool,
+                    fix,
+                    session,
+                    slice::from_ref(path),
+                    slice::from_ref(file),
+                )? {
                     Self::fixed_text(tool, fix, path, &text_of(path)?, file)?
                 } else {
                     text_of(path)?
@@ -544,14 +560,42 @@ impl Engine<'_> {
         Ok((recorded, out))
     }
 
+    /// Runs the fix over a batch, `names` being the workspace paths of `files`; each group runs on the batch files it names and the batch is accepted only when every spawn is.
     fn spawn_fix(
         &self,
         tool: &str,
         fix: &Fix,
         session: &Session,
+        names: &[String],
         files: &[String],
     ) -> Result<bool, ExecError> {
-        let (_args, out) = self.spawn(tool, &fix.command, &session.scratch, files)?;
+        if fix.groups.is_empty() {
+            return self.spawn_fix_command(tool, fix, &fix.command, session, files);
+        }
+        let mut accepted = true;
+        for group in &fix.groups {
+            let taken: Vec<String> = names
+                .iter()
+                .zip(files)
+                .filter(|pair| group.files.contains(pair.0))
+                .map(|pair| pair.1.clone())
+                .collect();
+            if !taken.is_empty() {
+                accepted &= self.spawn_fix_command(tool, fix, &group.command, session, &taken)?;
+            }
+        }
+        Ok(accepted)
+    }
+
+    fn spawn_fix_command(
+        &self,
+        tool: &str,
+        fix: &Fix,
+        command: &Command,
+        session: &Session,
+        files: &[String],
+    ) -> Result<bool, ExecError> {
+        let (_args, out) = self.spawn(tool, command, &session.scratch, files)?;
         if let Some(line) = crash_line(&fix.crash, &out.stderr) {
             return Err(failed(tool, format!("fixer crashed: {line}")));
         }

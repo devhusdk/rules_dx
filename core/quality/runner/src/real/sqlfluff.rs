@@ -1,3 +1,4 @@
+use core::fmt::Display;
 use alloc::collections::BTreeMap;
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
@@ -27,12 +28,16 @@ pub(super) const TOOL: ToolDef = ToolDef {
 struct ConfigRun {
     config: PathBuf,
     files: Vec<PathBuf>,
+    merged: Option<String>,
 }
 
+/// One sqlfluff spawn: the files that share a config and a dialect.
 pub(super) struct SqlfluffRun {
     pub config: PathBuf,
     pub dialect: &'static str,
     pub files: Vec<PathBuf>,
+    /// The text of `config` when it is a merge of nested configs written under the scratch, which a split plan has exec write.
+    pub merged: Option<String>,
 }
 
 impl RealBackend {
@@ -123,6 +128,7 @@ pub(super) fn plan_sqlfluff(
                 config: run.config.clone(),
                 dialect,
                 files: dialect_files,
+                merged: run.merged.clone(),
             });
         }
     }
@@ -137,8 +143,12 @@ fn plan_configs(
     files: &[&Path],
 ) -> Result<Vec<ConfigRun>, RunnerError> {
     use std::fs;
-    let text = fs::read_to_string(bound)
-        .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
+    // A split plan runs before the config is staged, so the bound bytes stand in for the file.
+    let read_error = |err: &dyn Display| execution(tool_id, format!("read config: {err}"));
+    let text = tool.bound_config().map_or_else(
+        || fs::read_to_string(bound).map_err(|err| read_error(&err)),
+        |bytes| String::from_utf8(bytes.to_vec()).map_err(|err| read_error(&err)),
+    )?;
     sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
     let mut nested = Vec::new();
     for entry in &tool.tool_files {
@@ -161,6 +171,7 @@ fn plan_configs(
         return Ok(vec![ConfigRun {
             config: bound.to_path_buf(),
             files: files.iter().map(|file| file.to_path_buf()).collect(),
+            merged: None,
         }]);
     }
     let mut by_rel: BTreeMap<String, &Path> = BTreeMap::new();
@@ -181,8 +192,8 @@ fn plan_configs(
         .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
     let mut runs = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
-        let config = match group.merged.as_ref() {
-            None => bound.to_path_buf(),
+        let (config, merged) = match group.merged.as_ref() {
+            None => (bound.to_path_buf(), None),
             Some(merged) => {
                 sqlfluff_preflight::check_config(merged).map_err(|err| {
                     execution(
@@ -198,11 +209,12 @@ fn plan_configs(
                 fs::write(&path, merged).map_err(|err| {
                     execution(tool_id, format!("write {}: {err}", path.display()))
                 })?;
-                path
+                (path, Some(merged.clone()))
             }
         };
         runs.push(ConfigRun {
             config,
+            merged,
             files: group
                 .files
                 .iter()

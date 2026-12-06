@@ -5,6 +5,7 @@ use quality_adapter::exec::MirrorContents;
 
 use crate::StageSpec;
 use quality_adapter::launch::ResolvedTool;
+use quality_exec::schema::FILES;
 
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
@@ -402,12 +403,23 @@ impl SessionScratch {
     }
 }
 
+/// One fixer spawn over only some of a batch, as when each file needs its own config or dialect.
+pub(super) struct SplitGroup {
+    /// The stage files the spawn takes, by workspace path.
+    pub files: Vec<String>,
+    pub invocation: Invocation,
+    /// The merged config the spawn reads, which exec writes first, with its text.
+    pub merged: Option<(PathBuf, String)>,
+}
+
 /// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files, its argv batch budget, the empty files it needs beside the fixed ones, whether it rewrites notebook cells only and whether it may only strip notebook outputs.
 pub(super) struct SplitFix {
     pub accept: Vec<i32>,
     pub batch_budget: usize,
     pub cell_sources: bool,
     pub crash: Vec<String>,
+    /// The spawns that each take some of the batch instead of `invocation`; empty when `invocation` takes it all.
+    pub groups: Vec<SplitGroup>,
     pub invocation: Invocation,
     pub match_newlines: bool,
     pub outputs_only: bool,
@@ -420,6 +432,8 @@ pub(super) struct SplitFix {
 pub(super) struct FixFiles<'fix> {
     pub batch: &'fix [&'fix Path],
     pub dirs: Option<&'fix str>,
+    /// The workspace paths of the stage's files, for a fixer that groups them itself.
+    pub names: &'fix [String],
 }
 
 struct FixCall<'call> {
@@ -502,7 +516,11 @@ impl<'session> FixSession<'session> {
             refs.iter().map(|file| vec![*file]).collect()
         } else {
             commands::plan_invocation_batches(&refs, |batch| {
-                let files = FixFiles { batch, dirs: None };
+                let files = FixFiles {
+                    batch,
+                    dirs: None,
+                    names: &[],
+                };
                 backend.fix_invocation(route, tool_id, tool, files, &session.scratch)
             })?
         };
@@ -1296,6 +1314,7 @@ fn run_batches(
         let files = FixFiles {
             batch: &batch,
             dirs: None,
+            names: &[],
         };
         let outcome = backend.spawn_fix(route, tool_id, tool, files, &session.scratch, names)?;
         match outcome {
@@ -1326,6 +1345,7 @@ fn run_batches(
                         FixFiles {
                             batch: &alone,
                             dirs: None,
+                            names: &[],
                         },
                         &session.scratch,
                         names,
@@ -1348,6 +1368,68 @@ fn run_batches(
 /// Whether the tool writes CRLF on some hosts, so a source without carriage returns keeps none.
 pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
     tool_id == "latexindent"
+}
+
+/// The sqlfluff format spawns over the stage files `names`: one per config and dialect, each taking only its own files. Nothing is spawned when no file is staged. The inline-config preflight the full runner runs first is left to the parse, which replays it over the staged files.
+fn sqlfluff_split_fix(
+    backend: &RealBackend,
+    tool_id: &str,
+    tool: &RealTool,
+    names: &[String],
+    scratch: &Scratch,
+) -> Result<Option<SplitFix>, RunnerError> {
+    let Some(config) = backend.config_abs(tool_id, tool, scratch)? else {
+        return Err(missing_base(tool_id));
+    };
+    let staged: Vec<PathBuf> = names
+        .iter()
+        .map(|name| super::explicit_steps::staged_path(scratch.root(), name))
+        .collect();
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, &refs)?;
+    let mut groups = Vec::with_capacity(runs.len());
+    for run in runs {
+        let mut taken = Vec::with_capacity(run.files.len());
+        for file in &run.files {
+            let rel = file.strip_prefix(scratch.root()).map_err(|err| {
+                execution(
+                    tool_id,
+                    format!("{} is outside the scratch: {err}", file.display()),
+                )
+            })?;
+            taken.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+        groups.push(SplitGroup {
+            files: taken,
+            invocation: commands::sqlfluff_format_fix(
+                &tool.binary,
+                &[Path::new(FILES)],
+                &run.config,
+                run.dialect,
+            ),
+            merged: run.merged.map(|text| (run.config.clone(), text)),
+        });
+    }
+    let Some(first) = groups.first() else {
+        return Ok(None);
+    };
+    let invocation = first.invocation.clone();
+    let batch_budget = invocation
+        .argv
+        .first()
+        .map_or(0, |program| commands::argv_budget(program));
+    Ok(Some(SplitFix {
+        accept: vec![0i32, 1i32],
+        batch_budget,
+        cell_sources: false,
+        crash: Vec::new(),
+        groups,
+        invocation,
+        match_newlines: false,
+        outputs_only: false,
+        placeholders: Vec::new(),
+        quiet_stderr: false,
+    }))
 }
 
 pub(super) fn split_fix(
@@ -1383,12 +1465,7 @@ pub(super) fn split_fix(
         Route::AnsibleLint => (vec![0i32, 2i32, 8i32], &[][..], &[][..], false),
         Route::SwiftFormat | Route::Perltidy => (vec![0i32], &[][..], &[][..], false),
         Route::MixFormat | Route::Rewrite(_) => (vec![0i32], &[][..], &[][..], true),
-        Route::Sqlfluff => {
-            return Err(execution(
-                tool_id,
-                format!("{tool_id} fixes have no split plan"),
-            ));
-        }
+        Route::Sqlfluff => return sqlfluff_split_fix(backend, tool_id, tool, files.names, scratch),
     };
     let invocation = backend.fix_invocation(route, tool_id, tool, files, scratch)?;
     let batch_budget = if SINGLE_FILE_FIXERS.contains(&tool_id) {
@@ -1404,6 +1481,7 @@ pub(super) fn split_fix(
         batch_budget,
         cell_sources: splices_cells(tool_id),
         crash: crash.iter().map(|&line| line.to_owned()).collect(),
+        groups: Vec::new(),
         invocation,
         match_newlines: keeps_source_newlines(tool_id),
         outputs_only: tool_id == "notebook_outputs",

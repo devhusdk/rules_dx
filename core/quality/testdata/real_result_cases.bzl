@@ -917,6 +917,8 @@ REAL_RESULT_CASES = [
     _split_case("scalafix", "lint", "scala", "dirty", "//core/quality/tests/testdata/scalafix_aux:unused_lib", "core/quality/tests/testdata/scalafix_aux/Unused.scala", "Patch"),
     _split_case("scalafmt", "format", "scala", "clean", "//scala/tests/conformance:conformance", "scala/tests/conformance/Greet.scala", "file is not formatted", config = "default"),
     _split_case("scalafmt", "format", "scala", "unformatted", "//scala/tests/conformance:format_dirty", "scala/tests/conformance/FormatDirty.scala", "file is not formatted", config = "default"),
+    _split_case("sqlfluff", "format", "sql", "clean", "//sql/tests/conformance:conformance", "sql/tests/conformance/clean.sql", "LT01"),
+    _split_case("sqlfluff", "format", "sql", "unformatted", "//sql/tests/conformance:format_dirty", "sql/tests/conformance/format_dirty.sql", "LT01"),
     _split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
     _split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
     _split_case("cmakelint", "lint", "cmake", "clean", "//cmake/tests/conformance:conformance", "cmake/tests/conformance/clean/CMakeLists.txt", "Do not mix upper and lower case commands"),

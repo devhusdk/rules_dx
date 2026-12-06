@@ -1382,7 +1382,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "helm",
     "pkl_lsp",
     "qmllint",
-    "sqlfluff",
     "ty",
 ];
 

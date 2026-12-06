@@ -31,9 +31,10 @@ constexpr std::size_t kSignatureWidth = 4;
 constexpr std::size_t kMachineWidth = 2;
 constexpr unsigned kBitsPerByte = 8;
 
+using Bytes = std::vector<unsigned char>;
+
 template <std::size_t Width>
-auto read_le(const std::vector<unsigned char>& bytes, std::size_t offset)
-    -> std::uint32_t {
+auto read_le(const Bytes& bytes, std::size_t offset) -> std::uint32_t {
   std::uint32_t value = 0;
   for (std::size_t index = 0; index < Width; ++index) {
     value |= static_cast<std::uint32_t>(bytes.at(offset + index))
@@ -48,8 +49,8 @@ auto run() -> int {
     return 2;
   }
   std::ifstream image(path, std::ios::binary);
-  const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(image)),
-                                         std::istreambuf_iterator<char>());
+  const Bytes bytes((std::istreambuf_iterator<char>(image)),
+                    std::istreambuf_iterator<char>());
   const std::uint32_t nt_offset =
       read_le<kNtOffsetWidth>(bytes, kNtOffsetField);
   const std::uint32_t machine =

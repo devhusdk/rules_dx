@@ -1,0 +1,15 @@
+{
+  "linux_x86_64": {
+    "consumer_dx_completion": {
+      "clippy::panic": 2,
+      "clippy::redundant_type_annotations": 1,
+      "clippy::tests_outside_test_module": 3
+    },
+    "consumer_dx_entry": {
+      "clippy::expect_used": 4,
+      "clippy::panic": 3,
+      "clippy::redundant_type_annotations": 1,
+      "clippy::tests_outside_test_module": 11
+    }
+  }
+}

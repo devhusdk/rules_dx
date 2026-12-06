@@ -1,0 +1,19 @@
+{
+  "linux_x86_64": {
+    "env_shard": {
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::pub_use": 1
+    },
+    "env_shard_test": {
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::pub_use": 1,
+      "clippy::shadow_unrelated": 1,
+      "clippy::unneeded_field_pattern": 3
+    },
+    "env_shard_writer": {
+      "clippy::absolute_paths": 1
+    }
+  }
+}

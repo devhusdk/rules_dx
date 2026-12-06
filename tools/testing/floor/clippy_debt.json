@@ -1,0 +1,12 @@
+{
+  "linux_x86_64": {
+    "dx_floor": {
+      "clippy::exhaustive_structs": 1,
+      "clippy::format_collect": 1
+    },
+    "dx_floor_test": {
+      "clippy::exhaustive_structs": 1,
+      "clippy::format_collect": 1
+    }
+  }
+}

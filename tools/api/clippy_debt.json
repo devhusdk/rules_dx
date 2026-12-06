@@ -1,0 +1,21 @@
+{
+  "linux_x86_64": {
+    "api_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::field_scoped_visibility_modifiers": 3,
+      "clippy::rest_pattern_accessible_field": 2
+    },
+    "update": {
+      "clippy::absolute_paths": 2,
+      "clippy::field_scoped_visibility_modifiers": 3,
+      "clippy::rest_pattern_accessible_field": 2,
+      "clippy::struct_field_names": 1
+    },
+    "update_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::field_scoped_visibility_modifiers": 3,
+      "clippy::rest_pattern_accessible_field": 2,
+      "clippy::struct_field_names": 1
+    }
+  }
+}

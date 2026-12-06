@@ -1,0 +1,9 @@
+{
+  "linux_x86_64": {
+    "cabal_lock_lib": {
+      "clippy::exhaustive_structs": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "unused_results": 4
+    }
+  }
+}

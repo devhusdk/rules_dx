@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "dx_docs_python_extract_test": {
+      "clippy::absolute_paths": 1
+    }
+  }
+}

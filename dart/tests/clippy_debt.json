@@ -1,0 +1,12 @@
+{
+  "linux_x86_64": {
+    "dart_config_test": {
+      "clippy::else_if_without_else": 1,
+      "clippy::expect_used": 22,
+      "clippy::indexing_slicing": 5,
+      "clippy::panic": 2,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::tests_outside_test_module": 5
+    }
+  }
+}

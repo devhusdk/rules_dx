@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "dx_sbom_schema_test": {
+      "clippy::rest_pattern_accessible_field": 1
+    }
+  }
+}

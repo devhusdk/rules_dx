@@ -1,0 +1,24 @@
+{
+  "linux_x86_64": {
+    "browser_test": {
+      "clippy::expect_used": 4,
+      "clippy::option_if_let_else": 1,
+      "clippy::panic": 2
+    },
+    "deploy_smoke_test": {
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::expect_used": 4,
+      "clippy::panic": 2,
+      "clippy::std_instead_of_core": 1
+    },
+    "docs_lint_test": {
+      "clippy::as_conversions": 4
+    },
+    "rendered_site_test": {
+      "clippy::as_conversions": 1
+    },
+    "serve_test": {
+      "clippy::arithmetic_side_effects": 1
+    }
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "linux_x86_64": {
+    "affected_bench_bin": {
+      "clippy::missing_trait_methods": 2
+    },
+    "dx_plan": {
+      "clippy::absolute_paths": 39,
+      "clippy::arithmetic_side_effects": 19,
+      "clippy::as_conversions": 4,
+      "clippy::cognitive_complexity": 2,
+      "clippy::doc_markdown": 1,
+      "clippy::double_must_use": 1,
+      "clippy::else_if_without_else": 4,
+      "clippy::exhaustive_enums": 17,
+      "clippy::exhaustive_structs": 32,
+      "clippy::field_scoped_visibility_modifiers": 6,
+      "clippy::format_collect": 1,
+      "clippy::format_push_string": 3,
+      "clippy::impl_trait_in_params": 4,
+      "clippy::inline_trait_bounds": 1,
+      "clippy::integer_division": 8,
+      "clippy::integer_division_remainder_used": 9,
+      "clippy::missing_const_for_fn": 43,
+      "clippy::missing_errors_doc": 18,
+      "clippy::missing_trait_methods": 6,
+      "clippy::module_name_repetitions": 59,
+      "clippy::multiple_inherent_impl": 3,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 14,
+      "clippy::option_option": 3,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pub_use": 43,
+      "clippy::rest_pattern_accessible_field": 39,
+      "clippy::self_named_module_files": 5,
+      "clippy::shadow_reuse": 54,
+      "clippy::shadow_unrelated": 7,
+      "clippy::similar_names": 2,
+      "clippy::single_char_lifetime_names": 21,
+      "clippy::single_match_else": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::struct_excessive_bools": 1,
+      "clippy::struct_field_names": 1,
+      "clippy::too_many_lines": 3,
+      "clippy::unused_trait_names": 1,
+      "clippy::useless_let_if_seq": 1,
+      "missing_debug_implementations": 5,
+      "unused_qualifications": 14,
+      "unused_results": 46
+    },
+    "dx_plan_test": {
+      "clippy::absolute_paths": 70,
+      "clippy::arithmetic_side_effects": 28,
+      "clippy::as_conversions": 31,
+      "clippy::assertions_on_result_states": 13,
+      "clippy::clone_on_ref_ptr": 7,
+      "clippy::cognitive_complexity": 9,
+      "clippy::doc_markdown": 1,
+      "clippy::double_must_use": 1,
+      "clippy::else_if_without_else": 4,
+      "clippy::exhaustive_enums": 17,
+      "clippy::exhaustive_structs": 33,
+      "clippy::field_scoped_visibility_modifiers": 9,
+      "clippy::format_collect": 1,
+      "clippy::format_push_string": 6,
+      "clippy::impl_trait_in_params": 4,
+      "clippy::inline_trait_bounds": 1,
+      "clippy::integer_division": 10,
+      "clippy::integer_division_remainder_used": 11,
+      "clippy::literal_string_with_formatting_args": 34,
+      "clippy::missing_const_for_fn": 43,
+      "clippy::missing_errors_doc": 18,
+      "clippy::missing_trait_methods": 34,
+      "clippy::module_name_repetitions": 59,
+      "clippy::multiple_inherent_impl": 3,
+      "clippy::needless_pass_by_value": 2,
+      "clippy::option_if_let_else": 14,
+      "clippy::option_option": 3,
+      "clippy::partial_pub_fields": 1,
+      "clippy::pub_use": 44,
+      "clippy::redundant_field_names": 1,
+      "clippy::renamed_function_params": 1,
+      "clippy::rest_pattern_accessible_field": 63,
+      "clippy::self_named_module_files": 5,
+      "clippy::shadow_reuse": 73,
+      "clippy::shadow_unrelated": 63,
+      "clippy::similar_names": 5,
+      "clippy::single_char_lifetime_names": 22,
+      "clippy::single_match_else": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::struct_excessive_bools": 1,
+      "clippy::struct_field_names": 1,
+      "clippy::too_many_lines": 5,
+      "clippy::unneeded_field_pattern": 6,
+      "clippy::unused_trait_names": 1,
+      "clippy::unwrap_in_result": 2,
+      "clippy::useless_let_if_seq": 1,
+      "missing_copy_implementations": 1,
+      "missing_debug_implementations": 6,
+      "trivial_casts": 25,
+      "unfulfilled_lint_expectations": 1,
+      "unused_qualifications": 30,
+      "unused_results": 105
+    }
+  },
+  "windows_arm64": {
+    "dx_plan": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_plan_test": {
+      "clippy::missing_const_for_fn": 1
+    }
+  },
+  "windows_x86_64": {
+    "dx_plan": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_plan_test": {
+      "clippy::missing_const_for_fn": 1
+    }
+  }
+}

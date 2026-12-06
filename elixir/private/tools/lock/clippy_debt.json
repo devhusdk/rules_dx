@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "hex_lock_lib": {
+      "clippy::pattern_type_mismatch": 5
+    }
+  }
+}

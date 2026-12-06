@@ -1,0 +1,19 @@
+{
+  "linux_x86_64": {
+    "dx_docs_ruby_extract": {
+      "clippy::pub_use": 1,
+      "clippy::ref_binding_to_reference": 1,
+      "clippy::rest_pattern_accessible_field": 9,
+      "clippy::shadow_unrelated": 1,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_ruby_extract_test": {
+      "clippy::assert_is_empty": 1,
+      "clippy::pub_use": 1,
+      "clippy::ref_binding_to_reference": 1,
+      "clippy::rest_pattern_accessible_field": 9,
+      "clippy::shadow_unrelated": 1,
+      "clippy::use_debug": 1
+    }
+  }
+}

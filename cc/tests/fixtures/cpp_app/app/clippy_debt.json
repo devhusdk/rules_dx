@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "exit_codes_test": {
+      "unused_results": 1
+    },
+    "format_test": {
+      "clippy::literal_string_with_formatting_args": 1
+    }
+  }
+}

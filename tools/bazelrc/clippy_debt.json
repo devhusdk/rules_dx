@@ -1,0 +1,26 @@
+{
+  "linux_x86_64": {
+    "dx_preset": {
+      "clippy::absolute_paths": 4,
+      "clippy::doc_markdown": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::missing_trait_methods": 3,
+      "clippy::option_if_let_else": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::renamed_function_params": 1,
+      "unused_results": 1
+    },
+    "dx_preset_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::as_conversions": 3,
+      "clippy::doc_markdown": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::missing_trait_methods": 3,
+      "clippy::option_if_let_else": 3,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::renamed_function_params": 1,
+      "trivial_casts": 3,
+      "unused_results": 1
+    }
+  }
+}

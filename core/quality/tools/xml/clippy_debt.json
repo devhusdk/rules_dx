@@ -1,0 +1,38 @@
+{
+  "linux_x86_64": {
+    "quality_xml_check": {
+      "clippy::absolute_paths": 5,
+      "clippy::arithmetic_side_effects": 9,
+      "clippy::big_endian_bytes": 1,
+      "clippy::exhaustive_structs": 2,
+      "clippy::little_endian_bytes": 1,
+      "clippy::match_same_arms": 1,
+      "clippy::missing_const_for_fn": 2,
+      "clippy::missing_inline_in_public_items": 3,
+      "clippy::option_if_let_else": 1,
+      "clippy::print_stderr": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::std_instead_of_alloc": 2,
+      "unused_results": 3
+    },
+    "quality_xml_check_test": {
+      "clippy::absolute_paths": 8,
+      "clippy::arithmetic_side_effects": 9,
+      "clippy::big_endian_bytes": 2,
+      "clippy::default_numeric_fallback": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::little_endian_bytes": 2,
+      "clippy::match_same_arms": 1,
+      "clippy::missing_const_for_fn": 2,
+      "clippy::missing_inline_in_public_items": 3,
+      "clippy::option_if_let_else": 1,
+      "clippy::print_stderr": 1,
+      "clippy::semicolon_if_nothing_returned": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::shadow_unrelated": 4,
+      "clippy::similar_names": 1,
+      "clippy::std_instead_of_alloc": 2,
+      "unused_results": 3
+    }
+  }
+}

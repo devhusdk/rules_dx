@@ -1,0 +1,26 @@
+{
+  "linux_x86_64": {
+    "fake_format": {
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::as_conversions": 4,
+      "clippy::manual_let_else": 2,
+      "clippy::naive_bytecount": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::print_stderr": 3,
+      "clippy::print_stdout": 4,
+      "clippy::struct_excessive_bools": 1
+    },
+    "fake_format_test": {
+      "clippy::arithmetic_side_effects": 5,
+      "clippy::as_conversions": 4,
+      "clippy::manual_let_else": 2,
+      "clippy::naive_bytecount": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::print_stderr": 3,
+      "clippy::print_stdout": 4,
+      "clippy::struct_excessive_bools": 1
+    }
+  }
+}

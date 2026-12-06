@@ -1,0 +1,14 @@
+{
+  "linux_x86_64": {
+    "dx_docs_zig_extract": {
+      "clippy::missing_trait_methods": 1,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_zig_extract_test": {
+      "clippy::format_collect": 1,
+      "clippy::missing_trait_methods": 1,
+      "clippy::use_debug": 1,
+      "unused_qualifications": 1
+    }
+  }
+}

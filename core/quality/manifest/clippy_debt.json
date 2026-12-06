@@ -1,0 +1,47 @@
+{
+  "linux_x86_64": {
+    "quality_manifest_lib": {
+      "clippy::absolute_paths": 5,
+      "clippy::arithmetic_side_effects": 6,
+      "clippy::as_conversions": 4,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 8,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 14,
+      "clippy::module_name_repetitions": 2,
+      "clippy::option_if_let_else": 2,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::shadow_reuse": 3,
+      "clippy::single_char_lifetime_names": 3,
+      "clippy::std_instead_of_alloc": 2,
+      "missing_debug_implementations": 4,
+      "missing_docs": 2,
+      "unused_results": 6
+    },
+    "quality_manifest_test": {
+      "clippy::absolute_paths": 5,
+      "clippy::arithmetic_side_effects": 6,
+      "clippy::as_conversions": 4,
+      "clippy::assert_is_empty": 1,
+      "clippy::assertions_on_result_states": 4,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 8,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 14,
+      "clippy::module_name_repetitions": 2,
+      "clippy::option_if_let_else": 2,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::shadow_reuse": 3,
+      "clippy::shadow_unrelated": 4,
+      "clippy::single_char_lifetime_names": 3,
+      "clippy::std_instead_of_alloc": 2,
+      "missing_debug_implementations": 4,
+      "missing_docs": 2,
+      "unused_results": 6
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "linux_x86_64": {
+    "capnpc_rust_dx": {
+      "clippy::format_push_string": 1,
+      "clippy::print_stderr": 1
+    },
+    "capnpc_rust_dx_subcommand": {
+      "clippy::print_stderr": 1,
+      "clippy::shadow_reuse": 1
+    },
+    "capnpc_rust_dx_test": {
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::as_conversions": 8,
+      "clippy::cast_possible_truncation": 6,
+      "clippy::format_push_string": 1,
+      "clippy::pattern_type_mismatch": 4,
+      "clippy::print_stderr": 1,
+      "clippy::unwrap_in_result": 1,
+      "unused_results": 4
+    }
+  }
+}

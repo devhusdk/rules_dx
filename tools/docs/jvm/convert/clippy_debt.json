@@ -1,0 +1,13 @@
+{
+  "linux_x86_64": {
+    "dx_docs_jvm_convert": {
+      "clippy::absolute_paths": 3,
+      "clippy::shadow_reuse": 1
+    },
+    "dx_docs_jvm_convert_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::shadow_reuse": 1,
+      "unused_results": 1
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "linux_x86_64": {
+    "dx_docs_php_extract": {
+      "clippy::struct_excessive_bools": 1,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_php_extract_test": {
+      "clippy::struct_excessive_bools": 1,
+      "clippy::use_debug": 1
+    }
+  }
+}

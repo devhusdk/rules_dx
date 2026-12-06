@@ -1,0 +1,19 @@
+{
+  "linux_x86_64": {
+    "process_probe_test": {
+      "clippy::undocumented_unsafe_blocks": 1
+    }
+  },
+  "windows_arm64": {
+    "process_probe": {
+      "clippy::absolute_paths": 3,
+      "clippy::default_numeric_fallback": 1
+    }
+  },
+  "windows_x86_64": {
+    "process_probe": {
+      "clippy::absolute_paths": 3,
+      "clippy::default_numeric_fallback": 1
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "linux_x86_64": {
+    "dx_lsp": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 6,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::missing_panics_doc": 1,
+      "clippy::missing_trait_methods": 3,
+      "clippy::needless_pass_by_value": 2,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::renamed_function_params": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::std_instead_of_core": 1,
+      "missing_debug_implementations": 1
+    },
+    "dx_lsp_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 6,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 1,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::missing_panics_doc": 1,
+      "clippy::missing_trait_methods": 3,
+      "clippy::needless_pass_by_value": 2,
+      "clippy::pattern_type_mismatch": 2,
+      "clippy::renamed_function_params": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::std_instead_of_core": 1,
+      "missing_debug_implementations": 1
+    }
+  }
+}

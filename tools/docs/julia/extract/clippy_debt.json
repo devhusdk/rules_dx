@@ -1,0 +1,14 @@
+{
+  "linux_x86_64": {
+    "dx_docs_julia_extract": {
+      "clippy::absolute_paths": 3,
+      "clippy::rest_pattern_accessible_field": 6,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_julia_extract_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::rest_pattern_accessible_field": 10,
+      "clippy::use_debug": 1
+    }
+  }
+}

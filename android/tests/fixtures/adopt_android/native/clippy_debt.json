@@ -1,0 +1,22 @@
+{
+  "linux_x86_64": {
+    "core": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::integer_division_remainder_used": 2,
+      "clippy::redundant_closure_for_method_calls": 1,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::undocumented_unsafe_blocks": 1,
+      "unsafe_code": 3
+    },
+    "core_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::integer_division_remainder_used": 2,
+      "clippy::redundant_closure_for_method_calls": 1,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::undocumented_unsafe_blocks": 1,
+      "unsafe_code": 3
+    }
+  }
+}

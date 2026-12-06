@@ -1,0 +1,9 @@
+{
+  "linux_x86_64": {
+    "lang_projections_test": {
+      "clippy::shadow_reuse": 2,
+      "clippy::shadow_unrelated": 16,
+      "unused_results": 9
+    }
+  }
+}

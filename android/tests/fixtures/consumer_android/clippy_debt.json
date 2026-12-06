@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "consumer_android": {
+      "unsafe_code": 1
+    },
+    "consumer_android_test": {
+      "unsafe_code": 2
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "linux_x86_64": {
+    "native_call_build_script_": {
+      "clippy::doc_markdown": 1,
+      "clippy::std_instead_of_core": 1
+    },
+    "native_cc_build_script_": {
+      "clippy::doc_markdown": 1,
+      "clippy::std_instead_of_core": 1
+    }
+  }
+}

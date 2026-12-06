@@ -1,0 +1,53 @@
+{
+  "linux_x86_64": {
+    "dx_docs_dart_extract": {
+      "clippy::absolute_paths": 10,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 3,
+      "clippy::missing_errors_doc": 6,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::module_name_repetitions": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::or_fun_call": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 9,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::use_debug": 1,
+      "unused_results": 2
+    },
+    "dx_docs_dart_extract_test": {
+      "clippy::absolute_paths": 10,
+      "clippy::as_conversions": 4,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 3,
+      "clippy::missing_errors_doc": 6,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::missing_trait_methods": 4,
+      "clippy::module_name_repetitions": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::or_fun_call": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 14,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::use_debug": 1,
+      "unused_results": 3
+    }
+  },
+  "windows_arm64": {
+    "dx_docs_dart_extract": {
+      "unused_qualifications": 1
+    },
+    "dx_docs_dart_extract_test": {
+      "unused_qualifications": 1
+    }
+  },
+  "windows_x86_64": {
+    "dx_docs_dart_extract": {
+      "unused_qualifications": 1
+    },
+    "dx_docs_dart_extract_test": {
+      "unused_qualifications": 1
+    }
+  }
+}

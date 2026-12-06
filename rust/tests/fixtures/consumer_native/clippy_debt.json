@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "consumer_native": {
+      "unsafe_code": 2
+    },
+    "consumer_native_test": {
+      "unsafe_code": 2
+    }
+  }
+}

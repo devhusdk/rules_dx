@@ -3,10 +3,10 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//rust/private/quality:host.bzl", "CLIPPY_ALL_HOSTS_CONFIG", "CLIPPY_CANONICAL_HOST")
 load("//rust/private/quality:lint_test.bzl", "cross_lint_binary")
-load("//rust/private/quality:target_lint.bzl", "clippy_debt", "clippy_host")
+load("//rust/private/quality:target_lint.bzl", "clippy_host")
 
-def cross_lint_fixture(name, target, hosts):
-    """Declares name, the cross lint binaries of target for each of hosts, and name_env, their clippy env files in the same order."""
+def cross_lint_fixture(name, target, hosts, debt_file = None):
+    """Declares name, the cross lint binaries of target for each of hosts held to the debt_file ledger, and name_env, their clippy env files in the same order."""
     label = Label(target)
     key = "%s:%s" % (label.package, label.name)
     binaries = []
@@ -17,7 +17,7 @@ def cross_lint_fixture(name, target, hosts):
             testonly = True,
             canonical_host = CLIPPY_CANONICAL_HOST,
             config = CLIPPY_ALL_HOSTS_CONFIG,
-            debt = clippy_debt(key),
+            debt_file = debt_file,
             debt_key = key,
             host = clippy_host(),
             host_test = "//%s:%s_lint_test" % (label.package, label.name),

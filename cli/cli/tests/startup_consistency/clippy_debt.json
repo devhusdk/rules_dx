@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "analysis_consistency_test": {
+      "clippy::missing_trait_methods": 2
+    },
+    "startup_consistency_test": {
+      "clippy::absolute_paths": 3
+    }
+  }
+}

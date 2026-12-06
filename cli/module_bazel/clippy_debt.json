@@ -1,0 +1,51 @@
+{
+  "linux_x86_64": {
+    "dx_module_bazel": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 14,
+      "clippy::double_must_use": 1,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 9,
+      "clippy::exhaustive_structs": 30,
+      "clippy::inline_trait_bounds": 2,
+      "clippy::missing_trait_methods": 2,
+      "clippy::module_name_repetitions": 1,
+      "clippy::needless_for_each": 3,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 3,
+      "clippy::or_fun_call": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::self_only_used_in_recursion": 1,
+      "clippy::shadow_reuse": 10,
+      "clippy::shadow_unrelated": 9,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::tuple_array_conversions": 1,
+      "missing_copy_implementations": 1,
+      "unused_results": 2
+    },
+    "dx_module_bazel_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 14,
+      "clippy::assertions_on_result_states": 1,
+      "clippy::double_must_use": 1,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 9,
+      "clippy::exhaustive_structs": 30,
+      "clippy::inline_trait_bounds": 2,
+      "clippy::missing_trait_methods": 2,
+      "clippy::module_name_repetitions": 1,
+      "clippy::needless_for_each": 3,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 3,
+      "clippy::or_fun_call": 1,
+      "clippy::rest_pattern_accessible_field": 3,
+      "clippy::self_only_used_in_recursion": 1,
+      "clippy::shadow_reuse": 10,
+      "clippy::shadow_unrelated": 9,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::tuple_array_conversions": 1,
+      "missing_copy_implementations": 1,
+      "unused_results": 4
+    }
+  }
+}

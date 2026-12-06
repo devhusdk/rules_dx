@@ -1,0 +1,31 @@
+{
+  "linux_x86_64": {
+    "tasks": {
+      "clippy::shadow_unrelated": 1
+    },
+    "tasks_core": {
+      "clippy::missing_trait_methods": 2,
+      "clippy::use_debug": 3
+    },
+    "tasks_core_test": {
+      "clippy::missing_trait_methods": 2,
+      "clippy::use_debug": 3
+    },
+    "tasks_deploy_verify": {
+      "clippy::case_sensitive_file_extension_comparisons": 4,
+      "clippy::pattern_type_mismatch": 6,
+      "clippy::shadow_reuse": 1,
+      "clippy::shadow_unrelated": 1,
+      "unused_results": 4
+    },
+    "tasks_model": {
+      "clippy::missing_trait_methods": 2
+    },
+    "tasks_model_test": {
+      "clippy::missing_trait_methods": 2
+    },
+    "tasks_wasi": {
+      "clippy::shadow_unrelated": 1
+    }
+  }
+}

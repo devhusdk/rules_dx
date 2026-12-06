@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "artifacts_test": {
+      "clippy::doc_markdown": 1
+    }
+  }
+}

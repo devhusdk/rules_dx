@@ -1,0 +1,100 @@
+{
+  "macos_arm64": {
+    "dx_process_core": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_process_core_test": {
+      "clippy::missing_const_for_fn": 1
+    }
+  },
+  "macos_x86_64": {
+    "dx_process_core": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_process_core_test": {
+      "clippy::missing_const_for_fn": 1
+    }
+  },
+  "windows_arm64": {
+    "dx_process_core": {
+      "clippy::absolute_paths": 5,
+      "clippy::arbitrary_source_item_ordering": 5,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_const_for_fn": 18,
+      "clippy::missing_inline_in_public_items": 6,
+      "clippy::must_use_candidate": 5,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::unused_self": 4,
+      "clippy::unused_trait_names": 4,
+      "clippy::use_self": 3,
+      "unreachable_pub": 25,
+      "unused_qualifications": 2,
+      "unused_results": 1
+    },
+    "dx_process_core_test": {
+      "clippy::absolute_paths": 9,
+      "clippy::arbitrary_source_item_ordering": 5,
+      "clippy::assert_is_empty": 2,
+      "clippy::default_numeric_fallback": 3,
+      "clippy::exhaustive_structs": 1,
+      "clippy::match_bool": 1,
+      "clippy::missing_const_for_fn": 18,
+      "clippy::missing_inline_in_public_items": 6,
+      "clippy::must_use_candidate": 5,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::separated_literal_suffix": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::unused_self": 4,
+      "clippy::unused_trait_names": 5,
+      "clippy::use_self": 3,
+      "unreachable_pub": 25,
+      "unused_qualifications": 6,
+      "unused_results": 1
+    }
+  },
+  "windows_x86_64": {
+    "dx_process_core": {
+      "clippy::absolute_paths": 5,
+      "clippy::arbitrary_source_item_ordering": 5,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_const_for_fn": 18,
+      "clippy::missing_inline_in_public_items": 6,
+      "clippy::must_use_candidate": 5,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::unused_self": 4,
+      "clippy::unused_trait_names": 4,
+      "clippy::use_self": 3,
+      "unreachable_pub": 25,
+      "unused_qualifications": 2,
+      "unused_results": 1
+    },
+    "dx_process_core_test": {
+      "clippy::absolute_paths": 9,
+      "clippy::arbitrary_source_item_ordering": 5,
+      "clippy::assert_is_empty": 2,
+      "clippy::default_numeric_fallback": 3,
+      "clippy::exhaustive_structs": 1,
+      "clippy::match_bool": 1,
+      "clippy::missing_const_for_fn": 18,
+      "clippy::missing_inline_in_public_items": 6,
+      "clippy::must_use_candidate": 5,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::separated_literal_suffix": 1,
+      "clippy::shadow_reuse": 1,
+      "clippy::unused_self": 4,
+      "clippy::unused_trait_names": 5,
+      "clippy::use_self": 3,
+      "unreachable_pub": 25,
+      "unused_qualifications": 6,
+      "unused_results": 1
+    }
+  }
+}

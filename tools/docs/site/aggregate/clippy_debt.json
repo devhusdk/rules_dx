@@ -1,0 +1,14 @@
+{
+  "linux_x86_64": {
+    "dx_site_aggregate": {
+      "clippy::alloc_instead_of_core": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::rest_pattern_accessible_field": 4
+    },
+    "dx_site_aggregate_test": {
+      "clippy::alloc_instead_of_core": 1,
+      "clippy::exhaustive_structs": 1,
+      "clippy::rest_pattern_accessible_field": 7
+    }
+  }
+}

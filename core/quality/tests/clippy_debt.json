@@ -1,0 +1,30 @@
+{
+  "linux_x86_64": {
+    "column_units_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::as_conversions": 2,
+      "clippy::expect_used": 8,
+      "clippy::indexing_slicing": 8,
+      "clippy::panic": 4,
+      "clippy::shadow_reuse": 1,
+      "clippy::shadow_unrelated": 1,
+      "clippy::tests_outside_test_module": 2,
+      "unused_results": 3
+    },
+    "qt_adapter_test": {
+      "clippy::absolute_paths": 21,
+      "clippy::as_conversions": 6,
+      "clippy::expect_used": 6,
+      "clippy::indexing_slicing": 2,
+      "clippy::shadow_unrelated": 2,
+      "clippy::similar_names": 1,
+      "clippy::tests_outside_test_module": 17,
+      "clippy::unwrap_in_result": 1,
+      "clippy::unwrap_used": 1,
+      "trivial_casts": 4,
+      "unused_qualifications": 4,
+      "unused_results": 2
+    }
+  }
+}

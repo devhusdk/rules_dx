@@ -1,0 +1,12 @@
+{
+  "linux_x86_64": {
+    "consumer_web": {
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 2
+    },
+    "consumer_web_test": {
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 2
+    }
+  }
+}

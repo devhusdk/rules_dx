@@ -1,0 +1,11 @@
+{
+  "linux_x86_64": {
+    "dx_exec_bench": {
+      "clippy::float_arithmetic": 3
+    },
+    "dx_exec_bench_test": {
+      "clippy::float_arithmetic": 3,
+      "unused_results": 1
+    }
+  }
+}

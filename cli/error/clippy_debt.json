@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "dx_error_test": {
+      "clippy::missing_trait_methods": 3
+    }
+  }
+}

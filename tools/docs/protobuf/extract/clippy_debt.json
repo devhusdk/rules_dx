@@ -1,0 +1,16 @@
+{
+  "linux_x86_64": {
+    "dx_docs_protobuf_extract": {
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 6,
+      "clippy::use_debug": 1
+    },
+    "dx_docs_protobuf_extract_test": {
+      "clippy::as_conversions": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::rest_pattern_accessible_field": 6,
+      "clippy::use_debug": 1,
+      "trivial_casts": 1
+    }
+  }
+}

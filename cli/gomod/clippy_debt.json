@@ -1,0 +1,13 @@
+{
+  "linux_x86_64": {
+    "dx_gomod": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::pattern_type_mismatch": 2
+    },
+    "dx_gomod_test": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::pattern_type_mismatch": 2,
+      "unused_results": 2
+    }
+  }
+}

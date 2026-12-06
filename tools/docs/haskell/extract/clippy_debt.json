@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "dx_docs_haskell_extract_test": {
+      "clippy::rest_pattern_accessible_field": 1
+    }
+  }
+}

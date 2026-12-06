@@ -1,0 +1,13 @@
+{
+  "linux_x86_64": {
+    "resolve_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::as_conversions": 1,
+      "clippy::assertions_on_result_states": 1,
+      "clippy::expect_used": 6,
+      "clippy::tests_outside_test_module": 4,
+      "trivial_casts": 1,
+      "unused_results": 2
+    }
+  }
+}

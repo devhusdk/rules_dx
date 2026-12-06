@@ -1,0 +1,9 @@
+{
+  "linux_x86_64": {
+    "replay_test": {
+      "clippy::panic_in_result_fn": 4,
+      "clippy::redundant_type_annotations": 3,
+      "clippy::unnecessary_wraps": 1
+    }
+  }
+}

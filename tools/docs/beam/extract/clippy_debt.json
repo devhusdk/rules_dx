@@ -1,0 +1,14 @@
+{
+  "linux_x86_64": {
+    "dx_docs_beam_extract": {
+      "clippy::absolute_paths": 3,
+      "clippy::missing_trait_methods": 1,
+      "clippy::rest_pattern_accessible_field": 7
+    },
+    "dx_docs_beam_extract_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::missing_trait_methods": 1,
+      "clippy::rest_pattern_accessible_field": 11
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "ci_workflow": {
+      "clippy::single_char_lifetime_names": 1
+    }
+  }
+}

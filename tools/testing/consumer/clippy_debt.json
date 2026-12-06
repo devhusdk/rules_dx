@@ -1,0 +1,267 @@
+{
+  "linux_x86_64": {
+    "android_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "ansible_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "api_spec_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "appimage_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "apple_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "asciidoc_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "astro_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "avro_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "bicep_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "capnproto_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "cc_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "check_tools": {
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 1
+    },
+    "cloudformation_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "cmake_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "consumer_network": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_panics_doc": 1,
+      "clippy::pattern_type_mismatch": 3,
+      "clippy::significant_drop_tightening": 1,
+      "clippy::similar_names": 1
+    },
+    "consumer_network_lib_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::missing_panics_doc": 1,
+      "clippy::pattern_type_mismatch": 3,
+      "clippy::significant_drop_tightening": 1,
+      "clippy::similar_names": 1
+    },
+    "csharp_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "cuda_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "d_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "dart_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "dockerfile_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "elixir_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "erlang_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "flatbuffers_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "flutter_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "fortran_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "fsharp_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "go_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "haskell_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "helm_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "java_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "javascript_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "julia_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "kotlin_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "kubernetes_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "lua_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "make_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "mdx_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "msix_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "ocaml_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "perl_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "php_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "powershell_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "prebuilt_guard": {
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::exhaustive_structs": 3,
+      "clippy::format_collect": 2,
+      "clippy::format_push_string": 5,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::pattern_type_mismatch": 3,
+      "missing_debug_implementations": 1
+    },
+    "prebuilt_guard_lib_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 2,
+      "clippy::as_conversions": 2,
+      "clippy::exhaustive_structs": 3,
+      "clippy::format_collect": 2,
+      "clippy::format_push_string": 5,
+      "clippy::impl_trait_in_params": 1,
+      "clippy::pattern_type_mismatch": 5,
+      "clippy::shadow_unrelated": 3,
+      "clippy::std_instead_of_alloc": 1,
+      "missing_debug_implementations": 1,
+      "trivial_casts": 2,
+      "unused_qualifications": 1,
+      "unused_results": 9
+    },
+    "python_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "qt_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "rego_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "rst_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "ruby_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "rust_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "scala_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "sql_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "svelte_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "swift_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "terraform_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "thrift_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "typescript_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "vue_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    },
+    "zig_consumer_test": {
+      "clippy::panic": 5,
+      "clippy::shadow_unrelated": 1
+    }
+  }
+}

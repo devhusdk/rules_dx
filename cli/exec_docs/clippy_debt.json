@@ -1,0 +1,17 @@
+{
+  "linux_x86_64": {
+    "dx_exec_docs": {
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::shadow_reuse": 4,
+      "clippy::std_instead_of_alloc": 1,
+      "unused_results": 1
+    },
+    "dx_exec_docs_test": {
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::shadow_reuse": 5,
+      "clippy::shadow_unrelated": 2,
+      "clippy::std_instead_of_alloc": 1,
+      "unused_results": 1
+    }
+  }
+}

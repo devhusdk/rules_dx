@@ -1,0 +1,15 @@
+{
+  "linux_x86_64": {
+    "zig_lock_lib": {
+      "clippy::arithmetic_side_effects": 9,
+      "clippy::case_sensitive_file_extension_comparisons": 2,
+      "clippy::else_if_without_else": 2,
+      "clippy::exhaustive_structs": 1,
+      "clippy::missing_trait_methods": 5,
+      "clippy::single_char_lifetime_names": 3,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::suspicious_operation_groupings": 1,
+      "missing_debug_implementations": 1
+    }
+  }
+}

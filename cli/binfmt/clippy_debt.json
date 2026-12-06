@@ -1,0 +1,30 @@
+{
+  "linux_x86_64": {
+    "dx_binfmt": {
+      "clippy::absolute_paths": 3,
+      "clippy::arithmetic_side_effects": 3,
+      "clippy::as_conversions": 3,
+      "clippy::big_endian_bytes": 2,
+      "clippy::else_if_without_else": 1,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::little_endian_bytes": 5
+    },
+    "dx_binfmt_test": {
+      "clippy::absolute_paths": 3,
+      "clippy::arithmetic_side_effects": 50,
+      "clippy::as_conversions": 16,
+      "clippy::assertions_on_result_states": 9,
+      "clippy::big_endian_bytes": 18,
+      "clippy::else_if_without_else": 1,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::integer_division_remainder_used": 1,
+      "clippy::little_endian_bytes": 124,
+      "clippy::separated_literal_suffix": 5,
+      "clippy::shadow_unrelated": 1
+    }
+  }
+}

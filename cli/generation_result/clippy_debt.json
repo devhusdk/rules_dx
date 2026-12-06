@@ -1,0 +1,35 @@
+{
+  "linux_x86_64": {
+    "generation_result": {
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::missing_errors_doc": 5,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::pub_use": 2,
+      "clippy::shadow_unrelated": 1,
+      "clippy::single_char_lifetime_names": 4,
+      "clippy::too_many_lines": 1,
+      "unused_results": 1
+    },
+    "generation_result_test": {
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::as_conversions": 4,
+      "clippy::error_impl_error": 1,
+      "clippy::exhaustive_enums": 2,
+      "clippy::exhaustive_structs": 2,
+      "clippy::missing_errors_doc": 5,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::pub_use": 2,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::shadow_unrelated": 4,
+      "clippy::single_char_lifetime_names": 4,
+      "clippy::too_many_lines": 1,
+      "clippy::type_complexity": 1,
+      "unused_results": 1
+    }
+  }
+}

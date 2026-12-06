@@ -1,0 +1,20 @@
+{
+  "macos_arm64": {
+    "model_rust": {
+      "clippy::arbitrary_source_item_ordering": 4,
+      "clippy::exhaustive_structs": 2,
+      "clippy::inline_trait_bounds": 2,
+      "clippy::missing_inline_in_public_items": 3,
+      "clippy::multiple_inherent_impl": 2,
+      "clippy::multiple_unsafe_ops_per_block": 1,
+      "clippy::must_use_candidate": 2,
+      "clippy::shadow_reuse": 1,
+      "clippy::std_instead_of_core": 1,
+      "clippy::unnecessary_box_returns": 1,
+      "clippy::unused_trait_names": 1,
+      "missing_copy_implementations": 1,
+      "missing_debug_implementations": 2,
+      "unsafe_code": 10
+    }
+  }
+}

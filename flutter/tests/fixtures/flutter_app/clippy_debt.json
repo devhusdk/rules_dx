@@ -1,0 +1,17 @@
+{
+  "macos_arm64": {
+    "inspect_ios_app_test": {
+      "clippy::absolute_paths": 4,
+      "clippy::arithmetic_side_effects": 11,
+      "clippy::as_conversions": 4,
+      "clippy::big_endian_bytes": 1,
+      "clippy::expect_used": 2,
+      "clippy::indexing_slicing": 2,
+      "clippy::little_endian_bytes": 1,
+      "clippy::panic": 5,
+      "clippy::shadow_reuse": 1,
+      "clippy::tests_outside_test_module": 1,
+      "unused_results": 1
+    }
+  }
+}

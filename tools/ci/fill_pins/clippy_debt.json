@@ -1,0 +1,20 @@
+{
+  "linux_x86_64": {
+    "fill_pins": {
+      "clippy::absolute_paths": 2,
+      "clippy::exhaustive_structs": 4,
+      "clippy::inline_trait_bounds": 3,
+      "clippy::literal_string_with_formatting_args": 2,
+      "clippy::missing_errors_doc": 10,
+      "clippy::missing_inline_in_public_items": 10,
+      "clippy::needless_collect": 1,
+      "clippy::single_char_lifetime_names": 1,
+      "clippy::too_many_arguments": 1,
+      "missing_debug_implementations": 1,
+      "unused_results": 2
+    },
+    "fill_pins_bin": {
+      "clippy::inline_trait_bounds": 1
+    }
+  }
+}

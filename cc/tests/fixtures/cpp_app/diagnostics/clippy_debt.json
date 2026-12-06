@@ -1,0 +1,7 @@
+{
+  "linux_x86_64": {
+    "diagnostics_test": {
+      "clippy::expect_used": 2
+    }
+  }
+}

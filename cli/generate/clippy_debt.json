@@ -1,0 +1,50 @@
+{
+  "linux_x86_64": {
+    "dx_generate": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 16,
+      "clippy::as_conversions": 5,
+      "clippy::exhaustive_enums": 3,
+      "clippy::exhaustive_structs": 3,
+      "clippy::format_collect": 1,
+      "clippy::format_push_string": 13,
+      "clippy::little_endian_bytes": 7,
+      "clippy::option_if_let_else": 2,
+      "clippy::or_fun_call": 1,
+      "clippy::pattern_type_mismatch": 9,
+      "clippy::pub_use": 3,
+      "clippy::shadow_reuse": 19,
+      "clippy::shadow_same": 1,
+      "clippy::shadow_unrelated": 9,
+      "elided_lifetimes_in_paths": 1,
+      "missing_debug_implementations": 2
+    },
+    "dx_generate_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 17,
+      "clippy::as_conversions": 5,
+      "clippy::cognitive_complexity": 1,
+      "clippy::exhaustive_enums": 3,
+      "clippy::exhaustive_structs": 3,
+      "clippy::format_collect": 1,
+      "clippy::format_push_string": 14,
+      "clippy::little_endian_bytes": 7,
+      "clippy::map_with_unused_argument_over_ranges": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::or_fun_call": 1,
+      "clippy::pattern_type_mismatch": 9,
+      "clippy::pub_use": 3,
+      "clippy::shadow_reuse": 20,
+      "clippy::shadow_same": 1,
+      "clippy::shadow_unrelated": 10,
+      "clippy::too_many_lines": 2,
+      "elided_lifetimes_in_paths": 1,
+      "missing_debug_implementations": 2
+    },
+    "dx_tool_configs": {
+      "clippy::exhaustive_structs": 1,
+      "clippy::struct_excessive_bools": 1,
+      "missing_debug_implementations": 1
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "linux_x86_64": {
+    "ledger": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::little_endian_bytes": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "missing_copy_implementations": 1
+    },
+    "ledger_test": {
+      "clippy::exhaustive_enums": 1,
+      "clippy::little_endian_bytes": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::std_instead_of_alloc": 1,
+      "missing_copy_implementations": 1
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "linux_x86_64": {
+    "dx_codegen": {
+      "clippy::exhaustive_structs": 1
+    },
+    "dx_codegen_test": {
+      "clippy::exhaustive_structs": 1,
+      "clippy::rest_pattern_accessible_field": 5
+    }
+  }
+}

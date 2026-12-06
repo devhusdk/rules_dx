@@ -1,0 +1,49 @@
+{
+  "linux_x86_64": {
+    "dx_atomic_fs": {
+      "clippy::exhaustive_enums": 5,
+      "clippy::exhaustive_structs": 2,
+      "clippy::module_name_repetitions": 7,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 4,
+      "clippy::unnecessary_wraps": 1,
+      "unused_results": 1
+    },
+    "dx_atomic_fs_test": {
+      "clippy::as_conversions": 1,
+      "clippy::exhaustive_enums": 5,
+      "clippy::exhaustive_structs": 2,
+      "clippy::match_ref_pats": 2,
+      "clippy::module_name_repetitions": 7,
+      "clippy::needless_borrowed_reference": 2,
+      "clippy::needless_pass_by_value": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::pub_use": 1,
+      "clippy::rest_pattern_accessible_field": 11,
+      "clippy::unnecessary_wraps": 1,
+      "trivial_casts": 1,
+      "unused_results": 2
+    }
+  },
+  "windows_arm64": {
+    "dx_atomic_fs": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_atomic_fs_test": {
+      "clippy::missing_const_for_fn": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "unused_qualifications": 1
+    }
+  },
+  "windows_x86_64": {
+    "dx_atomic_fs": {
+      "clippy::missing_const_for_fn": 1
+    },
+    "dx_atomic_fs_test": {
+      "clippy::missing_const_for_fn": 1,
+      "clippy::rest_pattern_accessible_field": 1,
+      "unused_qualifications": 1
+    }
+  }
+}

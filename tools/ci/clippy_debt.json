@@ -1,0 +1,26 @@
+{
+  "linux_x86_64": {
+    "actionlint_test": {
+      "clippy::shadow_unrelated": 10
+    },
+    "cargo_deny_advisories_test": {
+      "clippy::needless_borrowed_reference": 3
+    },
+    "cargo_deny_test": {
+      "clippy::needless_borrowed_reference": 3
+    },
+    "release_assets_test": {
+      "clippy::pattern_type_mismatch": 1
+    }
+  },
+  "windows_arm64": {
+    "docs_scope_test": {
+      "unfulfilled_lint_expectations": 1
+    }
+  },
+  "windows_x86_64": {
+    "docs_scope_test": {
+      "unfulfilled_lint_expectations": 1
+    }
+  }
+}

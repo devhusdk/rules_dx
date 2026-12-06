@@ -1,0 +1,19 @@
+{
+  "linux_x86_64": {
+    "input_validation": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 15,
+      "clippy::exhaustive_structs": 2,
+      "clippy::inline_trait_bounds": 1,
+      "clippy::option_if_let_else": 1,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::shadow_reuse": 1,
+      "missing_copy_implementations": 1,
+      "missing_debug_implementations": 2
+    },
+    "input_validation_bin": {
+      "clippy::print_stderr": 2,
+      "clippy::print_stdout": 2
+    }
+  }
+}

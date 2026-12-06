@@ -1,0 +1,30 @@
+{
+  "linux_x86_64": {
+    "documentation_ir": {
+      "clippy::module_name_repetitions": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::pub_use": 2,
+      "clippy::renamed_function_params": 4,
+      "clippy::use_debug": 1
+    },
+    "documentation_ir_test": {
+      "clippy::module_name_repetitions": 2,
+      "clippy::pattern_type_mismatch": 1,
+      "clippy::pub_use": 2,
+      "clippy::renamed_function_params": 4,
+      "clippy::rest_pattern_accessible_field": 1,
+      "clippy::unneeded_field_pattern": 1,
+      "clippy::use_debug": 1
+    },
+    "shard_test_support": {
+      "clippy::arithmetic_side_effects": 1,
+      "clippy::missing_errors_doc": 4,
+      "clippy::single_char_lifetime_names": 3
+    },
+    "site_shard_test": {
+      "clippy::absolute_paths": 2,
+      "clippy::panic": 2,
+      "clippy::tests_outside_test_module": 6
+    }
+  }
+}

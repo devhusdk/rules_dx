@@ -1,13 +1,14 @@
 use core::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u8)]
 /// Repo.
 pub enum Repo<'text> {
-    /// The local case.
-    Local,
     /// The apparent case.
-    Apparent(&'text str),
+    Apparent(&'text str) = 1,
     /// The canonical case.
-    Canonical(&'text str),
+    Canonical(&'text str) = 2,
+    /// The local case.
+    Local = 0,
 }
 
 impl fmt::Display for Repo<'_> {
@@ -21,17 +22,17 @@ impl fmt::Display for Repo<'_> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 /// Label.
 pub struct Label<'text> {
-    /// The repo.
-    pub repo: Repo<'text>,
-    /// The package.
-    pub package: &'text str,
     /// The name.
     pub name: &'text str,
+    /// The package.
+    pub package: &'text str,
     /// The relative.
     pub relative: bool,
+    /// The repo.
+    pub repo: Repo<'text>,
 }
 
 impl<'text> Label<'text> {

@@ -13,22 +13,22 @@ use std::process;
 /// Standard format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StandardFormat {
-    /// Sarif.
-    Sarif,
-    /// Junit.
-    Junit,
-    /// Lcov.
-    Lcov,
-    /// Sources.
-    Sources,
-    /// Failures.
-    Failures,
-    /// Results.
-    Results,
-    /// Spdx.
-    Spdx,
     /// Cyclonedx.
-    Cyclonedx,
+    Cyclonedx = 7,
+    /// Failures.
+    Failures = 4,
+    /// Junit.
+    Junit = 1,
+    /// Lcov.
+    Lcov = 2,
+    /// Results.
+    Results = 5,
+    /// Sarif.
+    Sarif = 0,
+    /// Sources.
+    Sources = 3,
+    /// Spdx.
+    Spdx = 6,
 }
 
 impl StandardFormat {
@@ -68,11 +68,12 @@ impl StandardFormat {
 
 /// Destination.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
 pub enum Destination {
-    /// Stdout.
-    Stdout,
     /// File.
-    File(String),
+    File(String) = 1,
+    /// Stdout.
+    Stdout = 0,
 }
 
 impl Destination {
@@ -304,6 +305,32 @@ pub fn plan_reports(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn standard_formats_keep_their_declared_order() {
+        let declared = [
+            StandardFormat::Sarif,
+            StandardFormat::Junit,
+            StandardFormat::Lcov,
+            StandardFormat::Sources,
+            StandardFormat::Failures,
+            StandardFormat::Results,
+            StandardFormat::Spdx,
+            StandardFormat::Cyclonedx,
+        ];
+        let mut sorted = declared;
+        sorted.reverse();
+        sorted.sort();
+        assert_eq!(sorted, declared);
+    }
+
+    #[test]
+    fn destinations_order_stdout_before_files_then_by_path() {
+        let file = |path: &str| Destination::File(path.to_owned());
+        let mut found = vec![file("b"), Destination::Stdout, file("a")];
+        found.sort();
+        assert_eq!(found, vec![Destination::Stdout, file("a"), file("b")]);
+    }
 
     fn requests(pairs: &[(&str, &str)]) -> Vec<ReportRequest> {
         pairs

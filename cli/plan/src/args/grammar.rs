@@ -237,62 +237,64 @@ pub(crate) struct Flags {
 #[derive(Args)]
 pub(crate) struct BazelTail {
     /// Scopes to run on.
-    pub targets: Vec<OsString>,
+    #[arg(id = "targets", value_name = "TARGETS")]
+    pub scopes: Vec<OsString>,
     /// Args after --.
-    #[arg(last = true, value_name = "BAZEL_OPTIONS")]
-    pub passthrough: Vec<String>,
+    #[arg(id = "passthrough", last = true, value_name = "BAZEL_OPTIONS")]
+    pub trailing: Vec<String>,
 }
 
 impl BazelTail {
     pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
-        (self.targets, self.passthrough)
+        (self.scopes, self.trailing)
     }
 }
 
 #[derive(Args)]
 pub(crate) struct AppTail {
     /// Targets to run.
-    #[arg(value_name = "TARGET")]
-    pub targets: Vec<OsString>,
+    #[arg(id = "targets", value_name = "TARGET")]
+    pub scopes: Vec<OsString>,
     /// Args after --.
-    #[arg(last = true, value_name = "APP_ARGS")]
-    pub passthrough: Vec<String>,
+    #[arg(id = "passthrough", last = true, value_name = "APP_ARGS")]
+    pub trailing: Vec<String>,
 }
 
 impl AppTail {
     pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
-        (self.targets, self.passthrough)
+        (self.scopes, self.trailing)
     }
 }
 
 #[derive(Args)]
 pub(crate) struct NoPassthroughTail {
     /// Scopes to run on.
-    pub targets: Vec<OsString>,
+    #[arg(id = "targets", value_name = "TARGETS")]
+    pub scopes: Vec<OsString>,
     /// Args after --.
-    #[arg(hide = true, last = true)]
-    pub passthrough: Vec<String>,
+    #[arg(hide = true, id = "passthrough", last = true)]
+    pub trailing: Vec<String>,
 }
 
 impl NoPassthroughTail {
     pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
-        (self.targets, self.passthrough)
+        (self.scopes, self.trailing)
     }
 }
 
 #[derive(Args)]
 pub(crate) struct NoScopeTail {
     /// Stray scopes, collected only so they can be rejected.
-    #[arg(hide = true)]
-    pub targets: Vec<OsString>,
+    #[arg(hide = true, id = "targets")]
+    pub scopes: Vec<OsString>,
     /// Args after --.
-    #[arg(hide = true, last = true)]
-    pub passthrough: Vec<String>,
+    #[arg(hide = true, id = "passthrough", last = true)]
+    pub trailing: Vec<String>,
 }
 
 impl NoScopeTail {
     pub(crate) fn split(self) -> (Vec<OsString>, Vec<String>) {
-        (self.targets, self.passthrough)
+        (self.scopes, self.trailing)
     }
 }
 
@@ -1523,6 +1525,39 @@ mod tests {
     use crate::args::parser;
     use clap::error::ErrorKind;
     use core::iter;
+
+    fn tail_parts<T>(
+        split: fn(T) -> (Vec<OsString>, Vec<String>),
+        words: &[&str],
+    ) -> (Vec<String>, Vec<String>)
+    where
+        T: Args + clap::FromArgMatches,
+    {
+        let matches = T::augment_args(clap::Command::new("probe"))
+            .try_get_matches_from(iter::once("probe").chain(words.iter().copied()))
+            .expect("tail words parse");
+        let (scopes, trailing) = split(T::from_arg_matches(&matches).expect("tail matches"));
+        (
+            scopes
+                .iter()
+                .map(|scope| scope.to_string_lossy().into_owned())
+                .collect(),
+            trailing,
+        )
+    }
+
+    #[test]
+    fn tails_take_scopes_before_the_dash_dash_and_options_after_it() {
+        let expected = (
+            vec!["//a".to_owned(), "//b".to_owned()],
+            vec!["--x".to_owned(), "y".to_owned()],
+        );
+        let words = ["//a", "//b", "--", "--x", "y"];
+        assert_eq!(tail_parts(BazelTail::split, &words), expected);
+        assert_eq!(tail_parts(AppTail::split, &words), expected);
+        assert_eq!(tail_parts(NoPassthroughTail::split, &words), expected);
+        assert_eq!(tail_parts(NoScopeTail::split, &words), expected);
+    }
 
     fn kind_of(words: &[&str]) -> ErrorKind {
         Cli::try_parse_from(

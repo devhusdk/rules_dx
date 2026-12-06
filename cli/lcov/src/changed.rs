@@ -8,13 +8,13 @@ use crate::{
 /// The added lines type.
 pub type AddedLines = BTreeMap<String, BTreeSet<u32>>;
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 /// The changed line type.
 pub struct ChangedLine {
-    /// The path field.
-    pub path: String,
     /// The line field.
     pub line: u32,
+    /// The path field.
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

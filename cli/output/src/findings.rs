@@ -17,11 +17,11 @@ pub enum Snapshot {
 /// The resolution.
 pub enum Resolution {
     /// The fixed case.
-    Fixed,
-    /// The remaining case.
-    Remaining,
+    Fixed = 0,
     /// The not applied case.
-    NotApplied,
+    NotApplied = 2,
+    /// The remaining case.
+    Remaining = 1,
 }
 
 impl Resolution {
@@ -1065,6 +1065,12 @@ mod tests {
         sort_diagnostics(&mut forward);
         sort_diagnostics(&mut reversed);
         assert_eq!(forward, reversed);
+    }
+
+    #[test]
+    fn resolutions_keep_their_declared_order() {
+        assert!(Resolution::Fixed < Resolution::Remaining);
+        assert!(Resolution::Remaining < Resolution::NotApplied);
     }
 
     #[test]

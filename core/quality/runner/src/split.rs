@@ -288,6 +288,40 @@ pub fn plan_args(args: &[String]) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
+/// Plans, executes and parses one request in this process, for a host that has no exec action of its own.
+///
+/// The exec step runs in the current directory, the way the standalone `quality_exec` does.
+///
+/// # Errors
+///
+/// Returns an error when any of the three steps fails.
+#[inline]
+pub fn run_request(
+    request_path: &str,
+    output: &str,
+    shard: Option<&str>,
+) -> Result<(), RunnerError> {
+    let plan_path = format!("{output}.plan.json");
+    let capture_path = format!("{output}.capture.json");
+    let ran = plan(request_path, &plan_path)
+        .and_then(|()| {
+            let args = [
+                "--plan".to_owned(),
+                plan_path.clone(),
+                "--capture".to_owned(),
+                capture_path.clone(),
+            ];
+            match quality_exec::run_cli(&args) {
+                0 => Ok(()),
+                code => Err(bad(format!("quality_exec exited {code}"))),
+            }
+        })
+        .and_then(|()| parse(request_path, &capture_path, output, shard));
+    drop(fs::remove_file(&plan_path));
+    drop(fs::remove_file(&capture_path));
+    ran
+}
+
 /// Runs `parse --request REQUEST --capture CAPTURE --output RESULT [--shard SHARD]`.
 ///
 /// # Errors

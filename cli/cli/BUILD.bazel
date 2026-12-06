@@ -391,6 +391,7 @@ rust_test(
         "DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)",
         "RUST_TEST_THREADS": "16",
     },
+    shard_count = 8,
     tags = ["resources:cpu:4"],
     # keep
     deps = [

@@ -25,6 +25,7 @@ TOOLS = {
     },
     "fsharplint": {
         "attr": attr.label(default = "//config:tool_fsharplint", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "dotnet",

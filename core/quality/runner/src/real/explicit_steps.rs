@@ -15,7 +15,7 @@ use super::split::{CheckInput, SplitCheck, tokenized};
 use super::sqlfluff::plan_sqlfluff;
 use super::staging::qml_import_roots_of_texts;
 use super::tool_env::Made;
-use super::{Invocation, PKL_LSP_HOME_REL, RunnerError, execution};
+use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::BTreeSet;
 use core::str::from_utf8;
@@ -38,6 +38,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("elvis"),
     row("flatc"),
     row("fortitude"),
+    row("fsharplint"),
     row("jet"),
     row("julialint"),
     row("luals"),
@@ -217,6 +218,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "elvis"
                 | "flatc"
                 | "fortitude"
+                | "fsharplint"
                 | "julialint"
                 | "markdown_check"
                 | "pkl_lsp"
@@ -241,7 +243,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
 
 /// Whether the tool reads its tool files itself, so the plan and the parse must load the ones the full runner loads.
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
-    matches!(tool_id, "taplo" | "trivy_config")
+    matches!(tool_id, "fsharplint" | "taplo" | "trivy_config")
 }
 
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
@@ -347,6 +349,7 @@ pub(super) fn plan(
             vec![commands::pmd_check(binary, &refs, required(tool_id, input)?)]
         }
         "fortitude" => fortitude_steps(input, files),
+        "fsharplint" => fsharplint_steps(input, files, around)?,
         "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
         "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
         "tflint" => tflint_steps(input, files)?,
@@ -543,6 +546,43 @@ fn ty_steps(
         &input.tool.binary,
         &refs,
         &dir_refs,
+        input.config,
+    )])
+}
+
+/// One fsharplint spawn over the staged files, with the compile context the F# aspect wrote among the tool files.
+fn fsharplint_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "fsharplint";
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let pairs: Vec<(String, PathBuf)> = around
+        .known
+        .iter()
+        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
+        .collect();
+    let context = RealBackend::fsharplint_context(TOOL, input.tool, input.scratch, &pairs)?;
+    let compile: Vec<&Path> = context.compile.iter().map(PathBuf::as_path).collect();
+    let references: Vec<&Path> = context.refs.iter().map(PathBuf::as_path).collect();
+    let staged: Vec<PathBuf> = files
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    let flags = commands::FsharplintContext {
+        compile: &compile,
+        refs: &references,
+        defines: &context.defines,
+        langversion: &context.langversion,
+    };
+    Ok(vec![commands::fsharplint_check(
+        &input.tool.binary,
+        &refs,
+        &flags,
         input.config,
     )])
 }

@@ -118,17 +118,26 @@ def rust_target_lint(name, tags = None):
             **common
         )
 
+def _lint_update_name(name, lint_host):
+    return "%s_%s_lint_update" % (name.removesuffix("_lint_update"), lint_host)
+
 def rust_lint_update(name, targets):
-    """Declares name, which records the clippy debt of the Rust targets on this host, and under --config=clippy_all_hosts on each other host too, in one write of the table: tools/dx run //pkg:name -- --update."""
+    """Declares name, which records the clippy debt of the Rust targets on this host, and <name>_<host>_lint_update for each host, with name's own _lint_update suffix dropped, which records it for that host under --config=clippy_all_hosts and is incompatible where that host's lint tests are; `tools/dx run --bazel-option --config=clippy_all_hosts //pkg:name //pkg:<name>_<host>_lint_update... -- --update` records them all, canonical host first since the others are recorded against it, and skips the hosts it cannot build."""
     if native.repo_name() != _HOME_REPO:
         return
     lint_update(
         name = name,
-        tests = [target + "_lint_test" for target in targets] + select({
-            _all_hosts_from(host): [_cross_name(target, lint_host) for target in targets for lint_host in CLIPPY_HOSTS if lint_host != host]
-            for host in _linters()
-        } | {"//conditions:default": []}),
+        tests = [target + "_lint_test" for target in targets],
         canonical_host = CLIPPY_CANONICAL_HOST,
         tags = ["manual"],
         testonly = True,
     )
+    for lint_host in CLIPPY_HOSTS:
+        lint_update(
+            name = _lint_update_name(name, lint_host),
+            tests = [_cross_name(target, lint_host) for target in targets],
+            canonical_host = CLIPPY_CANONICAL_HOST,
+            config = CLIPPY_ALL_HOSTS_CONFIG,
+            tags = ["manual", CLIPPY_ALL_HOSTS_TAG],
+            testonly = True,
+        )

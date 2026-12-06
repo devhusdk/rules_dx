@@ -33,8 +33,8 @@ pub use quality::{
 pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};
 pub use run_deploy::{
-    plan_deploy_build, plan_deploy_run, plan_run, plan_run_build, plan_run_targets, shell_join,
-    shell_quote,
+    PROBE_EXPR, plan_deploy_build, plan_deploy_run, plan_run, plan_run_build, plan_run_targets,
+    run_probe, shell_join, shell_quote,
 };
 pub use run_temp::{
     bep_path, clean_for_stop, create_run_temp_dir, intended_path, patch_path, remove_on_stop,

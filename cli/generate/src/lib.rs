@@ -39,6 +39,7 @@ const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
 const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("actionlint", &[]),
     ("ansible_lint", &[]),
+    ("asciidoctor", &[]),
     ("bicep", &[]),
     ("biome", &[]),
     ("buf", &[]),

@@ -636,6 +636,12 @@ label_flag(
 )
 
 label_flag(
+    name = "tool_asciidoctor",
+    build_setting_default = "//javascript/private/quality/bin:asciidoctor",
+    scope = "universal",
+)
+
+label_flag(
     name = "tool_redocly",
     build_setting_default = "//javascript/private/quality/bin:redocly",
     scope = "universal",

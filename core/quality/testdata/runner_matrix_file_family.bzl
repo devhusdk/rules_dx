@@ -121,6 +121,26 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_asciidoctor_lint_pass",
+        capability = "lint",
+        tool = "asciidoctor",
+        binary = "//javascript/private/quality/bin:asciidoctor",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/asciidoctor_clean.adoc": "= Title\n\nA clean paragraph.\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_asciidoctor_lint_fail",
+        capability = "lint",
+        tool = "asciidoctor",
+        binary = "//javascript/private/quality/bin:asciidoctor",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/asciidoctor_dirty.adoc": "= Title\n\nSee {missing-attribute} here.\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_jsonnet_format_syntax_error",
         capability = "format",
         tool = "jsonnetfmt",

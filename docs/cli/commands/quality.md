@@ -421,6 +421,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `checkmake`, `mbake` | Lint and format Make | |
 | `docstrfmt` | Format reStructuredText | |
 | `hadolint` | Lint Dockerfiles | |
+| `asciidoctor` | Lint AsciiDoc: parse warnings, missing attributes, broken includes | |
 | `actionlint` | Lint GitHub workflows | |
 | `zizmor` | Lint GitHub workflows | |
 | `ansible_lint` | Lint Ansible | `windows_x86_64`, `windows_arm64` |

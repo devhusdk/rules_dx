@@ -31,6 +31,21 @@ TOOLS = [
         ],
     ),
     tool(
+        id = "asciidoctor",
+        adapters = {"lint": ["asciidoc"]},
+        config = config(kind = "none", ships_config = True),
+        severity = severity(floor = "warning"),
+        support = [
+            row(
+                capability = "lint",
+                classes = ["asciidoc"],
+                family = "asciidoc",
+                fix = "check_only",
+                transport = "single",
+            ),
+        ],
+    ),
+    tool(
         id = "avro_tools",
         adapters = {
             "lint": ["avro"],

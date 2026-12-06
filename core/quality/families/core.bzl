@@ -16,6 +16,16 @@ TOOLS = {
         "resources": "light",
         "shard": "core",
     },
+    "asciidoctor": {
+        "attr": attr.label(default = "//config:tool_asciidoctor", cfg = "exec", executable = True),
+        "capabilities": ["lint"],
+        "engine": "split",
+        "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
+        "extra": "files",
+        "kind": "executable",
+        "resources": "medium",
+        "shard": "core",
+    },
     "biome": {
         "attr": attr.label(default = "//config:tool_biome", allow_single_file = True, cfg = "exec"),
         "engine": "split",

@@ -1,6 +1,7 @@
 use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
 use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parsed};
+use quality_adapter::parsers::asciidoctor::parse_asciidoctor;
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
@@ -10,6 +11,24 @@ use quality_adapter::parsers::xml_check::parse_xml_check;
 
 /// Tools that check every file in one process and parse its output.
 pub(super) const TOOLS: &[ToolDef] = &[
+    ToolDef {
+        id: "asciidoctor",
+        run: |backend, call| {
+            let mut findings = Vec::new();
+            for pair in &call.staged.pairs {
+                let out = run(
+                    backend,
+                    call,
+                    &commands::asciidoctor_check(&call.tool.binary, &pair.1),
+                )?;
+                findings.extend(parsed(
+                    call.tool_id,
+                    parse_asciidoctor(&out.stderr, out.code, &pair.1.to_string_lossy()),
+                )?);
+            }
+            Ok(findings)
+        },
+    },
     ToolDef {
         id: "hlint",
         run: |backend, call| {
@@ -117,6 +136,20 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: true,
+        id: "asciidoctor",
+        invocation: Some(|input| {
+            let Some(file) = super::sole(input.refs) else {
+                return Err(execution(
+                    "asciidoctor",
+                    "asciidoctor converts one document per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::asciidoctor_check(&input.tool.binary, file))
+        }),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: false,
         id: "hlint",

@@ -654,6 +654,7 @@ fn bind_config(root: &Path, request: &Path, tool_id: &str) {
 #[test]
 fn single_spawn_tools_plan_and_parse_a_clean_check() {
     let cases = [
+        ("asciidoc", "a.adoc", "asciidoctor", "lint", false),
         ("jsonnet", "a.jsonnet", "jsonnetfmt", "format", false),
         ("jsonnet", "a.jsonnet", "jsonnet_lint", "lint", false),
         ("typst", "a.typ", "typstyle", "format", false),

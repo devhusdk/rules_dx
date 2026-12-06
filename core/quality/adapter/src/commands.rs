@@ -100,6 +100,13 @@ const FANTOMAS_FIX_ARGS: &[&str] = &[];
 const GOFUMPT_CHECK_ARGS: &[&str] = &["-d"];
 const GOFUMPT_FIX_ARGS: &[&str] = &["-w"];
 const STATICCHECK_ARGS: &[&str] = &["-f", "json"];
+const ASCIIDOCTOR_CHECK_ARGS: &[&str] = &[
+    "--out-file=-",
+    "--verbose",
+    "--failure-level=INFO",
+    "--safe-mode=safe",
+    "--attribute=attribute-missing=warn",
+];
 const EMPTY_ARGS: &[&str] = &[];
 const PSSCRIPTANALYZER_FORMAT_CHECK_ARGS: &[&str] = &["--format-check"];
 const PSSCRIPTANALYZER_FORMAT_WRITE_ARGS: &[&str] = &["--format-write"];
@@ -1878,6 +1885,13 @@ pub fn cue_vet(binary: &Path, files: &[&Path], cwd_rel: &str) -> Invocation {
 #[must_use]
 pub fn cue_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, CUE_FIX_ARGS, files, "")
+}
+
+/// One conversion of one document, discarded to stdout. Any log message fails the exit code, and
+/// missing attributes are logged.
+#[must_use]
+pub fn asciidoctor_check(binary: &Path, file: &Path) -> Invocation {
+    fixed(binary, ASCIIDOCTOR_CHECK_ARGS, &[file], "")
 }
 
 /// One batched lint. It prints nothing when every file is clean.

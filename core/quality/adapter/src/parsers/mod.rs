@@ -2,6 +2,7 @@
 
 pub mod actionlint;
 pub mod ansible_lint;
+pub mod asciidoctor;
 pub mod avro;
 pub mod bicep;
 pub mod biome;

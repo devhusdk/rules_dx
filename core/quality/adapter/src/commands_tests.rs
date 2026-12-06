@@ -1214,6 +1214,20 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
         ],
         &[("--language-id", "pkl"), ("-cp", classpath)],
     );
+    let adoc = Path::new("/scratch/guide.adoc");
+    let asciidoctor = asciidoctor_check(Path::new(BIN), adoc);
+    assert_argv(
+        &asciidoctor,
+        &[
+            "--verbose",
+            "--out-file=-",
+            "--failure-level=INFO",
+            "--safe-mode=safe",
+            "--attribute=attribute-missing=warn",
+            "/scratch/guide.adoc",
+        ],
+        &[],
+    );
     let jsonnet = Path::new("/scratch/Sample.jsonnet");
     assert_argv(
         &jsonnet_lint_check(Path::new(BIN), &[jsonnet]),

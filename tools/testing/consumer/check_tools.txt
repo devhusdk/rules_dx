@@ -6,7 +6,7 @@ android: aspect:android/private/quality:android_sdk.bzl%android_sdk_aspect
 ansible: ansible_lint cfn_lint helm kubeconform trivy_config yamlfmt yamllint
 api_spec: buf
 apple:
-asciidoc:
+asciidoc: asciidoctor
 astro: eslint gplint graphql_eslint prettier redocly remark stylelint tsc
 avro: avro_tools capnp flatc thrift
 bicep: bicep trivy_config

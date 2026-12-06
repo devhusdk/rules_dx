@@ -403,6 +403,50 @@ pub(super) fn erlfmt_fix_keeps_a_file_it_reported_an_error_for() {
     assert_eq!(kept, broken);
 }
 
+fn asciidoctor_behavior(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    use std::fs;
+    assert_hermetic(env);
+    let file = last_file(argv);
+    let text = fs::read_to_string(&file).expect("read staged file");
+    let (code, stderr) = if text.contains("crash") {
+        (1i32, "Error: ENOENT\n".to_owned())
+    } else if text.contains("{nope}") {
+        (
+            1i32,
+            "asciidoctor: WARNING: a.adoc: line 3: skipping reference to missing attribute: nope\n"
+                .to_owned(),
+        )
+    } else {
+        (0i32, String::new())
+    };
+    Ok(ChildOutput {
+        code: Some(code),
+        stdout: b"<html></html>".to_vec(),
+        stderr: stderr.into_bytes(),
+    })
+}
+
+#[test]
+pub(super) fn asciidoctor_reports_diagnostics_per_document_and_never_trusts_a_crash() {
+    let backend = backend_for("asciidoctor", plain_tool(), asciidoctor_behavior);
+    let lint = |text: &str| backend.diagnose("asciidoctor", "lint", &single("a.adoc", text));
+    assert_eq!(
+        lint("= T\n\nfine\n").expect("check"),
+        [] as [quality_result::proto::Diagnostic; 0]
+    );
+    let warned = lint("= T\n\n{nope}\n").expect("check");
+    assert_eq!(warned.len(), 1);
+    assert_eq!(
+        warned[0].message,
+        "a.adoc: skipping reference to missing attribute: nope"
+    );
+    lint("crash\n").unwrap_err();
+}
+
 fn jsonnet_lint_behavior(
     argv: &[OsString],
     _cwd: &Path,

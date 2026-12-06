@@ -9,6 +9,7 @@ MAX_TEST_CONFIGS = 26
 _TOOL_DEFAULTS = {
     "//config:tool_actionlint": "@dx_tools//:actionlint",
     "//config:tool_ansible_lint": "@dx_prebuilt//:python_tool_ansible_lint_tool",
+    "//config:tool_asciidoctor": "//javascript/private/quality/bin:asciidoctor",
     "//config:tool_bicep": "@dx_tools//:bicep",
     "//config:tool_biome": "@dx_tools//:biome",
     "//config:tool_buf": "@dx_tools//:buf",

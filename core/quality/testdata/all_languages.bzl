@@ -497,6 +497,7 @@ _HOOK_ORDER = [
     "trivy_config",
     "opa",
     "bicep",
+    "asciidoctor",
     "jsonnetfmt",
     "jsonnet_lint",
     "redocly",

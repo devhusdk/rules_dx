@@ -935,6 +935,7 @@ mod tests {
         ("hlint", fuzz_hlint),
         ("weeder", fuzz_weeder),
         ("jet", fuzz_jet),
+        ("asciidoctor", fuzz_asciidoctor),
         ("jsonnet_lint", fuzz_jsonnet_lint),
         ("jsonnetfmt", fuzz_jsonnetfmt),
         ("dart", fuzz_dart_format),
@@ -1889,6 +1890,14 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         crate::parsers::julialint::parse_julialint(input, code, files)
+    }
+
+    fn fuzz_asciidoctor(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        crate::parsers::asciidoctor::parse_asciidoctor(input, code, files.first().copied().unwrap_or(""))
     }
 
     fn fuzz_jsonnet_lint(

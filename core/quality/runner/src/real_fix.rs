@@ -1175,6 +1175,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "shellcheck"
             | "hadolint"
             | "hlint"
+            | "asciidoctor"
             | "redocly"
             | "kubeconform"
             | "helm"

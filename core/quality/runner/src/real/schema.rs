@@ -69,16 +69,17 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let capability = call.capability;
 
-            let root = fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-            })?;
+            let root =
+                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
+                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
+                )?);
             let out_dir = root.join(".dx-flatc-out");
             let mut findings = Vec::new();
             for pair in pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
-                let file = fs::canonicalize(absolute).map_err(|err| {
-                    execution(call.tool_id, format!("resolve {workspace}: {err}"))
-                })?;
+                let file = dx_path::without_verbatim(&fs::canonicalize(absolute).map_err(
+                    |err| execution(call.tool_id, format!("resolve {workspace}: {err}")),
+                )?);
                 let invocation = commands::flatc_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;

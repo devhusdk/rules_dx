@@ -201,7 +201,9 @@ fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
 }
 
 /// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
-const SPAWNING_TYPECHECKERS: &[&str] = &["cue", "dart", "phpstan", "pkl", "sorbet", "taplo"];
+const SPAWNING_TYPECHECKERS: &[&str] = &[
+    "capnp", "cue", "dart", "flatc", "phpstan", "pkl", "sorbet", "taplo", "thrift",
+];
 
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
     all_split_checks()

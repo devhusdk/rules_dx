@@ -11,17 +11,21 @@ visibility("public")
 TOOLS = {
     "capnp": {
         "attr": attr.label(default = "//config:tool_capnp", allow_files = True, cfg = "exec", executable = True),
+        "engine": "split",
         "fallback": " to a capnp binary",
         "kind": "setting",
         "resources": "light",
         "shard": "capnp",
+        "split_typecheck": True,
     },
     "flatc": {
         "attr": attr.label(default = "//config:tool_flatc", allow_files = True, cfg = "exec", executable = True),
+        "engine": "split",
         "fallback": " to a flatc binary",
         "kind": "setting",
         "resources": "light",
         "shard": "flatbuffers",
+        "split_typecheck": True,
     },
     "avro_tools": {
         "attr": attr.label(default = "//config:tool_avro", allow_files = True, cfg = "exec", executable = True),
@@ -32,10 +36,12 @@ TOOLS = {
     },
     "thrift": {
         "attr": attr.label(default = "//config:tool_thrift", allow_files = True, cfg = "exec", executable = True),
+        "engine": "split",
         "fallback": " to a thrift binary",
         "kind": "setting",
         "resources": "light",
         "shard": "thrift",
+        "split_typecheck": True,
     },
 }
 

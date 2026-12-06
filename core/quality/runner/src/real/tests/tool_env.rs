@@ -287,6 +287,10 @@ fn credo_clean(_argv: &[OsString]) -> (String, String) {
     )
 }
 
+fn tflint_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"issues":[],"errors":[]}"#.to_owned(), String::new())
+}
+
 fn regal_clean(_argv: &[OsString]) -> (String, String) {
     (
         r#"{"violations":[],"summary":{"files_scanned":1,"files_failed":0,"num_violations":0}}"#
@@ -341,6 +345,17 @@ fn tombi_clean(argv: &[OsString]) -> (String, String) {
 
 fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
     (String::new(), "Total Errors: 0\n".to_owned())
+}
+
+fn psscriptanalyzer_clean(argv: &[OsString]) -> (String, String) {
+    // One report that both the lint and the format grammar accept.
+    (
+        format!(
+            r#"{{"files":[{{"path":{:?},"diagnostics":[],"formatted":true}}]}}"#,
+            last_arg(argv)
+        ),
+        String::new(),
+    )
 }
 
 fn spotbugs_clean(_argv: &[OsString]) -> (String, String) {
@@ -472,6 +487,16 @@ const CASES: &[Case] = &[
     },
     Case {
         capability: "lint",
+        clean_run: tflint_clean,
+        config: Some("infra/.tflint.hcl"),
+        edition: None,
+        file: "infra/main.tf",
+        key: "TMPDIR",
+        tool_id: "tflint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
         clean_run: nothing,
         config: None,
         edition: None,
@@ -558,6 +583,26 @@ const CASES: &[Case] = &[
         file: "deploy/BUILD.bazel",
         key: "TMPDIR",
         tool_id: "container_structure_test",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: psscriptanalyzer_clean,
+        config: None,
+        edition: None,
+        file: "lib/A.psm1",
+        key: "TMPDIR",
+        tool_id: "psscriptanalyzer",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: psscriptanalyzer_clean,
+        config: None,
+        edition: None,
+        file: "lib/A.psm1",
+        key: "TMPDIR",
+        tool_id: "psscriptanalyzer",
         path_tools: &[],
     },
     Case {
@@ -1372,7 +1417,17 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             let scratch_text = text_of(scratch.as_os_str());
             let expand = |template: &str| expanded(template, &scratch_text, &exec_root_text);
             let program = exec_root.join(expand(&command.argv[0]));
-            let mut planned_argv = vec![text_of(program.as_os_str())];
+            assert_eq!(
+                command.resolve_program,
+                super::super::resolves_launcher(tool_id),
+                "{label} resolves its program"
+            );
+            let spawned_program = if command.resolve_program {
+                std::fs::canonicalize(&program).unwrap_or_else(|_| program.clone())
+            } else {
+                program.clone()
+            };
+            let mut planned_argv = vec![text_of(spawned_program.as_os_str())];
             for arg in command.argv.iter().skip(1) {
                 if arg == FILES {
                     planned_argv.push(expand(&text_of(
@@ -1495,10 +1550,38 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                     "{label} {path}"
                 );
             }
+            let planned_all = planned_env.clone();
+            let temp_keys = ["TMPDIR", "TEMP", "TMP"];
+            if cfg!(unix) {
+                // A command that asks exec for a short private temp dir is the one the
+                // full runner gives one; the dir's name differs per spawn, so only its shape
+                // is compared.
+                assert_eq!(
+                    command.short_tmp,
+                    super::super::tool_env::short_tmp(tool_id),
+                    "{label} short tmp"
+                );
+            }
+            if command.short_tmp && cfg!(unix) {
+                for key in temp_keys {
+                    let value = spawned_env
+                        .iter()
+                        .find(|pair| pair.0 == key)
+                        .unwrap_or_else(|| panic!("{label} sets {key}"));
+                    assert!(
+                        Path::new(&value.1).file_name().is_some_and(|name| text_of(name)
+                            .starts_with(quality_exec::SHORT_PREFIX)),
+                        "{label} {key} is a short private dir: {}",
+                        value.1
+                    );
+                }
+                spawned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
+                planned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
+            }
             planned_env.sort();
             spawned_env.sort();
             assert_eq!(spawned_env, planned_env, "{label} env");
-            let found = planned_env
+            let found = planned_all
                 .iter()
                 .find(|pair| pair.0 == case.key)
                 .unwrap_or_else(|| panic!("{label} spawns with {}", case.key));

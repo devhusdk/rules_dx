@@ -2,7 +2,9 @@
 //!
 //! A batched split command takes its files from `${files}`. These tools instead build their argv from the stage's workspace names, or from what the sources say, so the plan writes one fixed command per spawn and exec runs each once.
 
-use super::check::{cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, pkl_load_only};
+use super::check::{
+    cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only,
+};
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::config_tools::{DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, structure_test_configs};
 use super::tool_env::Made;
@@ -28,6 +30,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("markdown_check"),
     row("regal"),
     row("spotbugs"),
+    row("tflint"),
     row("thrift"),
     row("trivy_image_config"),
     row("weeder"),
@@ -174,6 +177,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "markdown_check"
                 | "regal"
                 | "spotbugs"
+                | "tflint"
                 | "thrift"
                 | "trivy_image_config"
                 | "weeder"
@@ -296,6 +300,23 @@ pub(super) fn plan(
                 &relative,
                 required(tool_id, input)?,
             )]
+        }
+        "tflint" => {
+            let config = required(tool_id, input)?;
+            let staged: Vec<(String, PathBuf)> = files
+                .iter()
+                .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
+                .collect();
+            group_by_parent(input.scratch_root, &staged)
+                .iter()
+                .map(|(dir, members)| {
+                    let names: Vec<&Path> = members
+                        .iter()
+                        .map(|member| Path::new(member.0.as_str()))
+                        .collect();
+                    commands::tflint_check(binary, dir, &names, config)
+                })
+                .collect()
         }
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "weeder" => weeder_step(input, root, &mut made)?,

@@ -1389,13 +1389,11 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "helm",
     "phpcs",
     "pkl_lsp",
-    "psscriptanalyzer",
     "qmllint",
     "redocly",
     "scalafix",
     "sqlfluff",
     "terraform",
-    "tflint",
     "trivy_config",
     "ty",
 ];

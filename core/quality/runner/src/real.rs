@@ -380,8 +380,8 @@ impl RealBackend {
         }
         let cwd = scratch.root().join(&invocation.cwd_rel);
         let mut env = base_env(tool_id, tool, scratch)?;
-        let socket_dir = if cfg!(unix) && (tool_id == "terraform" || tool_id == "tflint") {
-            let short = short_socket_dir()
+        let socket_dir = if cfg!(unix) && tool_env::short_tmp(tool_id) {
+            let short = quality_exec::ShortTmp::create()
                 .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
             for &mut (ref key, ref mut value) in &mut env {
                 if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
@@ -491,42 +491,6 @@ fn base_env(
         env.push((OsString::from("PATH"), dir.into_os_string()));
     }
     Ok(env)
-}
-
-struct SocketDir(PathBuf);
-
-impl SocketDir {
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for SocketDir {
-    fn drop(&mut self) {
-        dx_atomic_fs::discard_dir(&self.0);
-    }
-}
-
-#[expect(
-    clippy::create_dir,
-    reason = "a fresh socket dir must not already exist"
-)]
-fn short_socket_dir() -> io::Result<SocketDir> {
-    static NEXT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-    let base = if Path::new("/tmp").is_dir() {
-        PathBuf::from("/tmp")
-    } else {
-        std::env::temp_dir()
-    };
-    loop {
-        let n = NEXT.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
-        let dir = base.join(format!("dxtfl-{}-{n}", std::process::id()));
-        match std::fs::create_dir(&dir) {
-            Ok(()) => return Ok(SocketDir(dir)),
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(err) => return Err(err),
-        }
-    }
 }
 
 fn spawn_argv(tool_id: &str, invocation: &Invocation) -> Vec<OsString> {

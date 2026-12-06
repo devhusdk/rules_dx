@@ -15,6 +15,7 @@ TOOLS = {
     },
     "tflint": {
         "attr": attr.label(default = "//config:tool_tflint", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
         "resources": "light",

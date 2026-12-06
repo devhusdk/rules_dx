@@ -283,6 +283,11 @@ fn tex_live_config(tool_id: &str, binary: &Path) -> Result<String, RunnerError> 
     Ok(utf8(tool_id, &anchored.join("texmf-dist").join("web2c"))?.to_owned())
 }
 
+/// Whether the tool binds unix sockets under its temp dir, so a spawn needs a short private one.
+pub(super) fn short_tmp(tool_id: &str) -> bool {
+    matches!(tool_id, "terraform" | "tflint")
+}
+
 /// The template a value plans to, or none when only the full runner can resolve it.
 fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<String>, RunnerError> {
     Ok(match value {

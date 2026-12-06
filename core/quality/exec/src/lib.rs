@@ -15,6 +15,7 @@ mod tests;
 pub mod wrapper;
 
 pub use engine::crash_line;
+pub use scratch::{SHORT_PREFIX, ShortTmp};
 use engine::{TIMEOUT, execute};
 use std::env;
 use std::fs;

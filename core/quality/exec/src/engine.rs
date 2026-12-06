@@ -2,7 +2,7 @@ use crate::schema::{
     Capture, Command, Convergence, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Run, SCRATCH, Stage,
 };
 use crate::oci;
-use crate::scratch::Scratch;
+use crate::scratch::{Scratch, ShortTmp};
 use crate::spawn::{self, Output};
 use crate::{expanded, launcher, quoted_parent_dirs, tokenized, wrapper};
 use alloc::collections::btree_map::Entry;
@@ -505,10 +505,30 @@ impl Engine<'_> {
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
+        // Held until the spawn ends; dropping it removes the directory.
+        let short_tmp = if command.short_tmp && cfg!(unix) {
+            let dir = ShortTmp::create().map_err(|err| failed(tool, format!("temp dir: {err}")))?;
+            for pair in &mut env {
+                if ["TMPDIR", "TEMP", "TMP"].contains(&pair.0.to_string_lossy().as_ref()) {
+                    dir.path().as_os_str().clone_into(&mut pair.1);
+                }
+            }
+            Some(dir)
+        } else {
+            None
+        };
         let cwd = scratch.root().join(&command.cwd);
-        let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let mut os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        // The runfiles env above names the launcher as planned; only the spawned path is resolved.
+        if command.resolve_program
+            && let Some(first) = os_argv.first_mut()
+            && let Ok(real) = fs::canonicalize(&*first)
+        {
+            *first = real.into_os_string();
+        }
         let out = spawn::run(&os_argv, &cwd, &env, self.timeout)
             .map_err(|err| failed(tool, format!("spawn: {err}")))?;
+        drop(short_tmp);
         let recorded = argv
             .iter()
             .skip(1)

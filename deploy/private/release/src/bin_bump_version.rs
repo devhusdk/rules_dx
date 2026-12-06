@@ -1,3 +1,4 @@
+//! Sets the `rules_dx` version in the files that carry it.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::fmt;

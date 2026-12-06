@@ -38,7 +38,7 @@ def curated_rust():
         out += "    },\n"
     out += "];\n\npub const OPT_IN_FAMILIES: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in _opt_in_families()])
-    out += "];\n\npub const CROSS_FAMILY_TOOLS: &[&str] = &[\n"
+    out += "];\n\n/// Ids of the tools that serve more than one family.\npub const CROSS_FAMILY_TOOLS: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in sorted(CROSS_FAMILY_TOOLS)])
     out += "];\n\npub const TOOLS: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in sorted([tool.id for tool in TOOLS])])

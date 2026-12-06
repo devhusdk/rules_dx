@@ -72,27 +72,46 @@ pub enum SelectionProblem {
         "family `{family}` mixes `+`/`-` entries with plain tool names in `{tool}`; \
          use either a full list or only `+tool` and `-tool` entries"
     )]
-    MixedEdit { family: String, tool: String },
+    /// A family mixes edit entries with plain tool names.
+    MixedEdit {
+        /// Family concerned.
+        family: String,
+        /// Tool concerned.
+        tool: String,
+    },
     #[error(
         "family `{family}` gives class `{class}` two owners for `{concern}`: `{first}` and `{second}`; \
          select one of them"
     )]
+    /// Two tools own the same concern of a class.
     OverlappingTools {
+        /// Class concerned.
         class: String,
+        /// Concern both tools own.
         concern: String,
+        /// Family concerned.
         family: String,
+        /// First tool that owns the concern.
         first: String,
+        /// Second tool that owns the concern.
         second: String,
     },
+    /// The family is not known.
     #[error("unknown family `{family}` in dx.toml{}", suggestion(.hint))]
     UnknownFamily {
+        /// Family concerned.
         family: String,
+        /// Closest known name, if any.
         hint: Option<String>,
     },
+    /// The tool is not known for the family.
     #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint))]
     UnknownTool {
+        /// Family concerned.
         family: String,
+        /// Closest known name, if any.
         hint: Option<String>,
+        /// Tool concerned.
         tool: String,
     },
 }

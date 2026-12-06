@@ -11,14 +11,14 @@ fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
 }
 
 fn read(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    std::fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
 fn entry(var: &str, suffix: &str) -> PathBuf {
     let list = std::env::var(var).unwrap_or_else(|_| panic!("{var} must list the symbols"));
     let rel = list
         .split_whitespace()
-        .find(|p| p.ends_with(suffix))
+        .find(|item| item.ends_with(suffix))
         .unwrap_or_else(|| panic!("{var} has no {suffix}"));
     dx_testing::resolve_runfiles(rel)
 }
@@ -35,8 +35,8 @@ fn other_pdb() -> PathBuf {
     entry("DX_OTHER_PDB_SYMBOLS", ".pdb")
 }
 
-fn str_of(p: &Path) -> &str {
-    p.to_str().unwrap()
+fn str_of(path: &Path) -> &str {
+    path.to_str().unwrap()
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn manifest_matches_the_binary_and_its_pdb() {
     let binary = env_file("DX_KNOWN_BINARY");
     let pe = dx_symbols::pe_codeview(&read(&binary)).unwrap();
     let json = dx_testing::read_json(&known_manifest()).unwrap();
-    let guid: String = pe.guid.iter().map(|b| format!("{b:02x}")).collect();
+    let guid: String = pe.guid.iter().map(|byte| format!("{byte:02x}")).collect();
     assert_eq!(json["guid"], guid);
     assert_eq!(json["age"], pe.age);
     assert_eq!(

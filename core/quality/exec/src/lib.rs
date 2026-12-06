@@ -54,7 +54,7 @@ where
     Some(quoted.join(", "))
 }
 
-/// Returns `template` with `${scratch}`, `${scratch_parent}` and `${execroot}` replaced by the scratch root, its parent directory and the exec root.
+/// Returns `template` with `${scratch}`, `${scratch_json}`, `${scratch_parent}` and `${execroot}` replaced by the scratch root, the scratch root escaped for a JSON string, its parent directory and the exec root.
 #[inline]
 #[must_use]
 pub fn expanded(template: &str, scratch: &str, exec_root: &str) -> String {
@@ -63,6 +63,7 @@ pub fn expanded(template: &str, scratch: &str, exec_root: &str) -> String {
         .map_or("", |dir| dir.to_str().unwrap_or(""));
     template
         .replace(schema::SCRATCH_PARENT, parent)
+        .replace(schema::SCRATCH_JSON, &json_escaped(scratch))
         .replace(schema::SCRATCH, scratch)
         .replace(schema::EXECROOT, exec_root)
 }

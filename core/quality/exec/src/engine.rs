@@ -87,7 +87,7 @@ impl Engine<'_> {
         texts: &Texts,
         runs: &mut Vec<Run>,
     ) -> Result<(), ExecError> {
-        let Some(command) = stage.check.as_ref() else {
+        let Some(first) = stage.checks.first() else {
             return Ok(());
         };
         let tool = stage.tool.as_str();
@@ -111,7 +111,7 @@ impl Engine<'_> {
         }
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
-            Some(budget) => self.batches(command, budget, &root, &files)?,
+            Some(budget) => self.batches(&first.command, budget, &root, &files)?,
             None => vec![(0..files.len()).collect()],
         };
         for batch in layout {
@@ -124,20 +124,45 @@ impl Engine<'_> {
                         .ok_or_else(|| failed(tool, "check batch out of range"))?,
                 );
             }
-            let (args, out) = self.spawn(tool, command, &scratch, &batch_files)?;
-            let failing = out.code != Some(0i32);
-            runs.push(Self::record(args, &out, &root, false));
+            let failing = self.steps(stage, &scratch, &batch_files, false, runs)?;
             if stage.per_file_on_failure && batch_files.len() >= 2 && failing {
                 for file in &batch_files {
-                    let (single, alone) =
-                        self.spawn(tool, command, &scratch, slice::from_ref(file))?;
-                    runs.push(Self::record(single, &alone, &root, true));
+                    let _failing = self.steps(stage, &scratch, slice::from_ref(file), true, runs)?;
                 }
             }
         }
         scratch
             .close()
             .map_err(|err| failed(tool, format!("scratch cleanup: {err}")))
+    }
+
+    /// Runs the stage's check steps in order over one batch and records each spawn; a step that wants a passing predecessor is skipped, and counts as failed, after a failure.
+    fn steps(
+        &self,
+        stage: &Stage,
+        scratch: &Scratch,
+        files: &[String],
+        optional: bool,
+        runs: &mut Vec<Run>,
+    ) -> Result<bool, ExecError> {
+        let tool = stage.tool.as_str();
+        let root = utf8_root(scratch)?;
+        let exec_root = path_text(&self.exec_root)?;
+        let mut failing = false;
+        let mut passed = true;
+        for step in &stage.checks {
+            if step.if_ok && !passed {
+                continue;
+            }
+            let (args, out) = self.spawn(tool, &step.command, scratch, files)?;
+            passed = out.code == Some(0i32);
+            failing |= !passed;
+            if let Some(template) = step.stdout_to.as_ref() {
+                write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
+            }
+            runs.push(Self::record(args, &out, root, optional));
+        }
+        Ok(failing)
     }
 
     fn check_all(&self, texts: &Texts, runs: &mut Vec<Run>) -> Result<(), ExecError> {
@@ -461,14 +486,11 @@ impl Engine<'_> {
                 .map_err(|err| failed(tool, format!("create dir {path}: {err}")))?;
         }
         for (path, text) in &command.make_files {
-            let target = PathBuf::from(expanded(path, root, exec_root));
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent).map_err(|err| {
-                    failed(tool, format!("create dir {}: {err}", parent.display()))
-                })?;
-            }
-            fs::write(&target, expanded(text, root, exec_root))
-                .map_err(|err| failed(tool, format!("write {}: {err}", target.display())))?;
+            write_made(
+                tool,
+                &expanded(path, root, exec_root),
+                expanded(text, root, exec_root).as_bytes(),
+            )?;
         }
         Ok(())
     }
@@ -562,6 +584,16 @@ impl Engine<'_> {
             .map_err(|err| failed(tool, format!("scratch file: {err}")))?;
         path_text(&written)
     }
+}
+
+/// Writes a file a template names, with its parent directories.
+fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
+    let target = Path::new(path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| failed(tool, format!("create dir {}: {err}", parent.display())))?;
+    }
+    fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
 }
 
 fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {

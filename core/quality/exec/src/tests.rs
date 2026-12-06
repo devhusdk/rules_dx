@@ -1,7 +1,7 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, PathTool, Plan, Run, Runfiles,
-    SCRATCH, SCRATCH_PARENT, Stage,
+    SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
 };
 use crate::scratch::Scratch;
 use crate::{detokenized, execute, launcher, quoted_parent_dirs, run_cli, spawn, tokenized};
@@ -63,9 +63,17 @@ fn running(argv: Vec<String>) -> Command {
     }
 }
 
+fn step(command: Command) -> Step {
+    Step {
+        command,
+        if_ok: false,
+        stdout_to: None,
+    }
+}
+
 fn stage(files: &[&str], fix: Option<Fix>) -> Stage {
     Stage {
-        check: Some(command("check")),
+        checks: vec![step(command("check"))],
         check_budget: None,
         files: files.iter().map(|&file| file.to_owned()).collect(),
         fix,
@@ -155,11 +163,11 @@ fn check_only_records_the_run_with_scratch_tokens() {
 fn env_templates_expand_the_scratch_root() {
     let root = temp("env_template");
     let mut only = stage(&["a.toml"], None);
-    only.check = Some(running(vec![
+    only.checks = vec![step(running(vec![
         fake_tool(),
         "env".to_owned(),
         "TMPDIR".to_owned(),
-    ]));
+    ]))];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
@@ -176,7 +184,7 @@ fn env_templates_expand_the_exec_root() {
         "TEXMFCNF".to_owned(),
         format!("{EXECROOT}{MAIN_SEPARATOR}tex{MAIN_SEPARATOR}web2c"),
     ));
-    only.check = Some(check);
+    only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
@@ -192,11 +200,11 @@ fn argv_templates_expand_the_exec_root() {
     let root = temp("argv_execroot");
     fs::write(root.join("probe.toml"), "low").expect("probe");
     let mut only = stage(&["a.toml"], None);
-    only.check = Some(running(vec![
+    only.checks = vec![step(running(vec![
         fake_tool(),
         "check".to_owned(),
         format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml"),
-    ]));
+    ]))];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
@@ -228,9 +236,9 @@ fn a_command_makes_its_dirs_and_files_before_every_spawn() {
     ];
     check.make_files = vec![(
         format!("{SCRATCH}{sep}c{sep}d.txt"),
-        format!("at {SCRATCH}"),
+        format!("at {SCRATCH} in json {SCRATCH_JSON}"),
     )];
-    only.check = Some(check);
+    only.checks = vec![step(check)];
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
@@ -241,9 +249,10 @@ fn a_command_makes_its_dirs_and_files_before_every_spawn() {
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
     };
+    let json = if sep == '\\' { SCRATCH_JSON } else { SCRATCH };
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
-        format!("dir\nat {SCRATCH}\ndir\n")
+        format!("dir\nat {SCRATCH} in json {json}\ndir\n")
     );
     assert!(parent.join("beside").is_dir());
 }
@@ -255,7 +264,7 @@ fn a_match_newlines_fix_keeps_a_file_without_carriage_returns_without_them() {
         let mut crlf = fix("crlf", 24_000);
         crlf.match_newlines = true;
         let mut only = stage(&["a.toml"], Some(crlf));
-        only.check = None;
+        only.checks = Vec::new();
         let capture = run_plan(&root, &plan(&root, &[("a.toml", before)], vec![only]));
         let want = if kept == before {
             BTreeMap::new()
@@ -286,7 +295,7 @@ fn path_tools_become_wrappers_on_a_path_that_replaces_any_other() {
     second.binary = fake_tool();
     second.args = vec!["env".to_owned(), "PATH".to_owned()];
     check.path_tools = vec![first, second];
-    only.check = Some(check);
+    only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
@@ -425,12 +434,12 @@ fn a_check_budget_splits_the_check_into_batches_in_path_order() {
 fn file_dirs_expand_to_the_parents_of_each_spawn() {
     let root = temp("file_dirs");
     let mut only = stage(&["a/x.toml", "a/y.toml", "b.toml"], None);
-    only.check = Some(running(vec![
+    only.checks = vec![step(running(vec![
         fake_tool(),
         "args".to_owned(),
         format!("src = [{FILE_DIRS}]"),
         FILES.to_owned(),
-    ]));
+    ]))];
     let texts = [("a/x.toml", "x"), ("a/y.toml", "y"), ("b.toml", "b")];
     let sep = MAIN_SEPARATOR;
     let scratch = |rel: &str| format!("{SCRATCH}{sep}{}", rel.replace('/', &sep.to_string()));
@@ -497,12 +506,12 @@ fn context_and_tool_files_are_staged() {
     let schema = root.join("schema.json");
     fs::write(&schema, "s").expect("schema");
     let mut only = stage(&["a.toml"], None);
-    only.check = Some(running(vec![
+    only.checks = vec![step(running(vec![
         fake_tool(),
         "check".to_owned(),
         "${scratch}/cfg/taplo.toml".to_owned(),
         "${scratch}/schema.json".to_owned(),
-    ]));
+    ]))];
     only.tool_files = vec![(
         "cfg/taplo.toml".to_owned(),
         config.to_str().expect("utf8").to_owned(),
@@ -542,7 +551,7 @@ fn a_missing_source_is_an_error() {
 fn a_hung_tool_times_out() {
     let root = temp("timeout");
     let mut only = stage(&["a.toml"], None);
-    only.check = Some(running(vec![fake_tool(), "sleep".to_owned()]));
+    only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
     let err = {
         let _spawning = spawning();
@@ -617,12 +626,17 @@ fn plan_and_capture_round_trip() {
     );
     let mut budgeted = planned;
     budgeted.stages[0].check_budget = Some(24_000);
+    budgeted.stages[0].checks.push(Step {
+        command: command("stat"),
+        if_ok: true,
+        stdout_to: Some(format!("{SCRATCH}/out.txt")),
+    });
     assert_eq!(
         Plan::from_json(budgeted.to_json().as_bytes()).expect("budgeted plan"),
         budgeted
     );
     let mut delegated = budgeted;
-    delegated.stages[0].check = None;
+    delegated.stages[0].checks = Vec::new();
     delegated.stages[0].placeholders = vec!["b.toml".to_owned()];
     if let Some(ref mut planned_fix) = delegated.stages[0].fix {
         planned_fix.cell_sources = true;
@@ -652,14 +666,14 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 9");
+    assert_eq!(older.0, "schema_version 6 is not 10");
 }
 
 #[test]
 fn a_stage_without_a_check_spawns_nothing() {
     let root = temp("no_check");
     let mut only = stage(&["a.toml"], None);
-    only.check = None;
+    only.checks = Vec::new();
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "low")], vec![only]));
     assert_eq!(capture.runs, Vec::<Run>::new());
     assert_eq!(capture.convergence, Convergence::Stable);
@@ -670,7 +684,7 @@ fn a_stage_without_a_check_spawns_nothing() {
 fn placeholders_hold_the_files_a_fix_spawn_does_not_rewrite() {
     let root = temp("placeholders");
     let mut only = stage(&["a.toml", "b.toml"], Some(fix("list", 0)));
-    only.check = None;
+    only.checks = Vec::new();
     only.placeholders = vec![
         "a.toml".to_owned(),
         "b.toml".to_owned(),
@@ -711,7 +725,7 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
         "RUNFILES_DIR".to_owned(),
     ];
     check.runfiles = Runfiles::Own;
-    only.check = Some(check);
+    only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
@@ -745,7 +759,7 @@ fn an_own_if_present_command_points_the_program_at_its_manifest() {
         "RUNFILES_MANIFEST_FILE".to_owned(),
     ];
     check.runfiles = Runfiles::OwnIfPresent;
-    only.check = Some(check);
+    only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
@@ -832,7 +846,7 @@ fn a_cell_source_fix_keeps_the_notebook_and_takes_the_cells() {
     let mut cells = fix("nbfix", 24_000);
     cells.cell_sources = true;
     let mut only = stage(&["n.ipynb"], Some(cells));
-    only.check = None;
+    only.checks = Vec::new();
     let capture = run_plan(&root, &plan(&root, &[("n.ipynb", original)], vec![only]));
     let spliced = quality_notebook::splice_sources(original, &raw).expect("splice");
     assert_ne!(spliced, raw);
@@ -848,7 +862,7 @@ fn outputs_only_run(mode: &str) -> Result<Capture, ExecError> {
     let mut strip = fix(mode, 24_000);
     strip.outputs_only = true;
     let mut only = stage(&["n.ipynb"], Some(strip));
-    only.check = None;
+    only.checks = Vec::new();
     let planned = plan(&root, &[("n.ipynb", DIRTY_NOTEBOOK)], vec![only]);
     let _spawning = spawning();
     execute(&planned, &root, &root, Duration::from_secs(60))
@@ -923,4 +937,73 @@ fn output_tokenizes_a_windows_root_raw_and_json_escaped() {
         tokenized(b"/tmp/x/a /tmp/x", "/tmp/x"),
         b"${scratch}/a ${scratch}"
     );
+}
+
+#[test]
+fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
+    let root = temp("step_order");
+    let mut only = stage(&["a.toml", "b.toml"], None);
+    only.check_budget = Some(0);
+    let needing = |mode: &str| Step {
+        command: command(mode),
+        if_ok: true,
+        stdout_to: None,
+    };
+    only.checks = vec![
+        step(command("check")),
+        needing("stat"),
+        needing("stat"),
+        step(command("single")),
+    ];
+    let plan = plan(&root, &[("a.toml", "low"), ("b.toml", "UP")], vec![only]);
+    let capture = run_plan(&root, &plan);
+    let sep = MAIN_SEPARATOR;
+    let ran: Vec<(String, Option<i32>)> = capture
+        .runs
+        .iter()
+        .map(|run| (run.args.join(" "), run.code))
+        .collect();
+    let a = format!("{SCRATCH}{sep}a.toml");
+    let b = format!("{SCRATCH}{sep}b.toml");
+    assert_eq!(
+        ran,
+        vec![
+            (format!("check {a}"), Some(1i32)),
+            (format!("single {a}"), Some(0i32)),
+            (format!("check {b}"), Some(0i32)),
+            (format!("stat {b}"), Some(0i32)),
+            (format!("stat {b}"), Some(0i32)),
+            (format!("single {b}"), Some(0i32)),
+        ]
+    );
+    assert_eq!(capture.runs[3].stdout, b"UP\n");
+}
+
+#[test]
+fn a_step_reads_the_stdout_an_earlier_step_wrote() {
+    let root = temp("step_stdout");
+    let sep = MAIN_SEPARATOR;
+    let listing = format!("{SCRATCH}{sep}dx-steps{sep}listing.txt");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![
+        Step {
+            command: command("check"),
+            if_ok: false,
+            stdout_to: Some(listing.clone()),
+        },
+        step(running(vec![fake_tool(), "stat".to_owned(), listing.clone()])),
+    ];
+    let plan = plan(&root, &[("a.toml", "low")], vec![only]);
+    let capture = run_plan(&root, &plan);
+    let [ref wrote, ref read] = *capture.runs.as_slice() else {
+        panic!("two runs: {:?}", capture.runs)
+    };
+    assert_eq!(wrote.code, Some(1i32));
+    assert_eq!(
+        String::from_utf8_lossy(&wrote.stdout),
+        format!("{SCRATCH}{sep}a.toml: lower\n")
+    );
+    assert_eq!(read.args, vec!["stat".to_owned(), listing]);
+    assert_eq!(read.code, Some(0i32));
+    assert_eq!(read.stdout, [wrote.stdout.as_slice(), b"\n"].concat());
 }

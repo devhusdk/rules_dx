@@ -211,6 +211,9 @@ fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     )
 }
 
+const DART_OPTIONS_REL: &str = "analysis_options.yaml";
+const DART_CACHE_REL: &str = ".dx-dart-analysis";
+
 fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let (refs, names) = paths(call);
@@ -244,8 +247,8 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
         .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     let file_strs: Vec<&str> = file_names.iter().map(String::as_str).collect();
-    let options = root.join("analysis_options.yaml");
-    let cache = root.join(".dx-dart-analysis");
+    let options = root.join(DART_OPTIONS_REL);
+    let cache = root.join(DART_CACHE_REL);
     let invocation = commands::dart_analyze(&call.tool.binary, &cache, &options, &file_refs);
     let out = run(backend, call, &invocation)?;
     let view = if call.capability == "typecheck" {
@@ -592,6 +595,22 @@ fn clamp_to_text(found: &mut FileFinding) {
 }
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "dart",
+        invocation: Some(|input| {
+            if input.capability == "format" {
+                return Ok(commands::dart_format_check(&input.tool.binary, input.refs));
+            }
+            Ok(commands::dart_analyze(
+                &input.tool.binary,
+                &input.scratch_root.join(DART_CACHE_REL),
+                &input.scratch_root.join(DART_OPTIONS_REL),
+                input.refs,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: true,
         id: "latexindent",

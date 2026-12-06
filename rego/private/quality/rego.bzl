@@ -6,6 +6,7 @@ load("//rego/private:providers.bzl", "RegoInfo")
 TOOLS = {
     "opa": {
         "attr": attr.label(default = "//config:tool_opa", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "rego",

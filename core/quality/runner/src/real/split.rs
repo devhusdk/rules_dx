@@ -1,10 +1,12 @@
 use super::real_fix::{FixFiles, split_fix};
 use super::{
-    ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, fresh_scratch, scripting, staging, tool_env,
+    BICEP_CONFIG_REL, ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch,
+    cleaned, commands, exec, execution, fresh_scratch, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
-use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, Stage};
+use quality_exec::schema::{
+    Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
+};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
@@ -161,6 +163,7 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(super::single_run::SPLIT_CHECKS.iter())
         .chain(super::web::SPLIT_CHECKS.iter())
         .chain(core::iter::once(&super::rustfmt::SPLIT))
+        .chain(core::iter::once(&super::bicep::SPLIT))
 }
 
 #[cfg(test)]
@@ -174,7 +177,7 @@ fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
 }
 
 /// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
-const SPAWNING_TYPECHECKERS: &[&str] = &["phpstan", "sorbet"];
+const SPAWNING_TYPECHECKERS: &[&str] = &["dart", "phpstan", "sorbet"];
 
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
     all_split_checks()
@@ -320,6 +323,36 @@ fn made_by_check(
     Ok(made)
 }
 
+/// The spawns exec runs after the row's own in every batch, in the order the full runner spawns them.
+fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>, RunnerError> {
+    match (tool_id, input.capability) {
+        ("bicep", "format") => {
+            let [file] = input.refs else {
+                return Err(execution(
+                    tool_id,
+                    "bicep checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(vec![commands::bicep_lint_check(&input.tool.binary, file)])
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// Config files the full runner rewrites while staging, as scratch-relative path and text, which exec writes before every spawn in place of the bound file.
+fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Result<Vec<(String, String)>, RunnerError> {
+    if tool_id != "bicep" {
+        return Ok(Vec::new());
+    }
+    let pinned = staging::pin_bicep_cache(
+        tool.bound_config().map(<[u8]>::to_vec),
+        Path::new(SCRATCH_JSON),
+    );
+    let text = String::from_utf8(pinned)
+        .map_err(|err| execution(tool_id, format!("bicepconfig.json is not UTF-8: {err}")))?;
+    Ok(vec![(BICEP_CONFIG_REL.to_owned(), text)])
+}
+
 fn split_stage_in(
     backend: &RealBackend,
     scratch: &Scratch,
@@ -347,14 +380,19 @@ fn split_stage_in(
         staged: &staged,
         tool,
     };
-    let (invocation, made) = if spawns_check(check, tool) {
-        (
-            check.invocation.map(|build| build(&input)).transpose()?,
-            made_by_check(tool_id, &input, root)?,
-        )
-    } else {
-        (None, tool_env::Made::default())
+    let (invocations, made) = match check.invocation {
+        Some(build) if spawns_check(check, tool) => {
+            let mut invocations = vec![build(&input)?];
+            invocations.extend(later_steps(tool_id, &input)?);
+            (invocations, made_by_check(tool_id, &input, root)?)
+        }
+        _ => (Vec::new(), tool_env::Made::default()),
     };
+    let rewritten = rewritten_configs(tool_id, tool)?;
+    let made_configs: Vec<(String, String)> = rewritten
+        .iter()
+        .map(|config| (format!("{SCRATCH}/{}", config.0), config.1.clone()))
+        .collect();
     let fix_files = FixFiles {
         batch: &refs,
         dirs: Some(FILE_DIRS),
@@ -374,6 +412,7 @@ fn split_stage_in(
             fix.match_newlines = fixer.match_newlines;
             fix.outputs_only = fixer.outputs_only;
             fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
+            fix.command.make_files.extend(made_configs.iter().cloned());
             placeholders = fixer.placeholders;
             Some(fix)
         }
@@ -383,7 +422,7 @@ fn split_stage_in(
     stage.check_budget = match (
         check.each_file,
         commands::transport_for(tool_id),
-        invocation.as_ref(),
+        invocations.first(),
     ) {
         (true, _, _) => Some(0),
         (false, commands::ArgTransport::Batched, Some(found)) => found
@@ -392,15 +431,14 @@ fn split_stage_in(
             .map(|program| u64::try_from(commands::argv_budget(program)).unwrap_or(u64::MAX)),
         (false, commands::ArgTransport::Batched | commands::ArgTransport::Single, _) => None,
     };
-    stage.check = match invocation {
-        Some(found) => {
-            let mut command = planned_command(tool_id, tool, &found, root)?;
-            command.make_dirs.extend(made.dirs);
-            command.make_files.extend(made.files);
-            Some(command)
-        }
-        None => None,
-    };
+    for found in &invocations {
+        let mut step = Step::default();
+        step.command = planned_command(tool_id, tool, found, root)?;
+        step.command.make_dirs.extend(made.dirs.iter().cloned());
+        step.command.make_files.extend(made.files.iter().cloned());
+        step.command.make_files.extend(made_configs.iter().cloned());
+        stage.checks.push(step);
+    }
     stage.files = files;
     stage.fix = fix;
     stage.per_file_on_failure = (check.per_file_on_failure)(capability);
@@ -422,7 +460,8 @@ fn split_stage_in(
                 })
         });
     }
-    if stage.check.is_none() && stage.fix.is_none() {
+    tool_files.retain(|pair| !rewritten.iter().any(|config| config.0 == pair.0));
+    if stage.checks.is_empty() && stage.fix.is_none() {
         tool_files.clear();
     }
     stage.tool_files = tool_files;

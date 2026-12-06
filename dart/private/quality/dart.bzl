@@ -11,9 +11,11 @@ load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 TOOLS = {
     "dart": {
         "attr": attr.label(default = "//config:tool_dart", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "dart",
+        "split_typecheck": True,
         "target_tool": True,
     },
 }

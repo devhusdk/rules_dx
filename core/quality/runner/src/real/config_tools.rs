@@ -949,6 +949,29 @@ fn scan_bicep(
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
+        id: "cue",
+        invocation: Some(|input| Ok(commands::cue_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "opa",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution("opa", "opa checks one file per spawn".to_owned()));
+            };
+            Ok(commands::opa_fmt_check(&input.tool.binary, file))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "pkl",
+        invocation: Some(|input| Ok(commands::pkl_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "actionlint",
         invocation: Some(|input| Ok(commands::actionlint_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,

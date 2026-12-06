@@ -8,6 +8,7 @@ visibility("public")
 TOOLS = {
     "pkl": {
         "attr": attr.label(default = "//config:tool_pkl", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "medium",
         "shard": "pkl",

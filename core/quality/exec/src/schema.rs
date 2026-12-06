@@ -5,14 +5,14 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 9;
+pub const SCHEMA_VERSION: u64 = 10;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
 pub const EXECROOT: &str = "${execroot}";
-/// Stands for the directory that holds the scratch root, in templates.
-/// Stands for the scratch root inside JSON text, where a Windows root has its backslashes doubled.
+/// Stands for the scratch root inside JSON text, in templates and captured output, where a Windows root has its backslashes doubled.
 pub const SCRATCH_JSON: &str = "${scratch_json}";
+/// Stands for the directory that holds the scratch root, in templates.
 pub const SCRATCH_PARENT: &str = "${scratch_parent}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
 pub const FILES: &str = "${files}";
@@ -126,13 +126,25 @@ pub struct Fix {
     pub outputs_only: bool,
 }
 
+/// One spawn of a stage's check, run once per batch after the steps before it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct Step {
+    /// The spawn.
+    pub command: Command,
+    /// Whether the step runs only when the step before it in the batch ran and exited 0.
+    pub if_ok: bool,
+    /// Path template the step's standard output is written to, for the steps after it to read.
+    pub stdout_to: Option<String>,
+}
+
 /// One tool stage.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Stage {
-    /// The check spawn, or none when the stage reads only outputs of earlier actions.
-    pub check: Option<Command>,
-    /// Command-line budget of one check spawn, or none when one spawn checks every file.
+    /// The check steps in run order, empty when the stage reads only outputs of earlier actions.
+    pub checks: Vec<Step>,
+    /// Command-line budget of one batch of the first check step, or none when one batch checks every file.
     pub check_budget: Option<u64>,
     /// Workspace paths the stage checks, in request order.
     pub files: Vec<String>,
@@ -201,7 +213,7 @@ pub struct Capture {
     pub convergence: Convergence,
     /// Fix rounds run.
     pub rounds: u32,
-    /// Check spawns in run order, one per batch: the initial checks of every stage, then the final ones when a fix changed a file.
+    /// Check spawns in run order, one per step that ran in each batch: the initial checks of every stage, then the final ones when a fix changed a file.
     pub runs: Vec<Run>,
 }
 
@@ -306,18 +318,45 @@ impl Fix {
     }
 }
 
+impl Step {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "step")?;
+        let stdout_to = field(doc, "stdout_to")?;
+        Ok(Self {
+            command: Command::from_value(field(doc, "command")?)?,
+            if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
+            stdout_to: if stdout_to.is_null() {
+                None
+            } else {
+                Some(text(stdout_to, "stdout_to")?)
+            },
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("command", self.command.to_value()),
+            ("if_ok", Value::Bool(self.if_ok)),
+            (
+                "stdout_to",
+                self.stdout_to.clone().map_or(Value::Null, Value::String),
+            ),
+        ])
+    }
+}
+
 impl Stage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "stage")?;
         let fix = field(doc, "fix")?;
         let budget = field(doc, "check_budget")?;
-        let check = field(doc, "check")?;
         Ok(Self {
-            check: if check.is_null() {
-                None
-            } else {
-                Some(Command::from_value(check)?)
-            },
+            checks: field(doc, "checks")?
+                .as_array()
+                .ok_or_else(|| bad("checks is not an array"))?
+                .iter()
+                .map(Step::from_value)
+                .collect::<Result<_, _>>()?,
             check_budget: if budget.is_null() {
                 None
             } else {
@@ -339,8 +378,8 @@ impl Stage {
     fn to_value(&self) -> Value {
         document(vec![
             (
-                "check",
-                self.check.as_ref().map_or(Value::Null, Command::to_value),
+                "checks",
+                Value::Array(self.checks.iter().map(Step::to_value).collect()),
             ),
             (
                 "check_budget",

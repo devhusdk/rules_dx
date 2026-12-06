@@ -54,15 +54,15 @@ fn an_unknown_family_gets_a_hint() {
 #[test]
 fn an_opt_in_family_runs_only_the_tools_it_names() {
     let config = parse(
-        "schema_version = 1\n[families.lua]\nformat = [\"stylua\"]\n[families.flatbuffers]\nlint = [\"flatc\"]\n",
+        "schema_version = 1\n[families.jsonnet]\nformat = [\"jsonnetfmt\"]\n[families.ruby]\nlint = [\"rubocop\"]\n",
     )
     .unwrap();
     let selection = effective(Some(&config)).unwrap();
-    assert_eq!(selection.families["lua"].format, ["stylua"]);
-    assert_eq!(selection.families["lua"].lint, [] as [String; 0]);
-    assert_eq!(selection.families["flatbuffers"].lint, ["flatc"]);
+    assert_eq!(selection.families["jsonnet"].format, ["jsonnetfmt"]);
+    assert_eq!(selection.families["jsonnet"].lint, [] as [String; 0]);
+    assert_eq!(selection.families["ruby"].lint, ["rubocop"]);
     let unlisted = effective(None).unwrap();
-    assert!(!unlisted.families.contains_key("lua"));
+    assert!(!unlisted.families.contains_key("jsonnet"));
 }
 
 #[test]

@@ -290,9 +290,60 @@ pub fn all_aspect_labels() -> Vec<String> {
     labels
 }
 
+/// Labels of the dx aspects `command` applies, where check runs the format, lint and typecheck aspects.
+#[must_use]
+#[inline]
+pub fn command_aspect_labels(command: Command) -> BTreeSet<String> {
+    let commands = if command == Command::Check {
+        vec![Command::Format, Command::Lint, Command::Typecheck]
+    } else {
+        vec![command]
+    };
+    commands
+        .into_iter()
+        .flat_map(|each| spec(each).aspects.iter().copied())
+        .map(rules_dx_label)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_applies_the_format_lint_and_typecheck_aspects_only() {
+        let check = command_aspect_labels(Command::Check);
+        for command in [Command::Format, Command::Lint, Command::Typecheck] {
+            let labels = command_aspect_labels(command);
+            assert!(!labels.is_empty(), "{command:?}");
+            assert!(labels.is_subset(&check), "{command:?}");
+        }
+        for label in super::super::managed::managed_aspects()
+            .into_iter()
+            .chain(command_aspect_labels(Command::Docs))
+        {
+            assert!(!check.contains(&label), "{label}");
+        }
+        assert!(command_aspect_labels(Command::Test).is_empty());
+    }
+
+    #[test]
+    fn every_licensed_core_row_returns_its_own_marks() {
+        for row in dx_families::core_scoped_quality()
+            .iter()
+            .filter(|row| !row.licenses.is_empty())
+        {
+            let marks = [row.file_extensions.as_slice(), row.file_names.as_slice()].concat();
+            for name in row.aspects.values().flatten() {
+                let label = rules_dx_label(&format!("{}%{name}", row.bzl));
+                assert_eq!(
+                    aspect_marks(&label),
+                    (!marks.is_empty()).then(|| marks.clone()),
+                    "{label}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn all_aspect_labels_cover_registry_and_managed_aspects() {

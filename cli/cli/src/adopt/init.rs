@@ -497,7 +497,9 @@ fn drift_message(
         .collect();
     let has_entries = !clauses.is_empty();
     if let Some(pin) = invalid_pin {
-        clauses.push(format!("invalid rules_dx version in MODULE.bazel ({pin:?})"));
+        clauses.push(format!(
+            "invalid rules_dx version in MODULE.bazel ({pin:?})"
+        ));
     }
     if !conflicts.is_empty() {
         clauses.push(format!(
@@ -900,7 +902,10 @@ mod tests {
         fs::write(root.join("MODULE.bazel"), bad).expect("bad");
         let (code, _out, err) = run(&invocation(&["init"]), &root);
         assert_eq!(code, 1i32, "{err}");
-        assert!(err.contains("invalid rules_dx version in MODULE.bazel"), "{err}");
+        assert!(
+            err.contains("invalid rules_dx version in MODULE.bazel"),
+            "{err}"
+        );
         assert!(err.contains("dx init --apply"), "{err}");
     }
 
@@ -916,10 +921,7 @@ mod tests {
         assert!(root.join(".codex/hooks.json").exists());
         assert!(root.join(".gemini/settings.json").exists());
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
-        assert!(
-            agents.contains("dx check --apply --affected"),
-            "{agents}"
-        );
+        assert!(agents.contains("dx check --apply --affected"), "{agents}");
         assert!(agents.contains("dx test --affected"), "{agents}");
         assert_eq!(
             fs::read_to_string(root.join("CLAUDE.md")).expect("claude"),
@@ -1042,10 +1044,7 @@ mod tests {
         assert!(out.contains("wrote AGENTS.md"), "{out}");
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert!(agents.starts_with("# Mine\n\nKeep this.\n"), "{agents}");
-        assert!(
-            agents.contains("dx worktree add <branch>"),
-            "{agents}"
-        );
+        assert!(agents.contains("dx worktree add <branch>"), "{agents}");
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
         assert!(!out.contains("AGENTS.md"), "{out}");
@@ -1289,7 +1288,7 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         assert!(!err.contains("init_failed"), "{err}");
         assert!(out.starts_with("would create "), "{out}");
-                assert!(out.contains("\n    MODULE.bazel\n"), "{out}");
+        assert!(out.contains("\n    MODULE.bazel\n"), "{out}");
         assert!(
             out.ends_with("run `dx init --apply` to create them\n"),
             "{out}"
@@ -1311,10 +1310,7 @@ mod tests {
             next_steps(DX_RUNNER, false),
             "next: add your code, then run `dx generate --apply` and `dx build //...`\n"
         );
-        assert_eq!(
-            next_steps(DX_RUNNER, true),
-            "next: run `dx build //...`\n"
-        );
+        assert_eq!(next_steps(DX_RUNNER, true), "next: run `dx build //...`\n");
     }
 
     #[test]
@@ -1399,10 +1395,7 @@ mod tests {
             let (code, out, err) = run(&check, &root);
             assert_eq!(code, 0i32, "{path}: {out}{err}");
         }
-        for path in [
-            ".gitignore",
-            ".bazelignore",
-        ] {
+        for path in [".gitignore", ".bazelignore"] {
             let saved = fs::read(root.join(path)).expect("read");
             fs::remove_file(root.join(path)).expect("remove");
             let (code, _out, err) = run(&check, &root);

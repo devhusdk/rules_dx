@@ -591,7 +591,10 @@ pub(crate) fn lock_pins(
     }
     let unpinned = || dx_error::DxError::failure("workspace input MODULE.bazel.lock");
     let lock_second = parse_lock(lock)?;
-    let Some(hashes) = lock_second.get("registryFileHashes").and_then(Json::as_object) else {
+    let Some(hashes) = lock_second
+        .get("registryFileHashes")
+        .and_then(Json::as_object)
+    else {
         return Err(unpinned());
     };
     let pinned: BTreeSet<(&str, &str)> = hashes
@@ -725,7 +728,10 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
 
 pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::DxError> {
     let lock_second = parse_lock(lock)?;
-    let Some(hashes) = lock_second.get("registryFileHashes").and_then(Json::as_object) else {
+    let Some(hashes) = lock_second
+        .get("registryFileHashes")
+        .and_then(Json::as_object)
+    else {
         return Ok(Vec::new());
     };
     let mut files = Vec::new();

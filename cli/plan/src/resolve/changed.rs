@@ -4719,7 +4719,7 @@ use_repo(pip, \"pypi\")\n"
     }
 
     #[test]
-    fn shared_quality_core_selects_quality_loaders_not_source_packages() {
+    fn shared_quality_core_widens_every_family_that_loads_it() {
         let scratch = bzl_workspace("dx-changed-shared-core-");
         let workspace = scratch.path();
         write(workspace, "core/resources.bzl", "R = 1\n").unwrap();
@@ -4754,15 +4754,22 @@ use_repo(pip, \"pypi\")\n"
                     "@demo//core/quality:families/python.bzl%lint",
                 ],
             );
-            assert!(
-                selection
-                    .targets
-                    .iter()
-                    .all(|target| target != "//..." && !target.starts_with("//app")),
-                "{core}: {:?}",
-                selection.targets
+            assert_eq!(
+                selection.targets,
+                strings(&["//core/quality:all"]),
+                "{core}"
             );
-            assert_eq!(selection.aspect_widened, [], "{core}");
+            assert_eq!(
+                selection.aspect_widened,
+                [AspectWidening {
+                    reason: format!("aspect input {core}"),
+                    aspects: BTreeSet::from([
+                        "@demo//core/quality:families/python.bzl%lint".to_owned(),
+                        "@demo//core/quality:families/rust.bzl%lint".to_owned(),
+                    ]),
+                }],
+                "{core}"
+            );
         }
     }
 

@@ -293,9 +293,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::ZigLock => zig_lock::run_process(&lossy(args)),
         Tool::BicepLock => bicep_lock::run_process(&lossy(args)),
         Tool::TerraformLock => terraform_lock::run_process(&lossy(args)),
-        Tool::TerraformPreflight => {
-            terraform_preflight::run_process(&lossy(args))
-        }
+        Tool::TerraformPreflight => terraform_preflight::run_process(&lossy(args)),
         Tool::ToolResolve => cli::run_process(&lossy(args)),
         Tool::AnsibleLock => ansible_lock::run_process(&lossy(args)),
         Tool::ElixirLock => hex_lock::run_process(&lossy(args)),

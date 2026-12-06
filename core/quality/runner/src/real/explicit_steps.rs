@@ -263,7 +263,6 @@ pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
     )
 }
 
-/// Whether the tool names staged directories whose files the plan and parse list, so its Starlark spec sets `reads_staged_names` and declares those files as plan inputs.
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
     matches!(tool_id, "dialyzer" | "weeder")
 }

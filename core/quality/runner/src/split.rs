@@ -139,7 +139,6 @@ fn tool_paths(
     Ok(out)
 }
 
-/// Replaces each directory with the files under it, since a tool that checks staged names must see the names the full runner stages.
 fn named_files(
     tool_id: &str,
     pairs: &[(String, String)],

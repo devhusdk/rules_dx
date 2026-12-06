@@ -336,7 +336,10 @@ mod tests {
         {
             assert!(!check.contains(&label), "{label}");
         }
-        assert!(command_aspect_labels(Command::Test).is_empty());
+        assert!(
+            command_aspect_labels(Command::Test).is_empty(),
+            "test applies no dx aspect"
+        );
     }
 
     #[test]

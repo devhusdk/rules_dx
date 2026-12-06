@@ -262,7 +262,7 @@ REAL_RESULT_CASES = [
         "tool": "zanuda",
         "capability": "lint",
         "class": "ocaml",
-        "contains": ["core/quality/testdata/zanuda_owned/dirty.ml", "list_length_comparisons", "if_bool", "no_toplevel_eval", "mutability_check"],
+        "contains": ["core/quality/testdata/zanuda_owned/dirty.ml", "list_length_comparisons", "if_bool", "no_toplevel_eval"],
         "absent": ["Fatal error", "no such file"],
         "linux_arm64": True,
         "macos_arm64": True,

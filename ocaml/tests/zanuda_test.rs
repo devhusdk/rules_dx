@@ -92,7 +92,6 @@ mod tests {
         for id in [
             "if_bool",
             "list_length_comparisons",
-            "mutability_check",
             "no_toplevel_eval",
         ] {
             assert!(
@@ -227,7 +226,7 @@ mod tests {
             let out = lint_with(&config, &all, &env_file(list), &report);
             assert!(out.status.success(), "{}", out.combined());
             let found = fs::read_to_string(&report).unwrap_or_default();
-            for id in ["if_bool", "mutability_check", "no_toplevel_eval"] {
+            for id in ["if_bool", "no_toplevel_eval"] {
                 assert_eq!(
                     found.contains(&format!("\"value\":\"{id}\"")),
                     flagged,

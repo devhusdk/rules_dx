@@ -1,4 +1,4 @@
-# Two-space indentation.
 [*]
 indent_style = space
+# indent_size: generally recommended, the Google shell style guide uses two spaces
 indent_size = 2

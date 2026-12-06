@@ -1,7 +1,7 @@
 ---
 AllCops:
   EnabledByDefault: true
-  NewCops: disable
+  NewCops: enable
   SuggestExtensions: false
 Layout/EndOfLine:
   EnforcedStyle: lf
@@ -42,6 +42,7 @@ Security/Open:
   Enabled: true
 Security/YAMLLoad:
   Enabled: true
+# Sorbet: project input, the department only applies to a codebase that uses Sorbet; its cops are enabled individually below
 Sorbet:
   Enabled: false
 Sorbet/ForbidTUnsafe:
@@ -50,6 +51,7 @@ Sorbet/ForbidTUntyped:
   Enabled: true
 Sorbet/StrictSigil:
   Enabled: true
+# Style/Copyright: project input, it needs a project-specific notice regex
 Style/Copyright:
   Enabled: false
 Style/DisableCopsWithinSourceCodeDirective:

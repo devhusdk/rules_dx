@@ -85,7 +85,7 @@ function Write-DxPesterCoverage {
         }
         $out.Add("LF:$($hits.Count)")
         $out.Add("LH:$(@($hits.Values | Where-Object { $_ -gt 0 }).Count)")
-        $out.Add("end_of_record")
+        $out.Add('end_of_record')
     }
     [System.IO.File]::WriteAllLines($env:COVERAGE_OUTPUT_FILE, $out)
 }

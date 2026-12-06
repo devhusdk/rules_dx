@@ -2,5 +2,5 @@
 function Get-PureValue {
     [OutputType([string])]
     param()
-    return "pure"
+    return 'pure'
 }

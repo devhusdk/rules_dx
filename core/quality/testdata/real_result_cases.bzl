@@ -994,6 +994,7 @@ REAL_RESULT_CASES = [
     _typecheck_case("jet", "julia", "dirty", "//core/quality/testdata/jet_dirty:buggy", ["buggy.jl", "UndefVarError"], ["Fatal error"]),
     _typecheck_case("luals", "lua", "clean", "//lua/tests/conformance:conformance", ["greet.lua"], ["Fatal error"]),
     _typecheck_case("luals", "lua", "dirty", "//core/quality/testdata/luals_dirty:mismatch", ["mismatch.lua", "type-mismatch"], ["Fatal error"]),
+    _typecheck_case("luals", "lua", "undocumented", "//core/quality/testdata/luals_dirty:undocumented", ["undocumented.lua", "incomplete-signature-doc", "missing-global-doc"], ["Fatal error"]),
     _split_case("capnp", "typecheck", "capnp", "typecheck_clean", "//capnproto/tests/conformance:conformance", "capnproto/tests/conformance/clean.capnp", "Missing"),
     _split_case("capnp", "typecheck", "capnp", "typecheck_dirty", "//capnproto/tests/conformance:lint_dirty", "capnproto/tests/conformance/lint_dirty.capnp", "Missing"),
     _split_case("flatc", "typecheck", "flatbuffers", "typecheck_clean", "//flatbuffers/tests/conformance:conformance", "flatbuffers/tests/conformance/clean.fbs", "expecting"),

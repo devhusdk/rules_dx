@@ -44,6 +44,7 @@ _TFLINT_DOCUMENTED = {
     "matrix/tflint_config/main.tf": TFLINT_HEADER + "resource \"null_resource\" \"sample\" {\n  triggers = {\n    name = var.name\n  }\n}\n",
 }
 _SELENE_CLEAN = {"matrix/selene_config/add.lua": "local function add(a, b)\n    return a + b\nend\n\nprint(add(1, 2))\n"}
+_SELENE_COMPLEX = {"matrix/selene_config/complex.lua": "local function classify(value)\n" + "".join(["    if value == %d then\n        return %d\n    end\n" % (i, i) for i in range(45)]) + "    return -1\nend\n\nprint(classify(1))\n"}
 _DART_CLEAN = {"matrix/dart_config/main.dart": "/// Entry point.\nvoid main() {}\n"}
 _SWIFT_CLEAN = {"matrix/swift_lint_config/add.swift": "func add(a: Int, b: Int) -> Int {\n  a + b\n}\n"}
 _TRIVY_CLEAN = {"matrix/trivy_config/Dockerfile": "FROM scratch\nUSER 1000\nHEALTHCHECK NONE\n"}
@@ -99,6 +100,15 @@ def _lint_cases():
         _lint_case(
             "matrix_lua_selene_clean",
             _SELENE_CLEAN,
+            "lua",
+            "selene",
+            "//rust/private/quality/tools:selene",
+            "//core/quality/configs/selene:config.toml",
+            platforms = _NO_PLATFORMS,
+        ),
+        _lint_case(
+            "matrix_lua_selene_complexity",
+            _SELENE_COMPLEX,
             "lua",
             "selene",
             "//rust/private/quality/tools:selene",

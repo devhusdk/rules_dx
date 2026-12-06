@@ -2,9 +2,14 @@ package main;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use Test::More tests => 1;
 use Base;
 
-is(Base::value(), 42, 'base');
+use constant WANT => 42;
+
+is(Base::value(), WANT, 'base');
 
 1;

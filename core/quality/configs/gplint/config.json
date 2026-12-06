@@ -1,7 +1,22 @@
 {
+	"allow-all-caps": [
+		"error",
+		{
+			"Global": false,
+			"Description": false,
+			"ExampleHeader": false,
+			"ExampleBody": false
+		}
+	],
 	"keywords-in-logical-order": "error",
+	"max-scenarios-per-file": "error",
+	"name-length": "error",
 	"no-background-only-scenario": "error",
-	"no-dupe-scenario-names": ["error", "in-feature"],
+	"no-dupe-feature-names": "error",
+	"no-dupe-scenario-names": [
+		"error",
+		"in-feature"
+	],
 	"no-duplicate-tags": "error",
 	"no-empty-background": "error",
 	"no-empty-file": "error",
@@ -14,5 +29,6 @@
 	"no-unnamed-features": "error",
 	"no-unnamed-scenarios": "error",
 	"no-unused-variables": "error",
+	"scenario-size": "error",
 	"use-and": "error"
 }

@@ -295,7 +295,7 @@ The shipped `hadolint` config turns off inline ignores, so a `# hadolint ignore=
 
 `kubeconform` runs with `-strict`, so duplicate keys fail. `kubernetes_schemas` carries only the schemas and `skip_kinds`.
 
-`perlcritic` takes its config from `core/quality/configs/perlcritic/`. It runs severity 1 policies and requires `use strict` and `use warnings`, checked `open`, `close` and other builtin calls, three-argument `open` with lexical handles, and a policy name on every `## no critic`. It bans string `eval`, `return undef`, and `no strict` or `no warnings` without a category. It leaves out layout and style noise such as `ProhibitMagicNumbers`, `RequireTrailingCommas`, `ProhibitPostfixControls`, `RequireExtendedFormatting`, `RequirePodSections` and `RequireArgUnpacking`.
+`perlcritic` takes its config from `core/quality/configs/perlcritic/`. It runs severity 1 policies and requires `use strict` and `use warnings`, checked `open`, `close` and other builtin calls, three-argument `open` with lexical handles, and a policy name on every `## no critic`. It bans string `eval`, `return undef`, and `no strict` or `no warnings` without a category. It also requires carping, a `$VERSION`, `/msx` on every regex, constants instead of magic numbers, block form instead of postfix controls, and `q{}` instead of empty quotes. It leaves out only `RequireTidyCode` and `RequireTrailingCommas` (perltidy owns layout), `RequirePodSections` and `ProhibitEvilVariables` (project input), and `ProhibitConstantPragma` (it contradicts `ProhibitMagicNumbers`).
 
 `shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. The config sets `external-sources=true`, so shellcheck follows `source` lines. It also turns on every optional check with `enable=all`.
 
@@ -306,6 +306,8 @@ The shipped `hadolint` config turns off inline ignores, so a `# hadolint ignore=
 `typos` checks file names and contents in the default `en` locale, which accepts both US and UK spellings, includes hidden files, and skips lockfiles and generated files.
 
 `checkmake` leaves `minphony` off because the required targets are the project's own; every other rule is on. `qmllint` enables the `Void` category, so `void expr` statements are findings. `qmlformat` writes `\n` line endings on every host, and `tombi` and `taplo` share a width of 80 columns.
+
+`luals` runs every diagnostic group except `strong` (`no-unknown`), which is project input: it flags each value from a third-party module the server cannot resolve, and a project has to supply type stubs for them. The `await` and `conventions` groups and the `incomplete-signature-doc`, `missing-global-doc` and `missing-local-export-doc` diagnostics are on. `selene` denies `high_cyclomatic_complexity` at its default maximum of 40.
 
 `hlint` takes its config from `core/quality/configs/hlint/`. It turns on every hint group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`, `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
 

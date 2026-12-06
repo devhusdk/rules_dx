@@ -1,5 +1,6 @@
 includes:
     - ../../../vendor/phpstan/phpstan-strict-rules/rules.neon
+    - ../../../vendor/phpstan/phpstan-deprecation-rules/rules.neon
 
 parameters:
     level: max
@@ -10,3 +11,12 @@ parameters:
     checkBenevolentUnionTypes: true
     reportAlwaysTrueInLastCondition: true
     checkMissingOverrideMethodAttribute: true
+    reportPossiblyNonexistentGeneralArrayOffset: true
+    reportPossiblyNonexistentConstantArrayOffset: true
+    reportAnyTypeWideningInVarTag: true
+    reportNonIntStringArrayKey: true
+    checkTooWideThrowTypesInProtectedAndPublicMethods: true
+    checkTooWideParameterOutInProtectedAndPublicMethods: true
+    exceptions:
+        check:
+            missingCheckedExceptionInThrows: true

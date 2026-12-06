@@ -315,6 +315,7 @@
       "tools/phpcs",
       "tools/phpdocumentor",
       "tools/phpstan",
+      "tools/phpstan_deprecation_rules",
       "tools/phpstan_strict_rules",
       "tools/phpunit",
       "tools/unused_public",

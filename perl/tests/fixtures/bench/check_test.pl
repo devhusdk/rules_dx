@@ -2,11 +2,14 @@ package main;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use English qw(-no_match_vars);
 use JSON::PP qw(decode_json);
 use Test::More tests => 3;
 
-my $dir = $ENV{TEST_TMPDIR} // '.';
+my $dir = $ENV{TEST_TMPDIR} // q{.};
 local $ENV{TEST_UNDECLARED_OUTPUTS_DIR} = $dir;
 use DxBench qw(run_benchmarks);
 

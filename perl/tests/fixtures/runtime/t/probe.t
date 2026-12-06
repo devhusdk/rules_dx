@@ -2,6 +2,9 @@ package main;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use English qw(-no_match_vars);
 
 use Test::More tests => 5;
@@ -11,18 +14,19 @@ use Runfiles;
 my $runfiles = Runfiles->create();
 my $perl     = DxProbe::interpreter();
 
-unlike( $perl, qr{\A/(?:usr|bin|opt)/},
+unlike( $perl, qr{\A/(?:usr|bin|opt)/}msx,
     "interpreter is not a host perl: $perl" );
 like(
     $perl,
-    qr{perl_(?:x86_64|aarch64)_(?:linux|macos|windows)},
+    qr{perl_(?:x86_64|aarch64)_(?:linux|macos|windows)}msx,
     "interpreter comes from the rules_perl toolchain: $perl"
 );
 
 SKIP: {
-    skip 'Strawberry perl pins its own version on Windows', 1
-      if $OSNAME eq 'MSWin32';
-    like( DxProbe::version(), qr/\A5[.]\d+[.]/, 'runtime is perl 5' );
+    if ( $OSNAME eq 'MSWin32' ) {
+        skip 'Strawberry perl pins its own version on Windows', 1;
+    }
+    like( DxProbe::version(), qr/\A5[.]\d+[.]/msx, 'runtime is perl 5' );
 }
 
 my $module = $INC{'DxProbe.pm'};

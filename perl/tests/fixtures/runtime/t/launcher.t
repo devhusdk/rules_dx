@@ -2,6 +2,9 @@ package main;
 
 use strict;
 use warnings;
+
+our $VERSION = '0.01';
+
 use English qw(-no_match_vars);
 use IPC::Open3 qw(open3);
 
@@ -11,8 +14,8 @@ use Runfiles;
 my $probe  = Runfiles->create()->rlocation( $ENV{PROBE_BIN} );
 my $mf = $ENV{RUNFILES_MANIFEST_FILE};
 my %child_env = %ENV;
-if ( $OSNAME eq "MSWin32" && defined $mf && -e $mf ) {
-    $child_env{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gr;
+if ( $OSNAME eq 'MSWin32' && defined $mf && -e $mf ) {
+    $child_env{RUNFILES_MANIFEST_FILE} = $mf =~ s{/}{\\}gmsxr;
     delete $child_env{RUNFILES_DIR};
 }
 local %ENV = %child_env;
@@ -27,7 +30,7 @@ my $status = $CHILD_ERROR;
 is( $status, 0, 'perl_binary launcher exits 0' );
 like(
     $output,
-    qr/\Aperl 5[.]\d+[.]\d+ at /,
+    qr/\Aperl[ ]5[.]\d+[.]\d+[ ]at[ ]/msx,
     'perl_binary prints the toolchain version'
 );
 

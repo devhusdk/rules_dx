@@ -7,7 +7,7 @@ visibility(["//core/..."])
 _MACOS_ONLY = ["@platforms//os:macos"]
 
 def _split_case(tool, capability, cls, kind, target, file, finding, config = "shared"):
-    clean = kind == "clean"
+    clean = kind.endswith("clean")
     return {
         "name": "real_result_%s_%s" % (tool, kind),
         "target": target,
@@ -906,6 +906,8 @@ REAL_RESULT_CASES = [
     _split_case("scalafmt", "format", "scala", "unformatted", "//scala/tests/conformance:format_dirty", "scala/tests/conformance/FormatDirty.scala", "file is not formatted", config = "default"),
     _split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
     _split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
+    _split_case("cmakelint", "lint", "cmake", "clean", "//cmake/tests/conformance:conformance", "cmake/tests/conformance/clean/CMakeLists.txt", "Do not mix upper and lower case commands"),
+    _split_case("cmakelint", "lint", "cmake", "dirty", "//cmake/tests/conformance:lint_dirty", "cmake/tests/conformance/lint_dirty/CMakeLists.txt", "Do not mix upper and lower case commands"),
     _split_case("topiary", "format", "ocaml", "clean", "//ocaml/tests/conformance:greet", "ocaml/tests/conformance/greet.ml", "file is not formatted", config = "default"),
     _split_case("topiary", "format", "ocaml", "unformatted", "//ocaml/tests/conformance:format_dirty", "ocaml/tests/conformance/format_dirty.ml", "file is not formatted", config = "default"),
     _split_case("zig_ast_check", "lint", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "unused local constant"),

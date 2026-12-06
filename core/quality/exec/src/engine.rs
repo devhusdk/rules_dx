@@ -160,7 +160,8 @@ impl Engine<'_> {
             if let Some(template) = step.stdout_to.as_ref() {
                 write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
             }
-            runs.push(Self::record(args, &out, root, optional));
+            let files = Self::captured(tool, &step.command, root, &exec_root)?;
+            runs.push(Self::record(args, &out, files, root, optional));
         }
         Ok(failing)
     }
@@ -343,10 +344,38 @@ impl Engine<'_> {
         })
     }
 
-    fn record(args: Vec<String>, out: &Output, root: &str, optional: bool) -> Run {
+    /// Reads the files a command's outputs name that the spawn left behind, tokenized like the standard output; a file it did not write is absent from the capture, so a parser sees the same missing file the full runner does.
+    fn captured(
+        tool: &str,
+        command: &Command,
+        root: &str,
+        exec_root: &str,
+    ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
+        let mut files = BTreeMap::new();
+        for template in &command.outputs {
+            let path = expanded(template, root, exec_root);
+            match fs::read(&path) {
+                Ok(bytes) => {
+                    let _unused = files.insert(path.replace(root, SCRATCH), tokenized(&bytes, root));
+                }
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(failed(tool, format!("read output {path}: {err}"))),
+            }
+        }
+        Ok(files)
+    }
+
+    fn record(
+        args: Vec<String>,
+        out: &Output,
+        files: BTreeMap<String, Vec<u8>>,
+        root: &str,
+        optional: bool,
+    ) -> Run {
         Run {
             args,
             code: out.code,
+            files,
             optional,
             stderr: tokenized(&out.stderr, root),
             stdout: tokenized(&out.stdout, root),

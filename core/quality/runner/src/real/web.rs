@@ -258,7 +258,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .map(|path| path.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let report = scratch.root().join(TOMBI_REPORT_REL);
+            let report = tombi_report(scratch.root());
             if let Some(dir) = report.parent() {
                 fs::create_dir_all(dir).map_err(|err| {
                     execution(tool_id, format!("create {}: {err}", dir.display()))
@@ -635,6 +635,10 @@ fn bound_config<'input>(
     input.config.ok_or_else(|| missing_base(tool_id))
 }
 
+pub(super) fn tombi_report(scratch_root: &Path) -> PathBuf {
+    scratch_root.join(TOMBI_REPORT_REL)
+}
+
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
@@ -693,6 +697,20 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
             let config = bound_config("graphql_eslint", input)?;
             launched("graphql_eslint", input, |launch| {
                 commands::graphql_eslint_check(launch, input.refs, config, input.scratch_root)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "tombi",
+        invocation: Some(|input| {
+            let report = tombi_report(input.scratch_root);
+            let cwd_rel = RealBackend::cwd_rel("tombi", input.tool.config_rel.as_deref());
+            Ok(if input.capability == "format" {
+                commands::tombi_format_check(&input.tool.binary, input.refs, &report, &cwd_rel)
+            } else {
+                commands::tombi_lint(&input.tool.binary, input.refs, &report, &cwd_rel)
             })
         }),
         per_file_on_failure: |_| false,

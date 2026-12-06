@@ -307,6 +307,7 @@ fn renders_no_dx_toml() {
     build:windows --@rules_dx//config:toolchain_linker_preference=rust
     build:linux --@rules_dx//config:pipelined_compilation=true
     build:macos --@rules_dx//config:pipelined_compilation=true
+    build:windows --@rules_dx//config:pipelined_compilation=true
     build --@rules_dx//config:extra_rustc_flags=--deny=warnings
     == .dx/config/gitleaks/base.toml
     <shipped config>
@@ -599,6 +600,7 @@ fn renders_rust() {
     build:windows --@rules_dx//config:toolchain_linker_preference=rust
     build:linux --@rules_dx//config:pipelined_compilation=true
     build:macos --@rules_dx//config:pipelined_compilation=true
+    build:windows --@rules_dx//config:pipelined_compilation=true
     build --@rules_dx//config:extra_rustc_flags=--deny=warnings
     == .dx/config/gitleaks/base.toml
     <shipped config>

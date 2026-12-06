@@ -3632,6 +3632,7 @@ LANGS = json.decode("""{
         "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
         "build:linux --@rules_dx//config:pipelined_compilation=true",
         "build:macos --@rules_dx//config:pipelined_compilation=true",
+        "build:windows --@rules_dx//config:pipelined_compilation=true",
         "build --@rules_dx//config:extra_rustc_flags=--deny=warnings"
       ],
       "hubs": [

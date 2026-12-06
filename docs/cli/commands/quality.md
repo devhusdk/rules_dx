@@ -65,7 +65,7 @@ In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_out
 `.dx/bazelrc` also sets these flags:
 
 - Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. `--incompatible_exclude_starlark_flags_from_exec_config` keeps target-only settings out of tool builds. On Linux, `--linkopt` and `--host_linkopt` get `-Wno-unused-command-line-argument`.
-- Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` makes rustc warnings errors. On Linux and macOS, `--@rules_dx//config:pipelined_compilation=true` turns on pipelining.
+- Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` makes rustc warnings errors. On Linux, macOS and Windows, `--@rules_dx//config:pipelined_compilation=true` turns on pipelining.
 - Python: tests run with `PYTHONWARNINGS=error`.
 - Java: `--javacopt=-Xlint:all` and `--experimental_strict_java_deps=error`.
 

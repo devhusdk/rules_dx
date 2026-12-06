@@ -1,6 +1,6 @@
 """Pinned upstream YARD acquisition for Ruby API reference shards."""
 
-load("//core:repo.bzl", "gem_extract")
+load("//core:fetch.bzl", "gem_extract")
 
 _LIB_BUILD = """\
 filegroup(

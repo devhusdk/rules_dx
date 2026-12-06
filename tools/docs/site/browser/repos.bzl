@@ -1,8 +1,8 @@
 """Firefox acquisition for the documentation browser harness, pinned in tools/docs/site/browser/pins.json."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core:repo.bzl", "fetch_pinned")
 
 _REPOSITORY_PREFIX = "dx_firefox_"
 

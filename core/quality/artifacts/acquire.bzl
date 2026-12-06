@@ -1,6 +1,6 @@
 """Standalone tool acquisition with Bazel download and extract only."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 visibility(["//core/..."])
 

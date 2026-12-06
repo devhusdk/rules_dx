@@ -1,6 +1,6 @@
 """Pin helpers shared by the package-hub repository rules."""
 
-load(":repo.bzl", "fetch_pinned")
+load(":fetch.bzl", "fetch_pinned")
 
 visibility(["//ansible/...", "//bicep/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//fortran/...", "//haskell/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//ruby/...", "//swift/...", "//terraform/...", "//zig/..."])
 

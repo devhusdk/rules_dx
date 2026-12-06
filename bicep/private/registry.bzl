@@ -1,7 +1,7 @@
 """The bicep hub: one repository whose packages are the locked Bicep registry modules."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:pins.bzl", "lock_problems")
-load("//core:repo.bzl", "fetch_pinned")
 
 _HEX = "0123456789abcdef"
 

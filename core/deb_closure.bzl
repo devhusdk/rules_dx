@@ -1,6 +1,6 @@
 """Repository-rule helper that unpacks pinned .deb shared libraries into a closure directory."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//typescript/..."])
 

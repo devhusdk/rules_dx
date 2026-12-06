@@ -1,6 +1,6 @@
 """Hermetic flang-rt source acquisition."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 load(":pins.bzl", "FLANG_RT_PREFIX", "FLANG_RT_SHA256", "FLANG_RT_URLS")
 
 HUB_NAME = "dx_fortran_toolchains"

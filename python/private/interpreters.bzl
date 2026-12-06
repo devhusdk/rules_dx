@@ -1,9 +1,9 @@
 """The rules_dx python extension: one interpreter toolchain hub with no version target setting."""
 
 load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
-load("//core:root_only.bzl", "warn_dropped_tags")
-load("//core:toolchain.bzl", "toolchain_target")
 load("//core/modules:toolchain_indexes.bzl", "PBS_INDEX")
+load("//core:root_only.bzl", "warn_dropped_tags")
+load("//core:toolchain_hub.bzl", "toolchain_target")
 
 _TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
 

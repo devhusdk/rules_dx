@@ -1,6 +1,6 @@
 """Vendors the crates of a pinned Rust-backed sdist into an offline cargo source."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 _CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 

@@ -1,7 +1,7 @@
 """Hermetic AppImage tool acquisition."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
-load("//core:repo.bzl", "fetch_pinned")
 load(":pins.bzl", "ARCHES", "RUNTIMES", "TOOLS", "TOOL_BINARIES")
 
 HUB_NAME = "dx_appimage_tools"

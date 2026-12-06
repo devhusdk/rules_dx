@@ -1,6 +1,6 @@
 """The cached hex repository: the locked Hex releases of one dx lock."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 visibility(["//elixir/..."])
 

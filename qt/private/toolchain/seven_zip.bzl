@@ -1,7 +1,7 @@
 """Pinned 7-Zip extractors that unpack the Qt SDK .7z archives."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell", "host_cell_of")
-load("//core:repo.bzl", "fetch_pinned")
 
 def seven_zip_extractors(pins):
     """Returns the pinned 7-Zip extractor of every host cell in a decoded qt/pins.json."""

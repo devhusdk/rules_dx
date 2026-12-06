@@ -1,8 +1,9 @@
 """The terraform module extension: Terraform providers vendored with sha256 integrity."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
-load("//core:repo.bzl", "fetch_pinned", "hub_repo")
+load("//core:repo.bzl", "hub_repo")
 
 TARGETS = {
     "darwin_amd64": ("@platforms//os:macos", "@platforms//cpu:x86_64"),

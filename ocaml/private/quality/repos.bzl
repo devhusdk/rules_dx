@@ -1,6 +1,6 @@
 """The source repository dune builds OCaml tools from."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 _PRUNED = ["test", "tests", "doc", "docs", "bench", "example", "examples", "review_tests"]
 

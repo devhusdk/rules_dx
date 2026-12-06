@@ -3,7 +3,9 @@
 //! The repository contents cache keys every cached repository on the digest of each `.bzl` file
 //! in the load closure of the file that defines its rule. A file generated from every tool's or
 //! every language's data changes whenever any one of them does, so a cached rule whose closure
-//! holds one gets a new key, and a full new copy of its download, on every such change.
+//! holds one gets a new key, and a full new copy of its download, on every such change. The same
+//! holds for any frequently changed core file, so a cached rule may load only its own family's
+//! files, the pin entries it reads, and the stable helpers named in `STABLE_FILES`.
 #[cfg(test)]
 mod tests {
 
@@ -18,6 +20,26 @@ mod tests {
     const PINS_DATA: &str = "core/private/pins_data.bzl";
 
     const PIN_ENTRIES: &str = "core/private/pins";
+
+    const STABLE_FILES: [&str; 17] = [
+        "core/cell_archive.bzl",
+        "core/cells.bzl",
+        "core/deb_closure.bzl",
+        "core/fetch.bzl",
+        "core/ghcr.bzl",
+        "core/host.bzl",
+        "core/hub.bzl",
+        "core/jammy_runtime.bzl",
+        "core/license.bzl",
+        "core/modules/platforms.bzl",
+        "core/modules/toolchain_indexes.bzl",
+        "core/pins.bzl",
+        "core/platform_key.bzl",
+        "core/repo.bzl",
+        "core/root_only.bzl",
+        "core/toolchain_hub.bzl",
+        "qt/private/toolchain/seven_zip.bzl",
+    ];
 
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
 
@@ -49,18 +71,27 @@ mod tests {
     }
 
     fn loads(text: &str) -> Vec<&str> {
-        text.split("\nload(")
-            .enumerate()
-            .filter_map(|(at, chunk)| {
-                if at == 0 {
-                    chunk.strip_prefix("load(")
-                } else {
-                    Some(chunk)
-                }
-            })
-            .filter_map(|rest| rest.trim_start().strip_prefix('"'))
-            .filter_map(|rest| rest.split('"').next())
-            .collect()
+        let mut in_string = false;
+        let mut offset: usize = 0;
+        let mut found = Vec::new();
+        for line in text.split_inclusive('\n') {
+            if !in_string
+                && let Some(rest) = text
+                    .get(offset.saturating_add("load(".len())..)
+                    .filter(|_| line.starts_with("load("))
+                && let Some(label) = rest
+                    .trim_start()
+                    .strip_prefix('"')
+                    .and_then(|quoted| quoted.split('"').next())
+            {
+                found.push(label);
+            }
+            for _ in line.matches("\"\"\"") {
+                in_string = !in_string;
+            }
+            offset = offset.saturating_add(line.len());
+        }
+        found
     }
 
     fn resolve(label: &str, file: &str) -> Option<String> {
@@ -127,6 +158,34 @@ mod tests {
         (rules, found)
     }
 
+    fn family(file: &str) -> Option<String> {
+        let parts: Vec<&str> = file.split('/').collect();
+        let depth = if parts.first() == Some(&"core") { 2 } else { 1 };
+        (parts.len() > depth)
+            .then(|| parts.get(..depth).map(|own| own.join("/")))
+            .flatten()
+    }
+
+    fn unstable_loads(texts: &BTreeMap<String, String>, stable: &[&str]) -> Vec<String> {
+        let mut found = Vec::new();
+        for (file, text) in texts {
+            if !defines_cached_repository_rule(text) {
+                continue;
+            }
+            for reached in closure(file, texts) {
+                let allowed = reached == *file
+                    || !texts.contains_key(&reached)
+                    || reached.starts_with(PIN_ENTRIES)
+                    || stable.contains(&reached.as_str())
+                    || family(file).is_some_and(|own| family(&reached).as_ref() == Some(&own));
+                if !allowed {
+                    found.push(format!("{file} loads {reached}"));
+                }
+            }
+        }
+        found
+    }
+
     fn stale_pin_entries(texts: &BTreeMap<String, String>) -> Vec<String> {
         let loaded: BTreeSet<String> = texts
             .get(PINS_DATA)
@@ -174,6 +233,23 @@ mod tests {
         assert!(
             found.is_empty(),
             "any tool's or language's change would re-key these cached repository rules; pass the one value the rule needs as an attribute from its module extension, or load the entry from //core/private/pins:<name>.bzl:\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn cached_repository_rules_load_only_stable_core_files() {
+        let (_, texts) = source_texts();
+        for file in STABLE_FILES {
+            assert!(
+                texts.contains_key(file),
+                "{file} in STABLE_FILES is not a .bzl file; remove it from the list"
+            );
+        }
+        let found = unstable_loads(&texts, &STABLE_FILES);
+        assert!(
+            found.is_empty(),
+            "a cached repository rule's key covers every .bzl file it loads, so each file below re-fetches the download whenever it changes; move what the rule needs into one of STABLE_FILES (or the rule's own family), or add a rarely changed helper to STABLE_FILES:\n{}",
             found.join("\n")
         );
     }
@@ -253,5 +329,35 @@ mod tests {
             ("core/private/pins/dx_gone.bzl", "DATA = {}\n"),
         ]));
         assert_eq!(stale, ["core/private/pins/dx_gone.bzl"]);
+    }
+
+    #[test]
+    fn a_rule_loading_an_unlisted_core_file_or_another_family_is_found() {
+        let repos = format!(
+            "\"\"\"Repos.\"\"\"\n\nload(\"//core:fetch.bzl\", \"fetch_pinned\")\nload(\"//core:toolchain.bzl\", \"pin_checks\")\nload(\"//other:own.bzl\", \"X\")\nload(\":own.bzl\", \"Y\")\n\n{CACHED_RULE}"
+        );
+        let found = unstable_loads(
+            &texts(&[
+                ("lang/private/repos.bzl", &repos),
+                ("lang/private/own.bzl", "\"\"\"Own.\"\"\"\n"),
+                ("other/own.bzl", "\"\"\"Other family.\"\"\"\n"),
+                ("core/fetch.bzl", "\"\"\"Stable.\"\"\"\n"),
+                ("core/toolchain.bzl", "\"\"\"Churns.\"\"\"\n"),
+            ]),
+            &["core/fetch.bzl"],
+        );
+        assert_eq!(
+            found,
+            [
+                "lang/private/repos.bzl loads core/toolchain.bzl",
+                "lang/private/repos.bzl loads other/own.bzl"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_load_inside_a_docstring_or_template_is_not_a_load() {
+        let text = "\"\"\"Repos.\"\"\"\n\nload(\":a.bzl\", \"A\")\n\nBUILD = \"\"\"\nload(\"//core:b.bzl\", \"B\")\n\"\"\"\n\nload(\n    \":c.bzl\",\n    \"C\",\n)\n";
+        assert_eq!(loads(text), [":a.bzl", ":c.bzl"]);
     }
 }

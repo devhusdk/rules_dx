@@ -1,7 +1,8 @@
 """Hackage packages from a cabal lock file: one repository each and a hub of aliases."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:pins.bzl", "lock_problems")
-load("//core:repo.bzl", "fetch_pinned", "hub_repo")
+load("//core:repo.bzl", "hub_repo")
 load(":pins.bzl", "CELLS", "qualified_cells")
 
 _DEFS = str(Label("//haskell/private:defs.bzl"))

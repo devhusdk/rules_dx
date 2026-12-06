@@ -1506,6 +1506,42 @@ fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
     );
 }
 
+#[test]
+fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
+    let scala = Tool {
+        class: "scala",
+        file: "a/A.scala",
+        id: "scalafix",
+    };
+    let (_dir, root, request) = tool_request(&scala, "lint", "object A\n");
+    let conf = root.join("scalafix.conf");
+    fs::write(&conf, "rules = [ExplicitResultTypes]\n").unwrap();
+    let jar = root.join("a.jar");
+    fs::write(&jar, "").unwrap();
+    with_tool_files(
+        &request,
+        "scalafix",
+        &[
+            ("scalafix.conf", &conf),
+            ("dx-scalafix/owned/a.jar", &jar),
+        ],
+    );
+    edited(&request, |doc| {
+        doc["tools"]["scalafix"]["config"] = json!("scalafix.conf");
+    });
+    let (_plan_path, planned) = planned_from(&root, &request);
+    let stage = &planned.stages[0];
+    let check = check_argv(&planned).join(" ");
+    let fix = stage.fix.as_ref().expect("scalafix plans a fixer");
+    let fixer = fix.command.argv.join(" ");
+    assert!(check.contains("dx-scalafix/owned/a.jar"), "{check}");
+    assert!(fixer.contains("dx-scalafix/owned/a.jar"), "{fixer}");
+    assert!(
+        !fix.command.make_extracts.is_empty(),
+        "the fixer extracts the semanticdb it reads"
+    );
+}
+
 const CUE: Tool = Tool {
     class: "cue",
     file: "pkg/a.cue",

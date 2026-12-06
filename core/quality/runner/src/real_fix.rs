@@ -434,6 +434,8 @@ pub(super) struct FixFiles<'fix> {
     pub dirs: Option<&'fix str>,
     /// The workspace paths of the stage's files, for a fixer that groups them itself.
     pub names: &'fix [String],
+    /// The tool files a plan stages, for a fixer that reads them; `None` reads the tool's own.
+    pub staged: Option<&'fix [&'fix str]>,
 }
 
 struct FixCall<'call> {
@@ -520,6 +522,7 @@ impl<'session> FixSession<'session> {
                     batch,
                     dirs: None,
                     names: &[],
+                    staged: None,
                 };
                 backend.fix_invocation(route, tool_id, tool, files, &session.scratch)
             })?
@@ -736,8 +739,10 @@ impl RealBackend {
                 let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));
                 };
-                let classpath = super::staging::scalafix_classpath(&super::staging::staged_names(tool), scratch.root())
-                    .classpath;
+                let staged = files
+                    .staged
+                    .map_or_else(|| super::staging::staged_names(tool), <[&str]>::to_vec);
+                let classpath = super::staging::scalafix_classpath(&staged, scratch.root()).classpath;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
                 let context = commands::ScalafixContext {
                     config: &config,
@@ -1315,6 +1320,7 @@ fn run_batches(
             batch: &batch,
             dirs: None,
             names: &[],
+            staged: None,
         };
         let outcome = backend.spawn_fix(route, tool_id, tool, files, &session.scratch, names)?;
         match outcome {
@@ -1346,6 +1352,7 @@ fn run_batches(
                             batch: &alone,
                             dirs: None,
                             names: &[],
+                            staged: None,
                         },
                         &session.scratch,
                         names,

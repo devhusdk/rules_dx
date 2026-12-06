@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/passes/shadow"
 )
 
 func has(list []*analysis.Analyzer, name string) bool {
@@ -21,10 +22,22 @@ func has(list []*analysis.Analyzer, name string) bool {
 }
 
 func TestRunsTheVetAndExtraAnalyzers(t *testing.T) {
-	for _, name := range []string{"atomicalign", "bodyclose", "deepequalerrors", "errorlint", "exhaustive", "fieldalignment", "forvar", "httpmux", "nilness", "noctx", "printf", "reflectvaluecompare", "scannererr", "shadow", "sortslice", "sqlclosecheck", "sqlrowserr", "unusedwrite"} {
+	for _, name := range []string{"atomicalign", "bodyclose", "deepequalerrors", "errorlint", "exhaustive", "forvar", "gofixdirective", "inline", "rangeint", "httpmux", "nilness", "noctx", "printf", "reflectvaluecompare", "scannererr", "shadow", "sortslice", "sqlclosecheck", "sqlrowserr", "unusedwrite"} {
 		if !has(analyzers, name) {
 			t.Errorf("%s should run", name)
 		}
+	}
+}
+
+func TestFieldalignmentIsOff(t *testing.T) {
+	if has(analyzers, "fieldalignment") {
+		t.Error("fieldalignment flags struct layout, not defects")
+	}
+}
+
+func TestShadowIsStrict(t *testing.T) {
+	if got := shadow.Analyzer.Flags.Lookup("strict").Value.String(); got != "true" {
+		t.Errorf("shadow strict = %s", got)
 	}
 }
 

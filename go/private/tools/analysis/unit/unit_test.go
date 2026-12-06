@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"rules_dx/go/private/tools/analysis/unit"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,12 +54,7 @@ var silentExit = &analysis.Analyzer{
 }
 
 func hasFlag(extra []string, flag string) bool {
-	for _, arg := range extra {
-		if arg == flag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(extra, flag)
 }
 
 var dropLines bool
@@ -120,7 +116,7 @@ func runUnit(t *testing.T, cfg unit.Config, extra ...string) (report, string) {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	var got report
-	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+	if err = json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("bad report %q: %v", out.String(), err)
 	}
 	return got, out.String()
@@ -273,7 +269,7 @@ func TestMissingReportFailsInsteadOfRecordingAnError(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("a run without a report exited 0: %s", errOut.String())
 	}
-	if _, err := os.Stat(reportPath); err == nil {
+	if _, statErr := os.Stat(reportPath); statErr == nil {
 		t.Fatal("a run without a report still wrote a report")
 	}
 	if !strings.Contains(errOut.String(), "no report") {

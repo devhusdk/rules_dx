@@ -15,6 +15,7 @@ import (
 	"go/types"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -137,9 +138,9 @@ func cgoProcessed(files []string, src, dst, root string) ([]string, error) {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(src, entry.Name()))
-		if err != nil {
-			return nil, err
+		data, readErr := os.ReadFile(filepath.Join(src, entry.Name()))
+		if readErr != nil {
+			return nil, readErr
 		}
 		data = lineDirective.ReplaceAllFunc(data, func(m []byte) []byte {
 			parts := lineDirective.FindSubmatch(m)
@@ -150,7 +151,7 @@ func cgoProcessed(files []string, src, dst, root string) ([]string, error) {
 			return []byte(string(parts[1]) + filepath.Join(root, name) + ":")
 		})
 		out := filepath.Join(dst, entry.Name())
-		if err := os.WriteFile(out, data, 0o644); err != nil {
+		if err = os.WriteFile(out, data, 0o644); err != nil {
 			return nil, err
 		}
 		kept = append(kept, out)
@@ -298,7 +299,7 @@ func writeVetx(fset *token.FileSet, imported map[string]*types.Package, export, 
 		return err
 	}
 	var exported bytes.Buffer
-	if err := gcexportdata.Write(&exported, fset, pkg); err != nil {
+	if err = gcexportdata.Write(&exported, fset, pkg); err != nil {
 		return err
 	}
 	var buf bytes.Buffer
@@ -316,13 +317,9 @@ func vetxForImports(cfg *Config, files []string, dir string) (map[string]string,
 		return nil, nil, err
 	}
 	vetx := map[string]string{}
-	for path, file := range cfg.PackageVetx {
-		vetx[path] = file
-	}
+	maps.Copy(vetx, cfg.PackageVetx)
 	importMap := map[string]string{"unsafe": "unsafe"}
-	for path, resolved := range cfg.ImportMap {
-		importMap[path] = resolved
-	}
+	maps.Copy(importMap, cfg.ImportMap)
 	fset := token.NewFileSet()
 	imported := map[string]*types.Package{}
 	for i, path := range paths {
@@ -331,7 +328,7 @@ func vetxForImports(cfg *Config, files []string, dir string) (map[string]string,
 			resolved = path
 			importMap[path] = path
 		}
-		if _, ok := vetx[resolved]; ok {
+		if _, exported := vetx[resolved]; exported {
 			continue
 		}
 		export := exportFile(cfg, resolved)
@@ -339,7 +336,7 @@ func vetxForImports(cfg *Config, files []string, dir string) (map[string]string,
 			continue
 		}
 		out := filepath.Join(dir, fmt.Sprintf("%d.vetx", i))
-		if err := writeVetx(fset, imported, export, resolved, out); err != nil {
+		if err = writeVetx(fset, imported, export, resolved, out); err != nil {
 			return nil, nil, fmt.Errorf("export data of %s: %w", resolved, err)
 		}
 		vetx[resolved] = out
@@ -434,7 +431,7 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 	if err != nil {
 		return 1, emitError(*out, stdout, &cfg, tool, err.Error())
 	}
-	if err := touch(cfg.VetxOutput); err != nil {
+	if err = touch(cfg.VetxOutput); err != nil {
 		return 1, err
 	}
 	if len(files) == 0 {
@@ -455,12 +452,12 @@ func run(tool string, analyzers []*analysis.Analyzer, opts Options, args []strin
 			continue
 		}
 		passDir := filepath.Join(dir, fmt.Sprint(i))
-		if err := os.Mkdir(passDir, 0o755); err != nil {
+		if err = os.Mkdir(passDir, 0o755); err != nil {
 			return 1, err
 		}
-		byAnalyzer, msg, err := analyze(&cfg, p, extra, passDir)
-		if err != nil {
-			return 1, err
+		byAnalyzer, msg, passErr := analyze(&cfg, p, extra, passDir)
+		if passErr != nil {
+			return 1, passErr
 		}
 		if msg != "" {
 			return 0, emitError(*out, stdout, &cfg, tool, msg)
@@ -546,7 +543,7 @@ func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.R
 		return nil, "", fmt.Errorf("analysis produced no report: %s", strings.TrimSpace(errBuf.String()))
 	}
 	var tree map[string]map[string]json.RawMessage
-	if err := json.Unmarshal(data, &tree); err != nil {
+	if err = json.Unmarshal(data, &tree); err != nil {
 		return nil, "", fmt.Errorf("unreadable report: %w", err)
 	}
 	var merged map[string]json.RawMessage

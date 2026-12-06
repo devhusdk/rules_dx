@@ -169,9 +169,9 @@ func check(cfg *config) result {
 	var syntax []diagnostic
 	var internal, external []*ast.File
 	for _, path := range files {
-		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution|parser.AllErrors)
-		if err != nil {
-			syntax = append(syntax, syntaxDiagnostics(err)...)
+		file, parseErr := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution|parser.AllErrors)
+		if parseErr != nil {
+			syntax = append(syntax, syntaxDiagnostics(parseErr)...)
 		}
 		if file == nil {
 			continue
@@ -211,9 +211,9 @@ func check(cfg *config) result {
 		Sizes:       types.SizesFor("gc", cfg.GOARCH),
 	}
 	typecheck := func(path string, files []*ast.File) *types.Package {
-		pkg, err := conf.Check(path, fset, files, nil)
-		if err != nil && len(typed) == 0 {
-			collect(err)
+		pkg, checkErr := conf.Check(path, fset, files, nil)
+		if checkErr != nil && len(typed) == 0 {
+			collect(checkErr)
 		}
 		return pkg
 	}

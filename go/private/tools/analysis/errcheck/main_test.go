@@ -38,7 +38,7 @@ func TestMainReportsOnlyUncheckedErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			cfgPath := filepath.Join(dir, "cfg.json")
-			if err := os.WriteFile(cfgPath, cfg, 0o644); err != nil {
+			if err = os.WriteFile(cfgPath, cfg, 0o644); err != nil {
 				t.Fatal(err)
 			}
 			var out, errOut bytes.Buffer
@@ -46,7 +46,7 @@ func TestMainReportsOnlyUncheckedErrors(t *testing.T) {
 				t.Fatalf("exit %d: %s", code, errOut.String())
 			}
 			var report map[string]map[string]json.RawMessage
-			if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+			if err = json.Unmarshal(out.Bytes(), &report); err != nil {
 				t.Fatalf("bad report %q: %v", out.String(), err)
 			}
 			raw, found := report["example.com/hello/main"]["errcheck"]
@@ -57,7 +57,7 @@ func TestMainReportsOnlyUncheckedErrors(t *testing.T) {
 				return
 			}
 			var diagnostics []json.RawMessage
-			if err := json.Unmarshal(raw, &diagnostics); err != nil || len(diagnostics) != tc.findings {
+			if err = json.Unmarshal(raw, &diagnostics); err != nil || len(diagnostics) != tc.findings {
 				t.Fatalf("want %d diagnostics, got %s (%v)", tc.findings, raw, err)
 			}
 		})

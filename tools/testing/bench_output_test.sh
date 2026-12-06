@@ -3,8 +3,8 @@ set -eu
 : "${TEST_TMPDIR:?}"
 
 usage() {
-    echo "usage: bench_output_test.sh CHECK NAME... -- COMMAND [ARG...]" >&2
-    exit 2
+	echo "usage: bench_output_test.sh CHECK NAME... -- COMMAND [ARG...]" >&2
+	exit 2
 }
 
 [ "$#" -ge 3 ] || usage
@@ -13,9 +13,9 @@ shift
 
 names=""
 while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
-    names="${names}
+	names="${names}
 $1"
-    shift
+	shift
 done
 [ "${1:-}" = "--" ] || usage
 shift

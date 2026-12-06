@@ -8,16 +8,20 @@
 # -modernize-use-trailing-return-type: project input, the return type style
 WarningsAsErrors: '*'
 Checks: >
+  android-cloexec-*,
   bugprone-*,
   cert-*,
   clang-analyzer-*,
   concurrency-*,
   cppcoreguidelines-*,
-  hicpp-exception-baseclass,
-  hicpp-multiway-paths-covered,
-  hicpp-signed-bitwise,
+  google-build-explicit-make-pair,
+  google-build-using-namespace,
+  google-default-arguments,
+  google-global-names-in-headers,
+  google-runtime-operator,
   misc-*,
   modernize-*,
+  openmp-*,
   performance-*,
   portability-*,
   readability-*,
@@ -29,4 +33,5 @@ Checks: >
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -modernize-use-trailing-return-type
 CheckOptions:
+  misc-use-internal-linkage.FixMode: None
   misc-include-cleaner.IgnoreHeaders: '(.*/)?_[A-Za-z0-9_]+\.h'

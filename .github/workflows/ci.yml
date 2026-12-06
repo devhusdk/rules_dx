@@ -131,7 +131,7 @@ jobs:
       - name: Warn once when a dependency sets a root-only tag
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd root_only_tag && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- warns-once "module 'mid' sets python.toolchain(...), which is ignored" root_only_tag query --color=no --curses=no @@rules_dx++python+dx_python_toolchains//:all
       - name: Run dx check
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//dx/launch:dx -- check
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//dx/launch:dx -- check -- "${options[@]}" --remote_download_outputs=minimal
   nightly-failed:
     name: nightly failed (open or update the issue)
     needs: [check, e2e]

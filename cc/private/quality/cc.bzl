@@ -81,10 +81,13 @@ TOOLS = {
     },
     "qmllint": {
         "attr": attr.label(default = "//config:tool_qmllint", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@dx_qt//:qmllint",
         "kind": "setting",
+        "reads_resolves": True,
         "resources": "medium",
         "shard": "cc",
+        "split_typecheck": True,
     },
 }
 

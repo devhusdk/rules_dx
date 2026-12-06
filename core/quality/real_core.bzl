@@ -158,6 +158,8 @@ def real_tool_table_shape_error(table):
             return prefix + "sets split_typecheck without the split engine"
         if spec.get("reads_sources", False) and spec.get("engine") != "split":
             return prefix + "sets reads_sources without the split engine"
+        if spec.get("reads_resolves", False) and spec.get("engine") != "split":
+            return prefix + "sets reads_resolves without the split engine"
     return ""
 
 _SPLIT_CAPABILITIES = ["format", "lint"]
@@ -212,7 +214,7 @@ def _worker_args(ctx):
     args.set_param_file_format("multiline")
     return args
 
-def _split_actions(ctx, shard, request_file, plan_inputs, exec_inputs, parse_inputs, out):
+def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inputs, parse_inputs, out):
     """Runs one shard as a plan worker, a quality_exec spawn and a parse worker, so a runner change re-keys only plan and parse."""
     plan = ctx.actions.declare_file(shard.prefix + "-plan.json")
     capture = ctx.actions.declare_file(shard.prefix + "-capture.json")
@@ -221,7 +223,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, exec_inputs, parse_inp
     plan_args.add("--output", plan)
     ctx.actions.run(
         executable = ctx.executable._quality_plan,
-        inputs = [request_file] + plan_inputs,
+        inputs = depset([request_file] + plan_inputs, transitive = plan_depsets),
         outputs = [plan],
         arguments = [plan_args],
         mnemonic = "DxQualityPlan",
@@ -780,7 +782,10 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     )
     if all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools]):
         plan_sources = source_inputs if any([cfg.tools[tool].get("reads_sources", False) for tool in stage_tools]) else []
-        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources, depset(inputs, transitive = staged_inputs), _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values(), resolve_depsets), out)
+        reads_resolves = any([cfg.tools[tool].get("reads_resolves", False) for tool in stage_tools])
+        plan_resolves = resolve_pairs.values() if reads_resolves else []
+        plan_depsets = resolve_depsets if reads_resolves else []
+        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources + plan_resolves, plan_depsets, depset(inputs, transitive = staged_inputs), _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values(), resolve_depsets), out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

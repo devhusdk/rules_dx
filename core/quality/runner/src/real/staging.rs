@@ -511,36 +511,52 @@ pub(super) fn qml_import_roots(
 ) -> Result<Vec<PathBuf>, RunnerError> {
     let mut roots: Vec<PathBuf> = Vec::new();
     for (workspace, absolute) in context {
-        if absolute.file_name().and_then(std::ffi::OsStr::to_str) != Some("qmldir") {
+        if !is_qmldir(absolute) {
             continue;
         }
         let text = std::fs::read_to_string(absolute)
             .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-        let Some(uri) = text
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("module "))
-            .map(str::trim)
-            .next()
-        else {
-            continue;
-        };
-        let mut root = absolute.parent().map(Path::to_path_buf).unwrap_or_default();
-        let mut mirrors = true;
-        for segment in uri.rsplit('.') {
-            if root.file_name().and_then(std::ffi::OsStr::to_str) != Some(segment) {
-                mirrors = false;
-                break;
-            }
-            root.pop();
-        }
-        if !mirrors {
-            continue;
-        }
-        if !roots.contains(&root) {
-            roots.push(root);
-        }
+        add_qml_root(&mut roots, absolute, &text);
     }
     Ok(roots)
+}
+
+fn is_qmldir(path: &Path) -> bool {
+    path.file_name().and_then(std::ffi::OsStr::to_str) == Some("qmldir")
+}
+
+/// The import roots of the `qmldir` files among `context`, given as staged path and text.
+pub(super) fn qml_import_roots_of_texts<'text>(
+    context: impl IntoIterator<Item = (&'text Path, &'text str)>,
+) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for (absolute, text) in context {
+        if is_qmldir(absolute) {
+            add_qml_root(&mut roots, absolute, text);
+        }
+    }
+    roots
+}
+
+fn add_qml_root(roots: &mut Vec<PathBuf>, qmldir: &Path, text: &str) {
+    let Some(uri) = text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("module "))
+        .map(str::trim)
+        .next()
+    else {
+        return;
+    };
+    let mut root = qmldir.parent().map(Path::to_path_buf).unwrap_or_default();
+    for segment in uri.rsplit('.') {
+        if root.file_name().and_then(std::ffi::OsStr::to_str) != Some(segment) {
+            return;
+        }
+        root.pop();
+    }
+    if !roots.contains(&root) {
+        roots.push(root);
+    }
 }
 
 pub(super) fn place_qmllint_settings(

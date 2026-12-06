@@ -364,7 +364,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "fsharplint",
     "helm",
     "pkl_lsp",
-    "qmllint",
     "ty",
 ];
 
@@ -1647,6 +1646,44 @@ fn cue_parse_sees_the_module_the_resolves_declare() {
     fs::remove_file(&module).unwrap();
     let error = parsed(&fixture, &clean).unwrap_err();
     assert!(error.contains("cannot read resolve \"cue.mod/module.cue\""), "{error}");
+}
+
+#[test]
+fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
+    let qml = Tool {
+        class: "qml",
+        file: "app/Main.qml",
+        id: "qmllint",
+    };
+    let (dir, root, request) = tool_request(&qml, "lint", "import QtQuick\nItem {}\n");
+    let qmldir = root.join("qmldir");
+    fs::write(&qmldir, "module Thing\n").unwrap();
+    edited(&request, |doc| {
+        doc["resolves"] =
+            json!([{"workspace": "qml/Thing/qmldir", "exec": qmldir.to_str().unwrap()}]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let step = &planned.stages[0].checks[0].command;
+    let at = step.argv.iter().position(|arg| arg == "-I").unwrap();
+    assert_eq!(step.argv[at + 1], format!("{SCRATCH}/qml"), "{:?}", step.argv);
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let report = format!(
+        r#"{{"files":[{{"filename":"{SCRATCH}/app/Main.qml","success":true,"warnings":[]}}],"revision":6}}"#
+    );
+    let mut checked = run(step.argv[1..].to_vec(), 0i32, Vec::new());
+    checked.stdout = report.into_bytes();
+    let mut clean = capture(vec![checked]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
 }
 
 #[test]

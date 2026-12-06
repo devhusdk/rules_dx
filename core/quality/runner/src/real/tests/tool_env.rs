@@ -764,6 +764,26 @@ const CASES: &[Case] = &[
         path_tools: &[],
     },
     Case {
+        capability: "lint",
+        clean_run: qmllint_clean,
+        config: Some(".qmllint.ini"),
+        edition: None,
+        file: "a/a.qml",
+        key: "TMPDIR",
+        tool_id: "qmllint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: qmllint_clean,
+        config: None,
+        edition: None,
+        file: "a/a.qml",
+        key: "TMPDIR",
+        tool_id: "qmllint",
+        path_tools: &[],
+    },
+    Case {
         capability: "format",
         clean_run: nothing,
         config: Some("qmlformat.ini"),
@@ -1222,6 +1242,19 @@ fn text_of(value: &OsStr) -> String {
 
 fn nothing(_argv: &[OsString]) -> (String, String) {
     (String::new(), String::new())
+}
+
+fn qmllint_clean(argv: &[OsString]) -> (String, String) {
+    let files: Vec<String> = argv
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .filter(|arg| Path::new(arg).extension().is_some_and(|ext| ext == "qml"))
+        .map(|arg| format!(r#"{{"filename":"{}","success":true,"warnings":[]}}"#, arg.replace('\\', "\\\\")))
+        .collect();
+    (
+        format!(r#"{{"files":[{}],"revision":6}}"#, files.join(",")),
+        String::new(),
+    )
 }
 
 fn no_findings(_argv: &[OsString]) -> (String, String) {
@@ -1687,7 +1720,7 @@ fn assert_wrappers(
 }
 
 /// The dirs, copies and files the plan makes before the spawn must be the ones the full runner made.
-fn assert_made(label: &str, command: &Command, expand: &dyn Fn(&str) -> String) {
+fn assert_made(label: &str, case: &Case, command: &Command, expand: &dyn Fn(&str) -> String) {
     let made_dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner).clone();
     for dir in &command.make_dirs {
         assert!(
@@ -1705,11 +1738,20 @@ fn assert_made(label: &str, command: &Command, expand: &dyn Fn(&str) -> String) 
             "{label} copies to {} before the spawn: {made_dirs:?}",
             tree.1
         );
-        assert!(
-            Path::new(&expand(&tree.0)).exists(),
-            "{label} copies a path that exists: {}",
-            tree.0
-        );
+        if tree.0.starts_with(SCRATCH) {
+            let bound = case.config.map(|rel| format!("{SCRATCH}/{rel}"));
+            assert_eq!(
+                Some(&tree.0),
+                bound.as_ref(),
+                "{label} copies only the config exec stages"
+            );
+        } else {
+            assert!(
+                Path::new(&expand(&tree.0)).exists(),
+                "{label} copies a path that exists: {}",
+                tree.0
+            );
+        }
     }
     let configs = CONFIGS
         .lock()
@@ -1839,7 +1881,7 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                 &exec_root,
                 &mut spawned_env,
             );
-            assert_made(&label, command, &expand);
+            assert_made(&label, case, command, &expand);
             let planned_all = planned_env.clone();
             drop_short_tmp(tool_id, &label, command, &mut spawned_env, &mut planned_env);
             planned_env.sort();

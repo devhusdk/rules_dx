@@ -11,12 +11,14 @@ use super::config_tools::{
     DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
     preflight_invocation, structure_test_configs, trivy_severities,
 };
-use super::sqlfluff::plan_sqlfluff;
 use super::split::{CheckInput, SplitCheck, tokenized};
+use super::sqlfluff::plan_sqlfluff;
+use super::staging::qml_import_roots_of_texts;
 use super::tool_env::Made;
 use super::{Invocation, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::BTreeSet;
+use core::str::from_utf8;
 use quality_adapter::api_spec_preflight;
 use quality_adapter::commands;
 use quality_adapter::launch::ResolvedTool;
@@ -41,6 +43,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("luals"),
     row("markdown_check"),
     row("pmd"),
+    row("qmllint"),
     row("redocly"),
     row("regal"),
     row("scalafix"),
@@ -198,6 +201,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "luals"
                 | "opa"
                 | "pkl"
+                | "qmllint"
                 | "taplo"
                 | "terraform"
                 | "thrift"
@@ -213,6 +217,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "julialint"
                 | "markdown_check"
                 | "pmd"
+                | "qmllint"
                 | "redocly"
                 | "regal"
                 | "scalafix"
@@ -338,6 +343,7 @@ pub(super) fn plan(
             vec![commands::pmd_check(binary, &refs, required(tool_id, input)?)]
         }
         "fortitude" => fortitude_steps(input, files),
+        "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
         "tflint" => tflint_steps(input, files)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
@@ -463,6 +469,58 @@ fn fortitude_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> 
         &refs,
         input.config,
     )]
+}
+
+/// One qmllint spawn over the staged files, with the import roots the `qmldir` resolves name and, when a config is bound, the settings file exec copies into each source directory as the full runner does.
+fn qmllint_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    sources: &[FileInput],
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "qmllint";
+    let staged: Vec<PathBuf> = files
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    if staged.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut decoded: Vec<(PathBuf, &str)> = Vec::new();
+    for source in sources {
+        if let Ok(body) = from_utf8(&source.bytes) {
+            decoded.push((staged_path(input.scratch_root, &source.path), body));
+        }
+    }
+    let roots = qml_import_roots_of_texts(
+        decoded.iter().map(|pair| (pair.0.as_path(), pair.1)),
+    );
+    if let Some(config) = input.config {
+        let mut placed: Vec<PathBuf> = Vec::new();
+        for file in &staged {
+            let Some(dir) = file.parent() else {
+                continue;
+            };
+            let target = dir.join(".qmllint.ini");
+            if target == config || placed.contains(&target) {
+                continue;
+            }
+            made.copies.push((
+                tokenized(TOOL, root, config.as_os_str())?,
+                tokenized(TOOL, root, target.as_os_str())?,
+            ));
+            placed.push(target);
+        }
+    }
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    let root_refs: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
+    Ok(vec![commands::qmllint_check(
+        &input.tool.binary,
+        &refs,
+        &root_refs,
+        input.config.is_some(),
+    )])
 }
 
 fn tflint_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocation>, RunnerError> {

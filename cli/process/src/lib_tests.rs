@@ -382,6 +382,27 @@ fn internal_errors_render_without_echoing_values() {
     assert!(command_err.to_string().ends_with(BUG_REPORT_HINT));
 }
 
+fn build_workflow_argv(
+    bazel_command: &str,
+    user_options: &[String],
+    required_options: &[String],
+    protected: &[ProtectedFlag],
+    labels: &[String],
+    startup_options: &[String],
+) -> Result<Vec<String>, DxError> {
+    let _guard = rc::SHARE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    super::build_workflow_argv(
+        bazel_command,
+        user_options,
+        required_options,
+        protected,
+        labels,
+        startup_options,
+    )
+}
+
 fn argv_of(startup: &[&str], rest: &[&str]) -> Vec<String> {
     let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
     let mut argv = startup_argv(&owned_startup);

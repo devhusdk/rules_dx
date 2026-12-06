@@ -163,6 +163,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "flatc"
                 | "jet"
                 | "luals"
+                | "opa"
                 | "pkl"
                 | "taplo"
                 | "thrift"
@@ -248,6 +249,7 @@ pub(super) fn plan(
         "trivy_image_config" => trivy_steps(input, files, root, &mut made)?,
         "container_structure_test" => structure_test_steps(input, files, root, &mut made)?,
         "cue" => cue_steps(input, files, around)?,
+        "opa" => vec![opa_check_step(input, files, around.resolves)],
         "pkl" => pkl_steps(input, files, around.sources)?,
         "taplo" => {
             let mut read = Vec::with_capacity(files.len());
@@ -333,6 +335,22 @@ pub(super) fn plan(
         }
     };
     Ok(Explicit { invocations, made })
+}
+
+/// One `opa check` over the stage's files and then the resolved dependencies, each once.
+fn opa_check_step(input: &CheckInput<'_>, files: &[String], resolves: &[String]) -> Invocation {
+    let mut named: Vec<&str> = Vec::with_capacity(files.len() + resolves.len());
+    for name in files.iter().chain(resolves).map(String::as_str) {
+        if !named.contains(&name) {
+            named.push(name);
+        }
+    }
+    let paths: Vec<PathBuf> = named
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+    commands::opa_check(&input.tool.binary, &refs)
 }
 
 /// One `cue vet` per package group, over the module roots the stage and its siblings show.

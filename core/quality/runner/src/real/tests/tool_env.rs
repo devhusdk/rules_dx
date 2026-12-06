@@ -1252,6 +1252,16 @@ const CASES: &[Case] = &[
         path_tools: &[],
     },
     Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "policy/a.rego",
+        key: "TMPDIR",
+        tool_id: "opa",
+        path_tools: &[],
+    },
+    Case {
         capability: "format",
         clean_run: nothing,
         config: None,

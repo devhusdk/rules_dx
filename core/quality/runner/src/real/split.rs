@@ -209,6 +209,7 @@ const SPAWNING_TYPECHECKERS: &[&str] = &[
     "flatc",
     "jet",
     "luals",
+    "opa",
     "phpstan",
     "pkl",
     "sorbet",

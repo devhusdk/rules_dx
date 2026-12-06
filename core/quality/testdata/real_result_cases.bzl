@@ -976,6 +976,8 @@ REAL_RESULT_CASES = [
     _split_case("psscriptanalyzer", "lint", "powershell", "dirty", "//powershell/tests/conformance:lint_dirty", "powershell/tests/conformance/lib/LintDirty.psm1", "PSAvoidUsingWriteHost"),
     _split_case("psscriptanalyzer", "format", "powershell", "format_clean", "//powershell/tests/conformance:conformance", "powershell/tests/conformance/Greet.psm1", "file is not formatted"),
     _split_case("psscriptanalyzer", "format", "powershell", "unformatted", "//powershell/tests/conformance:format_dirty", "powershell/tests/conformance/lib/FormatDirty.psm1", "file is not formatted"),
+    _split_case("opa", "typecheck", "rego", "clean", "//rego/tests/conformance:conformance", "rego/tests/conformance/clean.rego", "unsafe"),
+    _split_case("opa", "typecheck", "rego", "dirty", "//rego/tests/conformance:type_dirty", "rego/tests/conformance/type_dirty.rego", "unsafe"),
     _split_case("regal", "lint", "rego", "clean", "//rego/tests/conformance:conformance", "rego/tests/conformance/clean.rego", "prefer-snake-case"),
     _split_case("regal", "lint", "rego", "dirty", "//rego/tests/conformance:lint_dirty", "rego/tests/conformance/lint_dirty.rego", "prefer-snake-case"),
     _split_case("tflint", "lint", "terraform", "clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "terraform_unused_declarations"),

@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::Error;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -226,10 +226,44 @@ pub(crate) fn expand_root(
         .collect()
 }
 
+// Relative to the execroot: an absolute rpath would put the sandbox path into each executable.
+pub(crate) fn rpath_lib(ocaml_bin: &str) -> PathBuf {
+    Path::new(ocaml_bin)
+        .parent()
+        .unwrap_or_else(|| Path::new(""))
+        .join("lib")
+}
+
+fn encode_prefix(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('%', "%#")
+        .replace('=', "%+")
+        .replace(':', "%.")
+}
+
+// The compiler rewrites the scratch and exec roots in every path it records, so outputs do not vary with them.
+pub(crate) fn path_prefix_map(root: &Path, scratch: &Path) -> String {
+    format!(
+        "/dx/scratch={}:/dx/root={}",
+        encode_prefix(scratch),
+        encode_prefix(root)
+    )
+}
+
+// The same remap for C objects, whose debug info records the build directory.
+pub(crate) fn c_prefix_flags(root: &Path, scratch: &Path) -> String {
+    format!(
+        " -ffile-prefix-map={}=/dx/scratch -ffile-prefix-map={}=/dx/root",
+        scratch.display(),
+        root.display()
+    )
+}
+
 fn step_env(
     root: &Path,
     scratch: &Path,
     ocaml_bin: &Path,
+    rpath: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
     let mut env = expand_root(env::vars(), root);
     let home = scratch.join("home");
@@ -241,6 +275,13 @@ fn step_env(
         let _unused2 = map.insert(key.to_owned(), value.to_string_lossy().into_owned());
     };
     let _unused3 = env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
+    let _unused6 = env.insert(
+        "BUILD_PATH_PREFIX_MAP".to_owned(),
+        path_prefix_map(root, scratch),
+    );
+    if let Some(cc) = env.get_mut("CONDA_OCAML_CC") {
+        cc.push_str(&c_prefix_flags(root, scratch));
+    }
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));
     set(&mut env, "XDG_CONFIG_HOME", &home.join(".config"));
@@ -262,7 +303,7 @@ fn step_env(
                 static_dir.display()
             ));
         }
-        mkexe.push_str(&format!(" -Wl,-rpath,{}", lib.display()));
+        mkexe.push_str(&format!(" -Wl,-rpath,{}", rpath.display()));
         let _unused4 = env.insert("CONDA_OCAML_MKEXE".to_owned(), mkexe);
     } else {
         let lib_dir = ocaml_bin.join("../lib");
@@ -270,7 +311,7 @@ fn step_env(
         let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
         let _unused5 = env.insert(
             "CONDA_OCAML_MKEXE".to_owned(),
-            format!("{mkexe} -L{} -Wl,-rpath,{}", lib.display(), lib.display()),
+            format!("{mkexe} -L{} -Wl,-rpath,{}", lib.display(), rpath.display()),
         );
     }
     Ok(env)
@@ -356,7 +397,12 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|error| io("current directory", &error))?;
     let scratch = scratch_dir()?;
     let ocaml_bin = root.join(&request.ocaml_bin);
-    let env = step_env(&root, scratch.path(), &ocaml_bin)?;
+    let env = step_env(
+        &root,
+        scratch.path(),
+        &ocaml_bin,
+        &rpath_lib(&request.ocaml_bin),
+    )?;
     let jobs = request.jobs.as_str();
     match &request.step {
         &Step::Bootstrap {

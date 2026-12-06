@@ -1,0 +1,37 @@
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+[
+    rust_build_script(
+        name = "script_" + copy,
+        srcs = ["build.rs"],
+        crate_name = "script_" + copy,
+        crate_root = "build.rs",
+        edition = "2021",
+        pkg_name = "out_dir_paths",
+        use_cc_toolchain = 0,
+        use_default_shell_env = 0,
+        version = "0.1.0",
+    )
+    for copy in ("first", "second")
+]
+
+rust_test(
+    name = "out_dir_test",
+    size = "small",
+    srcs = ["out_dir_test.rs"],
+    data = [
+        ":script_first",
+        ":script_second",
+    ],
+    edition = "2021",
+    env = {
+        "OUT_DIR_FIRST": "$(rootpath :script_first)",
+        "OUT_DIR_SECOND": "$(rootpath :script_second)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)

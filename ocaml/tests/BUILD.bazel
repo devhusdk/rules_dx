@@ -6,7 +6,7 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test
 load("//core/private/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/private/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
-load("//ocaml/private:dune.bzl", "sdk_root", "xcode_env")
+load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
@@ -86,6 +86,38 @@ rust_test(
         "ZANUDA_CONFIG": "$(rootpath //core/quality/configs/zanuda:config.txt)",
     },
     tags = ["no-coverage"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+[
+    dx_dune_bootstrap(
+        name = "dune_" + copy,
+        testonly = True,
+        srcs = ["@dx_ocaml_dune//:srcs"],
+    )
+    for copy in ("first", "second")
+]
+
+rust_test(
+    name = "dune_bootstrap_test",
+    size = "small",
+    srcs = ["dune_bootstrap_test.rs"],
+    crate_name = "dune_bootstrap_test",
+    crate_root = "dune_bootstrap_test.rs",
+    data = [
+        ":dune_first",
+        ":dune_second",
+        ":ocamlc",
+        "@dx_ocaml_toolchains//:stdlib",
+        "@dx_ocaml_toolchains//:tree",
+    ],
+    env = {
+        "DUNE_FIRST": "$(rootpath :dune_first)",
+        "DUNE_SECOND": "$(rootpath :dune_second)",
+        "OCAMLC": "$(rootpath :ocamlc)",
+    },
+    tags = ["no-coverage"],
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
     deps = ["//tools/testing:dx_testing"],
 )
 

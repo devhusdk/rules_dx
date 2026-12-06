@@ -139,3 +139,19 @@ fn inherited_sdkroot_keeps_its_expanded_root() {
         Some("/exec/external/macos_sdk/sysroot")
     );
 }
+
+#[test]
+fn rpath_stays_relative_to_the_execroot() {
+    assert_eq!(
+        rpath_lib("external/+ocaml+toolchain/bin"),
+        Path::new("external/+ocaml+toolchain/lib")
+    );
+}
+
+#[test]
+fn prefix_map_encodes_separators() {
+    assert_eq!(
+        path_prefix_map(Path::new("/a:b"), Path::new("/c=d")),
+        "/dx/scratch=/c%+d:/dx/root=/a%.b"
+    );
+}

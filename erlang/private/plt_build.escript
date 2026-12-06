@@ -10,10 +10,6 @@
 %% another with "File not found". Beams of another language (Elixir) sit under the action's working
 %% directory and move to /dx_execroot, so the PLT is the same in every sandbox. The PLT is rebuilt
 %% whenever OTP changes, so the record layout is checked here and a change fails the build instead of corrupting the PLT.
-%%
-%% Dialyzer analyses in parallel, so the insertion order of its tables and the order of the
-%% constraints of a contract change from run to run. Every table is rebuilt from its sorted
-%% entries and the constraint lists are sorted, which keeps the same PLT in the same bytes.
 main([Dialyzer, Out | Args]) ->
     ensure_home(),
     Port = open_port({spawn_executable, filename:absname(Dialyzer)},
@@ -53,7 +49,7 @@ fix(Out) ->
         {file_plt, 10} ->
             Files = [{relocate(File, Root, Cwd), Md5} || {File, Md5} <- element(3, Plt)],
             Tables = lists:foldl(fun(I, Acc) -> setelement(I, Acc, canonical(element(I, Acc))) end,
-                                 setelement(3, Plt, Files), [4, 5, 6, 7]),
+                                 setelement(3, Plt, Files), [4, 5, 6, 7, 9]),
             Fixed = setelement(10, Tables, []),
             ok = file:write_file(Out, term_to_binary(Fixed, [compressed, deterministic]));
         Other ->

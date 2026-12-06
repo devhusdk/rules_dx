@@ -2,71 +2,54 @@ Upstream: bazelverse/rules_elixir#6
 diff --git a/private/elixir_bytecode.bzl b/private/elixir_bytecode.bzl
 --- a/private/elixir_bytecode.bzl
 +++ b/private/elixir_bytecode.bzl
-@@ -55,15 +55,28 @@
+@@ -55,6 +55,8 @@
      export ERL_LIBS={erl_libs_path}
  fi
  
-+# Keeps the absolute source path and the compile options out of the CInf chunk.
 +export ERL_COMPILER_OPTIONS=deterministic
 +
  {env}
  
  {setup}
-+# elixirc expands each source against the working directory, which holds the
-+# sandbox number and the output base, and bakes the result into literals and
-+# funs. /proc/self/cwd names the same files under a path that does not vary.
-+srcs=()
-+for src in {srcs}; do
-+    if [ -d /proc/self/cwd ] && [[ "$src" != /* ]]; then
-+        src=/proc/self/cwd/$src
-+    fi
-+    srcs+=("$src")
-+done
- diagnostics=$(mktemp)
- status=0
- ${{ABS_ELIXIR_HOME}}/bin/elixirc \\
-     -o {out_dir} \\
-     {elixirc_opts} \\
--    {srcs} 2>"$diagnostics" || status=$?
-+    "${{srcs[@]}}" 2>"$diagnostics" || status=$?
- cat "$diagnostics" >&2
- # Released Elixir ignores --warnings-as-errors in elixirc and exits 0 on
- # warnings. Fail here instead. Once elixirc fails by itself, status is
-@@ -77,6 +90,44 @@
+@@ -77,6 +79,48 @@
      status=1
  fi
  rm -f "$diagnostics"
 +if [ "$status" = 0 ]; then
-+    # The path still lands in the debug info (Dbgi) and the docs (Docs) of each
-+    # module, so make it relative to the execroot.
 +    "${{ABS_ELIXIR_HOME}}"/bin/elixir -e '
-+prefixes = [File.cwd!() <> "/", "/proc/self/cwd/"]
-+relative = fn path ->
-+  path = to_string(path)
-+  Enum.find_value(prefixes, path, fn prefix -> String.starts_with?(path, prefix) && String.replace_prefix(path, prefix, "") end)
-+end
-+# The AST also keeps the path in {{:keep, {{file, line}}}} metadata and the impls list.
++cwd = File.cwd!() <> "/"
 +scrub = fn
-+  scrub, term when is_binary(term) -> relative.(term)
-+  scrub, [head | tail] -> [scrub.(scrub, head) | scrub.(scrub, tail)]
++  _, term when is_binary(term) -> String.replace(term, cwd, "")
++  scrub, [head | tail] = term ->
++    if List.ascii_printable?(term), do: term |> List.to_string() |> String.replace(cwd, "") |> String.to_charlist(), else: [scrub.(scrub, head) | scrub.(scrub, tail)]
 +  scrub, term when is_tuple(term) -> term |> Tuple.to_list() |> Enum.map(&scrub.(scrub, &1)) |> List.to_tuple()
 +  scrub, term when is_map(term) -> :maps.map(fn _key, value -> scrub.(scrub, value) end, term)
 +  _, term -> term
 +end
 +rewrite = fn
-+  ~c"Dbgi", {{:debug_info_v1, backend, data}} -> {{:debug_info_v1, backend, scrub.(scrub, data)}}
-+  ~c"Docs", {{:docs_v1, anno, language, format, moduledoc, %{{source_path: path}} = meta, docs}} ->
-+    {{:docs_v1, anno, language, format, moduledoc, %{{meta | source_path: String.to_charlist(relative.(path))}}, docs}}
-+  _, term -> term
++  ~c"LitT", <<size::32, packed::binary>> ->
++    <<count::32, literals::binary>> = if size == 0, do: packed, else: :zlib.uncompress(packed)
++    body = for <<size::32, term::binary-size(size) <- literals>>, into: <<count::32>> do
++      bin = :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(term)))
++      <<byte_size(bin)::32, bin::binary>>
++    end
++    if size == 0, do: <<0::32, body::binary>>, else: <<byte_size(body)::32, :zlib.compress(body)::binary>>
++  ~c"Dbgi", data -> :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(data)), [:compressed])
++  ~c"Docs", data -> :erlang.term_to_binary(scrub.(scrub, :erlang.binary_to_term(data)), [:compressed])
++  _, data -> data
 +end
 +for beam <- Path.wildcard(Path.join(hd(System.argv()), "*.beam")) do
 +  {{:ok, _module, chunks}} = :beam_lib.all_chunks(String.to_charlist(beam))
++  chunks = for {{id, data}} <- chunks, do: {{id, rewrite.(id, data)}}
++  seed = :erlang.md5(for {{id, data}} <- chunks, id in [~c"AtU8", ~c"Code", ~c"StrT", ~c"ImpT", ~c"ExpT", ~c"LitT"], do: data)
++  <<uniq::32, _::binary>> = seed
 +  chunks =
 +    for {{id, data}} <- chunks do
-+      if id in [~c"Dbgi", ~c"Docs"] do
-+        {{id, :erlang.term_to_binary(rewrite.(id, :erlang.binary_to_term(data)), [:compressed])}}
-+      else
-+        {{id, data}}
++      case id do
++        ~c"Attr" -> {{id, :erlang.term_to_binary(Keyword.replace(:erlang.binary_to_term(data), :vsn, [:binary.decode_unsigned(seed)]))}}
++        ~c"FunT" -> <<count::32, funs::binary>> = data
++                    {{id, <<count::32, (for <<head::binary-size(20), _::32 <- funs>>, into: <<>>, do: <<head::binary, uniq::32>>)::binary>>}}
++        _ -> {{id, data}}
 +      end
 +    end
 +  {{:ok, binary}} = :beam_lib.build_module(chunks)
@@ -77,12 +60,3 @@ diff --git a/private/elixir_bytecode.bzl b/private/elixir_bytecode.bzl
  exit "$status"
  """.format(
          maybe_install_erlang = maybe_install_erlang(ctx),
-@@ -87,7 +138,7 @@
-         setup = ctx.attr.setup,
-         out_dir = ebin.path,
-         elixirc_opts = " ".join([shell.quote(opt) for opt in ctx.attr.elixirc_opts]),
--        srcs = " ".join([f.path for f in ctx.files.srcs]),
-+        srcs = " ".join([shell.quote(f.path) for f in ctx.files.srcs]),
-         warnings_as_errors = "1" if "--warnings-as-errors" in ctx.attr.elixirc_opts else "",
-     )
- 

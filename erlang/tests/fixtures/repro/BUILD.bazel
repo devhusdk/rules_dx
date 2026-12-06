@@ -1,8 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//erlang:defs.bzl", "erlang_app")
-load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_eunit_test", "erlang_test_app")
+load("@rules_dx//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
-load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 erlang_app(
     app_name = "repro",
@@ -17,11 +16,33 @@ erlang_escript_archive(
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
-rebuilt_identical_test(
-    name = "escript_identical_test",
+erlang_test_app(
+    app_name = "repro",
+    app_version = "1.0.0",
+)
+
+erlang_erlc_opts(
+    name = "test_erlc_opts",
+    values = DEFAULT_TEST_ERLC_OPTS,
+)
+
+erlang_bytecode(
+    name = "test_modules",
+    testonly = True,
+    srcs = ["test/repro_tests.erl"],
+    outs = ["test/repro_tests.beam"],
+    erlc_opts = ":test_erlc_opts",
+    deps = [":test_erlang_app"],
+)
+
+erlang_eunit_test(
+    name = "eunit",
     size = "small",
-    target = ":repro_escript_upstream",
+    compiled_suites = [":test_modules"],
+    data = [":repro_escript_upstream"],
+    target = ":test_erlang_app",
     target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
+    test_env = {"TZ": "America/New_York"},
 )
 
 real_source_target(

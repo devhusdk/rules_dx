@@ -1,4 +1,3 @@
-load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -468,12 +467,6 @@ real_source_target(
     name = "corpus_markdown",
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
-)
-
-string_flag(
-    name = "rebuild_salt",
-    build_setting_default = "",
-    visibility = ["//visibility:public"],
 )
 
 real_source_target(

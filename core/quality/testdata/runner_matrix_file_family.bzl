@@ -2175,7 +2175,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:bicep",
         source_class = "bicep",
         generated = {
-            "matrix/bicep_broken/a.bicep": "param name string =\n",
+            "matrix/bicep_broken/a.bicep": "@description('Name.')\nparam name string =\n",
         },
     ),
     matrix_case(
@@ -2185,8 +2185,8 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:bicep",
         source_class = "bicep",
         generated = {
-            "matrix/bicep_module/lib.bicep": "param name string\noutput value string = name\n",
-            "matrix/bicep_module/main.bicep": "module lib './lib.bicep' = {\n  name: 'lib'\n  params: {\n    name: 'x'\n  }\n}\n\noutput value string = lib.outputs.value\n",
+            "matrix/bicep_module/lib.bicep": "@description('Name.')\nparam name string\n@description('Value.')\noutput value string = name\n",
+            "matrix/bicep_module/main.bicep": "module lib './lib.bicep' = {\n  params: {\n    name: 'x'\n  }\n}\n\n@description('Value.')\noutput value string = lib.outputs.value\n",
         },
     ),
     matrix_case(
@@ -2196,7 +2196,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:bicep",
         source_class = "bicep",
         generated = {
-            "matrix/bicep_registry/a.bicep": "module remote 'br:mcr.microsoft.com/bicep/avm/res/foo:1.0' = {\n  name: 'remote'\n}\n",
+            "matrix/bicep_registry/a.bicep": "module remote 'br:mcr.microsoft.com/bicep/avm/res/foo:1.0' = {}\n",
         },
     ),
     matrix_case(
@@ -2206,7 +2206,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:bicep",
         source_class = "bicep",
         generated = {
-            "matrix/bicep_param/main.bicep": "param name string\noutput value string = name\n",
+            "matrix/bicep_param/main.bicep": "@description('Name.')\nparam name string\n@description('Value.')\noutput value string = name\n",
             "matrix/bicep_param/main.bicepparam": "using './main.bicep'\nparam other = 'v'\n",
         },
     ),
@@ -2518,7 +2518,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:sqlfluff",
         source_class = "sql",
         generated = {
-            "matrix/sql_profile_strict/a.sql": "SELECT *\nFROM t\n",
+            "matrix/sql_profile_strict/a.sql": "SELECT *\nFROM t;\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
@@ -2531,7 +2531,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:sqlfluff",
         source_class = "sql",
         generated = {
-            "matrix/sql_profile_noqa/a.sql": "SELECT *  -- noqa\nFROM t\n",
+            "matrix/sql_profile_noqa/a.sql": "SELECT *  -- noqa\nFROM t;\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
@@ -2544,7 +2544,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:sqlfluff",
         source_class = "sql",
         generated = {
-            "matrix/sql_profile_null/a.sql": "SELECT a\nFROM t\nWHERE a = NULL\n",
+            "matrix/sql_profile_null/a.sql": "SELECT a\nFROM t\nWHERE a = NULL;\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
@@ -2557,7 +2557,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:sqlfluff",
         source_class = "sql",
         generated = {
-            "matrix/sql_profile_clean/a.sql": "SELECT a\nFROM t\nWHERE a IS NULL\n",
+            "matrix/sql_profile_clean/a.sql": "SELECT a\nFROM t\nWHERE a IS NULL;\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",

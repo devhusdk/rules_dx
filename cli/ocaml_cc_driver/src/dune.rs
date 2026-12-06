@@ -35,6 +35,20 @@ pub(crate) struct Request {
     pub step: Step,
 }
 
+struct Scratch(tempfile::TempDir);
+
+impl Scratch {
+    fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        make_writable(self.0.path());
+    }
+}
+
 fn flags(args: &[String]) -> Result<BTreeMap<String, Vec<String>>, String> {
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut iter = args.iter();
@@ -173,20 +187,6 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
         add_write(to);
     }
     Ok(())
-}
-
-struct Scratch(tempfile::TempDir);
-
-impl Scratch {
-    fn path(&self) -> &Path {
-        self.0.path()
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        make_writable(self.0.path());
-    }
 }
 
 fn scratch_dir() -> Result<Scratch, String> {

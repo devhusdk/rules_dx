@@ -56,17 +56,17 @@ case "$FAKE_BUILD" in
 esac
 exit "${FAKE_EXIT:-0}"
 "#;
-type JsonMode = (
-    &'static [&'static str],
-    &'static [(&'static str, &'static str)],
-);
-
 const JSON_MODES: [JsonMode; 4] = [
     (&["--output=json"], &[]),
     (&["--output=json", "-q"], &[]),
     (&[], &[("DX_OUTPUT", "json")]),
     (&["-q"], &[("DX_OUTPUT", "json")]),
 ];
+
+type JsonMode = (
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+);
 
 struct Consumer {
     _scratch: dx_test_scratch::TempDir,

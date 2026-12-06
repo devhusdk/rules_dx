@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "common_tests.rs"]
+mod tests;
 use crate::bazel_hint;
 use crate::guidance;
 use core::cell::Cell;
@@ -30,6 +33,7 @@ use std::fs;
 use std::fs::File;
 use std::io::{self, BufReader, Write};
 use std::path::Path;
+
 use std::sync::Mutex;
 
 pub use crate::failure::{
@@ -37,6 +41,425 @@ pub use crate::failure::{
     CODE_INVALID_ARGUMENTS, CODE_SERVER_CRASHED, CODE_SERVER_OUT_OF_MEMORY, CODE_TESTS_FAILED,
     Cause, Failure, emit_failure_events, report_failure,
 };
+
+pub use crate::notice_codes::*;
+
+const OFFLINE_MARKER: &str = " (offline, cache-only)";
+
+const FROZEN_MARKER: &str = " (frozen, no resolution changes)";
+
+/// The reason stale source.
+pub const REASON_STALE_SOURCE: &str = "stale_source";
+
+/// The reason unreadable source.
+pub const REASON_UNREADABLE_SOURCE: &str = "unreadable_source";
+
+/// The reason invalid edits.
+pub const REASON_INVALID_EDITS: &str = "invalid_edits";
+
+/// The reason write failed.
+pub const REASON_WRITE_FAILED: &str = "write_failed";
+
+/// The reason incomplete collection.
+pub const REASON_INCOMPLETE_COLLECTION: &str = "incomplete_collection";
+
+/// The reason conflicting digests.
+pub const REASON_CONFLICTING_DIGESTS: &str = "conflicting_digests";
+
+/// The reason conflicting candidates.
+pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
+
+/// The reason outside scope.
+pub const REASON_OUTSIDE_SCOPE: &str = "outside_scope";
+
+/// The reason outside workspace.
+pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
+
+/// The code launch failed.
+pub const CODE_LAUNCH_FAILED: &str = "launch_failed";
+
+/// The code bazel signalled.
+pub const CODE_BAZEL_SIGNALLED: &str = "bazel_signalled";
+
+/// The code disk low.
+pub const CODE_DISK_LOW: &str = "disk_low";
+
+/// The code scope excluded.
+pub const CODE_SCOPE_EXCLUDED: &str = "scope_excluded";
+/// The code unreadable bep.
+pub const CODE_UNREADABLE_BEP: &str = "unreadable_bep";
+/// The code invalid bep.
+pub const CODE_INVALID_BEP: &str = "invalid_bep";
+/// The code diff failed.
+pub const CODE_DIFF_FAILED: &str = "diff_failed";
+/// The code report failed.
+pub const CODE_REPORT_FAILED: &str = "report_failed";
+/// The code collection failed.
+pub const CODE_COLLECTION_FAILED: &str = "collection_failed";
+/// The code verification failed.
+pub const CODE_VERIFICATION_FAILED: &str = "verification_failed";
+/// The code not converged.
+pub const CODE_NOT_CONVERGED: &str = "not_converged";
+/// The code coverage below minimum.
+pub const CODE_COVERAGE_BELOW_MINIMUM: &str = "coverage_below_minimum";
+
+/// The code no coverage collector.
+pub const CODE_NO_COVERAGE_COLLECTOR: &str = "no_coverage_collector";
+
+/// The code coverage empty.
+pub const CODE_COVERAGE_EMPTY: &str = "coverage_empty";
+
+/// The code coverage sources incomplete.
+pub const CODE_COVERAGE_SOURCES_INCOMPLETE: &str = "coverage_sources_incomplete";
+/// The code coverage sources.
+pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
+/// The code changed line below minimum.
+pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = "changed_line_coverage_below_minimum";
+/// The code changed line incomplete.
+pub const CODE_CHANGED_LINE_INCOMPLETE: &str = "changed_line_coverage_incomplete";
+/// The code changed line unavailable.
+pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = "changed_line_coverage_unavailable";
+/// The code clean failed.
+pub const CODE_CLEAN_FAILED: &str = "clean_failed";
+/// The code clean removed.
+pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
+/// The code lock current.
+pub const CODE_LOCK_CURRENT: &str = "lock_current";
+/// The code lock updated.
+pub const CODE_LOCK_UPDATED: &str = "lock_updated";
+/// The code lock stale.
+pub const CODE_LOCK_STALE: &str = "lock_stale";
+/// The code lock missing.
+pub const CODE_LOCK_MISSING: &str = "lock_missing";
+/// The code lock failed.
+pub const CODE_LOCK_FAILED: &str = "lock_failed";
+/// The code invalid result.
+pub const CODE_INVALID_RESULT: &str = "invalid_result";
+/// The code generation failed.
+pub const CODE_GENERATION_FAILED: &str = "generation_failed";
+/// The code managed commit failed.
+pub const CODE_MANAGED_COMMIT_FAILED: &str = "managed_commit_failed";
+/// The code managed no capability.
+pub const CODE_MANAGED_NO_CAPABILITY: &str = "no_capability";
+/// The code audit failed.
+pub const CODE_AUDIT_FAILED: &str = "audit_failed";
+/// The code update failed.
+pub const CODE_UPDATE_FAILED: &str = "update_failed";
+/// The code update widen failed.
+pub const CODE_UPDATE_WIDEN_FAILED: &str = "update_widen_failed";
+/// The code offline required.
+pub const CODE_OFFLINE_REQUIRED: &str = "offline_required";
+/// The code frozen locked.
+pub const CODE_FROZEN_LOCKED: &str = "frozen_locked";
+/// The code deploy needs human.
+pub const CODE_DEPLOY_NEEDS_HUMAN: &str = "deploy_needs_human";
+/// The code backend unavailable.
+pub const CODE_BACKEND_UNAVAILABLE: &str = "backend_unavailable";
+/// The bazel build failed.
+pub const BAZEL_BUILD_FAILED: i32 = 1;
+/// The bazel usage.
+pub const BAZEL_USAGE: i32 = 2;
+/// The bazel tests failed.
+pub const BAZEL_TESTS_FAILED: i32 = 3;
+/// The bazel no tests.
+pub const BAZEL_NO_TESTS: i32 = 4;
+/// The bazel interrupted.
+pub const BAZEL_INTERRUPTED: i32 = 8;
+/// The bazel out of memory.
+pub const BAZEL_OUT_OF_MEMORY: i32 = 33;
+/// The bazel internal error.
+pub const BAZEL_INTERNAL_ERROR: i32 = 37;
+const UNREADABLE_BEP_PREFIX: &str = "failed to read build events: ";
+static PRESET_REWRITTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// The latched out.
+pub struct LatchedOut<'a> {
+    inner: &'a mut dyn Write,
+    failed: Option<(io::ErrorKind, String)>,
+}
+impl<'a> LatchedOut<'a> {
+    /// Implements exit code.
+    #[inline]
+    pub fn exit_code(&mut self, code: i32) -> i32 {
+        self.flush().unwrap_or(());
+        match &self.failed {
+            Some((kind, message)) => stdout_io_code(&io::Error::new(*kind, message.clone())),
+            None => code,
+        }
+    }
+
+    fn latch<T>(&mut self, result: io::Result<T>) -> io::Result<T> {
+        match &result {
+            Err(error) if error.kind() != io::ErrorKind::Interrupted => {
+                self.failed = Some((error.kind(), error.to_string()));
+            }
+            _ => {}
+        }
+        result
+    }
+
+    /// Implements new.
+    #[inline]
+    pub fn new(inner: &'a mut dyn Write) -> Self {
+        LatchedOut {
+            inner,
+            failed: None,
+        }
+    }
+
+    fn refused(&self) -> Option<io::Error> {
+        self.failed
+            .as_ref()
+            .map(|(kind, message)| io::Error::new(*kind, message.clone()))
+    }
+}
+impl Write for LatchedOut<'_> {
+    #[inline]
+    fn flush(&mut self) -> io::Result<()> {
+        if let Some(error) = self.refused() {
+            return Err(error);
+        }
+        let result = self.inner.flush();
+        self.latch(result)
+    }
+
+    #[inline]
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if let Some(error) = self.refused() {
+            return Err(error);
+        }
+        let result = self.inner.write(buf);
+        self.latch(result)
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// The exec error.
+pub enum ExecError {
+    #[error("generated logical path is empty")]
+    /// The empty logical path case.
+    EmptyLogicalPath,
+    #[error("generated logical path {path:?} is absolute")]
+    /// The absolute logical path.
+    AbsoluteLogicalPath { path: String },
+    #[error("generated logical path {path:?} escapes its generation")]
+    /// The escaping logical path.
+    EscapingLogicalPath { path: String },
+    #[error("env identity key is empty")]
+    /// The empty env key case.
+    EmptyEnvKey,
+    #[error("env identity key {key:?} is not a single filename")]
+    /// The bad env key.
+    BadEnvKey { key: String },
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The phase kind.
+pub enum PhaseKind {
+    /// The clean case.
+    Clean,
+    /// The findings case.
+    Findings,
+    /// The non convergence case.
+    NonConvergence,
+    /// The selection case.
+    Selection,
+    /// The tool case.
+    Tool,
+    /// The incomplete case.
+    Incomplete,
+    /// The report case.
+    Report,
+    /// The compile case.
+    Compile,
+    /// The host case.
+    Host,
+    /// The cancelled case.
+    Cancelled,
+    /// The generate failed case.
+    GenerateFailed,
+}
+
+impl PhaseKind {
+    /// Implements continues.
+    #[inline]
+    #[must_use]
+    pub const fn continues(self, apply: bool) -> bool {
+        match self {
+            Self::Selection | Self::Host | Self::Cancelled | Self::GenerateFailed => false,
+            Self::Compile => !apply,
+            Self::Clean
+            | Self::Findings
+            | Self::NonConvergence
+            | Self::Tool
+            | Self::Incomplete
+            | Self::Report => true,
+        }
+    }
+
+    /// Implements from bazel exit.
+    #[inline]
+    #[must_use]
+    pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
+        match code {
+            0 => Self::Clean,
+            _ if server_died(code) => Self::Host,
+            _ if findings => Self::Findings,
+            BAZEL_BUILD_FAILED | BAZEL_TESTS_FAILED => Self::Incomplete,
+            BAZEL_USAGE | BAZEL_NO_TESTS => Self::Selection,
+            BAZEL_INTERRUPTED => Self::Cancelled,
+            _ => Self::Tool,
+        }
+    }
+
+    /// Implements stop reason.
+    #[inline]
+    #[must_use]
+    pub const fn stop_reason(self) -> &'static str {
+        match self {
+            Self::Clean | Self::Findings => "finished",
+            Self::NonConvergence => "did not converge",
+            Self::Selection => "rejected its scope or configuration",
+            Self::Tool => "failed in Bazel",
+            Self::Incomplete => "returned incomplete results",
+            Self::Report => "failed to write its report",
+            Self::Compile => "failed to compile",
+            Self::Host => "failed to run its tools",
+            Self::Cancelled => "was cancelled",
+            Self::GenerateFailed => "failed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The phase effects.
+pub struct PhaseEffects {
+    /// The changes.
+    pub changes: u64,
+    /// The applied.
+    pub applied: u64,
+    /// The not applied.
+    pub not_applied: u64,
+}
+
+impl PhaseEffects {
+    /// Implements touched.
+    #[inline]
+    #[must_use]
+    pub const fn touched(&self) -> bool {
+        self.changes > 0 || self.not_applied > 0
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The phase run.
+pub struct PhaseRun {
+    /// The code.
+    pub code: i32,
+    /// The kind.
+    pub kind: PhaseKind,
+    /// The effects.
+    pub effects: PhaseEffects,
+}
+/// The dispatch.
+pub type Dispatch<'a> = &'a dyn Fn(&Invocation, Env<'_>) -> i32;
+/// The env.
+pub struct Env<'a> {
+    /// The workspace.
+    pub workspace: &'a Path,
+    /// The runner.
+    pub runner: &'a dyn Runner,
+    /// The query runner.
+    pub query_runner: &'a dyn QueryRunner,
+    /// The temp dir.
+    pub temp_dir: &'a Path,
+    /// The pid.
+    pub pid: u32,
+    /// The nonce.
+    pub nonce: u64,
+    /// The out.
+    pub out: &'a mut dyn Write,
+    /// The err.
+    pub err: &'a mut dyn Write,
+    /// The ci.
+    pub ci: bool,
+    /// The audit today.
+    pub audit_today: Option<&'a str>,
+    /// The actions.
+    pub actions: &'a ActionTally,
+    /// The proc root.
+    pub proc_root: &'a Path,
+    /// The edit commit json.
+    pub edit_commit_json: Option<&'a str>,
+}
+#[derive(Debug, Default)]
+/// The action tally.
+pub struct ActionTally(Cell<Option<ActionCounts>>);
+impl ActionTally {
+    /// Implements record.
+    #[inline]
+    pub fn record(&self, counts: ActionCounts) {
+        let total = self.0.get().map_or(counts, |total| total + counts);
+        self.0.set(Some(total));
+    }
+
+    /// Implements total.
+    #[inline]
+    pub const fn total(&self) -> Option<ActionCounts> {
+        self.0.get()
+    }
+}
+/// The fs artifacts.
+pub struct FsArtifacts;
+
+impl ArtifactReader for FsArtifacts {
+    #[inline]
+    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
+        fs::read(path)
+    }
+}
+
+#[derive(Clone)]
+/// The file change.
+pub struct FileChange {
+    /// The path.
+    pub path: String,
+    /// The original digest.
+    pub original_digest: [u8; 32],
+    /// The edits.
+    pub edits: Vec<(u64, u64, String)>,
+}
+
+/// The source read.
+pub enum SourceRead {
+    /// The bytes case.
+    Bytes(Vec<u8>),
+    /// The unreadable case.
+    Unreadable,
+    /// The stale case.
+    Stale,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The report write error.
+pub struct ReportWriteError {
+    /// The destination.
+    pub destination: String,
+    /// The reason.
+    pub reason: String,
+}
+
+impl Display for ReportWriteError {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.destination, self.reason)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The app exit.
+pub struct AppExit {
+    /// The code.
+    pub code: i32,
+    /// The signal.
+    pub signal: Option<i32>,
+}
 
 /// Implements stdout output code.
 #[inline]
@@ -85,69 +508,6 @@ pub fn emit_built(
     }
 }
 
-/// The latched out.
-pub struct LatchedOut<'a> {
-    inner: &'a mut dyn Write,
-    failed: Option<(io::ErrorKind, String)>,
-}
-
-impl<'a> LatchedOut<'a> {
-    /// Implements new.
-    #[inline]
-    pub fn new(inner: &'a mut dyn Write) -> Self {
-        LatchedOut {
-            inner,
-            failed: None,
-        }
-    }
-
-    /// Implements exit code.
-    #[inline]
-    pub fn exit_code(&mut self, code: i32) -> i32 {
-        self.flush().unwrap_or(());
-        match &self.failed {
-            Some((kind, message)) => stdout_io_code(&io::Error::new(*kind, message.clone())),
-            None => code,
-        }
-    }
-
-    fn latch<T>(&mut self, result: io::Result<T>) -> io::Result<T> {
-        match &result {
-            Err(error) if error.kind() != io::ErrorKind::Interrupted => {
-                self.failed = Some((error.kind(), error.to_string()));
-            }
-            _ => {}
-        }
-        result
-    }
-
-    fn refused(&self) -> Option<io::Error> {
-        self.failed
-            .as_ref()
-            .map(|(kind, message)| io::Error::new(*kind, message.clone()))
-    }
-}
-
-impl Write for LatchedOut<'_> {
-    #[inline]
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if let Some(error) = self.refused() {
-            return Err(error);
-        }
-        let result = self.inner.write(buf);
-        self.latch(result)
-    }
-
-    #[inline]
-    fn flush(&mut self) -> io::Result<()> {
-        if let Some(error) = self.refused() {
-            return Err(error);
-        }
-        let result = self.inner.flush();
-        self.latch(result)
-    }
-}
-
 /// Implements kept child.
 #[inline]
 pub fn kept_child(err: &mut dyn Write, child: i32, delivery: i32) -> i32 {
@@ -171,8 +531,6 @@ pub fn check_stdout_write(result: io::Result<()>) -> Result<(), i32> {
     result.map_err(|error| stdout_io_code(&error))
 }
 
-const OFFLINE_MARKER: &str = " (offline, cache-only)";
-
 /// Implements offline summary.
 #[inline]
 #[must_use]
@@ -183,8 +541,6 @@ pub fn offline_summary(summary: String, offline: bool) -> String {
         summary
     }
 }
-
-const FROZEN_MARKER: &str = " (frozen, no resolution changes)";
 
 /// Implements frozen summary.
 #[inline]
@@ -245,119 +601,6 @@ pub fn emit_bazel_exit(
     emit_built(out, bazel_exit_event(code, message, status, "execute"))
 }
 
-/// The reason stale source.
-pub const REASON_STALE_SOURCE: &str = "stale_source";
-/// The reason unreadable source.
-pub const REASON_UNREADABLE_SOURCE: &str = "unreadable_source";
-/// The reason invalid edits.
-pub const REASON_INVALID_EDITS: &str = "invalid_edits";
-/// The reason write failed.
-pub const REASON_WRITE_FAILED: &str = "write_failed";
-/// The reason incomplete collection.
-pub const REASON_INCOMPLETE_COLLECTION: &str = "incomplete_collection";
-/// The reason conflicting digests.
-pub const REASON_CONFLICTING_DIGESTS: &str = "conflicting_digests";
-/// The reason conflicting candidates.
-pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
-/// The reason outside scope.
-pub const REASON_OUTSIDE_SCOPE: &str = "outside_scope";
-/// The reason outside workspace.
-pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-/// The exec error.
-pub enum ExecError {
-    #[error("generated logical path is empty")]
-    /// The empty logical path case.
-    EmptyLogicalPath,
-    #[error("generated logical path {path:?} is absolute")]
-    /// The absolute logical path.
-    AbsoluteLogicalPath { path: String },
-    #[error("generated logical path {path:?} escapes its generation")]
-    /// The escaping logical path.
-    EscapingLogicalPath { path: String },
-    #[error("env identity key is empty")]
-    /// The empty env key case.
-    EmptyEnvKey,
-    #[error("env identity key {key:?} is not a single filename")]
-    /// The bad env key.
-    BadEnvKey { key: String },
-}
-
-pub use crate::notice_codes::*;
-
-/// The code launch failed.
-pub const CODE_LAUNCH_FAILED: &str = "launch_failed";
-/// The code bazel signalled.
-pub const CODE_BAZEL_SIGNALLED: &str = "bazel_signalled";
-/// The code disk low.
-pub const CODE_DISK_LOW: &str = "disk_low";
-/// The code scope excluded.
-pub const CODE_SCOPE_EXCLUDED: &str = "scope_excluded";
-/// The code unreadable bep.
-pub const CODE_UNREADABLE_BEP: &str = "unreadable_bep";
-/// The code invalid bep.
-pub const CODE_INVALID_BEP: &str = "invalid_bep";
-/// The code diff failed.
-pub const CODE_DIFF_FAILED: &str = "diff_failed";
-/// The code report failed.
-pub const CODE_REPORT_FAILED: &str = "report_failed";
-/// The code collection failed.
-pub const CODE_COLLECTION_FAILED: &str = "collection_failed";
-/// The code verification failed.
-pub const CODE_VERIFICATION_FAILED: &str = "verification_failed";
-/// The code not converged.
-pub const CODE_NOT_CONVERGED: &str = "not_converged";
-/// The code coverage below minimum.
-pub const CODE_COVERAGE_BELOW_MINIMUM: &str = "coverage_below_minimum";
-/// The code no coverage collector.
-pub const CODE_NO_COVERAGE_COLLECTOR: &str = "no_coverage_collector";
-/// The code coverage empty.
-pub const CODE_COVERAGE_EMPTY: &str = "coverage_empty";
-/// The code coverage sources incomplete.
-pub const CODE_COVERAGE_SOURCES_INCOMPLETE: &str = "coverage_sources_incomplete";
-/// The code coverage sources.
-pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
-/// The code changed line below minimum.
-pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = "changed_line_coverage_below_minimum";
-/// The code changed line incomplete.
-pub const CODE_CHANGED_LINE_INCOMPLETE: &str = "changed_line_coverage_incomplete";
-/// The code changed line unavailable.
-pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = "changed_line_coverage_unavailable";
-/// The code clean failed.
-pub const CODE_CLEAN_FAILED: &str = "clean_failed";
-/// The code clean removed.
-pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
-/// The code lock current.
-pub const CODE_LOCK_CURRENT: &str = "lock_current";
-/// The code lock updated.
-pub const CODE_LOCK_UPDATED: &str = "lock_updated";
-/// The code lock stale.
-pub const CODE_LOCK_STALE: &str = "lock_stale";
-/// The code lock missing.
-pub const CODE_LOCK_MISSING: &str = "lock_missing";
-/// The code lock failed.
-pub const CODE_LOCK_FAILED: &str = "lock_failed";
-/// The code invalid result.
-pub const CODE_INVALID_RESULT: &str = "invalid_result";
-/// The code generation failed.
-pub const CODE_GENERATION_FAILED: &str = "generation_failed";
-/// The code managed commit failed.
-pub const CODE_MANAGED_COMMIT_FAILED: &str = "managed_commit_failed";
-/// The code managed no capability.
-pub const CODE_MANAGED_NO_CAPABILITY: &str = "no_capability";
-/// The code audit failed.
-pub const CODE_AUDIT_FAILED: &str = "audit_failed";
-/// The code update failed.
-pub const CODE_UPDATE_FAILED: &str = "update_failed";
-/// The code update widen failed.
-pub const CODE_UPDATE_WIDEN_FAILED: &str = "update_widen_failed";
-/// The code offline required.
-pub const CODE_OFFLINE_REQUIRED: &str = "offline_required";
-/// The code frozen locked.
-pub const CODE_FROZEN_LOCKED: &str = "frozen_locked";
-/// The code deploy needs human.
-pub const CODE_DEPLOY_NEEDS_HUMAN: &str = "deploy_needs_human";
 /// Implements git output.
 ///
 /// # Errors
@@ -384,142 +627,12 @@ pub fn git_output(
     Ok(result.stdout)
 }
 
-/// The code backend unavailable.
-pub const CODE_BACKEND_UNAVAILABLE: &str = "backend_unavailable";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The phase kind.
-pub enum PhaseKind {
-    /// The clean case.
-    Clean,
-    /// The findings case.
-    Findings,
-    /// The non convergence case.
-    NonConvergence,
-    /// The selection case.
-    Selection,
-    /// The tool case.
-    Tool,
-    /// The incomplete case.
-    Incomplete,
-    /// The report case.
-    Report,
-    /// The compile case.
-    Compile,
-    /// The host case.
-    Host,
-    /// The cancelled case.
-    Cancelled,
-    /// The generate failed case.
-    GenerateFailed,
-}
-
-/// The bazel build failed.
-pub const BAZEL_BUILD_FAILED: i32 = 1;
-/// The bazel usage.
-pub const BAZEL_USAGE: i32 = 2;
-/// The bazel tests failed.
-pub const BAZEL_TESTS_FAILED: i32 = 3;
-/// The bazel no tests.
-pub const BAZEL_NO_TESTS: i32 = 4;
-/// The bazel interrupted.
-pub const BAZEL_INTERRUPTED: i32 = 8;
-/// The bazel out of memory.
-pub const BAZEL_OUT_OF_MEMORY: i32 = 33;
-/// The bazel internal error.
-pub const BAZEL_INTERNAL_ERROR: i32 = 37;
-
 /// Implements server died.
 #[inline]
 #[must_use]
 pub const fn server_died(code: i32) -> bool {
     code == BAZEL_OUT_OF_MEMORY || code == BAZEL_INTERNAL_ERROR
 }
-
-impl PhaseKind {
-    /// Implements from bazel exit.
-    #[inline]
-    #[must_use]
-    pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
-        match code {
-            0 => Self::Clean,
-            _ if server_died(code) => Self::Host,
-            _ if findings => Self::Findings,
-            BAZEL_BUILD_FAILED | BAZEL_TESTS_FAILED => Self::Incomplete,
-            BAZEL_USAGE | BAZEL_NO_TESTS => Self::Selection,
-            BAZEL_INTERRUPTED => Self::Cancelled,
-            _ => Self::Tool,
-        }
-    }
-
-    /// Implements continues.
-    #[inline]
-    #[must_use]
-    pub const fn continues(self, apply: bool) -> bool {
-        match self {
-            Self::Selection | Self::Host | Self::Cancelled | Self::GenerateFailed => false,
-            Self::Compile => !apply,
-            Self::Clean
-            | Self::Findings
-            | Self::NonConvergence
-            | Self::Tool
-            | Self::Incomplete
-            | Self::Report => true,
-        }
-    }
-
-    /// Implements stop reason.
-    #[inline]
-    #[must_use]
-    pub const fn stop_reason(self) -> &'static str {
-        match self {
-            Self::Clean | Self::Findings => "finished",
-            Self::NonConvergence => "did not converge",
-            Self::Selection => "rejected its scope or configuration",
-            Self::Tool => "failed in Bazel",
-            Self::Incomplete => "returned incomplete results",
-            Self::Report => "failed to write its report",
-            Self::Compile => "failed to compile",
-            Self::Host => "failed to run its tools",
-            Self::Cancelled => "was cancelled",
-            Self::GenerateFailed => "failed",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-/// The phase effects.
-pub struct PhaseEffects {
-    /// The changes.
-    pub changes: u64,
-    /// The applied.
-    pub applied: u64,
-    /// The not applied.
-    pub not_applied: u64,
-}
-
-impl PhaseEffects {
-    /// Implements touched.
-    #[inline]
-    #[must_use]
-    pub const fn touched(&self) -> bool {
-        self.changes > 0 || self.not_applied > 0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The phase run.
-pub struct PhaseRun {
-    /// The code.
-    pub code: i32,
-    /// The kind.
-    pub kind: PhaseKind,
-    /// The effects.
-    pub effects: PhaseEffects,
-}
-
-/// The dispatch.
-pub type Dispatch<'a> = &'a dyn Fn(&Invocation, Env<'_>) -> i32;
 
 /// Implements windows env.
 #[inline]
@@ -532,55 +645,6 @@ pub fn windows_env() -> Vec<(&'static str, String)> {
         .into_iter()
         .filter_map(|key| env::var(key).ok().map(|value| (key, value)))
         .collect()
-}
-
-/// The env.
-pub struct Env<'a> {
-    /// The workspace.
-    pub workspace: &'a Path,
-    /// The runner.
-    pub runner: &'a dyn Runner,
-    /// The query runner.
-    pub query_runner: &'a dyn QueryRunner,
-    /// The temp dir.
-    pub temp_dir: &'a Path,
-    /// The pid.
-    pub pid: u32,
-    /// The nonce.
-    pub nonce: u64,
-    /// The out.
-    pub out: &'a mut dyn Write,
-    /// The err.
-    pub err: &'a mut dyn Write,
-    /// The ci.
-    pub ci: bool,
-    /// The audit today.
-    pub audit_today: Option<&'a str>,
-    /// The actions.
-    pub actions: &'a ActionTally,
-    /// The proc root.
-    pub proc_root: &'a Path,
-    /// The edit commit json.
-    pub edit_commit_json: Option<&'a str>,
-}
-
-#[derive(Debug, Default)]
-/// The action tally.
-pub struct ActionTally(Cell<Option<ActionCounts>>);
-
-impl ActionTally {
-    /// Implements record.
-    #[inline]
-    pub fn record(&self, counts: ActionCounts) {
-        let total = self.0.get().map_or(counts, |total| total + counts);
-        self.0.set(Some(total));
-    }
-
-    /// Implements total.
-    #[inline]
-    pub const fn total(&self) -> Option<ActionCounts> {
-        self.0.get()
-    }
 }
 
 /// Implements read actions.
@@ -618,18 +682,6 @@ fn actions_line(counts: &ActionCounts) -> String {
         counts.executed
     )
 }
-
-/// The fs artifacts.
-pub struct FsArtifacts;
-
-impl ArtifactReader for FsArtifacts {
-    #[inline]
-    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
-        fs::read(path)
-    }
-}
-
-const UNREADABLE_BEP_PREFIX: &str = "failed to read build events: ";
 
 /// Implements bep error code.
 #[inline]
@@ -721,27 +773,6 @@ pub fn own_account(
     events
         .account(&config, &FsArtifacts, Some(workspace))
         .map_err(|err| dx_error::DxError::failure(format!("invalid build events: {err}")))
-}
-
-#[derive(Clone)]
-/// The file change.
-pub struct FileChange {
-    /// The path.
-    pub path: String,
-    /// The original digest.
-    pub original_digest: [u8; 32],
-    /// The edits.
-    pub edits: Vec<(u64, u64, String)>,
-}
-
-/// The source read.
-pub enum SourceRead {
-    /// The bytes case.
-    Bytes(Vec<u8>),
-    /// The unreadable case.
-    Unreadable,
-    /// The stale case.
-    Stale,
 }
 
 /// Implements read verified.
@@ -1100,22 +1131,6 @@ pub fn write_report_document(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The report write error.
-pub struct ReportWriteError {
-    /// The destination.
-    pub destination: String,
-    /// The reason.
-    pub reason: String,
-}
-
-impl Display for ReportWriteError {
-    #[inline]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.destination, self.reason)
-    }
-}
-
 /// Implements operational output.
 #[inline]
 pub fn operational_output(
@@ -1390,15 +1405,6 @@ pub fn run_bazel(
     run_bazel_output(invocation.output, out, err, workspace, runner, argv, env)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The app exit.
-pub struct AppExit {
-    /// The code.
-    pub code: i32,
-    /// The signal.
-    pub signal: Option<i32>,
-}
-
 fn app_exit(
     output: OutputMode,
     out: &mut dyn Write,
@@ -1528,8 +1534,6 @@ pub fn temp_path_not_utf8() -> String {
     )
 }
 
-static PRESET_REWRITTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
 /// Implements record preset rewritten.
 #[inline]
 pub fn record_preset_rewritten(paths: impl IntoIterator<Item = String>) {
@@ -1546,7 +1550,3 @@ pub fn preset_rewritten() -> Vec<String> {
         .map(|list| list.clone())
         .unwrap_or_default()
 }
-
-#[cfg(test)]
-#[path = "common_tests.rs"]
-mod tests;

@@ -2,26 +2,29 @@
 
 extern crate alloc;
 
+mod html;
+#[cfg(test)]
+mod lib_tests;
 use alloc::collections::BTreeMap;
 use core::error;
 use core::fmt;
 use documentation_ir::tool;
 use std::fs;
+
+use documentation_ir::proto::{DocIr, Extension, Relations, Symbol, SymbolKind, Visibility};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use documentation_ir::proto::{DocIr, Extension, Relations, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+
 use serde_json::Value;
 
-mod html;
-
 use html::{Node, markdown, text};
-
 const LANGUAGE: &str = "ocaml";
 const PAGE_FILE: &str = "index.html.json";
 const KEY_INCOMPLETE: &str = "ocaml.incomplete";
 const KEY_CONFIG: &str = "ocaml.config";
+
 const KEY_ITEM: &str = "ocaml.item";
 
 /// The `OcamlExtractError` enum.
@@ -132,6 +135,17 @@ pub struct Options {
     pub package: String,
 }
 
+#[derive(Clone, Debug)]
+struct Item {
+    doc: String,
+    kind: SymbolKind,
+    label: &'static str,
+    name: String,
+    parent: Option<String>,
+    path: String,
+    signature: String,
+}
+
 /// The `run_process` function.
 #[must_use]
 #[inline]
@@ -216,17 +230,6 @@ fn collect(
         }
     }
     Ok(())
-}
-
-#[derive(Clone, Debug)]
-struct Item {
-    doc: String,
-    kind: SymbolKind,
-    label: &'static str,
-    name: String,
-    parent: Option<String>,
-    path: String,
-    signature: String,
 }
 
 fn split_anchor(id: &str) -> Option<(&'static str, &str)> {
@@ -480,6 +483,3 @@ fn symbols_of(items: &[Item], package: &str, config: &str) -> Vec<Symbol> {
     }
     symbols
 }
-
-#[cfg(test)]
-mod lib_tests;

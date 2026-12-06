@@ -2335,15 +2335,15 @@ fn umbrella_stdout_write_failure_is_operational() {
         seen: usize,
     }
     impl Write for FailAfterOne {
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.seen += 1;
             if self.seen == 1 {
                 return Ok(buf.len());
             }
             Err(io::Error::other("boom"))
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
         }
     }
 

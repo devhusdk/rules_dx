@@ -301,6 +301,14 @@ impl LoadGraph<'_> {
 }
 
 impl ImpactGraph<'_> {
+    fn aspects_whose(&self, uses: impl Fn(&BTreeSet<String>) -> bool) -> BTreeSet<String> {
+        self.aspect_closures
+            .iter()
+            .filter(|(_, inputs)| uses(inputs))
+            .map(|(label, _)| label.clone())
+            .collect()
+    }
+
     fn effect(
         &self,
         extensions: &[&ExtensionClosure],
@@ -352,23 +360,6 @@ impl ImpactGraph<'_> {
             .collect()
     }
 
-    fn aspects_whose(&self, uses: impl Fn(&BTreeSet<String>) -> bool) -> BTreeSet<String> {
-        self.aspect_closures
-            .iter()
-            .filter(|(_, inputs)| uses(inputs))
-            .map(|(label, _)| label.clone())
-            .collect()
-    }
-
-    fn loads_repo(&self, inputs: &BTreeSet<String>, repo: &str) -> bool {
-        inputs.iter().any(|rel| {
-            self.graph
-                .external
-                .get(rel)
-                .is_some_and(|repos| repos.iter().any(|name| repo_matches(name, repo)))
-        })
-    }
-
     fn loading_packages(&self, starts: Vec<&str>) -> BTreeSet<String> {
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         let mut pending = starts;
@@ -385,6 +376,15 @@ impl ImpactGraph<'_> {
             }
         }
         selected
+    }
+
+    fn loads_repo(&self, inputs: &BTreeSet<String>, repo: &str) -> bool {
+        inputs.iter().any(|rel| {
+            self.graph
+                .external
+                .get(rel)
+                .is_some_and(|repos| repos.iter().any(|name| repo_matches(name, repo)))
+        })
     }
 
     fn with_extensions(

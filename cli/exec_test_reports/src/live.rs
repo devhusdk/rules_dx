@@ -25,16 +25,6 @@ type OutcomeKey = (
     Option<u32>,
 );
 
-fn outcome_key(outcome: &TestOutcome) -> OutcomeKey {
-    (
-        outcome.target.clone(),
-        outcome.configuration.clone(),
-        outcome.run,
-        outcome.shard,
-        outcome.attempt,
-    )
-}
-
 #[derive(Debug, Default)]
 /// The streamed type.
 pub struct Streamed(BTreeSet<OutcomeKey>);
@@ -65,6 +55,32 @@ pub struct LiveTests<'input> {
 }
 
 impl<'input> LiveTests<'input> {
+    fn interrupted(&self, out: &mut dyn Write, err: &mut dyn Write, now: Instant) {
+        dx_output::write_stderr(err, format_args!("{} (interrupted)\n", self.progress(now)));
+        let running: Vec<&str> = self
+            .tests
+            .difference(&self.finished)
+            .map(String::as_str)
+            .collect();
+        if !running.is_empty() {
+            let mut line = running
+                .iter()
+                .take(LISTED_TESTS)
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", ");
+            if running.len() > LISTED_TESTS {
+                line.push_str(&format!(" and {} more", running.len() - LISTED_TESTS));
+            }
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: not finished: {line}\n", self.verb.name()),
+            );
+        }
+        drop(out.flush());
+        drop(err.flush());
+    }
+
     #[must_use]
     /// New.
     #[inline]
@@ -94,11 +110,35 @@ impl<'input> LiveTests<'input> {
         }
     }
 
-    #[must_use]
-    /// Streamed.
-    #[inline]
-    pub fn streamed(self) -> Streamed {
-        self.streamed
+    fn observe(&mut self, event: &Value) {
+        let id = event.get("id");
+        if let Some(label) = id
+            .and_then(|id| id.get("targetConfigured"))
+            .filter(|configured| configured.get("aspect").is_none())
+            .and_then(|configured| configured.get("label"))
+            .and_then(Value::as_str)
+            && event
+                .get("configured")
+                .and_then(|body| body.get("testSize"))
+                .is_some()
+        {
+            self.tests.insert(label.to_owned());
+        }
+        if let Some(label) = id
+            .and_then(|id| id.get("testSummary"))
+            .and_then(|summary| summary.get("label"))
+            .and_then(Value::as_str)
+        {
+            let status = event
+                .get("testSummary")
+                .and_then(|summary| summary.get("overallStatus"))
+                .and_then(Value::as_str);
+            if !matches!(status, Some("PASSED" | "FLAKY")) {
+                self.failed.insert(label.to_owned());
+            }
+            self.finished.insert(label.to_owned());
+            self.unsent.insert(label.to_owned());
+        }
     }
 
     /// Poll.
@@ -135,6 +175,17 @@ impl<'input> LiveTests<'input> {
         }
     }
 
+    fn progress(&self, now: Instant) -> String {
+        let total = self.tests.len().max(self.finished.len());
+        format!(
+            "dx: {}: {}/{total} tests finished, {} failed, {}",
+            self.verb.name(),
+            self.finished.len(),
+            self.failed.len(),
+            elapsed(now.duration_since(self.started))
+        )
+    }
+
     fn read(&mut self) {
         let Ok(mut file) = File::open(self.bep) else {
             return;
@@ -167,37 +218,6 @@ impl<'input> LiveTests<'input> {
             if let Some(event) = event {
                 self.observe(&event);
             }
-        }
-    }
-
-    fn observe(&mut self, event: &Value) {
-        let id = event.get("id");
-        if let Some(label) = id
-            .and_then(|id| id.get("targetConfigured"))
-            .filter(|configured| configured.get("aspect").is_none())
-            .and_then(|configured| configured.get("label"))
-            .and_then(Value::as_str)
-            && event
-                .get("configured")
-                .and_then(|body| body.get("testSize"))
-                .is_some()
-        {
-            self.tests.insert(label.to_owned());
-        }
-        if let Some(label) = id
-            .and_then(|id| id.get("testSummary"))
-            .and_then(|summary| summary.get("label"))
-            .and_then(Value::as_str)
-        {
-            let status = event
-                .get("testSummary")
-                .and_then(|summary| summary.get("overallStatus"))
-                .and_then(Value::as_str);
-            if !matches!(status, Some("PASSED" | "FLAKY")) {
-                self.failed.insert(label.to_owned());
-            }
-            self.finished.insert(label.to_owned());
-            self.unsent.insert(label.to_owned());
         }
     }
 
@@ -255,42 +275,22 @@ impl<'input> LiveTests<'input> {
             .map_err(|error| dx_process::stdout_io_code(&error))
     }
 
-    fn progress(&self, now: Instant) -> String {
-        let total = self.tests.len().max(self.finished.len());
-        format!(
-            "dx: {}: {}/{total} tests finished, {} failed, {}",
-            self.verb.name(),
-            self.finished.len(),
-            self.failed.len(),
-            elapsed(now.duration_since(self.started))
-        )
+    #[must_use]
+    /// Streamed.
+    #[inline]
+    pub fn streamed(self) -> Streamed {
+        self.streamed
     }
+}
 
-    fn interrupted(&self, out: &mut dyn Write, err: &mut dyn Write, now: Instant) {
-        dx_output::write_stderr(err, format_args!("{} (interrupted)\n", self.progress(now)));
-        let running: Vec<&str> = self
-            .tests
-            .difference(&self.finished)
-            .map(String::as_str)
-            .collect();
-        if !running.is_empty() {
-            let mut line = running
-                .iter()
-                .take(LISTED_TESTS)
-                .copied()
-                .collect::<Vec<_>>()
-                .join(", ");
-            if running.len() > LISTED_TESTS {
-                line.push_str(&format!(" and {} more", running.len() - LISTED_TESTS));
-            }
-            dx_output::write_stderr(
-                err,
-                format_args!("dx: {}: not finished: {line}\n", self.verb.name()),
-            );
-        }
-        drop(out.flush());
-        drop(err.flush());
-    }
+fn outcome_key(outcome: &TestOutcome) -> OutcomeKey {
+    (
+        outcome.target.clone(),
+        outcome.configuration.clone(),
+        outcome.run,
+        outcome.shard,
+        outcome.attempt,
+    )
 }
 
 fn elapsed(duration: Duration) -> String {

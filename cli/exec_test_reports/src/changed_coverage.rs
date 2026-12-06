@@ -25,6 +25,12 @@ pub(super) struct ChangedGate<'a> {
     pub(super) workspace: &'a Path,
 }
 
+struct Verdict {
+    error: Option<(&'static str, String)>,
+    event: ChangedLineCoverageEvent,
+    lines: Vec<String>,
+}
+
 /// Changed lines.
 ///
 /// # Errors
@@ -91,12 +97,6 @@ fn percent(covered: u64, eligible: u64) -> String {
         "{:.2}% ({covered}/{eligible} lines)",
         100.0 * covered as f64 / eligible as f64
     )
-}
-
-struct Verdict {
-    error: Option<(&'static str, String)>,
-    event: ChangedLineCoverageEvent,
-    lines: Vec<String>,
 }
 
 fn outcome_report(

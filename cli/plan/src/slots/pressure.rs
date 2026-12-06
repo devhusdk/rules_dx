@@ -38,6 +38,41 @@ impl Pressure for HostPressure {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PressurePause {
+    cap: Duration,
+    since: Option<Instant>,
+    expired: bool,
+}
+
+impl PressurePause {
+    #[must_use]
+    pub(crate) const fn expired(&self) -> bool {
+        self.expired
+    }
+
+    pub(crate) fn hold_back(&mut self, high: Option<bool>, now: Instant) -> bool {
+        if self.expired || high != Some(true) {
+            return false;
+        }
+        let since = *self.since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= self.cap {
+            self.expired = true;
+            return false;
+        }
+        true
+    }
+
+    #[must_use]
+    pub(crate) const fn new(cap: Duration) -> Self {
+        Self {
+            cap,
+            since: None,
+            expired: false,
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn host_high(low_available: u64) -> Option<bool> {
     let psi = std::fs::read_to_string("/proc/pressure/memory").ok();
@@ -80,41 +115,6 @@ pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Op
     Some(available < low_available)
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct PressurePause {
-    cap: Duration,
-    since: Option<Instant>,
-    expired: bool,
-}
-
-impl PressurePause {
-    #[must_use]
-    pub(crate) const fn new(cap: Duration) -> Self {
-        Self {
-            cap,
-            since: None,
-            expired: false,
-        }
-    }
-
-    pub(crate) fn hold_back(&mut self, high: Option<bool>, now: Instant) -> bool {
-        if self.expired || high != Some(true) {
-            return false;
-        }
-        let since = *self.since.get_or_insert(now);
-        if now.saturating_duration_since(since) >= self.cap {
-            self.expired = true;
-            return false;
-        }
-        true
-    }
-
-    #[must_use]
-    pub(crate) const fn expired(&self) -> bool {
-        self.expired
-    }
-}
-
 #[must_use]
 pub(crate) fn parse_psi(text: &str) -> Option<f64> {
     let line = text.lines().find(|line| line.starts_with("some "))?;
@@ -129,15 +129,15 @@ pub(crate) fn parse_psi(text: &str) -> Option<f64> {
 mod tests {
     use super::*;
 
+    const LOCAL: u64 = 3 << 30;
+
+    const REMOTE: u64 = 3 << 29;
+    const PSI: &str = "some avg10=9.99 avg60=1.00 avg300=0.50 total=123\nfull avg10=2.00 avg60=0.00 avg300=0.00 total=12\n";
+
     #[test]
     fn no_signal_reads_nothing() {
         assert_eq!(NoSignal.high(), None);
     }
-
-    const LOCAL: u64 = 3 << 30;
-    const REMOTE: u64 = 3 << 29;
-
-    const PSI: &str = "some avg10=9.99 avg60=1.00 avg300=0.50 total=123\nfull avg10=2.00 avg60=0.00 avg300=0.00 total=12\n";
 
     #[test]
     fn psi_text_parses() {

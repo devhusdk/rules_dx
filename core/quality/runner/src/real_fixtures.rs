@@ -10,6 +10,42 @@ use crate::{FileInput, StageSpec};
 use core::cell::RefCell;
 use core::fmt::Write as _;
 
+pub(super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;
+
+pub(super) const BUILDIFIER_FAR: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":true,"valid":true,"warnings":[{"start":{"line":99,"column":1},"end":{"line":99,"column":2},"category":"module-docstring","message":"Far away."}]}]}"#;
+
+pub(super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
+pub(super) const VALE_ALERT: &str = r#"{"FILE": [{"Action": {"Name": "", "Params": null}, "Span": [5, 10], "Check": "Test.Cotton", "Description": "", "Link": "", "Message": "Avoid cotton.", "Severity": "error", "Match": "cotton", "Line": 1}]}"#;
+pub(super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
+pub(super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
+pub(super) const DELEGATED_CLIPPY_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/src/lib-123.d","emit":"dep-info"}
+{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"use is_empty","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":"!v.is_empty()","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":null}
+{"$message_type":"diagnostic","message":"1 warning emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":null}"#;
+pub(super) const DELEGATED_RUSTC_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/dx/qual/libdx_qual-1134879743.rlib","emit":"link"}
+{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"src/main.rs","byte_start":24,"byte_end":29,"line_start":2,"line_end":2,"column_start":13,"column_end":17,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}
+{"$message_type":"diagnostic","message":"aborting due to previous error","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
+pub(super) const BUILDIFIER_INVALID: &str =
+    r#"{"files":[{"filename":"FILE","formatted":false,"valid":false,"warnings":[]}]}"#;
+
+pub(super) const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"FILE","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
+
+pub(super) const BIOME_LINT_CLEAN: &str =
+    r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[],"command":"lint"}"#;
+
+pub(super) const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"FILE","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
+
+pub(super) const BIOME_FMT_CLEAN: &str = r#"{"summary":{},"diagnostics":[],"command":"format"}"#;
+
+pub(super) const ESLINT_DIRTY: &str = r#"[{"filePath":"FILE","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'unusedVar' is assigned a value but never used.","line":1,"column":7,"endLine":1,"endColumn":16}],"errorCount":1,"warningCount":0}]"#;
+
+pub(super) const KEEP_SORTED_DIRTY: &str = "# keep-sorted start\nc\nb\na\n# keep-sorted end\n";
+
+pub(super) const KEEP_SORTED_CLEAN: &str = "# keep-sorted start\na\nb\nc\n# keep-sorted end\n";
+
+pub(super) const KEEP_SORTED_MESSAGE: &str = "These lines are out of order.";
+
+pub(super) const MISSPELLED: &str = concat!("te", "h");
+
 pub(super) type Spawn = SpawnFn;
 
 pub(super) fn json_escape(raw: &str) -> String {
@@ -26,20 +62,6 @@ pub(super) fn json_escape(raw: &str) -> String {
     }
     out
 }
-
-pub(super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;
-pub(super) const BUILDIFIER_FAR: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":true,"valid":true,"warnings":[{"start":{"line":99,"column":1},"end":{"line":99,"column":2},"category":"module-docstring","message":"Far away."}]}]}"#;
-pub(super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
-pub(super) const VALE_ALERT: &str = r#"{"FILE": [{"Action": {"Name": "", "Params": null}, "Span": [5, 10], "Check": "Test.Cotton", "Description": "", "Link": "", "Message": "Avoid cotton.", "Severity": "error", "Match": "cotton", "Line": 1}]}"#;
-pub(super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
-pub(super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
-pub(super) const DELEGATED_CLIPPY_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/src/lib-123.d","emit":"dep-info"}
-{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"use is_empty","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":"!v.is_empty()","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":null}
-{"$message_type":"diagnostic","message":"1 warning emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":null}"#;
-
-pub(super) const DELEGATED_RUSTC_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/dx/qual/libdx_qual-1134879743.rlib","emit":"link"}
-{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"src/main.rs","byte_start":24,"byte_end":29,"line_start":2,"line_end":2,"column_start":13,"column_end":17,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}
-{"$message_type":"diagnostic","message":"aborting due to previous error","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
 
 pub(super) fn plain_tool() -> RealTool {
     RealTool {
@@ -322,7 +344,6 @@ fn has_trailing_space(bytes: &[u8]) -> bool {
         .split(|byte| *byte == b'\n')
         .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"))
 }
-
 pub(super) fn module_rustfmt(
     argv: &[OsString],
     _cwd: &Path,
@@ -367,7 +388,6 @@ pub(super) fn module_rustfmt(
         stderr: Vec::new(),
     })
 }
-
 pub(super) fn placeholder_children_rustfmt(
     argv: &[OsString],
     cwd: &Path,
@@ -388,7 +408,6 @@ pub(super) fn placeholder_children_rustfmt(
     }
     module_rustfmt(argv, cwd, env)
 }
-
 pub(super) fn unclosed_rustfmt(
     argv: &[OsString],
     cwd: &Path,
@@ -417,7 +436,6 @@ pub(super) fn unclosed_rustfmt(
         stderr: stderr.into_bytes(),
     })
 }
-
 pub(super) fn buildifier_plain(
     argv: &[OsString],
     _cwd: &Path,
@@ -431,10 +449,6 @@ pub(super) fn buildifier_plain(
         stderr: Vec::new(),
     })
 }
-
-pub(super) const BUILDIFIER_INVALID: &str =
-    r#"{"files":[{"filename":"FILE","formatted":false,"valid":false,"warnings":[]}]}"#;
-
 pub(super) fn buildifier_invalid(
     argv: &[OsString],
     _cwd: &Path,
@@ -449,7 +463,6 @@ pub(super) fn buildifier_invalid(
         stderr: format!("{file}:3:1: syntax error near unexpected token\n").into_bytes(),
     })
 }
-
 pub(super) fn buildifier_hinted(
     argv: &[OsString],
     cwd: &Path,
@@ -462,7 +475,6 @@ pub(super) fn buildifier_hinted(
     );
     buildifier_plain(argv, cwd, env)
 }
-
 pub(super) fn buildifier_far(
     argv: &[OsString],
     _cwd: &Path,
@@ -489,16 +501,6 @@ pub(super) fn garbage_stdout(
         stderr: Vec::new(),
     })
 }
-
-pub(super) const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"FILE","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
-pub(super) const BIOME_LINT_CLEAN: &str =
-    r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[],"command":"lint"}"#;
-pub(super) const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"FILE","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
-pub(super) const BIOME_FMT_CLEAN: &str = r#"{"summary":{},"diagnostics":[],"command":"format"}"#;
-pub(super) const ESLINT_DIRTY: &str = r#"[{"filePath":"FILE","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'unusedVar' is assigned a value but never used.","line":1,"column":7,"endLine":1,"endColumn":16}],"errorCount":1,"warningCount":0}]"#;
-pub(super) const KEEP_SORTED_DIRTY: &str = "# keep-sorted start\nc\nb\na\n# keep-sorted end\n";
-pub(super) const KEEP_SORTED_CLEAN: &str = "# keep-sorted start\na\nb\nc\n# keep-sorted end\n";
-pub(super) const KEEP_SORTED_MESSAGE: &str = "These lines are out of order.";
 
 fn keep_sorted_block(text: &str) -> Option<(usize, usize, Vec<&str>)> {
     let lines: Vec<&str> = text.lines().collect();
@@ -1612,8 +1614,6 @@ fn scratch_home_checker_rejects_home_outside_tmpdir() {
 fn scratch_home_checker_accepts_home_under_tmpdir() {
     assert_hermetic_scratch_home(&hermetic_env(Some("/scratch/t/home")));
 }
-
-pub(super) const MISSPELLED: &str = concat!("te", "h");
 
 pub(super) fn typos_behavior(
     argv: &[OsString],

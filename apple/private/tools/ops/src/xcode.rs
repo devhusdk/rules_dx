@@ -21,6 +21,61 @@ pub const SPCTL: &str = "/usr/sbin/spctl";
 /// The applications.
 pub const APPLICATIONS: &str = "/Applications";
 
+/// The tools.
+pub struct Tools<'a> {
+    /// The developer dir.
+    pub developer_dir: Option<PathBuf>,
+    /// The runner.
+    pub runner: &'a dyn Runner,
+}
+
+impl Tools<'_> {
+    fn cmd(&self, program: &str, args: &[&str]) -> Cmd {
+        Cmd {
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            env: self
+                .developer_dir
+                .iter()
+                .map(|dir| {
+                    (
+                        "DEVELOPER_DIR".to_owned(),
+                        dir.to_string_lossy().into_owned(),
+                    )
+                })
+                .collect(),
+            program: program.to_owned(),
+        }
+    }
+
+    #[must_use]
+    /// Implements run program.
+    #[inline]
+    pub fn run_program(&self, program: &str, args: &[&str]) -> Option<i32> {
+        self.runner.inherit(&self.cmd(program, args))
+    }
+
+    #[must_use]
+    /// Implements tool.
+    #[inline]
+    pub fn tool(&self, program: &str, args: &[&str]) -> Output {
+        self.runner.capture(&self.cmd(program, args))
+    }
+
+    #[must_use]
+    /// Implements xcrun.
+    #[inline]
+    pub fn xcrun(&self, args: &[&str]) -> Output {
+        self.runner.capture(&self.cmd(XCRUN, args))
+    }
+
+    #[must_use]
+    /// Implements xcrun inherit.
+    #[inline]
+    pub fn xcrun_inherit(&self, args: &[&str]) -> Option<i32> {
+        self.runner.inherit(&self.cmd(XCRUN, args))
+    }
+}
+
 #[must_use]
 /// Implements short version.
 #[inline]
@@ -124,59 +179,4 @@ pub fn for_test_runner(env: Env<'_>) -> Result<PathBuf, Failure> {
     env("DEVELOPER_DIR").map(PathBuf::from).ok_or_else(|| {
         usage("neither XCODE_VERSION_OVERRIDE nor DEVELOPER_DIR is set; the test runner selects no Xcode")
     })
-}
-
-/// The tools.
-pub struct Tools<'a> {
-    /// The developer dir.
-    pub developer_dir: Option<PathBuf>,
-    /// The runner.
-    pub runner: &'a dyn Runner,
-}
-
-impl Tools<'_> {
-    fn cmd(&self, program: &str, args: &[&str]) -> Cmd {
-        Cmd {
-            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-            env: self
-                .developer_dir
-                .iter()
-                .map(|dir| {
-                    (
-                        "DEVELOPER_DIR".to_owned(),
-                        dir.to_string_lossy().into_owned(),
-                    )
-                })
-                .collect(),
-            program: program.to_owned(),
-        }
-    }
-
-    #[must_use]
-    /// Implements run program.
-    #[inline]
-    pub fn run_program(&self, program: &str, args: &[&str]) -> Option<i32> {
-        self.runner.inherit(&self.cmd(program, args))
-    }
-
-    #[must_use]
-    /// Implements tool.
-    #[inline]
-    pub fn tool(&self, program: &str, args: &[&str]) -> Output {
-        self.runner.capture(&self.cmd(program, args))
-    }
-
-    #[must_use]
-    /// Implements xcrun.
-    #[inline]
-    pub fn xcrun(&self, args: &[&str]) -> Output {
-        self.runner.capture(&self.cmd(XCRUN, args))
-    }
-
-    #[must_use]
-    /// Implements xcrun inherit.
-    #[inline]
-    pub fn xcrun_inherit(&self, args: &[&str]) -> Option<i32> {
-        self.runner.inherit(&self.cmd(XCRUN, args))
-    }
 }

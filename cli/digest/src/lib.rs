@@ -29,25 +29,11 @@ pub enum DigestError {
 pub struct Digest(pub RawDigest);
 
 impl Digest {
-    /// New.
-    #[must_use]
-    #[inline]
-    pub const fn new(bytes: RawDigest) -> Self {
-        Self(bytes)
-    }
-
     /// As bytes.
     #[must_use]
     #[inline]
     pub const fn as_bytes(&self) -> &RawDigest {
         &self.0
-    }
-
-    /// Into bytes.
-    #[must_use]
-    #[inline]
-    pub const fn into_bytes(self) -> RawDigest {
-        self.0
     }
 
     /// Blake3.
@@ -57,11 +43,18 @@ impl Digest {
         Self(blake3(bytes))
     }
 
-    /// To hex.
+    /// Into bytes.
     #[must_use]
     #[inline]
-    pub fn to_hex(&self) -> String {
-        to_hex(&self.0)
+    pub const fn into_bytes(self) -> RawDigest {
+        self.0
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(bytes: RawDigest) -> Self {
+        Self(bytes)
     }
 
     /// Parse hex.
@@ -72,6 +65,13 @@ impl Digest {
     #[inline]
     pub fn parse_hex(text: &str) -> Result<Self, DigestError> {
         parse_hex(text).map(Self)
+    }
+
+    /// To hex.
+    #[must_use]
+    #[inline]
+    pub fn to_hex(&self) -> String {
+        to_hex(&self.0)
     }
 }
 
@@ -86,6 +86,41 @@ impl From<Digest> for RawDigest {
     #[inline]
     fn from(digest: Digest) -> Self {
         digest.0
+    }
+}
+
+/// `Sha256Writer`.
+#[derive(Default)]
+pub struct Sha256Writer {
+    hasher: Sha256,
+}
+
+impl Sha256Writer {
+    /// Finish hex.
+    #[must_use]
+    #[inline]
+    pub fn finish_hex(self) -> String {
+        hex::encode(self.hasher.finalize())
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl io::Write for Sha256Writer {
+    #[inline]
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    #[inline]
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.hasher.update(buf);
+        Ok(buf.len())
     }
 }
 
@@ -131,41 +166,6 @@ pub fn sha512(bytes: &[u8]) -> [u8; 64] {
 #[inline]
 pub fn verify(expected_hex: &str, actual_hex: &str) -> bool {
     is_hex_any_case(expected_hex, DIGEST_LEN) && expected_hex.eq_ignore_ascii_case(actual_hex)
-}
-
-/// `Sha256Writer`.
-#[derive(Default)]
-pub struct Sha256Writer {
-    hasher: Sha256,
-}
-
-impl Sha256Writer {
-    /// New.
-    #[must_use]
-    #[inline]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Finish hex.
-    #[must_use]
-    #[inline]
-    pub fn finish_hex(self) -> String {
-        hex::encode(self.hasher.finalize())
-    }
-}
-
-impl io::Write for Sha256Writer {
-    #[inline]
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.hasher.update(buf);
-        Ok(buf.len())
-    }
-
-    #[inline]
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 /// Sha256 reader hex.

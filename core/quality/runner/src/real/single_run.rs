@@ -8,30 +8,6 @@ use quality_adapter::parsers::perlcritic::parse_perlcritic;
 use quality_adapter::parsers::typstyle::parse_typstyle;
 use quality_adapter::parsers::xml_check::parse_xml_check;
 
-pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
-    let refs = call
-        .staged
-        .pairs
-        .iter()
-        .map(|pair| pair.1.as_path())
-        .collect();
-    let names = call
-        .staged
-        .pairs
-        .iter()
-        .map(|pair| pair.1.to_string_lossy().into_owned())
-        .collect();
-    (refs, names)
-}
-
-fn run(
-    backend: &RealBackend,
-    call: &CheckCall<'_>,
-    invocation: &Invocation,
-) -> Result<quality_adapter::exec::ChildOutput, RunnerError> {
-    backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)
-}
-
 /// Tools that check every file in one process and parse its output.
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -190,3 +166,27 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
+
+pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
+    let refs = call
+        .staged
+        .pairs
+        .iter()
+        .map(|pair| pair.1.as_path())
+        .collect();
+    let names = call
+        .staged
+        .pairs
+        .iter()
+        .map(|pair| pair.1.to_string_lossy().into_owned())
+        .collect();
+    (refs, names)
+}
+
+fn run(
+    backend: &RealBackend,
+    call: &CheckCall<'_>,
+    invocation: &Invocation,
+) -> Result<quality_adapter::exec::ChildOutput, RunnerError> {
+    backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)
+}

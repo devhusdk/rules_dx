@@ -75,8 +75,8 @@ impl fmt::Display for Error {
 
 impl core::error::Error for Error {
     #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        None
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
     }
 
     #[inline]
@@ -85,8 +85,8 @@ impl core::error::Error for Error {
     }
 
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
     }
 }
 

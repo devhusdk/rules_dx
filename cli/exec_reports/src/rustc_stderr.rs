@@ -2,6 +2,8 @@ use core::mem;
 use serde::Deserialize;
 use serde_json::Value;
 
+const MAX_RELATED: usize = 32;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The action diagnostic type.
 pub struct ActionDiagnostic {
@@ -39,8 +41,6 @@ pub struct ActionRelated {
     /// The role field.
     pub role: &'static str,
 }
-
-const MAX_RELATED: usize = 32;
 
 #[derive(Deserialize)]
 #[expect(
@@ -81,6 +81,11 @@ struct Child {
     message: String,
     #[serde(default)]
     spans: Vec<Span>,
+}
+
+struct Gutter<'input> {
+    content: &'input str,
+    number: Option<u64>,
 }
 
 fn first_line(text: &str) -> &str {
@@ -265,11 +270,6 @@ fn rendered_location(line: &str) -> Option<(String, u64, u64)> {
     Some((file.to_owned(), line, column))
 }
 
-struct Gutter<'input> {
-    content: &'input str,
-    number: Option<u64>,
-}
-
 fn gutter(line: &str) -> Option<Gutter<'_>> {
     let trimmed = line.trim_start();
     let digits = trimmed.chars().take_while(char::is_ascii_digit).count();
@@ -445,6 +445,19 @@ mod tests {
     const CLIPPY_BROKEN: &str = r#"{"$message_type":"diagnostic","message":"this file contains an unclosed delimiter","code":null,"level":"error","spans":[{"file_name":"/s/broken.rs","byte_start":11,"byte_end":11,"line_start":1,"line_end":1,"column_start":12,"column_end":12,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}
 {"$message_type":"diagnostic","message":"aborting due to 1 previous error","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
 
+    const JSON_E0308: &str = r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"src/other.rs","line_start":3,"column_start":14,"is_primary":false,"label":"expected due to this","suggested_replacement":null,"suggestion_applicability":null},{"file_name":"src/main.rs","line_start":4,"column_start":18,"is_primary":true,"label":"expected `i32`, found `&str`","suggested_replacement":null,"suggestion_applicability":null}],"children":[{"message":"the item is defined here\nsecond line","level":"note","spans":[],"children":[]},{"message":"try this","level":"help","spans":[{"file_name":"src/main.rs","line_start":4,"column_start":18,"is_primary":true,"label":null,"suggested_replacement":"1","suggestion_applicability":"MaybeIncorrect"}],"children":[]},{"message":"bad","level":"help","spans":"nope"},42],"rendered":null}"#;
+
+    const RENDERED_E0308: &str = "\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror[E0308]\u{1b}[0m\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m
+\u{1b}[0m   \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m--> \u{1b}[0m\u{1b}[0mcli/cli/src/main.rs:12:26\u{1b}[0m
+\u{1b}[0m   \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m
+\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m12\u{1b}[0m \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m fn _dx_broken() -> u32 { \"x\" }
+\u{1b}[0m   \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m                    \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9m^^^\u{1b}[0m expected `u32`, found `&str`
+
+\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
+
+\u{1b}[0m\u{1b}[1mFor more information about this error, try `rustc --explain E0308`.\u{1b}[0m
+";
+
     #[test]
     fn action_output_reads_errors_and_skips_text_and_summaries() {
         let mut input = String::from("compiling\n");
@@ -474,8 +487,6 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert!(found[0].related.is_empty(), "{found:?}");
     }
-
-    const JSON_E0308: &str = r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"src/other.rs","line_start":3,"column_start":14,"is_primary":false,"label":"expected due to this","suggested_replacement":null,"suggestion_applicability":null},{"file_name":"src/main.rs","line_start":4,"column_start":18,"is_primary":true,"label":"expected `i32`, found `&str`","suggested_replacement":null,"suggestion_applicability":null}],"children":[{"message":"the item is defined here\nsecond line","level":"note","spans":[],"children":[]},{"message":"try this","level":"help","spans":[{"file_name":"src/main.rs","line_start":4,"column_start":18,"is_primary":true,"label":null,"suggested_replacement":"1","suggestion_applicability":"MaybeIncorrect"}],"children":[]},{"message":"bad","level":"help","spans":"nope"},42],"rendered":null}"#;
 
     #[test]
     fn json_errors_carry_labels_notes_and_helps() {
@@ -521,17 +532,6 @@ mod tests {
         assert_eq!(found[1].related.len(), 1);
         assert_eq!(found[1].related[0].message, "two");
     }
-
-    const RENDERED_E0308: &str = "\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror[E0308]\u{1b}[0m\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m
-\u{1b}[0m   \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m--> \u{1b}[0m\u{1b}[0mcli/cli/src/main.rs:12:26\u{1b}[0m
-\u{1b}[0m   \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m
-\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m12\u{1b}[0m \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m fn _dx_broken() -> u32 { \"x\" }
-\u{1b}[0m   \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m                    \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9m^^^\u{1b}[0m expected `u32`, found `&str`
-
-\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
-
-\u{1b}[0m\u{1b}[1mFor more information about this error, try `rustc --explain E0308`.\u{1b}[0m
-";
 
     #[test]
     fn action_output_reads_rendered_errors_with_ansi_codes() {

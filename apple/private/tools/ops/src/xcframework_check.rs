@@ -19,38 +19,6 @@ pub struct Slice {
     pub platforms: Vec<String>,
 }
 
-#[must_use]
-/// Implements parse slice.
-#[inline]
-pub fn parse_slice(loads: &str) -> Slice {
-    let mut found = Slice::default();
-    let mut command = "";
-    for line in loads.lines() {
-        let fields: Vec<&str> = line.split_whitespace().collect();
-        let [first, second, ..] = fields[..] else {
-            continue;
-        };
-        if first == "cmd" {
-            command = second;
-        }
-        match first {
-            "platform" => found.platforms.push(second.to_owned()),
-            "minos" => {
-                if found.minos.is_empty() || components(second) > components(&found.minos) {
-                    second.clone_into(&mut found.minos);
-                }
-            }
-            "name" if command == "LC_ID_DYLIB" && found.install_name.is_empty() => {
-                second.clone_into(&mut found.install_name);
-            }
-            _ => {}
-        }
-    }
-    found.platforms.sort();
-    found.platforms.dedup();
-    found
-}
-
 /// One library of the xcframework, as its index entry and unpacked files describe it.
 struct Library<'a> {
     archs: String,
@@ -305,6 +273,38 @@ impl Check<'_> {
         out.success()
             .then(|| out.stdout.trim_end_matches('\n').to_owned())
     }
+}
+
+#[must_use]
+/// Implements parse slice.
+#[inline]
+pub fn parse_slice(loads: &str) -> Slice {
+    let mut found = Slice::default();
+    let mut command = "";
+    for line in loads.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let [first, second, ..] = fields[..] else {
+            continue;
+        };
+        if first == "cmd" {
+            command = second;
+        }
+        match first {
+            "platform" => found.platforms.push(second.to_owned()),
+            "minos" => {
+                if found.minos.is_empty() || components(second) > components(&found.minos) {
+                    second.clone_into(&mut found.minos);
+                }
+            }
+            "name" if command == "LC_ID_DYLIB" && found.install_name.is_empty() => {
+                second.clone_into(&mut found.install_name);
+            }
+            _ => {}
+        }
+    }
+    found.platforms.sort();
+    found.platforms.dedup();
+    found
 }
 
 fn write(path: &Path, result: io::Result<()>) -> Result<(), Failure> {

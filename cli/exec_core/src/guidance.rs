@@ -3,6 +3,10 @@ use dx_plan::plan::quality;
 
 pub use dx_plan::plan::shell_quote as quote;
 
+/// The evidence gap next.
+pub const EVIDENCE_GAP_NEXT: &str =
+    "next: fix the test or coverage problem reported above and run the command again.";
+
 fn echoed(options: &[String]) -> (Vec<String>, bool) {
     let mut words = Vec::new();
     let mut changed = false;
@@ -141,10 +145,6 @@ pub fn next_action(code: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-
-/// The evidence gap next.
-pub const EVIDENCE_GAP_NEXT: &str =
-    "next: fix the test or coverage problem reported above and run the command again.";
 
 #[cfg(test)]
 mod tests {

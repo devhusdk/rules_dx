@@ -46,6 +46,8 @@ mod tests {
     const INPUTS: &str = "{\"llvm_runtimes\": \"f00d\"}";
     const PINS: &str = "\"\"\"Pins.\"\"\"\n\nSCHEMA = 1\n\nDX_VERSION = \"1.2.3\"\n\nURL_TEMPLATE = \"https://github.com/devhusdk/rules_dx/releases/download/v{version}/{asset}\"\n\nPINS = {}\n";
 
+    const MODULE: &str = "bazel_dep(name = \"llvm\", version = \"1.0\")\nsingle_version_override(\n    module_name = \"llvm\",\n    patches = [\"//patches/llvm:a.patch\"],\n    version = \"1.0\",\n)\n";
+
     fn hash(n: usize) -> String {
         format!("{n:x}")
             .repeat(64)
@@ -800,8 +802,6 @@ mod tests {
             bytes: text.as_bytes().to_vec(),
         }
     }
-
-    const MODULE: &str = "bazel_dep(name = \"llvm\", version = \"1.0\")\nsingle_version_override(\n    module_name = \"llvm\",\n    patches = [\"//patches/llvm:a.patch\"],\n    version = \"1.0\",\n)\n";
 
     #[test]
     fn the_fingerprint_follows_the_declared_inputs_and_nothing_else() {

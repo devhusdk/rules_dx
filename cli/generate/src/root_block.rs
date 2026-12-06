@@ -14,6 +14,18 @@ const SEEN_BY_DX: &[&str] = &[
     "//.dx:__subpackages__",
 ];
 
+struct Export {
+    files: Vec<String>,
+    visibility: Option<Vec<String>>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Token {
+    Str(String),
+    Word(String),
+    Punct(char),
+}
+
 pub(crate) fn render(
     build: Option<&RootBuild>,
     wanted: &BTreeSet<&str>,
@@ -95,18 +107,6 @@ fn block_text(files: &BTreeSet<&str>) -> String {
         "{BEGIN}\nexports_files(\n    {},\n    visibility = [\"//.dx:__pkg__\"],\n)\n{END}\n",
         crate::list(&files, 4)
     )
-}
-
-struct Export {
-    files: Vec<String>,
-    visibility: Option<Vec<String>>,
-}
-
-#[derive(Debug, PartialEq)]
-enum Token {
-    Str(String),
-    Word(String),
-    Punct(char),
 }
 
 fn tokens(text: &str) -> Vec<Token> {

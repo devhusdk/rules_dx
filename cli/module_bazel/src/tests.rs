@@ -1,5 +1,13 @@
 use super::*;
 
+const MAVEN_HEAD: &str = "bazel_dep(name = \"rules_jvm_external\", version = \"6.0\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+
+const PATCHED: &str = "bazel_dep(name = \"demo\", version = \"1.0.0\")\nsingle_version_override(\n    module_name = \"demo\",\n    patch_strip = 1,\n    patches = [\"//patches/demo:fix.patch\"],\n    version = \"1.0.0\",\n)\n";
+
+const DX_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"my_dx\")\n";
+
+const NPM_BZL: &str = "@aspect_rules_js//npm:extensions.bzl";
+
 fn parse(source: &str) -> ModuleFile {
     ModuleFile::parse(source).expect("parses")
 }
@@ -675,8 +683,6 @@ fn insert_bazel_dep_rejects_declared_and_unsafe_names() {
     ));
 }
 
-const MAVEN_HEAD: &str = "bazel_dep(name = \"rules_jvm_external\", version = \"6.0\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
-
 fn insert_artifact(body: &str) -> Result<String, ModuleError> {
     ModuleFile::parse(&format!("{MAVEN_HEAD}{body}"))?.insert_maven_artifact("g:a:1.0.0")
 }
@@ -972,8 +978,6 @@ fn label_path_maps_main_repository_labels_only() {
         assert!(label_path(label).is_err(), "{label}");
     }
 }
-
-const PATCHED: &str = "bazel_dep(name = \"demo\", version = \"1.0.0\")\nsingle_version_override(\n    module_name = \"demo\",\n    patch_strip = 1,\n    patches = [\"//patches/demo:fix.patch\"],\n    version = \"1.0.0\",\n)\n";
 
 #[test]
 fn single_version_override_is_found_missing_ambiguous_or_computed() {
@@ -1468,8 +1472,6 @@ fn nuget_locks_are_the_nuget_extension_lock_tags() {
     assert_eq!(locks, [("nuget", "//third_party/dotnet:nuget.lock.json")]);
 }
 
-const DX_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"my_dx\")\n";
-
 fn missing(label: &str) -> Result<String, String> {
     Err(format!("workspace input {label}"))
 }
@@ -1528,8 +1530,6 @@ fn tag(name: &str, key: &str, value: &str) -> NewTag {
         args: vec![(key.to_owned(), Arg::Str(value.to_owned()))],
     }
 }
-
-const NPM_BZL: &str = "@aspect_rules_js//npm:extensions.bzl";
 
 #[test]
 fn insert_extension_block_appends_and_keeps_other_bytes() {

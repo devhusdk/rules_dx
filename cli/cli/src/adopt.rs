@@ -1,10 +1,7 @@
-use dx_error::DxError;
-use dx_plan::resolve::QueryRunner;
-use std::path::Path;
-
 pub(crate) mod agents;
 pub(crate) mod claude_md;
 mod completion;
+
 mod config;
 mod copilot_md;
 mod init;
@@ -16,6 +13,9 @@ mod test_support;
 mod upgrade;
 pub(crate) mod watch;
 mod wiring;
+use dx_error::DxError;
+use dx_plan::resolve::QueryRunner;
+use std::path::Path;
 
 use std::io::Write;
 

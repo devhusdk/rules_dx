@@ -127,6 +127,169 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "erlfmt",
+        invocation: Some(|input| Ok(commands::erlfmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "mix_format",
+        invocation: Some(|input| {
+            Ok(commands::mix_format_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "perltidy",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution(
+                    "perltidy",
+                    "perltidy checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::perltidy_check(
+                &input.tool.binary,
+                file,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "rubocop",
+        invocation: Some(|input| {
+            Ok(if input.capability == "format" {
+                commands::rubocop_format_check(&input.tool.binary, input.refs, input.config)
+            } else {
+                commands::rubocop_check(&input.tool.binary, input.refs, input.config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "phpstan",
+        invocation: Some(|input| {
+            Ok(phpstan_setup(
+                &input.tool.binary,
+                input.staged,
+                input.scratch_root,
+                input.config,
+                input.refs,
+            )
+            .invocation)
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "sorbet",
+        invocation: Some(|input| {
+            let deps = sorbet_deps(input.staged, input.scratch_root);
+            let mut inputs: Vec<&Path> = input.refs.to_vec();
+            inputs.extend(deps.iter().map(PathBuf::as_path));
+            Ok(commands::sorbet_check(&input.tool.binary, &inputs))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "ormolu",
+        invocation: Some(|input| Ok(commands::ormolu_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "selene",
+        invocation: Some(|input| {
+            Ok(commands::selene_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "stylua",
+        invocation: Some(|input| {
+            Ok(commands::stylua_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "yamllint",
+        invocation: Some(|input| {
+            Ok(commands::yamllint_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "shellcheck",
+        invocation: Some(|input| {
+            Ok(commands::shellcheck_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "hadolint",
+        invocation: Some(|input| {
+            Ok(commands::hadolint_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "hadolint")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "checkmake",
+        invocation: Some(|input| {
+            Ok(commands::checkmake_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "checkmake")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+];
+
+/// What one phpstan spawn needs: the invocation, and the tmp dir and generated config it reads, as the full runner and the split plan both lay them out under `root`.
+pub(super) struct PhpstanSetup {
+    pub invocation: Invocation,
+    pub neon: PathBuf,
+    pub neon_text: String,
+    pub tmp_dir: PathBuf,
+}
+
 fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
@@ -436,14 +599,6 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         }
     }
     Ok(findings)
-}
-
-/// What one phpstan spawn needs: the invocation, and the tmp dir and generated config it reads, as the full runner and the split plan both lay them out under `root`.
-pub(super) struct PhpstanSetup {
-    pub invocation: Invocation,
-    pub neon: PathBuf,
-    pub neon_text: String,
-    pub tmp_dir: PathBuf,
 }
 
 pub(super) fn phpstan_setup(
@@ -837,158 +992,3 @@ fn lint_family(
         backend.check_file_family_delegated(tool_id, tool, pairs)
     }
 }
-
-pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
-    SplitCheck {
-        each_file: false,
-        id: "erlfmt",
-        invocation: Some(|input| Ok(commands::erlfmt_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "mix_format",
-        invocation: Some(|input| {
-            Ok(commands::mix_format_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: true,
-        id: "perltidy",
-        invocation: Some(|input| {
-            let [file] = input.refs else {
-                return Err(execution(
-                    "perltidy",
-                    "perltidy checks one file per spawn".to_owned(),
-                ));
-            };
-            Ok(commands::perltidy_check(
-                &input.tool.binary,
-                file,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "rubocop",
-        invocation: Some(|input| {
-            Ok(if input.capability == "format" {
-                commands::rubocop_format_check(&input.tool.binary, input.refs, input.config)
-            } else {
-                commands::rubocop_check(&input.tool.binary, input.refs, input.config)
-            })
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "phpstan",
-        invocation: Some(|input| {
-            Ok(phpstan_setup(
-                &input.tool.binary,
-                input.staged,
-                input.scratch_root,
-                input.config,
-                input.refs,
-            )
-            .invocation)
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "sorbet",
-        invocation: Some(|input| {
-            let deps = sorbet_deps(input.staged, input.scratch_root);
-            let mut inputs: Vec<&Path> = input.refs.to_vec();
-            inputs.extend(deps.iter().map(PathBuf::as_path));
-            Ok(commands::sorbet_check(&input.tool.binary, &inputs))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: true,
-        id: "ormolu",
-        invocation: Some(|input| Ok(commands::ormolu_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "selene",
-        invocation: Some(|input| {
-            Ok(commands::selene_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "stylua",
-        invocation: Some(|input| {
-            Ok(commands::stylua_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "yamllint",
-        invocation: Some(|input| {
-            Ok(commands::yamllint_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "shellcheck",
-        invocation: Some(|input| {
-            Ok(commands::shellcheck_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "hadolint",
-        invocation: Some(|input| {
-            Ok(commands::hadolint_check(
-                &input.tool.binary,
-                input.refs,
-                required_config(input, "hadolint")?,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "checkmake",
-        invocation: Some(|input| {
-            Ok(commands::checkmake_check(
-                &input.tool.binary,
-                input.refs,
-                required_config(input, "checkmake")?,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-];

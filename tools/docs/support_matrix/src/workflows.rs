@@ -3,6 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+/// The `HOSTS_TABLE` constant.
+pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
+
+const HOSTS_WORKFLOW: &str = "./.github/workflows/hosts.yml";
+
+const HOSTS_PLATFORMS: &str = "needs.hosts.outputs.platforms";
+
 /// The `WorkflowError` struct.
 #[derive(Debug)]
 pub struct WorkflowError {
@@ -128,27 +135,6 @@ impl core::error::Error for WorkflowError {
     }
 }
 
-fn error(path: &str, problem: Problem) -> WorkflowError {
-    WorkflowError {
-        path: path.to_owned(),
-        problem,
-    }
-}
-
-fn field<'input>(value: &'input Value, key: &str) -> &'input Value {
-    static NULL: Value = Value::Null;
-    value.get(key).unwrap_or(&NULL)
-}
-
-fn document(path: &str, text: &str) -> Result<Value, WorkflowError> {
-    yaml_serde::from_str(text).map_err(|source| error(path, Problem::Yaml(source)))
-}
-
-/// The `HOSTS_TABLE` constant.
-pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
-const HOSTS_WORKFLOW: &str = "./.github/workflows/hosts.yml";
-const HOSTS_PLATFORMS: &str = "needs.hosts.outputs.platforms";
-
 /// The `CheckJob` struct.
 #[derive(Debug)]
 pub struct CheckJob {
@@ -156,6 +142,20 @@ pub struct CheckJob {
     pub platforms: Vec<String>,
     /// The `skipped_tags` field.
     pub skipped_tags: Vec<String>,
+}
+fn error(path: &str, problem: Problem) -> WorkflowError {
+    WorkflowError {
+        path: path.to_owned(),
+        problem,
+    }
+}
+fn field<'input>(value: &'input Value, key: &str) -> &'input Value {
+    static NULL: Value = Value::Null;
+    value.get(key).unwrap_or(&NULL)
+}
+
+fn document(path: &str, text: &str) -> Result<Value, WorkflowError> {
+    yaml_serde::from_str(text).map_err(|source| error(path, Problem::Yaml(source)))
 }
 
 /// The `check_job` function.

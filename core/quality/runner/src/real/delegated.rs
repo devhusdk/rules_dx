@@ -186,6 +186,141 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "clippy",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "clang_syntax",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "csc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "elixirc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "erlc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "errcheck",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "flang",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "fsc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ghc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "gotype",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "govet",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "javac",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "kotlinc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ldc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "nvcc_syntax",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ocaml",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "roslyn",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "rustc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "scalac",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "swiftc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "tsc",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "zig",
+        invocation: None,
+        per_file_on_failure: |_| false,
+    },
+];
+
 type LogParser = fn(&[u8], Option<i32>, &[&str]) -> Result<Vec<FileFinding>, ParseError>;
 
 struct DotnetLog {
@@ -214,195 +349,9 @@ enum ReplayParser {
     One(LogParser),
 }
 
-pub(super) fn build_dep_diagnostics(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<Diagnostic>, RunnerError> {
-    let (rule_id, unused) = match tool_id {
-        "clippy" | "rustc" => (rust_unused_deps::RULE_ID, rust_unused(tool_id, tool)?),
-        "javac" | "kotlinc" => (jvm_unused_deps::RULE_ID, jvm_unused(tool_id, tool)?),
-        "scalac" => (jvm_unused_deps::RULE_ID, scalac_unused(tool_id, tool)?),
-        "roslyn" => (UNUSED_REFERENCE_RULE, csharp_unused(tool_id, tool)?),
-        _ => return Ok(Vec::new()),
-    };
-    let mut found: Vec<Diagnostic> = unused
-        .into_iter()
-        .map(|item| Diagnostic {
-            severity: Severity::Warning as i32,
-            message: item.message(),
-            tool_id: tool_id.to_owned(),
-            rule_id: rule_id.to_owned(),
-            build_dep: Some(BuildDep {
-                package: item.package,
-                target: item.target,
-                dependency: item.dependency,
-                ..Default::default()
-            }),
-            ..Default::default()
-        })
-        .collect();
-    if matches!(tool_id, "javac" | "kotlinc" | "scalac") {
-        for item in jvm_missing(tool_id, tool)? {
-            found.push(Diagnostic {
-                severity: Severity::Warning as i32,
-                message: item.message(),
-                tool_id: tool_id.to_owned(),
-                rule_id: "missing_deps".to_owned(),
-                build_dep: Some(BuildDep {
-                    package: item.package,
-                    target: item.target,
-                    missing: true,
-                    label: item.label,
-                    ..Default::default()
-                }),
-                ..Default::default()
-            });
-        }
-    }
-    Ok(found)
-}
-
-fn rust_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    use std::fs;
-    let mut stream = Vec::new();
-    for path in &tool.upstream_diagnostics {
-        stream.extend(
-            fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
-        );
-        stream.push(b'\n');
-    }
-    parsed(
-        tool_id,
-        rust_unused_deps::parse_unused_dependencies(&stream),
-    )
-}
-
-fn jvm_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
-        return Ok(Vec::new());
-    };
-    parsed(
-        tool_id,
-        jvm_unused_deps::parse_unused_dependencies(name, &map, &jdeps),
-    )
-}
-
-fn jvm_missing(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<jvm_unused_deps::MissingDependency>, RunnerError> {
-    if tool_id == "scalac" {
-        let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
-            return Ok(Vec::new());
-        };
-        return parsed(
-            tool_id,
-            jvm_unused_deps::parse_scalac_missing_dependencies(&map, &log),
-        );
-    }
-    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
-        return Ok(Vec::new());
-    };
-    parsed(
-        tool_id,
-        jvm_unused_deps::parse_missing_dependencies(name, &map, &jdeps),
-    )
-}
-
 type JvmInputs = Option<(&'static str, Vec<u8>, Vec<u8>)>;
 
-fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> {
-    use std::fs;
-    let name = if tool_id == "javac" {
-        "javac"
-    } else {
-        "kotlinc"
-    };
-    let find = |suffix: &str| {
-        tool.upstream_diagnostics
-            .iter()
-            .find(|path| path.to_string_lossy().ends_with(suffix))
-    };
-    let (Some(map), Some(jdeps)) = (find(".unused_deps.jsonl"), find(".jdeps")) else {
-        return Ok(None);
-    };
-    let read = |path: &PathBuf| {
-        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
-    };
-    Ok(Some((name, read(map)?, read(jdeps)?)))
-}
-
-fn scalac_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
-        return Ok(Vec::new());
-    };
-    parsed(
-        tool_id,
-        jvm_unused_deps::parse_scalac_unused_dependencies(&map, &log),
-    )
-}
-
 type ScalacInputs = Option<(Vec<u8>, Vec<u8>)>;
-
-fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerError> {
-    use std::fs;
-    let Some(map) = tool
-        .upstream_diagnostics
-        .iter()
-        .find(|path| path.to_string_lossy().ends_with(".unused_deps.jsonl"))
-    else {
-        return Ok(None);
-    };
-    let Some(log) = tool
-        .upstream_diagnostics
-        .iter()
-        .find(|path| !path.to_string_lossy().ends_with(".unused_deps.jsonl"))
-    else {
-        return Ok(None);
-    };
-    let read = |path: &PathBuf| {
-        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
-    };
-    Ok(Some((read(map)?, read(log)?)))
-}
-
-fn csharp_unused(
-    tool_id: &str,
-    tool: &RealTool,
-) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
-    use std::fs;
-    let mut common: Option<Vec<rust_unused_deps::UnusedDependency>> = None;
-    for path in &tool.upstream_diagnostics {
-        let Some(tfm) = path.file_stem().and_then(|stem| stem.to_str()) else {
-            continue;
-        };
-        let key = format!("dx-roslyn/{tfm}/deps.json");
-        let Some(entry) = tool.tool_files.iter().find(|candidate| candidate.0 == key) else {
-            continue;
-        };
-        let sarif = fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-        let unused = parsed(tool_id, parse_unused_references(&sarif, &entry.1))?;
-        common = Some(match common {
-            None => unused,
-            Some(kept) => kept
-                .into_iter()
-                .filter(|item| unused.contains(item))
-                .collect(),
-        });
-    }
-    Ok(common.unwrap_or_default())
-}
 
 impl RealBackend {
     #[expect(
@@ -1065,6 +1014,192 @@ impl RealBackend {
     }
 }
 
+pub(super) fn build_dep_diagnostics(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<Diagnostic>, RunnerError> {
+    let (rule_id, unused) = match tool_id {
+        "clippy" | "rustc" => (rust_unused_deps::RULE_ID, rust_unused(tool_id, tool)?),
+        "javac" | "kotlinc" => (jvm_unused_deps::RULE_ID, jvm_unused(tool_id, tool)?),
+        "scalac" => (jvm_unused_deps::RULE_ID, scalac_unused(tool_id, tool)?),
+        "roslyn" => (UNUSED_REFERENCE_RULE, csharp_unused(tool_id, tool)?),
+        _ => return Ok(Vec::new()),
+    };
+    let mut found: Vec<Diagnostic> = unused
+        .into_iter()
+        .map(|item| Diagnostic {
+            severity: Severity::Warning as i32,
+            message: item.message(),
+            tool_id: tool_id.to_owned(),
+            rule_id: rule_id.to_owned(),
+            build_dep: Some(BuildDep {
+                package: item.package,
+                target: item.target,
+                dependency: item.dependency,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
+    if matches!(tool_id, "javac" | "kotlinc" | "scalac") {
+        for item in jvm_missing(tool_id, tool)? {
+            found.push(Diagnostic {
+                severity: Severity::Warning as i32,
+                message: item.message(),
+                tool_id: tool_id.to_owned(),
+                rule_id: "missing_deps".to_owned(),
+                build_dep: Some(BuildDep {
+                    package: item.package,
+                    target: item.target,
+                    missing: true,
+                    label: item.label,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+    }
+    Ok(found)
+}
+
+fn rust_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    use std::fs;
+    let mut stream = Vec::new();
+    for path in &tool.upstream_diagnostics {
+        stream.extend(
+            fs::read(path)
+                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
+        );
+        stream.push(b'\n');
+    }
+    parsed(
+        tool_id,
+        rust_unused_deps::parse_unused_dependencies(&stream),
+    )
+}
+
+fn jvm_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
+        return Ok(Vec::new());
+    };
+    parsed(
+        tool_id,
+        jvm_unused_deps::parse_unused_dependencies(name, &map, &jdeps),
+    )
+}
+
+fn jvm_missing(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<jvm_unused_deps::MissingDependency>, RunnerError> {
+    if tool_id == "scalac" {
+        let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
+            return Ok(Vec::new());
+        };
+        return parsed(
+            tool_id,
+            jvm_unused_deps::parse_scalac_missing_dependencies(&map, &log),
+        );
+    }
+    let Some((name, map, jdeps)) = jvm_inputs(tool_id, tool)? else {
+        return Ok(Vec::new());
+    };
+    parsed(
+        tool_id,
+        jvm_unused_deps::parse_missing_dependencies(name, &map, &jdeps),
+    )
+}
+
+fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> {
+    use std::fs;
+    let name = if tool_id == "javac" {
+        "javac"
+    } else {
+        "kotlinc"
+    };
+    let find = |suffix: &str| {
+        tool.upstream_diagnostics
+            .iter()
+            .find(|path| path.to_string_lossy().ends_with(suffix))
+    };
+    let (Some(map), Some(jdeps)) = (find(".unused_deps.jsonl"), find(".jdeps")) else {
+        return Ok(None);
+    };
+    let read = |path: &PathBuf| {
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+    };
+    Ok(Some((name, read(map)?, read(jdeps)?)))
+}
+
+fn scalac_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    let Some((map, log)) = scalac_inputs(tool_id, tool)? else {
+        return Ok(Vec::new());
+    };
+    parsed(
+        tool_id,
+        jvm_unused_deps::parse_scalac_unused_dependencies(&map, &log),
+    )
+}
+
+fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerError> {
+    use std::fs;
+    let Some(map) = tool
+        .upstream_diagnostics
+        .iter()
+        .find(|path| path.to_string_lossy().ends_with(".unused_deps.jsonl"))
+    else {
+        return Ok(None);
+    };
+    let Some(log) = tool
+        .upstream_diagnostics
+        .iter()
+        .find(|path| !path.to_string_lossy().ends_with(".unused_deps.jsonl"))
+    else {
+        return Ok(None);
+    };
+    let read = |path: &PathBuf| {
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+    };
+    Ok(Some((read(map)?, read(log)?)))
+}
+
+fn csharp_unused(
+    tool_id: &str,
+    tool: &RealTool,
+) -> Result<Vec<rust_unused_deps::UnusedDependency>, RunnerError> {
+    use std::fs;
+    let mut common: Option<Vec<rust_unused_deps::UnusedDependency>> = None;
+    for path in &tool.upstream_diagnostics {
+        let Some(tfm) = path.file_stem().and_then(|stem| stem.to_str()) else {
+            continue;
+        };
+        let key = format!("dx-roslyn/{tfm}/deps.json");
+        let Some(entry) = tool.tool_files.iter().find(|candidate| candidate.0 == key) else {
+            continue;
+        };
+        let sarif = fs::read(path)
+            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
+        let unused = parsed(tool_id, parse_unused_references(&sarif, &entry.1))?;
+        common = Some(match common {
+            None => unused,
+            Some(kept) => kept
+                .into_iter()
+                .filter(|item| unused.contains(item))
+                .collect(),
+        });
+    }
+    Ok(common.unwrap_or_default())
+}
+
 pub(super) fn merge_pivot_findings(pivots: Vec<(String, Vec<FileFinding>)>) -> Vec<FileFinding> {
     let total = pivots.len();
     let mut merged: Vec<(FileFinding, Vec<String>)> = Vec::new();
@@ -1106,138 +1241,3 @@ fn is_unit_report(bytes: &[u8]) -> bool {
             .is_some_and(|map| !map.contains_key("code"))
     })
 }
-
-pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
-    SplitCheck {
-        each_file: false,
-        id: "clippy",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "clang_syntax",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "csc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "elixirc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "erlc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "errcheck",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "flang",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "fsc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "ghc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "gotype",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "govet",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "javac",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "kotlinc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "ldc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "nvcc_syntax",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "ocaml",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "roslyn",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "rustc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "scalac",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "swiftc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "tsc",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "zig",
-        invocation: None,
-        per_file_on_failure: |_| false,
-    },
-];

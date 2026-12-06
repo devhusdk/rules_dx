@@ -7,6 +7,75 @@ use super::real_fixtures::*;
 use super::*;
 use core::fmt::Write as _;
 
+const PERLCRITIC_PROFILE: &str = "core/quality/configs/perlcritic/config.perlcriticrc";
+
+const ROSLYN_CLEAN: &str =
+    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[]}]}"#;
+
+const ROSLYN_SOURCE: &str = "a\nb\nc\n";
+
+const FSC_ERROR: &str = "/work/root/src/a.fs(2,1): error FS0001: boom\n";
+
+const ERLC_SOURCE: &str = "-module(a).\n\n\n\n    f(X) -> ok.\n";
+
+const ERLC_LOG: &str = "src/a.erl:5:9: Warning: variable 'X' is unused\n";
+
+const ELIXIRC_SOURCE: &str = "defmodule A do\n  def f(x), do: :ok\nend\n";
+
+const ELIXIRC_LOG: &str = "    warning: variable \"x\" is unused (if the variable is not meant to be used, prefix it with an underscore)\n    \u{2502}\n  2 \u{2502}   def f(x), do: :ok\n    \u{2502}         ~\n    \u{2502}\n    \u{2514}\u{2500} lib/a.ex:2:9: A.f/1\n";
+
+const COMPILE_CHECK_SOURCE: &str = "abcdefghij\nabcdefghij\nabcdefghij\nabcdefghij\n";
+
+const COMPILE_CHECK_CASES: [(&str, &str, &str, &str); 6] = [
+    (
+        "flang",
+        "src/a.f90",
+        "src/a.f90:3:7: error: No explicit type declared for 'y'\nerror: Semantic errors in src/a.f90\n",
+        "src/gen.f90:3:7: error: No explicit type declared for 'y'\n",
+    ),
+    (
+        "ghc",
+        "src/A.hs",
+        "{\"version\":\"1.1\",\"span\":{\"file\":\"src/A.hs\",\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":10}},\"severity\":\"Error\",\"code\":88464,\"message\":[\"Variable not in scope: y\"]}\n",
+        "{\"version\":\"1.1\",\"span\":{\"file\":\"src/Gen.hs\",\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":10}},\"severity\":\"Error\",\"code\":88464,\"message\":[\"Variable not in scope: y\"]}\n",
+    ),
+    (
+        "ldc",
+        "src/a.d",
+        "src/a.d:4:9: Error: undefined identifier `y`\n",
+        "src/gen.d:4:9: Error: undefined identifier `y`\n",
+    ),
+    (
+        "ocaml",
+        "src/a.ml",
+        "File \"src/a.ml\", line 4, characters 8-9:\nError: Unbound value y\n",
+        "File \"src/gen.ml\", line 4, characters 8-9:\nError: Unbound value y\n",
+    ),
+    (
+        "swiftc",
+        "src/a.swift",
+        "src/a.swift:4:9: error: cannot find 'y' in scope\n",
+        "src/gen.swift:4:9: error: cannot find 'y' in scope\n",
+    ),
+    (
+        "zig",
+        "src/a.zig",
+        "src/a.zig:4:9: error: use of undeclared identifier 'y'\n",
+        "src/gen.zig:4:9: error: use of undeclared identifier 'y'\n",
+    ),
+];
+
+const TSC_SOURCE: &str = "export const n: number = 'x';\n";
+
+const TSC_OWNED: &str =
+    "src/a.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.\n";
+
+const JAVAC_SOURCE: &str = "class A {\n  int f() { return \"s\"; }\n}\n";
+
+const KOTLINC_SOURCE: &str = "fun f(): Int {\n  return \"s\"\n}\n";
+
+const SCALAC_SOURCE: &str = "object A { val n: Int = \"s\" }\n";
+
 #[test]
 fn delegated_diagnostics_fail_closed_when_missing_or_malformed() {
     for tool_id in [
@@ -1165,8 +1234,6 @@ pub(super) fn perltidy_fix_keeps_a_file_it_could_not_parse() {
     assert_eq!(kept, broken);
 }
 
-const PERLCRITIC_PROFILE: &str = "core/quality/configs/perlcritic/config.perlcriticrc";
-
 fn perlcritic_behavior(
     argv: &[OsString],
     _cwd: &Path,
@@ -1622,9 +1689,6 @@ pub(super) fn mix_format_fix_keeps_a_file_it_could_not_parse() {
     assert_eq!(kept, broken);
 }
 
-const ROSLYN_CLEAN: &str =
-    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[]}]}"#;
-
 #[test]
 fn delegated_roslyn_fails_closed_without_the_csc_exit_status() {
     for exit in [None, Some("oops")] {
@@ -1683,8 +1747,6 @@ fn roslyn_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealT
     tool
 }
 
-const ROSLYN_SOURCE: &str = "a\nb\nc\n";
-
 #[test]
 fn delegated_roslyn_reports_a_finding_shared_by_every_framework_once() {
     let scratch = tempfile::tempdir().expect("scratch");
@@ -1702,7 +1764,6 @@ fn delegated_roslyn_reports_a_finding_shared_by_every_framework_once() {
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].message, "shared");
 }
-
 #[test]
 fn delegated_roslyn_marks_a_finding_with_the_frameworks_that_report_it() {
     let scratch = tempfile::tempdir().expect("scratch");
@@ -1777,7 +1838,6 @@ fn delegated_roslyn_fails_closed_on_one_malformed_framework_log() {
             .is_err()
     );
 }
-
 #[test]
 fn delegated_csc_keeps_compiler_diagnostics_and_drops_analyzers() {
     let scratch = tempfile::tempdir().expect("scratch");
@@ -1820,8 +1880,6 @@ fn fsc_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealTool
     }
     tool
 }
-
-const FSC_ERROR: &str = "/work/root/src/a.fs(2,1): error FS0001: boom\n";
 
 #[test]
 fn delegated_fsc_reports_errors_reanchored_to_the_staged_source() {
@@ -1870,9 +1928,6 @@ fn delegated_fsc_merges_frameworks_and_fails_on_a_silent_failure() {
     );
 }
 
-const ERLC_SOURCE: &str = "-module(a).\n\n\n\n    f(X) -> ok.\n";
-const ERLC_LOG: &str = "src/a.erl:5:9: Warning: variable 'X' is unused\n";
-
 #[test]
 fn delegated_erlc_reports_warnings_reanchored_to_the_staged_source() {
     let scratch = tempfile::tempdir().expect("scratch");
@@ -1902,9 +1957,6 @@ fn delegated_erlc_requires_the_exit_status() {
         .expect_err("missing exit");
     assert!(error.to_string().contains("erlc exit status"), "{error}");
 }
-
-const ELIXIRC_SOURCE: &str = "defmodule A do\n  def f(x), do: :ok\nend\n";
-const ELIXIRC_LOG: &str = "    warning: variable \"x\" is unused (if the variable is not meant to be used, prefix it with an underscore)\n    \u{2502}\n  2 \u{2502}   def f(x), do: :ok\n    \u{2502}         ~\n    \u{2502}\n    \u{2514}\u{2500} lib/a.ex:2:9: A.f/1\n";
 
 #[test]
 fn delegated_elixirc_reports_warnings_reanchored_to_the_staged_source() {
@@ -1957,7 +2009,6 @@ fn clang_syntax_driver_tool(log: &Path, exit: Option<&str>, driver: Option<&str>
     }
     tool
 }
-
 fn nvcc_syntax_tool(log: &Path, exit: Option<&str>) -> RealTool {
     let stem = log.file_stem().and_then(|s| s.to_str()).expect("stem");
     let mut tool = delegated_tool(log.to_path_buf());
@@ -1986,47 +2037,6 @@ fn compile_check_tool(tool_id: &str, log: &Path, exit: Option<&str>) -> RealTool
     let _: &str = tool_id;
     tool
 }
-
-const COMPILE_CHECK_SOURCE: &str = "abcdefghij\nabcdefghij\nabcdefghij\nabcdefghij\n";
-
-const COMPILE_CHECK_CASES: [(&str, &str, &str, &str); 6] = [
-    (
-        "flang",
-        "src/a.f90",
-        "src/a.f90:3:7: error: No explicit type declared for 'y'\nerror: Semantic errors in src/a.f90\n",
-        "src/gen.f90:3:7: error: No explicit type declared for 'y'\n",
-    ),
-    (
-        "ghc",
-        "src/A.hs",
-        "{\"version\":\"1.1\",\"span\":{\"file\":\"src/A.hs\",\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":10}},\"severity\":\"Error\",\"code\":88464,\"message\":[\"Variable not in scope: y\"]}\n",
-        "{\"version\":\"1.1\",\"span\":{\"file\":\"src/Gen.hs\",\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":10}},\"severity\":\"Error\",\"code\":88464,\"message\":[\"Variable not in scope: y\"]}\n",
-    ),
-    (
-        "ldc",
-        "src/a.d",
-        "src/a.d:4:9: Error: undefined identifier `y`\n",
-        "src/gen.d:4:9: Error: undefined identifier `y`\n",
-    ),
-    (
-        "ocaml",
-        "src/a.ml",
-        "File \"src/a.ml\", line 4, characters 8-9:\nError: Unbound value y\n",
-        "File \"src/gen.ml\", line 4, characters 8-9:\nError: Unbound value y\n",
-    ),
-    (
-        "swiftc",
-        "src/a.swift",
-        "src/a.swift:4:9: error: cannot find 'y' in scope\n",
-        "src/gen.swift:4:9: error: cannot find 'y' in scope\n",
-    ),
-    (
-        "zig",
-        "src/a.zig",
-        "src/a.zig:4:9: error: use of undeclared identifier 'y'\n",
-        "src/gen.zig:4:9: error: use of undeclared identifier 'y'\n",
-    ),
-];
 
 #[test]
 fn delegated_compile_check_reads_clean_and_owned_errors() {
@@ -2084,10 +2094,6 @@ fn delegated_compile_check_fails_closed() {
         assert!(error.to_string().contains("requires upstream diagnostics"));
     }
 }
-
-const TSC_SOURCE: &str = "export const n: number = 'x';\n";
-const TSC_OWNED: &str =
-    "src/a.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.\n";
 
 fn tsc_tool(report: &Path, exit: Option<&str>) -> RealTool {
     let mut tool = delegated_tool(report.to_path_buf());
@@ -2272,8 +2278,6 @@ fn delegated_tsc_fails_closed_without_its_inputs() {
     assert!(error.to_string().contains("diagnostics"), "{error}");
 }
 
-const JAVAC_SOURCE: &str = "class A {\n  int f() { return \"s\"; }\n}\n";
-
 fn javac_log(exit: i32, file: &str) -> String {
     let diagnostics = if exit == 0i32 {
         String::new()
@@ -2332,8 +2336,6 @@ fn delegated_javac_fails_closed_without_its_log() {
     assert!(error.to_string().contains("check log"), "{error}");
 }
 
-const KOTLINC_SOURCE: &str = "fun f(): Int {\n  return \"s\"\n}\n";
-
 fn kotlinc_log(exit: i32, file: &str) -> String {
     let diagnostics = if exit == 0i32 {
         String::new()
@@ -2391,8 +2393,6 @@ fn delegated_kotlinc_fails_closed_without_its_log() {
         .expect_err("missing log");
     assert!(error.to_string().contains("check log"), "{error}");
 }
-
-const SCALAC_SOURCE: &str = "object A { val n: Int = \"s\" }\n";
 
 fn scalac_log(exit: i32, file: &str) -> String {
     let diagnostics = if exit == 0i32 {

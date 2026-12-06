@@ -15,6 +15,9 @@ mod quality_reports;
 mod quality_security;
 mod results;
 
+#[cfg(test)]
+#[path = "quality_skip_notes_tests.rs"]
+mod quality_skip_notes_tests;
 use crate::check_build::{SharedChecks, SharedRead};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
@@ -54,7 +57,38 @@ use dx_plan::resolve::{
 use quality_runner::entry;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
 use std::rc::Rc;
+
+struct Settled {
+    applied: BTreeMap<String, bool>,
+    failed: bool,
+    not_applied: Vec<(String, &'static str)>,
+    sources: BTreeMap<String, SourceRead>,
+    status: Vec<DiagnosticEvent>,
+}
+
+struct BepRead {
+    events: Option<Rc<dx_bep::OutputEvents>>,
+    foreign: dx_bep::Foreign,
+    owned: bool,
+    path: PathBuf,
+}
+
+impl BepRead {
+    fn discard(&self) {
+        if self.owned {
+            remove_scratch(&self.path);
+        }
+    }
+}
+
+struct BuildRun {
+    actions: Option<ActionCounts>,
+    build_stage: bool,
+    code: i32,
+    compile_only: bool,
+}
 
 /// The `execute_quality` function.
 #[inline]
@@ -264,29 +298,6 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
     }
 }
 
-struct Settled {
-    applied: BTreeMap<String, bool>,
-    failed: bool,
-    not_applied: Vec<(String, &'static str)>,
-    sources: BTreeMap<String, SourceRead>,
-    status: Vec<DiagnosticEvent>,
-}
-
-struct BepRead {
-    events: Option<Rc<dx_bep::OutputEvents>>,
-    foreign: dx_bep::Foreign,
-    owned: bool,
-    path: PathBuf,
-}
-
-impl BepRead {
-    fn discard(&self) {
-        if self.owned {
-            remove_scratch(&self.path);
-        }
-    }
-}
-
 fn run_quality_request(
     request: &QualityRequest,
     mut env: Env<'_>,
@@ -465,13 +476,6 @@ fn run_quality_request(
     }
     *kind = quality_phase(&collected, bazel_code, compile_only, reports_ok, *failed);
     exit_code
-}
-
-struct BuildRun {
-    actions: Option<ActionCounts>,
-    build_stage: bool,
-    code: i32,
-    compile_only: bool,
 }
 
 fn run_quality_build(
@@ -1126,7 +1130,3 @@ fn quality_phase(
         PhaseKind::Clean
     }
 }
-
-#[cfg(test)]
-#[path = "quality_skip_notes_tests.rs"]
-mod quality_skip_notes_tests;

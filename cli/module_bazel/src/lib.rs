@@ -13,6 +13,8 @@ pub mod identity;
 
 extern crate alloc;
 
+#[cfg(test)]
+mod tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::error;
@@ -24,14 +26,55 @@ use core::slice;
 use core::slice::SliceIndex;
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
 
 use starlark_syntax::codemap::Span;
 use starlark_syntax::syntax::ast::{
     ArgumentP, AssignTargetP, AstAssignTarget, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
 };
 use starlark_syntax::syntax::uniplate::Visit;
+use std::path::Path;
+
 use starlark_syntax::syntax::{AstModule, Dialect};
+
+/// The `FLOOR_MARKER` constant.
+pub const FLOOR_MARKER: &str = "# floor: ";
+
+const MAVEN_MODULE: &str = "rules_jvm_external";
+
+const RUST_MODULE: &str = "rules_rust";
+
+const JS_MODULE: &str = "aspect_rules_js";
+
+const PY_MODULE: &str = "rules_py";
+
+const DX_UV_EXTENSIONS: [&str; 3] = ["uv", "quality_uv", "grpc_uv"];
+
+const GAZELLE_MODULE: &str = "gazelle";
+
+const RUBY_MODULE: &str = "rules_dx";
+
+const DART_MODULE: &str = "rules_dart";
+
+const FLUTTER_MODULE: &str = "rules_flutter";
+
+const JULIA_MODULE: &str = "rules_julia";
+
+const PURE_BUILTINS: &[&str] = &[
+    "Label",
+    "aspect",
+    "depset",
+    "module_extension",
+    "provider",
+    "repository_rule",
+    "rule",
+    "select",
+    "struct",
+    "tag_class",
+];
+
+const PURE_MODULES: &[&str] = &["attr"];
+
+const RULES_DX: &str = "rules_dx";
 
 /// The `Str` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -89,16 +132,6 @@ impl Call {
             .map(|entry| &entry.1)
     }
 
-    /// The `str` function.
-    #[must_use]
-    #[inline]
-    pub fn str(&self, key: &str) -> Option<&str> {
-        match self.arg(key) {
-            Some(Value::Str(literal)) => Some(&literal.value),
-            _ => None,
-        }
-    }
-
     /// The repo a `bazel_dep` call binds: its `name` when `repo_name` is
     /// absent, the `repo_name` literal when it is a string, and `None` when
     /// `repo_name` is `None` or not a literal.
@@ -109,6 +142,16 @@ impl Call {
             None => self.str("name"),
             Some(Value::Str(literal)) => Some(&literal.value),
             Some(_) => None,
+        }
+    }
+
+    /// The `str` function.
+    #[must_use]
+    #[inline]
+    pub fn str(&self, key: &str) -> Option<&str> {
+        match self.arg(key) {
+            Some(Value::Str(literal)) => Some(&literal.value),
+            _ => None,
         }
     }
 
@@ -196,9 +239,6 @@ pub enum ModuleError {
     #[error("{value:?} cannot be written into a Starlark string literal")]
     UnsafeString { value: String },
 }
-
-/// The `FLOOR_MARKER` constant.
-pub const FLOOR_MARKER: &str = "# floor: ";
 
 /// The `Arg` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -401,7 +441,6 @@ pub struct ComposerLock<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `LuaRocksLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LuaRocksLock<'life_a> {
@@ -412,7 +451,6 @@ pub struct LuaRocksLock<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `FpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FpmLock<'life_a> {
@@ -423,7 +461,6 @@ pub struct FpmLock<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `ZigLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ZigLock<'life_a> {
@@ -434,7 +471,6 @@ pub struct ZigLock<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `DubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DubLock<'life_a> {
@@ -445,7 +481,6 @@ pub struct DubLock<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `NugetLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NugetLock<'life_a> {
@@ -456,7 +491,6 @@ pub struct NugetLock<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `AnsibleCollections` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnsibleCollections<'life_a> {
@@ -467,7 +501,6 @@ pub struct AnsibleCollections<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `BicepLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BicepLock<'life_a> {
@@ -478,7 +511,6 @@ pub struct BicepLock<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `OpamPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpamPackages<'life_a> {
@@ -489,7 +521,6 @@ pub struct OpamPackages<'life_a> {
     /// The `name` field.
     pub name: &'life_a str,
 }
-
 /// The `SwiftPmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SwiftPmLock<'life_a> {
@@ -539,26 +570,6 @@ pub struct MixLock<'life_a> {
 pub struct ModuleFile {
     calls: Vec<Call>,
     source: String,
-}
-
-const MAVEN_MODULE: &str = "rules_jvm_external";
-const RUST_MODULE: &str = "rules_rust";
-const JS_MODULE: &str = "aspect_rules_js";
-const PY_MODULE: &str = "rules_py";
-const DX_UV_EXTENSIONS: [&str; 3] = ["uv", "quality_uv", "grpc_uv"];
-const GAZELLE_MODULE: &str = "gazelle";
-const RUBY_MODULE: &str = "rules_dx";
-const DART_MODULE: &str = "rules_dart";
-const FLUTTER_MODULE: &str = "rules_flutter";
-const JULIA_MODULE: &str = "rules_julia";
-
-const fn dialect() -> Dialect {
-    Dialect {
-        enable_def: false,
-        enable_lambda: false,
-        enable_load: false,
-        ..Dialect::Standard
-    }
 }
 
 impl ModuleFile {
@@ -2005,6 +2016,104 @@ impl ModuleFile {
     }
 }
 
+/// The `Globals` struct.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Globals {
+    /// The `loads` field.
+    pub loads: BTreeMap<String, (String, String)>,
+    /// The `reads` field.
+    pub reads: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Globals {
+    /// The `needs` function.
+    #[inline]
+    #[must_use]
+    pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut pending = vec![name];
+        while let Some(name) = pending.pop() {
+            if !seen.insert(name) {
+                continue;
+            }
+            if let Some(reads) = self.reads.get(name) {
+                pending.extend(reads.iter().map(String::as_str));
+            }
+        }
+        seen.into_iter()
+            .filter_map(|name| self.loads.get(name))
+            .map(|(module, symbol)| (module.as_str(), symbol.as_str()))
+            .collect()
+    }
+
+    fn reached(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut seen = BTreeSet::new();
+        let mut pending: Vec<&String> = names.iter().collect();
+        while let Some(name) = pending.pop() {
+            let Some(reads) = self.reads.get(name) else {
+                continue;
+            };
+            if seen.insert(name.clone()) {
+                pending.extend(reads);
+            }
+        }
+        seen
+    }
+}
+
+#[derive(Default)]
+struct Calls {
+    builtins: BTreeSet<String>,
+    other: bool,
+}
+
+/// The `LoadError` enum.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoadError<E> {
+    /// The `Parse` variant.
+    Parse(String),
+    /// The `Read` variant.
+    Read(E),
+}
+
+impl<E> LoadError<E> {
+    /// The `into_error` function.
+    #[inline]
+    #[must_use]
+    pub fn into_error<F: FnOnce(String) -> E>(self, parse: F) -> E {
+        match self {
+            Self::Read(error) => error,
+            Self::Parse(message) => parse(message),
+        }
+    }
+}
+
+impl<E: Display> Display for LoadError<E> {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Read(error) => error.fmt(f),
+            Self::Parse(message) => f.write_str(message),
+        }
+    }
+}
+
+impl<E: Debug + Display> error::Error for LoadError<E> {
+    #[inline]
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        None
+    }
+}
+
+const fn dialect() -> Dialect {
+    Dialect {
+        enable_def: false,
+        enable_lambda: false,
+        enable_load: false,
+        ..Dialect::Standard
+    }
+}
+
 /// The `compare_module_versions` function.
 #[must_use]
 #[inline]
@@ -2167,51 +2276,6 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
     Ok(out)
 }
 
-/// The `Globals` struct.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Globals {
-    /// The `loads` field.
-    pub loads: BTreeMap<String, (String, String)>,
-    /// The `reads` field.
-    pub reads: BTreeMap<String, BTreeSet<String>>,
-}
-
-impl Globals {
-    /// The `needs` function.
-    #[inline]
-    #[must_use]
-    pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
-        let mut pending = vec![name];
-        while let Some(name) = pending.pop() {
-            if !seen.insert(name) {
-                continue;
-            }
-            if let Some(reads) = self.reads.get(name) {
-                pending.extend(reads.iter().map(String::as_str));
-            }
-        }
-        seen.into_iter()
-            .filter_map(|name| self.loads.get(name))
-            .map(|(module, symbol)| (module.as_str(), symbol.as_str()))
-            .collect()
-    }
-
-    fn reached(&self, names: &BTreeSet<String>) -> BTreeSet<String> {
-        let mut seen = BTreeSet::new();
-        let mut pending: Vec<&String> = names.iter().collect();
-        while let Some(name) = pending.pop() {
-            let Some(reads) = self.reads.get(name) else {
-                continue;
-            };
-            if seen.insert(name.clone()) {
-                pending.extend(reads);
-            }
-        }
-        seen
-    }
-}
-
 /// The `globals` function.
 ///
 /// # Errors
@@ -2340,27 +2404,6 @@ fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mu
         Visit::Stmt(statement) => statement_names(statement, names, calls),
         Visit::Expr(expr) => expr_names(expr, names, calls),
     });
-}
-
-const PURE_BUILTINS: &[&str] = &[
-    "Label",
-    "aspect",
-    "depset",
-    "module_extension",
-    "provider",
-    "repository_rule",
-    "rule",
-    "select",
-    "struct",
-    "tag_class",
-];
-
-const PURE_MODULES: &[&str] = &["attr"];
-
-#[derive(Default)]
-struct Calls {
-    builtins: BTreeSet<String>,
-    other: bool,
 }
 
 fn pure_builtin(callee: &AstExpr) -> Option<&str> {
@@ -2595,44 +2638,6 @@ fn line_of(ast: &AstModule, span: Span) -> usize {
     ast.file_span(span).resolve_span().begin.line + 1
 }
 
-/// The `LoadError` enum.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LoadError<E> {
-    /// The `Parse` variant.
-    Parse(String),
-    /// The `Read` variant.
-    Read(E),
-}
-
-impl<E> LoadError<E> {
-    /// The `into_error` function.
-    #[inline]
-    #[must_use]
-    pub fn into_error<F: FnOnce(String) -> E>(self, parse: F) -> E {
-        match self {
-            Self::Read(error) => error,
-            Self::Parse(message) => parse(message),
-        }
-    }
-}
-
-impl<E: Display> Display for LoadError<E> {
-    #[inline]
-    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::Parse(message) => f.write_str(message),
-        }
-    }
-}
-
-impl<E: Debug + Display> error::Error for LoadError<E> {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        None
-    }
-}
-
 /// The `load_with_includes` function.
 ///
 /// # Errors
@@ -2772,11 +2777,6 @@ fn collect_module<E>(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;
-
-const RULES_DX: &str = "rules_dx";
 
 /// The `rules_dx_repo` function.
 #[must_use]

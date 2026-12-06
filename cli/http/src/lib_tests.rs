@@ -10,6 +10,8 @@ use std::io;
 use std::path::Path;
 use std::thread;
 
+const CA: &str = include_str!("../testdata/ca.pem");
+
 #[derive(Clone)]
 enum Reply {
     Full(u16, &'static [u8]),
@@ -40,6 +42,14 @@ struct Server {
 }
 
 impl Server {
+    fn requests(&self) -> Vec<String> {
+        self.seen.lock().expect("log").clone()
+    }
+
+    fn seen(&self) -> Vec<Seen> {
+        self.full.lock().expect("log").clone()
+    }
+
     fn start(replies: &[Reply]) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("address"));
@@ -62,14 +72,6 @@ impl Server {
             }
         });
         Self { url, seen, full }
-    }
-
-    fn seen(&self) -> Vec<Seen> {
-        self.full.lock().expect("log").clone()
-    }
-
-    fn requests(&self) -> Vec<String> {
-        self.seen.lock().expect("log").clone()
     }
 }
 
@@ -377,8 +379,6 @@ fn a_bad_proxy_variable_fails_only_the_requests_that_use_it() {
         Ok(b"direct".to_vec())
     );
 }
-
-const CA: &str = include_str!("../testdata/ca.pem");
 
 fn bundle_env(path: &Path) -> impl Fn(&str) -> Option<String> {
     let path = path.display().to_string();

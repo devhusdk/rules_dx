@@ -17,6 +17,96 @@ mod tests {
     const SHAPES: &str = "java:shapes:dx.fixture.shapes.";
     const CIRCLE: &str = "tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java";
 
+    struct Driver {
+        _scratch: dx_test_scratch::TempDir,
+        dir: PathBuf,
+        root: PathBuf,
+    }
+
+    impl Driver {
+        fn classpath(&self, jars: &[&str]) -> PathBuf {
+            let path = self.dir.join("classpath.txt");
+            let text = jars
+                .iter()
+                .map(|jar| format!("{jar}\n"))
+                .collect::<Vec<_>>()
+                .concat();
+            fs::write(&path, text).expect("write the classpath");
+            path
+        }
+
+        fn manifest(&self, files: &[PathBuf]) -> PathBuf {
+            let path = self.dir.join("srcs.tsv");
+            let text = files
+                .iter()
+                .map(|file| format!("{}\t{}\t0\n", file.display(), file.display()))
+                .collect::<Vec<_>>()
+                .concat();
+            fs::write(&path, text).expect("write the manifest");
+            path
+        }
+
+        fn new(name: &str) -> Self {
+            let scratch = dx_test_scratch::scratch(name).unwrap();
+            let dir = scratch.path().to_path_buf();
+            let root = dx_testing::env_file("DX_CIRCLE_JAVA")
+                .ancestors()
+                .nth(CIRCLE.matches('/').count() + 1)
+                .expect("the repo root")
+                .to_path_buf();
+            Self {
+                _scratch: scratch,
+                dir,
+                root,
+            }
+        }
+
+        fn out(&self) -> PathBuf {
+            self.dir.join("out.api.json")
+        }
+
+        fn run(&self, manifest: &Path, classpath: &Path) -> (i32, String) {
+            self.run_owning(manifest, classpath, &[])
+        }
+
+        fn run_owning(
+            &self,
+            manifest: &Path,
+            classpath: &Path,
+            own_jars: &[&str],
+        ) -> (i32, String) {
+            let own_jars_file = self.dir.join("own_jars.txt");
+            let text = own_jars
+                .iter()
+                .map(|jar| format!("{jar}\n"))
+                .collect::<Vec<_>>()
+                .concat();
+            fs::write(&own_jars_file, text).expect("write the own jars");
+            let output = Command::new(dx_testing::env_file("DX_JAVADOC_EXTRACT"))
+                .arg("--srcs-manifest")
+                .arg(manifest)
+                .arg("--classpath-file")
+                .arg(classpath)
+                .arg("--own-jars-file")
+                .arg(&own_jars_file)
+                .arg("--release")
+                .arg("11")
+                .arg("--out")
+                .arg(self.out())
+                .output()
+                .expect("run javadoc_extract");
+            (
+                output.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+            )
+        }
+
+        fn source(&self, name: &str, text: &str) -> PathBuf {
+            dx_test_scratch::write(&self.dir, name, text).unwrap();
+            self.dir.join(name)
+        }
+    }
+
     #[test]
     fn the_shapes_shard_maps_every_public_symbol() {
         let shard = shard("DX_SHAPES_SHARD").unwrap();
@@ -203,96 +293,6 @@ mod tests {
             square.doc_markdown,
             "A square that can be painted like `Circle`."
         );
-    }
-
-    struct Driver {
-        _scratch: dx_test_scratch::TempDir,
-        dir: PathBuf,
-        root: PathBuf,
-    }
-
-    impl Driver {
-        fn new(name: &str) -> Self {
-            let scratch = dx_test_scratch::scratch(name).unwrap();
-            let dir = scratch.path().to_path_buf();
-            let root = dx_testing::env_file("DX_CIRCLE_JAVA")
-                .ancestors()
-                .nth(CIRCLE.matches('/').count() + 1)
-                .expect("the repo root")
-                .to_path_buf();
-            Self {
-                _scratch: scratch,
-                dir,
-                root,
-            }
-        }
-
-        fn manifest(&self, files: &[PathBuf]) -> PathBuf {
-            let path = self.dir.join("srcs.tsv");
-            let text = files
-                .iter()
-                .map(|file| format!("{}\t{}\t0\n", file.display(), file.display()))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&path, text).expect("write the manifest");
-            path
-        }
-
-        fn classpath(&self, jars: &[&str]) -> PathBuf {
-            let path = self.dir.join("classpath.txt");
-            let text = jars
-                .iter()
-                .map(|jar| format!("{jar}\n"))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&path, text).expect("write the classpath");
-            path
-        }
-
-        fn source(&self, name: &str, text: &str) -> PathBuf {
-            dx_test_scratch::write(&self.dir, name, text).unwrap();
-            self.dir.join(name)
-        }
-
-        fn out(&self) -> PathBuf {
-            self.dir.join("out.api.json")
-        }
-
-        fn run(&self, manifest: &Path, classpath: &Path) -> (i32, String) {
-            self.run_owning(manifest, classpath, &[])
-        }
-
-        fn run_owning(
-            &self,
-            manifest: &Path,
-            classpath: &Path,
-            own_jars: &[&str],
-        ) -> (i32, String) {
-            let own_jars_file = self.dir.join("own_jars.txt");
-            let text = own_jars
-                .iter()
-                .map(|jar| format!("{jar}\n"))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&own_jars_file, text).expect("write the own jars");
-            let output = Command::new(dx_testing::env_file("DX_JAVADOC_EXTRACT"))
-                .arg("--srcs-manifest")
-                .arg(manifest)
-                .arg("--classpath-file")
-                .arg(classpath)
-                .arg("--own-jars-file")
-                .arg(&own_jars_file)
-                .arg("--release")
-                .arg("11")
-                .arg("--out")
-                .arg(self.out())
-                .output()
-                .expect("run javadoc_extract");
-            (
-                output.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&output.stderr).into_owned(),
-            )
-        }
     }
 
     #[test]

@@ -11,31 +11,32 @@ use super::{RealBackend, RealTool, RunnerError, Scratch, StagedScratch, executio
 
 pub(super) const DOCS_REL: &str = "dx-kubeconform/docs";
 
-pub(super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
-    FileFinding {
-        file: file.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: "kubeconform".to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
-}
-
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "kubeconform",
     run: |backend, call| {
         backend.check_kubeconform(call.tool_id, call.tool, call.staged, call.config)
     },
+};
+
+pub(super) const SPLIT: SplitCheck = SplitCheck {
+    each_file: false,
+    id: "kubeconform",
+    invocation: Some(|input| {
+        let config_path = required_config(input, "kubeconform")?;
+        let bytes = input.tool.bound_config().ok_or_else(|| {
+            execution("kubeconform", "kubeconform has no bound config".to_owned())
+        })?;
+        let config = commands::kubeconform_config(config_path, bytes)
+            .map_err(|err| execution("kubeconform", err))?;
+        let docs = input.scratch_root.join(DOCS_REL);
+        let written: Vec<PathBuf> = (0..input.documents.len())
+            .map(|at| docs.join(format!("{at}.yaml")))
+            .collect();
+        let refs: Vec<&Path> = written.iter().map(PathBuf::as_path).collect();
+        commands::kubeconform_check(&input.tool.binary, &config, &refs)
+            .map_err(|err| execution("kubeconform", err))
+    }),
+    per_file_on_failure: |_| false,
 };
 
 impl RealBackend {
@@ -154,29 +155,27 @@ impl RealBackend {
     }
 }
 
+pub(super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
+    FileFinding {
+        file: file.to_string_lossy().into_owned(),
+        finding: Finding {
+            tool_id: "kubeconform".to_owned(),
+            rule_id: problem.rule.to_owned(),
+            message: problem.message,
+            severity: ToolSeverity::Error,
+            start: TextPosition {
+                line: problem.line,
+                column: problem.column,
+            },
+            end: None,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
+    }
+}
+
 fn failing_upstream(bytes: &[u8]) -> bool {
     let text = String::from_utf8_lossy(bytes);
     text.contains("\"statusInvalid\"") || text.contains("\"statusError\"")
 }
-
-pub(super) const SPLIT: SplitCheck = SplitCheck {
-    each_file: false,
-    id: "kubeconform",
-    invocation: Some(|input| {
-        let config_path = required_config(input, "kubeconform")?;
-        let bytes = input
-            .tool
-            .bound_config()
-            .ok_or_else(|| execution("kubeconform", "kubeconform has no bound config".to_owned()))?;
-        let config = commands::kubeconform_config(config_path, bytes)
-            .map_err(|err| execution("kubeconform", err))?;
-        let docs = input.scratch_root.join(DOCS_REL);
-        let written: Vec<PathBuf> = (0..input.documents.len())
-            .map(|at| docs.join(format!("{at}.yaml")))
-            .collect();
-        let refs: Vec<&Path> = written.iter().map(PathBuf::as_path).collect();
-        commands::kubeconform_check(&input.tool.binary, &config, &refs)
-            .map_err(|err| execution("kubeconform", err))
-    }),
-    per_file_on_failure: |_| false,
-};

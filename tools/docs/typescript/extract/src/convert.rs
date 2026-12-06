@@ -41,96 +41,6 @@ pub struct Settings {
     pub source_prefix: String,
 }
 
-/// Converts one `TypeDoc` JSON document into a validated IR shard.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
-    let root: Value = serde_json::from_str(json)
-        .map_err(|error| format!("TypeDoc JSON is malformed: {error}"))?;
-    if text(&root, "variant") != "project" {
-        return Err("TypeDoc JSON is not a project reflection".to_owned());
-    }
-    match root.get("schemaVersion").and_then(Value::as_str) {
-        Some(SCHEMA_VERSION) => {}
-        Some(other) => {
-            return Err(format!(
-                "TypeDoc JSON schemaVersion '{other}' is not supported, expected '{SCHEMA_VERSION}'"
-            ));
-        }
-        None => return Err("TypeDoc JSON has no schemaVersion".to_owned()),
-    }
-    let mut names = BTreeMap::new();
-    index_names(&root, "", &mut names);
-    let mut walker = Walker {
-        aliases: Vec::new(),
-        names,
-        pending: Vec::new(),
-        settings,
-        symbols: Vec::new(),
-    };
-    walker.children(&root, "")?;
-    walker.references()?;
-    if walker.symbols.is_empty() {
-        return Err("TypeDoc found no public symbols".to_owned());
-    }
-    let mut symbols = walker.symbols;
-    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: settings.package.clone(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
-    Ok(shard)
-}
-
-fn index_names(node: &Value, parent: &str, names: &mut BTreeMap<i64, String>) {
-    let values: Vec<&str> = list(node, "children")
-        .iter()
-        .filter(|child| !is_type_kind(child))
-        .map(|child| text(child, "name"))
-        .collect();
-    let plain: Vec<&str> = list(node, "children")
-        .iter()
-        .filter(|child| !is_type_kind(child) && !is_namespace(child))
-        .map(|child| text(child, "name"))
-        .collect();
-    for child in list(node, "children") {
-        let mut qualified = qualify(parent, text(child, "name"));
-        if is_type_kind(child) && values.contains(&text(child, "name")) {
-            qualified.push_str("#type");
-        } else if is_namespace(child) && plain.contains(&text(child, "name")) {
-            qualified.push_str("#namespace");
-        }
-        if let Some(id) = child.get("id").and_then(Value::as_i64) {
-            let _unused1 = names.insert(id, qualified.clone());
-        }
-        index_names(child, &qualified, names);
-    }
-}
-
-fn is_type_kind(node: &Value) -> bool {
-    matches!(
-        node.get("kind").and_then(Value::as_u64),
-        Some(KIND_INTERFACE | KIND_TYPE_ALIAS)
-    )
-}
-
-fn is_namespace(node: &Value) -> bool {
-    node.get("kind").and_then(Value::as_u64) == Some(KIND_NAMESPACE)
-}
-
-fn qualify(parent: &str, name: &str) -> String {
-    if parent.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{parent}.{name}")
-    }
-}
-
 struct Walker<'input> {
     aliases: Vec<(String, String)>,
     names: BTreeMap<i64, String>,
@@ -482,6 +392,96 @@ impl Walker<'_> {
             line,
             generated: false,
         })
+    }
+}
+
+/// Converts one `TypeDoc` JSON document into a validated IR shard.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
+    let root: Value = serde_json::from_str(json)
+        .map_err(|error| format!("TypeDoc JSON is malformed: {error}"))?;
+    if text(&root, "variant") != "project" {
+        return Err("TypeDoc JSON is not a project reflection".to_owned());
+    }
+    match root.get("schemaVersion").and_then(Value::as_str) {
+        Some(SCHEMA_VERSION) => {}
+        Some(other) => {
+            return Err(format!(
+                "TypeDoc JSON schemaVersion '{other}' is not supported, expected '{SCHEMA_VERSION}'"
+            ));
+        }
+        None => return Err("TypeDoc JSON has no schemaVersion".to_owned()),
+    }
+    let mut names = BTreeMap::new();
+    index_names(&root, "", &mut names);
+    let mut walker = Walker {
+        aliases: Vec::new(),
+        names,
+        pending: Vec::new(),
+        settings,
+        symbols: Vec::new(),
+    };
+    walker.children(&root, "")?;
+    walker.references()?;
+    if walker.symbols.is_empty() {
+        return Err("TypeDoc found no public symbols".to_owned());
+    }
+    let mut symbols = walker.symbols;
+    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
+    let shard = DocIr {
+        language: LANGUAGE.to_owned(),
+        package: settings.package.clone(),
+        symbols,
+    };
+    documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
+    Ok(shard)
+}
+
+fn index_names(node: &Value, parent: &str, names: &mut BTreeMap<i64, String>) {
+    let values: Vec<&str> = list(node, "children")
+        .iter()
+        .filter(|child| !is_type_kind(child))
+        .map(|child| text(child, "name"))
+        .collect();
+    let plain: Vec<&str> = list(node, "children")
+        .iter()
+        .filter(|child| !is_type_kind(child) && !is_namespace(child))
+        .map(|child| text(child, "name"))
+        .collect();
+    for child in list(node, "children") {
+        let mut qualified = qualify(parent, text(child, "name"));
+        if is_type_kind(child) && values.contains(&text(child, "name")) {
+            qualified.push_str("#type");
+        } else if is_namespace(child) && plain.contains(&text(child, "name")) {
+            qualified.push_str("#namespace");
+        }
+        if let Some(id) = child.get("id").and_then(Value::as_i64) {
+            let _unused1 = names.insert(id, qualified.clone());
+        }
+        index_names(child, &qualified, names);
+    }
+}
+
+fn is_type_kind(node: &Value) -> bool {
+    matches!(
+        node.get("kind").and_then(Value::as_u64),
+        Some(KIND_INTERFACE | KIND_TYPE_ALIAS)
+    )
+}
+
+fn is_namespace(node: &Value) -> bool {
+    node.get("kind").and_then(Value::as_u64) == Some(KIND_NAMESPACE)
+}
+
+fn qualify(parent: &str, name: &str) -> String {
+    if parent.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{parent}.{name}")
     }
 }
 

@@ -18,6 +18,23 @@ use serde::Deserialize;
 
 pub use workflows::WorkflowError;
 
+/// The `UNSUPPORTED_PATH` constant.
+pub const UNSUPPORTED_PATH: &str = "cli/exec_reports/src/unsupported.json";
+
+/// The `UPDATE_COMMAND` constant.
+pub const UPDATE_COMMAND: &str = "bazel run //tools/docs/support_matrix:update";
+
+const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
+
+/// The `ROW_LABELS_PATH` constant.
+pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
+
+/// The `CONSUMER_LABELS_PATH` constant.
+pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
+
+/// The `ROW_TESTS_COMMAND` constant.
+pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
+
 /// The `SupportMatrixError` enum.
 #[derive(Debug)]
 pub enum SupportMatrixError {
@@ -167,7 +184,6 @@ impl fmt::Display for SupportMatrixError {
         }
     }
 }
-
 impl error::Error for SupportMatrixError {
     #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
@@ -187,28 +203,12 @@ impl error::Error for SupportMatrixError {
         }
     }
 }
-
 impl From<WorkflowError> for SupportMatrixError {
     #[inline]
     fn from(source: WorkflowError) -> Self {
         Self::Workflow(source)
     }
 }
-
-/// The `UNSUPPORTED_PATH` constant.
-pub const UNSUPPORTED_PATH: &str = "cli/exec_reports/src/unsupported.json";
-
-/// The `UPDATE_COMMAND` constant.
-pub const UPDATE_COMMAND: &str = "bazel run //tools/docs/support_matrix:update";
-
-const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
-
-/// The `ROW_LABELS_PATH` constant.
-pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
-/// The `CONSUMER_LABELS_PATH` constant.
-pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
-/// The `ROW_TESTS_COMMAND` constant.
-pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
 
 /// The `PlatformFact` struct.
 #[derive(Clone, Debug, Deserialize)]
@@ -374,69 +374,8 @@ pub struct RowPlatforms {
 pub type ToolNotApplicable =
     BTreeMap<String, BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>>;
 
-/// The `parse_facts` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
-#[inline]
-pub fn parse_facts(text: &str) -> Result<Facts, SupportMatrixError> {
-    serde_json::from_str(text).map_err(SupportMatrixError::Facts)
-}
-
 /// The `RowTests` type.
 pub type RowTests = BTreeMap<String, Vec<String>>;
-
-/// The `read_row_tests` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
-#[inline]
-pub fn read_row_tests(
-    facts: &Facts,
-    source: &dyn Source,
-) -> Result<BTreeMap<String, RowTests>, SupportMatrixError> {
-    let mut out = BTreeMap::new();
-    for platform in &facts.platforms {
-        let path = format!("tools/docs/support_matrix/row_tests/{}.json", platform.id);
-        let tests: RowTests = serde_json::from_str(&source.read(&path)?)
-            .map_err(|source| SupportMatrixError::Json { path, source })?;
-        let _unused1 = out.insert(platform.id.clone(), tests);
-    }
-    Ok(out)
-}
-
-/// The `read_row_labels` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
-#[inline]
-pub fn read_row_labels(
-    source: &dyn Source,
-) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
-    read_labels(source, ROW_LABELS_PATH)
-}
-
-/// The `read_consumer_labels` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
-#[inline]
-pub fn read_consumer_labels(
-    source: &dyn Source,
-) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
-    read_labels(source, CONSUMER_LABELS_PATH)
-}
-
-fn read_labels(
-    source: &dyn Source,
-    path: &str,
-) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
-    let text = source.read(path)?;
-    serde_json::from_str(&text).map_err(|source| SupportMatrixError::Json {
-        path: path.to_owned(),
-        source,
-    })
-}
 
 struct Context {
     check: workflows::CheckJob,
@@ -515,6 +454,67 @@ impl Context {
             .cloned()
             .collect())
     }
+}
+
+/// The `parse_facts` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn parse_facts(text: &str) -> Result<Facts, SupportMatrixError> {
+    serde_json::from_str(text).map_err(SupportMatrixError::Facts)
+}
+
+/// The `read_row_tests` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_row_tests(
+    facts: &Facts,
+    source: &dyn Source,
+) -> Result<BTreeMap<String, RowTests>, SupportMatrixError> {
+    let mut out = BTreeMap::new();
+    for platform in &facts.platforms {
+        let path = format!("tools/docs/support_matrix/row_tests/{}.json", platform.id);
+        let tests: RowTests = serde_json::from_str(&source.read(&path)?)
+            .map_err(|source| SupportMatrixError::Json { path, source })?;
+        let _unused1 = out.insert(platform.id.clone(), tests);
+    }
+    Ok(out)
+}
+
+/// The `read_row_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_row_labels(
+    source: &dyn Source,
+) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
+    read_labels(source, ROW_LABELS_PATH)
+}
+
+/// The `read_consumer_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_consumer_labels(
+    source: &dyn Source,
+) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
+    read_labels(source, CONSUMER_LABELS_PATH)
+}
+
+fn read_labels(
+    source: &dyn Source,
+    path: &str,
+) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
+    let text = source.read(path)?;
+    serde_json::from_str(&text).map_err(|source| SupportMatrixError::Json {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 fn merge_tag_jobs(into: &mut BTreeMap<String, Vec<String>>, from: BTreeMap<String, Vec<String>>) {

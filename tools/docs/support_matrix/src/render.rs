@@ -3,6 +3,15 @@ use core::fmt::Write as _;
 
 use crate::{Facts, Row, RowPlatforms};
 
+pub(crate) const SUITE_TESTS: [&str; 6] = [
+    "build_test",
+    "pass_test",
+    "fail_test",
+    "coverage_test",
+    "cross_test",
+    "lock_test",
+];
+
 fn table(header: &[&str], rows: &[Vec<String>]) -> String {
     let mut out = format!("| {} |\n", header.join(" | "));
     writeln!(out, "|{}", " --- |".repeat(header.len())).unwrap_or_default();
@@ -27,15 +36,6 @@ fn lang_supports(facts: &Facts, row: &Row, platform: &str) -> bool {
         .get(&row.name)
         .is_none_or(|ids| ids.is_empty() || ids.iter().any(|id| id == platform))
 }
-
-pub(crate) const SUITE_TESTS: [&str; 6] = [
-    "build_test",
-    "pass_test",
-    "fail_test",
-    "coverage_test",
-    "cross_test",
-    "lock_test",
-];
 
 fn suite_cell(facts: &Facts, row: &Row, test: &str) -> String {
     let entries: Vec<_> = facts

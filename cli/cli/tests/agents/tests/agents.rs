@@ -19,6 +19,13 @@ mod tests {
         stdout: String,
     }
 
+    struct Env {
+        base: PathBuf,
+        home: PathBuf,
+        project: PathBuf,
+        session: &'static str,
+    }
+
     fn read(path: &Path) -> String {
         fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
     }
@@ -28,13 +35,6 @@ mod tests {
             fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
         }
         fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
-    }
-
-    struct Env {
-        base: PathBuf,
-        home: PathBuf,
-        project: PathBuf,
-        session: &'static str,
     }
 
     fn run_with(program: &str, args: &[&str], cwd: &Path, env: &Env, stdin: &str) -> Out {

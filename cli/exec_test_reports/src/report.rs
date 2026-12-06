@@ -14,6 +14,50 @@ use dx_lcov::LcovError;
 use std::fs;
 use std::fs::File;
 
+pub(super) const TEXT_CASE_LIMIT: usize = 3;
+
+pub(super) const WORST_FILES: usize = 10;
+
+pub(super) struct ReportSink<'a> {
+    pub(super) err: &'a mut dyn Write,
+    pub(super) out: &'a mut dyn Write,
+    pub(super) output: OutputMode,
+    pub(super) stdout_report: bool,
+    pub(super) workspace: &'a Path,
+}
+
+impl ReportSink<'_> {
+    pub(super) fn failed(&mut self, detail: &str, next: Option<&str>) -> Result<(), i32> {
+        report_failed_with_next(self.out, self.err, self.output, detail, next)
+    }
+
+    pub(super) fn write(
+        &mut self,
+        name: &str,
+        destination: &Destination,
+        document: &str,
+        complete: bool,
+    ) -> Result<bool, i32> {
+        if let Err(error) = write_report_document(self.out, self.workspace, destination, document) {
+            self.failed(&format!("failed to write {name} report to {error}"), None)?;
+            return Ok(false);
+        }
+        if self.output == OutputMode::Json {
+            emit_built(
+                self.out,
+                report_event(name, destination.display(), complete),
+            )?;
+        } else if matches!(self.output, OutputMode::Text { quiet: _ }) && !self.stdout_report {
+            check_stdout_write(writeln!(
+                self.out,
+                "Wrote {name} report to {}.",
+                destination.display()
+            ))?;
+        }
+        Ok(true)
+    }
+}
+
 pub(super) fn emit_outcomes(
     output: OutputMode,
     out: &mut dyn Write,
@@ -96,8 +140,6 @@ pub(super) fn emit_outcome(
     Ok(())
 }
 
-pub(super) const TEXT_CASE_LIMIT: usize = 3;
-
 pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
     let failing: Vec<&str> = outcome
         .cases
@@ -124,46 +166,6 @@ pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
         line.push_str(&format!(" (log: {log})"));
     }
     dx_output::write_stderr(err, format_args!("{line}\n"));
-}
-
-pub(super) struct ReportSink<'a> {
-    pub(super) err: &'a mut dyn Write,
-    pub(super) out: &'a mut dyn Write,
-    pub(super) output: OutputMode,
-    pub(super) stdout_report: bool,
-    pub(super) workspace: &'a Path,
-}
-
-impl ReportSink<'_> {
-    pub(super) fn write(
-        &mut self,
-        name: &str,
-        destination: &Destination,
-        document: &str,
-        complete: bool,
-    ) -> Result<bool, i32> {
-        if let Err(error) = write_report_document(self.out, self.workspace, destination, document) {
-            self.failed(&format!("failed to write {name} report to {error}"), None)?;
-            return Ok(false);
-        }
-        if self.output == OutputMode::Json {
-            emit_built(
-                self.out,
-                report_event(name, destination.display(), complete),
-            )?;
-        } else if matches!(self.output, OutputMode::Text { quiet: _ }) && !self.stdout_report {
-            check_stdout_write(writeln!(
-                self.out,
-                "Wrote {name} report to {}.",
-                destination.display()
-            ))?;
-        }
-        Ok(true)
-    }
-
-    pub(super) fn failed(&mut self, detail: &str, next: Option<&str>) -> Result<(), i32> {
-        report_failed_with_next(self.out, self.err, self.output, detail, next)
-    }
 }
 
 pub(super) fn render_report(
@@ -281,8 +283,6 @@ pub(super) fn coverage_threshold(
     }
     Ok(threshold_ok)
 }
-
-pub(super) const WORST_FILES: usize = 10;
 
 #[expect(clippy::cast_precision_loss, reason = "display only")]
 pub(super) fn coverage_summary(

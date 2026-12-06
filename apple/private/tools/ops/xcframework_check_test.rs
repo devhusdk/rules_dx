@@ -30,12 +30,6 @@ const DEVICE: &str = "Share.xcframework/ios-arm64/Share.framework";
 const SIMULATOR: &str = "Share.xcframework/ios-arm64_x86_64-simulator/Share.framework";
 const INDEX: &str = "Share.xcframework/Info.plist";
 
-fn loads(platform: &str, minos: &str) -> String {
-    format!(
-        "Load command 3\n          cmd LC_ID_DYLIB\n      cmdsize 56\n         name @rpath/Share.framework/Share (offset 24)\nLoad command 9\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform {platform}\n    minos {minos}\n      sdk 18.5\n"
-    )
-}
-
 struct Tree(BTreeMap<String, String>, Vec<(String, String)>);
 
 impl Tree {
@@ -107,6 +101,20 @@ impl Tree {
     }
 }
 
+struct Checked {
+    archive: Vec<u8>,
+    out: PathBuf,
+    outcome: Result<u8, String>,
+    report: PathBuf,
+    root: dx_test_scratch::TempDir,
+}
+
+fn loads(platform: &str, minos: &str) -> String {
+    format!(
+        "Load command 3\n          cmd LC_ID_DYLIB\n      cmdsize 56\n         name @rpath/Share.framework/Share (offset 24)\nLoad command 9\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform {platform}\n    minos {minos}\n      sdk 18.5\n"
+    )
+}
+
 fn read(path: &str) -> Option<String> {
     use std::fs;
     fs::read_to_string(path).ok()
@@ -135,14 +143,6 @@ fn tool(cmd: &Cmd) -> Output {
             .map_or_else(|| fail(1, "no such arch"), |text| ok(&text)),
         other => panic!("unexpected {other:?}"),
     }
-}
-
-struct Checked {
-    archive: Vec<u8>,
-    out: PathBuf,
-    outcome: Result<u8, String>,
-    report: PathBuf,
-    root: dx_test_scratch::TempDir,
 }
 
 fn check_with(tree: &Tree, slices: &str, resources: &str) -> Checked {

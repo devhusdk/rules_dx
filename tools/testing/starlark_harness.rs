@@ -500,6 +500,18 @@ mod tests {
     use std::io::Result;
     use std::io::Write;
 
+    struct Broken;
+
+    impl Write for Broken {
+        fn flush(&mut self) -> Result<()> {
+            Ok(())
+        }
+
+        fn write(&mut self, _: &[u8]) -> Result<usize> {
+            Err(Error::other("closed"))
+        }
+    }
+
     fn manifest(checks: serde_json::Value, files: serde_json::Value) -> serde_json::Value {
         let mut manifest = serde_json::json!({
             "version": 2i32,
@@ -1071,18 +1083,6 @@ mod tests {
             err.starts_with("starlark_harness: missing environment"),
             "{err}"
         );
-    }
-
-    struct Broken;
-
-    impl Write for Broken {
-        fn write(&mut self, _: &[u8]) -> Result<usize> {
-            Err(Error::other("closed"))
-        }
-
-        fn flush(&mut self) -> Result<()> {
-            Ok(())
-        }
     }
 
     #[test]

@@ -1,16 +1,20 @@
+extern crate alloc;
+#[cfg(test)]
+#[path = "dependency_sets_tests.rs"]
+mod tests;
+use crate::AdoptError;
+use crate::lock_hubs::{lock_of, manifest_of, pinned_by_rules_jvm_external, state_of};
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::iter;
 use core::slice;
+pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 use dx_module_bazel::identity;
 use dx_path::workspace;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Component;
 use std::path::PathBuf;
-extern crate alloc;
-use crate::AdoptError;
-use crate::lock_hubs::{lock_of, manifest_of, pinned_by_rules_jvm_external, state_of};
-use alloc::collections::{BTreeMap, BTreeSet};
-pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
+
 use std::path::Path;
 
 /// Module bazel.
@@ -2376,7 +2380,3 @@ fn check_uv_settings(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "dependency_sets_tests.rs"]
-mod tests;

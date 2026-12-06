@@ -1,22 +1,16 @@
 extern crate alloc;
 
-use alloc::collections::BTreeSet;
-
-use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::Path;
-
 /// Cyclonedx.
 pub mod cyclonedx;
 
-/// Spdx package count.
-#[must_use]
-#[inline]
-pub fn spdx_package_count(path: &Path) -> Option<usize> {
-    let bytes = fs::read(path).ok()?;
-    let doc = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
-    doc.get("packages")?.as_array().map(Vec::len)
-}
+#[cfg(test)]
+mod tests;
+use alloc::collections::BTreeSet;
+use serde::{Deserialize, Serialize};
+
+use std::fs;
+
+use std::path::Path;
 
 /// SPDX VERSION.
 pub const SPDX_VERSION: &str = "SPDX-2.3";
@@ -253,6 +247,15 @@ impl SpdxDocument {
     }
 }
 
+/// Spdx package count.
+#[must_use]
+#[inline]
+pub fn spdx_package_count(path: &Path) -> Option<usize> {
+    let bytes = fs::read(path).ok()?;
+    let doc = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
+    doc.get("packages")?.as_array().map(Vec::len)
+}
+
 /// Describes.
 #[must_use]
 #[inline]
@@ -404,6 +407,3 @@ pub fn reference_errors(document: &SpdxDocument) -> Vec<String> {
     }
     errors
 }
-
-#[cfg(test)]
-mod tests;

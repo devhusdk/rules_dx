@@ -12,6 +12,56 @@ pub const SOURCE: &str =
 /// The `Ansible` struct.
 pub struct Ansible;
 
+impl Ansible {
+    /// The `spec` function.
+    #[must_use]
+    #[inline]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+}
+
+impl Resolver for Ansible {
+    #[inline]
+    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+        let manifest = dx_families::hub("ansible")
+            .map(|hub| hub.manifest.clone())
+            .ok_or_else(|| Error::new("ansible has no registry entry"))?;
+        let text = fs::read_to_string(scratch.set().join(&manifest))
+            .map_err(|error| Error::new(format!("{manifest}: {error}")))?;
+        let entries = parse_requirements(&text)
+            .map_err(|error| Error::new(format!("{manifest}: {error}")))?;
+        let packages = entries
+            .into_iter()
+            .map(|(name, version)| {
+                let provides = vec![name.clone()];
+                Package {
+                    archives: vec![Archive {
+                        kind: "tar.gz".to_owned(),
+                        urls: vec![format!(
+                            "{SOURCE}/{}-{version}.tar.gz",
+                            name.replace('.', "-")
+                        )],
+                        ..Archive::default()
+                    }],
+                    name,
+                    provides,
+                    version,
+                    ..Package::default()
+                }
+            })
+            .collect();
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages,
+        })
+    }
+}
+
 fn valid_part(part: &str) -> bool {
     !part.is_empty()
         && part
@@ -116,56 +166,6 @@ pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
         return Err(Error::new("no collection is listed"));
     }
     Ok(out)
-}
-
-impl Ansible {
-    /// The `spec` function.
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-}
-
-impl Resolver for Ansible {
-    #[inline]
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
-        let manifest = dx_families::hub("ansible")
-            .map(|hub| hub.manifest.clone())
-            .ok_or_else(|| Error::new("ansible has no registry entry"))?;
-        let text = fs::read_to_string(scratch.set().join(&manifest))
-            .map_err(|error| Error::new(format!("{manifest}: {error}")))?;
-        let entries = parse_requirements(&text)
-            .map_err(|error| Error::new(format!("{manifest}: {error}")))?;
-        let packages = entries
-            .into_iter()
-            .map(|(name, version)| {
-                let provides = vec![name.clone()];
-                Package {
-                    archives: vec![Archive {
-                        kind: "tar.gz".to_owned(),
-                        urls: vec![format!(
-                            "{SOURCE}/{}-{version}.tar.gz",
-                            name.replace('.', "-")
-                        )],
-                        ..Archive::default()
-                    }],
-                    name,
-                    provides,
-                    version,
-                    ..Package::default()
-                }
-            })
-            .collect();
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
-    }
 }
 
 /// The `run_process` function.

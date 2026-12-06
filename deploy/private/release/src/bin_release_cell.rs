@@ -3,26 +3,6 @@
 use dx_release_tools::ReleaseError;
 use dx_release_tools::cell::{self, CellRecord, Verdict};
 
-fn qualify_outcome(record: &CellRecord) -> (i32, String) {
-    let failed: Vec<String> = record
-        .checks
-        .iter()
-        .filter(|check| check.verdict != Verdict::Ok)
-        .map(|check| format!("{} {:?}: {}", check.name, check.verdict, check.detail))
-        .collect();
-    if record.result == Verdict::Ok {
-        return (0, format!("release_cell: {} qualified\n", record.cell));
-    }
-    (
-        1,
-        format!(
-            "release_cell: {} not qualified\n{}\n",
-            record.cell,
-            failed.join("\n")
-        ),
-    )
-}
-
 // LCOV_EXCL_START - reason: process shim with the real command runner, issue: 1386
 const CELL_TIMEOUT: core::time::Duration = core::time::Duration::from_mins(30);
 
@@ -46,6 +26,26 @@ impl cell::Runner for CommandRunner {
             Err(error) => cell::RunOutput::new(false, String::new(), error.to_string()),
         }
     }
+}
+
+fn qualify_outcome(record: &CellRecord) -> (i32, String) {
+    let failed: Vec<String> = record
+        .checks
+        .iter()
+        .filter(|check| check.verdict != Verdict::Ok)
+        .map(|check| format!("{} {:?}: {}", check.name, check.verdict, check.detail))
+        .collect();
+    if record.result == Verdict::Ok {
+        return (0, format!("release_cell: {} qualified\n", record.cell));
+    }
+    (
+        1,
+        format!(
+            "release_cell: {} not qualified\n{}\n",
+            record.cell,
+            failed.join("\n")
+        ),
+    )
 }
 
 fn usage() -> i32 {

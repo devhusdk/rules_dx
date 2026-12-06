@@ -9,27 +9,16 @@ use std::path::{Path, PathBuf};
 use crate::util::{Env, Failure, exit_code, usage};
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
-#[expect(unsafe_code, reason = "umask has no safe std API")]
-/// Implements private files.
-#[inline]
-pub fn private_files() {
-    // SAFETY: umask has no failure mode and only changes the creation mask of this process.
-    unsafe {
-        let _unused1 = libc::umask(0o077);
-    }
-}
-
-#[must_use]
-/// Implements text.
-#[inline]
-pub fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
 /// The flags.
 pub struct Flags(HashMap<String, String>);
 
 impl Flags {
+    /// Implements get.
+    #[inline]
+    pub fn get(&self, name: &str) -> &str {
+        self.0.get(name).map_or("", String::as_str)
+    }
+
     /// # Errors
     /// Returns an error when the operation fails.
     #[inline]
@@ -58,12 +47,147 @@ impl Flags {
         }
         Ok(Self(found))
     }
+}
 
-    /// Implements get.
+/// The identity.
+pub struct Identity {
+    /// The p12.
+    pub p12: PathBuf,
+    /// The password.
+    pub password: String,
+    /// The sha1.
+    pub sha1: String,
+}
+
+/// The keychain.
+pub struct Keychain<'a> {
+    /// The path.
+    pub path: PathBuf,
+    saved: Option<Vec<String>>,
+    tools: &'a Tools<'a>,
+}
+
+impl<'a> Keychain<'a> {
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
-    pub fn get(&self, name: &str) -> &str {
-        self.0.get(name).map_or("", String::as_str)
+    pub fn open(
+        tools: &'a Tools<'a>,
+        work: &Path,
+        identity: &Identity,
+        cert: &Path,
+        label: &str,
+    ) -> Result<Self, Failure> {
+        let listing = tools.tool(SECURITY, &["list-keychains", "-d", "user"]);
+        if !listing.success() {
+            return Err(usage("cannot list the user keychains"));
+        }
+        let saved = search_list(&listing.stdout);
+        let secret = random(tools)?;
+        let path = work.join(format!("{label}.keychain-db"));
+        let mut keychain = Keychain {
+            path,
+            saved: None,
+            tools,
+        };
+        let at = text(&keychain.path);
+        let p12 = text(&identity.p12);
+        let steps: [(Vec<&str>, String); 5] = [
+            (
+                vec!["create-keychain", "-p", &secret, &at],
+                format!("cannot create the {label} keychain"),
+            ),
+            (
+                vec!["set-keychain-settings", &at],
+                format!("cannot configure the {label} keychain"),
+            ),
+            (
+                vec!["unlock-keychain", "-p", &secret, &at],
+                format!("cannot unlock the {label} keychain"),
+            ),
+            (
+                vec![
+                    "import",
+                    &p12,
+                    "-k",
+                    &at,
+                    "-f",
+                    "pkcs12",
+                    "-P",
+                    &identity.password,
+                    "-T",
+                    CODESIGN,
+                ],
+                format!("cannot import {} into the {label} keychain", cert.display()),
+            ),
+            (
+                vec![
+                    "set-key-partition-list",
+                    "-S",
+                    "apple-tool:,apple:",
+                    "-s",
+                    "-k",
+                    &secret,
+                    &at,
+                ],
+                format!("cannot grant codesign access to the {label} keychain"),
+            ),
+        ];
+        for (args, message) in steps {
+            if !tools.tool(SECURITY, &args).success() {
+                return Err(usage(message));
+            }
+        }
+        keychain.saved = Some(saved.clone());
+        let mut list = vec!["list-keychains", "-d", "user", "-s", &at];
+        list.extend(saved.iter().map(String::as_str));
+        if !tools.tool(SECURITY, &list).success() {
+            return Err(usage(format!(
+                "cannot add the {label} keychain to the search list"
+            )));
+        }
+        let found = tools.tool(SECURITY, &["find-identity", "-v", "-p", "codesigning", &at]);
+        if !found.success() || !found.stdout.contains(&identity.sha1) {
+            return Err(usage(format!(
+                "{} holds no valid code signing identity {}",
+                cert.display(),
+                identity.sha1
+            )));
+        }
+        Ok(keychain)
     }
+}
+
+impl Drop for Keychain<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        if let Some(saved) = &self.saved {
+            let mut list = vec!["list-keychains", "-d", "user", "-s"];
+            list.extend(saved.iter().map(String::as_str));
+            drop(self.tools.tool(SECURITY, &list));
+        }
+        drop(
+            self.tools
+                .tool(SECURITY, &["delete-keychain", &text(&self.path)]),
+        );
+    }
+}
+
+#[expect(unsafe_code, reason = "umask has no safe std API")]
+/// Implements private files.
+#[inline]
+pub fn private_files() {
+    // SAFETY: umask has no failure mode and only changes the creation mask of this process.
+    unsafe {
+        let _unused1 = libc::umask(0o077);
+    }
+}
+
+#[must_use]
+/// Implements text.
+#[inline]
+pub fn text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 /// Implements caller.
@@ -329,16 +453,6 @@ fn random(tools: &Tools<'_>) -> Result<String, Failure> {
     }
 }
 
-/// The identity.
-pub struct Identity {
-    /// The p12.
-    pub p12: PathBuf,
-    /// The password.
-    pub password: String,
-    /// The sha1.
-    pub sha1: String,
-}
-
 /// # Errors
 /// Returns an error when the operation fails.
 #[inline]
@@ -433,126 +547,12 @@ pub fn read_identity(
     })
 }
 
-/// The keychain.
-pub struct Keychain<'a> {
-    /// The path.
-    pub path: PathBuf,
-    saved: Option<Vec<String>>,
-    tools: &'a Tools<'a>,
-}
-
 fn search_list(listing: &str) -> Vec<String> {
     listing
         .lines()
         .map(|line| line.trim().trim_matches('"').to_owned())
         .filter(|line| !line.is_empty())
         .collect()
-}
-
-impl<'a> Keychain<'a> {
-    /// # Errors
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn open(
-        tools: &'a Tools<'a>,
-        work: &Path,
-        identity: &Identity,
-        cert: &Path,
-        label: &str,
-    ) -> Result<Self, Failure> {
-        let listing = tools.tool(SECURITY, &["list-keychains", "-d", "user"]);
-        if !listing.success() {
-            return Err(usage("cannot list the user keychains"));
-        }
-        let saved = search_list(&listing.stdout);
-        let secret = random(tools)?;
-        let path = work.join(format!("{label}.keychain-db"));
-        let mut keychain = Keychain {
-            path,
-            saved: None,
-            tools,
-        };
-        let at = text(&keychain.path);
-        let p12 = text(&identity.p12);
-        let steps: [(Vec<&str>, String); 5] = [
-            (
-                vec!["create-keychain", "-p", &secret, &at],
-                format!("cannot create the {label} keychain"),
-            ),
-            (
-                vec!["set-keychain-settings", &at],
-                format!("cannot configure the {label} keychain"),
-            ),
-            (
-                vec!["unlock-keychain", "-p", &secret, &at],
-                format!("cannot unlock the {label} keychain"),
-            ),
-            (
-                vec![
-                    "import",
-                    &p12,
-                    "-k",
-                    &at,
-                    "-f",
-                    "pkcs12",
-                    "-P",
-                    &identity.password,
-                    "-T",
-                    CODESIGN,
-                ],
-                format!("cannot import {} into the {label} keychain", cert.display()),
-            ),
-            (
-                vec![
-                    "set-key-partition-list",
-                    "-S",
-                    "apple-tool:,apple:",
-                    "-s",
-                    "-k",
-                    &secret,
-                    &at,
-                ],
-                format!("cannot grant codesign access to the {label} keychain"),
-            ),
-        ];
-        for (args, message) in steps {
-            if !tools.tool(SECURITY, &args).success() {
-                return Err(usage(message));
-            }
-        }
-        keychain.saved = Some(saved.clone());
-        let mut list = vec!["list-keychains", "-d", "user", "-s", &at];
-        list.extend(saved.iter().map(String::as_str));
-        if !tools.tool(SECURITY, &list).success() {
-            return Err(usage(format!(
-                "cannot add the {label} keychain to the search list"
-            )));
-        }
-        let found = tools.tool(SECURITY, &["find-identity", "-v", "-p", "codesigning", &at]);
-        if !found.success() || !found.stdout.contains(&identity.sha1) {
-            return Err(usage(format!(
-                "{} holds no valid code signing identity {}",
-                cert.display(),
-                identity.sha1
-            )));
-        }
-        Ok(keychain)
-    }
-}
-
-impl Drop for Keychain<'_> {
-    #[inline]
-    fn drop(&mut self) {
-        if let Some(saved) = &self.saved {
-            let mut list = vec!["list-keychains", "-d", "user", "-s"];
-            list.extend(saved.iter().map(String::as_str));
-            drop(self.tools.tool(SECURITY, &list));
-        }
-        drop(
-            self.tools
-                .tool(SECURITY, &["delete-keychain", &text(&self.path)]),
-        );
-    }
 }
 
 /// # Errors

@@ -21,25 +21,6 @@ const DOCS_DEFAULT_HOST: &str = "127.0.0.1";
 /// CODE SERVE FAILED.
 pub const CODE_SERVE_FAILED: &str = "serve_failed";
 
-fn preview_url(host: &str, port: u16) -> String {
-    format!("http://{host}:{port}/")
-}
-
-fn opener_argv_for(os: &str, url: &str) -> Vec<String> {
-    let words: &[&str] = match os {
-        "macos" => &["open"],
-        "windows" => &["cmd", "/c", "start", ""],
-        _ => &["xdg-open"],
-    };
-    let mut argv: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-    argv.push(url.to_owned());
-    argv
-}
-
-fn opener_argv(url: &str) -> Vec<String> {
-    opener_argv_for(consts::OS, url)
-}
-
 /// `PreviewServer`.
 pub trait PreviewServer {
     /// Bind.
@@ -76,6 +57,34 @@ impl RunningPreview for StdRunning {
         self.0
             .serve_until(&|| dx_process_core::interrupted().is_some())
     }
+}
+
+struct DocsPlan {
+    argv: Vec<String>,
+    bep: PathBuf,
+    labels: Vec<String>,
+    scope_text: String,
+}
+
+type BuiltSites = Result<Vec<PathBuf>, dx_error::DxError>;
+
+fn preview_url(host: &str, port: u16) -> String {
+    format!("http://{host}:{port}/")
+}
+
+fn opener_argv_for(os: &str, url: &str) -> Vec<String> {
+    let words: &[&str] = match os {
+        "macos" => &["open"],
+        "windows" => &["cmd", "/c", "start", ""],
+        _ => &["xdg-open"],
+    };
+    let mut argv: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+    argv.push(url.to_owned());
+    argv
+}
+
+fn opener_argv(url: &str) -> Vec<String> {
+    opener_argv_for(consts::OS, url)
 }
 
 fn built_sites(bep: &Path, workspace: &Path) -> Result<Vec<PathBuf>, dx_error::DxError> {
@@ -124,15 +133,6 @@ fn serve_tree(
 pub fn execute_docs(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_docs_with(invocation, env, &StdPreview)
 }
-
-struct DocsPlan {
-    argv: Vec<String>,
-    bep: PathBuf,
-    labels: Vec<String>,
-    scope_text: String,
-}
-
-type BuiltSites = Result<Vec<PathBuf>, dx_error::DxError>;
 
 /// Execute docs with.
 #[inline]

@@ -1,5 +1,7 @@
 use super::*;
 
+const PLAIN: &str = r#""/usr/bin/gcc","-c","pkg/probe.cc""#;
+
 fn graph_json(arguments: &[&str], source: &str, target: &str) -> String {
     let argv = arguments
         .iter()
@@ -685,8 +687,6 @@ fn exported(arguments: &[&str], identity: Option<CompilerIdentity>) -> CompileCo
         identity,
     }
 }
-
-const PLAIN: &str = r#""/usr/bin/gcc","-c","pkg/probe.cc""#;
 
 #[test]
 fn qualify_accepts_exact_gnu_argv() {

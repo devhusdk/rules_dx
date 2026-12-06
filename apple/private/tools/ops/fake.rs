@@ -13,19 +13,19 @@ pub(crate) struct Fake {
 }
 
 impl Fake {
-    pub(crate) fn new(handler: impl Fn(&Cmd) -> Output + 'static) -> Self {
-        Self {
-            calls: RefCell::new(Vec::new()),
-            handler: Box::new(handler),
-        }
-    }
-
     pub(crate) fn log(&self) -> Vec<String> {
         self.calls
             .borrow()
             .iter()
             .map(|cmd| cmd.args.join(" "))
             .collect()
+    }
+
+    pub(crate) fn new(handler: impl Fn(&Cmd) -> Output + 'static) -> Self {
+        Self {
+            calls: RefCell::new(Vec::new()),
+            handler: Box::new(handler),
+        }
     }
 }
 

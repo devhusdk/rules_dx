@@ -13,6 +13,12 @@ pub struct MemoizedGraphQuery<'a> {
 }
 
 impl<'a> MemoizedGraphQuery<'a> {
+    /// Drops all memoized query results.
+    #[inline]
+    pub fn invalidate(&self) {
+        self.cache.borrow_mut().clear();
+    }
+
     /// Wraps `inner` with an empty cache.
     #[inline]
     pub fn new(inner: &'a dyn QueryRunner) -> Self {
@@ -21,15 +27,24 @@ impl<'a> MemoizedGraphQuery<'a> {
             cache: RefCell::new(Vec::new()),
         }
     }
-
-    /// Drops all memoized query results.
-    #[inline]
-    pub fn invalidate(&self) {
-        self.cache.borrow_mut().clear();
-    }
 }
 
 impl QueryRunner for MemoizedGraphQuery<'_> {
+    #[inline]
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner.fetch_registry_file(url)
+    }
+
+    #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    #[inline]
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
+    }
+
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         if !is_graph_query(argv) {
@@ -52,27 +67,32 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         }
         Ok(result)
     }
-
-    #[inline]
-    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.inner.run_info(argv, cwd)
-    }
-
-    #[inline]
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    #[inline]
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.inner.fetch_registry_file(url)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
+
+    struct Failing;
+
+    impl QueryRunner for Failing {
+        fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+            Some(7)
+        }
+
+        fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Ok(QueryResult {
+                code: Some(0),
+                stdout: b"info".to_vec(),
+                stderr: Vec::new(),
+            })
+        }
+
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("launch failed"))
+        }
+    }
 
     fn graph_argv(startup: &[&str]) -> Vec<String> {
         let mut argv: Vec<String> = vec!["bazel".to_owned()];
@@ -156,26 +176,6 @@ mod tests {
             );
             memo.run_query(&argv, Path::new("/w")).unwrap();
             assert_eq!(fake.calls().len(), calls, "exit {code}");
-        }
-    }
-
-    struct Failing;
-
-    impl QueryRunner for Failing {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Err(io::Error::other("launch failed"))
-        }
-
-        fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Ok(QueryResult {
-                code: Some(0),
-                stdout: b"info".to_vec(),
-                stderr: Vec::new(),
-            })
-        }
-
-        fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
-            Some(7)
         }
     }
 

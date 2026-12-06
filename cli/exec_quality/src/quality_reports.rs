@@ -245,12 +245,12 @@ mod tests {
     use dx_output::Severity;
     use std::fs;
 
+    const ORIGINAL: &[u8] = "\u{e9} = 1\r\nbad\r\n".as_bytes();
+
+    const TERMINAL: &str = "\u{e9} = 1\r\n";
     fn temp_dir(prefix: &str) -> tempfile::TempDir {
         dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")).unwrap()
     }
-
-    const ORIGINAL: &[u8] = "\u{e9} = 1\r\nbad\r\n".as_bytes();
-    const TERMINAL: &str = "\u{e9} = 1\r\n";
 
     fn finding(snapshot: Snapshot, start: u64) -> DiagnosticEvent {
         DiagnosticEvent {

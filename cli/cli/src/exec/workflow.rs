@@ -1,3 +1,26 @@
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "build_failure_launcher_tests.rs"]
+mod build_failure_launcher_tests;
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "build_slots_launcher_tests.rs"]
+mod build_slots_launcher_tests;
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "error_boundary_launcher_tests.rs"]
+mod error_boundary_launcher_tests;
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "stream_probe_tests.rs"]
+mod stream_probe_tests;
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "test_case_launcher_tests.rs"]
+mod test_case_launcher_tests;
+#[cfg(test)]
+#[path = "workflow_delivery_tests.rs"]
+mod workflow_delivery_tests;
 use super::dx_asset;
 use super::profile_report;
 use super::run::execute_run;
@@ -28,12 +51,57 @@ use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::{
     ResolveError, SelectionContext, exclude_test_support, resolve, resolve_for_test_with_selection,
 };
+
 use std::fs;
+
 use std::fs::File;
+
 use std::io::BufReader;
+
 use std::io::Write;
+
 use std::path::Path;
+
 use std::time::Instant;
+
+struct Launch<'a> {
+    argv: &'a [String],
+    bep: &'a Path,
+    query_runner: &'a dyn QueryRunner,
+    reports: &'a ReportSet,
+    run_id: &'a str,
+    runner: &'a dyn dx_process::Runner,
+    tally: &'a ActionTally,
+    trace: Option<&'a str>,
+    verb: WorkflowVerb,
+    whole_repo: bool,
+    workspace: &'a Path,
+}
+
+struct ReportSet {
+    failure: Vec<PlannedReport>,
+    planned: Vec<PlannedReport>,
+    results: Vec<PlannedReport>,
+    stdout: bool,
+}
+
+struct OptionScope<'a> {
+    query_runner: &'a dyn QueryRunner,
+    resolved: &'a ResolvedScope,
+    run_id: &'a str,
+    selection: Option<&'a SelectionContext>,
+    verb: WorkflowVerb,
+    workspace: &'a Path,
+}
+
+struct BuildTail<'a> {
+    actions: Option<ActionCounts>,
+    bazel_code: i32,
+    bep: &'a Path,
+    failure_reports: &'a [PlannedReport],
+    query_runner: &'a dyn QueryRunner,
+    workspace: &'a Path,
+}
 
 pub(crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_workflow(invocation, env, &mut false, &mut false)
@@ -187,20 +255,6 @@ fn execute_checked(
     launch_plan(invocation, &launch, out, err, complete, host)
 }
 
-struct Launch<'a> {
-    argv: &'a [String],
-    bep: &'a Path,
-    query_runner: &'a dyn QueryRunner,
-    reports: &'a ReportSet,
-    run_id: &'a str,
-    runner: &'a dyn dx_process::Runner,
-    tally: &'a ActionTally,
-    trace: Option<&'a str>,
-    verb: WorkflowVerb,
-    whole_repo: bool,
-    workspace: &'a Path,
-}
-
 fn launch_plan(
     invocation: &Invocation,
     launch: &Launch<'_>,
@@ -305,13 +359,6 @@ fn launch_plan(
     })
 }
 
-struct ReportSet {
-    failure: Vec<PlannedReport>,
-    planned: Vec<PlannedReport>,
-    results: Vec<PlannedReport>,
-    stdout: bool,
-}
-
 fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSet, String> {
     let results_default = invocation.output == OutputMode::Json
         && !matches!(invocation.command, Command::Build | Command::Fetch)
@@ -405,15 +452,6 @@ fn plan_for(
         build_mode,
         &invocation.bazel_startup_options,
     )
-}
-
-struct OptionScope<'a> {
-    query_runner: &'a dyn QueryRunner,
-    resolved: &'a ResolvedScope,
-    run_id: &'a str,
-    selection: Option<&'a SelectionContext>,
-    verb: WorkflowVerb,
-    workspace: &'a Path,
 }
 
 fn workflow_options(
@@ -546,15 +584,6 @@ fn start_profile(
             &error,
         )),
     }
-}
-
-struct BuildTail<'a> {
-    actions: Option<ActionCounts>,
-    bazel_code: i32,
-    bep: &'a Path,
-    failure_reports: &'a [PlannedReport],
-    query_runner: &'a dyn QueryRunner,
-    workspace: &'a Path,
 }
 
 fn finish_build(
@@ -1642,32 +1671,3 @@ mod tests {
         assert!(err.contains("config"), "{err}");
     }
 }
-
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "stream_probe_tests.rs"]
-mod stream_probe_tests;
-
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "build_failure_launcher_tests.rs"]
-mod build_failure_launcher_tests;
-
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "build_slots_launcher_tests.rs"]
-mod build_slots_launcher_tests;
-
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "test_case_launcher_tests.rs"]
-mod test_case_launcher_tests;
-
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "error_boundary_launcher_tests.rs"]
-mod error_boundary_launcher_tests;
-
-#[cfg(test)]
-#[path = "workflow_delivery_tests.rs"]
-mod workflow_delivery_tests;

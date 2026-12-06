@@ -30,18 +30,6 @@ mod tests {
     }
 
     impl ReleaseBackend for Fake {
-        fn view(&self, _tag: &str) -> Result<String, LedgerError> {
-            let assets: Vec<_> = self
-                .assets
-                .borrow()
-                .iter()
-                .map(|(n, d)| {
-                    serde_json::json!({"name": n, "digest": d.as_ref().map(|d| format!("sha256:{d}"))})
-                })
-                .collect();
-            Ok(serde_json::json!({"draft": self.draft, "assets": assets}).to_string())
-        }
-
         fn upload(&self, _tag: &str, path: &str) -> Result<String, LedgerError> {
             if self.fail_on.is_some_and(|bad| path.ends_with(bad)) {
                 return Err(LedgerError::GhFailed {
@@ -53,6 +41,18 @@ mod tests {
             self.uploads.borrow_mut().push(name.clone());
             self.assets.borrow_mut().insert(name, Some(sha.to_owned()));
             Ok(String::new())
+        }
+
+        fn view(&self, _tag: &str) -> Result<String, LedgerError> {
+            let assets: Vec<_> = self
+                .assets
+                .borrow()
+                .iter()
+                .map(|(n, d)| {
+                    serde_json::json!({"name": n, "digest": d.as_ref().map(|d| format!("sha256:{d}"))})
+                })
+                .collect();
+            Ok(serde_json::json!({"draft": self.draft, "assets": assets}).to_string())
         }
     }
 
@@ -156,11 +156,11 @@ mod tests {
     fn an_accepted_upload_the_release_does_not_list_fails() {
         struct Dropping;
         impl ReleaseBackend for Dropping {
-            fn view(&self, _: &str) -> Result<String, LedgerError> {
-                Ok(r#"{"draft": true, "assets": []}"#.to_owned())
-            }
             fn upload(&self, _: &str, _: &str) -> Result<String, LedgerError> {
                 Ok(String::new())
+            }
+            fn view(&self, _: &str) -> Result<String, LedgerError> {
+                Ok(r#"{"draft": true, "assets": []}"#.to_owned())
             }
         }
         let records = sync_assets(&Dropping, "v1", &staged(), &paths(), true);
@@ -185,12 +185,12 @@ mod tests {
     fn view_error_fails() {
         struct Down;
         impl ReleaseBackend for Down {
-            fn view(&self, _: &str) -> Result<String, LedgerError> {
+            fn upload(&self, _: &str, _: &str) -> Result<String, LedgerError> {
                 Err(LedgerError::GhFailed {
                     stderr: "offline".to_owned(),
                 })
             }
-            fn upload(&self, _: &str, _: &str) -> Result<String, LedgerError> {
+            fn view(&self, _: &str) -> Result<String, LedgerError> {
                 Err(LedgerError::GhFailed {
                     stderr: "offline".to_owned(),
                 })
@@ -296,17 +296,17 @@ impl fmt::Display for LedgerError {
 
 impl core::error::Error for LedgerError {
     #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::ReleaseJson(ref source) => Some(source),
             Self::GhRun(ref source) => Some(source),
             Self::GhFailed { stderr: _ } => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
     }
 }
 

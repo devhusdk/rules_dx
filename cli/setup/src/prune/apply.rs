@@ -12,13 +12,6 @@ use crate::prune::inventory::collect_inventory;
 use crate::prune::planning::{GenerationView, PrunePlan};
 use dx_path::state;
 
-pub(crate) fn map_lock_error(error: LockError) -> Failure {
-    match error {
-        LockError::Busy { path, holder } => Failure::Busy { path, holder },
-        LockError::LockFailed { path, reason } => Failure::LockFailed { path, reason },
-    }
-}
-
 /// `PruneOutcome`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PruneOutcome {
@@ -28,6 +21,13 @@ pub struct PruneOutcome {
     pub removed_setup_records: Vec<String>,
     /// Skipped leased generations.
     pub skipped_leased_generations: Vec<GenerationView>,
+}
+
+pub(crate) fn map_lock_error(error: LockError) -> Failure {
+    match error {
+        LockError::Busy { path, holder } => Failure::Busy { path, holder },
+        LockError::LockFailed { path, reason } => Failure::LockFailed { path, reason },
+    }
 }
 
 /// Apply plan.

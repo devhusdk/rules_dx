@@ -12,32 +12,6 @@ const EXPRESSION: &str = "kind('rule', //...)";
 
 const ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
 
-#[derive(Debug)]
-pub struct RuleGraph {
-    inputs: BTreeMap<String, Vec<String>>,
-    users: HashMap<String, Vec<String>>,
-    manual: HashSet<String>,
-    release: HashSet<String>,
-    kinds: HashMap<String, String>,
-    filter_tags: HashMap<String, Vec<String>>,
-    test_tags: HashMap<String, Vec<String>>,
-    source_readers: HashMap<String, Vec<String>>,
-    generators: HashMap<String, String>,
-    unloaded: Option<Unloaded>,
-}
-
-#[derive(Debug)]
-struct Unloaded {
-    expression: &'static str,
-    failure: super::QueryFailure,
-    packages: BTreeSet<String>,
-}
-
-struct Reached<'a> {
-    seeds: &'a [String],
-    reached: HashSet<&'a str>,
-}
-
 const SOURCE_EDGES: [&str; 6] = [
     "aspect_hints",
     "beam",
@@ -67,6 +41,653 @@ const QUERY_FLAGS: [&str; 8] = [
     "--noproto:instantiation_stack",
     "--",
 ];
+
+#[derive(Debug)]
+pub struct RuleGraph {
+    inputs: BTreeMap<String, Vec<String>>,
+    users: HashMap<String, Vec<String>>,
+    manual: HashSet<String>,
+    release: HashSet<String>,
+    kinds: HashMap<String, String>,
+    filter_tags: HashMap<String, Vec<String>>,
+    test_tags: HashMap<String, Vec<String>>,
+    source_readers: HashMap<String, Vec<String>>,
+    generators: HashMap<String, String>,
+    unloaded: Option<Unloaded>,
+}
+
+#[derive(Debug)]
+struct Unloaded {
+    expression: &'static str,
+    failure: super::QueryFailure,
+    packages: BTreeSet<String>,
+}
+
+struct Reached<'a> {
+    seeds: &'a [String],
+    reached: HashSet<&'a str>,
+}
+
+impl RuleGraph {
+    #[must_use]
+    #[inline]
+    pub fn admits_any(&self, tests: &[String], filter: &TagFilter) -> bool {
+        tests.iter().any(|test| {
+            self.test_tags
+                .get(test)
+                .is_none_or(|tags| filter.admits(tags))
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn affected(&self, scopes: &[String]) -> Vec<String> {
+        self.keep(self.reach(scopes), |label| !self.manual.contains(label))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn affected_tests(&self, seeds: &[String], rules: &[String]) -> Vec<String> {
+        let reached = self.reach(seeds);
+        self.collect_tests(rules, Some(&Reached { seeds, reached }))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn checked(&self, mut rules: Vec<String>) -> Vec<String> {
+        rules.retain(|rule| !UNCHECKED_KINDS.iter().any(|kind| self.is_kind(rule, kind)));
+        rules
+    }
+
+    fn collect_tests(&self, rules: &[String], reached: Option<&Reached<'_>>) -> Vec<String> {
+        let mut tests: Vec<String> = rules
+            .iter()
+            .flat_map(|rule| self.expand_tests(rule, reached, &mut Vec::new()))
+            .map(str::to_owned)
+            .collect();
+        tests.sort();
+        tests.dedup();
+        tests
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn coverage_split(&self, tests: &[String]) -> (Vec<String>, Vec<String>) {
+        tests.iter().cloned().partition(|test| {
+            self.test_tags
+                .get(test)
+                .is_none_or(|tags| takes_coverage(tags))
+        })
+    }
+
+    /// Labels in `package` declared by the BUILD calls named `names`.
+    #[must_use]
+    #[inline]
+    pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
+        let target = |label: &str| {
+            Label::parse(label)
+                .filter(|label| {
+                    label.repo == Repo::Local && !label.relative && label.package == package
+                })
+                .map(|label| label.name.to_owned())
+        };
+        let rules = self.inputs.keys().filter(|rule| {
+            target(rule).is_some_and(|name| {
+                names.contains(&name)
+                    || self
+                        .generators
+                        .get(*rule)
+                        .is_some_and(|call| names.contains(call))
+            })
+        });
+        let labels: BTreeSet<&String> = rules.collect();
+        labels.into_iter().cloned().collect()
+    }
+
+    pub(crate) fn dependents_of_kind(
+        &self,
+        label: &str,
+        kind: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        self.keep(self.reach(&self.seeds_for(label)), |rule| {
+            self.kinds.get(rule).is_some_and(|class| kind(class))
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn deployments(&self, scopes: &[String]) -> Vec<String> {
+        let mut rules = self.reached_of_kind(scopes, |kind| kind == "deployment");
+        rules.retain(|rule| self.release.contains(rule));
+        rules
+    }
+
+    fn expand_tests<'a>(
+        &'a self,
+        rule: &'a str,
+        reached: Option<&Reached<'_>>,
+        stack: &mut Vec<&'a str>,
+    ) -> Vec<&'a str> {
+        let Some(kind) = self.kinds.get(rule) else {
+            return Vec::new();
+        };
+        if is_test_kind(kind) {
+            return vec![rule];
+        }
+        if kind != "test_suite" || stack.contains(&rule) {
+            return Vec::new();
+        }
+        stack.push(rule);
+        let reached = reached.filter(|reached| !in_scopes(reached.seeds, rule));
+        let suite_tags = self.filter_tags.get(rule).map_or(&[][..], Vec::as_slice);
+        let mut tests = Vec::new();
+        let members = self.inputs.get(rule).into_iter().flatten();
+        for member in members.filter(|member| {
+            reached.is_none_or(|reached| reached.reached.contains(member.as_str()))
+        }) {
+            for test in self.expand_tests(member, reached, stack) {
+                let tags = self.filter_tags.get(test).map_or(&[][..], Vec::as_slice);
+                if suite_admits(suite_tags, tags) {
+                    tests.push(test);
+                }
+            }
+        }
+        stack.pop();
+        tests
+    }
+
+    pub(crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
+        self.users
+            .keys()
+            .map(String::as_str)
+            .filter(|label| label.starts_with("@@"))
+    }
+
+    pub(crate) fn external_labels(&self) -> impl Iterator<Item = &str> {
+        self.users
+            .keys()
+            .map(String::as_str)
+            .filter(|label| label.starts_with('@'))
+    }
+
+    pub(crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
+        rules
+            .iter()
+            .filter_map(|rule| self.inputs.get(rule))
+            .flatten()
+            .map(String::as_str)
+            .collect()
+    }
+
+    fn is_kind(&self, rule: &str, kind: &str) -> bool {
+        self.kinds.get(rule).is_some_and(|class| class == kind)
+    }
+
+    fn keep(&self, reached: HashSet<&str>, wanted: impl Fn(&str) -> bool) -> Vec<String> {
+        let mut rules: Vec<String> = reached
+            .into_iter()
+            .filter(|label| self.inputs.contains_key(*label) && wanted(label))
+            .map(str::to_owned)
+            .collect();
+        rules.sort();
+        rules
+    }
+
+    /// Kinds of the main-repo rules with a main-repo source whose file name `reads` accepts.
+    #[must_use]
+    #[inline]
+    pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {
+        self.inputs
+            .iter()
+            .filter(|(rule, inputs)| {
+                local_label(rule).is_some()
+                    && inputs
+                        .iter()
+                        .filter_map(|input| local_label(input))
+                        .any(|input| reads(input.name.rsplit('/').next().unwrap_or(input.name)))
+            })
+            .filter_map(|(rule, _)| self.kinds.get(rule).cloned())
+            .collect()
+    }
+
+    fn link_back_into_main_repo(&mut self, name: &str, inputs: &[String]) {
+        for input in inputs.iter().filter(|input| input.starts_with("//")) {
+            self.users
+                .entry(input.clone())
+                .or_default()
+                .push(name.to_owned());
+        }
+    }
+
+    #[inline]
+    pub fn load(
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+        startup_options: &[String],
+    ) -> Result<Self, ResolveError> {
+        let expression = expression(workspace);
+        let argv = query_argv(workspace, startup_options);
+        let result = ResolveError::run_partial(runner, &argv, workspace, expression)?;
+        let unloaded = match result.code {
+            Some(0i32) => None,
+            _ => {
+                let failure = super::QueryFailure::exited(&result);
+                let packages = broken_packages(workspace, &result.stderr)
+                    .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
+                Some(Unloaded {
+                    expression,
+                    failure,
+                    packages,
+                })
+            }
+        };
+        let text = String::from_utf8(result.stdout).ok().ok_or_else(|| {
+            ResolveError::query(
+                expression,
+                super::QueryFailure::Output {
+                    detail: "query output is not UTF-8".to_owned(),
+                },
+            )
+        })?;
+        let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
+        let mut graph = Self {
+            inputs: BTreeMap::new(),
+            users: HashMap::new(),
+            manual: HashSet::new(),
+            release: HashSet::new(),
+            kinds: HashMap::new(),
+            filter_tags: HashMap::new(),
+            test_tags: HashMap::new(),
+            source_readers: HashMap::new(),
+            generators: HashMap::new(),
+            unloaded,
+        };
+        for line in text.lines().filter(|line| !line.trim().is_empty()) {
+            let value: Value = serde_json::from_str(line).map_err(|error| {
+                ResolveError::query(
+                    expression,
+                    super::QueryFailure::Output {
+                        detail: format!("query output is not JSON: {error}"),
+                    },
+                )
+            })?;
+            let Some(rule) = value.get("rule") else {
+                continue;
+            };
+            let Some(name) = rule.get("name").and_then(Value::as_str) else {
+                continue;
+            };
+            let inputs: Vec<String> = rule
+                .get("ruleInput")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if name.starts_with('@') {
+                graph.link_back_into_main_repo(name, &inputs);
+                continue;
+            }
+            let produced: Vec<String> = rule
+                .get("ruleOutput")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !produced.is_empty() {
+                outputs.push((name.to_owned(), produced));
+            }
+            for input in &inputs {
+                graph
+                    .users
+                    .entry(input.clone())
+                    .or_default()
+                    .push(name.to_owned());
+            }
+            for read in source_edge_labels(rule) {
+                graph
+                    .source_readers
+                    .entry(read)
+                    .or_default()
+                    .push(name.to_owned());
+            }
+            if let Some(generator) = attribute(rule, "generator_name")
+                .and_then(|generator| generator.get("stringValue"))
+                .and_then(Value::as_str)
+            {
+                graph
+                    .generators
+                    .insert(name.to_owned(), generator.to_owned());
+            }
+            if has_manual_tag(rule) {
+                graph.manual.insert(name.to_owned());
+            }
+            if tags_of(rule).iter().any(|tag| tag == "release") {
+                graph.release.insert(name.to_owned());
+            }
+            if let Some(kind) = rule.get("ruleClass").and_then(Value::as_str) {
+                if is_test_kind(kind) {
+                    let mut tags = tags_of(rule);
+                    graph.test_tags.insert(name.to_owned(), tags.clone());
+                    let size = attribute(rule, "size")
+                        .and_then(|size| size.get("stringValue"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("medium");
+                    tags.push(size.to_owned());
+                    graph.filter_tags.insert(name.to_owned(), tags);
+                } else if kind == "test_suite" {
+                    graph.filter_tags.insert(name.to_owned(), tags_of(rule));
+                }
+                graph.kinds.insert(name.to_owned(), kind.to_owned());
+            }
+            graph.inputs.insert(name.to_owned(), inputs);
+        }
+        for (name, produced) in outputs {
+            let consumers: Vec<String> = produced
+                .iter()
+                .filter_map(|output| graph.users.get(output))
+                .flatten()
+                .cloned()
+                .collect();
+            if !consumers.is_empty() {
+                graph
+                    .source_readers
+                    .entry(name.clone())
+                    .or_default()
+                    .extend(consumers.iter().cloned());
+                graph.users.entry(name).or_default().extend(consumers);
+            }
+        }
+        Ok(graph)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn main_repo_input_paths(&self) -> HashSet<String> {
+        self.users
+            .keys()
+            .filter_map(|label| Label::parse(label))
+            .filter(|label| label.repo == Repo::Local && !label.relative)
+            .map(|label| label.file_path())
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn own_sources(&self, scopes: &[String]) -> Vec<String> {
+        self.keep(self.owned(scopes), |rule| !self.manual.contains(rule))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn own_sources_and_direct_users(&self, scopes: &[String]) -> Vec<String> {
+        let owned = self.owned(scopes);
+        let mut pending: Vec<&str> = owned
+            .iter()
+            .filter_map(|rule| self.users.get(*rule))
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        let mut reached = owned;
+        let mut users: HashSet<&str> = HashSet::new();
+        while let Some(user) = pending.pop() {
+            if users.insert(user) && self.is_kind(user, "alias") {
+                pending.extend(
+                    self.users
+                        .get(user)
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str),
+                );
+            }
+        }
+        reached.extend(users);
+        self.keep(reached, |rule| !self.manual.contains(rule))
+    }
+
+    fn owned<'a>(&'a self, scopes: &[String]) -> HashSet<&'a str> {
+        let mut pending: Vec<&str> = self
+            .inputs
+            .keys()
+            .map(String::as_str)
+            .filter(|rule| in_scopes(scopes, rule))
+            .collect();
+        let mut seen: HashSet<&str> = HashSet::new();
+        while let Some(rule) = pending.pop() {
+            if !seen.insert(rule) {
+                continue;
+            }
+            if let Some(readers) = self.source_readers.get(rule) {
+                pending.extend(readers.iter().map(String::as_str));
+            }
+            let forwards = FORWARDING_KINDS.iter().any(|kind| self.is_kind(rule, kind));
+            pending.extend(
+                self.users
+                    .get(rule)
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str)
+                    .filter(|user| forwards || self.is_kind(user, "alias")),
+            );
+        }
+        seen
+    }
+
+    pub(crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
+        let mut owners: Vec<String> = labels
+            .iter()
+            .filter_map(|label| self.users.get(label))
+            .flatten()
+            .cloned()
+            .collect();
+        owners.sort();
+        owners.dedup();
+        owners
+    }
+
+    fn reach<'a>(&'a self, scopes: &'a [String]) -> HashSet<&'a str> {
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut pending: Vec<&str> = Vec::new();
+        let patterns: Vec<&str> = scopes
+            .iter()
+            .map(String::as_str)
+            .filter(|scope| is_pattern(scope))
+            .collect();
+        for scope in scopes {
+            if self.users.contains_key(scope.as_str()) {
+                pending.push(scope);
+            }
+            if let Some((rule, _)) = self.inputs.get_key_value(scope.as_str()) {
+                pending.push(rule);
+            }
+        }
+        if !patterns.is_empty() {
+            for rule in self.inputs.keys() {
+                if patterns.iter().any(|scope| matches_scope(scope, rule)) {
+                    pending.push(rule);
+                }
+            }
+        }
+        while let Some(label) = pending.pop() {
+            if !seen.insert(label) {
+                continue;
+            }
+            if let Some(users) = self.users.get(label) {
+                pending.extend(users.iter().map(String::as_str));
+            }
+        }
+        seen
+    }
+
+    pub(crate) fn reached_of_kind(
+        &self,
+        seeds: &[String],
+        kind: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        self.keep(self.reach(seeds), |rule| {
+            self.kinds.get(rule).is_some_and(|class| kind(class))
+        })
+    }
+
+    pub(crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
+        self.keep(self.reach(seeds), |_| true)
+    }
+
+    pub(crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
+        let seeds: Vec<String> = settings
+            .iter()
+            .flat_map(|setting| self.seeds_for(setting))
+            .collect();
+        self.keep(self.reach(&seeds), |rule| !is_pattern(rule))
+    }
+
+    pub(crate) fn require_loaded<'a>(
+        &self,
+        labels: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), ResolveError> {
+        let Some(unloaded) = &self.unloaded else {
+            return Ok(());
+        };
+        let broken = labels
+            .into_iter()
+            .filter_map(Label::parse)
+            .any(|label| label.repo == Repo::Local && unloaded.packages.contains(label.package));
+        if broken {
+            return Err(ResolveError::query(
+                unloaded.expression,
+                unloaded.failure.clone(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Main-repo rules of `kinds`.
+    #[must_use]
+    #[inline]
+    pub fn rules_of_kinds(&self, kinds: &BTreeSet<String>) -> Vec<String> {
+        let rules = self
+            .inputs
+            .keys()
+            .map(String::as_str)
+            .filter(|rule| local_label(rule).is_some())
+            .filter(|rule| {
+                self.kinds
+                    .get(*rule)
+                    .is_some_and(|kind| kinds.contains(kind))
+            })
+            .collect();
+        self.keep(rules, |rule| !self.manual.contains(rule))
+    }
+
+    fn seeds_for(&self, label: &str) -> Vec<String> {
+        if let Some(rest) = label
+            .strip_prefix("@@//")
+            .or_else(|| label.strip_prefix("@//"))
+        {
+            return vec![format!("//{rest}")];
+        }
+        if label.starts_with("//") || label.starts_with("@@") {
+            return vec![label.to_owned()];
+        }
+        let Some((name, rest)) = label
+            .strip_prefix('@')
+            .and_then(|apparent| apparent.split_once("//"))
+        else {
+            return vec![label.to_owned()];
+        };
+        let mut seeds: Vec<String> = self
+            .external_inputs()
+            .filter(|input| {
+                input
+                    .strip_prefix("@@")
+                    .and_then(|canonical| canonical.split_once("//"))
+                    .is_some_and(|(repo, path)| path == rest && apparent_repo_matches(repo, name))
+            })
+            .map(str::to_owned)
+            .collect();
+        if seeds.is_empty() {
+            seeds.push(label.to_owned());
+        }
+        seeds.sort();
+        seeds
+    }
+
+    pub(crate) fn selects_any_rule(&self, scope: &str) -> bool {
+        self.inputs.keys().any(|rule| matches_scope(scope, rule))
+    }
+
+    pub(crate) fn test_candidates(&self, owners: &[String]) -> Vec<String> {
+        self.keep(self.reach(owners), |label| {
+            !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tests_of(&self, rules: &[String]) -> Vec<String> {
+        self.collect_tests(rules, None)
+    }
+
+    #[inline]
+    pub fn top_level(&self, scopes: &[String]) -> Vec<String> {
+        let selected: HashSet<&str> = self
+            .inputs
+            .keys()
+            .map(String::as_str)
+            .filter(|rule| {
+                let exact = scopes.iter().any(|scope| scope == rule);
+                let matched = scopes.iter().any(|scope| matches_scope(scope, rule));
+                matched && (exact || !self.manual.contains(*rule))
+            })
+            .collect();
+        let mut covered: HashSet<&str> = HashSet::new();
+        let mut pending: Vec<&str> = selected.iter().copied().collect();
+        let mut seen: HashSet<&str> = HashSet::new();
+        while let Some(label) = pending.pop() {
+            if !seen.insert(label) {
+                continue;
+            }
+            for input in self.inputs.get(label).into_iter().flatten() {
+                if input != label && selected.contains(input.as_str()) {
+                    covered.insert(input);
+                }
+                pending.push(input);
+            }
+        }
+        let mut top: Vec<String> = selected
+            .into_iter()
+            .filter(|rule| !covered.contains(rule))
+            .map(str::to_owned)
+            .collect();
+        top.sort();
+        top
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn unloaded_packages(&self) -> Vec<String> {
+        self.unloaded.as_ref().map_or_else(Vec::new, |unloaded| {
+            unloaded
+                .packages
+                .iter()
+                .map(|package| format!("//{package}"))
+                .collect()
+        })
+    }
+
+    pub(crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
+        self.reach(owners)
+    }
+}
 
 fn expression(workspace: &Path) -> &'static str {
     if dx_adopt::is_rules_dx_root(workspace) {
@@ -286,627 +907,6 @@ fn matches_scope(scope: &str, label: &str) -> bool {
     matches!(pattern.name, "all" | "*") && pattern.package == rule.package
 }
 
-impl RuleGraph {
-    #[inline]
-    pub fn load(
-        workspace: &Path,
-        runner: &dyn QueryRunner,
-        startup_options: &[String],
-    ) -> Result<Self, ResolveError> {
-        let expression = expression(workspace);
-        let argv = query_argv(workspace, startup_options);
-        let result = ResolveError::run_partial(runner, &argv, workspace, expression)?;
-        let unloaded = match result.code {
-            Some(0i32) => None,
-            _ => {
-                let failure = super::QueryFailure::exited(&result);
-                let packages = broken_packages(workspace, &result.stderr)
-                    .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
-                Some(Unloaded {
-                    expression,
-                    failure,
-                    packages,
-                })
-            }
-        };
-        let text = String::from_utf8(result.stdout).ok().ok_or_else(|| {
-            ResolveError::query(
-                expression,
-                super::QueryFailure::Output {
-                    detail: "query output is not UTF-8".to_owned(),
-                },
-            )
-        })?;
-        let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
-        let mut graph = Self {
-            inputs: BTreeMap::new(),
-            users: HashMap::new(),
-            manual: HashSet::new(),
-            release: HashSet::new(),
-            kinds: HashMap::new(),
-            filter_tags: HashMap::new(),
-            test_tags: HashMap::new(),
-            source_readers: HashMap::new(),
-            generators: HashMap::new(),
-            unloaded,
-        };
-        for line in text.lines().filter(|line| !line.trim().is_empty()) {
-            let value: Value = serde_json::from_str(line).map_err(|error| {
-                ResolveError::query(
-                    expression,
-                    super::QueryFailure::Output {
-                        detail: format!("query output is not JSON: {error}"),
-                    },
-                )
-            })?;
-            let Some(rule) = value.get("rule") else {
-                continue;
-            };
-            let Some(name) = rule.get("name").and_then(Value::as_str) else {
-                continue;
-            };
-            let inputs: Vec<String> = rule
-                .get("ruleInput")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            if name.starts_with('@') {
-                graph.link_back_into_main_repo(name, &inputs);
-                continue;
-            }
-            let produced: Vec<String> = rule
-                .get("ruleOutput")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            if !produced.is_empty() {
-                outputs.push((name.to_owned(), produced));
-            }
-            for input in &inputs {
-                graph
-                    .users
-                    .entry(input.clone())
-                    .or_default()
-                    .push(name.to_owned());
-            }
-            for read in source_edge_labels(rule) {
-                graph
-                    .source_readers
-                    .entry(read)
-                    .or_default()
-                    .push(name.to_owned());
-            }
-            if let Some(generator) = attribute(rule, "generator_name")
-                .and_then(|generator| generator.get("stringValue"))
-                .and_then(Value::as_str)
-            {
-                graph
-                    .generators
-                    .insert(name.to_owned(), generator.to_owned());
-            }
-            if has_manual_tag(rule) {
-                graph.manual.insert(name.to_owned());
-            }
-            if tags_of(rule).iter().any(|tag| tag == "release") {
-                graph.release.insert(name.to_owned());
-            }
-            if let Some(kind) = rule.get("ruleClass").and_then(Value::as_str) {
-                if is_test_kind(kind) {
-                    let mut tags = tags_of(rule);
-                    graph.test_tags.insert(name.to_owned(), tags.clone());
-                    let size = attribute(rule, "size")
-                        .and_then(|size| size.get("stringValue"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("medium");
-                    tags.push(size.to_owned());
-                    graph.filter_tags.insert(name.to_owned(), tags);
-                } else if kind == "test_suite" {
-                    graph.filter_tags.insert(name.to_owned(), tags_of(rule));
-                }
-                graph.kinds.insert(name.to_owned(), kind.to_owned());
-            }
-            graph.inputs.insert(name.to_owned(), inputs);
-        }
-        for (name, produced) in outputs {
-            let consumers: Vec<String> = produced
-                .iter()
-                .filter_map(|output| graph.users.get(output))
-                .flatten()
-                .cloned()
-                .collect();
-            if !consumers.is_empty() {
-                graph
-                    .source_readers
-                    .entry(name.clone())
-                    .or_default()
-                    .extend(consumers.iter().cloned());
-                graph.users.entry(name).or_default().extend(consumers);
-            }
-        }
-        Ok(graph)
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn unloaded_packages(&self) -> Vec<String> {
-        self.unloaded.as_ref().map_or_else(Vec::new, |unloaded| {
-            unloaded
-                .packages
-                .iter()
-                .map(|package| format!("//{package}"))
-                .collect()
-        })
-    }
-
-    pub(crate) fn require_loaded<'a>(
-        &self,
-        labels: impl IntoIterator<Item = &'a str>,
-    ) -> Result<(), ResolveError> {
-        let Some(unloaded) = &self.unloaded else {
-            return Ok(());
-        };
-        let broken = labels
-            .into_iter()
-            .filter_map(Label::parse)
-            .any(|label| label.repo == Repo::Local && unloaded.packages.contains(label.package));
-        if broken {
-            return Err(ResolveError::query(
-                unloaded.expression,
-                unloaded.failure.clone(),
-            ));
-        }
-        Ok(())
-    }
-
-    fn link_back_into_main_repo(&mut self, name: &str, inputs: &[String]) {
-        for input in inputs.iter().filter(|input| input.starts_with("//")) {
-            self.users
-                .entry(input.clone())
-                .or_default()
-                .push(name.to_owned());
-        }
-    }
-
-    pub(crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
-        let mut owners: Vec<String> = labels
-            .iter()
-            .filter_map(|label| self.users.get(label))
-            .flatten()
-            .cloned()
-            .collect();
-        owners.sort();
-        owners.dedup();
-        owners
-    }
-
-    pub(crate) fn selects_any_rule(&self, scope: &str) -> bool {
-        self.inputs.keys().any(|rule| matches_scope(scope, rule))
-    }
-
-    pub(crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
-        rules
-            .iter()
-            .filter_map(|rule| self.inputs.get(rule))
-            .flatten()
-            .map(String::as_str)
-            .collect()
-    }
-
-    pub(crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
-        self.users
-            .keys()
-            .map(String::as_str)
-            .filter(|label| label.starts_with("@@"))
-    }
-
-    pub(crate) fn external_labels(&self) -> impl Iterator<Item = &str> {
-        self.users
-            .keys()
-            .map(String::as_str)
-            .filter(|label| label.starts_with('@'))
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn main_repo_input_paths(&self) -> HashSet<String> {
-        self.users
-            .keys()
-            .filter_map(|label| Label::parse(label))
-            .filter(|label| label.repo == Repo::Local && !label.relative)
-            .map(|label| label.file_path())
-            .collect()
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn own_sources(&self, scopes: &[String]) -> Vec<String> {
-        self.keep(self.owned(scopes), |rule| !self.manual.contains(rule))
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn own_sources_and_direct_users(&self, scopes: &[String]) -> Vec<String> {
-        let owned = self.owned(scopes);
-        let mut pending: Vec<&str> = owned
-            .iter()
-            .filter_map(|rule| self.users.get(*rule))
-            .flatten()
-            .map(String::as_str)
-            .collect();
-        let mut reached = owned;
-        let mut users: HashSet<&str> = HashSet::new();
-        while let Some(user) = pending.pop() {
-            if users.insert(user) && self.is_kind(user, "alias") {
-                pending.extend(
-                    self.users
-                        .get(user)
-                        .into_iter()
-                        .flatten()
-                        .map(String::as_str),
-                );
-            }
-        }
-        reached.extend(users);
-        self.keep(reached, |rule| !self.manual.contains(rule))
-    }
-
-    /// Kinds of the main-repo rules with a main-repo source whose file name `reads` accepts.
-    #[must_use]
-    #[inline]
-    pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {
-        self.inputs
-            .iter()
-            .filter(|(rule, inputs)| {
-                local_label(rule).is_some()
-                    && inputs
-                        .iter()
-                        .filter_map(|input| local_label(input))
-                        .any(|input| reads(input.name.rsplit('/').next().unwrap_or(input.name)))
-            })
-            .filter_map(|(rule, _)| self.kinds.get(rule).cloned())
-            .collect()
-    }
-
-    /// Main-repo rules of `kinds`.
-    #[must_use]
-    #[inline]
-    pub fn rules_of_kinds(&self, kinds: &BTreeSet<String>) -> Vec<String> {
-        let rules = self
-            .inputs
-            .keys()
-            .map(String::as_str)
-            .filter(|rule| local_label(rule).is_some())
-            .filter(|rule| {
-                self.kinds
-                    .get(*rule)
-                    .is_some_and(|kind| kinds.contains(kind))
-            })
-            .collect();
-        self.keep(rules, |rule| !self.manual.contains(rule))
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn checked(&self, mut rules: Vec<String>) -> Vec<String> {
-        rules.retain(|rule| !UNCHECKED_KINDS.iter().any(|kind| self.is_kind(rule, kind)));
-        rules
-    }
-
-    fn is_kind(&self, rule: &str, kind: &str) -> bool {
-        self.kinds.get(rule).is_some_and(|class| class == kind)
-    }
-
-    fn owned<'a>(&'a self, scopes: &[String]) -> HashSet<&'a str> {
-        let mut pending: Vec<&str> = self
-            .inputs
-            .keys()
-            .map(String::as_str)
-            .filter(|rule| in_scopes(scopes, rule))
-            .collect();
-        let mut seen: HashSet<&str> = HashSet::new();
-        while let Some(rule) = pending.pop() {
-            if !seen.insert(rule) {
-                continue;
-            }
-            if let Some(readers) = self.source_readers.get(rule) {
-                pending.extend(readers.iter().map(String::as_str));
-            }
-            let forwards = FORWARDING_KINDS.iter().any(|kind| self.is_kind(rule, kind));
-            pending.extend(
-                self.users
-                    .get(rule)
-                    .into_iter()
-                    .flatten()
-                    .map(String::as_str)
-                    .filter(|user| forwards || self.is_kind(user, "alias")),
-            );
-        }
-        seen
-    }
-
-    /// Labels in `package` declared by the BUILD calls named `names`.
-    #[must_use]
-    #[inline]
-    pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
-        let target = |label: &str| {
-            Label::parse(label)
-                .filter(|label| {
-                    label.repo == Repo::Local && !label.relative && label.package == package
-                })
-                .map(|label| label.name.to_owned())
-        };
-        let rules = self.inputs.keys().filter(|rule| {
-            target(rule).is_some_and(|name| {
-                names.contains(&name)
-                    || self
-                        .generators
-                        .get(*rule)
-                        .is_some_and(|call| names.contains(call))
-            })
-        });
-        let labels: BTreeSet<&String> = rules.collect();
-        labels.into_iter().cloned().collect()
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn affected(&self, scopes: &[String]) -> Vec<String> {
-        self.keep(self.reach(scopes), |label| !self.manual.contains(label))
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn deployments(&self, scopes: &[String]) -> Vec<String> {
-        let mut rules = self.reached_of_kind(scopes, |kind| kind == "deployment");
-        rules.retain(|rule| self.release.contains(rule));
-        rules
-    }
-
-    #[inline]
-    pub fn top_level(&self, scopes: &[String]) -> Vec<String> {
-        let selected: HashSet<&str> = self
-            .inputs
-            .keys()
-            .map(String::as_str)
-            .filter(|rule| {
-                let exact = scopes.iter().any(|scope| scope == rule);
-                let matched = scopes.iter().any(|scope| matches_scope(scope, rule));
-                matched && (exact || !self.manual.contains(*rule))
-            })
-            .collect();
-        let mut covered: HashSet<&str> = HashSet::new();
-        let mut pending: Vec<&str> = selected.iter().copied().collect();
-        let mut seen: HashSet<&str> = HashSet::new();
-        while let Some(label) = pending.pop() {
-            if !seen.insert(label) {
-                continue;
-            }
-            for input in self.inputs.get(label).into_iter().flatten() {
-                if input != label && selected.contains(input.as_str()) {
-                    covered.insert(input);
-                }
-                pending.push(input);
-            }
-        }
-        let mut top: Vec<String> = selected
-            .into_iter()
-            .filter(|rule| !covered.contains(rule))
-            .map(str::to_owned)
-            .collect();
-        top.sort();
-        top
-    }
-
-    pub(crate) fn test_candidates(&self, owners: &[String]) -> Vec<String> {
-        self.keep(self.reach(owners), |label| {
-            !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
-        })
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn tests_of(&self, rules: &[String]) -> Vec<String> {
-        self.collect_tests(rules, None)
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn affected_tests(&self, seeds: &[String], rules: &[String]) -> Vec<String> {
-        let reached = self.reach(seeds);
-        self.collect_tests(rules, Some(&Reached { seeds, reached }))
-    }
-
-    fn collect_tests(&self, rules: &[String], reached: Option<&Reached<'_>>) -> Vec<String> {
-        let mut tests: Vec<String> = rules
-            .iter()
-            .flat_map(|rule| self.expand_tests(rule, reached, &mut Vec::new()))
-            .map(str::to_owned)
-            .collect();
-        tests.sort();
-        tests.dedup();
-        tests
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn coverage_split(&self, tests: &[String]) -> (Vec<String>, Vec<String>) {
-        tests.iter().cloned().partition(|test| {
-            self.test_tags
-                .get(test)
-                .is_none_or(|tags| takes_coverage(tags))
-        })
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn admits_any(&self, tests: &[String], filter: &TagFilter) -> bool {
-        tests.iter().any(|test| {
-            self.test_tags
-                .get(test)
-                .is_none_or(|tags| filter.admits(tags))
-        })
-    }
-
-    fn expand_tests<'a>(
-        &'a self,
-        rule: &'a str,
-        reached: Option<&Reached<'_>>,
-        stack: &mut Vec<&'a str>,
-    ) -> Vec<&'a str> {
-        let Some(kind) = self.kinds.get(rule) else {
-            return Vec::new();
-        };
-        if is_test_kind(kind) {
-            return vec![rule];
-        }
-        if kind != "test_suite" || stack.contains(&rule) {
-            return Vec::new();
-        }
-        stack.push(rule);
-        let reached = reached.filter(|reached| !in_scopes(reached.seeds, rule));
-        let suite_tags = self.filter_tags.get(rule).map_or(&[][..], Vec::as_slice);
-        let mut tests = Vec::new();
-        let members = self.inputs.get(rule).into_iter().flatten();
-        for member in members.filter(|member| {
-            reached.is_none_or(|reached| reached.reached.contains(member.as_str()))
-        }) {
-            for test in self.expand_tests(member, reached, stack) {
-                let tags = self.filter_tags.get(test).map_or(&[][..], Vec::as_slice);
-                if suite_admits(suite_tags, tags) {
-                    tests.push(test);
-                }
-            }
-        }
-        stack.pop();
-        tests
-    }
-
-    pub(crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
-        self.reach(owners)
-    }
-
-    pub(crate) fn dependents_of_kind(
-        &self,
-        label: &str,
-        kind: impl Fn(&str) -> bool,
-    ) -> Vec<String> {
-        self.keep(self.reach(&self.seeds_for(label)), |rule| {
-            self.kinds.get(rule).is_some_and(|class| kind(class))
-        })
-    }
-
-    pub(crate) fn reached_of_kind(
-        &self,
-        seeds: &[String],
-        kind: impl Fn(&str) -> bool,
-    ) -> Vec<String> {
-        self.keep(self.reach(seeds), |rule| {
-            self.kinds.get(rule).is_some_and(|class| kind(class))
-        })
-    }
-
-    pub(crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
-        self.keep(self.reach(seeds), |_| true)
-    }
-
-    pub(crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
-        let seeds: Vec<String> = settings
-            .iter()
-            .flat_map(|setting| self.seeds_for(setting))
-            .collect();
-        self.keep(self.reach(&seeds), |rule| !is_pattern(rule))
-    }
-
-    fn seeds_for(&self, label: &str) -> Vec<String> {
-        if let Some(rest) = label
-            .strip_prefix("@@//")
-            .or_else(|| label.strip_prefix("@//"))
-        {
-            return vec![format!("//{rest}")];
-        }
-        if label.starts_with("//") || label.starts_with("@@") {
-            return vec![label.to_owned()];
-        }
-        let Some((name, rest)) = label
-            .strip_prefix('@')
-            .and_then(|apparent| apparent.split_once("//"))
-        else {
-            return vec![label.to_owned()];
-        };
-        let mut seeds: Vec<String> = self
-            .external_inputs()
-            .filter(|input| {
-                input
-                    .strip_prefix("@@")
-                    .and_then(|canonical| canonical.split_once("//"))
-                    .is_some_and(|(repo, path)| path == rest && apparent_repo_matches(repo, name))
-            })
-            .map(str::to_owned)
-            .collect();
-        if seeds.is_empty() {
-            seeds.push(label.to_owned());
-        }
-        seeds.sort();
-        seeds
-    }
-
-    fn keep(&self, reached: HashSet<&str>, wanted: impl Fn(&str) -> bool) -> Vec<String> {
-        let mut rules: Vec<String> = reached
-            .into_iter()
-            .filter(|label| self.inputs.contains_key(*label) && wanted(label))
-            .map(str::to_owned)
-            .collect();
-        rules.sort();
-        rules
-    }
-
-    fn reach<'a>(&'a self, scopes: &'a [String]) -> HashSet<&'a str> {
-        let mut seen: HashSet<&str> = HashSet::new();
-        let mut pending: Vec<&str> = Vec::new();
-        let patterns: Vec<&str> = scopes
-            .iter()
-            .map(String::as_str)
-            .filter(|scope| is_pattern(scope))
-            .collect();
-        for scope in scopes {
-            if self.users.contains_key(scope.as_str()) {
-                pending.push(scope);
-            }
-            if let Some((rule, _)) = self.inputs.get_key_value(scope.as_str()) {
-                pending.push(rule);
-            }
-        }
-        if !patterns.is_empty() {
-            for rule in self.inputs.keys() {
-                if patterns.iter().any(|scope| matches_scope(scope, rule)) {
-                    pending.push(rule);
-                }
-            }
-        }
-        while let Some(label) = pending.pop() {
-            if !seen.insert(label) {
-                continue;
-            }
-            if let Some(users) = self.users.get(label) {
-                pending.extend(users.iter().map(String::as_str));
-            }
-        }
-        seen
-    }
-}
-
 fn local_label(label: &str) -> Option<Label<'_>> {
     Label::parse(label).filter(|label| label.repo == Repo::Local && !label.relative)
 }
@@ -921,6 +921,12 @@ mod tests {
     use crate::resolve::QueryResult;
     use core::cell::RefCell;
     use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_stdout, strings};
+
+    const HUB_DX: &str = "@@+dx_prebuilt+dx_prebuilt//:dx";
+
+    const HUB_LUA_LOCK: &str = "@@+dx_prebuilt+dx_prebuilt//dx:lua_lock";
+
+    const HUB_PERL_LOCK: &str = "@@+dx_prebuilt+dx_prebuilt//dx:perl_lock";
 
     pub(crate) struct Answer {
         pub(crate) code: Option<i32>,
@@ -1428,7 +1434,6 @@ mod tests {
         );
         assert!(shards.contains(&"//gen:schema_rs".to_owned()), "{shards:?}");
     }
-
     #[test]
     fn query_stays_inside_the_workspace_and_keeps_implicit_and_tool_deps() {
         let answer = Answer {
@@ -1446,7 +1451,6 @@ mod tests {
         assert_eq!(argv.last().map(String::as_str), Some("kind('rule', //...)"));
         assert!(!argv.iter().any(|arg| arg.contains("rdeps")), "{argv:?}");
     }
-
     #[test]
     fn external_repos_in_the_inputs_are_never_followed() {
         let graph = sample();
@@ -1460,10 +1464,6 @@ mod tests {
                 .contains(&"//d:lone".to_owned())
         );
     }
-
-    const HUB_DX: &str = "@@+dx_prebuilt+dx_prebuilt//:dx";
-    const HUB_LUA_LOCK: &str = "@@+dx_prebuilt+dx_prebuilt//dx:lua_lock";
-    const HUB_PERL_LOCK: &str = "@@+dx_prebuilt+dx_prebuilt//dx:perl_lock";
 
     fn load_in(module: &str, lines: &[String]) -> (RuleGraph, Vec<String>) {
         let scratch = dx_test_scratch::scratch("dx-resolve-rule-graph-").expect("scratch");

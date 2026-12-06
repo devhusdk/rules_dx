@@ -13,6 +13,19 @@ const GH_TIMEOUT: Duration = Duration::from_secs(600);
 
 const USAGE: &str = "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--runtimes PATH] [--inputs PATH] [--expect-inputs PATH] [--repo OWNER/NAME] [--manifest FILE]...";
 
+struct Options {
+    check: bool,
+    dir: Option<PathBuf>,
+    expect_inputs: Option<PathBuf>,
+    filled: bool,
+    inputs: PathBuf,
+    manifests: Vec<PathBuf>,
+    pins: PathBuf,
+    repo: String,
+    runtimes: PathBuf,
+    tag: String,
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(message) => {
@@ -107,19 +120,6 @@ fn run() -> Result<String, String> {
             verify,
         )?)
     }
-}
-
-struct Options {
-    check: bool,
-    dir: Option<PathBuf>,
-    expect_inputs: Option<PathBuf>,
-    filled: bool,
-    inputs: PathBuf,
-    manifests: Vec<PathBuf>,
-    pins: PathBuf,
-    repo: String,
-    runtimes: PathBuf,
-    tag: String,
 }
 
 fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String> {

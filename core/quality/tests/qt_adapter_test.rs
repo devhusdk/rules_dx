@@ -6,6 +6,13 @@ use std::path::{Path, PathBuf};
 
 use quality_adapter::commands::{Invocation, qmlformat_check, qmlformat_fix, qmllint_check};
 
+const CLEAN: &str = "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n";
+
+const DIRTY: &str = "import QtQuick\nItem {   property string greet:\"hello\"\n}\n";
+
+const MALFORMED: &str = "import QtQuick\nItem { property string greet: \n";
+
+const UNQUALIFIED: &str = "import QtQuick\nItem {\n    property string s: foo\n}\n";
 fn run(invocation: &Invocation) -> dx_testing::Run {
     let argv: Vec<&str> = invocation
         .argv
@@ -14,7 +21,6 @@ fn run(invocation: &Invocation) -> dx_testing::Run {
         .collect();
     dx_testing::run(Path::new(argv[0]), &argv[1..], &[]).expect("run tool")
 }
-
 #[test]
 fn qmllint_output_parses_through_the_adapter() {
     let sample = env_file("DX_QMLLINT_FIXTURE");
@@ -77,10 +83,6 @@ fn qmlformat_output_parses_through_the_adapter() {
         [] as [quality_adapter::parsers::common::FileFinding; 0]
     );
 }
-
-const CLEAN: &str = "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n";
-const DIRTY: &str = "import QtQuick\nItem {   property string greet:\"hello\"\n}\n";
-const MALFORMED: &str = "import QtQuick\nItem { property string greet: \n";
 
 fn scratch_file(name: &str, content: &str) -> (dx_test_scratch::TempDir, PathBuf) {
     let guard = dx_test_scratch::scratch("qt-adapter").unwrap();
@@ -316,8 +318,6 @@ fn qmllint_ignores_the_host_import_path_variable() {
     .expect("run tool");
     assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
 }
-
-const UNQUALIFIED: &str = "import QtQuick\nItem {\n    property string s: foo\n}\n";
 
 #[test]
 fn qmllint_settings_file_changes_results_only_when_declared() {

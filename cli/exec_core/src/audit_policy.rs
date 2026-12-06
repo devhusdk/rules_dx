@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "audit_policy_tests.rs"]
+mod tests;
 use dx_audit::exception;
 use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::SecurityProblem;
@@ -5,21 +8,11 @@ use dx_path::workspace;
 use std::fs;
 use std::io::Error;
 use std::io::ErrorKind;
+
 use std::path::Path;
 
 /// The audit today env.
 pub const AUDIT_TODAY_ENV: &str = "DX_AUDIT_TODAY";
-
-/// Implements today utc.
-#[inline]
-pub fn today_utc(pinned: Option<&str>) -> String {
-    pinned
-        .filter(|date| date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
-        .map_or_else(
-            || chrono::Utc::now().format("%Y-%m-%d").to_string(),
-            str::to_owned,
-        )
-}
 
 #[derive(Debug, thiserror::Error)]
 /// The policy error.
@@ -39,6 +32,17 @@ pub enum PolicyError {
     #[error(transparent)]
     /// The security invalid case.
     SecurityInvalid(SecurityProblem),
+}
+
+/// Implements today utc.
+#[inline]
+pub fn today_utc(pinned: Option<&str>) -> String {
+    pinned
+        .filter(|date| date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
+        .map_or_else(
+            || chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            str::to_owned,
+        )
 }
 
 /// Implements read workspace text.
@@ -84,7 +88,3 @@ pub fn load_security_policy(workspace: &Path) -> Result<SecurityPolicy, PolicyEr
     let text = read_policy_text(workspace, "security.toml")?;
     exception::load_security(text.as_deref()).map_err(PolicyError::SecurityInvalid)
 }
-
-#[cfg(test)]
-#[path = "audit_policy_tests.rs"]
-mod tests;

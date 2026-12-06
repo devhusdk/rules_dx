@@ -13,39 +13,6 @@ const DEFAULT_CONFIG_TEXT: &str = include_str!("../../../configs/cmakelint/confi
 
 const CONFIG_KEYS: &[&str] = &["filter=", "spaces=", "linelength="];
 
-fn check_config(text: &str) -> Result<(), String> {
-    for (index, raw) in text.lines().enumerate() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if line == "quiet" {
-            return Err(format!(
-                "cmakelint config line {}: `quiet` is not supported because it drops the summary dx checks",
-                index + 1
-            ));
-        }
-        if !CONFIG_KEYS.iter().any(|key| line.starts_with(key)) {
-            return Err(format!(
-                "cmakelint config line {}: {line:?} is not one of {}; cmakelint would silently ignore it",
-                index + 1,
-                CONFIG_KEYS.join(", ")
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// The default config exec writes when the rule binds none, as the scratch path and its text.
-pub(super) fn planned_default(input: &CheckInput<'_>) -> Option<(PathBuf, &'static str)> {
-    input.config.is_none().then(|| {
-        (
-            input.scratch_root.join(DEFAULT_CONFIG_REL),
-            DEFAULT_CONFIG_TEXT,
-        )
-    })
-}
-
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[SplitCheck {
     each_file: false,
     id: "cmakelint",
@@ -123,6 +90,39 @@ impl RealBackend {
             parse_cmakelint(&out.stdout, &out.stderr, out.code, &strs),
         )
     }
+}
+
+fn check_config(text: &str) -> Result<(), String> {
+    for (index, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line == "quiet" {
+            return Err(format!(
+                "cmakelint config line {}: `quiet` is not supported because it drops the summary dx checks",
+                index + 1
+            ));
+        }
+        if !CONFIG_KEYS.iter().any(|key| line.starts_with(key)) {
+            return Err(format!(
+                "cmakelint config line {}: {line:?} is not one of {}; cmakelint would silently ignore it",
+                index + 1,
+                CONFIG_KEYS.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The default config exec writes when the rule binds none, as the scratch path and its text.
+pub(super) fn planned_default(input: &CheckInput<'_>) -> Option<(PathBuf, &'static str)> {
+    input.config.is_none().then(|| {
+        (
+            input.scratch_root.join(DEFAULT_CONFIG_REL),
+            DEFAULT_CONFIG_TEXT,
+        )
+    })
 }
 
 #[cfg(test)]

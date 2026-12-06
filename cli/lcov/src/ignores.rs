@@ -1,5 +1,20 @@
-use alloc::collections::BTreeMap;
+#[path = "ignores_find.rs"]
+mod ignores_find;
 
+#[path = "ignores_policy.rs"]
+mod ignores_policy;
+
+#[path = "ignores_scan.rs"]
+mod ignores_scan;
+
+#[cfg(test)]
+#[path = "ignores_tests.rs"]
+mod ignores_tests;
+use alloc::collections::BTreeMap;
+pub use ignores_find::*;
+
+pub use ignores_policy::*;
+pub(crate) use ignores_scan::{comment_text, take_word};
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 /// The ignores type.
 pub struct Ignores {
@@ -23,18 +38,3 @@ pub fn is_ignored(ignores: &Ignores, line: u32) -> bool {
     }
     false
 }
-
-#[path = "ignores_find.rs"]
-mod ignores_find;
-#[path = "ignores_policy.rs"]
-mod ignores_policy;
-#[path = "ignores_scan.rs"]
-mod ignores_scan;
-
-pub use ignores_find::*;
-pub use ignores_policy::*;
-pub(crate) use ignores_scan::{comment_text, take_word};
-
-#[cfg(test)]
-#[path = "ignores_tests.rs"]
-mod ignores_tests;

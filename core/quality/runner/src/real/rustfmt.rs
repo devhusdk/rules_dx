@@ -14,6 +14,86 @@ use super::{
 
 const TOOL_ID: &str = "rustfmt";
 
+pub(super) const TOOL: ToolDef = ToolDef {
+    id: "rustfmt",
+    run: |backend, call| backend.check_rustfmt(call.tool, call.staged),
+};
+
+pub(super) const SPLIT: SplitCheck = SplitCheck {
+    each_file: false,
+    id: "rustfmt",
+    invocation: Some(|input| {
+        RealBackend::rustfmt_invocation(input.tool, input.refs, input.config, true)
+    }),
+    per_file_on_failure: |_| false,
+};
+
+impl RealBackend {
+    pub(super) fn check_rustfmt(
+        &self,
+        tool: &RealTool,
+        staged: &StagedScratch,
+    ) -> Result<Vec<FileFinding>, RunnerError> {
+        let config = self.config_abs(TOOL_ID, tool, &staged.scratch)?;
+        let refs: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
+        let invocation = Self::rustfmt_invocation(tool, &refs, config.as_deref(), true)?;
+        let out = self.run(TOOL_ID, tool, &invocation, &staged.scratch)?;
+        let owned = absolute_names(&staged.pairs);
+        let mut kept = Vec::new();
+        for found in parse_staged(staged.scratch.root(), &staged_names(staged), &out)? {
+            if owned.contains(&found.file) {
+                if !kept.contains(&found) {
+                    kept.push(found);
+                }
+            } else if found.finding.severity == ToolSeverity::Error {
+                let workspace = staged
+                    .sibling_pairs
+                    .iter()
+                    .chain(&staged.resolve_pairs)
+                    .find(|pair| pair.1.as_os_str() == found.file.as_str())
+                    .map_or(found.file.as_str(), |pair| pair.0.as_str());
+                return Err(execution(
+                    TOOL_ID,
+                    format!(
+                        "rustfmt cannot parse supporting file {workspace}: {}",
+                        found.finding.message
+                    ),
+                ));
+            }
+        }
+        Ok(kept)
+    }
+
+    pub(super) fn rustfmt_fix_invocation(
+        &self,
+        tool: &RealTool,
+        refs: &[&Path],
+        scratch: &Scratch,
+    ) -> Result<Invocation, RunnerError> {
+        let config = self.config_abs(TOOL_ID, tool, scratch)?;
+        Self::rustfmt_invocation(tool, refs, config.as_deref(), false)
+    }
+
+    /// The rustfmt spawn for `refs`: `check` reports instead of rewriting; the config and edition are required.
+    pub(super) fn rustfmt_invocation(
+        tool: &RealTool,
+        refs: &[&Path],
+        config: Option<&Path>,
+        check: bool,
+    ) -> Result<Invocation, RunnerError> {
+        let Some(cfg) = config else {
+            return Err(missing_base(TOOL_ID));
+        };
+        Ok(commands::rustfmt(
+            &tool.binary,
+            refs,
+            cfg,
+            Self::rustfmt_edition(tool)?,
+            check,
+        ))
+    }
+}
+
 fn absolute_names(pairs: &[StagedPair]) -> Vec<String> {
     pairs
         .iter()
@@ -90,77 +170,6 @@ fn parse_staged(
     }
 }
 
-pub(super) const TOOL: ToolDef = ToolDef {
-    id: "rustfmt",
-    run: |backend, call| backend.check_rustfmt(call.tool, call.staged),
-};
-
-impl RealBackend {
-    pub(super) fn check_rustfmt(
-        &self,
-        tool: &RealTool,
-        staged: &StagedScratch,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let config = self.config_abs(TOOL_ID, tool, &staged.scratch)?;
-        let refs: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
-        let invocation = Self::rustfmt_invocation(tool, &refs, config.as_deref(), true)?;
-        let out = self.run(TOOL_ID, tool, &invocation, &staged.scratch)?;
-        let owned = absolute_names(&staged.pairs);
-        let mut kept = Vec::new();
-        for found in parse_staged(staged.scratch.root(), &staged_names(staged), &out)? {
-            if owned.contains(&found.file) {
-                if !kept.contains(&found) {
-                    kept.push(found);
-                }
-            } else if found.finding.severity == ToolSeverity::Error {
-                let workspace = staged
-                    .sibling_pairs
-                    .iter()
-                    .chain(&staged.resolve_pairs)
-                    .find(|pair| pair.1.as_os_str() == found.file.as_str())
-                    .map_or(found.file.as_str(), |pair| pair.0.as_str());
-                return Err(execution(
-                    TOOL_ID,
-                    format!(
-                        "rustfmt cannot parse supporting file {workspace}: {}",
-                        found.finding.message
-                    ),
-                ));
-            }
-        }
-        Ok(kept)
-    }
-
-    pub(super) fn rustfmt_fix_invocation(
-        &self,
-        tool: &RealTool,
-        refs: &[&Path],
-        scratch: &Scratch,
-    ) -> Result<Invocation, RunnerError> {
-        let config = self.config_abs(TOOL_ID, tool, scratch)?;
-        Self::rustfmt_invocation(tool, refs, config.as_deref(), false)
-    }
-
-    /// The rustfmt spawn for `refs`: `check` reports instead of rewriting; the config and edition are required.
-    pub(super) fn rustfmt_invocation(
-        tool: &RealTool,
-        refs: &[&Path],
-        config: Option<&Path>,
-        check: bool,
-    ) -> Result<Invocation, RunnerError> {
-        let Some(cfg) = config else {
-            return Err(missing_base(TOOL_ID));
-        };
-        Ok(commands::rustfmt(
-            &tool.binary,
-            refs,
-            cfg,
-            Self::rustfmt_edition(tool)?,
-            check,
-        ))
-    }
-}
-
 pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
     if out.code == Some(0i32) {
         return Outcome::Fixed;
@@ -178,12 +187,3 @@ pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> O
         Err(err) => Outcome::Failed(err),
     }
 }
-
-pub(super) const SPLIT: SplitCheck = SplitCheck {
-    each_file: false,
-    id: "rustfmt",
-    invocation: Some(|input| {
-        RealBackend::rustfmt_invocation(input.tool, input.refs, input.config, true)
-    }),
-    per_file_on_failure: |_| false,
-};

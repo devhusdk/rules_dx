@@ -5,38 +5,6 @@ use std::path::{Path, PathBuf};
 
 use runfiles::{Runfiles, RunfilesBuilder};
 
-#[must_use]
-/// Manifest beside.
-#[inline]
-pub fn manifest_beside(binary: &Path) -> Option<PathBuf> {
-    names_beside(binary)
-        .into_iter()
-        .map(|name| with_suffix(&name, ".runfiles_manifest"))
-        .find(|candidate| candidate.is_file())
-}
-
-fn names_beside(binary: &Path) -> Vec<PathBuf> {
-    let mut names = vec![binary.to_path_buf(), binary.with_extension("")];
-    if binary.extension().is_none() {
-        names.push(binary.with_extension("exe"));
-    }
-    names
-}
-
-#[must_use]
-/// Manifest for.
-#[inline]
-pub fn manifest_for(binary: &Path) -> PathBuf {
-    manifest_beside(binary).unwrap_or_else(|| with_suffix(binary, ".runfiles_manifest"))
-}
-
-#[must_use]
-/// Runfiles dir beside.
-#[inline]
-pub fn runfiles_dir_beside(binary: &Path) -> Option<PathBuf> {
-    tree_beside(binary)
-}
-
 #[derive(Debug)]
 /// Resolver.
 pub struct Resolver {
@@ -198,6 +166,38 @@ impl Resolver {
     pub fn source(&self) -> &Path {
         &self.source
     }
+}
+
+#[must_use]
+/// Manifest beside.
+#[inline]
+pub fn manifest_beside(binary: &Path) -> Option<PathBuf> {
+    names_beside(binary)
+        .into_iter()
+        .map(|name| with_suffix(&name, ".runfiles_manifest"))
+        .find(|candidate| candidate.is_file())
+}
+
+fn names_beside(binary: &Path) -> Vec<PathBuf> {
+    let mut names = vec![binary.to_path_buf(), binary.with_extension("")];
+    if binary.extension().is_none() {
+        names.push(binary.with_extension("exe"));
+    }
+    names
+}
+
+#[must_use]
+/// Manifest for.
+#[inline]
+pub fn manifest_for(binary: &Path) -> PathBuf {
+    manifest_beside(binary).unwrap_or_else(|| with_suffix(binary, ".runfiles_manifest"))
+}
+
+#[must_use]
+/// Runfiles dir beside.
+#[inline]
+pub fn runfiles_dir_beside(binary: &Path) -> Option<PathBuf> {
+    tree_beside(binary)
 }
 
 fn read_manifest(manifest: &Path) -> io::Result<String> {

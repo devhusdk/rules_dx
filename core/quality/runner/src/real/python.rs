@@ -99,6 +99,88 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "notebook_outputs",
+        invocation: Some(|input| {
+            Ok(commands::notebook_outputs_check(
+                &input.tool.binary,
+                input.refs,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "pydoclint",
+        invocation: Some(|input| {
+            Ok(commands::pydoclint_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "ruff",
+        invocation: Some(|input| {
+            Ok(ruff_check_invocation(
+                input.tool,
+                input.capability == "format",
+                input.refs,
+                input.config,
+                Some(input.dirs),
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+];
+
+impl RealBackend {
+    pub(super) fn read_notebooks(
+        tool_id: &str,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<(String, String)>, RunnerError> {
+        Self::read_notebooks_with(tool_id, pairs, quality_notebook::preflight)
+    }
+
+    pub(super) fn read_notebooks_any(
+        tool_id: &str,
+        pairs: &[(String, PathBuf)],
+    ) -> Result<Vec<(String, String)>, RunnerError> {
+        Self::read_notebooks_with(tool_id, pairs, quality_notebook::validate)
+    }
+
+    fn read_notebooks_with(
+        tool_id: &str,
+        pairs: &[(String, PathBuf)],
+        validate: fn(&str) -> Result<quality_notebook::Info, quality_notebook::NotebookError>,
+    ) -> Result<Vec<(String, String)>, RunnerError> {
+        use std::fs;
+        let mut notebooks = Vec::new();
+        for pair in pairs {
+            let (workspace, absolute) = (&pair.0, &pair.1);
+            if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
+                continue;
+            }
+            let bytes = fs::read(absolute)
+                .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
+            let text = String::from_utf8(bytes).map_err(|err| {
+                execution(
+                    tool_id,
+                    format!("{workspace}: notebook is not UTF-8: {err}"),
+                )
+            })?;
+            validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
+            notebooks.push((absolute.to_string_lossy().into_owned(), text));
+        }
+        Ok(notebooks)
+    }
+}
+
 /// The ruff check or format check for `files`; `dirs` stands in for the first-party roots ruff otherwise derives from `files`.
 pub(super) fn ruff_check_invocation(
     tool: &RealTool,
@@ -232,85 +314,3 @@ fn place_notebook_finding(
         .into_owned();
     Ok(())
 }
-
-impl RealBackend {
-    pub(super) fn read_notebooks(
-        tool_id: &str,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<(String, String)>, RunnerError> {
-        Self::read_notebooks_with(tool_id, pairs, quality_notebook::preflight)
-    }
-
-    pub(super) fn read_notebooks_any(
-        tool_id: &str,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<Vec<(String, String)>, RunnerError> {
-        Self::read_notebooks_with(tool_id, pairs, quality_notebook::validate)
-    }
-
-    fn read_notebooks_with(
-        tool_id: &str,
-        pairs: &[(String, PathBuf)],
-        validate: fn(&str) -> Result<quality_notebook::Info, quality_notebook::NotebookError>,
-    ) -> Result<Vec<(String, String)>, RunnerError> {
-        use std::fs;
-        let mut notebooks = Vec::new();
-        for pair in pairs {
-            let (workspace, absolute) = (&pair.0, &pair.1);
-            if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
-                continue;
-            }
-            let bytes = fs::read(absolute)
-                .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
-            let text = String::from_utf8(bytes).map_err(|err| {
-                execution(
-                    tool_id,
-                    format!("{workspace}: notebook is not UTF-8: {err}"),
-                )
-            })?;
-            validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
-            notebooks.push((absolute.to_string_lossy().into_owned(), text));
-        }
-        Ok(notebooks)
-    }
-}
-
-pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
-    SplitCheck {
-        each_file: false,
-        id: "notebook_outputs",
-        invocation: Some(|input| {
-            Ok(commands::notebook_outputs_check(
-                &input.tool.binary,
-                input.refs,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "pydoclint",
-        invocation: Some(|input| {
-            Ok(commands::pydoclint_check(
-                &input.tool.binary,
-                input.refs,
-                input.config,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
-        id: "ruff",
-        invocation: Some(|input| {
-            Ok(ruff_check_invocation(
-                input.tool,
-                input.capability == "format",
-                input.refs,
-                input.config,
-                Some(input.dirs),
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-];

@@ -65,6 +65,73 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 
+#[derive(Clone, Default)]
+struct Captured(Arc<Mutex<Vec<u8>>>);
+
+impl Captured {
+    fn take(&self) -> Vec<u8> {
+        mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Write for Captured {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(buf);
+        Ok(buf.len())
+    }
+}
+
+struct BinaryQueryRunner {
+    runner: BinaryLauncher,
+}
+
+impl QueryRunner for BinaryQueryRunner {
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        const LIMIT: u64 = 16 * 1024 * 1024;
+        Client::new(Settings::default())
+            .ok()?
+            .bytes(url, &[], LIMIT)
+            .ok()
+    }
+
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        dx_process::disk_space(path).map(|space| space.free)
+    }
+
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let stdout = Captured::default();
+        let stderr = Captured::default();
+        let mut spec = StreamSpec::new(
+            argv.iter().map(Into::into).collect(),
+            cwd.to_path_buf(),
+            EnvPolicy::Inherited { extra: Vec::new() },
+            lifecycle::stream_group(),
+        );
+        spec.stdin = StreamStdin::Null;
+        spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
+        spec.stderr = StreamOutput::Forward(Box::new(stderr.clone()));
+        let status = self.runner.stream(spec).map_err(|error| {
+            if error.kind() == ErrorKind::InvalidInput {
+                io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
+            } else {
+                error
+            }
+        })?;
+        Ok(QueryResult {
+            code: status.and_then(|status| status.code),
+            stdout: stdout.take(),
+            stderr: stderr.take(),
+        })
+    }
+}
+
 #[cfg(unix)]
 extern "C" fn forward_to_child(signo: i32) {
     let _errno = Guard::save();
@@ -102,73 +169,6 @@ fn die_by_signal(signo: i32) {
 
 #[cfg(not(unix))]
 fn die_by_signal(_signo: i32) {}
-
-#[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
-
-impl Captured {
-    fn take(&self) -> Vec<u8> {
-        mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-}
-
-impl Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-struct BinaryQueryRunner {
-    runner: BinaryLauncher,
-}
-
-impl QueryRunner for BinaryQueryRunner {
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        dx_process::disk_space(path).map(|space| space.free)
-    }
-
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        const LIMIT: u64 = 16 * 1024 * 1024;
-        Client::new(Settings::default())
-            .ok()?
-            .bytes(url, &[], LIMIT)
-            .ok()
-    }
-
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        let stdout = Captured::default();
-        let stderr = Captured::default();
-        let mut spec = StreamSpec::new(
-            argv.iter().map(Into::into).collect(),
-            cwd.to_path_buf(),
-            EnvPolicy::Inherited { extra: Vec::new() },
-            lifecycle::stream_group(),
-        );
-        spec.stdin = StreamStdin::Null;
-        spec.stdout = StreamOutput::Forward(Box::new(stdout.clone()));
-        spec.stderr = StreamOutput::Forward(Box::new(stderr.clone()));
-        let status = self.runner.stream(spec).map_err(|error| {
-            if error.kind() == ErrorKind::InvalidInput {
-                io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
-            } else {
-                error
-            }
-        })?;
-        Ok(QueryResult {
-            code: status.and_then(|status| status.code),
-            stdout: stdout.take(),
-            stderr: stderr.take(),
-        })
-    }
-}
 
 fn startup_failure(stderr_text: &str, code: &str, message: &str, exit: i32, json: bool) -> i32 {
     write_stderr(&mut io::stderr(), format_args!("{stderr_text}\n"));

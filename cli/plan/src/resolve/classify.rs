@@ -4,6 +4,19 @@ use std::path::{Component, Path};
 use super::packages::PackageCache;
 use super::{QueryFailure, ResolveError, RuleGraph};
 
+#[derive(Clone)]
+pub(crate) struct FileScope {
+    pub(crate) scope: String,
+    pub(crate) label: String,
+}
+
+pub(crate) struct ClassifiedScopes {
+    pub(crate) labels: Vec<String>,
+    pub(crate) files: Vec<FileScope>,
+    pub(crate) patterns: Vec<String>,
+    pub(crate) paths: Vec<String>,
+}
+
 pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     if raw.is_empty() {
         return Err(ResolveError::EmptyScope);
@@ -95,19 +108,6 @@ pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, Re
     owners.sort();
     owners.dedup();
     Ok(owners)
-}
-
-#[derive(Clone)]
-pub(crate) struct FileScope {
-    pub(crate) scope: String,
-    pub(crate) label: String,
-}
-
-pub(crate) struct ClassifiedScopes {
-    pub(crate) labels: Vec<String>,
-    pub(crate) files: Vec<FileScope>,
-    pub(crate) patterns: Vec<String>,
-    pub(crate) paths: Vec<String>,
 }
 
 pub(crate) fn classify_scopes(

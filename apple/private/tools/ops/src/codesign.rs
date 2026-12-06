@@ -15,6 +15,16 @@ pub const PREFIX: &str = "dx-apple-sign";
 
 const HELP: &str = "usage: bazel run <sign> -- (--certificate <identity.p12> --password-file <file> | --identity <SHA-1 or name> [--keychain <keychain>]) --out <App.app>";
 
+const NESTED_DIRS: [&str; 7] = [
+    "PlugIns",
+    "XPCServices",
+    "Helpers",
+    "Library/LoginItems",
+    "Library/SystemExtensions",
+    "Library/QuickLook",
+    "Library/Spotlight",
+];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Framework,
@@ -30,16 +40,6 @@ struct Plan<'a> {
     steps: Vec<(Step, PathBuf)>,
     tools: &'a Tools<'a>,
 }
-
-const NESTED_DIRS: [&str; 7] = [
-    "PlugIns",
-    "XPCServices",
-    "Helpers",
-    "Library/LoginItems",
-    "Library/SystemExtensions",
-    "Library/QuickLook",
-    "Library/Spotlight",
-];
 
 impl Plan<'_> {
     fn bundle(&mut self, bundle: &Path, kind: Step) -> Result<(), Failure> {

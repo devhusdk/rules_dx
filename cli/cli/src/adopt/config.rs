@@ -320,6 +320,15 @@ mod tests {
     use serde_json::Value;
     use std::fs;
 
+    const FILES: &[(&str, &str)] = &[
+        ("MODULE.bazel", ""),
+        ("a.py", ""),
+        ("b.hs", ""),
+        ("ruff.toml", "extend = \".dx/config/ruff/base.toml\"\n"),
+        (".dx/config/ruff/base.toml", "[lint]\n"),
+        (".dx/config/hlint/base.yaml", "- warn: {name: x}\n"),
+    ];
+
     fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
         let scratch = dx_test_scratch::scratch("config-verb-").unwrap();
         for &(name, text) in files {
@@ -341,15 +350,6 @@ mod tests {
         let code = execute_adoption(&invocation(words), env(scratch, &mut Vec::new(), &mut err));
         (code, String::from_utf8(err).expect("utf8"))
     }
-
-    const FILES: &[(&str, &str)] = &[
-        ("MODULE.bazel", ""),
-        ("a.py", ""),
-        ("b.hs", ""),
-        ("ruff.toml", "extend = \".dx/config/ruff/base.toml\"\n"),
-        (".dx/config/ruff/base.toml", "[lint]\n"),
-        (".dx/config/hlint/base.yaml", "- warn: {name: x}\n"),
-    ];
 
     #[test]
     fn lists_one_line_per_selected_tool() {

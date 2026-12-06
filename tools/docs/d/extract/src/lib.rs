@@ -2,11 +2,12 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+mod lib_tests;
 use alloc::collections::BTreeMap;
 use alloc::fmt::{self, Write as _};
 use core::error::Error;
 use core::mem;
-use std::path::Path;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
@@ -14,9 +15,11 @@ use documentation_ir::proto::{
 use documentation_ir::tool::{
     FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
 };
-use serde_json::Value;
+use std::path::Path;
 
+use serde_json::Value;
 const KEY_CONFIG: &str = "d.config";
+
 const LANGUAGE: &str = "d";
 
 /// Why a D extraction failed.
@@ -193,6 +196,13 @@ impl Sections {
     }
 }
 
+struct Context<'ctx> {
+    config: String,
+    package: &'ctx str,
+    sources: &'ctx [Source],
+    texts: &'ctx BTreeMap<String, String>,
+}
+
 /// Parses the command-line flags.
 ///
 /// # Errors
@@ -249,13 +259,6 @@ pub fn run_process(args: &[String]) -> i32 {
 #[must_use]
 pub const fn usage() -> &'static str {
     "usage: d_extract --api FILE --sources FILE --out FILE --package NAME [--config TEXT]"
-}
-
-struct Context<'ctx> {
-    config: String,
-    package: &'ctx str,
-    sources: &'ctx [Source],
-    texts: &'ctx BTreeMap<String, String>,
 }
 
 /// Converts compiler JSON into a validated shard for `package`.
@@ -580,6 +583,3 @@ fn parameter_type(signature: &str, name: &str) -> String {
     }
     String::new()
 }
-
-#[cfg(test)]
-mod lib_tests;

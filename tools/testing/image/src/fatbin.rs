@@ -8,6 +8,8 @@ const ENTRY_VERSION: u16 = 0x0101;
 const ENTRY_MIN_HEADER: usize = 32;
 const FATBIN_SECTIONS: [&str; 3] = [".nv_fatbin", ".nv_fatb", "__nv_relfatbin"];
 
+const COFF_MACHINES: [u16; 3] = [0x8664, 0xAA64, 0x014C];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 /// The kind.
 pub enum Kind {
@@ -24,6 +26,30 @@ pub struct Entry {
     pub arch: u32,
     /// The kind.
     pub kind: Kind,
+}
+
+struct Section<'a> {
+    data: &'a [u8],
+    kind: u32,
+    link: u32,
+    name: String,
+}
+
+struct PeLayout {
+    count: usize,
+    optional: usize,
+    sections: usize,
+    symbol_count: usize,
+    symbol_size: usize,
+    symbols: usize,
+}
+
+struct CoffSection<'a> {
+    raw_offset: usize,
+    raw_size: usize,
+    section: Section<'a>,
+    virtual_address: usize,
+    virtual_size: usize,
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
@@ -126,13 +152,6 @@ pub fn fatbin_entries(data: &[u8]) -> Result<Vec<Entry>, String> {
         at = body_end;
     }
     Ok(entries)
-}
-
-struct Section<'a> {
-    data: &'a [u8],
-    kind: u32,
-    link: u32,
-    name: String,
 }
 
 fn elf_sections(bytes: &[u8]) -> Result<Vec<Section<'_>>, String> {
@@ -259,8 +278,6 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
     Ok(members)
 }
 
-const COFF_MACHINES: [u16; 3] = [0x8664, 0xAA64, 0x014C];
-
 fn is_bigobj(bytes: &[u8]) -> bool {
     bytes.len() >= 56
         && bytes.starts_with(&[0, 0, 0xFF, 0xFF])
@@ -276,15 +293,6 @@ fn is_coff_object(bytes: &[u8]) -> bool {
 
 fn is_pe_image(bytes: &[u8]) -> bool {
     bytes.starts_with(b"MZ")
-}
-
-struct PeLayout {
-    count: usize,
-    optional: usize,
-    sections: usize,
-    symbol_count: usize,
-    symbol_size: usize,
-    symbols: usize,
 }
 
 fn pe_layout(bytes: &[u8]) -> Result<PeLayout, String> {
@@ -316,14 +324,6 @@ fn pe_layout(bytes: &[u8]) -> Result<PeLayout, String> {
         symbol_size: 18,
         symbols: to_usize(u64::from(u32_at(bytes, coff + 8)?))?,
     })
-}
-
-struct CoffSection<'a> {
-    raw_offset: usize,
-    raw_size: usize,
-    section: Section<'a>,
-    virtual_address: usize,
-    virtual_size: usize,
 }
 
 fn coff_sections(bytes: &[u8]) -> Result<Vec<CoffSection<'_>>, String> {

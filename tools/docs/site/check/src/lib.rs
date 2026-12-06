@@ -4,11 +4,15 @@ extern crate alloc;
 
 pub mod rendered;
 
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::error::Error;
 use core::fmt;
 use core::fmt::Display;
 use std::path::Path;
+
 use std::path::PathBuf;
 
 use documentation_ir::tool::{PathIoError, path_io};
@@ -28,33 +32,6 @@ pub struct Inputs {
     pub records: Option<String>,
     /// The shards.
     pub shards: Vec<String>,
-}
-
-/// Runs `site_check` with the arguments after its name and returns the exit code.
-#[must_use]
-#[inline]
-pub fn run_process(args: &[String]) -> i32 {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{}", usage());
-        return 0;
-    }
-    if args.iter().any(|arg| arg == "--rendered") {
-        return match parse_rendered(args) {
-            Ok((rendered, forbid)) => {
-                let findings = rendered::check_rendered(&rendered, &forbid);
-                let text: Vec<String> = findings.iter().map(ToString::to_string).collect();
-                report(&text.join("\n"))
-            }
-            Err(detail) => reject(detail, rendered::usage()),
-        };
-    }
-    match parse_args(args) {
-        Ok(inputs) => match check(&inputs) {
-            Ok(()) => 0,
-            Err(error) => report(&error.to_string()),
-        },
-        Err(detail) => reject(detail, usage()),
-    }
 }
 
 /// A rejected command line.
@@ -102,6 +79,168 @@ impl Error for ArgsError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         None
+    }
+}
+
+/// Why a docs site does not hold together.
+#[derive(Debug)]
+pub enum CheckError {
+    /// The dangling anchor case.
+    DanglingAnchor {
+        /// The target.
+        target: String,
+    },
+    /// The dangling fragment case.
+    DanglingFragment {
+        /// The target.
+        target: String,
+    },
+    /// The dangling link case.
+    DanglingLink {
+        /// The target.
+        target: String,
+    },
+    /// The empty link target case.
+    EmptyLinkTarget,
+    /// The invalid shard case.
+    InvalidShard {
+        /// The path.
+        path: String,
+        /// The error.
+        error: documentation_ir::Error,
+    },
+    /// The missing api page case.
+    MissingApiPage {
+        /// The id.
+        id: String,
+    },
+    /// The no book title case.
+    NoBookTitle,
+    /// The no symbols case.
+    NoSymbols,
+    /// The prose title case.
+    ProseTitle {
+        /// The path.
+        path: String,
+    },
+    /// The read case.
+    Read(PathIoError),
+    /// The record url case.
+    RecordUrl {
+        /// The url.
+        url: String,
+    },
+}
+
+impl Display for CheckError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Read(ref error) => error.fmt(f),
+            Self::NoBookTitle => f.write_str("book has no title"),
+            Self::ProseTitle { ref path } => write!(f, "prose missing title '{path}'"),
+            Self::InvalidShard {
+                ref path,
+                ref error,
+            } => {
+                write!(f, "shard '{path}' is not a valid DocIr shard: {error:?}")
+            }
+            Self::NoSymbols => f.write_str("shard names no symbols"),
+            Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),
+            Self::RecordUrl { ref url } => {
+                write!(f, "search record url '{url}' has no rendered page")
+            }
+            Self::EmptyLinkTarget => f.write_str("empty link target"),
+            Self::DanglingAnchor { ref target } => write!(f, "dangling anchor '{target}'"),
+            Self::DanglingLink { ref target } => write!(f, "dangling link '{target}'"),
+            Self::DanglingFragment { ref target } => write!(f, "dangling fragment '{target}'"),
+        }
+    }
+}
+
+impl Error for CheckError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::NoBookTitle
+            | Self::ProseTitle { .. }
+            | Self::InvalidShard { .. }
+            | Self::NoSymbols
+            | Self::MissingApiPage { .. }
+            | Self::RecordUrl { .. }
+            | Self::EmptyLinkTarget
+            | Self::DanglingAnchor { .. }
+            | Self::DanglingLink { .. }
+            | Self::DanglingFragment { .. } => None,
+        }
+    }
+}
+
+struct Site {
+    pages: BTreeMap<String, BTreeSet<String>>,
+    prose: BTreeSet<String>,
+    root: String,
+}
+
+impl Site {
+    fn has_anchor(&self, route: &str, fragment: &str) -> bool {
+        self.pages.get(route).is_some_and(|anchors| {
+            anchors.contains(fragment)
+                || rendered::decode_fragment(fragment).is_some_and(|d| anchors.contains(&d))
+        })
+    }
+
+    fn new(
+        inputs: &Inputs,
+        prose_texts: &[String],
+        api_text: &str,
+        api_paths: &BTreeSet<String>,
+    ) -> Self {
+        let root = common_root(&inputs.prose);
+        let mut prose = BTreeSet::new();
+        let mut pages = BTreeMap::new();
+        for (path, text) in inputs.prose.iter().zip(prose_texts) {
+            let route = route_under(&root, path);
+            let _unused2 = prose.insert(route.clone());
+            let _unused3 = pages.insert(route, text_anchors(text, "#"));
+        }
+        for path in &inputs.data {
+            let _unused4 = pages.insert(route_under(&root, path), BTreeSet::new());
+        }
+        for path in api_paths {
+            let _unused5 = pages.insert(path.clone(), BTreeSet::new());
+        }
+        let _unused6 = pages.insert("api.md".to_owned(), text_anchors(api_text, "## "));
+        let _unused7 = pages.insert("SUMMARY.md".to_owned(), BTreeSet::new());
+        Self { pages, prose, root }
+    }
+}
+
+/// Runs `site_check` with the arguments after its name and returns the exit code.
+#[must_use]
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{}", usage());
+        return 0;
+    }
+    if args.iter().any(|arg| arg == "--rendered") {
+        return match parse_rendered(args) {
+            Ok((rendered, forbid)) => {
+                let findings = rendered::check_rendered(&rendered, &forbid);
+                let text: Vec<String> = findings.iter().map(ToString::to_string).collect();
+                report(&text.join("\n"))
+            }
+            Err(detail) => reject(detail, rendered::usage()),
+        };
+    }
+    match parse_args(args) {
+        Ok(inputs) => match check(&inputs) {
+            Ok(()) => 0,
+            Err(error) => report(&error.to_string()),
+        },
+        Err(detail) => reject(detail, usage()),
     }
 }
 
@@ -208,101 +347,6 @@ pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
         }
     }
     Ok(inputs)
-}
-
-/// Why a docs site does not hold together.
-#[derive(Debug)]
-pub enum CheckError {
-    /// The dangling anchor case.
-    DanglingAnchor {
-        /// The target.
-        target: String,
-    },
-    /// The dangling fragment case.
-    DanglingFragment {
-        /// The target.
-        target: String,
-    },
-    /// The dangling link case.
-    DanglingLink {
-        /// The target.
-        target: String,
-    },
-    /// The empty link target case.
-    EmptyLinkTarget,
-    /// The invalid shard case.
-    InvalidShard {
-        /// The path.
-        path: String,
-        /// The error.
-        error: documentation_ir::Error,
-    },
-    /// The missing api page case.
-    MissingApiPage {
-        /// The id.
-        id: String,
-    },
-    /// The no book title case.
-    NoBookTitle,
-    /// The no symbols case.
-    NoSymbols,
-    /// The prose title case.
-    ProseTitle {
-        /// The path.
-        path: String,
-    },
-    /// The read case.
-    Read(PathIoError),
-    /// The record url case.
-    RecordUrl {
-        /// The url.
-        url: String,
-    },
-}
-
-impl Display for CheckError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::NoBookTitle => f.write_str("book has no title"),
-            Self::ProseTitle { ref path } => write!(f, "prose missing title '{path}'"),
-            Self::InvalidShard {
-                ref path,
-                ref error,
-            } => {
-                write!(f, "shard '{path}' is not a valid DocIr shard: {error:?}")
-            }
-            Self::NoSymbols => f.write_str("shard names no symbols"),
-            Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),
-            Self::RecordUrl { ref url } => {
-                write!(f, "search record url '{url}' has no rendered page")
-            }
-            Self::EmptyLinkTarget => f.write_str("empty link target"),
-            Self::DanglingAnchor { ref target } => write!(f, "dangling anchor '{target}'"),
-            Self::DanglingLink { ref target } => write!(f, "dangling link '{target}'"),
-            Self::DanglingFragment { ref target } => write!(f, "dangling fragment '{target}'"),
-        }
-    }
-}
-
-impl Error for CheckError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::NoBookTitle
-            | Self::ProseTitle { .. }
-            | Self::InvalidShard { .. }
-            | Self::NoSymbols
-            | Self::MissingApiPage { .. }
-            | Self::RecordUrl { .. }
-            | Self::EmptyLinkTarget
-            | Self::DanglingAnchor { .. }
-            | Self::DanglingLink { .. }
-            | Self::DanglingFragment { .. } => None,
-        }
-    }
 }
 
 /// Checks that the site holds together.
@@ -471,46 +515,6 @@ fn text_anchors(text: &str, prefix: &str) -> BTreeSet<String> {
         .filter(|l| l.starts_with(prefix))
         .map(anchor_name)
         .collect()
-}
-
-struct Site {
-    pages: BTreeMap<String, BTreeSet<String>>,
-    prose: BTreeSet<String>,
-    root: String,
-}
-
-impl Site {
-    fn has_anchor(&self, route: &str, fragment: &str) -> bool {
-        self.pages.get(route).is_some_and(|anchors| {
-            anchors.contains(fragment)
-                || rendered::decode_fragment(fragment).is_some_and(|d| anchors.contains(&d))
-        })
-    }
-
-    fn new(
-        inputs: &Inputs,
-        prose_texts: &[String],
-        api_text: &str,
-        api_paths: &BTreeSet<String>,
-    ) -> Self {
-        let root = common_root(&inputs.prose);
-        let mut prose = BTreeSet::new();
-        let mut pages = BTreeMap::new();
-        for (path, text) in inputs.prose.iter().zip(prose_texts) {
-            let route = route_under(&root, path);
-            let _unused2 = prose.insert(route.clone());
-            let _unused3 = pages.insert(route, text_anchors(text, "#"));
-        }
-        for path in &inputs.data {
-            let _unused4 = pages.insert(route_under(&root, path), BTreeSet::new());
-        }
-        for path in api_paths {
-            let _unused5 = pages.insert(path.clone(), BTreeSet::new());
-        }
-        let _unused6 = pages.insert("api.md".to_owned(), text_anchors(api_text, "## "));
-        let _unused7 = pages.insert("SUMMARY.md".to_owned(), BTreeSet::new());
-        Self { pages, prose, root }
-    }
 }
 
 fn source_path(path: &str) -> &str {
@@ -683,7 +687,3 @@ fn split_fragment(target: &str) -> (&str, &str) {
         None => (target, ""),
     }
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

@@ -1,5 +1,10 @@
 //! Selects presubmit targets and flags for the host platform.
 
+struct Task {
+    lists: Vec<(String, Vec<String>)>,
+    platform: String,
+}
+
 /// Presubmit platform names that run on a host with this OS and architecture.
 #[must_use]
 #[inline]
@@ -89,11 +94,6 @@ pub fn host_build_flags(presubmit: &str, host: &[&str], target: &str) -> Vec<Str
         }
     }
     flags
-}
-
-struct Task {
-    lists: Vec<(String, Vec<String>)>,
-    platform: String,
 }
 
 fn parse_tasks(presubmit: &str) -> Vec<Task> {

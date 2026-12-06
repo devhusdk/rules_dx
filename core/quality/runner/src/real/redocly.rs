@@ -10,26 +10,6 @@ use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, comma
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};
 
-fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
-    FileFinding {
-        file: root.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: "redocly".to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
-}
-
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "redocly",
     run: |backend, call| backend.check_redocly(call.tool_id, call.tool, call.staged, call.config),
@@ -114,5 +94,25 @@ impl RealBackend {
             )?);
         }
         Ok(findings)
+    }
+}
+
+fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
+    FileFinding {
+        file: root.to_string_lossy().into_owned(),
+        finding: Finding {
+            tool_id: "redocly".to_owned(),
+            rule_id: problem.rule.to_owned(),
+            message: problem.message,
+            severity: ToolSeverity::Error,
+            start: TextPosition {
+                line: problem.line,
+                column: problem.column,
+            },
+            end: None,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
     }
 }

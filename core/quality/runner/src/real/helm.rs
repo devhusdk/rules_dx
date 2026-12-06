@@ -15,6 +15,11 @@ use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed
 const CONTEXT_REL: &str = "dx-helm/context.json";
 const STATE_REL: &str = "dx-helm";
 
+pub(super) const TOOL: ToolDef = ToolDef {
+    id: "helm",
+    run: |backend, call| backend.check_helm(call.tool_id, call.tool, call.staged, call.config),
+};
+
 struct HelmContext {
     chart_root: String,
     namespace: String,
@@ -22,202 +27,9 @@ struct HelmContext {
     values: Vec<String>,
 }
 
-fn clean_rel(value: &str, allow_empty: bool) -> bool {
-    if value.is_empty() {
-        return allow_empty;
-    }
-    !value.contains('\\')
-        && Path::new(value)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-}
-
-fn moved_finding(mut found: FileFinding, rendered: &str) -> FileFinding {
-    found.finding.message = format!("rendered {rendered}: {}", found.finding.message);
-    found.finding.start = TextPosition { line: 1, column: 1 };
-    found.finding.end = None;
-    found
-}
-
-const fn reset_position(mut found: FileFinding) -> FileFinding {
-    found.finding.start = TextPosition { line: 1, column: 1 };
-    found.finding.end = None;
-    found
-}
-
-fn join_rel(root: &str, rel: &str) -> String {
-    if root.is_empty() {
-        rel.to_owned()
-    } else {
-        format!("{root}/{rel}")
-    }
-}
-
-pub(super) const TOOL: ToolDef = ToolDef {
-    id: "helm",
-    run: |backend, call| backend.check_helm(call.tool_id, call.tool, call.staged, call.config),
-};
-
 type RenderedEntry = (String, String, Vec<Document>);
 
-fn helm_state(scratch: &Scratch, tool_id: &str, name: &str) -> Result<String, RunnerError> {
-    let dir = scratch
-        .resolve(Path::new(&format!("{STATE_REL}/{name}")))
-        .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
-    Ok(dir.to_string_lossy().into_owned())
-}
-
-fn helm_tool(tool_id: &str, tool: &RealTool, scratch: &Scratch) -> Result<RealTool, RunnerError> {
-    let state_dir = scratch
-        .resolve(Path::new(STATE_REL))
-        .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
-    std::fs::create_dir_all(&state_dir)
-        .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
-    let mut helm = RealTool {
-        binary: tool.binary.clone(),
-        extra_env: tool.extra_env.clone(),
-        config_rel: None,
-        edition: None,
-        dialect: None,
-        args: Vec::new(),
-        tool_files: Vec::new(),
-        upstream_diagnostics: Vec::new(),
-        search_paths: tool.search_paths.clone(),
-        path_tools: Vec::new(),
-    };
-    for (key, name) in [
-        ("HELM_CACHE_HOME", "cache"),
-        ("HELM_CONFIG_HOME", "config"),
-        ("HELM_DATA_HOME", "data"),
-        ("HELM_REPOSITORY_CONFIG", "repositories.yaml"),
-        ("HELM_REPOSITORY_CACHE", "repository"),
-        ("HELM_REGISTRY_CONFIG", "registry.json"),
-        ("HELM_PLUGINS", "plugins"),
-        ("KUBECONFIG", "kubeconfig"),
-    ] {
-        helm.extra_env
-            .push((key.to_owned(), helm_state(scratch, tool_id, name)?));
-    }
-    helm.extra_env
-        .push(("HELM_NO_PLUGINS".to_owned(), "1".to_owned()));
-    Ok(helm)
-}
-
 type PreflightEntries = (Vec<RenderedEntry>, Vec<(String, RenderedEntry)>);
-
-fn preflight_rendered(
-    tool_id: &str,
-    rendered: &[RenderedFile],
-    chart_yaml: &str,
-    context: &HelmContext,
-    absolute_of: &dyn Fn(&str) -> Option<PathBuf>,
-    findings: &mut Vec<FileFinding>,
-) -> Result<PreflightEntries, RunnerError> {
-    let mut owned: Vec<RenderedEntry> = Vec::new();
-    let mut unowned: Vec<(String, RenderedEntry)> = Vec::new();
-    for file in rendered {
-        let candidate = join_rel(&context.chart_root, &file.path);
-        let known = absolute_of(&candidate);
-        let has_owner = known.is_some();
-        let (workspace, absolute) = if let Some(absolute) = known {
-            (candidate, absolute)
-        } else {
-            let absolute = absolute_of(chart_yaml).ok_or_else(|| {
-                execution(
-                    tool_id,
-                    format!("{chart_yaml} is not among the staged files"),
-                )
-            })?;
-            (chart_yaml.to_owned(), absolute)
-        };
-        let checked = kubernetes_preflight::check_file(&file.path, file.text.as_bytes());
-        let entry = (
-            workspace,
-            absolute.to_string_lossy().into_owned(),
-            checked.documents,
-        );
-        if has_owner {
-            findings.extend(
-                checked
-                    .problems
-                    .into_iter()
-                    .map(|problem| reset_position(preflight_finding(&absolute, problem))),
-            );
-            owned.push(entry);
-        } else {
-            for problem in checked.problems {
-                findings.push(moved_finding(
-                    preflight_finding(&absolute, problem),
-                    &file.path,
-                ));
-            }
-            unowned.push((file.path.clone(), entry));
-        }
-    }
-    Ok((owned, unowned))
-}
-
-fn kube_inputs(
-    tool_id: &str,
-    tool: &RealTool,
-    config_path: &Path,
-) -> Result<(commands::KubeconformConfig, PathBuf), RunnerError> {
-    let config_bytes = std::fs::read(config_path)
-        .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
-    let kube = commands::kubeconform_config(config_path, &config_bytes)
-        .map_err(|err| execution(tool_id, err))?;
-    let binary = tool
-        .path_tools
-        .iter()
-        .find(|helper| helper.name == "kubeconform")
-        .map(|helper| helper.binary.clone())
-        .ok_or_else(|| {
-            execution(
-                tool_id,
-                "helm needs the kubeconform companion binary; the aspect did not supply it"
-                    .to_owned(),
-            )
-        })?;
-    Ok((kube, binary))
-}
-
-fn chart_paths(
-    tool_id: &str,
-    scratch: &Scratch,
-    context: &HelmContext,
-) -> Result<(PathBuf, Vec<PathBuf>), RunnerError> {
-    let chart_abs = if context.chart_root.is_empty() {
-        scratch.root().to_path_buf()
-    } else {
-        scratch
-            .resolve(Path::new(&context.chart_root))
-            .map_err(|err| execution(tool_id, format!("chart root: {err}")))?
-    };
-    let mut value_paths: Vec<PathBuf> = Vec::new();
-    for value in &context.values {
-        value_paths.push(
-            scratch
-                .resolve(Path::new(value))
-                .map_err(|err| execution(tool_id, format!("values file: {err}")))?,
-        );
-    }
-    Ok((chart_abs, value_paths))
-}
-
-const fn kubeconform_tool(binary: PathBuf) -> RealTool {
-    RealTool {
-        binary,
-        extra_env: Vec::new(),
-        config_rel: None,
-        edition: None,
-        dialect: None,
-        args: Vec::new(),
-        tool_files: Vec::new(),
-        upstream_diagnostics: Vec::new(),
-        search_paths: Vec::new(),
-        path_tools: Vec::new(),
-    }
-}
 
 impl RealBackend {
     pub(super) fn check_helm(
@@ -349,6 +161,194 @@ impl RealBackend {
             }
         }
         Ok(findings)
+    }
+}
+
+fn clean_rel(value: &str, allow_empty: bool) -> bool {
+    if value.is_empty() {
+        return allow_empty;
+    }
+    !value.contains('\\')
+        && Path::new(value)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+}
+
+fn moved_finding(mut found: FileFinding, rendered: &str) -> FileFinding {
+    found.finding.message = format!("rendered {rendered}: {}", found.finding.message);
+    found.finding.start = TextPosition { line: 1, column: 1 };
+    found.finding.end = None;
+    found
+}
+
+const fn reset_position(mut found: FileFinding) -> FileFinding {
+    found.finding.start = TextPosition { line: 1, column: 1 };
+    found.finding.end = None;
+    found
+}
+
+fn join_rel(root: &str, rel: &str) -> String {
+    if root.is_empty() {
+        rel.to_owned()
+    } else {
+        format!("{root}/{rel}")
+    }
+}
+
+fn helm_state(scratch: &Scratch, tool_id: &str, name: &str) -> Result<String, RunnerError> {
+    let dir = scratch
+        .resolve(Path::new(&format!("{STATE_REL}/{name}")))
+        .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+fn helm_tool(tool_id: &str, tool: &RealTool, scratch: &Scratch) -> Result<RealTool, RunnerError> {
+    let state_dir = scratch
+        .resolve(Path::new(STATE_REL))
+        .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
+    std::fs::create_dir_all(&state_dir)
+        .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
+    let mut helm = RealTool {
+        binary: tool.binary.clone(),
+        extra_env: tool.extra_env.clone(),
+        config_rel: None,
+        edition: None,
+        dialect: None,
+        args: Vec::new(),
+        tool_files: Vec::new(),
+        upstream_diagnostics: Vec::new(),
+        search_paths: tool.search_paths.clone(),
+        path_tools: Vec::new(),
+    };
+    for (key, name) in [
+        ("HELM_CACHE_HOME", "cache"),
+        ("HELM_CONFIG_HOME", "config"),
+        ("HELM_DATA_HOME", "data"),
+        ("HELM_REPOSITORY_CONFIG", "repositories.yaml"),
+        ("HELM_REPOSITORY_CACHE", "repository"),
+        ("HELM_REGISTRY_CONFIG", "registry.json"),
+        ("HELM_PLUGINS", "plugins"),
+        ("KUBECONFIG", "kubeconfig"),
+    ] {
+        helm.extra_env
+            .push((key.to_owned(), helm_state(scratch, tool_id, name)?));
+    }
+    helm.extra_env
+        .push(("HELM_NO_PLUGINS".to_owned(), "1".to_owned()));
+    Ok(helm)
+}
+
+fn preflight_rendered(
+    tool_id: &str,
+    rendered: &[RenderedFile],
+    chart_yaml: &str,
+    context: &HelmContext,
+    absolute_of: &dyn Fn(&str) -> Option<PathBuf>,
+    findings: &mut Vec<FileFinding>,
+) -> Result<PreflightEntries, RunnerError> {
+    let mut owned: Vec<RenderedEntry> = Vec::new();
+    let mut unowned: Vec<(String, RenderedEntry)> = Vec::new();
+    for file in rendered {
+        let candidate = join_rel(&context.chart_root, &file.path);
+        let known = absolute_of(&candidate);
+        let has_owner = known.is_some();
+        let (workspace, absolute) = if let Some(absolute) = known {
+            (candidate, absolute)
+        } else {
+            let absolute = absolute_of(chart_yaml).ok_or_else(|| {
+                execution(
+                    tool_id,
+                    format!("{chart_yaml} is not among the staged files"),
+                )
+            })?;
+            (chart_yaml.to_owned(), absolute)
+        };
+        let checked = kubernetes_preflight::check_file(&file.path, file.text.as_bytes());
+        let entry = (
+            workspace,
+            absolute.to_string_lossy().into_owned(),
+            checked.documents,
+        );
+        if has_owner {
+            findings.extend(
+                checked
+                    .problems
+                    .into_iter()
+                    .map(|problem| reset_position(preflight_finding(&absolute, problem))),
+            );
+            owned.push(entry);
+        } else {
+            for problem in checked.problems {
+                findings.push(moved_finding(
+                    preflight_finding(&absolute, problem),
+                    &file.path,
+                ));
+            }
+            unowned.push((file.path.clone(), entry));
+        }
+    }
+    Ok((owned, unowned))
+}
+
+fn kube_inputs(
+    tool_id: &str,
+    tool: &RealTool,
+    config_path: &Path,
+) -> Result<(commands::KubeconformConfig, PathBuf), RunnerError> {
+    let config_bytes = std::fs::read(config_path)
+        .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
+    let kube = commands::kubeconform_config(config_path, &config_bytes)
+        .map_err(|err| execution(tool_id, err))?;
+    let binary = tool
+        .path_tools
+        .iter()
+        .find(|helper| helper.name == "kubeconform")
+        .map(|helper| helper.binary.clone())
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                "helm needs the kubeconform companion binary; the aspect did not supply it"
+                    .to_owned(),
+            )
+        })?;
+    Ok((kube, binary))
+}
+
+fn chart_paths(
+    tool_id: &str,
+    scratch: &Scratch,
+    context: &HelmContext,
+) -> Result<(PathBuf, Vec<PathBuf>), RunnerError> {
+    let chart_abs = if context.chart_root.is_empty() {
+        scratch.root().to_path_buf()
+    } else {
+        scratch
+            .resolve(Path::new(&context.chart_root))
+            .map_err(|err| execution(tool_id, format!("chart root: {err}")))?
+    };
+    let mut value_paths: Vec<PathBuf> = Vec::new();
+    for value in &context.values {
+        value_paths.push(
+            scratch
+                .resolve(Path::new(value))
+                .map_err(|err| execution(tool_id, format!("values file: {err}")))?,
+        );
+    }
+    Ok((chart_abs, value_paths))
+}
+
+const fn kubeconform_tool(binary: PathBuf) -> RealTool {
+    RealTool {
+        binary,
+        extra_env: Vec::new(),
+        config_rel: None,
+        edition: None,
+        dialect: None,
+        args: Vec::new(),
+        tool_files: Vec::new(),
+        upstream_diagnostics: Vec::new(),
+        search_paths: Vec::new(),
+        path_tools: Vec::new(),
     }
 }
 

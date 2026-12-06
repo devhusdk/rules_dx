@@ -3,12 +3,12 @@
 
 extern crate alloc;
 
-use alloc::collections::BTreeSet;
-use dx_path::proto_validate;
-use prost as _;
-
 /// Writer binary entry point for env shards.
 pub mod writer;
+use alloc::collections::BTreeSet;
+use dx_path::proto_validate;
+
+use prost as _;
 
 pub use plan_proto::dx::env::plan::v1 as proto;
 use proto::{DxEnvEntry, DxEnvShard};

@@ -1,27 +1,36 @@
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "watch_probe_tests.rs"]
+mod probe_tests;
+#[cfg(test)]
+#[path = "watch_relaunch_tests.rs"]
+mod relaunch_tests;
 use crate::exec::{ActionTally, print_actions};
 use core::cell::RefCell;
 use core::time::Duration;
 use std::io::Write;
+
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use dx_adopt::AdoptError;
-use dx_output::{OutputMode, write_stderr};
-
 use crate::exec::Env;
+use dx_adopt::AdoptError;
 use dx_exec_core::common::{check_stdout_write, report_dx_error};
-use dx_plan::args::{Command, Invocation};
-use dx_plan::resolve::QueryRunner;
+use dx_output::{OutputMode, write_stderr};
 
 use super::{from_adopt, pre_exec, summaries_suppressed};
 use crate::exec;
 use dx_adopt::watch::WatchSession;
 use dx_error::DxError;
+use dx_plan::args::{Command, Invocation};
 use dx_plan::reports;
+use dx_plan::resolve::QueryRunner;
 use dx_plan::slots;
 use dx_plan::slots::AfterFirstLine;
 use dx_plan::slots::Phase;
+
 use dx_plan::slots::Stop;
+
 use dx_process_core::capture;
 
 const WATCH_POLL: Duration = Duration::from_millis(100);
@@ -29,6 +38,10 @@ const WATCH_POLL: Duration = Duration::from_millis(100);
 const POLL_HINT_AFTER: Duration = Duration::from_secs(30);
 
 const POLL_HINT: &str = "no file events for 30s but git status changed; if saves are missed (network mount, container), try dx watch --poll";
+
+const SEPARATOR: &str = "----------------------------------------";
+
+const CLEAR_SCREEN: &str = "\x1b[2J\x1b[H";
 
 struct QuietStretch<'a> {
     checked: bool,
@@ -56,34 +69,6 @@ impl<'a> QuietStretch<'a> {
         self.checked = true;
         git_status(self.query, self.workspace) != self.status
     }
-}
-
-fn git_status(query: &dyn QueryRunner, workspace: &Path) -> Vec<u8> {
-    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
-    argv.extend(["--no-optional-locks", "status", "--porcelain"].map(str::to_owned));
-    match query.run_query(&argv, workspace) {
-        Ok(result) if result.code == Some(0) => result.stdout,
-        _ => Vec::new(),
-    }
-}
-
-pub(crate) fn execute_watch(invocation: &Invocation, env: Env<'_>) -> i32 {
-    watch(
-        invocation,
-        env,
-        None,
-        &dx_process_core::interrupted,
-        WatchSession::wait,
-    )
-}
-
-fn report_paths(iteration: &Invocation, workspace: &Path) -> Vec<PathBuf> {
-    iteration
-        .reports
-        .iter()
-        .filter(|report| report.destination != "-")
-        .map(|report| reports::resolve_destination(workspace, &report.destination))
-        .collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,6 +107,52 @@ impl Progress {
     }
 }
 
+struct Waiter<'a, F> {
+    invocation: &'a Invocation,
+    progress: Progress,
+    session: &'a WatchSession,
+    stop: &'a dyn Fn() -> Option<i32>,
+    wait: &'a RefCell<F>,
+}
+
+type Change = Result<Vec<PathBuf>, AdoptError>;
+
+struct Setup {
+    iteration: Invocation,
+    plan: String,
+    progress: Progress,
+    scope: String,
+    session: WatchSession,
+}
+
+fn git_status(query: &dyn QueryRunner, workspace: &Path) -> Vec<u8> {
+    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
+    argv.extend(["--no-optional-locks", "status", "--porcelain"].map(str::to_owned));
+    match query.run_query(&argv, workspace) {
+        Ok(result) if result.code == Some(0) => result.stdout,
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn execute_watch(invocation: &Invocation, env: Env<'_>) -> i32 {
+    watch(
+        invocation,
+        env,
+        None,
+        &dx_process_core::interrupted,
+        WatchSession::wait,
+    )
+}
+
+fn report_paths(iteration: &Invocation, workspace: &Path) -> Vec<PathBuf> {
+    iteration
+        .reports
+        .iter()
+        .filter(|report| report.destination != "-")
+        .map(|report| reports::resolve_destination(workspace, &report.destination))
+        .collect()
+}
+
 fn refuse(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write, message: &str) -> i32 {
     pre_exec(invocation.output, out, err, message)
 }
@@ -146,14 +177,6 @@ fn stopped(progress: Progress, out: &mut dyn Write, err: &mut dyn Write, signo: 
         return exit;
     }
     dx_process::interrupted_code(signo)
-}
-
-struct Waiter<'a, F> {
-    invocation: &'a Invocation,
-    progress: Progress,
-    session: &'a WatchSession,
-    stop: &'a dyn Fn() -> Option<i32>,
-    wait: &'a RefCell<F>,
 }
 
 fn wait_for_edit<F>(
@@ -284,8 +307,6 @@ fn announce_round(
     Ok(started)
 }
 
-type Change = Result<Vec<PathBuf>, AdoptError>;
-
 fn withdraw_requested(
     wait: &RefCell<impl FnMut(&WatchSession, Duration) -> Change>,
     session: &WatchSession,
@@ -314,14 +335,6 @@ fn start_session(
         invocation.poll,
     )
     .map_err(|error| error.to_string())
-}
-
-struct Setup {
-    iteration: Invocation,
-    plan: String,
-    progress: Progress,
-    scope: String,
-    session: WatchSession,
 }
 
 fn setup(
@@ -365,7 +378,6 @@ fn setup(
         session,
     })
 }
-
 fn watch(
     invocation: &Invocation,
     env: Env<'_>,
@@ -492,9 +504,6 @@ fn scope_label(iteration: &Invocation) -> String {
     iteration.targets.join(" ")
 }
 
-const SEPARATOR: &str = "----------------------------------------";
-const CLEAR_SCREEN: &str = "\x1b[2J\x1b[H";
-
 fn verdict_line(round: u32, code: i32, elapsed: Duration, first: bool) -> String {
     let verdict = if code == 0i32 {
         "ok".to_owned()
@@ -539,44 +548,10 @@ mod tests {
     use std::sync::mpsc;
     use std::thread;
 
-    #[test]
-    fn verdict_line_reports_exit_and_time() {
-        let took = Duration::from_millis(4200);
-        assert_eq!(
-            verdict_line(1, 0, took, true),
-            "iteration 1: ok in 4.2s; watching (Ctrl-C to stop)"
-        );
-        assert_eq!(
-            verdict_line(3, 1, took, false),
-            "iteration 3: failed (exit 1) in 4.2s; watching"
-        );
-    }
-
-    #[test]
-    fn later_rounds_clear_the_screen_only_when_asked() {
-        let announce = |clear_screen: bool, round: u32| {
-            let (mut out, mut err) = (Vec::new(), Vec::new());
-            announce_round(
-                Progress::Stdout,
-                clear_screen,
-                round,
-                "header",
-                &mut out,
-                &mut err,
-            )
-            .expect("announce");
-            String::from_utf8(out).expect("utf-8")
-        };
-        assert_eq!(announce(true, 1), "header\n");
-        assert_eq!(
-            announce(true, 2),
-            format!("{CLEAR_SCREEN}{SEPARATOR}\nheader\n")
-        );
-        assert_eq!(announce(false, 2), format!("{SEPARATOR}\nheader\n"));
-    }
     use crate::adopt::test_support::{
         NullQuery, Truncated, event_kinds, events_of_kind, invocation, json_events,
     };
+
     use alloc::collections::VecDeque;
     use core::cell::RefCell;
     use core::time::Duration;
@@ -584,7 +559,7 @@ mod tests {
     use dx_plan::resolve::QueryResult;
     use std::io;
     use std::path::Path;
-
+    const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
     struct GitStatus {
         outputs: RefCell<VecDeque<&'static str>>,
     }
@@ -608,70 +583,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn quiet_stretch_hints_once_when_git_saw_a_save_the_watcher_missed() {
-        let git = GitStatus::new(&["", " M src/main.rs\n"]);
-        let start = Instant::now();
-        let mut quiet = QuietStretch::begin(&git, Path::new("/ws"), start);
-        assert!(
-            !quiet.missed_save(start + Duration::from_secs(29)),
-            "too early"
-        );
-        assert!(
-            quiet.missed_save(start + Duration::from_secs(30)),
-            "git saw the save"
-        );
-        assert!(
-            !quiet.missed_save(start + Duration::from_secs(90)),
-            "once per stretch"
-        );
-    }
-
-    #[test]
-    fn quiet_stretch_stays_silent_when_git_status_did_not_change() {
-        let git = GitStatus::new(&[" M src/main.rs\n", " M src/main.rs\n"]);
-        let start = Instant::now();
-        let mut quiet = QuietStretch::begin(&git, Path::new("/ws"), start);
-        assert!(!quiet.missed_save(start + Duration::from_secs(31)));
-    }
-
     struct CountingRunner {
         seen: RefCell<Vec<String>>,
-    }
-
-    const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
-
-    fn passed_bep(bep: &str, label: &str) {
-        let xml = Path::new(bep).with_file_name("watch-test.xml");
-        fs::write(&xml, MINIMAL_TEST_XML).expect("test.xml");
-        let uri = format!("file://{}", xml.display());
-        let lines = [
-            serde_json::json!({
-                "id": {"namedSet": {"id": "0"}},
-                "namedSetOfFiles": {"files": []},
-            }),
-            serde_json::json!({
-                "id": {"targetCompleted": {"label": label}},
-                "completed": {
-                    "success": true,
-                    "outputGroup": [{"name": "dx_results", "fileSets": [{"id": "0"}]}],
-                },
-            }),
-            serde_json::json!({
-                "id": {"testResult": {"label": label}},
-                "testResult": {
-                    "status": "PASSED",
-                    "testActionOutput": [{"name": "test.xml", "uri": uri}],
-                },
-            }),
-            serde_json::json!({"id": {"buildMetrics": {}}, "lastMessage": true}),
-        ];
-        let text = lines
-            .iter()
-            .map(Value::to_string)
-            .collect::<Vec<_>>()
-            .join("\n");
-        fs::write(bep, text).unwrap_or_else(|error| panic!("BEP {bep}: {error}"));
     }
 
     impl dx_process::Runner for CountingRunner {
@@ -806,6 +719,182 @@ mod tests {
         fn stdout(&self) -> String {
             String::from_utf8(self.out.clone()).expect("stdout")
         }
+    }
+
+    struct AppRunner {
+        events: RefCell<Vec<String>>,
+        running: Cell<bool>,
+    }
+
+    impl AppRunner {
+        fn new() -> Self {
+            Self {
+                events: RefCell::new(Vec::new()),
+                running: Cell::new(false),
+            }
+        }
+    }
+
+    impl dx_process::Runner for AppRunner {
+        fn run(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            self.events
+                .borrow_mut()
+                .push(format!("exit {}", argv.join(" ")));
+            Ok(ChildStatus::exited(0))
+        }
+
+        fn run_withdrawable(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+            withdraw: &dyn Fn() -> bool,
+        ) -> io::Result<Option<ChildStatus>> {
+            if argv.iter().any(|arg| arg == "build") {
+                self.events
+                    .borrow_mut()
+                    .push(format!("build {}", argv.join(" ")));
+                return Ok(Some(ChildStatus::exited(0)));
+            }
+            if self.running.get() {
+                return Err(io::Error::other("app instances overlap"));
+            }
+            self.running.set(true);
+            self.events
+                .borrow_mut()
+                .push(format!("launch {}", argv.join(" ")));
+            for _ in 0i32..50i32 {
+                if withdraw() {
+                    self.events.borrow_mut().push("withdrawn".to_owned());
+                    self.running.set(false);
+                    return Ok(None);
+                }
+            }
+            self.events.borrow_mut().push("exited".to_owned());
+            self.running.set(false);
+            Ok(Some(ChildStatus::exited(0)))
+        }
+    }
+
+    struct SlotProbe {
+        busy: RefCell<Vec<(bool, bool)>>,
+        dir: PathBuf,
+        inner: CountingRunner,
+    }
+
+    impl dx_process::Runner for SlotProbe {
+        fn run(
+            &self,
+            argv: &[String],
+            cwd: &Path,
+            env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            let busy = !test_support::slot_settles_free(&self.dir, 1);
+            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
+            self.busy.borrow_mut().push((busy, marked));
+            self.inner.run(argv, cwd, env)
+        }
+    }
+
+    #[test]
+    fn verdict_line_reports_exit_and_time() {
+        let took = Duration::from_millis(4200);
+        assert_eq!(
+            verdict_line(1, 0, took, true),
+            "iteration 1: ok in 4.2s; watching (Ctrl-C to stop)"
+        );
+        assert_eq!(
+            verdict_line(3, 1, took, false),
+            "iteration 3: failed (exit 1) in 4.2s; watching"
+        );
+    }
+
+    #[test]
+    fn later_rounds_clear_the_screen_only_when_asked() {
+        let announce = |clear_screen: bool, round: u32| {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            announce_round(
+                Progress::Stdout,
+                clear_screen,
+                round,
+                "header",
+                &mut out,
+                &mut err,
+            )
+            .expect("announce");
+            String::from_utf8(out).expect("utf-8")
+        };
+        assert_eq!(announce(true, 1), "header\n");
+        assert_eq!(
+            announce(true, 2),
+            format!("{CLEAR_SCREEN}{SEPARATOR}\nheader\n")
+        );
+        assert_eq!(announce(false, 2), format!("{SEPARATOR}\nheader\n"));
+    }
+
+    #[test]
+    fn quiet_stretch_hints_once_when_git_saw_a_save_the_watcher_missed() {
+        let git = GitStatus::new(&["", " M src/main.rs\n"]);
+        let start = Instant::now();
+        let mut quiet = QuietStretch::begin(&git, Path::new("/ws"), start);
+        assert!(
+            !quiet.missed_save(start + Duration::from_secs(29)),
+            "too early"
+        );
+        assert!(
+            quiet.missed_save(start + Duration::from_secs(30)),
+            "git saw the save"
+        );
+        assert!(
+            !quiet.missed_save(start + Duration::from_secs(90)),
+            "once per stretch"
+        );
+    }
+
+    #[test]
+    fn quiet_stretch_stays_silent_when_git_status_did_not_change() {
+        let git = GitStatus::new(&[" M src/main.rs\n", " M src/main.rs\n"]);
+        let start = Instant::now();
+        let mut quiet = QuietStretch::begin(&git, Path::new("/ws"), start);
+        assert!(!quiet.missed_save(start + Duration::from_secs(31)));
+    }
+
+    fn passed_bep(bep: &str, label: &str) {
+        let xml = Path::new(bep).with_file_name("watch-test.xml");
+        fs::write(&xml, MINIMAL_TEST_XML).expect("test.xml");
+        let uri = format!("file://{}", xml.display());
+        let lines = [
+            serde_json::json!({
+                "id": {"namedSet": {"id": "0"}},
+                "namedSetOfFiles": {"files": []},
+            }),
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": label}},
+                "completed": {
+                    "success": true,
+                    "outputGroup": [{"name": "dx_results", "fileSets": [{"id": "0"}]}],
+                },
+            }),
+            serde_json::json!({
+                "id": {"testResult": {"label": label}},
+                "testResult": {
+                    "status": "PASSED",
+                    "testActionOutput": [{"name": "test.xml", "uri": uri}],
+                },
+            }),
+            serde_json::json!({"id": {"buildMetrics": {}}, "lastMessage": true}),
+        ];
+        let text = lines
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(bep, text).unwrap_or_else(|error| panic!("BEP {bep}: {error}"));
     }
 
     #[test]
@@ -1533,66 +1622,6 @@ mod tests {
         );
     }
 
-    struct AppRunner {
-        events: RefCell<Vec<String>>,
-        running: Cell<bool>,
-    }
-
-    impl AppRunner {
-        fn new() -> Self {
-            Self {
-                events: RefCell::new(Vec::new()),
-                running: Cell::new(false),
-            }
-        }
-    }
-
-    impl dx_process::Runner for AppRunner {
-        fn run(
-            &self,
-            argv: &[String],
-            _cwd: &Path,
-            _env: &[(&str, &str)],
-        ) -> io::Result<ChildStatus> {
-            self.events
-                .borrow_mut()
-                .push(format!("exit {}", argv.join(" ")));
-            Ok(ChildStatus::exited(0))
-        }
-
-        fn run_withdrawable(
-            &self,
-            argv: &[String],
-            _cwd: &Path,
-            _env: &[(&str, &str)],
-            withdraw: &dyn Fn() -> bool,
-        ) -> io::Result<Option<ChildStatus>> {
-            if argv.iter().any(|arg| arg == "build") {
-                self.events
-                    .borrow_mut()
-                    .push(format!("build {}", argv.join(" ")));
-                return Ok(Some(ChildStatus::exited(0)));
-            }
-            if self.running.get() {
-                return Err(io::Error::other("app instances overlap"));
-            }
-            self.running.set(true);
-            self.events
-                .borrow_mut()
-                .push(format!("launch {}", argv.join(" ")));
-            for _ in 0i32..50i32 {
-                if withdraw() {
-                    self.events.borrow_mut().push("withdrawn".to_owned());
-                    self.running.set(false);
-                    return Ok(None);
-                }
-            }
-            self.events.borrow_mut().push("exited".to_owned());
-            self.running.set(false);
-            Ok(Some(ChildStatus::exited(0)))
-        }
-    }
-
     fn run_app_watch(
         words: &[&str],
         runner: &AppRunner,
@@ -1776,26 +1805,6 @@ mod tests {
         assert!(events[0].starts_with("exit "), "{events:?}");
     }
 
-    struct SlotProbe {
-        busy: RefCell<Vec<(bool, bool)>>,
-        dir: PathBuf,
-        inner: CountingRunner,
-    }
-
-    impl dx_process::Runner for SlotProbe {
-        fn run(
-            &self,
-            argv: &[String],
-            cwd: &Path,
-            env: &[(&str, &str)],
-        ) -> io::Result<ChildStatus> {
-            let busy = !test_support::slot_settles_free(&self.dir, 1);
-            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
-            self.busy.borrow_mut().push((busy, marked));
-            self.inner.run(argv, cwd, env)
-        }
-    }
-
     fn slot_watch(
         dir: &Path,
         words: &[&str],
@@ -1960,12 +1969,3 @@ mod tests {
         assert!(err.contains("tree-a"), "{err}");
     }
 }
-
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "watch_probe_tests.rs"]
-mod probe_tests;
-
-#[cfg(test)]
-#[path = "watch_relaunch_tests.rs"]
-mod relaunch_tests;

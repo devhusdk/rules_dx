@@ -52,196 +52,6 @@ struct Located {
     rule: &'static str,
 }
 
-fn syntax(offset: usize, message: impl Into<String>) -> Located {
-    Located {
-        message: message.into(),
-        offset,
-        rule: "syntax",
-    }
-}
-
-/// Returns the first well-formedness error in an XML document, or `None` when it is well-formed.
-#[must_use]
-pub fn check(bytes: &[u8]) -> Option<Problem> {
-    let text = match decode(bytes) {
-        Ok(text) => text,
-        Err(message) => {
-            return Some(Problem {
-                column: 1,
-                line: 1,
-                message,
-                rule: "encoding",
-            });
-        }
-    };
-    let found = illegal_char(&text).or_else(|| parse(&text))?;
-    let (line, column) = line_column(&text, found.offset);
-    Some(Problem {
-        column,
-        line,
-        message: found.message,
-        rule: found.rule,
-    })
-}
-
-/// Runs `quality_xml FILE...`: one JSON line per broken file on stdout, exit 0; 2 on a usage or read error.
-pub fn run_cli(
-    args: &[String],
-    read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>,
-    out: &mut dyn FnMut(&str),
-    err: &mut dyn FnMut(&str),
-) -> i32 {
-    if args.is_empty() {
-        err(USAGE);
-        return 2;
-    }
-    if let Some(flag) = args.iter().find(|arg| arg.starts_with("--")) {
-        err(&format!("unknown flag {flag:?}; {USAGE}"));
-        return 2;
-    }
-    for path in args {
-        let bytes = match read(path) {
-            Ok(bytes) => bytes,
-            Err(why) => {
-                err(&format!("{path}: {why}"));
-                return 2;
-            }
-        };
-        let Some(problem) = check(&bytes) else {
-            continue;
-        };
-        let finding = XmlFinding {
-            column: problem.column,
-            line: problem.line,
-            message: problem.message,
-            path: path.clone(),
-            rule: problem.rule.to_owned(),
-        };
-        match serde_json::to_string(&finding) {
-            Ok(line) => out(&line),
-            Err(why) => {
-                err(&format!("{path}: {why}"));
-                return 2;
-            }
-        }
-    }
-    0
-}
-
-// LCOV_EXCL_START - reason: process shim, issue: 2321
-/// Runs the checker over the process arguments and returns its exit code.
-#[must_use]
-pub fn run_process(args: &[String]) -> i32 {
-    use std::io::Write as _;
-    let mut out = std::io::stdout().lock();
-    let mut failed = false;
-    let code = run_cli(
-        args,
-        &|path| std::fs::read(path),
-        &mut |line| failed |= writeln!(out, "{line}").is_err(),
-        &mut |line| eprintln!("{line}"),
-    );
-    if failed || out.flush().is_err() {
-        return 2;
-    }
-    code
-}
-// LCOV_EXCL_STOP - reason: end process shim, issue: 2321
-
-fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
-    if let Some(rest) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
-        return utf8(rest);
-    }
-    if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
-        return utf16(rest, u16::from_le_bytes);
-    }
-    if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
-        return utf16(rest, u16::from_be_bytes);
-    }
-    let Some(label) = declared_encoding(bytes) else {
-        return utf8(bytes);
-    };
-    match label.to_ascii_lowercase().as_str() {
-        "utf-8" | "utf8" => utf8(bytes),
-        "iso-8859-1" | "iso8859-1" | "iso_8859-1" | "latin1" | "latin-1" | "l1" => {
-            Ok(Cow::Owned(bytes.iter().copied().map(char::from).collect()))
-        }
-        "us-ascii" | "ascii" => match bytes.iter().position(|byte| !byte.is_ascii()) {
-            None => utf8(bytes),
-            Some(at) => Err(format!("byte {at} is not US-ASCII")),
-        },
-        "utf-16" | "utf-16le" | "utf-16be" => {
-            Err(format!("encoding {label:?} needs a byte order mark"))
-        }
-        _ => Err(format!(
-            "unsupported encoding {label:?}; use UTF-8, UTF-16 or ISO-8859-1"
-        )),
-    }
-}
-
-fn utf8(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
-    core::str::from_utf8(bytes)
-        .map(Cow::Borrowed)
-        .map_err(|why| format!("not UTF-8: {why}"))
-}
-
-fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Result<Cow<'_, str>, String> {
-    let (pairs, rest) = bytes.as_chunks::<2>();
-    if !rest.is_empty() {
-        return Err("UTF-16 text has an odd number of bytes".to_owned());
-    }
-    let units = pairs.iter().copied().map(unit);
-    char::decode_utf16(units)
-        .collect::<Result<String, _>>()
-        .map(Cow::Owned)
-        .map_err(|why| format!("not UTF-16: {why}"))
-}
-
-fn declared_encoding(bytes: &[u8]) -> Option<String> {
-    let head = bytes.strip_prefix(b"<?xml")?;
-    let end = head.windows(2).position(|pair| pair == b"?>")?;
-    let decl = core::str::from_utf8(head.get(..end)?).ok()?;
-    let after_name = decl.split_once("encoding")?.1.trim_start();
-    let after_eq = after_name.strip_prefix('=')?.trim_start();
-    let quote = after_eq
-        .chars()
-        .next()
-        .filter(|c| *c == '"' || *c == '\'')?;
-    let value = after_eq.get(1..)?;
-    Some(value.get(..value.find(quote)?)?.to_owned())
-}
-
-fn is_xml_char(c: char) -> bool {
-    matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
-}
-
-fn illegal_char(text: &str) -> Option<Located> {
-    let (offset, c) = text.char_indices().find(|&(_, c)| !is_xml_char(c))?;
-    Some(syntax(
-        offset,
-        format!("character U+{:04X} is not allowed in XML", u32::from(c)),
-    ))
-}
-
-fn is_name_start(c: char) -> bool {
-    matches!(c,
-        ':' | 'A'..='Z' | '_' | 'a'..='z'
-        | '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}'
-        | '\u{370}'..='\u{37D}' | '\u{37F}'..='\u{1FFF}' | '\u{200C}'..='\u{200D}'
-        | '\u{2070}'..='\u{218F}' | '\u{2C00}'..='\u{2FEF}' | '\u{3001}'..='\u{D7FF}'
-        | '\u{F900}'..='\u{FDCF}' | '\u{FDF0}'..='\u{FFFD}' | '\u{10000}'..='\u{EFFFF}')
-}
-
-fn is_name_char(c: char) -> bool {
-    is_name_start(c)
-        || matches!(c, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
-}
-
-fn is_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars.next().is_some_and(is_name_start) && chars.all(is_name_char)
-}
-
 /// The general entities a document may reference beyond the predefined five.
 #[derive(Default)]
 struct Entities {
@@ -324,17 +134,6 @@ impl Entities {
     }
 }
 
-fn parameter_reference(subset: &str) -> bool {
-    subset.match_indices('%').any(|(at, _)| {
-        let tail = subset.get(at + 1..).unwrap_or("");
-        let name: String = tail.chars().take_while(|c| is_name_char(*c)).collect();
-        is_name(&name)
-            && tail
-                .get(name.len()..)
-                .is_some_and(|rest| rest.starts_with(';'))
-    })
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Root {
     After,
@@ -348,7 +147,6 @@ struct Walk {
     open: Vec<String>,
     root: Root,
 }
-
 impl Walk {
     fn element(
         &mut self,
@@ -491,6 +289,208 @@ impl Walk {
         }
         Ok(true)
     }
+}
+
+fn syntax(offset: usize, message: impl Into<String>) -> Located {
+    Located {
+        message: message.into(),
+        offset,
+        rule: "syntax",
+    }
+}
+
+/// Returns the first well-formedness error in an XML document, or `None` when it is well-formed.
+#[must_use]
+pub fn check(bytes: &[u8]) -> Option<Problem> {
+    let text = match decode(bytes) {
+        Ok(text) => text,
+        Err(message) => {
+            return Some(Problem {
+                column: 1,
+                line: 1,
+                message,
+                rule: "encoding",
+            });
+        }
+    };
+    let found = illegal_char(&text).or_else(|| parse(&text))?;
+    let (line, column) = line_column(&text, found.offset);
+    Some(Problem {
+        column,
+        line,
+        message: found.message,
+        rule: found.rule,
+    })
+}
+
+/// Runs `quality_xml FILE...`: one JSON line per broken file on stdout, exit 0; 2 on a usage or read error.
+pub fn run_cli(
+    args: &[String],
+    read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>,
+    out: &mut dyn FnMut(&str),
+    err: &mut dyn FnMut(&str),
+) -> i32 {
+    if args.is_empty() {
+        err(USAGE);
+        return 2;
+    }
+    if let Some(flag) = args.iter().find(|arg| arg.starts_with("--")) {
+        err(&format!("unknown flag {flag:?}; {USAGE}"));
+        return 2;
+    }
+    for path in args {
+        let bytes = match read(path) {
+            Ok(bytes) => bytes,
+            Err(why) => {
+                err(&format!("{path}: {why}"));
+                return 2;
+            }
+        };
+        let Some(problem) = check(&bytes) else {
+            continue;
+        };
+        let finding = XmlFinding {
+            column: problem.column,
+            line: problem.line,
+            message: problem.message,
+            path: path.clone(),
+            rule: problem.rule.to_owned(),
+        };
+        match serde_json::to_string(&finding) {
+            Ok(line) => out(&line),
+            Err(why) => {
+                err(&format!("{path}: {why}"));
+                return 2;
+            }
+        }
+    }
+    0
+}
+
+// LCOV_EXCL_START - reason: process shim, issue: 2321
+/// Runs the checker over the process arguments and returns its exit code.
+#[must_use]
+pub fn run_process(args: &[String]) -> i32 {
+    use std::io::Write as _;
+    let mut out = std::io::stdout().lock();
+    let mut failed = false;
+    let code = run_cli(
+        args,
+        &|path| std::fs::read(path),
+        &mut |line| failed |= writeln!(out, "{line}").is_err(),
+        &mut |line| eprintln!("{line}"),
+    );
+    if failed || out.flush().is_err() {
+        return 2;
+    }
+    code
+}
+
+// LCOV_EXCL_STOP - reason: end process shim, issue: 2321
+
+fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
+    if let Some(rest) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
+        return utf8(rest);
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
+        return utf16(rest, u16::from_le_bytes);
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
+        return utf16(rest, u16::from_be_bytes);
+    }
+    let Some(label) = declared_encoding(bytes) else {
+        return utf8(bytes);
+    };
+    match label.to_ascii_lowercase().as_str() {
+        "utf-8" | "utf8" => utf8(bytes),
+        "iso-8859-1" | "iso8859-1" | "iso_8859-1" | "latin1" | "latin-1" | "l1" => {
+            Ok(Cow::Owned(bytes.iter().copied().map(char::from).collect()))
+        }
+        "us-ascii" | "ascii" => match bytes.iter().position(|byte| !byte.is_ascii()) {
+            None => utf8(bytes),
+            Some(at) => Err(format!("byte {at} is not US-ASCII")),
+        },
+        "utf-16" | "utf-16le" | "utf-16be" => {
+            Err(format!("encoding {label:?} needs a byte order mark"))
+        }
+        _ => Err(format!(
+            "unsupported encoding {label:?}; use UTF-8, UTF-16 or ISO-8859-1"
+        )),
+    }
+}
+
+fn utf8(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
+    core::str::from_utf8(bytes)
+        .map(Cow::Borrowed)
+        .map_err(|why| format!("not UTF-8: {why}"))
+}
+
+fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Result<Cow<'_, str>, String> {
+    let (pairs, rest) = bytes.as_chunks::<2>();
+    if !rest.is_empty() {
+        return Err("UTF-16 text has an odd number of bytes".to_owned());
+    }
+    let units = pairs.iter().copied().map(unit);
+    char::decode_utf16(units)
+        .collect::<Result<String, _>>()
+        .map(Cow::Owned)
+        .map_err(|why| format!("not UTF-16: {why}"))
+}
+
+fn declared_encoding(bytes: &[u8]) -> Option<String> {
+    let head = bytes.strip_prefix(b"<?xml")?;
+    let end = head.windows(2).position(|pair| pair == b"?>")?;
+    let decl = core::str::from_utf8(head.get(..end)?).ok()?;
+    let after_name = decl.split_once("encoding")?.1.trim_start();
+    let after_eq = after_name.strip_prefix('=')?.trim_start();
+    let quote = after_eq
+        .chars()
+        .next()
+        .filter(|c| *c == '"' || *c == '\'')?;
+    let value = after_eq.get(1..)?;
+    Some(value.get(..value.find(quote)?)?.to_owned())
+}
+
+fn is_xml_char(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')
+}
+
+fn illegal_char(text: &str) -> Option<Located> {
+    let (offset, c) = text.char_indices().find(|&(_, c)| !is_xml_char(c))?;
+    Some(syntax(
+        offset,
+        format!("character U+{:04X} is not allowed in XML", u32::from(c)),
+    ))
+}
+
+fn is_name_start(c: char) -> bool {
+    matches!(c,
+        ':' | 'A'..='Z' | '_' | 'a'..='z'
+        | '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}'
+        | '\u{370}'..='\u{37D}' | '\u{37F}'..='\u{1FFF}' | '\u{200C}'..='\u{200D}'
+        | '\u{2070}'..='\u{218F}' | '\u{2C00}'..='\u{2FEF}' | '\u{3001}'..='\u{D7FF}'
+        | '\u{F900}'..='\u{FDCF}' | '\u{FDF0}'..='\u{FFFD}' | '\u{10000}'..='\u{EFFFF}')
+}
+
+fn is_name_char(c: char) -> bool {
+    is_name_start(c)
+        || matches!(c, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
+}
+
+fn is_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(is_name_start) && chars.all(is_name_char)
+}
+
+fn parameter_reference(subset: &str) -> bool {
+    subset.match_indices('%').any(|(at, _)| {
+        let tail = subset.get(at + 1..).unwrap_or("");
+        let name: String = tail.chars().take_while(|c| is_name_char(*c)).collect();
+        is_name(&name)
+            && tail
+                .get(name.len()..)
+                .is_some_and(|rest| rest.starts_with(';'))
+    })
 }
 
 fn parse(text: &str) -> Option<Located> {

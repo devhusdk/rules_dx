@@ -1,4 +1,9 @@
 //! Module srcs test.
+#[path = "module_srcs_closure.rs"]
+mod closure;
+
+use closure::{Bzl, loads, missing_from_runfiles, resolve};
+
 const DECLARED: &[&str] = &[
     "android/private/packaging/ops/BUILD.bazel",
     "android/private/packaging/ops/src/lib.rs",
@@ -49,16 +54,11 @@ fn area_module_srcs_carry_the_sources_nested_consumers_read() {
         assert!(path.is_file(), "{rel} is not a file at {path:?}");
     }
 }
-
 #[test]
 fn rules_dx_source_names_the_checkout() {
     let source = dx_testing::rules_dx_source().unwrap();
     assert!(source.join("MODULE.bazel").is_file(), "{source:?}");
 }
-
-#[path = "module_srcs_closure.rs"]
-mod closure;
-use closure::{Bzl, loads, missing_from_runfiles, resolve};
 
 #[test]
 fn load_parser_follows_multi_line_and_repository_forms() {

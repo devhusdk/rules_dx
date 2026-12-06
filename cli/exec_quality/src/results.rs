@@ -1,13 +1,17 @@
+#[cfg(test)]
+#[path = "results_tests.rs"]
+mod tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
 
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
 use dx_plan::plan::OUTPUT_GROUP;
 use dx_plan::resolve::path_in_filter;
-use quality_result::{build_deps, decode_validated, proto};
+use std::path::{Path, PathBuf};
 
 use crate::quality_reconcile::{Conflict, Producer, reconcile};
+use quality_result::{build_deps, decode_validated, proto};
+
 use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
 
 #[derive(Default)]
@@ -28,50 +32,6 @@ type BuildDepKey = (String, u64, u64, String, Option<String>, String);
 struct Insert {
     label: String,
     target: String,
-}
-
-#[expect(
-    clippy::option_option,
-    reason = "None skips the finding, Some(None) removes the entry"
-)]
-fn build_dep_fix(dep: &proto::BuildDep) -> Option<Option<Insert>> {
-    if !dep.missing {
-        return Some(None);
-    }
-    let label = if let Some(label) = build_deps::short_label(&dep.package, &dep.label, None) {
-        label
-    } else {
-        let _unused1 = build_deps::canonical_repo(&dep.label)?;
-        dep.label.clone()
-    };
-    Some(Some(Insert {
-        target: dep.target.clone(),
-        label,
-    }))
-}
-
-fn stage_build_dep(staged: &mut Staged, diagnostic: &proto::Diagnostic, mapped: &DiagnosticEvent) {
-    let Some(dep) = &diagnostic.build_dep else {
-        return;
-    };
-    if !diagnostic.path.is_empty() {
-        return;
-    }
-    if let (Some(key), Some(fix)) = (build_dep_key(mapped), build_dep_fix(dep)) {
-        let _unused2 = staged.build_deps.insert(key, fix);
-    }
-}
-
-fn build_dep_key(event: &DiagnosticEvent) -> Option<BuildDepKey> {
-    let (start, end) = event.range?;
-    Some((
-        event.path.clone()?,
-        start,
-        end,
-        event.tool.clone(),
-        event.rule.clone(),
-        event.message.clone(),
-    ))
 }
 
 impl Staged {
@@ -114,62 +74,6 @@ impl Unstable {
         ));
         text
     }
-}
-
-fn stage_artifact(bytes: &[u8], workspace: &Path) -> Option<Staged> {
-    stage_result(&decode_validated(bytes).ok()?, workspace)
-}
-
-fn stage_result(result: &proto::QualityResult, workspace: &Path) -> Option<Staged> {
-    let mut staged = Staged::default();
-    for stage in &result.stages {
-        staged.tools.push(stage.tool_id.clone());
-    }
-    if let Some(convergence) = quality_result::unstable(result.convergence) {
-        staged.unstable.push(Unstable {
-            label: String::new(),
-            configuration: None,
-            producer: result.producer.clone(),
-            convergence,
-            rounds: result.completed_rounds,
-            tools: staged.tools.clone(),
-        });
-    }
-    for snapshot in &result.terminal_snapshot {
-        let digest: [u8; 32] = snapshot.digest.as_slice().try_into().ok()?;
-        staged.digests.push((snapshot.path.clone(), digest));
-    }
-    for snapshot in &result.original_snapshot {
-        let digest: [u8; 32] = snapshot.digest.as_slice().try_into().ok()?;
-        staged.originals.push((snapshot.path.clone(), digest));
-    }
-    let origin = Origin {
-        producer: result.producer.clone(),
-        target: result.producer.clone(),
-        configuration: None,
-    };
-    for diagnostic in &result.initial_diagnostics {
-        if kept_by_tag(diagnostic, workspace) {
-            continue;
-        }
-        let mut mapped = map_diagnostic(diagnostic, Snapshot::Initial, workspace)?;
-        mapped.origins.push(origin.clone());
-        stage_build_dep(&mut staged, diagnostic, &mapped);
-        staged.initial.push(mapped);
-    }
-    for diagnostic in &result.terminal_diagnostics {
-        if kept_by_tag(diagnostic, workspace) {
-            continue;
-        }
-        let mut mapped = map_diagnostic(diagnostic, Snapshot::Terminal, workspace)?;
-        mapped.origins.push(origin.clone());
-        stage_build_dep(&mut staged, diagnostic, &mapped);
-        staged.terminal.push(mapped);
-    }
-    for file in &result.replacements {
-        staged.changes.push(map_change(file)?);
-    }
-    Some(staged)
 }
 
 pub(crate) struct Collected {
@@ -234,6 +138,108 @@ impl Collected {
             count => format!("{count} missing or invalid results: {first}"),
         })
     }
+}
+
+pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
+
+#[expect(
+    clippy::option_option,
+    reason = "None skips the finding, Some(None) removes the entry"
+)]
+fn build_dep_fix(dep: &proto::BuildDep) -> Option<Option<Insert>> {
+    if !dep.missing {
+        return Some(None);
+    }
+    let label = if let Some(label) = build_deps::short_label(&dep.package, &dep.label, None) {
+        label
+    } else {
+        let _unused1 = build_deps::canonical_repo(&dep.label)?;
+        dep.label.clone()
+    };
+    Some(Some(Insert {
+        target: dep.target.clone(),
+        label,
+    }))
+}
+
+fn stage_build_dep(staged: &mut Staged, diagnostic: &proto::Diagnostic, mapped: &DiagnosticEvent) {
+    let Some(dep) = &diagnostic.build_dep else {
+        return;
+    };
+    if !diagnostic.path.is_empty() {
+        return;
+    }
+    if let (Some(key), Some(fix)) = (build_dep_key(mapped), build_dep_fix(dep)) {
+        let _unused2 = staged.build_deps.insert(key, fix);
+    }
+}
+
+fn build_dep_key(event: &DiagnosticEvent) -> Option<BuildDepKey> {
+    let (start, end) = event.range?;
+    Some((
+        event.path.clone()?,
+        start,
+        end,
+        event.tool.clone(),
+        event.rule.clone(),
+        event.message.clone(),
+    ))
+}
+
+fn stage_artifact(bytes: &[u8], workspace: &Path) -> Option<Staged> {
+    stage_result(&decode_validated(bytes).ok()?, workspace)
+}
+
+fn stage_result(result: &proto::QualityResult, workspace: &Path) -> Option<Staged> {
+    let mut staged = Staged::default();
+    for stage in &result.stages {
+        staged.tools.push(stage.tool_id.clone());
+    }
+    if let Some(convergence) = quality_result::unstable(result.convergence) {
+        staged.unstable.push(Unstable {
+            label: String::new(),
+            configuration: None,
+            producer: result.producer.clone(),
+            convergence,
+            rounds: result.completed_rounds,
+            tools: staged.tools.clone(),
+        });
+    }
+    for snapshot in &result.terminal_snapshot {
+        let digest: [u8; 32] = snapshot.digest.as_slice().try_into().ok()?;
+        staged.digests.push((snapshot.path.clone(), digest));
+    }
+    for snapshot in &result.original_snapshot {
+        let digest: [u8; 32] = snapshot.digest.as_slice().try_into().ok()?;
+        staged.originals.push((snapshot.path.clone(), digest));
+    }
+    let origin = Origin {
+        producer: result.producer.clone(),
+        target: result.producer.clone(),
+        configuration: None,
+    };
+    for diagnostic in &result.initial_diagnostics {
+        if kept_by_tag(diagnostic, workspace) {
+            continue;
+        }
+        let mut mapped = map_diagnostic(diagnostic, Snapshot::Initial, workspace)?;
+        mapped.origins.push(origin.clone());
+        stage_build_dep(&mut staged, diagnostic, &mapped);
+        staged.initial.push(mapped);
+    }
+    for diagnostic in &result.terminal_diagnostics {
+        if kept_by_tag(diagnostic, workspace) {
+            continue;
+        }
+        let mut mapped = map_diagnostic(diagnostic, Snapshot::Terminal, workspace)?;
+        mapped.origins.push(origin.clone());
+        stage_build_dep(&mut staged, diagnostic, &mapped);
+        staged.terminal.push(mapped);
+    }
+    for file in &result.replacements {
+        staged.changes.push(map_change(file)?);
+    }
+    Some(staged)
 }
 
 fn map_severity(value: i32) -> Option<Severity> {
@@ -484,8 +490,6 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
-pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
-
 pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
     let map: BTreeMap<String, String> = serde_json::from_slice(json).ok()?;
     let mut inverted = BTreeMap::new();
@@ -705,7 +709,3 @@ pub(crate) fn collect_results_in(
         problems,
     })
 }
-
-#[cfg(test)]
-#[path = "results_tests.rs"]
-mod tests;

@@ -31,6 +31,31 @@ struct Version {
 }
 
 impl Version {
+    fn against(&self, wanted: &Self) -> Ordering {
+        match wanted.revision {
+            Some(_) => self.full_cmp(wanted),
+            None => self.core_cmp(wanted),
+        }
+    }
+
+    fn core_cmp(&self, other: &Self) -> Ordering {
+        let width = self.parts.len().max(other.parts.len());
+        for at in 0..width {
+            let left = self.parts.get(at).copied().unwrap_or((0, 0));
+            let right = other.parts.get(at).copied().unwrap_or((0, 0));
+            match left.cmp(&right) {
+                Ordering::Equal => {}
+                unequal @ (Ordering::Less | Ordering::Greater) => return unequal,
+            }
+        }
+        Ordering::Equal
+    }
+
+    fn full_cmp(&self, other: &Self) -> Ordering {
+        self.core_cmp(other)
+            .then(self.revision.unwrap_or(0).cmp(&other.revision.unwrap_or(0)))
+    }
+
     fn parse(text: &str) -> Self {
         let (core, revision) = match text.rsplit_once('-') {
             Some((head, tail))
@@ -89,31 +114,6 @@ impl Version {
     fn release(&self) -> bool {
         self.parts.iter().all(|&(rank, _)| rank >= 0)
     }
-
-    fn core_cmp(&self, other: &Self) -> Ordering {
-        let width = self.parts.len().max(other.parts.len());
-        for at in 0..width {
-            let left = self.parts.get(at).copied().unwrap_or((0, 0));
-            let right = other.parts.get(at).copied().unwrap_or((0, 0));
-            match left.cmp(&right) {
-                Ordering::Equal => {}
-                unequal @ (Ordering::Less | Ordering::Greater) => return unequal,
-            }
-        }
-        Ordering::Equal
-    }
-
-    fn full_cmp(&self, other: &Self) -> Ordering {
-        self.core_cmp(other)
-            .then(self.revision.unwrap_or(0).cmp(&other.revision.unwrap_or(0)))
-    }
-
-    fn against(&self, wanted: &Self) -> Ordering {
-        match wanted.revision {
-            Some(_) => self.full_cmp(wanted),
-            None => self.core_cmp(wanted),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -156,6 +156,159 @@ impl Bound {
 struct Need {
     bounds: Vec<Bound>,
     name: String,
+}
+
+struct Described {
+    deps: Vec<Need>,
+    modules: BTreeMap<String, String>,
+    strip_prefix: String,
+    urls: Vec<String>,
+}
+
+/// The lua.
+pub struct Lua<'a> {
+    base: String,
+    download: &'a dyn Download,
+    manifest: String,
+}
+
+impl<'a> Lua<'a> {
+    #[must_use]
+    /// Implements new.
+    #[inline]
+    pub fn new(spec: &Spec, base: &str, download: &'a dyn Download) -> Self {
+        Self {
+            base: base.to_owned(),
+            download,
+            manifest: spec.manifest.first().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn releases(&self, index: &Json, rock: &str) -> Result<Vec<(Version, String)>, Error> {
+        let versions = index
+            .get("repository")
+            .and_then(|repository| repository.get(rock))
+            .and_then(Json::as_object)
+            .ok_or_else(|| Error::new(format!("{rock} is not in {MANIFEST}")))?;
+        Ok(versions
+            .keys()
+            .map(|text| (Version::parse(text), text.clone()))
+            .filter(|&(ref version, _)| version.release())
+            .collect())
+    }
+
+    #[must_use]
+    /// Implements spec.
+    #[inline]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+
+    fn text(&self, name: &str) -> Result<String, Error> {
+        let url = format!("{}/{name}", self.base);
+        let bytes = self
+            .download
+            .bytes(&url)
+            .map_err(|error| Error::new(format!("{url}: {error}")))?;
+        String::from_utf8(bytes).map_err(|e| Error::new(format!("{url} is not UTF-8: {e}")))
+    }
+}
+
+impl Resolver for Lua<'_> {
+    #[inline]
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+        let mut queue = queued(scratch, &self.manifest)?;
+        let mut wanted: BTreeMap<String, Vec<Bound>> = BTreeMap::new();
+        let mut chosen: BTreeMap<String, Package> = BTreeMap::new();
+        let mut index: Option<Json> = None;
+        while let Some(mut need) = queue.pop() {
+            let bounds = wanted.entry(need.name.clone()).or_default();
+            bounds.extend(need.bounds.iter().cloned());
+            need.bounds = bounds.clone();
+            if let Some(package) = chosen.get(&need.name) {
+                let version = Version::parse(&package.version);
+                if need.bounds.iter().all(|bound| bound.allows(&version)) {
+                    continue;
+                }
+                return Err(Error::new(format!(
+                    "{} {} does not satisfy every dependency on {}",
+                    need.name, package.version, need.name
+                )));
+            }
+            if let Some(package) = locked(old, &need) {
+                queue.extend(package.deps.iter().map(|name| Need {
+                    name: name.clone(),
+                    bounds: Vec::new(),
+                }));
+                let _unused3 = chosen.insert(need.name, package);
+                continue;
+            }
+            if index.is_none() {
+                index = Some(
+                    serde_json::from_str(&self.text(MANIFEST)?)
+                        .map_err(|error| Error::new(format!("{MANIFEST}: {error}")))?,
+                );
+            }
+            let mut releases = self.releases(index.as_ref().unwrap_or(&Json::Null), &need.name)?;
+            releases
+                .retain(|&(ref version, _)| need.bounds.iter().all(|bound| bound.allows(version)));
+            releases.sort_by(|left, right| left.0.full_cmp(&right.0));
+            let (_, version) = releases.pop().ok_or_else(|| {
+                Error::new(format!(
+                    "{} has no release that satisfies its dependencies",
+                    need.name
+                ))
+            })?;
+            let spec = self.text(&format!("{}-{version}.rockspec", need.name))?;
+            let described = describe(&need.name, &version, &spec).map_err(Error::new)?;
+            let mut deps: Vec<String> = described.deps.iter().map(|dep| dep.name.clone()).collect();
+            deps.sort();
+            deps.dedup();
+            queue.extend(described.deps);
+            let provides: Vec<String> = described.modules.keys().cloned().collect();
+            let mut extra = BTreeMap::new();
+            let _unused4 = extra.insert("lua_modules".to_owned(), json!(described.modules));
+            let _unused5 = chosen.insert(
+                need.name.clone(),
+                Package {
+                    archives: vec![Archive {
+                        kind: String::new(),
+                        platform: String::new(),
+                        sha256: String::new(),
+                        strip_prefix: described.strip_prefix,
+                        urls: described.urls,
+                    }],
+                    deps,
+                    dev: false,
+                    extra,
+                    name: need.name,
+                    provides,
+                    version,
+                },
+            );
+        }
+        let known: BTreeSet<&String> = chosen.keys().collect();
+        for package in chosen.values() {
+            if let Some(missing) = package.deps.iter().find(|dep| !known.contains(dep)) {
+                return Err(Error::new(format!(
+                    "{} depends on {missing}, which is not locked",
+                    package.name
+                )));
+            }
+        }
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages: chosen.into_values().collect(),
+        })
+    }
+
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 fn parse_need(raw: &str) -> Result<Need, String> {
@@ -213,13 +366,6 @@ fn needs_of(table: Option<&Value>) -> Result<Vec<Need>, String> {
         }
     }
     Ok(needs)
-}
-
-struct Described {
-    deps: Vec<Need>,
-    modules: BTreeMap<String, String>,
-    strip_prefix: String,
-    urls: Vec<String>,
 }
 
 fn archive_dir(url: &str) -> String {
@@ -357,59 +503,6 @@ fn root_of(rock: &str, modules: &BTreeMap<String, String>) -> Result<String, Str
     Ok(root.unwrap_or_default())
 }
 
-/// The lua.
-pub struct Lua<'a> {
-    base: String,
-    download: &'a dyn Download,
-    manifest: String,
-}
-
-impl<'a> Lua<'a> {
-    #[must_use]
-    /// Implements new.
-    #[inline]
-    pub fn new(spec: &Spec, base: &str, download: &'a dyn Download) -> Self {
-        Self {
-            base: base.to_owned(),
-            download,
-            manifest: spec.manifest.first().cloned().unwrap_or_default(),
-        }
-    }
-
-    #[must_use]
-    /// Implements spec.
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
-    fn text(&self, name: &str) -> Result<String, Error> {
-        let url = format!("{}/{name}", self.base);
-        let bytes = self
-            .download
-            .bytes(&url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        String::from_utf8(bytes).map_err(|e| Error::new(format!("{url} is not UTF-8: {e}")))
-    }
-
-    fn releases(&self, index: &Json, rock: &str) -> Result<Vec<(Version, String)>, Error> {
-        let versions = index
-            .get("repository")
-            .and_then(|repository| repository.get(rock))
-            .and_then(Json::as_object)
-            .ok_or_else(|| Error::new(format!("{rock} is not in {MANIFEST}")))?;
-        Ok(versions
-            .keys()
-            .map(|text| (Version::parse(text), text.clone()))
-            .filter(|&(ref version, _)| version.release())
-            .collect())
-    }
-}
-
 fn locked(old: Option<&Lock>, need: &Need) -> Option<Package> {
     let package = old?
         .packages
@@ -447,99 +540,6 @@ fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
         );
     }
     Ok(queue)
-}
-
-impl Resolver for Lua<'_> {
-    #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let mut queue = queued(scratch, &self.manifest)?;
-        let mut wanted: BTreeMap<String, Vec<Bound>> = BTreeMap::new();
-        let mut chosen: BTreeMap<String, Package> = BTreeMap::new();
-        let mut index: Option<Json> = None;
-        while let Some(mut need) = queue.pop() {
-            let bounds = wanted.entry(need.name.clone()).or_default();
-            bounds.extend(need.bounds.iter().cloned());
-            need.bounds = bounds.clone();
-            if let Some(package) = chosen.get(&need.name) {
-                let version = Version::parse(&package.version);
-                if need.bounds.iter().all(|bound| bound.allows(&version)) {
-                    continue;
-                }
-                return Err(Error::new(format!(
-                    "{} {} does not satisfy every dependency on {}",
-                    need.name, package.version, need.name
-                )));
-            }
-            if let Some(package) = locked(old, &need) {
-                queue.extend(package.deps.iter().map(|name| Need {
-                    name: name.clone(),
-                    bounds: Vec::new(),
-                }));
-                let _unused3 = chosen.insert(need.name, package);
-                continue;
-            }
-            if index.is_none() {
-                index = Some(
-                    serde_json::from_str(&self.text(MANIFEST)?)
-                        .map_err(|error| Error::new(format!("{MANIFEST}: {error}")))?,
-                );
-            }
-            let mut releases = self.releases(index.as_ref().unwrap_or(&Json::Null), &need.name)?;
-            releases
-                .retain(|&(ref version, _)| need.bounds.iter().all(|bound| bound.allows(version)));
-            releases.sort_by(|left, right| left.0.full_cmp(&right.0));
-            let (_, version) = releases.pop().ok_or_else(|| {
-                Error::new(format!(
-                    "{} has no release that satisfies its dependencies",
-                    need.name
-                ))
-            })?;
-            let spec = self.text(&format!("{}-{version}.rockspec", need.name))?;
-            let described = describe(&need.name, &version, &spec).map_err(Error::new)?;
-            let mut deps: Vec<String> = described.deps.iter().map(|dep| dep.name.clone()).collect();
-            deps.sort();
-            deps.dedup();
-            queue.extend(described.deps);
-            let provides: Vec<String> = described.modules.keys().cloned().collect();
-            let mut extra = BTreeMap::new();
-            let _unused4 = extra.insert("lua_modules".to_owned(), json!(described.modules));
-            let _unused5 = chosen.insert(
-                need.name.clone(),
-                Package {
-                    archives: vec![Archive {
-                        kind: String::new(),
-                        platform: String::new(),
-                        sha256: String::new(),
-                        strip_prefix: described.strip_prefix,
-                        urls: described.urls,
-                    }],
-                    deps,
-                    dev: false,
-                    extra,
-                    name: need.name,
-                    provides,
-                    version,
-                },
-            );
-        }
-        let known: BTreeSet<&String> = chosen.keys().collect();
-        for package in chosen.values() {
-            if let Some(missing) = package.deps.iter().find(|dep| !known.contains(dep)) {
-                return Err(Error::new(format!(
-                    "{} depends on {missing}, which is not locked",
-                    package.name
-                )));
-            }
-        }
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages: chosen.into_values().collect(),
-        })
-    }
-
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 /// Implements run process.

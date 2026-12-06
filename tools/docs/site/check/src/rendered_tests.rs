@@ -7,14 +7,6 @@ use super::{
 };
 use documentation_ir::tool::PathIoError;
 
-fn write(dir: &Path, name: &str, body: &str) {
-    let path = dir.join(name);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("parent");
-    }
-    fs::write(path, body).expect("write");
-}
-
 const PAGE: &str = r##"<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -78,6 +70,14 @@ const DEEP: &str = r##"<!DOCTYPE html>
 </body>
 </html>
 "##;
+
+fn write(dir: &Path, name: &str, body: &str) {
+    let path = dir.join(name);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("parent");
+    }
+    fs::write(path, body).expect("write");
+}
 
 fn site(name: &str) -> dx_test_scratch::TempDir {
     let guard = dx_test_scratch::scratch(name).unwrap();

@@ -2,6 +2,15 @@
 
 extern crate alloc;
 
+mod account;
+mod changed_coverage;
+mod collect;
+mod coverage_candidate;
+mod live;
+mod report;
+#[cfg(test)]
+#[path = "test_reports_tests.rs"]
+mod tests;
 use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
 use alloc::collections::BTreeMap;
@@ -25,6 +34,20 @@ use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::{group_skipped, skipped_notice};
 use dx_lcov::{CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, parse_source_manifest};
 use dx_output::Severity;
+
+use account::BAZEL_TESTS_FAILED;
+use account::{
+    Evidence, Summaries, account_stream, attach_log, evidence_gap, filtered_notice,
+    final_coverage_attempts, is_coverage_file, is_coverage_output, is_failed,
+    mark_superseded_attempts, outcome_for, parse_cases, read_or_record, result_where,
+    results_document, stable_exec_path, summary_statuses, tally_cases,
+};
+pub use account::{TestReportsRequest, output_locations};
+pub use changed_coverage::changed_lines;
+use collect::{
+    Collected, Sources, announce_empty_coverage, announce_no_collector, collect_lcov,
+    collect_sources, collect_test_xml,
+};
 use dx_output::{
     ActionCounts, FinishedCounts, NoticeEvent, OutputMode, TestCase, TestCounts, TestOutcome,
     command_finished, notice_event, report_event, test_outcome_event, test_result_record,
@@ -36,29 +59,10 @@ use dx_plan::reports::{
     junit_infrastructure_case, parse_test_xml, render_junit, validate_lcov,
 };
 use dx_plan::resolve::QueryRunner;
+pub use live::{LiveTests, Streamed};
 use std::io::{BufReader, Write};
 use std::path::Path;
 
-mod account;
-mod changed_coverage;
-mod coverage_candidate;
-use account::BAZEL_TESTS_FAILED;
-use account::{
-    Evidence, Summaries, account_stream, attach_log, evidence_gap, filtered_notice,
-    final_coverage_attempts, is_coverage_file, is_coverage_output, is_failed,
-    mark_superseded_attempts, outcome_for, parse_cases, read_or_record, result_where,
-    results_document, stable_exec_path, summary_statuses, tally_cases,
-};
-pub use account::{TestReportsRequest, output_locations};
-pub use changed_coverage::changed_lines;
-mod collect;
-use collect::{
-    Collected, Sources, announce_empty_coverage, announce_no_collector, collect_lcov,
-    collect_sources, collect_test_xml,
-};
-mod live;
-pub use live::{LiveTests, Streamed};
-mod report;
 use report::{
     ReportSink, account_sources, announce_incomplete, coverage_event, coverage_sources,
     coverage_summary, coverage_threshold, emit_outcome, emit_outcomes, read_events, render_report,
@@ -101,6 +105,25 @@ struct Emitted {
     counts: TestCounts,
     gates_ok: bool,
     reports_ok: bool,
+}
+
+struct PlannedRun<'input> {
+    complete: bool,
+    detail: &'input str,
+    lcov_documents: &'input [String],
+    sources_document: Option<&'input str>,
+    suites: &'input [(String, Vec<JunitCase>)],
+    verb: WorkflowVerb,
+}
+
+struct CoverageInputs<'input> {
+    account: Option<&'input CellAccount>,
+    invocation: &'input Invocation,
+    lcov_documents: &'input [String],
+    query_runner: &'input dyn QueryRunner,
+    sources: &'input Sources,
+    verb: WorkflowVerb,
+    workspace: &'input Path,
 }
 
 /// Execute test reports.
@@ -503,15 +526,6 @@ fn account_coverage(
     account
 }
 
-struct PlannedRun<'input> {
-    complete: bool,
-    detail: &'input str,
-    lcov_documents: &'input [String],
-    sources_document: Option<&'input str>,
-    suites: &'input [(String, Vec<JunitCase>)],
-    verb: WorkflowVerb,
-}
-
 fn write_planned_reports(
     sink: &mut ReportSink<'_>,
     planned_reports: &[PlannedReport],
@@ -542,16 +556,6 @@ fn write_planned_reports(
         reports_ok &= sink.write(name, &planned.destination, &document, complete_so_far)?;
     }
     Ok(reports_ok)
-}
-
-struct CoverageInputs<'input> {
-    account: Option<&'input CellAccount>,
-    invocation: &'input Invocation,
-    lcov_documents: &'input [String],
-    query_runner: &'input dyn QueryRunner,
-    sources: &'input Sources,
-    verb: WorkflowVerb,
-    workspace: &'input Path,
 }
 
 fn coverage_gates(
@@ -705,7 +709,3 @@ fn no_tests_in_workspace(
     }
     0
 }
-
-#[cfg(test)]
-#[path = "test_reports_tests.rs"]
-mod tests;

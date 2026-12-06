@@ -32,6 +32,16 @@ pub const OUTPUTS: [&str; 9] = [
     "typescript/lib",
 ];
 
+const PLUGINS: &[&Plugin] = &[
+    &python::PLUGIN,
+    &typescript::PLUGIN,
+    &cc::PLUGIN,
+    &jdk::PLUGIN,
+    &dotnet::PLUGIN,
+    &go::PLUGIN,
+    &rust_analyzer::PLUGIN,
+];
+
 /// Ctx.
 pub struct Ctx<'a> {
     /// Dir.
@@ -133,15 +143,11 @@ impl Report {
     }
 }
 
-const PLUGINS: &[&Plugin] = &[
-    &python::PLUGIN,
-    &typescript::PLUGIN,
-    &cc::PLUGIN,
-    &jdk::PLUGIN,
-    &dotnet::PLUGIN,
-    &go::PLUGIN,
-    &rust_analyzer::PLUGIN,
-];
+struct State {
+    digest: String,
+    errors: Vec<String>,
+    ok: Vec<String>,
+}
 
 /// Refresh.
 ///
@@ -295,12 +301,6 @@ fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> String {
     dx_digest::sha256_hex(&bytes)
 }
 
-struct State {
-    digest: String,
-    errors: Vec<String>,
-    ok: Vec<String>,
-}
-
 fn read_state(path: &Path) -> Option<State> {
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let digest = value.get("digest")?.as_str()?.to_owned();
@@ -386,31 +386,7 @@ mod tests {
     #[cfg(unix)]
     use std::ffi::OsStr;
 
-    #[test]
-    fn ide_dir_is_the_local_ide_dir() {
-        use dx_path::state::{IDE, LOCAL_DIR};
-        assert_eq!(IDE_DIR, format!("{LOCAL_DIR}/{IDE}"));
-        assert_eq!(STATE_FILE, format!("{IDE_DIR}/state.json"));
-    }
-
-    #[test]
-    fn every_plugin_command_resolves() {
-        for plugin in PLUGINS {
-            for &(lang, tool) in plugin.commands {
-                assert!(
-                    dx_families::command(lang, tool).is_some(),
-                    "{}: {lang}/lang.json has no {tool} command",
-                    plugin.name
-                );
-            }
-        }
-        assert!(
-            PLUGINS
-                .iter()
-                .flat_map(|plugin| plugin.labels().expect("labels"))
-                .any(|label| label == "go/private/ide:gopackagesdriver")
-        );
-    }
+    const AQUERY: &str = r#"{"targets":[{"id":1,"label":"//:a"}],"actions":[{"mnemonic":"CppCompile","arguments":["clang","-c","a.cc"],"targetId":1}]}"#;
 
     struct Fake {
         aquery: String,
@@ -443,6 +419,56 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    struct RustRunner {
+        files: Vec<PathBuf>,
+    }
+
+    #[cfg(unix)]
+    impl Runner for RustRunner {
+        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
+            Ok(String::new())
+        }
+
+        fn build(&self, _labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
+            Ok(self.files.clone())
+        }
+
+        fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
+            Ok(Vec::new())
+        }
+
+        fn execution_root(&self) -> Result<PathBuf, DxError> {
+            Ok(PathBuf::new())
+        }
+    }
+
+    #[test]
+    fn ide_dir_is_the_local_ide_dir() {
+        use dx_path::state::{IDE, LOCAL_DIR};
+        assert_eq!(IDE_DIR, format!("{LOCAL_DIR}/{IDE}"));
+        assert_eq!(STATE_FILE, format!("{IDE_DIR}/state.json"));
+    }
+
+    #[test]
+    fn every_plugin_command_resolves() {
+        for plugin in PLUGINS {
+            for &(lang, tool) in plugin.commands {
+                assert!(
+                    dx_families::command(lang, tool).is_some(),
+                    "{}: {lang}/lang.json has no {tool} command",
+                    plugin.name
+                );
+            }
+        }
+        assert!(
+            PLUGINS
+                .iter()
+                .flat_map(|plugin| plugin.labels().expect("labels"))
+                .any(|label| label == "go/private/ide:gopackagesdriver")
+        );
+    }
+
     fn fake(root: &Path) -> Fake {
         let lib = root.join("store").join("typescript");
         std::fs::create_dir_all(lib.join("lib")).expect("lib");
@@ -457,8 +483,6 @@ mod tests {
     fn fail(_: &Ctx<'_>) -> Result<(), DxError> {
         Err(DxError::failure("boom"))
     }
-
-    const AQUERY: &str = r#"{"targets":[{"id":1,"label":"//:a"}],"actions":[{"mnemonic":"CppCompile","arguments":["clang","-c","a.cc"],"targetId":1}]}"#;
 
     fn cc_runner(root: &Path) -> Fake {
         let mut runner = fake(root);
@@ -915,30 +939,6 @@ mod tests {
         std::fs::write(root.join(python::lock_name()), "version = 2\n").expect("lock");
         assert!(refresh(root, &runner).expect("third").ran);
         scratch.close().expect("cleanup");
-    }
-
-    #[cfg(unix)]
-    struct RustRunner {
-        files: Vec<PathBuf>,
-    }
-
-    #[cfg(unix)]
-    impl Runner for RustRunner {
-        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
-            Ok(String::new())
-        }
-
-        fn build(&self, _labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
-            Ok(self.files.clone())
-        }
-
-        fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
-            Ok(Vec::new())
-        }
-
-        fn execution_root(&self) -> Result<PathBuf, DxError> {
-            Ok(PathBuf::new())
-        }
     }
 
     #[test]

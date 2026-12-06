@@ -6,9 +6,18 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
+pub(super) use dx_merge::block::eol;
 pub(crate) const FILE: &str = "AGENTS.md";
 const BEGIN: &str = "<!-- dx:begin -->";
+
 const END: &str = "<!-- dx:end -->";
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum State {
+    Current,
+    Missing,
+    Stale,
+}
 
 pub(crate) fn block() -> String {
     let dx = "tools/dx";
@@ -29,15 +38,6 @@ pub(crate) fn block() -> String {
          {END}\n"
     )
 }
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum State {
-    Current,
-    Missing,
-    Stale,
-}
-
-pub(super) use dx_merge::block::eol;
 
 fn span(text: &str) -> Option<(usize, usize)> {
     use dx_merge::block;

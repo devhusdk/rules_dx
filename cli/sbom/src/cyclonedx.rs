@@ -10,6 +10,15 @@ pub const BOM_FORMAT: &str = "CycloneDX";
 /// SPEC VERSION.
 pub const SPEC_VERSION: &str = "1.6";
 
+/// ROOT REF.
+pub const ROOT_REF: &str = "root";
+
+static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+    serde_json::from_str::<SpdxEnum>(include_str!(env!("DX_CYCLONEDX_SPDX_SCHEMA")))
+        .map(|schema| schema.ids)
+        .unwrap_or_default()
+});
+
 /// `CdxLicense`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxLicense {
@@ -168,8 +177,11 @@ impl CycloneDxDocument {
     }
 }
 
-/// ROOT REF.
-pub const ROOT_REF: &str = "root";
+#[derive(Deserialize)]
+struct SpdxEnum {
+    #[serde(rename = "enum")]
+    ids: BTreeSet<String>,
+}
 
 /// License choices.
 #[must_use]
@@ -192,18 +204,6 @@ pub fn license_choices(expression: &str) -> Vec<CdxLicenseChoice> {
         }],
     }
 }
-
-#[derive(Deserialize)]
-struct SpdxEnum {
-    #[serde(rename = "enum")]
-    ids: BTreeSet<String>,
-}
-
-static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
-    serde_json::from_str::<SpdxEnum>(include_str!(env!("DX_CYCLONEDX_SPDX_SCHEMA")))
-        .map(|schema| schema.ids)
-        .unwrap_or_default()
-});
 
 /// Reference errors.
 #[must_use]

@@ -253,6 +253,11 @@ impl fmt::Display for RuntimesError {
 
 impl core::error::Error for RuntimesError {
     #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::Hash { ref source, .. } => Some(source),
@@ -264,11 +269,6 @@ impl core::error::Error for RuntimesError {
             | Self::FileName { .. }
             | Self::Schema { .. } => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
     }
 }
 

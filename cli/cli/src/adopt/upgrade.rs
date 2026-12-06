@@ -40,6 +40,19 @@ use std::fs;
 pub(crate) const CODE_UPGRADE_FAILED: &str = "upgrade_failed";
 pub(crate) const CODE_UPGRADE_PENDING: &str = "upgrade_pending";
 
+const LOCKFILE: &str = "MODULE.bazel.lock";
+
+const REFRESH: &str = "bazel mod deps --lockfile_mode=update";
+
+struct Preview<'a> {
+    invocation: &'a Invocation,
+    workspace: &'a Path,
+    to: &'a str,
+    pin: &'a str,
+    rerun: bool,
+    edit: &'a dx_adopt::ModuleEdit,
+}
+
 fn json_pin(
     invocation: &Invocation,
     out: &mut dyn Write,
@@ -78,8 +91,6 @@ fn fail(
     report_dx_error(invocation.output, out, err, code, error)
 }
 
-const LOCKFILE: &str = "MODULE.bazel.lock";
-
 fn module_lines(edit: &dx_adopt::ModuleEdit, to: &str) -> Vec<String> {
     vec![format!(
         "{}: rules_dx {} -> {to}",
@@ -87,8 +98,6 @@ fn module_lines(edit: &dx_adopt::ModuleEdit, to: &str) -> Vec<String> {
         current_version(&edit.old)
     )]
 }
-
-const REFRESH: &str = "bazel mod deps --lockfile_mode=update";
 
 fn current_version(text: &str) -> String {
     ModuleFile::parse(text)
@@ -248,15 +257,6 @@ fn refuse(
         CODE_UPGRADE_FAILED,
         &DxError::new(error.kind(), message),
     )
-}
-
-struct Preview<'a> {
-    invocation: &'a Invocation,
-    workspace: &'a Path,
-    to: &'a str,
-    pin: &'a str,
-    rerun: bool,
-    edit: &'a dx_adopt::ModuleEdit,
 }
 
 fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<String>, usize) {
@@ -737,6 +737,23 @@ mod tests {
     const OLD: &str = "0.0.0-alpha.1";
     const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
 
+    const TYPOS_BASE: &str = ".dx/config/typos/base.toml";
+
+    struct BlockRestore;
+
+    impl Runner for BlockRestore {
+        fn run(
+            &self,
+            _argv: &[String],
+            cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            fs::remove_file(cwd.join("MODULE.bazel"))?;
+            fs::create_dir_all(cwd.join("MODULE.bazel"))?;
+            Ok(ChildStatus::exited(1))
+        }
+    }
+
     fn module() -> &'static str {
         dx_adopt::MODULE_VERSION
     }
@@ -914,8 +931,6 @@ mod tests {
             "{out}"
         );
     }
-
-    const TYPOS_BASE: &str = ".dx/config/typos/base.toml";
 
     fn blob(root: &Path, path: &str) -> String {
         let out = capture::run_checked(
@@ -1329,21 +1344,6 @@ mod tests {
         assert!(err.contains("cannot read MODULE.bazel.lock"), "{err}");
         assert_eq!(module_text(&root), dep(OLD));
         assert!(runner.calls.borrow().is_empty());
-    }
-
-    struct BlockRestore;
-
-    impl Runner for BlockRestore {
-        fn run(
-            &self,
-            _argv: &[String],
-            cwd: &Path,
-            _env: &[(&str, &str)],
-        ) -> io::Result<ChildStatus> {
-            fs::remove_file(cwd.join("MODULE.bazel"))?;
-            fs::create_dir_all(cwd.join("MODULE.bazel"))?;
-            Ok(ChildStatus::exited(1))
-        }
     }
 
     #[test]

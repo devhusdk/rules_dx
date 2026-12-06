@@ -14,6 +14,14 @@ mod tests {
     /// Options that set the test configuration; in a test-only section they make dx test re-analyse.
     const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
 
+    const REASON_CLASSES: &[&str] = &[
+        "preview",
+        "deprecated",
+        "formatter conflict",
+        "contradicting pair",
+        "project input",
+    ];
+
     fn squeezed(text: &str) -> String {
         text.chars().filter(|ch| !ch.is_whitespace()).collect()
     }
@@ -887,14 +895,6 @@ mod tests {
             ]
         );
     }
-
-    const REASON_CLASSES: &[&str] = &[
-        "preview",
-        "deprecated",
-        "formatter conflict",
-        "contradicting pair",
-        "project input",
-    ];
 
     fn comment_of(line: &str) -> &str {
         line.find(['#', ';', '%'])

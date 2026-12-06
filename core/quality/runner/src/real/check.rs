@@ -15,19 +15,6 @@ use super::{
     dependency_failure, execution, parsed, spawn_argv,
 };
 
-pub(super) struct CheckCall<'a> {
-    pub capability: &'a str,
-    pub config: Option<&'a Path>,
-    pub staged: &'a StagedScratch,
-    pub tool: &'a RealTool,
-    pub tool_id: &'a str,
-}
-
-pub(super) struct ToolDef {
-    pub id: &'static str,
-    pub run: fn(&RealBackend, &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError>,
-}
-
 pub(super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::bicep::TOOL,
     &super::cfn_lint::TOOL,
@@ -40,19 +27,17 @@ pub(super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::weeder::TOOL,
 ];
 
-pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
-    TOOL_DEFS
-        .iter()
-        .copied()
-        .chain(super::config_tools::TOOLS.iter())
-        .chain(super::delegated::TOOLS.iter())
-        .chain(super::native::TOOLS.iter())
-        .chain(super::python::TOOLS.iter())
-        .chain(super::jvm::TOOLS.iter())
-        .chain(super::schema::TOOLS.iter())
-        .chain(super::scripting::TOOLS.iter())
-        .chain(super::single_run::TOOLS.iter())
-        .chain(super::web::TOOLS.iter())
+pub(super) struct CheckCall<'a> {
+    pub capability: &'a str,
+    pub config: Option<&'a Path>,
+    pub staged: &'a StagedScratch,
+    pub tool: &'a RealTool,
+    pub tool_id: &'a str,
+}
+
+pub(super) struct ToolDef {
+    pub id: &'static str,
+    pub run: fn(&RealBackend, &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError>,
 }
 
 impl RealBackend {
@@ -457,6 +442,23 @@ impl RealBackend {
     }
 }
 
+pub(super) type DirGroups = alloc::collections::BTreeMap<String, Vec<(String, String, String)>>;
+
+pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
+    TOOL_DEFS
+        .iter()
+        .copied()
+        .chain(super::config_tools::TOOLS.iter())
+        .chain(super::delegated::TOOLS.iter())
+        .chain(super::native::TOOLS.iter())
+        .chain(super::python::TOOLS.iter())
+        .chain(super::jvm::TOOLS.iter())
+        .chain(super::schema::TOOLS.iter())
+        .chain(super::scripting::TOOLS.iter())
+        .chain(super::single_run::TOOLS.iter())
+        .chain(super::web::TOOLS.iter())
+}
+
 pub(super) fn without_scratch_url(message: &str, root: &Path) -> String {
     let normalized = root.to_string_lossy().replace('\\', "/");
     let trimmed = normalized.trim_start_matches('/');
@@ -519,8 +521,6 @@ fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
         | RunnerError::UnplaceableFinding { .. }) => other,
     }
 }
-
-pub(super) type DirGroups = alloc::collections::BTreeMap<String, Vec<(String, String, String)>>;
 
 pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGroups {
     let mut groups = DirGroups::new();

@@ -14,19 +14,9 @@ use std::io::Cursor;
 /// The `BASE` constant.
 pub const BASE: &str = "https://code.dlang.org";
 
-/// The `versions_url` function.
-#[must_use]
-#[inline]
-pub fn versions_url(name: &str) -> String {
-    format!("{BASE}/api/packages/{name}/versions")
-}
+const MEMBER_LIMIT: u64 = 8 << 20;
 
-/// The `archive_url` function.
-#[must_use]
-#[inline]
-pub fn archive_url(name: &str, version: &str) -> String {
-    format!("{BASE}/packages/{name}/{version}.zip")
-}
+const ROUNDS: usize = 64;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Version {
@@ -208,43 +198,6 @@ impl Range {
     }
 }
 
-/// # Errors
-/// Fails on a dependency selected by path or repository, or with an unsupported range.
-#[inline]
-pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range>>, Error> {
-    let mut deps: BTreeMap<String, Vec<Range>> = BTreeMap::new();
-    let Some(entries) = manifest.get("dependencies").and_then(Value::as_object) else {
-        return Ok(deps);
-    };
-    for (key, value) in entries {
-        let name = key.split(':').next().unwrap_or(key);
-        let text = match value {
-            Value::String(text) => text.as_str(),
-            Value::Object(fields) => {
-                if fields.contains_key("path") || fields.contains_key("repository") {
-                    return Err(Error::new(format!(
-                        "dependency {key} is selected by path or repository; only registry versions are supported"
-                    )));
-                }
-                if fields.get("optional").and_then(Value::as_bool) == Some(true) {
-                    continue;
-                }
-                fields.get("version").and_then(Value::as_str).unwrap_or("*")
-            }
-            Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => {
-                return Err(Error::new(format!("dependency {key} has no version")));
-            }
-        };
-        let range =
-            Range::parse(text).map_err(|error| Error::new(format!("dependency {key}: {error}")))?;
-        let ranges = deps.entry(name.to_owned()).or_default();
-        if !ranges.contains(&range) {
-            ranges.push(range);
-        }
-    }
-    Ok(deps)
-}
-
 /// The `Dub` struct.
 pub struct Dub<'input> {
     download: &'input dyn Download,
@@ -256,96 +209,6 @@ pub struct Dub<'input> {
 struct Described {
     nested: BTreeMap<String, Vec<Range>>,
     package: Package,
-}
-
-fn manifest_strings(manifest: &Value, key: &str) -> Vec<String> {
-    manifest
-        .get(key)
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|item| item.trim_end_matches('/').to_owned())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn default_source_paths(dirs: &BTreeSet<&str>) -> Vec<String> {
-    ["source", "src"]
-        .into_iter()
-        .filter(|dir| dirs.contains(dir))
-        .take(1)
-        .map(str::to_owned)
-        .collect()
-}
-
-fn source_globs(source_paths: &[String], source_files: &[String]) -> Vec<String> {
-    let mut srcs = Vec::new();
-    for dir in source_paths {
-        srcs.push(format!("{dir}/**/*.d"));
-        srcs.push(format!("{dir}/**/*.di"));
-    }
-    srcs.extend(source_files.iter().cloned());
-    srcs
-}
-
-fn provided_modules(
-    name: &str,
-    imports: &[String],
-    source_paths: &[String],
-    source_files: &[String],
-    relative: &[String],
-) -> BTreeSet<String> {
-    let mut provides = BTreeSet::new();
-    for dir in imports {
-        let prefix = if dir == "." {
-            String::new()
-        } else {
-            format!("{dir}/")
-        };
-        for member in relative {
-            let Some(rest) = member.strip_prefix(&prefix) else {
-                continue;
-            };
-            let compiled = source_paths
-                .iter()
-                .any(|source| member.starts_with(&format!("{source}/")))
-                || source_files.contains(member);
-            if !compiled {
-                continue;
-            }
-            let root = match rest.split_once('/') {
-                Some((root, _)) => root,
-                None => match rest.strip_suffix(".d").or_else(|| rest.strip_suffix(".di")) {
-                    Some(root) => root,
-                    None => continue,
-                },
-            };
-            let _unused2 = provides.insert(root.to_owned());
-        }
-    }
-    if provides.is_empty() {
-        let _unused3 = provides.insert(name.to_owned());
-    }
-    provides
-}
-
-fn library_extra(
-    imports: &[String],
-    srcs: &[String],
-    string_imports: &[String],
-) -> BTreeMap<String, Value> {
-    let mut layout = serde_json::Map::new();
-    let _unused4 = layout.insert("imports".to_owned(), json!(imports));
-    let _unused5 = layout.insert("srcs".to_owned(), json!(srcs));
-    if !string_imports.is_empty() {
-        let _unused6 = layout.insert("string_imports".to_owned(), json!(string_imports));
-    }
-    let mut extra = BTreeMap::new();
-    let _unused7 = extra.insert("d_library".to_owned(), Value::Object(layout));
-    extra
 }
 
 impl<'input> Dub<'input> {
@@ -519,90 +382,10 @@ impl<'input> Dub<'input> {
     }
 }
 
-fn parse_manifest(name: &str, bytes: &[u8]) -> Result<Value, String> {
-    let text = String::from_utf8_lossy(bytes);
-    serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|error| format!("{name}: {error}"))
-}
-
-const MEMBER_LIMIT: u64 = 8 << 20;
-
 struct Members {
     files: BTreeMap<String, Vec<u8>>,
     names: BTreeSet<String>,
 }
-
-fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
-    let mut members = Members {
-        names: BTreeSet::new(),
-        files: BTreeMap::new(),
-    };
-    let limits = dx_archive::Limits {
-        max_entries: 1 << 16,
-        max_entry_bytes: MEMBER_LIMIT,
-        max_total_bytes: 64 << 20,
-    };
-    dx_archive::visit(
-        Cursor::new(bytes),
-        dx_archive::Format::Zip,
-        limits,
-        |name, kind, body| {
-            if kind != dx_archive::EntryKind::File {
-                return Ok(());
-            }
-            let base = name.rsplit('/').next().unwrap_or(name);
-            if name.matches('/').count() <= 1 && base == manifest {
-                let mut bytes = Vec::new();
-                let _unused8 = body.read_to_end(&mut bytes)?;
-                let _unused9 = members.files.insert(name.to_owned(), bytes);
-            }
-            let _unused10 = members.names.insert(name.to_owned());
-            Ok(())
-        },
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(members)
-}
-
-fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {
-    old.packages.iter().find(|package| {
-        package.name == name
-            && package.version == version
-            && matches!(package.archives.as_slice(), [archive] if archive.urls == [archive_url(name, version)])
-            && package.extra.contains_key("d_library")
-    })
-}
-
-fn selections(text: &str) -> BTreeMap<String, String> {
-    let Ok(Value::Object(data)) = serde_json::from_str::<Value>(text) else {
-        return BTreeMap::new();
-    };
-    data.get("versions")
-        .and_then(Value::as_object)
-        .map(|versions| {
-            versions
-                .iter()
-                .filter_map(|(name, version)| Some((name.clone(), version.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn selections_text(versions: &BTreeMap<String, String>) -> String {
-    let mut text = String::from("{\n\t\"fileVersion\": 1,\n\t\"versions\": {");
-    let lines: Vec<String> = versions
-        .iter()
-        .map(|(name, version)| format!("\n\t\t{}: {}", json!(name), json!(version)))
-        .collect();
-    text.push_str(&lines.join(","));
-    if !lines.is_empty() {
-        text.push_str("\n\t");
-    }
-    text.push_str("}\n}\n");
-    text
-}
-
-const ROUNDS: usize = 64;
 
 impl Resolver for Dub<'_> {
     #[inline]
@@ -695,6 +478,223 @@ impl Resolver for Dub<'_> {
                 .collect::<Result<_, _>>()?,
         })
     }
+}
+
+/// The `versions_url` function.
+#[must_use]
+#[inline]
+pub fn versions_url(name: &str) -> String {
+    format!("{BASE}/api/packages/{name}/versions")
+}
+
+/// The `archive_url` function.
+#[must_use]
+#[inline]
+pub fn archive_url(name: &str, version: &str) -> String {
+    format!("{BASE}/packages/{name}/{version}.zip")
+}
+
+/// # Errors
+/// Fails on a dependency selected by path or repository, or with an unsupported range.
+#[inline]
+pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range>>, Error> {
+    let mut deps: BTreeMap<String, Vec<Range>> = BTreeMap::new();
+    let Some(entries) = manifest.get("dependencies").and_then(Value::as_object) else {
+        return Ok(deps);
+    };
+    for (key, value) in entries {
+        let name = key.split(':').next().unwrap_or(key);
+        let text = match value {
+            Value::String(text) => text.as_str(),
+            Value::Object(fields) => {
+                if fields.contains_key("path") || fields.contains_key("repository") {
+                    return Err(Error::new(format!(
+                        "dependency {key} is selected by path or repository; only registry versions are supported"
+                    )));
+                }
+                if fields.get("optional").and_then(Value::as_bool) == Some(true) {
+                    continue;
+                }
+                fields.get("version").and_then(Value::as_str).unwrap_or("*")
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => {
+                return Err(Error::new(format!("dependency {key} has no version")));
+            }
+        };
+        let range =
+            Range::parse(text).map_err(|error| Error::new(format!("dependency {key}: {error}")))?;
+        let ranges = deps.entry(name.to_owned()).or_default();
+        if !ranges.contains(&range) {
+            ranges.push(range);
+        }
+    }
+    Ok(deps)
+}
+
+fn manifest_strings(manifest: &Value, key: &str) -> Vec<String> {
+    manifest
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|item| item.trim_end_matches('/').to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn default_source_paths(dirs: &BTreeSet<&str>) -> Vec<String> {
+    ["source", "src"]
+        .into_iter()
+        .filter(|dir| dirs.contains(dir))
+        .take(1)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn source_globs(source_paths: &[String], source_files: &[String]) -> Vec<String> {
+    let mut srcs = Vec::new();
+    for dir in source_paths {
+        srcs.push(format!("{dir}/**/*.d"));
+        srcs.push(format!("{dir}/**/*.di"));
+    }
+    srcs.extend(source_files.iter().cloned());
+    srcs
+}
+
+fn provided_modules(
+    name: &str,
+    imports: &[String],
+    source_paths: &[String],
+    source_files: &[String],
+    relative: &[String],
+) -> BTreeSet<String> {
+    let mut provides = BTreeSet::new();
+    for dir in imports {
+        let prefix = if dir == "." {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
+        for member in relative {
+            let Some(rest) = member.strip_prefix(&prefix) else {
+                continue;
+            };
+            let compiled = source_paths
+                .iter()
+                .any(|source| member.starts_with(&format!("{source}/")))
+                || source_files.contains(member);
+            if !compiled {
+                continue;
+            }
+            let root = match rest.split_once('/') {
+                Some((root, _)) => root,
+                None => match rest.strip_suffix(".d").or_else(|| rest.strip_suffix(".di")) {
+                    Some(root) => root,
+                    None => continue,
+                },
+            };
+            let _unused2 = provides.insert(root.to_owned());
+        }
+    }
+    if provides.is_empty() {
+        let _unused3 = provides.insert(name.to_owned());
+    }
+    provides
+}
+
+fn library_extra(
+    imports: &[String],
+    srcs: &[String],
+    string_imports: &[String],
+) -> BTreeMap<String, Value> {
+    let mut layout = serde_json::Map::new();
+    let _unused4 = layout.insert("imports".to_owned(), json!(imports));
+    let _unused5 = layout.insert("srcs".to_owned(), json!(srcs));
+    if !string_imports.is_empty() {
+        let _unused6 = layout.insert("string_imports".to_owned(), json!(string_imports));
+    }
+    let mut extra = BTreeMap::new();
+    let _unused7 = extra.insert("d_library".to_owned(), Value::Object(layout));
+    extra
+}
+
+fn parse_manifest(name: &str, bytes: &[u8]) -> Result<Value, String> {
+    let text = String::from_utf8_lossy(bytes);
+    serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .map_err(|error| format!("{name}: {error}"))
+}
+
+fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
+    let mut members = Members {
+        names: BTreeSet::new(),
+        files: BTreeMap::new(),
+    };
+    let limits = dx_archive::Limits {
+        max_entries: 1 << 16,
+        max_entry_bytes: MEMBER_LIMIT,
+        max_total_bytes: 64 << 20,
+    };
+    dx_archive::visit(
+        Cursor::new(bytes),
+        dx_archive::Format::Zip,
+        limits,
+        |name, kind, body| {
+            if kind != dx_archive::EntryKind::File {
+                return Ok(());
+            }
+            let base = name.rsplit('/').next().unwrap_or(name);
+            if name.matches('/').count() <= 1 && base == manifest {
+                let mut bytes = Vec::new();
+                let _unused8 = body.read_to_end(&mut bytes)?;
+                let _unused9 = members.files.insert(name.to_owned(), bytes);
+            }
+            let _unused10 = members.names.insert(name.to_owned());
+            Ok(())
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(members)
+}
+
+fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {
+    old.packages.iter().find(|package| {
+        package.name == name
+            && package.version == version
+            && matches!(package.archives.as_slice(), [archive] if archive.urls == [archive_url(name, version)])
+            && package.extra.contains_key("d_library")
+    })
+}
+
+fn selections(text: &str) -> BTreeMap<String, String> {
+    let Ok(Value::Object(data)) = serde_json::from_str::<Value>(text) else {
+        return BTreeMap::new();
+    };
+    data.get("versions")
+        .and_then(Value::as_object)
+        .map(|versions| {
+            versions
+                .iter()
+                .filter_map(|(name, version)| Some((name.clone(), version.as_str()?.to_owned())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn selections_text(versions: &BTreeMap<String, String>) -> String {
+    let mut text = String::from("{\n\t\"fileVersion\": 1,\n\t\"versions\": {");
+    let lines: Vec<String> = versions
+        .iter()
+        .map(|(name, version)| format!("\n\t\t{}: {}", json!(name), json!(version)))
+        .collect();
+    text.push_str(&lines.join(","));
+    if !lines.is_empty() {
+        text.push_str("\n\t");
+    }
+    text.push_str("}\n}\n");
+    text
 }
 
 /// The `run_process` function.

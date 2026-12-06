@@ -2,6 +2,11 @@ use std::io::BufRead;
 
 use serde_json::Value;
 
+const DISK_RUNNER: &str = "disk cache hit";
+
+const REMOTE_RUNNER: &str = "remote cache hit";
+const TOTAL_RUNNER: &str = "total";
+const INTERNAL_RUNNER: &str = "internal";
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 /// Action summary.
 pub struct ActionSummary {
@@ -17,10 +22,29 @@ pub struct ActionSummary {
     pub remote_cache_hits: u64,
 }
 
-const DISK_RUNNER: &str = "disk cache hit";
-const REMOTE_RUNNER: &str = "remote cache hit";
-const TOTAL_RUNNER: &str = "total";
-const INTERNAL_RUNNER: &str = "internal";
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// Mnemonic time.
+pub struct MnemonicTime {
+    /// The cpu ms.
+    pub cpu_ms: u64,
+    /// The executed.
+    pub executed: u64,
+    /// The mnemonic.
+    pub mnemonic: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Build totals.
+pub struct BuildTotals {
+    /// The critical path ms.
+    pub critical_path_ms: Option<u64>,
+    /// The mnemonics.
+    pub mnemonics: Vec<MnemonicTime>,
+    /// The peak heap bytes.
+    pub peak_heap_bytes: Option<u64>,
+    /// The wall ms.
+    pub wall_ms: Option<u64>,
+}
 
 /// Collect action summary.
 #[must_use]
@@ -69,30 +93,6 @@ where
         }
     }
     found
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// Mnemonic time.
-pub struct MnemonicTime {
-    /// The cpu ms.
-    pub cpu_ms: u64,
-    /// The executed.
-    pub executed: u64,
-    /// The mnemonic.
-    pub mnemonic: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// Build totals.
-pub struct BuildTotals {
-    /// The critical path ms.
-    pub critical_path_ms: Option<u64>,
-    /// The mnemonics.
-    pub mnemonics: Vec<MnemonicTime>,
-    /// The peak heap bytes.
-    pub peak_heap_bytes: Option<u64>,
-    /// The wall ms.
-    pub wall_ms: Option<u64>,
 }
 
 /// Collect build totals.
@@ -209,11 +209,11 @@ fn count_of(value: Option<&Value>) -> u64 {
 mod tests {
     use super::*;
 
+    const FULL: &str = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"12","actionsExecuted":"13","runnerCount":[{"name":"total","count":13},{"name":"internal","count":4},{"name":"disk cache hit","count":2,"execKind":"Remote"},{"name":"remote cache hit","count":3,"execKind":"Remote"},{"name":"linux-sandbox","count":4}],"actionCacheStatistics":{"hits":5,"misses":9}}},"lastMessage":true}"#;
+
     fn collect(lines: &[&str]) -> Option<ActionSummary> {
         collect_action_summary(lines.join("\n").as_bytes())
     }
-
-    const FULL: &str = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"12","actionsExecuted":"13","runnerCount":[{"name":"total","count":13},{"name":"internal","count":4},{"name":"disk cache hit","count":2,"execKind":"Remote"},{"name":"remote cache hit","count":3,"execKind":"Remote"},{"name":"linux-sandbox","count":4}],"actionCacheStatistics":{"hits":5,"misses":9}}},"lastMessage":true}"#;
 
     #[test]
     fn metrics_reads_action_counts_from_string_int64() {

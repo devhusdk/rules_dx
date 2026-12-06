@@ -7,6 +7,15 @@ use std::fs;
 use std::process::ExitCode;
 use thiserror as _;
 
+#[derive(Parser, Debug)]
+#[command(disable_help_flag = true, disable_version_flag = true)]
+struct Cli {
+    #[arg(long = "help", short = 'h', action = clap::ArgAction::SetTrue)]
+    help: bool,
+    #[arg(value_name = "OUT.pb")]
+    input: Option<String>,
+}
+
 const fn severity_name(value: i32) -> &'static str {
     match value {
         1 => "INFO",
@@ -59,15 +68,6 @@ fn print_diagnostics(prefix: &str, diagnostics: &[proto::Diagnostic]) {
             diagnostic.message,
         );
     }
-}
-
-#[derive(Parser, Debug)]
-#[command(disable_help_flag = true, disable_version_flag = true)]
-struct Cli {
-    #[arg(long = "help", short = 'h', action = clap::ArgAction::SetTrue)]
-    help: bool,
-    #[arg(value_name = "OUT.pb")]
-    input: Option<String>,
 }
 
 fn main() -> ExitCode {

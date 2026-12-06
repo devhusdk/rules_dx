@@ -9,6 +9,12 @@ pub(crate) struct Heading {
     pub top_level: bool,
 }
 
+pub(crate) struct CodeRegion {
+    pub start_line: u32,
+    pub fence_info: Option<String>,
+    pub unclosed: bool,
+}
+
 pub(crate) fn check_headings(headings: &[Heading], outcome: &mut CheckOutcome) {
     if headings.is_empty() {
         return;
@@ -121,12 +127,6 @@ pub(crate) fn line_starts(text: &str) -> Vec<usize> {
 
 pub(crate) fn line_of(starts: &[usize], offset: usize) -> u32 {
     u32::try_from(starts.partition_point(|start| *start <= offset)).unwrap_or(u32::MAX)
-}
-
-pub(crate) struct CodeRegion {
-    pub start_line: u32,
-    pub fence_info: Option<String>,
-    pub unclosed: bool,
 }
 
 pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {

@@ -15,7 +15,10 @@ pub(super) const SPLIT: SplitCheck = SplitCheck {
     id: "bicep",
     invocation: Some(|input| {
         let [file] = input.refs else {
-            return Err(execution("bicep", "bicep checks one file per spawn".to_owned()));
+            return Err(execution(
+                "bicep",
+                "bicep checks one file per spawn".to_owned(),
+            ));
         };
         Ok(if input.capability == "format" {
             commands::bicep_format_check(&input.tool.binary, file)

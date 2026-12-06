@@ -2,6 +2,8 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use core::mem;
@@ -9,13 +11,16 @@ use documentation_ir::tool;
 use quick_xml::escape;
 use quick_xml::events::BytesStart;
 use std::fs;
-use std::path::Path;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use quick_xml::events::Event;
+use std::path::Path;
+
 use quick_xml::reader::Reader;
+
+pub use documentation_ir::escape_segment;
 
 const FORMAT: u64 = 1;
 
@@ -32,6 +37,110 @@ pub struct Options {
     pub srcs: String,
     /// The xml.
     pub xml: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Node {
+    attrs: Vec<(String, String)>,
+    children: Vec<Child>,
+    name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Child {
+    Node(Node),
+    Text(String),
+}
+
+impl Node {
+    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Self> {
+        self.nodes().filter(move |node| node.name == name)
+    }
+
+    fn attr(&self, key: &str) -> &str {
+        self.attrs
+            .iter()
+            .find(|&(k, _)| k == key)
+            .map_or("", |(_, v)| v.as_str())
+    }
+
+    fn first(&self, name: &str) -> Option<&Self> {
+        self.nodes().find(|node| node.name == name)
+    }
+
+    fn nodes(&self) -> impl Iterator<Item = &Self> {
+        self.children.iter().filter_map(|child| match child {
+            Child::Node(node) => Some(node),
+            &Child::Text(_) => None,
+        })
+    }
+
+    fn text(&self) -> String {
+        let mut out = String::new();
+        for child in &self.children {
+            match child {
+                Child::Text(text) => out.push_str(text),
+                Child::Node(node) => out.push_str(&node.text()),
+            }
+        }
+        out
+    }
+}
+
+#[derive(Default)]
+struct Described {
+    markdown: String,
+    params: BTreeMap<String, String>,
+    returns: String,
+}
+
+struct Sources {
+    by_path: BTreeMap<String, (String, bool)>,
+}
+
+impl Sources {
+    fn find(&self, file: &str) -> Option<&(String, bool)> {
+        let relative = file.trim_start_matches("./");
+        self.by_path.get(relative).or_else(|| {
+            self.by_path
+                .iter()
+                .find(|&(exec, _)| exec.ends_with(&format!("/{relative}")))
+                .map(|(_, value)| value)
+        })
+    }
+
+    fn parse(manifest: &str) -> Result<Self, String> {
+        let mut by_path = BTreeMap::new();
+        for line in manifest.lines().filter(|l| !l.is_empty()) {
+            let mut parts = line.split('\t');
+            let (Some(exec), Some(rel), Some(generated), None) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            else {
+                return Err(format!("bad srcs manifest line '{line}'"));
+            };
+            let _unused2 = by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
+        }
+        Ok(Self { by_path })
+    }
+}
+
+struct Draft {
+    order: (u8, String, u64),
+    path: Vec<String>,
+    symbol: Symbol,
+}
+
+struct Context<'a> {
+    config: String,
+    language: &'a str,
+    sources: &'a Sources,
+}
+
+struct Callable {
+    head: String,
+    params: Vec<Param>,
+    returns: Option<Returns>,
+    undocumented: Vec<String>,
 }
 
 #[must_use]
@@ -110,56 +219,6 @@ pub fn run(options: &Options) -> Result<(), String> {
     let docs: Vec<&str> = documents.iter().map(|(_, text)| text.as_str()).collect();
     let shard = convert(&docs, &manifest, &options.package, &options.language)?;
     tool::write_shard(&options.out, &shard).map_err(String::from)
-}
-
-pub use documentation_ir::escape_segment;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Node {
-    attrs: Vec<(String, String)>,
-    children: Vec<Child>,
-    name: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Child {
-    Node(Node),
-    Text(String),
-}
-
-impl Node {
-    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Self> {
-        self.nodes().filter(move |node| node.name == name)
-    }
-
-    fn attr(&self, key: &str) -> &str {
-        self.attrs
-            .iter()
-            .find(|&(k, _)| k == key)
-            .map_or("", |(_, v)| v.as_str())
-    }
-
-    fn first(&self, name: &str) -> Option<&Self> {
-        self.nodes().find(|node| node.name == name)
-    }
-
-    fn nodes(&self) -> impl Iterator<Item = &Self> {
-        self.children.iter().filter_map(|child| match child {
-            Child::Node(node) => Some(node),
-            &Child::Text(_) => None,
-        })
-    }
-
-    fn text(&self) -> String {
-        let mut out = String::new();
-        for child in &self.children {
-            match child {
-                Child::Text(text) => out.push_str(text),
-                Child::Node(node) => out.push_str(&node.text()),
-            }
-        }
-        out
-    }
 }
 
 fn element(start: &BytesStart<'_>) -> Result<Node, String> {
@@ -250,13 +309,6 @@ fn parse_xml(text: &str) -> Result<Node, String> {
 
 fn squeeze(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-#[derive(Default)]
-struct Described {
-    markdown: String,
-    params: BTreeMap<String, String>,
-    returns: String,
 }
 
 fn inline(node: &Node, out: &mut String) {
@@ -421,36 +473,6 @@ fn describe(member: &Node) -> Described {
     described
 }
 
-struct Sources {
-    by_path: BTreeMap<String, (String, bool)>,
-}
-
-impl Sources {
-    fn find(&self, file: &str) -> Option<&(String, bool)> {
-        let relative = file.trim_start_matches("./");
-        self.by_path.get(relative).or_else(|| {
-            self.by_path
-                .iter()
-                .find(|&(exec, _)| exec.ends_with(&format!("/{relative}")))
-                .map(|(_, value)| value)
-        })
-    }
-
-    fn parse(manifest: &str) -> Result<Self, String> {
-        let mut by_path = BTreeMap::new();
-        for line in manifest.lines().filter(|l| !l.is_empty()) {
-            let mut parts = line.split('\t');
-            let (Some(exec), Some(rel), Some(generated), None) =
-                (parts.next(), parts.next(), parts.next(), parts.next())
-            else {
-                return Err(format!("bad srcs manifest line '{line}'"));
-            };
-            let _unused2 = by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
-        }
-        Ok(Self { by_path })
-    }
-}
-
 fn segments(name: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut current = String::new();
@@ -494,12 +516,6 @@ fn extension(key: &str, value: &str) -> Extension {
     }
 }
 
-struct Draft {
-    order: (u8, String, u64),
-    path: Vec<String>,
-    symbol: Symbol,
-}
-
 fn type_text(node: Option<&Node>) -> String {
     node.map(|n| squeeze(&n.text())).unwrap_or_default()
 }
@@ -519,12 +535,6 @@ fn template_prefix(node: &Node) -> String {
         })
         .collect();
     format!("template <{}> ", params.join(", "))
-}
-
-struct Context<'a> {
-    config: String,
-    language: &'a str,
-    sources: &'a Sources,
 }
 
 fn location(node: &Node, context: &Context<'_>) -> Option<(String, u64, bool)> {
@@ -582,13 +592,6 @@ fn define_signature(member: &Node, name: &str, described: &Described) -> (String
         format!("#define {head} {value}")
     };
     (signature, params)
-}
-
-struct Callable {
-    head: String,
-    params: Vec<Param>,
-    returns: Option<Returns>,
-    undocumented: Vec<String>,
 }
 
 fn function_signature(member: &Node, name: &str, ty: &str, described: &Described) -> Callable {
@@ -1102,6 +1105,3 @@ pub fn convert(
     documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

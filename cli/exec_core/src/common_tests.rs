@@ -1,3 +1,150 @@
+use super::*;
+
+use crate::guidance::EVIDENCE_GAP_NEXT;
+use core::cell::RefCell;
+use dx_plan::args;
+use dx_plan::disk;
+use dx_plan::resolve::QueryResult;
+use std::fs;
+use std::fs::File;
+
+use dx_output::{FinishedCounts, command_finished};
+use std::path::PathBuf;
+use std::rc::Rc;
+struct Flaky {
+    written: Vec<u8>,
+    calls: usize,
+    fail_on: usize,
+    kind: io::ErrorKind,
+}
+impl Write for Flaky {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.calls += 1;
+        if self.calls == self.fail_on {
+            return Err(io::Error::new(self.kind, "stdout failed"));
+        }
+        self.written.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+}
+
+struct ProbeRunner {
+    code: Option<i32>,
+    signal: Option<i32>,
+    spawn_error: bool,
+    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+    seen: Rc<RefCell<(Vec<String>, Vec<(String, String)>)>>,
+    free: Option<u64>,
+    probed: RefCell<Vec<PathBuf>>,
+}
+
+impl Runner for ProbeRunner {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.probed.borrow_mut().push(path.to_path_buf());
+        self.free
+    }
+
+    fn run(
+        &self,
+        argv: &[String],
+        _cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        if self.spawn_error {
+            return Err(io::Error::other("fake launch failure"));
+        }
+        *self.seen.borrow_mut() = (
+            argv.to_vec(),
+            env.iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+        );
+        Ok(dx_process::ChildStatus::new(self.code, self.signal))
+    }
+}
+
+#[derive(Default)]
+struct CallRunner {
+    calls: RefCell<Vec<&'static str>>,
+}
+
+impl Runner for CallRunner {
+    fn run(
+        &self,
+        _argv: &[String],
+        _cwd: &Path,
+        _env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        Err(io::Error::other("builds go through run_withdrawable")) // LCOV_EXCL_LINE - reason: the build never takes this path, issue: 8104
+    }
+
+    fn run_app(
+        &self,
+        _argv: &[String],
+        _cwd: &Path,
+        _env: &[(&str, &str)],
+        withdraw: Option<&dyn Fn() -> bool>,
+        _held: &[&File],
+    ) -> io::Result<Option<dx_process::ChildStatus>> {
+        self.calls.borrow_mut().push("run_app");
+        Ok((!withdraw.is_some_and(|withdraw| withdraw()))
+            .then_some(dx_process::ChildStatus::new(Some(7), None)))
+    }
+
+    fn run_withdrawable(
+        &self,
+        _argv: &[String],
+        _cwd: &Path,
+        _env: &[(&str, &str)],
+        withdraw: &dyn Fn() -> bool,
+    ) -> io::Result<Option<dx_process::ChildStatus>> {
+        self.calls.borrow_mut().push("run_withdrawable");
+        Ok((!withdraw()).then_some(dx_process::ChildStatus::new(Some(7), None)))
+    }
+}
+
+struct BrokenPipeWriter;
+
+impl Write for BrokenPipeWriter {
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
+    }
+
+    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+        Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
+    }
+}
+
+struct FailingWriter;
+
+impl Write for FailingWriter {
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::Error::other("boom"))
+    }
+
+    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("boom"))
+    }
+}
+
+struct GitStub {
+    code: Option<i32>,
+    stderr: &'static [u8],
+}
+
+impl QueryRunner for GitStub {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(QueryResult {
+            code: self.code,
+            stdout: Vec::new(),
+            stderr: self.stderr.to_vec(),
+        })
+    }
+}
+
 #[test]
 fn from_bazel_exit_classifies_every_code() {
     let table = [
@@ -17,14 +164,6 @@ fn from_bazel_exit_classifies_every_code() {
         assert_eq!(PhaseKind::from_bazel_exit(code, findings), kind, "{code}");
     }
 }
-
-use super::*;
-use crate::guidance::EVIDENCE_GAP_NEXT;
-use dx_plan::args;
-use dx_plan::disk;
-use dx_plan::resolve::QueryResult;
-use std::fs;
-use std::fs::File;
 
 #[test]
 fn actions_line_formats_action_counts() {
@@ -49,31 +188,6 @@ fn actions_line_formats_action_counts() {
         String::from_utf8(err).expect("utf8"),
         "dx: 20 actions, 6 executed, 14 cached\n"
     );
-}
-use core::cell::RefCell;
-use dx_output::{FinishedCounts, command_finished};
-use std::path::PathBuf;
-use std::rc::Rc;
-
-struct Flaky {
-    written: Vec<u8>,
-    calls: usize,
-    fail_on: usize,
-    kind: io::ErrorKind,
-}
-
-impl Write for Flaky {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.calls += 1;
-        if self.calls == self.fail_on {
-            return Err(io::Error::new(self.kind, "stdout failed"));
-        }
-        self.written.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 #[test]
@@ -140,41 +254,6 @@ fn latched_out_retries_interrupted_writes_and_keeps_the_code() {
     assert_eq!(inner.written, b"first\n");
 }
 
-struct ProbeRunner {
-    code: Option<i32>,
-    signal: Option<i32>,
-    spawn_error: bool,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen: Rc<RefCell<(Vec<String>, Vec<(String, String)>)>>,
-    free: Option<u64>,
-    probed: RefCell<Vec<PathBuf>>,
-}
-
-impl Runner for ProbeRunner {
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.probed.borrow_mut().push(path.to_path_buf());
-        self.free
-    }
-
-    fn run(
-        &self,
-        argv: &[String],
-        _cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<dx_process::ChildStatus> {
-        if self.spawn_error {
-            return Err(io::Error::other("fake launch failure"));
-        }
-        *self.seen.borrow_mut() = (
-            argv.to_vec(),
-            env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-                .collect(),
-        );
-        Ok(dx_process::ChildStatus::new(self.code, self.signal))
-    }
-}
-
 fn bazel_invocation() -> Invocation {
     args::parse(&["build".to_owned(), "//...".to_owned()]).expect("parse")
 }
@@ -211,46 +290,6 @@ fn run_bazel_forwards_argv_and_env_and_returns_the_exit_code() {
         vec![("DX_BUILD_MODE".to_owned(), "release".to_owned())]
     );
     assert_eq!(err, Vec::<u8>::new());
-}
-
-#[derive(Default)]
-struct CallRunner {
-    calls: RefCell<Vec<&'static str>>,
-}
-
-impl Runner for CallRunner {
-    fn run(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-        _env: &[(&str, &str)],
-    ) -> io::Result<dx_process::ChildStatus> {
-        Err(io::Error::other("builds go through run_withdrawable")) // LCOV_EXCL_LINE - reason: the build never takes this path, issue: 8104
-    }
-
-    fn run_withdrawable(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-        _env: &[(&str, &str)],
-        withdraw: &dyn Fn() -> bool,
-    ) -> io::Result<Option<dx_process::ChildStatus>> {
-        self.calls.borrow_mut().push("run_withdrawable");
-        Ok((!withdraw()).then_some(dx_process::ChildStatus::new(Some(7), None)))
-    }
-
-    fn run_app(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-        _env: &[(&str, &str)],
-        withdraw: Option<&dyn Fn() -> bool>,
-        _held: &[&File],
-    ) -> io::Result<Option<dx_process::ChildStatus>> {
-        self.calls.borrow_mut().push("run_app");
-        Ok((!withdraw.is_some_and(|withdraw| withdraw()))
-            .then_some(dx_process::ChildStatus::new(Some(7), None)))
-    }
 }
 
 #[test]
@@ -777,30 +816,6 @@ fn change_event_is_deterministic_and_reconstructs_candidate() {
     assert_ne!(first.path, other_event.path);
 }
 
-struct BrokenPipeWriter;
-
-impl Write for BrokenPipeWriter {
-    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-        Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-    }
-}
-
-struct FailingWriter;
-
-impl Write for FailingWriter {
-    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-        Err(io::Error::other("boom"))
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Err(io::Error::other("boom"))
-    }
-}
-
 #[test]
 fn stdout_helpers_map_broken_pipe_to_141() {
     assert_eq!(broken_pipe_code(), 128i32 + 13i32);
@@ -957,11 +972,11 @@ fn emit_built_ends_the_stream_when_an_event_fails_to_build() {
 fn a_later_flush_failure_keeps_the_earlier_write_failure() {
     struct WriteThenFlush;
     impl Write for WriteThenFlush {
-        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-            Err(io::Error::from(io::ErrorKind::PermissionDenied))
-        }
         fn flush(&mut self) -> io::Result<()> {
             Err(io::Error::from(io::ErrorKind::BrokenPipe))
+        }
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
         }
     }
     let mut inner = WriteThenFlush;
@@ -1214,21 +1229,6 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("update.test"), "{text}");
         assert!(text.contains(error.message()), "{text}");
-    }
-}
-
-struct GitStub {
-    code: Option<i32>,
-    stderr: &'static [u8],
-}
-
-impl QueryRunner for GitStub {
-    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        Ok(QueryResult {
-            code: self.code,
-            stdout: Vec::new(),
-            stderr: self.stderr.to_vec(),
-        })
     }
 }
 

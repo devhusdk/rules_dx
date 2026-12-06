@@ -21,29 +21,6 @@ mod tests {
     const NATIVE_INFO: &str =
         "---\n1.0.0-x86_64-linux |checksum:00\n1.0.0-arm64-darwin |checksum:00\n";
 
-    fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut writer = dx_archive::TarWriter::new();
-        for &(path, bytes) in files {
-            writer.add_file(path, bytes, 0o644).expect("tar entry");
-        }
-        writer.finish_tar().expect("tar")
-    }
-
-    fn gz(bytes: &[u8]) -> Vec<u8> {
-        dx_archive::gzip(bytes).expect("gzip")
-    }
-
-    fn gem(require_path: &str, files: &[&str]) -> Vec<u8> {
-        let metadata = format!(
-            "--- !ruby/object:Gem::Specification\nname: x\nrequire_paths:\n- {require_path}\nfiles: []\n"
-        );
-        let entries: Vec<(&str, &[u8])> =
-            files.iter().map(|file| (*file, b"".as_slice())).collect();
-        let data = gz(&tar(&entries));
-        let packed = gz(metadata.as_bytes());
-        tar(&[("metadata.gz", &packed), ("data.tar.gz", &data)])
-    }
-
     type Summary = (String, String, Vec<String>, Vec<String>, bool);
 
     struct Index {
@@ -115,6 +92,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut writer = dx_archive::TarWriter::new();
+        for &(path, bytes) in files {
+            writer.add_file(path, bytes, 0o644).expect("tar entry");
+        }
+        writer.finish_tar().expect("tar")
+    }
+
+    fn gz(bytes: &[u8]) -> Vec<u8> {
+        dx_archive::gzip(bytes).expect("gzip")
+    }
+
+    fn gem(require_path: &str, files: &[&str]) -> Vec<u8> {
+        let metadata = format!(
+            "--- !ruby/object:Gem::Specification\nname: x\nrequire_paths:\n- {require_path}\nfiles: []\n"
+        );
+        let entries: Vec<(&str, &[u8])> =
+            files.iter().map(|file| (*file, b"".as_slice())).collect();
+        let data = gz(&tar(&entries));
+        let packed = gz(metadata.as_bytes());
+        tar(&[("metadata.gz", &packed), ("data.tar.gz", &data)])
     }
 
     fn set(gemfile: &str) -> tempfile::TempDir {

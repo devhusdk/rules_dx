@@ -21,6 +21,8 @@ mod tests {
         ("PATH", ""),
     ];
 
+    static SPAWN_LOCK: Mutex<()> = Mutex::new(());
+
     fn built(suffix: &str) -> PathBuf {
         from("DX_APPIMAGE_FILES", suffix)
     }
@@ -33,8 +35,6 @@ mod tests {
             .unwrap_or_else(|| panic!("no built file ending {suffix}"));
         dx_testing::resolve_runfiles(rel)
     }
-
-    static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
     fn spawn_guard() -> MutexGuard<'static, ()> {
         SPAWN_LOCK.lock().unwrap_or_else(PoisonError::into_inner)

@@ -6,17 +6,17 @@
 
 extern crate alloc;
 
-use std::ffi::{OsStr, OsString};
-use std::path::Path;
-
 mod driver;
 #[cfg(test)]
 mod driver_tests;
+
 mod dune;
 #[cfg(test)]
 mod dune_tests;
 #[cfg(test)]
 mod lib_tests;
+use std::ffi::{OsStr, OsString};
+use std::path::Path;
 
 #[must_use]
 /// Implements is driver.

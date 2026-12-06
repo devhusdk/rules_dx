@@ -4,6 +4,35 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+struct StatusRun {
+    exit: i32,
+    events: Vec<Value>,
+    stderr: String,
+}
+
+impl StatusRun {
+    fn check(&self, name: &str) -> &Value {
+        self.events
+            .iter()
+            .find(|event| event["event"] == "status" && event["name"] == name)
+            .unwrap_or_else(|| panic!("no {name} check in {:?}", self.events))
+    }
+
+    fn error_code(&self) -> Option<&str> {
+        self.events
+            .iter()
+            .find(|event| event["event"] == "error")
+            .and_then(|event| event["code"].as_str())
+    }
+
+    fn tools_record(&self) -> &Value {
+        self.events
+            .iter()
+            .find(|event| event["event"] == "capability" && event["name"] == "workspace:tools")
+            .expect("workspace:tools record")
+    }
+}
+
 fn read(key: &str) -> String {
     let rel = env::var(key).unwrap_or_else(|_| panic!("{key} must name a captured output"));
     let path: PathBuf = dx_testing::resolve_runfiles(&rel);
@@ -51,12 +80,6 @@ fn the_public_label_runs_real_commands_over_a_consumer_workspace() {
     );
 }
 
-struct StatusRun {
-    exit: i32,
-    events: Vec<Value>,
-    stderr: String,
-}
-
 fn status_run(key: &str) -> StatusRun {
     let text = read(key);
     let mut run = StatusRun {
@@ -76,29 +99,6 @@ fn status_run(key: &str) -> StatusRun {
         }
     }
     run
-}
-
-impl StatusRun {
-    fn check(&self, name: &str) -> &Value {
-        self.events
-            .iter()
-            .find(|event| event["event"] == "status" && event["name"] == name)
-            .unwrap_or_else(|| panic!("no {name} check in {:?}", self.events))
-    }
-
-    fn tools_record(&self) -> &Value {
-        self.events
-            .iter()
-            .find(|event| event["event"] == "capability" && event["name"] == "workspace:tools")
-            .expect("workspace:tools record")
-    }
-
-    fn error_code(&self) -> Option<&str> {
-        self.events
-            .iter()
-            .find(|event| event["event"] == "error")
-            .and_then(|event| event["code"].as_str())
-    }
 }
 
 #[test]

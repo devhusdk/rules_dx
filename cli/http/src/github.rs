@@ -23,6 +23,44 @@ pub struct GitHub {
 }
 
 impl GitHub {
+    fn authorization(&self) -> Result<String, Error> {
+        self.token
+            .as_deref()
+            .map(|token| format!("Bearer {token}"))
+            .ok_or_else(|| {
+                Error::Config("GitHub needs a token; set GITHUB_TOKEN or GH_TOKEN".to_owned())
+            })
+    }
+
+    fn client(&self) -> Result<&Client, Error> {
+        self.client
+            .get_or_init(|| {
+                Client::new(Settings {
+                    https_only: self.api.starts_with("https://"),
+                    user_agent: "dx".to_owned(),
+                    ..Settings::default()
+                })
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// Download.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn download(&self, url: &str, dest: &Path, limit: u64) -> Result<String, Error> {
+        let bearer = self.authorization()?;
+        let headers = [
+            ("Authorization", bearer.as_str()),
+            ("Accept", "application/vnd.github+json"),
+            ("X-GitHub-Api-Version", "2022-11-28"),
+        ];
+        self.client()?.download_to(url, &headers, dest, limit)
+    }
+
     /// From env.
     #[must_use]
     #[inline]
@@ -43,6 +81,13 @@ impl GitHub {
         github
     }
 
+    /// Graphql endpoint.
+    #[must_use]
+    #[inline]
+    pub fn graphql_endpoint(&self) -> &str {
+        &self.graphql
+    }
+
     /// New.
     #[must_use]
     #[inline]
@@ -57,14 +102,6 @@ impl GitHub {
             repo: OnceLock::new(),
             client: OnceLock::new(),
         }
-    }
-
-    /// With repo.
-    #[must_use]
-    #[inline]
-    pub fn with_repo(self, repo: &str) -> Self {
-        self.repo.get_or_init(|| repo.to_owned());
-        self
     }
 
     #[expect(
@@ -106,35 +143,6 @@ impl GitHub {
         Ok(format!("{}/repos/{}{path}", self.api, self.repo()?))
     }
 
-    /// Graphql endpoint.
-    #[must_use]
-    #[inline]
-    pub fn graphql_endpoint(&self) -> &str {
-        &self.graphql
-    }
-
-    fn client(&self) -> Result<&Client, Error> {
-        self.client
-            .get_or_init(|| {
-                Client::new(Settings {
-                    https_only: self.api.starts_with("https://"),
-                    user_agent: "dx".to_owned(),
-                    ..Settings::default()
-                })
-            })
-            .as_ref()
-            .map_err(Clone::clone)
-    }
-
-    fn authorization(&self) -> Result<String, Error> {
-        self.token
-            .as_deref()
-            .map(|token| format!("Bearer {token}"))
-            .ok_or_else(|| {
-                Error::Config("GitHub needs a token; set GITHUB_TOKEN or GH_TOKEN".to_owned())
-            })
-    }
-
     /// Send.
     ///
     /// # Errors
@@ -154,20 +162,12 @@ impl GitHub {
             .send(method, url, &headers, body, REPLY_LIMIT)
     }
 
-    /// Download.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
+    /// With repo.
+    #[must_use]
     #[inline]
-    pub fn download(&self, url: &str, dest: &Path, limit: u64) -> Result<String, Error> {
-        let bearer = self.authorization()?;
-        let headers = [
-            ("Authorization", bearer.as_str()),
-            ("Accept", "application/vnd.github+json"),
-            ("X-GitHub-Api-Version", "2022-11-28"),
-        ];
-        self.client()?.download_to(url, &headers, dest, limit)
+    pub fn with_repo(self, repo: &str) -> Self {
+        self.repo.get_or_init(|| repo.to_owned());
+        self
     }
 }
 

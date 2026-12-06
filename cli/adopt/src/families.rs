@@ -445,6 +445,10 @@ mod tests {
     use dx_config::{config, schema};
     use dx_test_scratch::{scratch, write};
 
+    const MODULE_FILE: &str = "MODULE.bazel";
+
+    const MODULE: &str =
+        "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
     #[test]
     fn a_disabled_family_adds_its_mark() {
         let config = config::parse("schema_version = 1\n\n[families.go]\ndisabled = true\n")
@@ -465,10 +469,6 @@ mod tests {
             "{plain_marks:?}"
         );
     }
-
-    const MODULE_FILE: &str = "MODULE.bazel";
-    const MODULE: &str =
-        "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
     #[test]
     fn a_snapshot_lists_the_files_once_until_it_drops() {

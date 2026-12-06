@@ -21,99 +21,12 @@ const VERSION_PIN: &str = ".dx/pins";
 const CONSUMER_FIXTURE: &str = "tests/consumer/consumer.MODULE.bazel";
 const CONSUMER_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"";
 
+const MODULE_NAME: &str = "name = \"rules_dx\"";
+
 struct Edit {
     marker: &'static str,
     after: Option<&'static str>,
     pin: bool,
-}
-
-const fn version(marker: &'static str) -> Edit {
-    Edit {
-        marker,
-        after: None,
-        pin: false,
-    }
-}
-
-const fn pin(marker: &'static str) -> Edit {
-    Edit {
-        marker,
-        after: None,
-        pin: true,
-    }
-}
-
-const MODULE_NAME: &str = "name = \"rules_dx\"";
-
-fn targets() -> Vec<(&'static str, Vec<Edit>)> {
-    vec![
-        (
-            "MODULE.bazel",
-            vec![Edit {
-                marker: "    version = \"",
-                after: Some(MODULE_NAME),
-                pin: false,
-            }],
-        ),
-        (PINS_FILE, vec![version("DX_VERSION = \"")]),
-        (
-            "cli/adopt/src/version.rs",
-            vec![
-                version("DX_VERSION: &str = \""),
-                version("MODULE_VERSION: &str = \""),
-            ],
-        ),
-        (
-            "cli/shim/src/protocol.rs",
-            vec![version("SHIM_VERSION: &str = \"")],
-        ),
-        (
-            "cli/adopt/src/scaffold.rs",
-            vec![pin("CONSUMER_WORKFLOW_PIN: &str = \"")],
-        ),
-        (
-            "examples/docs-ci/caller.yml",
-            vec![pin("reusable-docs.yml@")],
-        ),
-        ("docs/github-ci.md", vec![pin("reusable-docs.yml@")]),
-        (
-            CONSUMER_WORKFLOW,
-            vec![
-                pin(SCAN_ACTION_PIN),
-                pin(HELPER_ACTION_PIN),
-                pin(FREE_DISK_ACTION_PIN),
-            ],
-        ),
-        (
-            DOCS_WORKFLOW,
-            vec![pin(SCAN_ACTION_PIN), pin(HELPER_ACTION_PIN)],
-        ),
-    ]
-}
-
-fn valid_version(text: &str) -> bool {
-    let (core, pre) = match text.split_once('-') {
-        Some((core, pre)) => (core, Some(pre)),
-        None => (text, None),
-    };
-    let parts: Vec<&str> = core.split('.').collect();
-    let number = |part: &&str| {
-        !part.is_empty()
-            && part.chars().all(|c| c.is_ascii_digit())
-            && (*part == "0" || !part.starts_with('0'))
-    };
-    parts.len() == 3
-        && parts.iter().all(number)
-        && pre.is_none_or(|pre| {
-            !pre.is_empty()
-                && pre
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-        })
-}
-
-fn valid_commit(text: &str) -> bool {
-    text.len() == 40 && text.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
 }
 
 #[derive(Debug)]
@@ -211,6 +124,93 @@ impl core::error::Error for BumpError {
             | Self::Workspace => None,
         }
     }
+}
+
+const fn version(marker: &'static str) -> Edit {
+    Edit {
+        marker,
+        after: None,
+        pin: false,
+    }
+}
+
+const fn pin(marker: &'static str) -> Edit {
+    Edit {
+        marker,
+        after: None,
+        pin: true,
+    }
+}
+
+fn targets() -> Vec<(&'static str, Vec<Edit>)> {
+    vec![
+        (
+            "MODULE.bazel",
+            vec![Edit {
+                marker: "    version = \"",
+                after: Some(MODULE_NAME),
+                pin: false,
+            }],
+        ),
+        (PINS_FILE, vec![version("DX_VERSION = \"")]),
+        (
+            "cli/adopt/src/version.rs",
+            vec![
+                version("DX_VERSION: &str = \""),
+                version("MODULE_VERSION: &str = \""),
+            ],
+        ),
+        (
+            "cli/shim/src/protocol.rs",
+            vec![version("SHIM_VERSION: &str = \"")],
+        ),
+        (
+            "cli/adopt/src/scaffold.rs",
+            vec![pin("CONSUMER_WORKFLOW_PIN: &str = \"")],
+        ),
+        (
+            "examples/docs-ci/caller.yml",
+            vec![pin("reusable-docs.yml@")],
+        ),
+        ("docs/github-ci.md", vec![pin("reusable-docs.yml@")]),
+        (
+            CONSUMER_WORKFLOW,
+            vec![
+                pin(SCAN_ACTION_PIN),
+                pin(HELPER_ACTION_PIN),
+                pin(FREE_DISK_ACTION_PIN),
+            ],
+        ),
+        (
+            DOCS_WORKFLOW,
+            vec![pin(SCAN_ACTION_PIN), pin(HELPER_ACTION_PIN)],
+        ),
+    ]
+}
+
+fn valid_version(text: &str) -> bool {
+    let (core, pre) = match text.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (text, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    let number = |part: &&str| {
+        !part.is_empty()
+            && part.chars().all(|c| c.is_ascii_digit())
+            && (*part == "0" || !part.starts_with('0'))
+    };
+    parts.len() == 3
+        && parts.iter().all(number)
+        && pre.is_none_or(|pre| {
+            !pre.is_empty()
+                && pre
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        })
+}
+
+fn valid_commit(text: &str) -> bool {
+    text.len() == 40 && text.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
 }
 
 fn rewrite(text: &str, edit: &Edit, value: &str) -> Option<String> {

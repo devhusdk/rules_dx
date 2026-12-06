@@ -6,6 +6,10 @@ mod tests {
     };
     use dx_release_tools::render_bcr_source_for_digest;
 
+    const LINUX: &[&str] = &["debian11", "ubuntu2204"];
+
+    const MACOS: &[&str] = &["macos_arm64"];
+
     fn template(name: &str) -> String {
         dx_testing::read_runfiles(&format!(".bcr/{name}"))
     }
@@ -51,7 +55,6 @@ mod tests {
             .map(|item| item.as_str().expect("a string"))
             .collect()
     }
-
     #[test]
     fn presubmit_covers_five_platforms_and_the_dx_commands() {
         let presubmit = yaml("presubmit.yml");
@@ -74,9 +77,6 @@ mod tests {
         assert_eq!(strings(&all["build_targets"]), ["//..."]);
         assert_eq!(strings(&all["test_targets"]), ["//..."]);
     }
-
-    const LINUX: &[&str] = &["debian11", "ubuntu2204"];
-    const MACOS: &[&str] = &["macos_arm64"];
 
     fn count(targets: &[(String, String)], target: &str) -> usize {
         targets

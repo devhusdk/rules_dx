@@ -139,59 +139,31 @@ impl Node {
 }
 
 impl Scanner<'_> {
-    fn skip_ws(&mut self) {
-        while self
-            .bytes
-            .get(self.at)
-            .is_some_and(|&right| matches!(right, b' ' | b'\t' | b'\n' | b'\r'))
-        {
+    fn array(&mut self, depth: usize) -> Result<Node, NotebookError> {
+        let start = self.at;
+        self.at += 1;
+        let mut items = Vec::new();
+        self.skip_ws();
+        if self.bytes.get(self.at) == Some(&b']') {
             self.at += 1;
+            return Ok(Node::Array((start, self.at), items));
+        }
+        loop {
+            items.push(self.value(depth + 1)?);
+            self.skip_ws();
+            match self.bytes.get(self.at) {
+                Some(&b',') => self.at += 1,
+                Some(&b']') => {
+                    self.at += 1;
+                    return Ok(Node::Array((start, self.at), items));
+                }
+                _ => return self.fail("expected ',' or ']'"),
+            }
         }
     }
 
     fn fail<T>(&self, what: &str) -> Result<T, NotebookError> {
         Err(NotebookError::Json(format!("{what} at byte {}", self.at)))
-    }
-
-    fn value(&mut self, depth: usize) -> Result<Node, NotebookError> {
-        if depth > MAX_DEPTH {
-            return self.fail("nesting too deep");
-        }
-        self.skip_ws();
-        match self.bytes.get(self.at) {
-            Some(&b'{') => self.object(depth),
-            Some(&b'[') => self.array(depth),
-            Some(&b'"') => Ok(Node::Str(self.string()?)),
-            Some(_) => {
-                let start = self.at;
-                while self.bytes.get(self.at).is_some_and(|&right| {
-                    !matches!(right, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r')
-                }) {
-                    self.at += 1;
-                }
-                if self.at == start {
-                    return self.fail("unexpected byte");
-                }
-                Ok(Node::Lit((start, self.at)))
-            }
-            None => self.fail("unexpected end"),
-        }
-    }
-
-    fn string(&mut self) -> Result<Span, NotebookError> {
-        let start = self.at;
-        self.at += 1;
-        loop {
-            match self.bytes.get(self.at) {
-                Some(&b'"') => {
-                    self.at += 1;
-                    return Ok((start, self.at));
-                }
-                Some(&b'\\') => self.at += 2,
-                Some(_) => self.at += 1,
-                None => return self.fail("unterminated string"),
-            }
-        }
     }
 
     fn object(&mut self, depth: usize) -> Result<Node, NotebookError> {
@@ -234,51 +206,93 @@ impl Scanner<'_> {
         }
     }
 
-    fn array(&mut self, depth: usize) -> Result<Node, NotebookError> {
+    fn skip_ws(&mut self) {
+        while self
+            .bytes
+            .get(self.at)
+            .is_some_and(|&right| matches!(right, b' ' | b'\t' | b'\n' | b'\r'))
+        {
+            self.at += 1;
+        }
+    }
+
+    fn string(&mut self) -> Result<Span, NotebookError> {
         let start = self.at;
         self.at += 1;
-        let mut items = Vec::new();
-        self.skip_ws();
-        if self.bytes.get(self.at) == Some(&b']') {
-            self.at += 1;
-            return Ok(Node::Array((start, self.at), items));
-        }
         loop {
-            items.push(self.value(depth + 1)?);
-            self.skip_ws();
             match self.bytes.get(self.at) {
-                Some(&b',') => self.at += 1,
-                Some(&b']') => {
+                Some(&b'"') => {
                     self.at += 1;
-                    return Ok(Node::Array((start, self.at), items));
+                    return Ok((start, self.at));
                 }
-                _ => return self.fail("expected ',' or ']'"),
+                Some(&b'\\') => self.at += 2,
+                Some(_) => self.at += 1,
+                None => return self.fail("unterminated string"),
             }
+        }
+    }
+
+    fn value(&mut self, depth: usize) -> Result<Node, NotebookError> {
+        if depth > MAX_DEPTH {
+            return self.fail("nesting too deep");
+        }
+        self.skip_ws();
+        match self.bytes.get(self.at) {
+            Some(&b'{') => self.object(depth),
+            Some(&b'[') => self.array(depth),
+            Some(&b'"') => Ok(Node::Str(self.string()?)),
+            Some(_) => {
+                let start = self.at;
+                while self.bytes.get(self.at).is_some_and(|&right| {
+                    !matches!(right, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r')
+                }) {
+                    self.at += 1;
+                }
+                if self.at == start {
+                    return self.fail("unexpected byte");
+                }
+                Ok(Node::Lit((start, self.at)))
+            }
+            None => self.fail("unexpected end"),
         }
     }
 }
 
 impl<'a> Notebook<'a> {
-    /// Parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn parse(text: &'a str) -> Result<Self, NotebookError> {
-        let _unused = serde_json::from_str::<serde_json::Value>(text)
-            .map_err(|err| NotebookError::Json(err.to_string()))?;
-        let mut scanner = Scanner {
-            at: 0,
-            bytes: text.as_bytes(),
+    fn cell(&self, raw: &Node) -> Result<Cell, NotebookError> {
+        if !matches!(*raw, Node::Object(..)) {
+            return Err(NotebookError::Format("a cell is not an object".to_owned()));
+        }
+        let kind = member(raw, "cell_type")
+            .and_then(|node| self.string_value(node))
+            .ok_or_else(|| NotebookError::Format("a cell has no cell_type".to_owned()))?;
+        let source = match member(raw, "source") {
+            None => None,
+            Some(&Node::Str(span)) => Some(Source::Single(span)),
+            Some(&Node::Array(span, ref items)) => {
+                let mut lines = Vec::with_capacity(items.len());
+                for item in items {
+                    let &Node::Str(line) = item else {
+                        return Err(NotebookError::Format(
+                            "a source array holds a non-string".to_owned(),
+                        ));
+                    };
+                    lines.push(line);
+                }
+                Some(Source::Lines(span, lines))
+            }
+            Some(_) => {
+                return Err(NotebookError::Format(
+                    "a cell source is neither a string nor an array".to_owned(),
+                ));
+            }
         };
-        let root = scanner.value(0)?;
-        Self::from_root(text, &root)
-    }
-
-    fn lit(&self, node: &Node) -> &'a str {
-        let (start, end) = node.span();
-        self.text.get(start..end).unwrap_or_default()
+        Ok(Cell {
+            execution_count: member(raw, "execution_count").map(Node::span),
+            kind,
+            outputs: member(raw, "outputs").map(Node::span),
+            source,
+        })
     }
 
     fn from_root(text: &'a str, root: &Node) -> Result<Self, NotebookError> {
@@ -317,20 +331,19 @@ impl<'a> Notebook<'a> {
         })
     }
 
-    fn present<'n>(&self, node: Option<&'n Node>) -> Option<&'n Node> {
-        node.filter(|&n| !(matches!(*n, Node::Lit(_)) && self.lit(n) == "null"))
-    }
-
-    fn string_value(&self, node: &Node) -> Option<String> {
-        match *node {
-            Node::Str(span) => Some(
-                decode_string(self.text, span)
-                    .into_iter()
-                    .map(|(ch, _)| ch)
-                    .collect(),
-            ),
-            Node::Object(..) | Node::Array(..) | Node::Lit(_) => None,
-        }
+    /// Index.
+    #[must_use]
+    #[inline]
+    pub fn index(&self) -> Vec<CellIndex> {
+        self.cells
+            .iter()
+            .map(|cell| CellIndex {
+                execution_count: cell.execution_count,
+                kind: cell.kind.clone(),
+                outputs: cell.outputs,
+                source: cell.source.as_ref().map(source_span),
+            })
+            .collect()
     }
 
     fn language(&self, root: &Node) -> Option<String> {
@@ -356,113 +369,9 @@ impl<'a> Notebook<'a> {
         }
     }
 
-    fn cell(&self, raw: &Node) -> Result<Cell, NotebookError> {
-        if !matches!(*raw, Node::Object(..)) {
-            return Err(NotebookError::Format("a cell is not an object".to_owned()));
-        }
-        let kind = member(raw, "cell_type")
-            .and_then(|node| self.string_value(node))
-            .ok_or_else(|| NotebookError::Format("a cell has no cell_type".to_owned()))?;
-        let source = match member(raw, "source") {
-            None => None,
-            Some(&Node::Str(span)) => Some(Source::Single(span)),
-            Some(&Node::Array(span, ref items)) => {
-                let mut lines = Vec::with_capacity(items.len());
-                for item in items {
-                    let &Node::Str(line) = item else {
-                        return Err(NotebookError::Format(
-                            "a source array holds a non-string".to_owned(),
-                        ));
-                    };
-                    lines.push(line);
-                }
-                Some(Source::Lines(span, lines))
-            }
-            Some(_) => {
-                return Err(NotebookError::Format(
-                    "a cell source is neither a string nor an array".to_owned(),
-                ));
-            }
-        };
-        Ok(Cell {
-            execution_count: member(raw, "execution_count").map(Node::span),
-            kind,
-            outputs: member(raw, "outputs").map(Node::span),
-            source,
-        })
-    }
-
-    /// Index.
-    #[must_use]
-    #[inline]
-    pub fn index(&self) -> Vec<CellIndex> {
-        self.cells
-            .iter()
-            .map(|cell| CellIndex {
-                execution_count: cell.execution_count,
-                kind: cell.kind.clone(),
-                outputs: cell.outputs,
-                source: cell.source.as_ref().map(source_span),
-            })
-            .collect()
-    }
-
-    fn source_chars(&self, cell: &Cell) -> Option<(Vec<(char, usize)>, usize)> {
-        match *cell.source.as_ref()? {
-            Source::Single(span) => Some((decode_string(self.text, span), span.1 - 1)),
-            Source::Lines(span, ref lines) => {
-                let mut chars = Vec::new();
-                for line in lines {
-                    chars.extend(decode_string(self.text, *line));
-                }
-                let end = lines.last().map_or(span.0 + 1, |line| line.1 - 1);
-                Some((chars, end))
-            }
-        }
-    }
-
-    fn source_text(&self, cell: &Cell) -> Option<String> {
-        self.source_chars(cell)
-            .map(|(chars, _)| chars.into_iter().map(|(ch, _)| ch).collect())
-    }
-
-    /// Python script.
-    #[must_use]
-    #[inline]
-    pub fn python_script(&self) -> Option<PythonScript> {
-        let mut source = String::from(PYTHON_PRELUDE);
-        source.push('\n');
-        let mut lines = 1u64;
-        let mut cells = Vec::new();
-        for (at, cell) in self.cells.iter().enumerate() {
-            if cell.kind != "code" {
-                continue;
-            }
-            let text = match cell.source {
-                Some(_) => self.source_text(cell)?,
-                None => String::new(),
-            };
-            let text = text.replace("\r\n", "\n").replace('\r', "\n");
-            let cell_magic = text.trim_start().starts_with("%%");
-            cells.push(ScriptCell {
-                cell: at as u64 + 1,
-                first_line: lines + 1,
-            });
-            for line in text.split('\n') {
-                let trimmed = line.trim_start();
-                if !cell_magic {
-                    if trimmed.starts_with('%') || trimmed.starts_with('!') {
-                        source.push_str(line.strip_suffix(trimmed).unwrap_or_default());
-                        source.push_str("pass");
-                    } else {
-                        source.push_str(line);
-                    }
-                }
-                source.push('\n');
-                lines += 1;
-            }
-        }
-        Some(PythonScript { cells, source })
+    fn lit(&self, node: &Node) -> &'a str {
+        let (start, end) = node.span();
+        self.text.get(start..end).unwrap_or_default()
     }
 
     /// Locate.
@@ -512,6 +421,97 @@ impl<'a> Notebook<'a> {
         let line_start = before.rfind('\n').map_or(0, |at| at + 1);
         let col = before.get(line_start..).unwrap_or_default().chars().count() as u64 + 1;
         Some((line, col))
+    }
+
+    /// Parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn parse(text: &'a str) -> Result<Self, NotebookError> {
+        let _unused = serde_json::from_str::<serde_json::Value>(text)
+            .map_err(|err| NotebookError::Json(err.to_string()))?;
+        let mut scanner = Scanner {
+            at: 0,
+            bytes: text.as_bytes(),
+        };
+        let root = scanner.value(0)?;
+        Self::from_root(text, &root)
+    }
+
+    fn present<'n>(&self, node: Option<&'n Node>) -> Option<&'n Node> {
+        node.filter(|&n| !(matches!(*n, Node::Lit(_)) && self.lit(n) == "null"))
+    }
+
+    /// Python script.
+    #[must_use]
+    #[inline]
+    pub fn python_script(&self) -> Option<PythonScript> {
+        let mut source = String::from(PYTHON_PRELUDE);
+        source.push('\n');
+        let mut lines = 1u64;
+        let mut cells = Vec::new();
+        for (at, cell) in self.cells.iter().enumerate() {
+            if cell.kind != "code" {
+                continue;
+            }
+            let text = match cell.source {
+                Some(_) => self.source_text(cell)?,
+                None => String::new(),
+            };
+            let text = text.replace("\r\n", "\n").replace('\r', "\n");
+            let cell_magic = text.trim_start().starts_with("%%");
+            cells.push(ScriptCell {
+                cell: at as u64 + 1,
+                first_line: lines + 1,
+            });
+            for line in text.split('\n') {
+                let trimmed = line.trim_start();
+                if !cell_magic {
+                    if trimmed.starts_with('%') || trimmed.starts_with('!') {
+                        source.push_str(line.strip_suffix(trimmed).unwrap_or_default());
+                        source.push_str("pass");
+                    } else {
+                        source.push_str(line);
+                    }
+                }
+                source.push('\n');
+                lines += 1;
+            }
+        }
+        Some(PythonScript { cells, source })
+    }
+
+    fn source_chars(&self, cell: &Cell) -> Option<(Vec<(char, usize)>, usize)> {
+        match *cell.source.as_ref()? {
+            Source::Single(span) => Some((decode_string(self.text, span), span.1 - 1)),
+            Source::Lines(span, ref lines) => {
+                let mut chars = Vec::new();
+                for line in lines {
+                    chars.extend(decode_string(self.text, *line));
+                }
+                let end = lines.last().map_or(span.0 + 1, |line| line.1 - 1);
+                Some((chars, end))
+            }
+        }
+    }
+
+    fn source_text(&self, cell: &Cell) -> Option<String> {
+        self.source_chars(cell)
+            .map(|(chars, _)| chars.into_iter().map(|(ch, _)| ch).collect())
+    }
+
+    fn string_value(&self, node: &Node) -> Option<String> {
+        match *node {
+            Node::Str(span) => Some(
+                decode_string(self.text, span)
+                    .into_iter()
+                    .map(|(ch, _)| ch)
+                    .collect(),
+            ),
+            Node::Object(..) | Node::Array(..) | Node::Lit(_) => None,
+        }
     }
 }
 

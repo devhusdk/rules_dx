@@ -36,10 +36,22 @@ single_version_override(
 ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
-    fn write(path: &Path, bytes: &[u8]) {
-        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        fs::write(path, bytes).expect("write");
-    }
+    const UNSHIPPED: [&str; 5] = [
+        ".github/workflows/ci.yml",
+        "docs/guide.md",
+        "examples/demo/BUILD.bazel",
+        "MODULE.bazel.lock",
+        "core/quality/testdata/case.txt",
+    ];
+
+    const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
+bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
+include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
+local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
+
+    const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
+
+    const FILLED_RUNTIMES: &[u8] = b"{\"macos_aarch64\": {}}\n";
 
     struct Fixture {
         dir: tempfile::TempDir,
@@ -49,15 +61,36 @@ ext = use_extension("//lib:defs.bzl", "ext")
         head: String,
     }
 
-    const UNSHIPPED: [&str; 5] = [
-        ".github/workflows/ci.yml",
-        "docs/guide.md",
-        "examples/demo/BUILD.bazel",
-        "MODULE.bazel.lock",
-        "core/quality/testdata/case.txt",
-    ];
-
     impl Fixture {
+        fn advance(&self) -> String {
+            write(&self.repo.join("later.txt"), b"later\n");
+            let _unused7 =
+                dx_test_scratch::git(&self.repo, &self.repo, &["add", "later.txt"]).unwrap();
+            let _unused8 =
+                dx_test_scratch::git(&self.repo, &self.repo, &["commit", "-q", "-m", "later"])
+                    .unwrap();
+            dx_test_scratch::git(&self.repo, &self.repo, &["rev-parse", "HEAD"]).unwrap()
+        }
+
+        fn archive(&self, name: &str) -> PathBuf {
+            let path = self.path(name);
+            let _unused9 =
+                build_source_archive(&self.repo, &self.candidate(), &path, &[]).expect("archive");
+            path
+        }
+
+        fn candidate(&self) -> Candidate {
+            Candidate::new(VERSION, &self.head).expect("candidate")
+        }
+
+        fn ls_remote(&self, remote: &Path) -> Result<String, GitError> {
+            ls_remote_output(
+                Some(&self.repo),
+                remote.to_str().expect("utf8"),
+                &self.candidate(),
+            )
+        }
+
         fn new() -> Self {
             let dir = tempfile::Builder::new()
                 .prefix("dx-candidate-")
@@ -124,12 +157,22 @@ ext = use_extension("//lib:defs.bzl", "ext")
             }
         }
 
-        fn candidate(&self) -> Candidate {
-            Candidate::new(VERSION, &self.head).expect("candidate")
-        }
-
         fn path(&self, name: &str) -> PathBuf {
             self.dir.path().join(name)
+        }
+
+        fn push_tag(&self, remote: &Path) {
+            let _unused6 = dx_test_scratch::git(
+                &self.repo,
+                &self.repo,
+                &[
+                    "push",
+                    "-q",
+                    remote.to_str().expect("utf8"),
+                    &format!("refs/tags/{TAG}"),
+                ],
+            )
+            .unwrap();
         }
 
         fn refs(&self) -> (String, String) {
@@ -148,45 +191,11 @@ ext = use_extension("//lib:defs.bzl", "ext")
                 .unwrap(),
             )
         }
+    }
 
-        fn ls_remote(&self, remote: &Path) -> Result<String, GitError> {
-            ls_remote_output(
-                Some(&self.repo),
-                remote.to_str().expect("utf8"),
-                &self.candidate(),
-            )
-        }
-
-        fn push_tag(&self, remote: &Path) {
-            let _unused6 = dx_test_scratch::git(
-                &self.repo,
-                &self.repo,
-                &[
-                    "push",
-                    "-q",
-                    remote.to_str().expect("utf8"),
-                    &format!("refs/tags/{TAG}"),
-                ],
-            )
-            .unwrap();
-        }
-
-        fn advance(&self) -> String {
-            write(&self.repo.join("later.txt"), b"later\n");
-            let _unused7 =
-                dx_test_scratch::git(&self.repo, &self.repo, &["add", "later.txt"]).unwrap();
-            let _unused8 =
-                dx_test_scratch::git(&self.repo, &self.repo, &["commit", "-q", "-m", "later"])
-                    .unwrap();
-            dx_test_scratch::git(&self.repo, &self.repo, &["rev-parse", "HEAD"]).unwrap()
-        }
-
-        fn archive(&self, name: &str) -> PathBuf {
-            let path = self.path(name);
-            let _unused9 =
-                build_source_archive(&self.repo, &self.candidate(), &path, &[]).expect("archive");
-            path
-        }
+    fn write(path: &Path, bytes: &[u8]) {
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(path, bytes).expect("write");
     }
 
     fn members(archive: &Path) -> Vec<(String, Vec<u8>, u32)> {
@@ -225,11 +234,6 @@ ext = use_extension("//lib:defs.bzl", "ext")
             read_git_state(Some(&fixture.repo), TAG)
         }))
     }
-
-    const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
-bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
-include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
-local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
     fn commit_consumer(fixture: &mut Fixture, extra: &[(&str, &[u8])]) {
         let consumer = fixture.repo.join("e2e");
@@ -458,8 +462,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         assert_eq!(member(".gitattributes"), b"*.cmd text eol=crlf\n");
     }
 
-    const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
-
     #[test]
     fn archive_swaps_in_only_the_pins_file() {
         let fixture = Fixture::new();
@@ -606,8 +608,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             want
         );
     }
-
-    const FILLED_RUNTIMES: &[u8] = b"{\"macos_aarch64\": {}}\n";
 
     #[test]
     fn release_source_with_overrides_verifies_and_carries_them() {

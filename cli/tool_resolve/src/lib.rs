@@ -3,6 +3,9 @@
 /// The `cli` module.
 pub mod cli;
 
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 use core::time::Duration;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
@@ -10,10 +13,15 @@ use dx_process_core::capture::RunOptions;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
+
 use std::process::Command;
 
 /// The `RESOLVE_CODE` constant.
 pub const RESOLVE_CODE: &str = "tool_resolve_failed";
+
+const MAX_DETAIL_CHARS: usize = 400;
+
+const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 /// The `ResolveError` enum.
 #[derive(Debug, thiserror::Error)]
@@ -93,22 +101,6 @@ pub struct CommandBazel {
     pub dir: PathBuf,
 }
 
-const MAX_DETAIL_CHARS: usize = 400;
-
-const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
-
-fn run_detail(bin: &Path, error: &RunError) -> String {
-    match error {
-        RunError::Spawn {
-            source,
-            command: _command,
-        } => {
-            format!("could not run {}: {source}", bin.display())
-        }
-        other => other.to_string(),
-    }
-}
-
 impl Bazel for CommandBazel {
     #[inline]
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
@@ -171,6 +163,18 @@ impl CommandBazel {
             return Err(failed(format!("bazel info {key} printed nothing")));
         }
         Ok(value)
+    }
+}
+
+fn run_detail(bin: &Path, error: &RunError) -> String {
+    match error {
+        RunError::Spawn {
+            source,
+            command: _command,
+        } => {
+            format!("could not run {}: {source}", bin.display())
+        }
+        other => other.to_string(),
     }
 }
 
@@ -382,7 +386,3 @@ pub fn resolve(
     }
     Ok(path)
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

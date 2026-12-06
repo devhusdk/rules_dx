@@ -39,6 +39,482 @@ pub const EVENTS: &[&str] = &[
     "tools",
 ];
 
+const CHANGED_LINE_RESULTS: &[&str] = &[
+    "pass",
+    "fail",
+    "not-applicable",
+    "incomplete",
+    "unavailable",
+];
+
+/// The failing case limit.
+pub const FAILING_CASE_LIMIT: usize = 10;
+
+/// The event message limit.
+pub const EVENT_MESSAGE_LIMIT: usize = 1024;
+
+/// The build failure record version.
+pub const BUILD_FAILURE_RECORD_VERSION: u64 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The status event.
+pub struct StatusEvent {
+    /// The detail.
+    pub detail: String,
+    /// The hint.
+    pub hint: String,
+    /// The name.
+    pub name: String,
+    /// The severity.
+    pub severity: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The owned file event.
+pub struct OwnedFileEvent {
+    /// The owns.
+    pub owns: String,
+    /// The path.
+    pub path: String,
+    /// The state.
+    pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The family tools event.
+pub struct FamilyToolsEvent {
+    /// The capability.
+    pub capability: String,
+    /// The family.
+    pub family: String,
+    /// The tools.
+    pub tools: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The config file event.
+pub struct ConfigFileEvent {
+    /// The base.
+    pub base: Option<String>,
+    /// The edited.
+    pub edited: Option<bool>,
+    /// The file.
+    pub file: String,
+    /// The patch.
+    pub patch: Option<String>,
+    /// The role.
+    pub role: String,
+    /// The tool.
+    pub tool: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The plan finding event.
+pub struct PlanFindingEvent {
+    /// The after.
+    pub after: String,
+    /// The before.
+    pub before: String,
+    /// The file.
+    pub file: String,
+    /// The hint.
+    pub hint: String,
+    /// The kind.
+    pub kind: String,
+    /// The line.
+    pub line: usize,
+    /// The strength.
+    pub strength: String,
+    /// The subject.
+    pub subject: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The slot event.
+pub struct SlotEvent {
+    /// The action.
+    pub action: String,
+    /// The base.
+    pub base: Option<String>,
+    /// The branch.
+    pub branch: Option<String>,
+    /// The disk bytes.
+    pub disk_bytes: Option<u64>,
+    /// The holder.
+    pub holder: Option<String>,
+    /// The path.
+    pub path: String,
+    /// The reason.
+    pub reason: Option<String>,
+    /// The server.
+    pub server: bool,
+    /// The slot.
+    pub slot: Option<u32>,
+    /// The state.
+    pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The coverage event.
+pub struct CoverageEvent {
+    /// The cell.
+    pub cell: String,
+    /// The collector.
+    pub collector: Option<String>,
+    /// The covered lines.
+    pub covered_lines: u64,
+    /// The dirty.
+    pub dirty: bool,
+    /// The dx version.
+    pub dx_version: String,
+    /// The eligible files.
+    pub eligible_files: u64,
+    /// The eligible lines.
+    pub eligible_lines: u64,
+    /// The errors.
+    pub errors: u64,
+    /// The excluded files.
+    pub excluded_files: u64,
+    /// The excluded lines.
+    pub excluded_lines: u64,
+    /// The minimum.
+    pub minimum: Option<u32>,
+    /// The passed.
+    pub passed: bool,
+    /// The raw lines.
+    pub raw_lines: u64,
+    /// The sha.
+    pub sha: Option<String>,
+    /// The support files.
+    pub support_files: u64,
+    /// The unsupported files.
+    pub unsupported_files: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The changed line coverage event.
+pub struct ChangedLineCoverageEvent {
+    /// The base.
+    pub base: String,
+    /// The covered lines.
+    pub covered_lines: u64,
+    /// The dx version.
+    pub dx_version: String,
+    /// The eligible lines.
+    pub eligible_lines: u64,
+    /// The merge base.
+    pub merge_base: String,
+    /// The minimum.
+    pub minimum: u32,
+    /// The result.
+    pub result: String,
+    /// The uncovered.
+    pub uncovered: Vec<(String, u32)>,
+    /// The uninstrumented.
+    pub uninstrumented: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The summary event.
+pub struct SummaryEvent {
+    /// The disk bytes.
+    pub disk_bytes: Option<u64>,
+    /// The disk cache bytes.
+    pub disk_cache_bytes: Option<u64>,
+    /// The servers.
+    pub servers: u64,
+    /// The servers rss bytes.
+    pub servers_rss_bytes: u64,
+    /// The slots.
+    pub slots: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The capability event.
+pub struct CapabilityEvent {
+    /// The availability.
+    pub availability: String,
+    /// The detail.
+    pub detail: String,
+    /// The effect.
+    pub effect: String,
+    /// The flags.
+    pub flags: Vec<String>,
+    /// The name.
+    pub name: String,
+    /// The outputs.
+    pub outputs: Vec<String>,
+    /// The passthrough.
+    pub passthrough: bool,
+    /// The reports.
+    pub reports: Vec<String>,
+    /// The scope policy.
+    pub scope_policy: String,
+    /// The source.
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+/// The generation detail.
+pub struct GenerationDetail<'a> {
+    /// The fix.
+    pub fix: Option<(&'a str, &'a str)>,
+    /// The import.
+    pub import: Option<&'a str>,
+    /// The kind.
+    pub kind: Option<&'a str>,
+    /// The language.
+    pub language: &'a str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The failure facts.
+pub struct FailureFacts<'a> {
+    /// The cause.
+    pub cause: &'a str,
+    /// The excerpt.
+    pub excerpt: Option<&'a Excerpt>,
+    /// The next.
+    pub next: Option<&'a str>,
+    /// The status.
+    pub status: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The test outcome.
+pub struct TestOutcome {
+    /// The artifacts collected.
+    pub artifacts_collected: u64,
+    /// The artifacts invalid.
+    pub artifacts_invalid: u64,
+    /// The artifacts missing.
+    pub artifacts_missing: u64,
+    /// The attempt.
+    pub attempt: Option<u32>,
+    /// The cached.
+    pub cached: Option<bool>,
+    /// The cases.
+    pub cases: Vec<TestCase>,
+    /// The cases error.
+    pub cases_error: Option<u64>,
+    /// The cases failed.
+    pub cases_failed: Option<u64>,
+    /// The cases omitted.
+    pub cases_omitted: u64,
+    /// The cases skipped.
+    pub cases_skipped: Option<u64>,
+    /// The cases total.
+    pub cases_total: Option<u64>,
+    /// The configuration.
+    pub configuration: Option<String>,
+    /// The duration millis.
+    pub duration_millis: Option<u64>,
+    /// The evidence complete.
+    pub evidence_complete: bool,
+    /// The log path.
+    pub log_path: Option<String>,
+    /// The log tail.
+    pub log_tail: Option<String>,
+    /// The outcome.
+    pub outcome: String,
+    /// The outputs path.
+    pub outputs_path: Option<String>,
+    /// The run.
+    pub run: Option<u32>,
+    /// The shard.
+    pub shard: Option<u32>,
+    /// The status.
+    pub status: Option<String>,
+    /// The superseded.
+    pub superseded: bool,
+    /// The target.
+    pub target: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The test case.
+pub struct TestCase {
+    /// The classname.
+    pub classname: Option<String>,
+    /// The file.
+    pub file: Option<String>,
+    /// The line.
+    pub line: Option<u64>,
+    /// The message.
+    pub message: Option<String>,
+    /// The name.
+    pub name: String,
+    /// The outcome.
+    pub outcome: String,
+}
+
+impl TestCase {
+    fn is_failing(&self) -> bool {
+        self.outcome == "failed" || self.outcome == "error"
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The failure related.
+pub struct FailureRelated {
+    /// The applicability.
+    pub applicability: Option<String>,
+    /// The column.
+    pub column: Option<u64>,
+    /// The line.
+    pub line: Option<u64>,
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: Option<String>,
+    /// The replacement.
+    pub replacement: Option<String>,
+    /// The role.
+    pub role: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The failure diagnostic.
+pub struct FailureDiagnostic {
+    /// The code.
+    pub code: Option<String>,
+    /// The column.
+    pub column: Option<u64>,
+    /// The line.
+    pub line: Option<u64>,
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: Option<String>,
+    /// The related.
+    pub related: Vec<FailureRelated>,
+    /// The severity.
+    pub severity: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The build failure event.
+pub struct BuildFailureEvent {
+    /// The category.
+    pub category: String,
+    /// The configuration.
+    pub configuration: Option<String>,
+    /// The count.
+    pub count: u64,
+    /// The diagnostics.
+    pub diagnostics: Vec<FailureDiagnostic>,
+    /// The diagnostics status.
+    pub diagnostics_status: String,
+    /// The diagnostics total.
+    pub diagnostics_total: u64,
+    /// The exit code.
+    pub exit_code: Option<i64>,
+    /// The message.
+    pub message: Option<String>,
+    /// The mnemonic.
+    pub mnemonic: Option<String>,
+    /// The primary output.
+    pub primary_output: Option<String>,
+    /// The stage.
+    pub stage: String,
+    /// The target.
+    pub target: Option<String>,
+    /// The target kind.
+    pub target_kind: String,
+    /// The targets.
+    pub targets: Vec<String>,
+    /// The tool.
+    pub tool: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The finished counts.
+pub struct FinishedCounts {
+    /// The actions.
+    pub actions: Option<ActionCounts>,
+    /// The changes.
+    pub changes: Option<[u64; 2]>,
+    /// The diagnostics.
+    pub diagnostics: Option<[u64; 3]>,
+    /// The effects.
+    pub effects: Option<[u64; 2]>,
+    /// The findings.
+    pub findings: Option<FindingCounts>,
+    /// The results complete.
+    pub results_complete: Option<bool>,
+    /// The run id.
+    pub run_id: Option<String>,
+    /// The tests.
+    pub tests: Option<TestCounts>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The finding counts.
+pub struct FindingCounts {
+    /// The by rule.
+    pub by_rule: BTreeMap<String, u64>,
+    /// The by tool.
+    pub by_tool: BTreeMap<String, u64>,
+    /// The omitted.
+    pub omitted: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The action counts.
+pub struct ActionCounts {
+    /// The created.
+    pub created: u64,
+    /// The disk.
+    pub disk: u64,
+    /// The executed.
+    pub executed: u64,
+    /// The local.
+    pub local: u64,
+    /// The remote.
+    pub remote: u64,
+}
+
+impl Add for ActionCounts {
+    type Output = Self;
+
+    #[inline]
+    fn add(self, other: Self) -> Self {
+        Self {
+            created: self.created.saturating_add(other.created),
+            disk: self.disk.saturating_add(other.disk),
+            executed: self.executed.saturating_add(other.executed),
+            local: self.local.saturating_add(other.local),
+            remote: self.remote.saturating_add(other.remote),
+        }
+    }
+}
+
+impl ActionCounts {
+    #[must_use]
+    /// Implements cached.
+    #[inline]
+    pub const fn cached(&self) -> u64 {
+        self.disk
+            .saturating_add(self.remote)
+            .saturating_add(self.local)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The test counts.
+pub struct TestCounts {
+    /// The cached.
+    pub cached: u64,
+    /// The failed.
+    pub failed: u64,
+    /// The no cases.
+    pub no_cases: u64,
+    /// The passed.
+    pub passed: u64,
+    /// The skipped.
+    pub skipped: u64,
+}
+
 #[must_use]
 /// Implements schema.
 #[inline]
@@ -262,19 +738,6 @@ pub fn selection_event(
     Ok(Value::Object(map))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The status event.
-pub struct StatusEvent {
-    /// The detail.
-    pub detail: String,
-    /// The hint.
-    pub hint: String,
-    /// The name.
-    pub name: String,
-    /// The severity.
-    pub severity: String,
-}
-
 /// Implements status event.
 ///
 /// # Errors
@@ -294,17 +757,6 @@ pub fn status_event(check: &StatusEvent) -> Result<Value, OutputError> {
     Ok(Value::Object(map))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The owned file event.
-pub struct OwnedFileEvent {
-    /// The owns.
-    pub owns: String,
-    /// The path.
-    pub path: String,
-    /// The state.
-    pub state: String,
-}
-
 /// Implements owned file event.
 ///
 /// # Errors
@@ -320,17 +772,6 @@ pub fn owned_file_event(file: &OwnedFileEvent) -> Result<Value, OutputError> {
     let _unused28 = map.insert("owns".to_owned(), Value::String(file.owns.clone()));
     let _unused29 = map.insert("state".to_owned(), Value::String(file.state.clone()));
     Ok(Value::Object(map))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The family tools event.
-pub struct FamilyToolsEvent {
-    /// The capability.
-    pub capability: String,
-    /// The family.
-    pub family: String,
-    /// The tools.
-    pub tools: Vec<String>,
 }
 
 /// Implements family tools event.
@@ -353,23 +794,6 @@ pub fn family_tools_event(entry: &FamilyToolsEvent) -> Result<Value, OutputError
         Value::Array(entry.tools.iter().cloned().map(Value::String).collect()),
     );
     Ok(Value::Object(map))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The config file event.
-pub struct ConfigFileEvent {
-    /// The base.
-    pub base: Option<String>,
-    /// The edited.
-    pub edited: Option<bool>,
-    /// The file.
-    pub file: String,
-    /// The patch.
-    pub patch: Option<String>,
-    /// The role.
-    pub role: String,
-    /// The tool.
-    pub tool: String,
 }
 
 /// Implements config file event.
@@ -397,27 +821,6 @@ pub fn config_file_event(file: &ConfigFileEvent) -> Result<Value, OutputError> {
         let _unused38 = map.insert("patch".to_owned(), Value::String(patch.clone()));
     }
     Ok(Value::Object(map))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The plan finding event.
-pub struct PlanFindingEvent {
-    /// The after.
-    pub after: String,
-    /// The before.
-    pub before: String,
-    /// The file.
-    pub file: String,
-    /// The hint.
-    pub hint: String,
-    /// The kind.
-    pub kind: String,
-    /// The line.
-    pub line: usize,
-    /// The strength.
-    pub strength: String,
-    /// The subject.
-    pub subject: String,
 }
 
 /// Implements init plan event.
@@ -457,31 +860,6 @@ pub fn init_plan_event(finding: &PlanFindingEvent) -> Result<Value, OutputError>
     Ok(Value::Object(map))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The slot event.
-pub struct SlotEvent {
-    /// The action.
-    pub action: String,
-    /// The base.
-    pub base: Option<String>,
-    /// The branch.
-    pub branch: Option<String>,
-    /// The disk bytes.
-    pub disk_bytes: Option<u64>,
-    /// The holder.
-    pub holder: Option<String>,
-    /// The path.
-    pub path: String,
-    /// The reason.
-    pub reason: Option<String>,
-    /// The server.
-    pub server: bool,
-    /// The slot.
-    pub slot: Option<u32>,
-    /// The state.
-    pub state: String,
-}
-
 /// Implements slot event.
 ///
 /// # Errors
@@ -516,43 +894,6 @@ pub fn slot_event(slot: &SlotEvent) -> Result<Value, OutputError> {
         let _unused50 = map.insert("disk_bytes".to_owned(), Value::from(bytes));
     }
     Ok(Value::Object(map))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The coverage event.
-pub struct CoverageEvent {
-    /// The cell.
-    pub cell: String,
-    /// The collector.
-    pub collector: Option<String>,
-    /// The covered lines.
-    pub covered_lines: u64,
-    /// The dirty.
-    pub dirty: bool,
-    /// The dx version.
-    pub dx_version: String,
-    /// The eligible files.
-    pub eligible_files: u64,
-    /// The eligible lines.
-    pub eligible_lines: u64,
-    /// The errors.
-    pub errors: u64,
-    /// The excluded files.
-    pub excluded_files: u64,
-    /// The excluded lines.
-    pub excluded_lines: u64,
-    /// The minimum.
-    pub minimum: Option<u32>,
-    /// The passed.
-    pub passed: bool,
-    /// The raw lines.
-    pub raw_lines: u64,
-    /// The sha.
-    pub sha: Option<String>,
-    /// The support files.
-    pub support_files: u64,
-    /// The unsupported files.
-    pub unsupported_files: u64,
 }
 
 /// Implements coverage event.
@@ -599,37 +940,6 @@ pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
     }
     Ok(Value::Object(map))
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The changed line coverage event.
-pub struct ChangedLineCoverageEvent {
-    /// The base.
-    pub base: String,
-    /// The covered lines.
-    pub covered_lines: u64,
-    /// The dx version.
-    pub dx_version: String,
-    /// The eligible lines.
-    pub eligible_lines: u64,
-    /// The merge base.
-    pub merge_base: String,
-    /// The minimum.
-    pub minimum: u32,
-    /// The result.
-    pub result: String,
-    /// The uncovered.
-    pub uncovered: Vec<(String, u32)>,
-    /// The uninstrumented.
-    pub uninstrumented: Vec<String>,
-}
-
-const CHANGED_LINE_RESULTS: &[&str] = &[
-    "pass",
-    "fail",
-    "not-applicable",
-    "incomplete",
-    "unavailable",
-];
 
 /// Implements changed line coverage event.
 ///
@@ -687,21 +997,6 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
     Ok(Value::Object(map))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The summary event.
-pub struct SummaryEvent {
-    /// The disk bytes.
-    pub disk_bytes: Option<u64>,
-    /// The disk cache bytes.
-    pub disk_cache_bytes: Option<u64>,
-    /// The servers.
-    pub servers: u64,
-    /// The servers rss bytes.
-    pub servers_rss_bytes: u64,
-    /// The slots.
-    pub slots: u64,
-}
-
 #[must_use]
 /// Implements summary event.
 #[inline]
@@ -720,31 +1015,6 @@ pub fn summary_event(summary: &SummaryEvent) -> Value {
         let _unused73 = map.insert("disk_cache_bytes".to_owned(), Value::from(bytes));
     }
     Value::Object(map)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The capability event.
-pub struct CapabilityEvent {
-    /// The availability.
-    pub availability: String,
-    /// The detail.
-    pub detail: String,
-    /// The effect.
-    pub effect: String,
-    /// The flags.
-    pub flags: Vec<String>,
-    /// The name.
-    pub name: String,
-    /// The outputs.
-    pub outputs: Vec<String>,
-    /// The passthrough.
-    pub passthrough: bool,
-    /// The reports.
-    pub reports: Vec<String>,
-    /// The scope policy.
-    pub scope_policy: String,
-    /// The source.
-    pub source: String,
 }
 
 #[must_use]
@@ -856,19 +1126,6 @@ pub fn error_event(
     error_map(code, message, path, flag, phase).map(Value::Object)
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-/// The generation detail.
-pub struct GenerationDetail<'a> {
-    /// The fix.
-    pub fix: Option<(&'a str, &'a str)>,
-    /// The import.
-    pub import: Option<&'a str>,
-    /// The kind.
-    pub kind: Option<&'a str>,
-    /// The language.
-    pub language: &'a str,
-}
-
 /// Implements generation error event.
 ///
 /// # Errors
@@ -937,19 +1194,6 @@ fn error_map(
     Ok(map)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The failure facts.
-pub struct FailureFacts<'a> {
-    /// The cause.
-    pub cause: &'a str,
-    /// The excerpt.
-    pub excerpt: Option<&'a Excerpt>,
-    /// The next.
-    pub next: Option<&'a str>,
-    /// The status.
-    pub status: Option<i32>,
-}
-
 /// Implements failure event.
 ///
 /// # Errors
@@ -977,86 +1221,6 @@ pub fn failure_event(
         let _unused97 = map.insert("next".to_owned(), Value::String(next.to_owned()));
     }
     Ok(Value::Object(map))
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The test outcome.
-pub struct TestOutcome {
-    /// The artifacts collected.
-    pub artifacts_collected: u64,
-    /// The artifacts invalid.
-    pub artifacts_invalid: u64,
-    /// The artifacts missing.
-    pub artifacts_missing: u64,
-    /// The attempt.
-    pub attempt: Option<u32>,
-    /// The cached.
-    pub cached: Option<bool>,
-    /// The cases.
-    pub cases: Vec<TestCase>,
-    /// The cases error.
-    pub cases_error: Option<u64>,
-    /// The cases failed.
-    pub cases_failed: Option<u64>,
-    /// The cases omitted.
-    pub cases_omitted: u64,
-    /// The cases skipped.
-    pub cases_skipped: Option<u64>,
-    /// The cases total.
-    pub cases_total: Option<u64>,
-    /// The configuration.
-    pub configuration: Option<String>,
-    /// The duration millis.
-    pub duration_millis: Option<u64>,
-    /// The evidence complete.
-    pub evidence_complete: bool,
-    /// The log path.
-    pub log_path: Option<String>,
-    /// The log tail.
-    pub log_tail: Option<String>,
-    /// The outcome.
-    pub outcome: String,
-    /// The outputs path.
-    pub outputs_path: Option<String>,
-    /// The run.
-    pub run: Option<u32>,
-    /// The shard.
-    pub shard: Option<u32>,
-    /// The status.
-    pub status: Option<String>,
-    /// The superseded.
-    pub superseded: bool,
-    /// The target.
-    pub target: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The test case.
-pub struct TestCase {
-    /// The classname.
-    pub classname: Option<String>,
-    /// The file.
-    pub file: Option<String>,
-    /// The line.
-    pub line: Option<u64>,
-    /// The message.
-    pub message: Option<String>,
-    /// The name.
-    pub name: String,
-    /// The outcome.
-    pub outcome: String,
-}
-
-/// The failing case limit.
-pub const FAILING_CASE_LIMIT: usize = 10;
-
-/// The event message limit.
-pub const EVENT_MESSAGE_LIMIT: usize = 1024;
-
-impl TestCase {
-    fn is_failing(&self) -> bool {
-        self.outcome == "failed" || self.outcome == "error"
-    }
 }
 
 fn opt_str(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<&String>) {
@@ -1209,82 +1373,6 @@ pub fn test_result_record(outcome: &TestOutcome) -> Result<Value, OutputError> {
     Ok(Value::Object(map))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The failure related.
-pub struct FailureRelated {
-    /// The applicability.
-    pub applicability: Option<String>,
-    /// The column.
-    pub column: Option<u64>,
-    /// The line.
-    pub line: Option<u64>,
-    /// The message.
-    pub message: String,
-    /// The path.
-    pub path: Option<String>,
-    /// The replacement.
-    pub replacement: Option<String>,
-    /// The role.
-    pub role: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The failure diagnostic.
-pub struct FailureDiagnostic {
-    /// The code.
-    pub code: Option<String>,
-    /// The column.
-    pub column: Option<u64>,
-    /// The line.
-    pub line: Option<u64>,
-    /// The message.
-    pub message: String,
-    /// The path.
-    pub path: Option<String>,
-    /// The related.
-    pub related: Vec<FailureRelated>,
-    /// The severity.
-    pub severity: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The build failure event.
-pub struct BuildFailureEvent {
-    /// The category.
-    pub category: String,
-    /// The configuration.
-    pub configuration: Option<String>,
-    /// The count.
-    pub count: u64,
-    /// The diagnostics.
-    pub diagnostics: Vec<FailureDiagnostic>,
-    /// The diagnostics status.
-    pub diagnostics_status: String,
-    /// The diagnostics total.
-    pub diagnostics_total: u64,
-    /// The exit code.
-    pub exit_code: Option<i64>,
-    /// The message.
-    pub message: Option<String>,
-    /// The mnemonic.
-    pub mnemonic: Option<String>,
-    /// The primary output.
-    pub primary_output: Option<String>,
-    /// The stage.
-    pub stage: String,
-    /// The target.
-    pub target: Option<String>,
-    /// The target kind.
-    pub target_kind: String,
-    /// The targets.
-    pub targets: Vec<String>,
-    /// The tool.
-    pub tool: Option<String>,
-}
-
-/// The build failure record version.
-pub const BUILD_FAILURE_RECORD_VERSION: u64 = 1;
-
 fn known(value: Option<&String>) -> Value {
     Value::String(value.cloned().unwrap_or_else(|| "unknown".to_owned()))
 }
@@ -1397,94 +1485,6 @@ fn opt_i64(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The finished counts.
-pub struct FinishedCounts {
-    /// The actions.
-    pub actions: Option<ActionCounts>,
-    /// The changes.
-    pub changes: Option<[u64; 2]>,
-    /// The diagnostics.
-    pub diagnostics: Option<[u64; 3]>,
-    /// The effects.
-    pub effects: Option<[u64; 2]>,
-    /// The findings.
-    pub findings: Option<FindingCounts>,
-    /// The results complete.
-    pub results_complete: Option<bool>,
-    /// The run id.
-    pub run_id: Option<String>,
-    /// The tests.
-    pub tests: Option<TestCounts>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The finding counts.
-pub struct FindingCounts {
-    /// The by rule.
-    pub by_rule: BTreeMap<String, u64>,
-    /// The by tool.
-    pub by_tool: BTreeMap<String, u64>,
-    /// The omitted.
-    pub omitted: u64,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-/// The action counts.
-pub struct ActionCounts {
-    /// The created.
-    pub created: u64,
-    /// The disk.
-    pub disk: u64,
-    /// The executed.
-    pub executed: u64,
-    /// The local.
-    pub local: u64,
-    /// The remote.
-    pub remote: u64,
-}
-
-impl Add for ActionCounts {
-    type Output = Self;
-
-    #[inline]
-    fn add(self, other: Self) -> Self {
-        Self {
-            created: self.created.saturating_add(other.created),
-            disk: self.disk.saturating_add(other.disk),
-            executed: self.executed.saturating_add(other.executed),
-            local: self.local.saturating_add(other.local),
-            remote: self.remote.saturating_add(other.remote),
-        }
-    }
-}
-
-impl ActionCounts {
-    #[must_use]
-    /// Implements cached.
-    #[inline]
-    pub const fn cached(&self) -> u64 {
-        self.disk
-            .saturating_add(self.remote)
-            .saturating_add(self.local)
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The test counts.
-pub struct TestCounts {
-    /// The cached.
-    pub cached: u64,
-    /// The failed.
-    pub failed: u64,
-    /// The no cases.
-    pub no_cases: u64,
-    /// The passed.
-    pub passed: u64,
-    /// The skipped.
-    pub skipped: u64,
-}
-
 #[must_use]
 /// Implements command finished.
 #[inline]
@@ -1568,6 +1568,8 @@ mod tests {
     use std::io::Result;
     use std::io::Write;
 
+    const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
     #[test]
     fn failure_events_carry_cause_status_and_excerpt() {
         let excerpt = Excerpt {
@@ -1624,8 +1626,6 @@ mod tests {
             .is_err()
         );
     }
-
-    const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     #[test]
     fn command_started_shape() {
@@ -2501,11 +2501,11 @@ mod tests {
     fn write_event_reports_broken_pipe() {
         struct BrokenPipe;
         impl Write for BrokenPipe {
-            fn write(&mut self, _buf: &[u8]) -> Result<usize> {
-                Err(Error::new(ErrorKind::BrokenPipe, "broken pipe"))
-            }
             fn flush(&mut self) -> Result<()> {
                 Ok(())
+            }
+            fn write(&mut self, _buf: &[u8]) -> Result<usize> {
+                Err(Error::new(ErrorKind::BrokenPipe, "broken pipe"))
             }
         }
         let event = command_started("status", "default").expect("started");

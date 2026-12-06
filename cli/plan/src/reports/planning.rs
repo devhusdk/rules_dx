@@ -66,13 +66,6 @@ impl StandardFormat {
     }
 }
 
-/// Format names.
-#[must_use]
-#[inline]
-pub fn format_names(formats: &[StandardFormat]) -> Vec<&'static str> {
-    formats.iter().map(|format| format.name()).collect()
-}
-
 /// Destination.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Destination {
@@ -103,6 +96,13 @@ pub struct PlannedReport {
     pub format: StandardFormat,
     /// Path.
     pub path: Option<PathBuf>,
+}
+
+/// Format names.
+#[must_use]
+#[inline]
+pub fn format_names(formats: &[StandardFormat]) -> Vec<&'static str> {
+    formats.iter().map(|format| format.name()).collect()
 }
 
 /// Resolve destination.

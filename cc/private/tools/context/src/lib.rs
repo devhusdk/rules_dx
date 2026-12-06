@@ -2,8 +2,12 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
+
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +22,8 @@ pub const POLICY_FILE: &str = ".clang-tidy";
 
 /// Config file extension a clang-tidy policy must use.
 pub const POLICY_EXTENSION: &str = ".clang-tidy";
+
+const MSVC_ARGV_INCLUDE_FLAGS: [&str; 4] = ["/imsvc", "-imsvc", "/winsysroot", "-winsysroot"];
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
@@ -334,6 +340,22 @@ impl AqueryGraph {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quoting {
+    Gnu,
+    Windows,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Qualified {
+    pub target: String,
+    pub configuration: String,
+    pub compiler: String,
+    pub driver: String,
+    pub expected: Vec<String>,
+    pub exported: Vec<String>,
+}
+
 #[must_use]
 #[inline]
 pub fn owns_label(action_target: &str, label: &str) -> bool {
@@ -363,12 +385,6 @@ fn source_argument<'a>(target: &str, arguments: &'a [String]) -> Result<&'a str,
         }
     }
     Err(missing(""))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Quoting {
-    Gnu,
-    Windows,
 }
 
 #[must_use]
@@ -417,8 +433,6 @@ pub fn read_identities(paths: &[PathBuf]) -> Result<Vec<CompilerIdentity>, Error
     }
     Ok(identities)
 }
-
-const MSVC_ARGV_INCLUDE_FLAGS: [&str; 4] = ["/imsvc", "-imsvc", "/winsysroot", "-winsysroot"];
 
 #[must_use]
 #[inline]
@@ -509,16 +523,6 @@ pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
         }
     }
     Ok(())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Qualified {
-    pub target: String,
-    pub configuration: String,
-    pub compiler: String,
-    pub driver: String,
-    pub expected: Vec<String>,
-    pub exported: Vec<String>,
 }
 
 #[inline]
@@ -977,7 +981,6 @@ pub fn write_bundle(directory: &Path, entries: &[Entry], policy: &str) -> Result
     })?;
     Ok(())
 }
-
 #[inline]
 pub fn read_input(path: &str) -> Result<String, Error> {
     use std::io;
@@ -997,6 +1000,7 @@ pub fn read_input(path: &str) -> Result<String, Error> {
         reason: err.to_string(),
     })
 }
+
 fn describe_mismatch(exported: &[String], expected: &[String]) -> String {
     let at = exported
         .iter()
@@ -1011,7 +1015,3 @@ fn describe_mismatch(exported: &[String], expected: &[String]) -> String {
         expected.get(at)
     )
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

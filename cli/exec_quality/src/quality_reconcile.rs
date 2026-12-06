@@ -29,6 +29,11 @@ pub(crate) struct Reconciled {
     pub terminal: Vec<DiagnosticEvent>,
 }
 
+struct Composed {
+    change: FileChange,
+    digest: [u8; 32],
+}
+
 fn identity(producer: &Producer) -> String {
     let mut tools: Vec<&str> = producer.tools.iter().map(String::as_str).collect();
     tools.sort_unstable();
@@ -55,11 +60,6 @@ fn candidates_agree(workspace: &Path, path: &str, changes: &[(usize, &FileChange
         }
         _ => change.edits == first.edits,
     })
-}
-
-struct Composed {
-    change: FileChange,
-    digest: [u8; 32],
 }
 
 fn compose(workspace: &Path, path: &str, changes: &[(usize, &FileChange)]) -> Option<Composed> {

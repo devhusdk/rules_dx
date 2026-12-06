@@ -5,6 +5,10 @@ mod tests {
     use e2e_scope::expect::{Expectation, judge};
     use e2e_scope::needed;
 
+    const NOT_VISIBLE: &str = "is not visible for loading";
+
+    const WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
+
     fn started(affected: &str) -> String {
         format!(
             "{{\"event\":\"phase_started\",\"phase\":\"resolve\"}}\n{{\"command\":\"build\",\"event\":\"command_started\",\"affected\":{affected}}}\n{{\"event\":\"command_finished\"}}\n"
@@ -77,7 +81,6 @@ mod tests {
             assert_eq!(needed(&events), Ok(true), "{path}");
         }
     }
-
     #[test]
     fn a_path_that_only_starts_like_the_ci_inputs_does_not_count() {
         for path in [
@@ -91,9 +94,6 @@ mod tests {
             assert_eq!(needed(&events), Ok(false), "{path}");
         }
     }
-
-    const NOT_VISIBLE: &str = "is not visible for loading";
-    const WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
 
     #[test]
     fn a_failing_run_that_names_the_error_meets_the_fails_expectation() {

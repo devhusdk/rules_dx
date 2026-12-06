@@ -59,6 +59,8 @@ pub const CODE_MODULE_NOT_FOUND: &str = "module_not_found";
 /// The code path too long.
 pub const CODE_PATH_TOO_LONG: &str = "path_too_long";
 
+static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The cause.
 pub enum Cause {
@@ -171,6 +173,13 @@ pub struct Failure {
 }
 
 impl Failure {
+    /// Implements cause.
+    #[inline]
+    #[must_use]
+    pub fn cause(&self) -> Cause {
+        Cause::of(&self.code)
+    }
+
     /// Implements new.
     #[inline]
     #[must_use]
@@ -184,30 +193,6 @@ impl Failure {
             phase: None,
             usage: true,
         }
-    }
-
-    /// Implements without usage.
-    #[inline]
-    #[must_use]
-    pub const fn without_usage(mut self) -> Self {
-        self.usage = false;
-        self
-    }
-
-    /// Implements cause.
-    #[inline]
-    #[must_use]
-    pub fn cause(&self) -> Cause {
-        Cause::of(&self.code)
-    }
-
-    fn shows_usage(&self) -> bool {
-        self.usage
-            && matches!(
-                self.code.as_str(),
-                "invalid_arguments" | "invalid_defaults" | "completion_failed"
-            )
-            && self.exit == pre_exec_code()
     }
 
     /// Implements resolve.
@@ -326,6 +311,23 @@ impl Failure {
         }
         failure
     }
+
+    fn shows_usage(&self) -> bool {
+        self.usage
+            && matches!(
+                self.code.as_str(),
+                "invalid_arguments" | "invalid_defaults" | "completion_failed"
+            )
+            && self.exit == pre_exec_code()
+    }
+
+    /// Implements without usage.
+    #[inline]
+    #[must_use]
+    pub const fn without_usage(mut self) -> Self {
+        self.usage = false;
+        self
+    }
 }
 
 fn next_hint(failure: &Failure) -> Option<String> {
@@ -395,8 +397,6 @@ pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(),
     )?;
     flush_out(out)
 }
-
-static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 
 /// Implements set usage command.
 #[inline]
@@ -621,12 +621,12 @@ mod tests {
     struct BrokenPipe;
 
     impl Write for BrokenPipe {
-        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-            Err(io::Error::from(io::ErrorKind::BrokenPipe))
-        }
-
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
+        }
+
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::BrokenPipe))
         }
     }
 

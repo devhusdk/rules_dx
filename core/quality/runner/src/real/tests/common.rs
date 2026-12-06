@@ -4,24 +4,6 @@ use std::thread::{self, ThreadId};
 
 pub(super) const NOTEBOOK_DIRTY: &str = "{\n  \"cells\": [\n    {\n      \"cell_type\": \"markdown\",\n      \"metadata\": {},\n      \"source\": [\"# Title\"]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": 7,\n      \"metadata\": {\"tags\": [\"keep\"]},\n      \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\\n\"]}],\n      \"source\": [\n        \"import os\\n\",\n        \"print('hi')\"\n      ]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {},\n      \"outputs\": [],\n      \"source\": [\"x   =   1\"]\n    }\n  ],\n  \"metadata\": {\"language_info\": {\"name\": \"python\"}},\n  \"nbformat\": 4,\n  \"nbformat_minor\": 5\n}\n";
 
-pub(super) fn oversized_selection(count: usize) -> BTreeMap<String, String> {
-    padded_selection(count, 96)
-}
-
-pub(super) fn padded_selection(count: usize, pad: usize) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
-    for index in 0..count {
-        let name = format!("notes-{index:04}-{}.txt", "n".repeat(pad));
-        let body = if index.is_multiple_of(2) {
-            KEEP_SORTED_DIRTY
-        } else {
-            KEEP_SORTED_CLEAN
-        };
-        drop(files.insert(name, body.to_owned()));
-    }
-    files
-}
-
 pub(super) struct SpawnCount(Mutex<Vec<(ThreadId, usize)>>);
 
 impl SpawnCount {
@@ -54,6 +36,24 @@ impl SpawnCount {
         });
         act(&mut all[at].1)
     }
+}
+
+pub(super) fn oversized_selection(count: usize) -> BTreeMap<String, String> {
+    padded_selection(count, 96)
+}
+
+pub(super) fn padded_selection(count: usize, pad: usize) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    for index in 0..count {
+        let name = format!("notes-{index:04}-{}.txt", "n".repeat(pad));
+        let body = if index.is_multiple_of(2) {
+            KEEP_SORTED_DIRTY
+        } else {
+            KEEP_SORTED_CLEAN
+        };
+        drop(files.insert(name, body.to_owned()));
+    }
+    files
 }
 
 pub(super) fn assert_within_budget(argv: &[OsString]) {

@@ -1,17 +1,21 @@
+extern crate alloc;
+#[cfg(test)]
+#[path = "user_patches_tests.rs"]
+mod tests;
+use crate::AdoptError;
 use crate::module_pin;
+use crate::module_pin::ModuleEdit;
+use alloc::collections::BTreeSet;
 use core::cmp::Reverse;
 use core::fmt::Display;
 use core::mem;
-use dx_merge::block;
-use std::fs;
-extern crate alloc;
-use crate::AdoptError;
-use crate::module_pin::ModuleEdit;
-use alloc::collections::BTreeSet;
 use core::ops::Range;
+use dx_merge::block;
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
 use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
 pub use dx_user_patches::{MODULES, Module, Patch};
+use std::fs;
+
 use std::path::Path;
 
 const MODULE_FILE: &str = "MODULE.bazel";
@@ -637,7 +641,3 @@ fn split_top_level(text: &str) -> Vec<String> {
     parts.push(current);
     parts
 }
-
-#[cfg(test)]
-#[path = "user_patches_tests.rs"]
-mod tests;

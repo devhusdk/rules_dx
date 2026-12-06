@@ -10,6 +10,38 @@ use std::fs::File;
 use std::fs::Permissions;
 use std::time::SystemTime;
 
+const CPP_RUST_LANGUAGES: &[&str] = &["cpp", "rust"];
+
+const OWNED_LCOV: &str = "SF:app/lib/Lib.java\nDA:1,1\nDA:2,0\nend_of_record\nSF:bazel-out/k8-fastbuild/bin/app/lib/BuildInfo.java\nDA:3,0\nend_of_record\n";
+
+const LOCAL_RULES: &str = r#"load(":x.bzl", "y")
+
+def _impl(rctx):
+    rctx.file("BUILD", "local = True")
+
+host_platform_repo = repository_rule(
+    implementation = _impl,
+    doc = """Generates (constraints), with "quotes" and local = True inside.""",
+    attrs = {"a": attr.string(default = "local = True")},
+    local = True,
+)
+
+configured = repository_rule(
+    implementation = _impl,
+    environ = ["PATH"],  # local = True
+    configure = True,
+)
+
+pinned = repository_rule(implementation = _impl, doc = "", local = False)
+
+alias = host_platform_repo
+"#;
+
+struct FakeHost {
+    dir: tempfile::TempDir,
+    host: HostPaths,
+}
+
 fn manifest_for(label: &str, languages: &[&str]) -> Manifest {
     Manifest {
         label: label.to_owned(),
@@ -36,8 +68,6 @@ fn manifest_for(label: &str, languages: &[&str]) -> Manifest {
         bazelversion: PathBuf::from(".bazelversion"),
     }
 }
-
-const CPP_RUST_LANGUAGES: &[&str] = &["cpp", "rust"];
 
 fn cpp_rust() -> Manifest {
     manifest_for("//tools/testing/hermetic:cpp_rust", CPP_RUST_LANGUAGES)
@@ -755,11 +785,6 @@ fn materialize_reports_each_missing_input() {
     no_fragment.module_fragment = Some(dir.path().join("no-fragment"));
     let fragment_err = materialize(&no_fragment, &dir.path().join("d"), source, "cc").unwrap_err();
     assert!(fragment_err.starts_with("cannot read "), "{fragment_err}");
-}
-
-struct FakeHost {
-    dir: tempfile::TempDir,
-    host: HostPaths,
 }
 
 fn fake_host() -> FakeHost {
@@ -1552,8 +1577,6 @@ fn owned_prefixes_map_patterns_to_packages() {
         vec!["a/b/", "a/c/", "d/", "", ""]
     );
 }
-
-const OWNED_LCOV: &str = "SF:app/lib/Lib.java\nDA:1,1\nDA:2,0\nend_of_record\nSF:bazel-out/k8-fastbuild/bin/app/lib/BuildInfo.java\nDA:3,0\nend_of_record\n";
 
 #[test]
 fn coverage_sources_count_found_and_hit_lines() {
@@ -2423,29 +2446,6 @@ fn external_bzl_maps_a_label_into_external() {
     assert_eq!(external_bzl(external, "@@//a:b.bzl"), None);
     assert_eq!(external_bzl(external, "//a:b.bzl"), None);
 }
-
-const LOCAL_RULES: &str = r#"load(":x.bzl", "y")
-
-def _impl(rctx):
-    rctx.file("BUILD", "local = True")
-
-host_platform_repo = repository_rule(
-    implementation = _impl,
-    doc = """Generates (constraints), with "quotes" and local = True inside.""",
-    attrs = {"a": attr.string(default = "local = True")},
-    local = True,
-)
-
-configured = repository_rule(
-    implementation = _impl,
-    environ = ["PATH"],  # local = True
-    configure = True,
-)
-
-pinned = repository_rule(implementation = _impl, doc = "", local = False)
-
-alias = host_platform_repo
-"#;
 
 #[test]
 fn declares_local_rule_reads_the_local_attribute() {

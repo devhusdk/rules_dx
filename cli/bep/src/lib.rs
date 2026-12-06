@@ -1,14 +1,6 @@
 //! Bep crate.
 
-use core::iter::Enumerate;
-use std::fs::File;
-use std::io;
-use std::io::BufReader;
-use std::io::ErrorKind;
-use std::io::Lines;
-use std::path::Component;
 extern crate alloc;
-
 /// Failures helpers.
 pub mod failures;
 /// Ledger helpers.
@@ -21,6 +13,14 @@ pub mod metrics;
 pub mod outputs;
 /// Test outputs helpers.
 pub mod test_outputs;
+use core::iter::Enumerate;
+
+use std::fs::File;
+use std::io;
+use std::io::BufReader;
+use std::io::ErrorKind;
+use std::io::Lines;
+use std::path::Component;
 
 pub use failures::{
     BuildFailure, BuildFailures, FailedTargetKind, FailureStage, StderrRef, collect_build_failures,
@@ -120,29 +120,6 @@ impl CollectorConfig {
     }
 }
 
-#[must_use]
-/// Target key.
-#[inline]
-pub fn target_key(label: &str) -> Option<String> {
-    let parsed = Label::parse(label).filter(|parsed| !parsed.relative)?;
-    let main = matches!(
-        parsed.repo,
-        Repo::Local | Repo::Canonical("") | Repo::Apparent("")
-    );
-    let pattern = parsed.package.split('/').any(|part| part == "...")
-        || matches!(parsed.name, "all" | "*" | "all-targets" | "...");
-    (main && !pattern && label.contains("//"))
-        .then(|| format!("//{}:{}", parsed.package, parsed.name))
-}
-
-#[must_use]
-/// Aspect key.
-#[inline]
-pub fn aspect_key(aspect: &str) -> &str {
-    let named = aspect.split_once("//").map_or(aspect, |(_, rest)| rest);
-    named.split_once('[').map_or(named, |(name, _)| name)
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Collected artifact.
 pub struct CollectedArtifact {
@@ -236,13 +213,6 @@ pub enum BepError {
     },
 }
 
-pub(crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
-    BepError::MalformedEvent {
-        line,
-        reason: format!("{path}: {detail}"),
-    }
-}
-
 pub(crate) struct EventLines<R: BufRead> {
     lines: Enumerate<Lines<R>>,
     pub(crate) tail: Option<(u64, String)>,
@@ -286,6 +256,120 @@ impl<R: BufRead> Iterator for EventLines<R> {
                 }
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// Output locations.
+pub struct OutputLocations {
+    execution_root: Option<PathBuf>,
+    output_path: Option<PathBuf>,
+    testlogs: Option<PathBuf>,
+    workspace: PathBuf,
+}
+
+impl OutputLocations {
+    /// Apply bazel info.
+    #[inline]
+    pub fn apply_bazel_info(&mut self, output: &[u8]) {
+        let text = String::from_utf8_lossy(output);
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once(": ") else {
+                continue;
+            };
+            if value.is_empty() {
+                continue;
+            }
+            match key {
+                "bazel-testlogs" => self.testlogs = Some(PathBuf::from(value)),
+                "execution_root" => self.execution_root = Some(PathBuf::from(value)),
+                "output_path" => self.output_path = Some(PathBuf::from(value)),
+                _ => {}
+            }
+        }
+    }
+
+    fn config_testlogs_root(&self, mnemonic: &str) -> PathBuf {
+        let base = self.output_path.as_ref().map_or_else(
+            || dx_path::without_verbatim(&self.workspace).join("bazel-out"),
+            PathBuf::clone,
+        );
+        base.join(mnemonic).join("testlogs")
+    }
+
+    #[must_use]
+    /// New.
+    #[inline]
+    pub fn new(workspace: &Path) -> Self {
+        Self {
+            execution_root: None,
+            output_path: None,
+            testlogs: None,
+            workspace: workspace.to_path_buf(),
+        }
+    }
+
+    pub(crate) fn prefix_testlogs_root(&self, prefix: &[String]) -> Option<PathBuf> {
+        if prefix.is_empty() || !prefix.iter().all(|part| is_path_segment(part)) {
+            return None;
+        }
+        let mut root = self.execution_root.clone()?;
+        root.extend(prefix);
+        Some(root)
+    }
+
+    fn testlogs_root(&self) -> PathBuf {
+        self.testlogs.as_ref().map_or_else(
+            || dx_path::without_verbatim(&self.workspace).join("bazel-testlogs"),
+            PathBuf::clone,
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Test output identity.
+pub struct TestOutputIdentity {
+    /// The attempt.
+    pub attempt: u32,
+    /// The attempt total.
+    pub attempt_total: u32,
+    /// The run.
+    pub run: u32,
+    /// The run total.
+    pub run_total: u32,
+    /// The shard.
+    pub shard: u32,
+    /// The shard total.
+    pub shard_total: u32,
+}
+
+#[must_use]
+/// Target key.
+#[inline]
+pub fn target_key(label: &str) -> Option<String> {
+    let parsed = Label::parse(label).filter(|parsed| !parsed.relative)?;
+    let main = matches!(
+        parsed.repo,
+        Repo::Local | Repo::Canonical("") | Repo::Apparent("")
+    );
+    let pattern = parsed.package.split('/').any(|part| part == "...")
+        || matches!(parsed.name, "all" | "*" | "all-targets" | "...");
+    (main && !pattern && label.contains("//"))
+        .then(|| format!("//{}:{}", parsed.package, parsed.name))
+}
+
+#[must_use]
+/// Aspect key.
+#[inline]
+pub fn aspect_key(aspect: &str) -> &str {
+    let named = aspect.split_once("//").map_or(aspect, |(_, rest)| rest);
+    named.split_once('[').map_or(named, |(name, _)| name)
+}
+
+pub(crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
+    BepError::MalformedEvent {
+        line,
+        reason: format!("{path}: {detail}"),
     }
 }
 
@@ -410,90 +494,6 @@ fn test_output_segments(name: &str) -> Vec<String> {
         return vec!["test.outputs_manifest".to_owned(), file.to_owned()];
     }
     vec![name.to_owned()]
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// Output locations.
-pub struct OutputLocations {
-    execution_root: Option<PathBuf>,
-    output_path: Option<PathBuf>,
-    testlogs: Option<PathBuf>,
-    workspace: PathBuf,
-}
-
-impl OutputLocations {
-    /// Apply bazel info.
-    #[inline]
-    pub fn apply_bazel_info(&mut self, output: &[u8]) {
-        let text = String::from_utf8_lossy(output);
-        for line in text.lines() {
-            let Some((key, value)) = line.split_once(": ") else {
-                continue;
-            };
-            if value.is_empty() {
-                continue;
-            }
-            match key {
-                "bazel-testlogs" => self.testlogs = Some(PathBuf::from(value)),
-                "execution_root" => self.execution_root = Some(PathBuf::from(value)),
-                "output_path" => self.output_path = Some(PathBuf::from(value)),
-                _ => {}
-            }
-        }
-    }
-
-    fn config_testlogs_root(&self, mnemonic: &str) -> PathBuf {
-        let base = self.output_path.as_ref().map_or_else(
-            || dx_path::without_verbatim(&self.workspace).join("bazel-out"),
-            PathBuf::clone,
-        );
-        base.join(mnemonic).join("testlogs")
-    }
-
-    #[must_use]
-    /// New.
-    #[inline]
-    pub fn new(workspace: &Path) -> Self {
-        Self {
-            execution_root: None,
-            output_path: None,
-            testlogs: None,
-            workspace: workspace.to_path_buf(),
-        }
-    }
-
-    pub(crate) fn prefix_testlogs_root(&self, prefix: &[String]) -> Option<PathBuf> {
-        if prefix.is_empty() || !prefix.iter().all(|part| is_path_segment(part)) {
-            return None;
-        }
-        let mut root = self.execution_root.clone()?;
-        root.extend(prefix);
-        Some(root)
-    }
-
-    fn testlogs_root(&self) -> PathBuf {
-        self.testlogs.as_ref().map_or_else(
-            || dx_path::without_verbatim(&self.workspace).join("bazel-testlogs"),
-            PathBuf::clone,
-        )
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Test output identity.
-pub struct TestOutputIdentity {
-    /// The attempt.
-    pub attempt: u32,
-    /// The attempt total.
-    pub attempt_total: u32,
-    /// The run.
-    pub run: u32,
-    /// The run total.
-    pub run_total: u32,
-    /// The shard.
-    pub shard: u32,
-    /// The shard total.
-    pub shard_total: u32,
 }
 
 fn testlogs_label_parts(label: &str) -> Option<(Option<&str>, &str, &str)> {
@@ -700,6 +700,15 @@ mod tests {
     use std::io;
     use std::io::ErrorKind;
 
+    const IDENTITY: TestOutputIdentity = TestOutputIdentity {
+        run: 1,
+        shard: 1,
+        attempt: 1,
+        run_total: 1,
+        shard_total: 1,
+        attempt_total: 1,
+    };
+
     fn started_in(text: &str) -> io::Result<bool> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("bep.json");
@@ -866,15 +875,6 @@ mod tests {
         let root = if cfg!(windows) { r"C:\out" } else { "/out" };
         want_path(root, &rel.split('/').collect::<Vec<_>>())
     }
-
-    const IDENTITY: TestOutputIdentity = TestOutputIdentity {
-        run: 1,
-        shard: 1,
-        attempt: 1,
-        run_total: 1,
-        shard_total: 1,
-        attempt_total: 1,
-    };
 
     #[test]
     fn shard_helpers_split_on_suffix_and_component_boundaries() {

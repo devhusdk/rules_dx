@@ -46,13 +46,13 @@ impl dx_tool_resolve::Bazel for QueryBazel<'_> {
     }
 
     #[inline]
-    fn output_base(&self) -> Result<String, ResolveError> {
-        self.info("output_base")
+    fn execution_root(&self) -> Result<String, ResolveError> {
+        self.info("execution_root")
     }
 
     #[inline]
-    fn execution_root(&self) -> Result<String, ResolveError> {
-        self.info("execution_root")
+    fn output_base(&self) -> Result<String, ResolveError> {
+        self.info("output_base")
     }
 }
 
@@ -140,9 +140,18 @@ mod tests {
     use std::fs;
     use std::io;
 
+    const TOOL: PinnedTool<'static> = PinnedTool {
+        var: "DX_TEST_UNSET_PINNED_TOOL_BIN",
+        label: "@dx_tools//:tool",
+    };
+
     struct EnvRunner(dx_process::PinnedVar);
 
     impl dx_process::Runner for EnvRunner {
+        fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
+            self.0.clone()
+        }
+
         fn run(
             &self,
             _argv: &[String],
@@ -150,10 +159,6 @@ mod tests {
             _env: &[(&str, &str)],
         ) -> io::Result<dx_process::ChildStatus> {
             Err(io::Error::other("unexpected run"))
-        }
-
-        fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
-            self.0.clone()
         }
     }
 
@@ -163,17 +168,6 @@ mod tests {
         calls: RefCell<Vec<(String, Vec<String>)>>,
         fail: bool,
         generated: bool,
-    }
-
-    fn base() -> (tempfile::TempDir, String) {
-        let dir = dx_test_scratch::scratch("dx-exec-test-pinned-tool-").unwrap();
-        for rel in ["external/tool/bin", "bazel-out/k8-fastbuild/bin/tool"] {
-            let file = dir.path().join(rel);
-            fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-            fs::write(&file, b"").expect("file");
-        }
-        let text = dir.path().to_string_lossy().into_owned();
-        (dir, text)
     }
 
     impl dx_tool_resolve::Bazel for FakeBazel {
@@ -199,19 +193,25 @@ mod tests {
             Ok(format!("{path}\n"))
         }
 
-        fn output_base(&self) -> Result<String, dx_tool_resolve::ResolveError> {
+        fn execution_root(&self) -> Result<String, dx_tool_resolve::ResolveError> {
             Ok(self.base.clone())
         }
 
-        fn execution_root(&self) -> Result<String, dx_tool_resolve::ResolveError> {
+        fn output_base(&self) -> Result<String, dx_tool_resolve::ResolveError> {
             Ok(self.base.clone())
         }
     }
 
-    const TOOL: PinnedTool<'static> = PinnedTool {
-        var: "DX_TEST_UNSET_PINNED_TOOL_BIN",
-        label: "@dx_tools//:tool",
-    };
+    fn base() -> (tempfile::TempDir, String) {
+        let dir = dx_test_scratch::scratch("dx-exec-test-pinned-tool-").unwrap();
+        for rel in ["external/tool/bin", "bazel-out/k8-fastbuild/bin/tool"] {
+            let file = dir.path().join(rel);
+            fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+            fs::write(&file, b"").expect("file");
+        }
+        let text = dir.path().to_string_lossy().into_owned();
+        (dir, text)
+    }
 
     #[test]
     fn the_environment_path_wins_and_bazel_is_never_called() {

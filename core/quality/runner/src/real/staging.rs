@@ -36,16 +36,15 @@ pub(super) const BASE_TOOLS: &[&str] = &[
 
 const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
-fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
-    let mut out = b"root = true\n".to_vec();
-    out.extend_from_slice(bound.unwrap_or_default());
-    out
-}
-
 const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
-const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
 
+const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
 const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
+
+/// Where the selene hook stages the shipped Lua 5.4 std, apart from any std the user ships.
+pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
+
+const SELENE_STD_FILE: &str = "lua54.yml";
 
 pub(super) struct FsharplintInputs {
     pub compile: Vec<PathBuf>,
@@ -54,101 +53,28 @@ pub(super) struct FsharplintInputs {
     pub refs: Vec<PathBuf>,
 }
 
-fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    let mut in_string = false;
-    while i < bytes.len() {
-        let Some(&b) = bytes.get(i) else {
-            break;
-        };
-        if in_string {
-            out.push(b);
-            if let (b'\\', Some(&next)) = (b, bytes.get(i + 1)) {
-                out.push(next);
-                i += 1;
-            } else if b == b'"' {
-                in_string = false;
-            }
-        } else if b == b'"' {
-            in_string = true;
-            out.push(b);
-        } else if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
-            while bytes.get(i).is_some_and(|c| *c != b'\n') {
-                i += 1;
-            }
-            continue;
-        } else if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            i += 2;
-            while i + 1 < bytes.len() && bytes.get(i..i + 2) != Some(b"*/".as_slice()) {
-                i += 1;
-            }
-            i += 2;
-            out.push(b' ');
-            continue;
-        } else {
-            out.push(b);
-        }
-        i += 1;
-    }
-    out
-}
-
-pub(super) fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
-    let mut config = match bound {
-        None => serde_json::Value::Object(serde_json::Map::new()),
-        Some(bytes) => {
-            match serde_json::from_slice::<serde_json::Value>(&strip_json_comments(&bytes)) {
-                Ok(value) if value.is_object() => value,
-                _ => return bytes,
-            }
-        }
-    };
-    if let Some(object) = config.as_object_mut() {
-        object.insert(
-            "cacheRootDirectory".to_owned(),
-            serde_json::Value::String(
-                root.join(BICEP_HOME_REL)
-                    .join(".bicep")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
-        );
-    }
-    let mut out = serde_json::to_vec_pretty(&config).unwrap_or_else(|_| b"{}\n".to_vec());
-    out.push(b'\n');
-    out
-}
-
-/// Where the selene hook stages the shipped Lua 5.4 std, apart from any std the user ships.
-pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
-
-const SELENE_STD_FILE: &str = "lua54.yml";
-
-/// Where the shipped selene std belongs among `rels`: `lua54.yml` at the scratch root, or nowhere when the user ships a std at the root or beside the config.
-pub(crate) fn selene_std_rel<'rel, I>(tool: &RealTool, rels: I) -> Option<&'static str>
-where
-    I: IntoIterator<Item = &'rel Path>,
-{
-    let config_dir = tool
-        .config_rel
-        .as_deref()
-        .and_then(|rel| Path::new(rel).parent())
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
-    let rels: Vec<&Path> = rels
-        .into_iter()
-        .filter(|rel| *rel != Path::new(SELENE_STD_STAGED))
-        .collect();
-    let ships = ["lua54.yml", "lua54.yaml", "lua54.toml"]
-        .iter()
-        .any(|name| {
-            rels.contains(&Path::new(name)) || rels.contains(&config_dir.join(name).as_path())
-        });
-    (!ships).then_some(SELENE_STD_FILE)
-}
-
 impl RealBackend {
+    pub(super) fn ansible_collection_dirs(
+        tool_id: &str,
+        tool: &RealTool,
+        scratch: &Scratch,
+    ) -> Result<Vec<PathBuf>, RunnerError> {
+        let roots = ansible_collections_roots(tool.tool_files.iter().map(|entry| entry.0.as_str()))
+            .map_err(|detail| execution(tool_id, detail))?;
+        roots
+            .iter()
+            .map(|root| {
+                if root.is_empty() {
+                    Ok(scratch.root().to_path_buf())
+                } else {
+                    scratch
+                        .resolve(Path::new(root))
+                        .map_err(|err| execution(tool_id, format!("collections root: {err}")))
+                }
+            })
+            .collect()
+    }
+
     pub(super) fn biome_config_dir(
         tool: &RealTool,
         scratch: &Scratch,
@@ -369,28 +295,6 @@ impl RealBackend {
         })
     }
 
-    pub(super) fn ansible_collection_dirs(
-        tool_id: &str,
-        tool: &RealTool,
-        scratch: &Scratch,
-    ) -> Result<Vec<PathBuf>, RunnerError> {
-        let roots =
-            ansible_collections_roots(tool.tool_files.iter().map(|entry| entry.0.as_str()))
-                .map_err(|detail| execution(tool_id, detail))?;
-        roots
-            .iter()
-            .map(|root| {
-                if root.is_empty() {
-                    Ok(scratch.root().to_path_buf())
-                } else {
-                    scratch
-                        .resolve(Path::new(root))
-                        .map_err(|err| execution(tool_id, format!("collections root: {err}")))
-                }
-            })
-            .collect()
-    }
-
     pub(super) fn scalafix_classpath(
         tool_id: &str,
         tool: &RealTool,
@@ -473,6 +377,101 @@ impl RealBackend {
             resolve_pairs,
         })
     }
+}
+
+fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
+    let mut out = b"root = true\n".to_vec();
+    out.extend_from_slice(bound.unwrap_or_default());
+    out
+}
+
+fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    let mut in_string = false;
+    while i < bytes.len() {
+        let Some(&b) = bytes.get(i) else {
+            break;
+        };
+        if in_string {
+            out.push(b);
+            if let (b'\\', Some(&next)) = (b, bytes.get(i + 1)) {
+                out.push(next);
+                i += 1;
+            } else if b == b'"' {
+                in_string = false;
+            }
+        } else if b == b'"' {
+            in_string = true;
+            out.push(b);
+        } else if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            while bytes.get(i).is_some_and(|c| *c != b'\n') {
+                i += 1;
+            }
+            continue;
+        } else if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < bytes.len() && bytes.get(i..i + 2) != Some(b"*/".as_slice()) {
+                i += 1;
+            }
+            i += 2;
+            out.push(b' ');
+            continue;
+        } else {
+            out.push(b);
+        }
+        i += 1;
+    }
+    out
+}
+
+pub(super) fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
+    let mut config = match bound {
+        None => serde_json::Value::Object(serde_json::Map::new()),
+        Some(bytes) => {
+            match serde_json::from_slice::<serde_json::Value>(&strip_json_comments(&bytes)) {
+                Ok(value) if value.is_object() => value,
+                _ => return bytes,
+            }
+        }
+    };
+    if let Some(object) = config.as_object_mut() {
+        object.insert(
+            "cacheRootDirectory".to_owned(),
+            serde_json::Value::String(
+                root.join(BICEP_HOME_REL)
+                    .join(".bicep")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+        );
+    }
+    let mut out = serde_json::to_vec_pretty(&config).unwrap_or_else(|_| b"{}\n".to_vec());
+    out.push(b'\n');
+    out
+}
+
+/// Where the shipped selene std belongs among `rels`: `lua54.yml` at the scratch root, or nowhere when the user ships a std at the root or beside the config.
+pub(crate) fn selene_std_rel<'rel, I>(tool: &RealTool, rels: I) -> Option<&'static str>
+where
+    I: IntoIterator<Item = &'rel Path>,
+{
+    let config_dir = tool
+        .config_rel
+        .as_deref()
+        .and_then(|rel| Path::new(rel).parent())
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let rels: Vec<&Path> = rels
+        .into_iter()
+        .filter(|rel| *rel != Path::new(SELENE_STD_STAGED))
+        .collect();
+    let ships = ["lua54.yml", "lua54.yaml", "lua54.toml"]
+        .iter()
+        .any(|name| {
+            rels.contains(&Path::new(name)) || rels.contains(&config_dir.join(name).as_path())
+        });
+    (!ships).then_some(SELENE_STD_FILE)
 }
 
 pub(super) fn ansible_collections_roots<'a, I>(rels: I) -> Result<Vec<String>, String>

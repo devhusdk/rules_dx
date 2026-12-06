@@ -7,6 +7,12 @@ use serde::Serialize;
 use super::frontmatter::{check_headings, code_regions, headings, line_starts};
 use core::iter;
 
+const ALL_KINDS: [FindingKind; 3] = [
+    FindingKind::HeadingHierarchy,
+    FindingKind::MissingCodeFenceLanguage,
+    FindingKind::UnclosedCodeFence,
+];
+
 /// `FindingKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FindingKind {
@@ -50,6 +56,36 @@ impl From<String> for MarkdownError {
     fn from(message: String) -> Self {
         Self::Io { message }
     }
+}
+
+#[derive(Serialize)]
+pub(crate) struct FindingLine<'a> {
+    pub kind: &'static str,
+    pub line: u32,
+    pub message: &'a str,
+    pub path: &'a str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Mapping {
+    exec: String,
+    ws: String,
+}
+#[derive(ClapParser)]
+#[command(disable_help_flag = true)]
+struct Cli {
+    #[arg(long)]
+    kind: Vec<String>,
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_sibling_mapping)]
+    sibling: Vec<Mapping>,
+    #[arg(long, allow_hyphen_values = true, value_parser = parse_source_mapping)]
+    source: Vec<Mapping>,
+}
+
+enum EmptyRejection {
+    Attached(String),
+    Neither,
+    Separate(&'static str),
 }
 
 /// Check markdown.
@@ -100,13 +136,6 @@ pub(crate) fn push_finding(
     });
 }
 
-#[derive(Serialize)]
-pub(crate) struct FindingLine<'a> {
-    pub kind: &'static str,
-    pub line: u32,
-    pub message: &'a str,
-    pub path: &'a str,
-}
 /// Kind id.
 #[must_use]
 #[inline]
@@ -120,29 +149,6 @@ pub const fn kind_id(kind: FindingKind) -> &'static str {
 
 fn usage() -> String {
     "usage: quality_markdown --source WS_PATH=EXEC_PATH [--source ...] [--sibling WS_PATH=EXEC_PATH ...] [--kind KIND ...]".into()
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Mapping {
-    exec: String,
-    ws: String,
-}
-
-#[derive(ClapParser)]
-#[command(disable_help_flag = true)]
-struct Cli {
-    #[arg(long)]
-    kind: Vec<String>,
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_sibling_mapping)]
-    sibling: Vec<Mapping>,
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_source_mapping)]
-    source: Vec<Mapping>,
-}
-
-enum EmptyRejection {
-    Attached(String),
-    Neither,
-    Separate(&'static str),
 }
 
 fn previous_arg(args: &[String], index: usize) -> Option<&str> {
@@ -256,12 +262,6 @@ fn parse_kinds(raw: &[String]) -> Result<Vec<FindingKind>, String> {
         })
         .collect()
 }
-
-const ALL_KINDS: [FindingKind; 3] = [
-    FindingKind::HeadingHierarchy,
-    FindingKind::MissingCodeFenceLanguage,
-    FindingKind::UnclosedCodeFence,
-];
 
 fn parse_source_mapping(raw: &str) -> Result<Mapping, String> {
     parse_mapping("--source", raw)

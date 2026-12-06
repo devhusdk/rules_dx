@@ -20,6 +20,17 @@ pub(super) struct Sources {
     pub(super) tracked_unavailable: Option<String>,
 }
 
+#[derive(Default)]
+pub(super) struct Collected {
+    pub(super) empty_coverage: usize,
+    pub(super) gap: Option<String>,
+    pub(super) lcov_documents: Vec<String>,
+    pub(super) no_collector: Vec<(String, String)>,
+    pub(super) reported: Vec<TestOutcome>,
+    pub(super) sources: Sources,
+    pub(super) suites: Vec<(String, Vec<JunitCase>)>,
+}
+
 pub(super) fn collect_sources(bep: &Path, workspace: &Path) -> Sources {
     let mut sources = Sources {
         collector: dx_bep::stream_build_tool_version(bep)
@@ -63,17 +74,6 @@ pub(super) fn collect_sources(bep: &Path, workspace: &Path) -> Sources {
         }
     }
     sources
-}
-
-#[derive(Default)]
-pub(super) struct Collected {
-    pub(super) empty_coverage: usize,
-    pub(super) gap: Option<String>,
-    pub(super) lcov_documents: Vec<String>,
-    pub(super) no_collector: Vec<(String, String)>,
-    pub(super) reported: Vec<TestOutcome>,
-    pub(super) sources: Sources,
-    pub(super) suites: Vec<(String, Vec<JunitCase>)>,
 }
 
 pub(super) fn collect_test_xml(

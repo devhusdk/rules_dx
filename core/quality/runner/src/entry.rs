@@ -511,22 +511,14 @@ mod tests {
         ];
         for (unreadable, expected) in cases {
             let error = read_inputs(&mappings, unreadable).expect_err("missing input");
-            match error.clone() {
-                RunnerError::UnreadableSource { workspace, detail }
-                | RunnerError::UnreadableSibling { workspace, detail }
-                | RunnerError::UnreadableResolve { workspace, detail } => {
-                    assert_eq!(workspace, "a.py");
-                    assert!(!detail.is_empty(), "{error:?}");
-                }
-                other @ (RunnerError::Args { .. }
-                | RunnerError::ExecFailed(_)
-                | RunnerError::PipelineFailed { .. }
-                | RunnerError::InvalidResult { .. }
-                | RunnerError::UnwritableOutput { .. }
-                | RunnerError::UnreadableToolFile { .. }
-                | RunnerError::UnreadableRequest { .. }
-                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
-            }
+            let (RunnerError::UnreadableSource { workspace, detail }
+            | RunnerError::UnreadableSibling { workspace, detail }
+            | RunnerError::UnreadableResolve { workspace, detail }) = error.clone()
+            else {
+                panic!("unexpected error: {error:?}")
+            };
+            assert_eq!(workspace, "a.py");
+            assert!(!detail.is_empty(), "{error:?}");
             assert!(error.to_string().starts_with(expected), "{error}");
         }
     }
@@ -561,19 +553,10 @@ mod tests {
             let Err(error) = parse_args(&owned(&argv)) else {
                 panic!("{argv:?} must fail")
             };
-            match error {
-                RunnerError::Args { message } => assert!(!message.is_empty(), "{message}"),
-                other @ (RunnerError::UnreadableSource { .. }
-                | RunnerError::UnreadableSibling { .. }
-                | RunnerError::UnreadableResolve { .. }
-                | RunnerError::ExecFailed(_)
-                | RunnerError::PipelineFailed { .. }
-                | RunnerError::InvalidResult { .. }
-                | RunnerError::UnwritableOutput { .. }
-                | RunnerError::UnreadableToolFile { .. }
-                | RunnerError::UnreadableRequest { .. }
-                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
-            }
+            let RunnerError::Args { message } = error else {
+                panic!("unexpected error: {error:?}")
+            };
+            assert!(!message.is_empty(), "{message}");
         }
     }
 
@@ -775,55 +758,36 @@ mod tests {
     #[test]
     fn request_failures_name_the_request() {
         let missing = env::temp_dir().join("quality_runner_absent_request.json");
-        match run_request(
+        let missed = run_request(
             &missing.display().to_string(),
             &missing.display().to_string(),
             None,
         )
-        .expect_err("missing request")
-        {
-            RunnerError::UnreadableRequest { path, detail } => {
-                assert!(
-                    path.ends_with("quality_runner_absent_request.json"),
-                    "{path}"
-                );
-                assert!(!detail.is_empty(), "{path}");
-            }
-            other @ (RunnerError::Args { .. }
-            | RunnerError::UnreadableSource { .. }
-            | RunnerError::UnreadableSibling { .. }
-            | RunnerError::UnreadableResolve { .. }
-            | RunnerError::ExecFailed(_)
-                | RunnerError::PipelineFailed { .. }
-            | RunnerError::InvalidResult { .. }
-            | RunnerError::UnwritableOutput { .. }
-            | RunnerError::UnreadableToolFile { .. }
-            | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
-        }
+        .expect_err("missing request");
+        let RunnerError::UnreadableRequest { path, detail } = missed else {
+            panic!("unexpected error: {missed:?}")
+        };
+        assert!(
+            path.ends_with("quality_runner_absent_request.json"),
+            "{path}"
+        );
+        assert!(!detail.is_empty(), "{path}");
         let dir = tempfile::tempdir().expect("scratch");
         let malformed = dir.path().join("malformed.json");
         fs::write(&malformed, b"{not json").expect("request file");
-        match run_request(
+        let malformed_error = run_request(
             &malformed.display().to_string(),
             &dir.path().join("out.pb").display().to_string(),
             None,
         )
-        .expect_err("malformed request")
-        {
-            RunnerError::BadRequest { detail } => assert!(!detail.is_empty(), "{detail}"),
-            other @ (RunnerError::Args { .. }
-            | RunnerError::UnreadableSource { .. }
-            | RunnerError::UnreadableSibling { .. }
-            | RunnerError::UnreadableResolve { .. }
-            | RunnerError::ExecFailed(_)
-                | RunnerError::PipelineFailed { .. }
-            | RunnerError::InvalidResult { .. }
-            | RunnerError::UnwritableOutput { .. }
-            | RunnerError::UnreadableToolFile { .. }
-            | RunnerError::UnreadableRequest { .. }) => {
-                panic!("unexpected error: {other:?}")
-            }
-        }
+        .expect_err("malformed request");
+        let RunnerError::BadRequest {
+            detail: malformed_detail,
+        } = malformed_error
+        else {
+            panic!("unexpected error: {malformed_error:?}")
+        };
+        assert!(!malformed_detail.is_empty(), "{malformed_detail}");
     }
 
     #[test]

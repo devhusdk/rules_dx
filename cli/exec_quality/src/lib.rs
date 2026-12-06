@@ -54,6 +54,7 @@ use dx_plan::resolve::{
     MemoizedGraphQuery, ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes,
     with_source_labels,
 };
+use quality_runner::split;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -767,7 +768,7 @@ fn collect_run(
                     temp_dir,
                     &tag,
                     &|request, output| {
-                        quality_runner::split::run_request(request, output, Some("link-check"))
+                        split::run_request(request, output, Some("link-check"))
                             .map_err(|error| error.to_string())
                     },
                 );

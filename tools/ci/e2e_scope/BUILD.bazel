@@ -39,6 +39,18 @@ rust_binary(
 )
 
 rust_binary(
+    name = "lint_scope_bin",
+    srcs = ["src/lint_main.rs"],
+    aliases = aliases(
+        package_name = "tools/ci/ci_e2e_scope",
+        normal = True,
+    ),
+    crate_name = "lint_scope_bin",
+    crate_root = "src/lint_main.rs",
+    deps = [":e2e_scope"],
+)
+
+rust_binary(
     name = "e2e_expect_bin",
     srcs = ["src/expect_main.rs"],
     aliases = aliases(
@@ -68,6 +80,7 @@ exports_files(
         "src/expect.rs",
         "src/expect_main.rs",
         "src/lib.rs",
+        "src/lint_main.rs",
         "src/main.rs",
     ],
     visibility = ["//core/quality:__pkg__"],

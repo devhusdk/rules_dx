@@ -3,7 +3,9 @@
 #[cfg(test)]
 mod tests {
     use e2e_scope::expect::{Expectation, judge};
-    use e2e_scope::needed;
+    use e2e_scope::{lint_query, needed};
+
+    const EVERY_LINT_TEST: &str = r#"attr(tags, "\bdx-clippy-lint\b", tests(//...)) except attr(tags, "\bmanual\b", //...)"#;
 
     const NOT_VISIBLE: &str = "is not visible for loading";
 
@@ -81,6 +83,7 @@ mod tests {
             assert_eq!(needed(&events), Ok(true), "{path}");
         }
     }
+
     #[test]
     fn a_path_that_only_starts_like_the_ci_inputs_does_not_count() {
         for path in [
@@ -92,6 +95,58 @@ mod tests {
                 r#"{{"base":"abc","changed_files":["{path}"],"targets":[],"widened":[],"whole_repo":false}}"#
             ));
             assert_eq!(needed(&events), Ok(false), "{path}");
+        }
+    }
+
+    #[test]
+    fn without_events_every_lint_test_runs() {
+        assert_eq!(lint_query(None), Ok(Some(EVERY_LINT_TEST.to_owned())));
+    }
+
+    #[test]
+    fn a_change_that_selects_every_target_runs_every_lint_test() {
+        let events = started(
+            r#"{"base":"abc","changed_files":["MODULE.bazel"],"targets":[],"widened":[],"whole_repo":true}"#,
+        );
+        assert_eq!(
+            lint_query(Some(&events)),
+            Ok(Some(EVERY_LINT_TEST.to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_change_that_affects_no_target_runs_no_lint_test() {
+        let events = started(
+            r#"{"base":"abc","changed_files":["docs/ci.md"],"targets":[],"widened":[],"whole_repo":false}"#,
+        );
+        assert_eq!(lint_query(Some(&events)), Ok(None));
+    }
+
+    #[test]
+    fn affected_targets_run_the_lint_tests_that_lint_them_directly() {
+        let events = started(
+            r#"{"base":"abc","changed_files":["cli/plan/src/lib.rs"],"targets":["//cli/plan:dx_plan","//cli:dx"],"widened":[],"whole_repo":false}"#,
+        );
+        assert_eq!(
+            lint_query(Some(&events)),
+            Ok(Some(
+                r#"attr(tags, "\bdx-clippy-lint\b", tests(same_pkg_direct_rdeps(set("//cli/plan:dx_plan" "//cli:dx")))) except attr(tags, "\bmanual\b", //...)"#
+                    .to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_lint_scope_without_an_affected_plan_is_an_error() {
+        let numeric_target = started(
+            r#"{"base":"abc","changed_files":[],"targets":[1],"widened":[],"whole_repo":false}"#,
+        );
+        for events in [
+            "{\"event\":\"command_started\",\"command\":\"build\"}\n",
+            "not json\n",
+            numeric_target.as_str(),
+        ] {
+            assert!(lint_query(Some(events)).is_err(), "{events:?}");
         }
     }
 
@@ -139,6 +194,6 @@ mod tests {
     fn the_mode_word_selects_the_expectation() {
         assert_eq!(Expectation::parse("fails"), Ok(Expectation::Fails));
         assert_eq!(Expectation::parse("warns-once"), Ok(Expectation::WarnsOnce));
-        Expectation::parse("warns").unwrap_err();
+        assert_eq!(Expectation::parse("warns").ok(), None);
     }
 }

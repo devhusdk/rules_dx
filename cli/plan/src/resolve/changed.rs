@@ -10,6 +10,7 @@ use super::module_inputs;
 use super::rc_diff;
 use super::{PackageCache, QueryRunner, ResolveError, RuleGraph};
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_path::bazel_package::is_package_dir;
 use dx_path::label::Label;
 
 const ROOT_MODULE: &str = "MODULE.bazel";
@@ -1305,13 +1306,13 @@ fn new_package_scopes(
     runner: &dyn QueryRunner,
     base: Option<(&Path, &str)>,
 ) -> Option<Vec<String>> {
-    let (git, base) = base?;
+    let (git, base_ref) = base?;
     let dir = path.rsplit_once('/')?.0;
     let argv = vec![
         git.to_string_lossy().into_owned(),
         "ls-tree".to_owned(),
         "--name-only".to_owned(),
-        base.to_owned(),
+        base_ref.to_owned(),
         "--".to_owned(),
         format!("./{dir}"),
     ];
@@ -1323,12 +1324,12 @@ fn new_package_scopes(
     let mut parent = dir;
     while let Some((above, _)) = parent.rsplit_once('/') {
         parent = above;
-        if dx_path::bazel_package::is_package_dir(&workspace.join(parent)) {
+        if is_package_dir(&workspace.join(parent)) {
             scopes.push(format!("//{parent}:all"));
             return Some(scopes);
         }
     }
-    if dx_path::bazel_package::is_package_dir(workspace) {
+    if is_package_dir(workspace) {
         scopes.push("//:all".to_owned());
     }
     Some(scopes)

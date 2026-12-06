@@ -10,6 +10,7 @@ use std::fs;
 use std::fs::Permissions;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
+use std::sync::PoisonError;
 
 #[cfg(windows)]
 const ROOT: &str = "C:";
@@ -392,7 +393,7 @@ fn build_workflow_argv(
 ) -> Result<Vec<String>, DxError> {
     let _guard = rc::SHARE_LOCK
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+        .unwrap_or_else(PoisonError::into_inner);
     super::build_workflow_argv(
         bazel_command,
         user_options,

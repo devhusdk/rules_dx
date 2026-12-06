@@ -69,3 +69,14 @@ filegroup(
     ],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "actions/setup-bazel/windows.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

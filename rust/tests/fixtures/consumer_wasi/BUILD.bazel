@@ -143,3 +143,14 @@ consumer_wasi_acquisition_tests(
     module = ":consumer_wasi_module",
     run = ":guest_test",
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "injecting_runtime.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

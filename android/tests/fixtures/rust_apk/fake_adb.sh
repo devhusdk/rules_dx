@@ -1,3 +1,4 @@
 #!/bin/sh
-echo "$@" >> "$ADB_CAPTURE"
+: "${ADB_CAPTURE:?}"
+echo "$@" >> "${ADB_CAPTURE}"
 exit "${ADB_EXIT:-0}"

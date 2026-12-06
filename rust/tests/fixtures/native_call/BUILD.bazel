@@ -444,3 +444,14 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "make_bindings.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

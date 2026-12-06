@@ -12,7 +12,7 @@ function fail(message) {
 const keyName = "x-buildbuddy-api-key";
 const shell = `#!/bin/sh
 key_name=${keyName}
-h="\${REMOTE_CACHE_HEADER:-$key_name=$BUILDBUDDY_API_KEY}"
+h="\${REMOTE_CACHE_HEADER:-\${key_name}=\${BUILDBUDDY_API_KEY}}"
 printf '{"headers":{"%s":["%s"]}}\\n' "\${h%%=*}" "\${h#*=}"
 `;
 const batch =

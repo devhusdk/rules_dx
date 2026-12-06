@@ -2587,3 +2587,14 @@ deploy_demo_verify_test(
     demo = "packagist-demo",
     want = "packagist_deploy: would request an update of acme/demo",
 )
+
+real_source_target(
+    name = "corpus_shell",
+    shell_srcs = [
+        "cloudflare_demo/wrangler.sh",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

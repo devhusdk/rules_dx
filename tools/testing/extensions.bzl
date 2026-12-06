@@ -1,7 +1,7 @@
 """Module extensions for tools/testing."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
-load("//python/tests:sdist_cargo_vendor.bzl", _sdist_cargo_vendor = "sdist_cargo_vendor")
+load("//python/tests:sdist_cargo_vendor_extension.bzl", _sdist_cargo_vendor = "sdist_cargo_vendor")
 load("//tools/bazelisk:release.bzl", "bazel_release")
 
 _PLATFORMS = ["darwin-arm64", "darwin-x86_64", "linux-arm64", "linux-x86_64", "windows-arm64", "windows-x86_64"]

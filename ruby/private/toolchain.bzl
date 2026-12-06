@@ -2,6 +2,7 @@
 
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
 load("//core:pins.bzl", "lock_tag")
+load("//core/modules:langs.bzl", "LANGS")
 load("//core/private/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
 
@@ -9,13 +10,15 @@ _PORTABLE_RUBY = DATA["portable_ruby"]
 
 RUBY_VERSION = _PORTABLE_RUBY["version"]
 
+_GEMFILE = [hub for hub in LANGS["ruby"]["setup"]["hubs"] if hub["ecosystem"] == "ruby"][0]["manifest"]
+
 def _ruby_impl(module_ctx):
     direct = []
     direct_dev = []
     toolchains = []
     for mod in module_ctx.modules:
         for tag in mod.tags.lock:
-            (direct_dev if module_ctx.is_dev_dependency(tag) else direct).append(ruby_gems_repos(module_ctx, tag))
+            (direct_dev if module_ctx.is_dev_dependency(tag) else direct).append(ruby_gems_repos(module_ctx, tag, _GEMFILE))
         for toolchain in mod.tags.toolchain:
             if toolchain.name in toolchains:
                 continue

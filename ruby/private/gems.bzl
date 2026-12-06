@@ -2,12 +2,9 @@
 
 load("//core:pins.bzl", "lock_problems")
 load("//core:repo.bzl", "fetch_pinned")
-load("//core/modules:langs.bzl", "LANGS")
 load("//core/private/pins:dx_ruby.bzl", "DATA")
 
 _BUNDLER = DATA["archives"]["bundler"]
-
-_GEMFILE = [hub for hub in LANGS["ruby"]["setup"]["hubs"] if hub["ecosystem"] == "ruby"][0]["manifest"]
 
 _REMOTE = "https://rubygems.org/"
 
@@ -73,14 +70,15 @@ def _ruby_gems_impl(rctx):
     fetch_pinned(rctx, urls = _BUNDLER["urls"], sha256 = _BUNDLER["sha256"], canonical_id = " ".join(_BUNDLER["urls"]), download_as = "%s/%s.gem" % (_CACHE, bundler))
     gems.append(":" + bundler)
     fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, "%s/%s.gem" % (_CACHE, bundler)))
-    rctx.file(_GEMFILE, _gemfile(packages))
-    rctx.file(_GEMFILE + ".lock", _gemfile_lock(packages))
+    gemfile = rctx.attr.gemfile
+    rctx.file(gemfile, _gemfile(packages))
+    rctx.file(gemfile + ".lock", _gemfile_lock(packages))
     rctx.file("BUILD.bazel", "\n".join([
         "load(\"@rules_ruby//ruby:defs.bzl\", \"rb_bundle_install\", \"rb_gem\", \"rb_gem_install\")",
         "",
         "package(default_visibility = [\"//visibility:public\"])",
         "",
-        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n)\n" % (name, _GEMFILE, _GEMFILE + ".lock", gems, _RUNTIME_ENV),
+        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV),
     ] + fragments))
     for package in packages:
         rctx.file("%s/BUILD.bazel" % package["name"], "\n".join([
@@ -104,15 +102,16 @@ ruby_gems = repository_rule(
     implementation = _ruby_gems_impl,
     doc = "Downloads each gem of a dx Ruby lock by its sha256 and the pinned Bundler, and installs them as one `rb_bundle_install` tree with an alias per gem and `bin` shims for gem executables.",
     attrs = {
+        "gemfile": attr.string(mandatory = True, doc = "The Gemfile path the ruby lang.json hub declares."),
         "lock": attr.string(mandatory = True, doc = "The decoded dx Ruby lock as JSON text."),
     },
 )
 
-def ruby_gems_repos(mctx, tag):
-    """Creates the gem hub of one `lock` tag and returns its name."""
+def ruby_gems_repos(mctx, tag, gemfile):
+    """Creates the gem hub of one `lock` tag with its Gemfile at `gemfile` and returns its name."""
     text = mctx.read(tag.lock)
     problems = lock_problems(json.decode(text))
     if problems:
         fail("%s %s" % (tag.lock, "; ".join(problems)))
-    ruby_gems(name = tag.name, lock = text)
+    ruby_gems(name = tag.name, gemfile = gemfile, lock = text)
     return tag.name

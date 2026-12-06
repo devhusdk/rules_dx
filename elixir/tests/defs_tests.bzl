@@ -6,7 +6,7 @@ load("//elixir:repositories.bzl", "hex_package")
 load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "elixir_escript_headers", "helper_first", "nif_priv")
 load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url", _hex_package = "hex_package")
 load("//elixir/private:kwargs.bzl", "elixir_app_kwargs", "elixir_app_mod_entry", "elixir_kwargs")
-load("//elixir/private/lock:hub.bzl", "build_file")
+load("//elixir/private/lock:hex_repo.bzl", "build_file")
 
 _HEX_PACKAGE = {"deps": ["telemetry"], "name": "plug", "version": "1.16.1"}
 

@@ -1,4 +1,4 @@
-"""Generated from //tools/quality:family_tools.bzl by //core/quality:tools_registry; refresh with bazel run //core/quality:tools_registry."""
+"""Generated from every family tool in //tools/quality:family_tools.bzl by //core/quality:tools_registry; refresh with bazel run //core/quality:tools_registry."""
 
 visibility("private")
 

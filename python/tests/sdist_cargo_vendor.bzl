@@ -1,10 +1,6 @@
 """Vendors the crates of a pinned Rust-backed sdist into an offline cargo source."""
 
 load("//core:repo.bzl", "fetch_pinned")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-
-_CARGO_LOCK = LOCK_REGISTRY["cargo"]["lock"]
-_UV_LOCK = LOCK_REGISTRY["uv"]["lock"]
 
 _CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 
@@ -59,7 +55,7 @@ def parse_cargo_lock(text):
             return "crate %s has unsupported source %s; only crates.io is vendored." % (name, source)
         checksum = _quoted(fields.get("checksum", ""))
         if checksum == None:
-            return "crate %s has no checksum in %s." % (name, _CARGO_LOCK)
+            return "crate %s has no checksum." % name
         crates.append((name, _quoted(fields.get("version", "")), checksum))
     return crates
 
@@ -117,7 +113,7 @@ def _repo_impl(rctx):
     fetch_pinned(rctx, urls = sdist["url"], sha256 = sdist["sha256"], canonical_id = sdist["url"], output = "sdist", strip_prefix = _stem(sdist["url"]))
     crates = parse_cargo_lock(rctx.read("sdist/" + rctx.attr.cargo_lock_path))
     if type(crates) == "string":
-        fail(crates)
+        fail("%s: %s" % (rctx.attr.cargo_lock_path, crates))
     for name, version, checksum in crates:
         url = "https://static.crates.io/crates/%s/%s-%s.crate" % (name, name, version)
         fetch_pinned(
@@ -137,35 +133,9 @@ def _repo_impl(rctx):
 sdist_cargo_vendor_repo = repository_rule(
     implementation = _repo_impl,
     attrs = {
-        "cargo_lock_path": attr.string(doc = _CARGO_LOCK + " path inside the sdist.", default = _CARGO_LOCK),
+        "cargo_lock_path": attr.string(doc = "The cargo lock path inside the sdist.", mandatory = True),
         "lock": attr.label(doc = "Lock file the vendored crates come from.", mandatory = True, allow_single_file = True),
         "package": attr.string(doc = "Name of the sdist package.", mandatory = True),
     },
-)
-
-_crates = tag_class(
-    doc = "One Rust-backed sdist pinned in a " + _UV_LOCK + ".",
-    attrs = {
-        "cargo_lock_path": attr.string(default = _CARGO_LOCK, doc = "Path of " + _CARGO_LOCK + " inside the sdist."),
-        "lock": attr.label(mandatory = True, allow_single_file = True, doc = "The " + _UV_LOCK + " that pins the sdist."),
-        "name": attr.string(mandatory = True, doc = "The vendor repository name."),
-        "package": attr.string(mandatory = True, doc = "The package name in " + _UV_LOCK + "."),
-    },
-)
-
-def _ext_impl(module_ctx):
-    for mod in module_ctx.modules:
-        for tag in mod.tags.crates:
-            sdist_cargo_vendor_repo(
-                name = tag.name,
-                lock = tag.lock,
-                package = tag.package,
-                cargo_lock_path = tag.cargo_lock_path,
-            )
-    return module_ctx.extension_metadata(reproducible = True)
-
-sdist_cargo_vendor = module_extension(
-    doc = "Vendors a sdist's " + _CARGO_LOCK + " crates so wheel builds never reach crates.io.",
-    implementation = _ext_impl,
-    tag_classes = {"crates": _crates},
+    doc = "Vendors the crates.io crates of one sdist's cargo lock.",
 )

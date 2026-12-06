@@ -130,6 +130,7 @@ real_source_target(
         "BUILD.bazel",
         "runtime_tests.bzl",
         "sdist_cargo_vendor.bzl",
+        "sdist_cargo_vendor_extension.bzl",
         "soabi_tests.bzl",
     ],
     tags = ["corpus"],

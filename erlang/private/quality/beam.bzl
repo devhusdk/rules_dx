@@ -128,8 +128,10 @@ def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     inputs = []
     for index, plt in enumerate(plts):
         stage(tool_files, inputs, "dx-dialyzer/plt/%s-%s" % (("000" + str(index))[-3:], plt.basename), plt)
-    _stage_beams(target, "dx-dialyzer", tool_files, inputs)
-    return real_context(early_inputs = list(target[BeamInfo].owned.to_list()), tool_files = tool_files, inputs = inputs)
+    beams = []
+    _stage_beams(target, "dx-dialyzer", tool_files, beams)
+    inputs.extend(beams)
+    return real_context(early_inputs = beams, tool_files = tool_files, inputs = inputs)
 
 def _erlc_hook(target, _ctx, resolved, _capability, _what, _shared):
     if ErlcInfo not in target:

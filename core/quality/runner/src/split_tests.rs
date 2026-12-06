@@ -1,6 +1,7 @@
 use super::{parse, plan, run_request};
 use crate::entry::RunnerError;
 use alloc::collections::BTreeMap;
+#[cfg(unix)]
 use quality_adapter::terraform_preflight::SUBCOMMAND;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{

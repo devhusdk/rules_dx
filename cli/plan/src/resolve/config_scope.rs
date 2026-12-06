@@ -10,50 +10,51 @@ const EVERYTHING: &str = "//...";
 
 const SOURCES_LABEL: &str = "scoped sources";
 
-/// Widen config scopes.
+/// Explicit file scopes that a workspace setting is bound to.
 #[must_use]
 #[inline]
-pub fn widen_config_scopes(
+pub fn bound_config_files(
     scopes: &[String],
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Option<Vec<String>> {
+) -> Vec<String> {
     if scopes.iter().any(|scope| scope == EVERYTHING) {
-        return None;
+        return Vec::new();
     }
     let mut packages = PackageCache::default();
-    let files: Vec<(usize, String)> = scopes
+    let files: Vec<(&String, String)> = scopes
         .iter()
-        .enumerate()
-        .filter(|entry| !entry.1.starts_with("//") && !entry.1.starts_with('@'))
-        .filter_map(|(index, scope)| {
+        .filter(|scope| !scope.starts_with("//") && !scope.starts_with('@'))
+        .filter_map(|scope| {
             let rel = normalize_rel(scope).ok()?;
-            workspace
-                .join(&rel)
-                .is_file()
-                .then_some((index, rel, scope))
+            workspace.join(&rel).is_file().then_some((rel, scope))
         })
-        .filter_map(|(index, rel, scope)| {
+        .filter_map(|(rel, scope)| {
             let label = packages.file_label(workspace, &rel, scope).ok()?;
-            Some((index, label))
+            Some((scope, label))
         })
         .collect();
     if files.is_empty() {
-        return None;
+        return Vec::new();
     }
-    let flagged = dx_adopt::bazelrc_flag_targets(workspace).ok()?;
+    let Ok(flagged) = dx_adopt::bazelrc_flag_targets(workspace) else {
+        return Vec::new();
+    };
     if flagged.is_empty() {
-        return None;
+        return Vec::new();
     }
     let mut graph: Option<RuleGraph> = None;
-    let mut configs = Vec::new();
-    for (index, label) in files {
-        let bound = if flagged.contains(&label) {
+    let mut bound = Vec::new();
+    for (scope, label) in files {
+        let is_bound = if flagged.contains(&label) {
             true
         } else {
             if graph.is_none() {
-                graph = Some(RuleGraph::load(workspace, runner, startup_options).ok()?);
+                match RuleGraph::load(workspace, runner, startup_options) {
+                    Ok(loaded) => graph = Some(loaded),
+                    Err(_) => return Vec::new(),
+                }
             }
             graph.as_ref().is_some_and(|loaded| {
                 loaded
@@ -62,21 +63,11 @@ pub fn widen_config_scopes(
                     .any(|rule| flagged.contains(rule))
             })
         };
-        if bound {
-            configs.push(index);
+        if is_bound {
+            bound.push(scope.clone());
         }
     }
-    if configs.is_empty() {
-        return None;
-    }
-    let mut widened: Vec<String> = scopes
-        .iter()
-        .enumerate()
-        .filter(|entry| !configs.contains(&entry.0))
-        .map(|(_, scope)| scope.clone())
-        .collect();
-    widened.push(EVERYTHING.to_owned());
-    Some(widened)
+    bound
 }
 
 /// With source labels.
@@ -136,23 +127,23 @@ mod tests {
     }
 
     #[test]
-    fn flagged_file_stands_for_everything() {
+    fn flagged_file_is_bound_and_scope_is_kept() {
         let scratch = dx_test_scratch::scratch("dx-config-scope-direct-").unwrap();
         let root = scratch.path();
         workspace(root);
         assert_eq!(
-            widen_config_scopes(
+            bound_config_files(
                 &strings(&["pkg", "tools/workspace/clippy.toml"]),
                 root,
                 &NeverQuery,
                 &[]
             ),
-            Some(strings(&["pkg", "//..."]))
+            strings(&["tools/workspace/clippy.toml"])
         );
     }
 
     #[test]
-    fn file_reaching_a_flagged_target_stands_for_everything() {
+    fn file_reaching_a_flagged_target_is_bound() {
         let scratch = dx_test_scratch::scratch("dx-config-scope-chain-").unwrap();
         let root = scratch.path();
         workspace(root);
@@ -161,13 +152,13 @@ mod tests {
             graph_rule("//.dx:policy", &["//.dx:ruff"], &[]),
         ])]);
         assert_eq!(
-            widen_config_scopes(&strings(&[".dx/ruff.toml"]), root, &query, &[]),
-            Some(strings(&["//..."]))
+            bound_config_files(&strings(&[".dx/ruff.toml"]), root, &query, &[]),
+            strings(&[".dx/ruff.toml"])
         );
     }
 
     #[test]
-    fn ordinary_file_keeps_its_scope() {
+    fn ordinary_file_is_not_bound() {
         let scratch = dx_test_scratch::scratch("dx-config-scope-plain-").unwrap();
         let root = scratch.path();
         workspace(root);
@@ -177,21 +168,58 @@ mod tests {
             &[],
         )])]);
         assert_eq!(
-            widen_config_scopes(&strings(&["pkg/a.py"]), root, &query, &[]),
-            None
+            bound_config_files(&strings(&["pkg/a.py"]), root, &query, &[]),
+            Vec::<String>::new()
         );
     }
 
     #[test]
-    fn workspace_without_bazelrc_keeps_its_scope() {
+    fn workspace_without_bazelrc_binds_nothing() {
         let scratch = dx_test_scratch::scratch("dx-config-scope-none-").unwrap();
         let root = scratch.path();
         write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
         write(root, "pkg/BUILD.bazel", "").unwrap();
         write(root, "pkg/a.py", "").unwrap();
         assert_eq!(
-            widen_config_scopes(&strings(&["pkg/a.py"]), root, &NeverQuery, &[]),
-            None
+            bound_config_files(&strings(&["pkg/a.py"]), root, &NeverQuery, &[]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn mixed_scopes_report_only_the_bound_files_in_order() {
+        let scratch = dx_test_scratch::scratch("dx-config-scope-mixed-").unwrap();
+        let root = scratch.path();
+        workspace(root);
+        let query = FakeQuery::new(vec![FakeQuery::graph(&[graph_rule(
+            "//pkg:a",
+            &["//pkg:a.py"],
+            &[],
+        )])]);
+        assert_eq!(
+            bound_config_files(
+                &strings(&["pkg/a.py", "tools/workspace/clippy.toml", "pkg"]),
+                root,
+                &query,
+                &[]
+            ),
+            strings(&["tools/workspace/clippy.toml"])
+        );
+    }
+
+    #[test]
+    fn everything_scope_binds_nothing() {
+        let scratch = dx_test_scratch::scratch("dx-config-scope-all-").unwrap();
+        let root = scratch.path();
+        workspace(root);
+        assert_eq!(
+            bound_config_files(
+                &strings(&["//...", "tools/workspace/clippy.toml"]),
+                root,
+                &NeverQuery,
+                &[]
+            ),
+            Vec::<String>::new()
         );
     }
 }

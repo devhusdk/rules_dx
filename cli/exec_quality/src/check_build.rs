@@ -12,7 +12,7 @@ use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
-use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
+use dx_plan::resolve::{ResolvedScope, resolve};
 use std::path::PathBuf;
 
 use std::rc::Rc;
@@ -20,6 +20,7 @@ use std::rc::Rc;
 /// The `SharedChecks` struct.
 pub struct SharedChecks {
     build: Option<SharedBuild>,
+    notified: bool,
     pending: Vec<QualityRequest>,
 }
 
@@ -65,6 +66,10 @@ impl SharedChecks {
         }
     }
 
+    pub(crate) const fn mark_notified(&mut self) {
+        self.notified = true;
+    }
+
     /// The `new` function.
     #[inline]
     #[must_use]
@@ -75,9 +80,14 @@ impl SharedChecks {
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
             .collect();
         Self {
-            pending,
             build: None,
+            notified: false,
+            pending,
         }
+    }
+
+    pub(crate) const fn notified(&self) -> bool {
+        self.notified
     }
 
     pub(crate) fn read(
@@ -267,9 +277,7 @@ fn member_scope(
     env: &Env<'_>,
 ) -> Option<ResolvedScope> {
     let startup = &request.bazel_startup_options;
-    let widened = widen_config_scopes(&pending.targets, env.workspace, env.query_runner, startup);
-    let targets = widened.as_deref().unwrap_or(&pending.targets);
-    resolve(targets, env.workspace, env.query_runner, startup).ok()
+    resolve(&pending.targets, env.workspace, env.query_runner, startup).ok()
 }
 
 fn shares_build(scope: &ResolvedScope, leader: &ResolvedScope) -> bool {

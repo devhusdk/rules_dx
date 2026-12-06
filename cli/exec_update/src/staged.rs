@@ -310,6 +310,7 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::fs;
     #[cfg(unix)]
     #[test]

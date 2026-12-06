@@ -128,8 +128,7 @@
       "clippy::missing_const_for_fn": 1
     },
     "dx_cli_test": {
-      "clippy::default_numeric_fallback": 1,
-      "unused_imports": 1
+      "clippy::default_numeric_fallback": 1
     }
   },
   "windows_x86_64": {
@@ -137,8 +136,7 @@
       "clippy::missing_const_for_fn": 1
     },
     "dx_cli_test": {
-      "clippy::default_numeric_fallback": 1,
-      "unused_imports": 1
+      "clippy::default_numeric_fallback": 1
     }
   }
 }

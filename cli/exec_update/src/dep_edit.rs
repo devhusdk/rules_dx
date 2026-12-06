@@ -1091,6 +1091,7 @@ mod tests {
     use dx_testing::cli;
     use dx_update::edit::DepTarget;
     use dx_update::edit::UpdateSet;
+    #[cfg(unix)]
     use std::io;
 
     use std::io::ErrorKind;

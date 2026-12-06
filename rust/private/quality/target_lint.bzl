@@ -69,36 +69,36 @@ def _linters():
 def _all_hosts_from(host):
     return Label("//rust/private/quality:%s_from_%s" % (_ALL_HOSTS, host))
 
-def clippy_all_hosts_settings():
+def clippy_all_hosts_settings(name):
     """Declares the all_hosts flag that --config=clippy_all_hosts sets, and one config_setting per host that lints the others for when it is set there."""
     bool_flag(
-        name = _ALL_HOSTS,
+        name = name,
         build_setting_default = False,
     )
     for host in _linters():
         native.config_setting(
-            name = "%s_from_%s" % (_ALL_HOSTS, host),
+            name = "%s_from_%s" % (name, host),
             constraint_values = platform_constraints(host),
-            flag_values = {":" + _ALL_HOSTS: "true"},
+            flag_values = {":" + name: "true"},
             visibility = ["//:__subpackages__"],
         )
 
-def cross_lint_setting():
+def cross_lint_setting(name):
     """Declares cross_lint, which only the per-host lint transition sets, cross_lint_on, which matches it, and cross_lint_<host>, which matches it on each host and so specializes a select branch on that host's platform key."""
     bool_setting(
-        name = _CROSS_LINT,
+        name = name,
         build_setting_default = False,
     )
     native.config_setting(
-        name = _CROSS_LINT + "_on",
-        flag_values = {":" + _CROSS_LINT: "true"},
+        name = name + "_on",
+        flag_values = {":" + name: "true"},
         visibility = ["//visibility:public"],
     )
     for host in CLIPPY_HOSTS:
         native.config_setting(
-            name = "%s_%s" % (_CROSS_LINT, host),
+            name = "%s_%s" % (name, host),
             constraint_values = platform_constraints(host),
-            flag_values = {":" + _CROSS_LINT: "true"},
+            flag_values = {":" + name: "true"},
             visibility = ["//visibility:public"],
         )
 

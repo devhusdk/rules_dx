@@ -493,12 +493,10 @@ rust_test(
     data = [
         "check.sh",
         "push_base.sh",
-        "trim_main_queue.sh",
     ],
     env = {
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
         "DX_PUSH_BASE_SCRIPT": "$(rootpath push_base.sh)",
-        "DX_TRIM_MAIN_QUEUE_SCRIPT": "$(rootpath trim_main_queue.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

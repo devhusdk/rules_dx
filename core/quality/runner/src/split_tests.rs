@@ -57,6 +57,324 @@ const SORBET: Tool = Tool {
     id: "sorbet",
 };
 
+const FIX_ROUTES: &[FixRoute] = &[
+    FixRoute {
+        accept: &[0, 2, 8],
+        capability: "lint",
+        class: "ansible",
+        file: "a.yml",
+        id: "ansible_lint",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "erlang",
+        file: "a.erl",
+        id: "erlfmt",
+        quiet_stderr: true,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "elixir",
+        file: "a.ex",
+        id: "mix_format",
+        quiet_stderr: true,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "perl",
+        file: "a.pl",
+        id: "perltidy",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0, 1],
+        capability: "format",
+        class: "ruby",
+        file: "a.rb",
+        id: "rubocop",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0, 1],
+        capability: "lint",
+        class: "ruby",
+        file: "a.rb",
+        id: "rubocop",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "swift",
+        file: "a.swift",
+        id: "swift_format",
+        quiet_stderr: false,
+    },
+];
+
+const COMPILE_SOURCE: &str = "abcdefghij\nabcdefghij\nabcdefghij\nabcdefghij\n";
+const ROSLYN_LOG: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS0029","level":"error","message":{"text":"cannot convert"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/a.cs"},"region":{"startLine":1,"startColumn":1,"endLine":1,"endColumn":2}}}]}]}]}"#;
+
+const UPSTREAM_ONLY: &[Upstream] = &[
+    Upstream {
+        capability: "typecheck",
+        class: "rust",
+        file: "src/a.rs",
+        id: "rustc",
+        log: r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308"},"level":"error","spans":[{"file_name":"src/a.rs","byte_start":11,"byte_end":13,"is_primary":true,"line_start":2,"line_end":2,"column_start":1,"column_end":3,"suggested_replacement":null,"suggestion_applicability":null}],"children":[],"rendered":"error"}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "csharp",
+        file: "src/a.cs",
+        id: "roslyn",
+        log: ROSLYN_LOG,
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-roslyn/up/exit", "1")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "csharp",
+        file: "src/a.cs",
+        id: "csc",
+        log: ROSLYN_LOG,
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-roslyn/up/exit", "1")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "fsharp",
+        file: "src/a.fs",
+        id: "fsc",
+        log: "/work/root/src/a.fs(2,1): error FS0001: boom\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-fsc/up/exit", "1")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "erlang",
+        file: "src/a.erl",
+        id: "erlc",
+        log: "src/a.erl:2:9: Warning: variable 'X' is unused\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-erlc/up/exit", "0")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "elixir",
+        file: "lib/a.ex",
+        id: "elixirc",
+        log: "    warning: variable \"x\" is unused\n    \u{2514}\u{2500} lib/a.ex:2:9: A.f/1\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-elixirc/up/exit", "0")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "cpp",
+        file: "src/a.c",
+        id: "clang_syntax",
+        log: "src/a.c:1:1: error: unknown type name 'x'\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[
+            ("dx-clang-syntax/up/exit", "1\n"),
+            ("dx-clang-syntax/up/driver", "gnu"),
+        ],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "cuda",
+        file: "src/a.cu",
+        id: "nvcc_syntax",
+        log: "src/a.cu(1): error: identifier \"x\" is undefined\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-nvcc-syntax/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "fortran",
+        file: "src/a.f90",
+        id: "flang",
+        log: "src/a.f90:3:7: error: No explicit type declared for 'y'\nerror: Semantic errors in src/a.f90\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "haskell",
+        file: "src/A.hs",
+        id: "ghc",
+        log: "{\"version\":\"1.1\",\"span\":{\"file\":\"src/A.hs\",\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":10}},\"severity\":\"Error\",\"code\":88464,\"message\":[\"Variable not in scope: y\"]}\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "d",
+        file: "src/a.d",
+        id: "ldc",
+        log: "src/a.d:4:9: Error: undefined identifier `y`\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "ocaml",
+        file: "src/a.ml",
+        id: "ocaml",
+        log: "File \"src/a.ml\", line 4, characters 8-9:\nError: Unbound value y\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "swift",
+        file: "src/a.swift",
+        id: "swiftc",
+        log: "src/a.swift:4:9: error: cannot find 'y' in scope\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "zig",
+        file: "src/a.zig",
+        id: "zig",
+        log: "src/a.zig:4:9: error: use of undeclared identifier 'y'\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[("dx-compile-check/up/exit", "1\n")],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "java",
+        file: "j/A.java",
+        id: "javac",
+        log: r#"{"tool":"javac","exit":1,"diagnostics":[{"file":"j/A.java","line":2,"column":22,"severity":"error","code":"compiler.err.prob.found.req","message":"incompatible types"}]}"#,
+        source: "class A {\n  int f() { return \"s\"; }\n}\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "kotlin",
+        file: "k/a.kt",
+        id: "kotlinc",
+        log: r#"{"tool":"kotlinc","exit":1,"diagnostics":[{"file":"k/a.kt","line":2,"column":10,"severity":"error","code":"RETURN_TYPE_MISMATCH","message":"type mismatch"}]}"#,
+        source: "fun f(): Int {\n  return \"s\"\n}\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "scala",
+        file: "s/A.scala",
+        id: "scalac",
+        log: r#"{"tool":"scalac","exit":1,"diagnostics":[{"file":"s/A.scala","line":1,"column":24,"severity":"error","code":"scalac","message":"type mismatch"}]}"#,
+        source: "object A { val n: Int = \"s\" }\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "go",
+        file: "src/a.go",
+        id: "errcheck",
+        log: r#"{"p":{"errcheck":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "go",
+        file: "src/a.go",
+        id: "gotype",
+        log: r#"{"p":{"typecheck":[{"posn":"src/a.go:1:5","message":"undefined: x"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "go",
+        file: "src/a.go",
+        id: "govet",
+        log: r#"{"p":{"printf":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "typecheck",
+        class: "typescript",
+        file: "src/a.ts",
+        id: "tsc",
+        log: "src/a.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.\n",
+        source: "export const n: number = 'x';\n",
+        tool_files: &[("dx-tsc/exit/0", "2\n")],
+    },
+    Upstream {
+        capability: "lint",
+        class: "cpp",
+        file: "src/a.cc",
+        id: "clang_tidy",
+        log: "1 warning generated.\nsrc/a.cc:1:1: warning: finding [demo-check]\n  x\n  ^\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "go",
+        file: "src/a.go",
+        id: "staticcheck",
+        log: r#"{"p":{"S1000":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "shell",
+        file: "src/a.sh",
+        id: "shellcheck",
+        log: "src/a.sh:1:1: warning: finding [SC2086]\n",
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "dockerfile",
+        file: "src/Dockerfile",
+        id: "hadolint",
+        log: r#"[{"code":"DL4006","column":1,"file":"src/Dockerfile","level":"warning","line":1,"message":"finding"}]"#,
+        source: "FROM scratch\n",
+        tool_files: &[],
+    },
+    Upstream {
+        capability: "lint",
+        class: "make",
+        file: "src/Makefile",
+        id: "checkmake",
+        log: r#"[{"rule":"minphony","violation":"finding","file_name":"src/Makefile","line_number":1}]"#,
+        source: COMPILE_SOURCE,
+        tool_files: &[],
+    },
+];
+
+const FULL_RUNNER_ONLY: &[&str] = &[
+    "buf",
+    "fortitude",
+    "fsharplint",
+    "helm",
+    "pkl_lsp",
+    "qmllint",
+    "ty",
+];
+
+const CUE: Tool = Tool {
+    class: "cue",
+    file: "pkg/a.cue",
+    id: "cue",
+};
+
 struct Fixture {
     _dir: dx_test_scratch::TempDir,
     plan: PathBuf,
@@ -68,6 +386,25 @@ struct Tool {
     class: &'static str,
     file: &'static str,
     id: &'static str,
+}
+
+struct FixRoute {
+    accept: &'static [i32],
+    capability: &'static str,
+    class: &'static str,
+    file: &'static str,
+    id: &'static str,
+    quiet_stderr: bool,
+}
+
+struct Upstream {
+    capability: &'static str,
+    class: &'static str,
+    file: &'static str,
+    id: &'static str,
+    log: &'static str,
+    source: &'static str,
+    tool_files: &'static [(&'static str, &'static str)],
 }
 
 fn tool_request(
@@ -839,74 +1176,6 @@ fn lychee_stages_markdown_siblings_as_context() {
     );
 }
 
-struct FixRoute {
-    accept: &'static [i32],
-    capability: &'static str,
-    class: &'static str,
-    file: &'static str,
-    id: &'static str,
-    quiet_stderr: bool,
-}
-
-const FIX_ROUTES: &[FixRoute] = &[
-    FixRoute {
-        accept: &[0, 2, 8],
-        capability: "lint",
-        class: "ansible",
-        file: "a.yml",
-        id: "ansible_lint",
-        quiet_stderr: false,
-    },
-    FixRoute {
-        accept: &[0],
-        capability: "format",
-        class: "erlang",
-        file: "a.erl",
-        id: "erlfmt",
-        quiet_stderr: true,
-    },
-    FixRoute {
-        accept: &[0],
-        capability: "format",
-        class: "elixir",
-        file: "a.ex",
-        id: "mix_format",
-        quiet_stderr: true,
-    },
-    FixRoute {
-        accept: &[0],
-        capability: "format",
-        class: "perl",
-        file: "a.pl",
-        id: "perltidy",
-        quiet_stderr: false,
-    },
-    FixRoute {
-        accept: &[0, 1],
-        capability: "format",
-        class: "ruby",
-        file: "a.rb",
-        id: "rubocop",
-        quiet_stderr: false,
-    },
-    FixRoute {
-        accept: &[0, 1],
-        capability: "lint",
-        class: "ruby",
-        file: "a.rb",
-        id: "rubocop",
-        quiet_stderr: false,
-    },
-    FixRoute {
-        accept: &[0],
-        capability: "format",
-        class: "swift",
-        file: "a.swift",
-        id: "swift_format",
-        quiet_stderr: false,
-    },
-];
-
 #[test]
 fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
     for route in FIX_ROUTES {
@@ -980,259 +1249,6 @@ fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {
         Vec::new()
     );
 }
-
-struct Upstream {
-    capability: &'static str,
-    class: &'static str,
-    file: &'static str,
-    id: &'static str,
-    log: &'static str,
-    source: &'static str,
-    tool_files: &'static [(&'static str, &'static str)],
-}
-
-const COMPILE_SOURCE: &str = "abcdefghij\nabcdefghij\nabcdefghij\nabcdefghij\n";
-const ROSLYN_LOG: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS0029","level":"error","message":{"text":"cannot convert"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/a.cs"},"region":{"startLine":1,"startColumn":1,"endLine":1,"endColumn":2}}}]}]}]}"#;
-
-const UPSTREAM_ONLY: &[Upstream] = &[
-    Upstream {
-        capability: "typecheck",
-        class: "rust",
-        file: "src/a.rs",
-        id: "rustc",
-        log: r#"{"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308"},"level":"error","spans":[{"file_name":"src/a.rs","byte_start":11,"byte_end":13,"is_primary":true,"line_start":2,"line_end":2,"column_start":1,"column_end":3,"suggested_replacement":null,"suggestion_applicability":null}],"children":[],"rendered":"error"}"#,
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "lint",
-        class: "csharp",
-        file: "src/a.cs",
-        id: "roslyn",
-        log: ROSLYN_LOG,
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-roslyn/up/exit", "1")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "csharp",
-        file: "src/a.cs",
-        id: "csc",
-        log: ROSLYN_LOG,
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-roslyn/up/exit", "1")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "fsharp",
-        file: "src/a.fs",
-        id: "fsc",
-        log: "/work/root/src/a.fs(2,1): error FS0001: boom\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-fsc/up/exit", "1")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "erlang",
-        file: "src/a.erl",
-        id: "erlc",
-        log: "src/a.erl:2:9: Warning: variable 'X' is unused\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-erlc/up/exit", "0")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "elixir",
-        file: "lib/a.ex",
-        id: "elixirc",
-        log: "    warning: variable \"x\" is unused\n    \u{2514}\u{2500} lib/a.ex:2:9: A.f/1\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-elixirc/up/exit", "0")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "cpp",
-        file: "src/a.c",
-        id: "clang_syntax",
-        log: "src/a.c:1:1: error: unknown type name 'x'\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[
-            ("dx-clang-syntax/up/exit", "1\n"),
-            ("dx-clang-syntax/up/driver", "gnu"),
-        ],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "cuda",
-        file: "src/a.cu",
-        id: "nvcc_syntax",
-        log: "src/a.cu(1): error: identifier \"x\" is undefined\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-nvcc-syntax/up/exit", "1\n")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "fortran",
-        file: "src/a.f90",
-        id: "flang",
-        log: "src/a.f90:3:7: error: No explicit type declared for 'y'\nerror: Semantic errors in src/a.f90\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-compile-check/up/exit", "1\n")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "haskell",
-        file: "src/A.hs",
-        id: "ghc",
-        log: "{\"version\":\"1.1\",\"span\":{\"file\":\"src/A.hs\",\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":10}},\"severity\":\"Error\",\"code\":88464,\"message\":[\"Variable not in scope: y\"]}\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-compile-check/up/exit", "1\n")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "d",
-        file: "src/a.d",
-        id: "ldc",
-        log: "src/a.d:4:9: Error: undefined identifier `y`\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-compile-check/up/exit", "1\n")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "ocaml",
-        file: "src/a.ml",
-        id: "ocaml",
-        log: "File \"src/a.ml\", line 4, characters 8-9:\nError: Unbound value y\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-compile-check/up/exit", "1\n")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "swift",
-        file: "src/a.swift",
-        id: "swiftc",
-        log: "src/a.swift:4:9: error: cannot find 'y' in scope\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-compile-check/up/exit", "1\n")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "zig",
-        file: "src/a.zig",
-        id: "zig",
-        log: "src/a.zig:4:9: error: use of undeclared identifier 'y'\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[("dx-compile-check/up/exit", "1\n")],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "java",
-        file: "j/A.java",
-        id: "javac",
-        log: r#"{"tool":"javac","exit":1,"diagnostics":[{"file":"j/A.java","line":2,"column":22,"severity":"error","code":"compiler.err.prob.found.req","message":"incompatible types"}]}"#,
-        source: "class A {\n  int f() { return \"s\"; }\n}\n",
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "kotlin",
-        file: "k/a.kt",
-        id: "kotlinc",
-        log: r#"{"tool":"kotlinc","exit":1,"diagnostics":[{"file":"k/a.kt","line":2,"column":10,"severity":"error","code":"RETURN_TYPE_MISMATCH","message":"type mismatch"}]}"#,
-        source: "fun f(): Int {\n  return \"s\"\n}\n",
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "scala",
-        file: "s/A.scala",
-        id: "scalac",
-        log: r#"{"tool":"scalac","exit":1,"diagnostics":[{"file":"s/A.scala","line":1,"column":24,"severity":"error","code":"scalac","message":"type mismatch"}]}"#,
-        source: "object A { val n: Int = \"s\" }\n",
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "lint",
-        class: "go",
-        file: "src/a.go",
-        id: "errcheck",
-        log: r#"{"p":{"errcheck":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "go",
-        file: "src/a.go",
-        id: "gotype",
-        log: r#"{"p":{"typecheck":[{"posn":"src/a.go:1:5","message":"undefined: x"}]}}"#,
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "lint",
-        class: "go",
-        file: "src/a.go",
-        id: "govet",
-        log: r#"{"p":{"printf":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "typecheck",
-        class: "typescript",
-        file: "src/a.ts",
-        id: "tsc",
-        log: "src/a.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.\n",
-        source: "export const n: number = 'x';\n",
-        tool_files: &[("dx-tsc/exit/0", "2\n")],
-    },
-    Upstream {
-        capability: "lint",
-        class: "cpp",
-        file: "src/a.cc",
-        id: "clang_tidy",
-        log: "1 warning generated.\nsrc/a.cc:1:1: warning: finding [demo-check]\n  x\n  ^\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "lint",
-        class: "go",
-        file: "src/a.go",
-        id: "staticcheck",
-        log: r#"{"p":{"S1000":[{"posn":"src/a.go:1:1","message":"finding"}]}}"#,
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "lint",
-        class: "shell",
-        file: "src/a.sh",
-        id: "shellcheck",
-        log: "src/a.sh:1:1: warning: finding [SC2086]\n",
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "lint",
-        class: "dockerfile",
-        file: "src/Dockerfile",
-        id: "hadolint",
-        log: r#"[{"code":"DL4006","column":1,"file":"src/Dockerfile","level":"warning","line":1,"message":"finding"}]"#,
-        source: "FROM scratch\n",
-        tool_files: &[],
-    },
-    Upstream {
-        capability: "lint",
-        class: "make",
-        file: "src/Makefile",
-        id: "checkmake",
-        log: r#"[{"rule":"minphony","violation":"finding","file_name":"src/Makefile","line_number":1}]"#,
-        source: COMPILE_SOURCE,
-        tool_files: &[],
-    },
-];
 
 fn upstream_request(case: &Upstream) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
     let tool = Tool {
@@ -1374,16 +1390,6 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     let result = parsed(&fixture, &replay).unwrap();
     assert!(result.initial_diagnostics.is_empty(), "{result:?}");
 }
-
-const FULL_RUNNER_ONLY: &[&str] = &[
-    "buf",
-    "fortitude",
-    "fsharplint",
-    "helm",
-    "pkl_lsp",
-    "qmllint",
-    "ty",
-];
 
 #[test]
 fn every_tool_is_split_or_listed_as_full_runner_only() {
@@ -1541,12 +1547,6 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
         "the fixer extracts the semanticdb it reads"
     );
 }
-
-const CUE: Tool = Tool {
-    class: "cue",
-    file: "pkg/a.cue",
-    id: "cue",
-};
 
 #[test]
 fn cue_parse_sees_the_module_the_resolves_declare() {

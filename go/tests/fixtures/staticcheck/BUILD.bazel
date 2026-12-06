@@ -80,3 +80,15 @@ go_library(
     importpath = "rules_dx/go/tests/fixtures/staticcheck/unusedvalue",
     tags = ["manual"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "check_findings.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

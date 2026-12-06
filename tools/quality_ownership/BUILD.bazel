@@ -1,0 +1,37 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("//core/quality:ownership.bzl", "ownership_table")
+
+ownership_table(name = "classes")
+
+python_library(
+    name = "quality_ownership_lib",
+    srcs = ["quality_ownership.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+# Run with `tools/dx run //tools/quality_ownership:check`.
+python_binary(
+    name = "check",
+    srcs = ["quality_ownership.py"],
+    args = ["$(rootpath :classes)"],
+    data = [":classes"],
+    main = "quality_ownership.py",
+)
+
+python_test(
+    name = "quality_ownership_test",
+    size = "small",
+    srcs = ["quality_ownership_test.py"],
+    imports = ["."],
+    main = "quality_ownership_test.py",
+    runner = "plain",
+    deps = [":quality_ownership_lib"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

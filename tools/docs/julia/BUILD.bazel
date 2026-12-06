@@ -57,3 +57,14 @@ filegroup(
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_julia_rest",
+    julia_srcs = [
+        "doc_dump.jl",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

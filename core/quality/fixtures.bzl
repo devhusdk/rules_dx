@@ -20,6 +20,7 @@ _CLASS_EXTENSIONS = {
     "c": [".c", ".h"],
     "cpp": [".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"],
     "cue": [".cue"],
+    "github_workflow": [".yml", ".yaml"],
     "go_module": [".mod"],
     "graphql": [".graphql", ".gql"],
     "html": [".html", ".htm"],
@@ -52,50 +53,32 @@ _CLASS_EXTENSIONS = {
 }
 
 FIXTURE_EXEMPT_CLASSES = [
-    "api_spec",
     "api_spec_ref",
-    "astro",
-    "avro",
-    "capnp",
     "csharp",
     "css",
-    "cuda",
-    "d",
-    "dart",
     "elixir",
     "erlang",
-    "flatbuffers",
-    "fortran",
     "fsharp",
     "gherkin",
-    "github_workflow",
-    "go",
-    "helm",
-    "julia",
     "less",
-    "mdx",
     "oci_image",
     "ocaml",
-    "perl",
     "php",
-    "powershell",
     "protobuf",
-    "qml",
     "ruby",
     "scss",
     "sql",
-    "svelte",
-    "swift",
-    "thrift",
-    "vue",
     "xml",
-    "zig",
 ]
 
+# A class belongs to the lang whose quality row lists it, which is not always the lang key
+# (the capnp class lives under the capnproto lang, qml under qt).
 FIXTURE_EXTENSIONS = dict(_CLASS_EXTENSIONS, **{
-    lang: True if "file_names" in row["quality"] else row["quality"]["file_extensions"]
-    for lang, row in LANGS.items()
-    if lang in KNOWN_SEMANTIC_FILE_CLASSES and lang not in FIXTURE_EXEMPT_CLASSES and lang not in _CLASS_EXTENSIONS
+    class_id: True if "file_names" in row["quality"] else row["quality"]["file_extensions"]
+    for row in LANGS.values()
+    if "quality" in row
+    for class_id in row["quality"].get("classes", [])
+    if class_id in KNOWN_SEMANTIC_FILE_CLASSES and class_id not in FIXTURE_EXEMPT_CLASSES and class_id not in _CLASS_EXTENSIONS and ("file_names" in row["quality"] or "file_extensions" in row["quality"])
 })
 
 def fixture_class_error():

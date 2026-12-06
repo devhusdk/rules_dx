@@ -21,3 +21,29 @@ real_source_target(
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
 )
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "src/entry-server.js",
+        "src/main.js",
+        "vite.config.mjs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_svelte_samples",
+    svelte_srcs = [
+        "src/Thrower.svelte",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

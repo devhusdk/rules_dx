@@ -390,3 +390,41 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_javascript_rest",
+    javascript_srcs = [
+        "asciidoctor.mjs",
+        "astro_component_meta.mjs",
+        "astro_tsc.mjs",
+        "component_meta_common.mjs",
+        "eslint.mjs",
+        "graphql_eslint.mjs",
+        "mdx_component_meta.mjs",
+        "mdx_tsc.mjs",
+        "openapi_ts_client.mjs",
+        "prettier.mjs",
+        "remark.mjs",
+        "stylelint.mjs",
+        "svelte_component_meta.mjs",
+        "svelte_tsc.mjs",
+        "typedoc.mjs",
+        "vue_component_meta.mjs",
+        "vue_tsc.mjs",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "remark_options.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

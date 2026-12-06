@@ -66,6 +66,9 @@ jobs:
         env:
           SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (github.event_name == 'push' && (steps.base.outputs.sha != '' && format('--affected --since={0}', steps.base.outputs.sha) || ' ') || '--affected --base=HEAD^1') }}
         run: tools/ci/check.sh
+      - name: Every source of a linted language is owned by a quality target
+        if: ${{ matrix.platform == 'linux_x86_64' }}
+        run: tools/dx run //tools/quality_ownership:check < /dev/null
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree
         with:

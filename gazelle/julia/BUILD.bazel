@@ -100,3 +100,32 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_go_rest",
+    go_srcs = [
+        "doc.go",
+        "lang.go",
+        "lang_test.go",
+        "naming.go",
+        "naming_test.go",
+        "project.go",
+        "project_test.go",
+        "stdlib.go",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_julia_rest",
+    julia_srcs = [
+        "stdlib_dump.jl",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

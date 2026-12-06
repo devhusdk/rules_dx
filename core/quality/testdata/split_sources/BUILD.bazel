@@ -54,3 +54,15 @@ workspace_policy(
     name = "typst_lint_policy",
     families = [":typst_lint_family"],
 )
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -918,3 +918,15 @@ dx_wrapper_contract_tests(
     ],
     include_forwarder_checks = False,
 )
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "tsc_gate_test.mjs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -46,3 +46,41 @@ framework_build_tool_tests(
     size = "small",
     build = "site",
 )
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "vite.config.mjs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "package.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_typescript_samples",
+    typescript_srcs = [
+        "src/entry-server.ts",
+        "src/env.d.ts",
+        "src/main.ts",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -1,6 +1,7 @@
 load("//core/quality:policy.bzl", "quality_family")
 load("//d:defs.bzl", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = [
     "//core/quality:__pkg__",
@@ -30,4 +31,16 @@ d_library(
     srcs = ["dirty.d"],
     tags = ["manual"],
     target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

@@ -1,6 +1,7 @@
 # gazelle:ignore
 load("@rules_proto//proto:defs.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//core/codegen:__subpackages__"])
 
@@ -13,4 +14,15 @@ proto_library(
 rust_prost_library(
     name = "result_proto_rs",
     proto = ":result_proto",
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

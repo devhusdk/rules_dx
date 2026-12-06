@@ -318,3 +318,39 @@ filegroup(
     srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "tsconfig.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "codegen_tests.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_toml_samples",
+    toml_srcs = [
+        "Cargo.toml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -160,3 +160,21 @@ real_source_target(
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_python_rest",
+    python_srcs = [
+        "render.py",
+        "render_test.py",
+        "reproducible_repos_test.py",
+        "shipped_index_test.py",
+        "upstream.py",
+        "upstream_test.py",
+        "users.py",
+        "users_test.py",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

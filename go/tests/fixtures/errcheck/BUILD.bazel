@@ -1,5 +1,6 @@
 load("//go:defs.bzl", "go_library")
 load("//core/quality:native_config.bzl", "errcheck_config")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -45,4 +46,16 @@ go_library(
     aspect_hints = [":excludes"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/blank",
     tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

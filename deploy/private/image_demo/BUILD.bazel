@@ -175,3 +175,25 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_javascript_rest",
+    javascript_srcs = [
+        "hello.js",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_rest",
+    yaml_srcs = [
+        "image_structure_test.yaml",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

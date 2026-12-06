@@ -1,5 +1,6 @@
 load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//rst:defs.bzl", "rst_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -20,4 +21,16 @@ rst_library(
     srcs = ["dirty.rst"],
     aspect_hints = ["//core/quality/testdata:vale_cfg"],
     tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

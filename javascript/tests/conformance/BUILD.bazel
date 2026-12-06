@@ -1,6 +1,7 @@
 # gazelle:ignore
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -124,4 +125,41 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "fail_test.js",
+        "pass_test.js",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "pnpm-lock.stale.yaml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

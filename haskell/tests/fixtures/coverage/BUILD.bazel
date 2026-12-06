@@ -1,5 +1,6 @@
 load("//haskell:defs.bzl", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//haskell/tests:__pkg__"])
 
@@ -20,5 +21,17 @@ haskell_test(
     deps = [
         ":greeter",
         "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
     ],
 )

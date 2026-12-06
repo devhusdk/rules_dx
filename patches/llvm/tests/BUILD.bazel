@@ -422,3 +422,17 @@ no_copy_test(
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_static_runtime_libraries",
 )
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "macos_signed.c",
+        "mingw_coff.c",
+        "mingw_coff.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

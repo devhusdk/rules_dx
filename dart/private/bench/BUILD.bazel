@@ -35,3 +35,14 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_yaml_rest",
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+    yaml_srcs = [
+        "pubspec.yaml",
+    ],
+)

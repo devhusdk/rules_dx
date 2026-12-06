@@ -68,3 +68,15 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_yaml_rest",
+    yaml_srcs = [
+        "openapi_python_client.yaml",
+        "redocly.yaml",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

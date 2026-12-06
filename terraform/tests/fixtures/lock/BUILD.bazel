@@ -15,3 +15,27 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "terraform.lock.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_terraform_samples",
+    terraform_srcs = [
+        ".terraform.lock.hcl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

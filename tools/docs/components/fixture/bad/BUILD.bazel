@@ -15,3 +15,73 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_astro_rest",
+    astro_srcs = [
+        "src/AstroBroken.astro",
+        "src/AstroTypeError.astro",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "tsconfig.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_mdx_rest",
+    mdx_srcs = [
+        "src/Broken.mdx",
+        "src/TypeError.mdx",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_svelte_rest",
+    svelte_srcs = [
+        "src/Broken.svelte",
+        "src/WrongDefault.svelte",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_typescript_rest",
+    typescript_srcs = [
+        "src/NoDefault.ts",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_vue_rest",
+    vue_srcs = [
+        "src/MissingImport.vue",
+        "src/TypeError.vue",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

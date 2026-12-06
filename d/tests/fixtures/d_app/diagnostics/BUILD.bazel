@@ -38,3 +38,17 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_d_samples",
+    d_srcs = [
+        "compile_error.d",
+        "failing_unittest.d",
+        "missing_dep.d",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

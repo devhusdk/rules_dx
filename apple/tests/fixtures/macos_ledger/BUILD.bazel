@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 _MACOS_ARM64 = [
     "@platforms//os:macos",
@@ -31,4 +32,31 @@ cc_test(
 exports_files(
     ["BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "ledger.c",
+        "ledger.h",
+        "ledger_test.c",
+        "main.c",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

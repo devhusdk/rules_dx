@@ -62,3 +62,28 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        ".dart_tool/package_config.json",
+        ".dart_tool/package_graph.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "pubspec.yaml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

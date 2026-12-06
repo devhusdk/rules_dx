@@ -55,3 +55,40 @@ framework_build_tool_tests(
     size = "small",
     build = "site",
 )
+
+real_source_target(
+    name = "corpus_astro_samples",
+    astro_srcs = [
+        "src/pages/index.astro",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "configs/astro.site.mjs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "package.json",
+        "tsconfig.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

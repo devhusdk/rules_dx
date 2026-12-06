@@ -146,3 +146,17 @@ filegroup(
     srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "archive_test.rs",
+        "imports_test.rs",
+        "producer_test.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

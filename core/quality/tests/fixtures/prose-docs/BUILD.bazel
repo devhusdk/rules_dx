@@ -93,3 +93,16 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "latexindent.yaml",
+        "styles/House/Todo.yml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

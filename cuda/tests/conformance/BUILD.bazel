@@ -112,3 +112,16 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_cpp_samples",
+    cpp_srcs = [
+        "fail_test.cc",
+        "pass_test.cc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

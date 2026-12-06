@@ -155,3 +155,15 @@ no_coverage_build_scripts_test(
     target_compatible_with = ["@platforms//os:macos"],
     target_under_test = "//swift/private/tools:swift_macos",
 )
+
+real_source_target(
+    name = "corpus_powershell_samples",
+    powershell_srcs = [
+        "toolchain_dlls_test.ps1",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

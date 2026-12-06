@@ -1,6 +1,7 @@
 load("//core/private/pins:dx_deploy.bzl", "DATA")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 _ARCHIVES = DATA["archives"]
 
@@ -161,4 +162,30 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "pins.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "apicompat.BUILD.bazel",
+        "conan.BUILD.bazel",
+        "gh.BUILD.bazel",
+        "semver_checks.BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

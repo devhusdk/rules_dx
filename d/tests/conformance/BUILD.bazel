@@ -2,6 +2,7 @@
 load("//d:defs.bzl", "d_binary", "d_library", "d_test")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -94,4 +95,41 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+real_source_target(
+    name = "corpus_d_samples",
+    d_srcs = [
+        "fail_test.d",
+        "pass_test.d",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "dub.selections.stale.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

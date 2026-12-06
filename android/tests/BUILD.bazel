@@ -439,3 +439,15 @@ android_platform_config_test(
     name = "platform_config_analysis",
     size = "small",
 )
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "ndk_runtime_libs_tests.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -1,4 +1,5 @@
 load("//cc:defs.bzl", "cc_objc_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -11,4 +12,28 @@ cc_objc_library(
     hdrs = ["greeter.h"],
     non_arc_srcs = ["non_arc.mm"],
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "greeter.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

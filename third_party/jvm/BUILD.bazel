@@ -39,3 +39,18 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "dokka/maven_install.json",
+        "maven_install.json",
+        "rules_android_maven_install.json",
+        "scala3_test/maven_install.json",
+        "scalafix/maven_install.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

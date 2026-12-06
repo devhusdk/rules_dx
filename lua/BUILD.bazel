@@ -1,3 +1,5 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 exports_files([
     "BUILD.bazel",
     "README.md",
@@ -21,4 +23,16 @@ filegroup(
         "pins.json",
     ],
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "lang.json",
+        "pins.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

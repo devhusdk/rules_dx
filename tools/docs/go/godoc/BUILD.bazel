@@ -23,3 +23,15 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_go_rest",
+    go_srcs = [
+        "driver.go",
+        "driver_test.go",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

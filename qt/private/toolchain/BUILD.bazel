@@ -3,6 +3,7 @@
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":cell_json.bzl", "qt_cell_data")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -61,4 +62,30 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "data/linux_arm64.json",
+        "data/linux_x86_64.json",
+        "data/macos_arm64.json",
+        "data/windows_arm64.json",
+        "data/windows_x86_64.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "launcher.bzl",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

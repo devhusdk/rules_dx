@@ -131,3 +131,38 @@ filegroup(
     ],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "lock.json",
+        "pins.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_python_rest",
+    python_srcs = [
+        "update_archive_test.py",
+        "update_test.py",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "write_good.BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

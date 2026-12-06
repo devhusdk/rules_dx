@@ -2,6 +2,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//cc:defs.bzl", "cc_objc_library", dx_cc_library = "cc_library")
 load("//core/quality:native_config.bzl", "clang_tidy_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -200,4 +201,28 @@ cc_objc_library(
     srcs = ["tidy_dirty.m"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "tidy_crt.c",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

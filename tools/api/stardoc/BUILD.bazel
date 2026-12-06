@@ -2,6 +2,7 @@
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = VIS_TOOLS)
 
@@ -14,4 +15,16 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "extensions.bzl",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

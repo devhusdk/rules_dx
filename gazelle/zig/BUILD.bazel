@@ -76,3 +76,21 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_go_rest",
+    go_srcs = [
+        "doc.go",
+        "lang.go",
+        "lang_test.go",
+        "naming.go",
+        "naming_test.go",
+        "parser.go",
+        "parser_test.go",
+        "stdlib.go",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

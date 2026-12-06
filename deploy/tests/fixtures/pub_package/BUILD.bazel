@@ -1,5 +1,6 @@
 load("//deploy/private:deploy_tests.bzl", "deploy_analysis_test")
 load("//deploy/private:pub.bzl", "pub_deploy")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 filegroup(
     name = "package",
@@ -20,4 +21,52 @@ deploy_analysis_test(
     name = "pub_fixture_analysis",
     artifacts = ["//deploy/tests/fixtures/pub_package:package"],
     subject = "dx_pub_fixture",
+)
+
+real_source_target(
+    name = "corpus_dart_samples",
+    dart_srcs = [
+        "lib/dx_pub_fixture.dart",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_markdown_samples",
+    markdown_srcs = [
+        "CHANGELOG.md",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "pubspec.yaml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

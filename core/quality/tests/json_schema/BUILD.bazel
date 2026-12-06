@@ -84,3 +84,16 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "fixtures/a.schema.json",
+        "fixtures/common.schema.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

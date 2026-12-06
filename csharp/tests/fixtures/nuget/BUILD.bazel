@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("//csharp:defs.bzl", "csharp_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -25,4 +26,16 @@ csharp_test(
     size = "small",
     srcs = ["DocsCsharpGroupTest.cs"],
     deps = ["@nuget.docs_csharp//markdig"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

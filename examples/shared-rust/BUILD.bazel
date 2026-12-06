@@ -414,3 +414,14 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_c_rest",
+    c_srcs = [
+        "android/activity.c",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

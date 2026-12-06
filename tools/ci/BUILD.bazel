@@ -581,3 +581,27 @@ real_source_target(
         "no-format",
     ],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "tool_policy.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_rest",
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+    yaml_srcs = [
+        "actionlint_fixtures/.github/actions/broken/action.yml",
+        "actionlint_fixtures/.github/workflows/invalid.yml",
+        "actionlint_fixtures/.github/workflows/reusable.yml",
+    ],
+)

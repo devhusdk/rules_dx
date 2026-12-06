@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//android:defs.bzl", "android_rust_apk")
 load("//cc:defs.bzl", "cc_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//android/tests:__pkg__"])
 
@@ -29,5 +30,29 @@ build_test(
         ":app_apk_file",
         ":app_apk_unsigned_file",
         ":app_apk_aab_file",
+    ],
+)
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "activity.c",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
     ],
 )

@@ -1,6 +1,7 @@
 load("//deploy/private:helm.bzl", "helm_chart_deploy")
 load("//helm:defs.bzl", "helm_library")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -24,4 +25,16 @@ helm_chart_deploy(
     name = "helm_demo",
     chart = ":chart",
     registry = "registry.invalid/charts",
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

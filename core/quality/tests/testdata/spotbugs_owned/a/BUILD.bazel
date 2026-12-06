@@ -1,8 +1,21 @@
 load("//java:defs.bzl", "java_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 java_library(
     name = "lib",
     srcs = ["Shape.java"],
     tags = ["manual"],
     visibility = ["//core/quality/tests/testdata/spotbugs_owned:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

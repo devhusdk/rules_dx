@@ -1,6 +1,7 @@
 # gazelle:ignore
 
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -26,4 +27,48 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "cargo-bazel-lock.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_rest",
+    rust_srcs = [
+        "src/lib.rs",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_toml_rest",
+    toml_srcs = [
+        "Cargo.toml",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

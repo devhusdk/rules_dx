@@ -33,3 +33,16 @@ real_source_target(
     json_srcs = ["package.json"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

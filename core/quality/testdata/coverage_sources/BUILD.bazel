@@ -10,6 +10,7 @@ load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", dx_rust_library = "rust_library", dx_rust_test = "rust_test")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
 load("//zig:defs.bzl", "zig_library", "zig_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
@@ -162,4 +163,31 @@ dx_rust_test(
     coverage_lib = ":self_contained",
     crate_root = "self_contained.rs",
     visibility = ["//core/quality:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_cpp_samples",
+    cpp_srcs = [
+        "arm.cc",
+        "common.cc",
+        "dep.cc",
+        "dep_test.cc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

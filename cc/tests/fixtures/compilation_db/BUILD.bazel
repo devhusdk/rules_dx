@@ -53,3 +53,17 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "probe_consumer_toolchain.aquery.json",
+        "probe_legacy.aquery.json",
+        "probe_plain.aquery.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

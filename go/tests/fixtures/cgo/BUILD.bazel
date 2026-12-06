@@ -164,3 +164,16 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "toolchain_test.bzl",
+        "unsupported_tests.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

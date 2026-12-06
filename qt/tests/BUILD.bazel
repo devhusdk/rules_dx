@@ -684,3 +684,65 @@ dx_wrapper_contract_tests(
     ],
     file_classes = [file_class for file_class, _ in QT_SOURCE_SPECS],
 )
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "fixtures/widgets/ticker.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_cpp_samples",
+    cpp_srcs = [
+        "fixtures/widgets/console_app.cc",
+        "fixtures/widgets/selected.cc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_qml_samples",
+    qml_srcs = [
+        "fixtures/widgets/Thing.qml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "tool_dylibs_test.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_typescript_samples",
+    typescript_srcs = [
+        "fixtures/widgets/de.ts",
+        "fixtures/widgets/i18n/de.ts",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

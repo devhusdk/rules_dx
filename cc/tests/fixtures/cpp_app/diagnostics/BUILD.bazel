@@ -45,3 +45,21 @@ real_source_target(
         "//tools/ci:__pkg__",
     ],
 )
+
+real_source_target(
+    name = "corpus_cpp_samples",
+    cpp_srcs = [
+        "clean.cc",
+        "findings.cc",
+        "lint_error.cc",
+        "modernize.cc",
+        "syntax_error.cc",
+        "type_error.cc",
+        "unused.cc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

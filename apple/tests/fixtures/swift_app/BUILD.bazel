@@ -138,3 +138,52 @@ real_source_target(
         "no-format",
     ],
 )
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "ledger.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "ledger.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_swift_samples",
+    swift_srcs = [
+        "LedgerAppTests.swift",
+        "LedgerKit.swift",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

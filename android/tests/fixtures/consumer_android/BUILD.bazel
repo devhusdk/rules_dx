@@ -3,6 +3,7 @@
 load("//android:defs.bzl", "android_check", "android_adb_install", "android_adb_log", "android_adb_start", "android_sign", "android_rust_apk")
 load("//cc:defs.bzl", "cc_library")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_visibility = ["//android:__subpackages__"],
@@ -77,4 +78,16 @@ android_adb_start(
 android_adb_log(
     name = "consumer_android_log",
     serial = "emulator-5554",
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

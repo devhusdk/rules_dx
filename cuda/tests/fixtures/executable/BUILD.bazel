@@ -1,4 +1,5 @@
 load("//cuda:defs.bzl", "cuda_binary", "cuda_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//cuda/tests:__subpackages__"])
 
@@ -73,4 +74,16 @@ cuda_test(
     defines = ["DX_EXEC_PUBLIC"],
     local_defines = ["DX_EXEC_N=1024"],
     gpu_archs = _ARCHS,
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

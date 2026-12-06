@@ -97,3 +97,14 @@ copy_file(
     out = "languages.json",
     visibility = ["//visibility:public"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "ecosystems.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

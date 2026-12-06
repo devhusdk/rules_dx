@@ -28,3 +28,14 @@ filegroup(
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_perl_rest",
+    perl_srcs = [
+        "pod_dump.pl",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

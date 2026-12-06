@@ -19,3 +19,27 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "metadata.template.json",
+        "source.template.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_rest",
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+    yaml_srcs = [
+        "config.yml",
+        "presubmit.yml",
+    ],
+)

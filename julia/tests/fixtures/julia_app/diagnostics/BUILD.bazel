@@ -64,3 +64,19 @@ real_source_target(
         "@rules_dx//tools/ci:__pkg__",
     ],
 )
+
+real_source_target(
+    name = "corpus_julia_samples",
+    julia_srcs = [
+        "clean.jl",
+        "missing_dep.jl",
+        "runtime_error.jl",
+        "syntax_error.jl",
+        "unformatted.jl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

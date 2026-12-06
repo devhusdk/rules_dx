@@ -1,6 +1,7 @@
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//go:defs.bzl", "go_bench", "go_library")
 load("//tools/coverage:sh_test.bzl", "sh_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -63,4 +64,16 @@ dx_runner_attr_test(
         "timeout": "long",
     },
     runner = "sized_bench",
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

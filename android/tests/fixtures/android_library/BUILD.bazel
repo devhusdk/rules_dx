@@ -2,6 +2,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//android:defs.bzl", "android_java_library", "android_kotlin_library")
 load(":android_library_tests.bzl", "android_library_providers_test", "android_sdk_classpath_tests")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//android/tests:__pkg__"])
 
@@ -57,4 +58,17 @@ android_sdk_classpath_tests(
     size = "small",
     library = "kotlin_screen",
     mnemonic = "KotlincCheck",
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "android_library_tests.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

@@ -130,3 +130,28 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = ["jvm_deps.toml"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "maven_install.stale.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_kotlin_samples",
+    kotlin_srcs = [
+        "FailTest.kt",
+        "PassTest.kt",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -1,5 +1,6 @@
 load("//cc:defs.bzl", "cc_binary")
 load("//deploy/private:debug_info.bzl", "dsym", "pdb", "split_debug_info")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//deploy/private/symbols:__subpackages__"])
 
@@ -116,4 +117,15 @@ filegroup(
     srcs = [":other_pdb"],
     output_group = "symbols",
     target_compatible_with = ["@platforms//os:windows"],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

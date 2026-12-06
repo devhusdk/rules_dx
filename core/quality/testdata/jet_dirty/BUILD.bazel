@@ -1,4 +1,5 @@
 load("//julia:defs.bzl", "julia_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -9,4 +10,16 @@ julia_library(
     name = "buggy",
     srcs = ["buggy.jl"],
     tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

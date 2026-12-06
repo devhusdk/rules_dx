@@ -117,3 +117,16 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_swift_samples",
+    swift_srcs = [
+        "FailTest.swift",
+        "PassTest.swift",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

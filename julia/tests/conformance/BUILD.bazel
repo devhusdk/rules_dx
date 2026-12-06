@@ -102,3 +102,16 @@ real_source_target(
         "Project.toml",
     ],
 )
+
+real_source_target(
+    name = "corpus_julia_samples",
+    julia_srcs = [
+        "fail_test.jl",
+        "pass_test.jl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

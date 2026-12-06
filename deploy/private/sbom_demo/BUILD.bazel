@@ -125,3 +125,27 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "maven_install.json",
+        "package-lock.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "sbom_tests.bzl",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

@@ -281,3 +281,27 @@ rust_test(
     crate = "//rust:wasi_run",
     tags = ["row:wasi"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "cargo-bazel-lock.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "cross_lint_fixtures.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

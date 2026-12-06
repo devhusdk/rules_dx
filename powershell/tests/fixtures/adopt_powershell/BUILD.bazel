@@ -15,3 +15,15 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_powershell_samples",
+    powershell_srcs = [
+        "PSGallery.requirements.psd1",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

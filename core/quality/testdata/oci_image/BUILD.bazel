@@ -1,5 +1,6 @@
 load("//deploy:defs.bzl", "oci_image_quality")
 load(":layout.bzl", "fixture_oci_layout")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -32,4 +33,42 @@ oci_image_quality(
     image = ":dirty_layout",
     structure_tests = ["dirty.structure.yaml"],
     tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "clean/index.json",
+        "dirty/index.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "layout.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "clean.structure.yaml",
+        "dirty.structure.yaml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

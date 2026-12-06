@@ -36,3 +36,14 @@ filegroup(
     srcs = ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "lang.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

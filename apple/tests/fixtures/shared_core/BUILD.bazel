@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//rust:defs.bzl", "rust_binary", "rust_static_library")
 load("//apple:defs.bzl", "apple_ios_xcframework")
 load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 _MACOS_ARM64 = [
     "@platforms//os:macos",
@@ -49,5 +50,42 @@ build_test(
     targets = [
         ":core_cli",
         ":core_framework",
+    ],
+)
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "shared_core.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "cli.rs",
+        "core.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
     ],
 )

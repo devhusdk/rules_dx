@@ -36,3 +36,14 @@ real_source_target(
     tags = ["corpus"],
     visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
 )
+
+real_source_target(
+    name = "corpus_python_rest",
+    python_srcs = [
+        "acquire_test.py",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

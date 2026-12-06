@@ -1,5 +1,6 @@
 load("//rust:defs.bzl", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -138,5 +139,29 @@ test_suite(
     tests = [
         "@shared_consumer//:consumer_wasi_runtime_test",
         "@shared_consumer//:consumer_wasi_test",
+    ],
+)
+
+real_source_target(
+    name = "corpus_markdown_samples",
+    markdown_srcs = [
+        "README.md",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
     ],
 )

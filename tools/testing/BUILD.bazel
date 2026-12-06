@@ -490,3 +490,25 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_javascript_rest",
+    javascript_srcs = [
+        "web_app_site_client.test.js",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_rest",
+    rust_srcs = [
+        "hub_order_test.rs",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

@@ -1943,3 +1943,301 @@ write_source_files(
     files = {"clippy_flags.bzl": ":clippy_flags_generated"},
     visibility = ["//visibility:private"],
 )
+
+real_source_target(
+    name = "corpus_astro_samples",
+    astro_srcs = [
+        "real_dirty.astro",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_avro_samples",
+    avro_srcs = [
+        "matrix/avro_idl/base.avsc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_capnp_samples",
+    capnp_srcs = [
+        "matrix/capnp_pass/base.capnp",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_flatbuffers_samples",
+    flatbuffers_srcs = [
+        "matrix/flatbuffers_pass/common.fbs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_java_samples",
+    java_srcs = [
+        "real_dirty.java",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "eslint_cfg/eslint.astro.mjs",
+        "eslint_cfg/eslint.config.cjs",
+        "eslint_cfg/eslint.config.js",
+        "eslint_cfg/eslint.config.mjs",
+        "eslint_cfg/eslint.import.mjs",
+        "eslint_cfg/eslint.mdx.mjs",
+        "eslint_cfg/eslint.svelte.mjs",
+        "eslint_cfg/eslint.vue.mjs",
+        "eslint_cfg/eslint.vue_unlisted.mjs",
+        "eslint_cfg/eslint_helper.js",
+        "eslint_cfg/frameworks_react.mjs",
+        "eslint_cfg/frameworks_vue.mjs",
+        "eslint_cfg/profile.mjs",
+        "prettier_cfg/tab4.mjs",
+        "real_dirty.js",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "ansible_collection_cfg/MANIFEST.json",
+        "bicep_cfg/bicepconfig.json",
+        "biome_cfg/biome.json",
+        "biome_profiles/biome.json",
+        "buildifier_cfg/.buildifier.json",
+        "eslint_cfg/typed_tsconfig.json",
+        "graphql_cfg/graphql.json",
+        "graphql_cfg/missing_schema.json",
+        "graphql_cfg/unknown_key.json",
+        "helm_cfg/context_clean.json",
+        "helm_cfg/context_dirty.json",
+        "helm_cfg/context_trivy_clean.json",
+        "helm_cfg/context_trivy_dirty.json",
+        "kubeconform_cfg/kubernetes.kubeconform.json",
+        "prettier_cfg/empty.json",
+        "prettier_cfg/invalid.json",
+        "prettier_cfg/overrides.json",
+        "prettier_cfg/plugins.json",
+        "prettier_cfg/tab4.json",
+        "prettier_cfg/unknown_parser.json",
+        "real_dirty.json",
+        "stylelint_cfg/profile.stylelintrc.json",
+        "taplo_cfg/remote.schemas.json",
+        "taplo_cfg/schema.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json5_samples",
+    json5_srcs = [
+        "real_dirty.json5",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_jupyter_samples",
+    jupyter_srcs = [
+        "jupyter/clean.ipynb",
+        "jupyter/format_dirty.ipynb",
+        "jupyter/lint_dirty.ipynb",
+        "jupyter/outputs_clean.ipynb",
+        "jupyter/outputs_dirty.ipynb",
+        "jupyter/r_kernel.ipynb",
+        "jupyter/syntax_error.ipynb",
+        "jupyter/typecheck_dirty.ipynb",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_mdx_samples",
+    mdx_srcs = [
+        "real_broken.mdx",
+        "real_dirty.mdx",
+        "real_gfm_dirty.mdx",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_python_samples",
+    python_srcs = [
+        "ansible_collection_cfg/hello.py",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "matrix/rustfmt_supporting/src/child.rs",
+        "matrix/rustfmt_supporting/src/child/grand.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_svelte_samples",
+    svelte_srcs = [
+        "real_broken.svelte",
+        "real_dirty.svelte",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_terraform_samples",
+    terraform_srcs = [
+        "matrix/terraform_shared/dep.tf",
+        "tflint_cfg/tflint.hcl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_thrift_samples",
+    thrift_srcs = [
+        "matrix/thrift_pass/base.thrift",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_toml_samples",
+    toml_srcs = [
+        "ruff.toml",
+        "ruff_profile/ruff.toml",
+        "rustfmt.toml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_typescript_samples",
+    typescript_srcs = [
+        "eslint_cfg/typed_dep.ts",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_vue_samples",
+    vue_srcs = [
+        "real_dirty.vue",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "ansible_lint_cfg/ansible_lint.yml",
+        "api_spec/asyncapi.yaml",
+        "api_spec/asyncapi_bad.yaml",
+        "api_spec/messages/pet_added.yaml",
+        "api_spec/openapi.yaml",
+        "api_spec/openapi_fragment_bad.yaml",
+        "api_spec/schemas/pet.yaml",
+        "api_spec/schemas/pet_bad.yaml",
+        "cfn_lint_cfg/cfn_lint.yaml",
+        "latexindent_cfg/localSettings.yaml",
+        "prettier_cfg/tab4.yaml",
+        "redocly_cfg/plugins.yaml",
+        "redocly_cfg/recommended.yaml",
+        "redocly_cfg/spec.yaml",
+        "redocly_cfg/unknown_rule.yaml",
+        "regal_off_cfg/config.yaml",
+        "regal_warning_cfg/config.yaml",
+        "rubocop_root.yml",
+        "styles/Dx/Markers.yml",
+        "yamllint_profile/yamllint.yaml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

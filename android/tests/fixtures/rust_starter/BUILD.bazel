@@ -1,2 +1,16 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 # Sources the emulator run copies onto a `dx init` project.
 exports_files(glob(["**/*.fixture"]))
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

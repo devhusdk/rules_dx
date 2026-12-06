@@ -38,3 +38,14 @@ filegroup(
     ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "extensions.bzl",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

@@ -66,3 +66,15 @@ exports_files(
     ["BUILD.bazel"],
     visibility = ["//tools/api:__pkg__"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "lang.json",
+        "pins.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

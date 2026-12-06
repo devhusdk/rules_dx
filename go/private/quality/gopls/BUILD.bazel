@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("//rust:defs.bzl", "rust_binary")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//go/tests:__pkg__"])
 
@@ -19,4 +20,15 @@ genrule(
     outs = ["gen_gopls.json"],
     cmd = "$(execpath :gen) $(execpath //core/quality/configs/govet:config.json) $(execpath //core/quality/configs/staticcheck:config.conf) > $@",
     tools = [":gen"],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

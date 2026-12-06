@@ -2,6 +2,7 @@ load("//fortran:defs.bzl", "fortran_library")
 load("//tools/docs/fortran:defs.bzl", "fortran_doc_shard")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = VIS_TOOLS)
 
@@ -27,4 +28,15 @@ dx_extract_test(
     mnemonic = "DxDocsFortranExtract",
     subcommand = "fortran_extract",
     target_under_test = ":geom_docs",
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

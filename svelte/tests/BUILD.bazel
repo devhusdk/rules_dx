@@ -1,6 +1,7 @@
 # gazelle:ignore
 
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -33,5 +34,17 @@ test_suite(
         "//svelte/tests/fixtures/typecheck:broken_stdout_test",
         "//svelte/tests/fixtures/typecheck:clean_exit_test",
         "//svelte/tests/fixtures/typecheck:clean_stdout_test",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
     ],
 )

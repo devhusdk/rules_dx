@@ -2,6 +2,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("//typescript:proto.bzl", "typescript_proto_library")
 load(":proto_args_tests.bzl", "proto_args_tests")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -68,4 +69,29 @@ typescript_proto_library(
 proto_args_tests(
     name = "proto_args_test",
     target = ":event_proto_ts_srcs",
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "tsconfig.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "proto_args_tests.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

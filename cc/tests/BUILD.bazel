@@ -985,3 +985,15 @@ filegroup(
     srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "foreign_cmake_msvc_log.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

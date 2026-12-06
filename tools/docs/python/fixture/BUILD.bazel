@@ -1,6 +1,7 @@
 load("//python:defs.bzl", "python_library")
 load("//tools/docs/python:defs.bzl", "python_doc_shard", "python_docs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = VIS_TOOLS)
 
@@ -54,4 +55,37 @@ python_docs(
     package = "npylib",
     prose = ["guide.md"],
     source_url = "https://example.invalid/npylib/blob/main/",
+)
+
+real_source_target(
+    name = "corpus_markdown_rest",
+    markdown_srcs = [
+        "guide.md",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_toml_rest",
+    toml_srcs = [
+        "book.toml",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

@@ -1,4 +1,5 @@
 load("@rules_dx//java:defs.bzl", "java_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -7,4 +8,16 @@ java_library(
     testonly = True,
     srcs = ["App.java"],
     deps = ["//gazelle/protobuf/tests/roundtrip/api/v1:v1_java_proto"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

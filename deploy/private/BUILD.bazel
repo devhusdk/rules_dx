@@ -2598,3 +2598,38 @@ real_source_target(
         "no-format",
     ],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "testdata/pub/apitool_report.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_python_rest",
+    python_srcs = [
+        "typed_probe/dx_ns/typed_probe/__init__.py",
+        "typed_probe/dx_ns/typed_probe/__main__.py",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_python_stub_rest",
+    python_stub_srcs = [
+        "typed_probe/dx_ns/typed_probe/__init__.pyi",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

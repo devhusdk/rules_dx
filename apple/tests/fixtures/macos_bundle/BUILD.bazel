@@ -4,6 +4,7 @@ load("//rust:defs.bzl", "rust_static_library")
 load("//apple:defs.bzl", "apple_macos_app")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
 load("//swift:defs.bzl", "swift_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 _MACOS_ARM64 = [
     "@platforms//os:macos",
@@ -57,5 +58,41 @@ build_test(
     targets = [
         ":desk_app",
         ":ledger",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "ledger.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_swift_samples",
+    swift_srcs = [
+        "DeskApp.swift",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
     ],
 )

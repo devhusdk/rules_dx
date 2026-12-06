@@ -38,3 +38,15 @@ real_source_target(
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
 )
+
+real_source_target(
+    name = "corpus_python_samples",
+    python_srcs = [
+        "pure_test.py",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

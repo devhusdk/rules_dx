@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -55,5 +56,17 @@ cc_test(
     deps = [
         "@lua//:liblua",
         "@rules_cc//cc/runfiles",
+    ],
+)
+
+real_source_target(
+    name = "corpus_lua_rest",
+    lua_srcs = [
+        "launcher_test.lua",
+        "launcher_test_helper.lua",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
     ],
 )

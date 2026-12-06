@@ -1,4 +1,5 @@
 load("@rules_java//java:defs.bzl", "java_binary")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -20,5 +21,27 @@ java_binary(
         "@dx_jmh_generator_bytecode//jar",
         "@dx_jmh_generator_reflection//jar",
         "@dx_jmh_jopt_simple//jar",
+    ],
+)
+
+real_source_target(
+    name = "corpus_java_rest",
+    java_srcs = [
+        "JmhGenerate.java",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
     ],
 )

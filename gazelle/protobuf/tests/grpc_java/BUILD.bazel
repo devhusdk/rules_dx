@@ -2,6 +2,7 @@ load("@grpc-java//:java_grpc_library.bzl", "java_grpc_library")
 load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//java:defs.bzl", "java_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 proto_library(
     name = "greeter_proto",
@@ -34,5 +35,17 @@ java_test(
         "@grpc-java//inprocess",
         "@grpc-java//stub",
         "@maven//:junit_junit",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
     ],
 )

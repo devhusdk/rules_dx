@@ -45,3 +45,15 @@ real_source_target(
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "schema.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -52,3 +52,30 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_powershell_rest",
+    powershell_srcs = [
+        "Ledger/Ledger.psd1",
+        "Ledger/Ledger.psm1",
+        "Ledger/Private/Format-LedgerAmount.ps1",
+        "Ledger/Public/Add-LedgerEntry.ps1",
+        "Ledger/Public/Get-LedgerBalance.ps1",
+        "Ledger/Public/Remove-LedgerEntry.ps1",
+        "Ledger/Public/Test-LedgerBalance.ps1",
+        "Scoped/Scoped.psm1",
+        "bad/Binary.psd1",
+        "bad/Binary.psm1",
+        "bad/CaseDuplicate.psm1",
+        "bad/DynamicExport.psm1",
+        "bad/EmptyExport.psm1",
+        "bad/NamedBlocks.ps1",
+        "bad/ParseError.psm1",
+        "bad/UndefinedExport.psm1",
+        "bad/UsingModule.psm1",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

@@ -134,3 +134,35 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "add.c",
+        "add.h",
+        "c_test.c",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_cpp_samples",
+    cpp_srcs = [
+        "crt_mix.cc",
+        "dir with space/spaced_test.cc",
+        "greet_dll.cc",
+        "greet_static.cc",
+        "greet_static_suffix.cc",
+        "pe_machine_test.cc",
+        "shared_test.cc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

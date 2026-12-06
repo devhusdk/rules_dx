@@ -318,3 +318,28 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_markdown_samples",
+    markdown_srcs = [
+        "README.md",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "failure_tests.bzl",
+        "transition.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -1,4 +1,5 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//php/private/quality:corpus.bzl", "php_corpus")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -110,4 +111,16 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "testdata/golden.lock.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

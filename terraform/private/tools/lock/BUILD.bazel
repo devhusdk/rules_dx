@@ -107,3 +107,30 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "testdata/download_darwin_arm64.json",
+        "testdata/download_linux_amd64.json",
+        "testdata/golden.lock.json",
+        "testdata/versions.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_terraform_samples",
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+    terraform_srcs = [
+        "testdata/golden.terraform.lock.hcl",
+    ],
+)

@@ -111,3 +111,45 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "fail_test.h",
+        "greet.h",
+        "pass_test.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_cpp_samples",
+    cpp_srcs = [
+        "fail_test.cc",
+        "greet.cc",
+        "pass_test.cc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_qml_samples",
+    qml_srcs = [
+        "Clean.qml",
+        "FormatDirty.qml",
+        "LintDirty.qml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

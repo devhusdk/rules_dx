@@ -1,6 +1,7 @@
 load("//java:defs.bzl", "java_library")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//scala:defs.bzl", "scala_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -113,4 +114,16 @@ scala_library(
     srcs = ["ScalaUnusedSilenced.scala"],
     scalacopts = ["-Wconf:cat=unused:s"],
     tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

@@ -1,3 +1,4 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//qt/private:platform.bzl", "QT_MSVC_PLATFORM_FLAGS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
@@ -110,4 +111,16 @@ exports_files([
 exports_files(
     ["BUILD.bazel"],
     visibility = ["//tools/api:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "lang.json",
+        "pins.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

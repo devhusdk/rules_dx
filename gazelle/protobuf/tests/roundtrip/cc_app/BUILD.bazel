@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -8,4 +9,16 @@ cc_library(
     srcs = ["app.cc"],
     hdrs = ["app.h"],
     deps = ["//gazelle/protobuf/tests/roundtrip/api/v1:v1_cc_proto"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

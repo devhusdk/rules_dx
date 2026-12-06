@@ -32,3 +32,14 @@ filegroup(
     ],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_python_rest",
+    python_srcs = [
+        "sitecustomize.py",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

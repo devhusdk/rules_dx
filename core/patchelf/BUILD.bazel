@@ -16,3 +16,14 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "pins.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

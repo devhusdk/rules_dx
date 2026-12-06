@@ -1,3 +1,5 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 # gazelle:ignore
 # Generated from fortran/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.
 
@@ -49,4 +51,15 @@ toolchain(
     ],
     toolchain = "@dx_fortran_toolchains__macos_arm64//:toolchain",
     toolchain_type = "@rules_dx//fortran:toolchain_type",
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

@@ -425,3 +425,479 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "testdata/cc/category/src/hello.h",
+        "testdata/cc/category_ok/src/hello.h",
+        "testdata/cc/exception/src/hello.h",
+        "testdata/cc/ok_used/src/hello.h",
+        "testdata/cc/platform_optional/src/hello.h",
+        "testdata/cc/platform_optional_unused/src/hello.h",
+        "testdata/cc/stale/src/hello.h",
+        "testdata/cc/unused/src/hello.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_cpp_samples",
+    cpp_srcs = [
+        "testdata/cc/category/src/hello.cc",
+        "testdata/cc/category/test/hello_test.cc",
+        "testdata/cc/category_ok/src/hello.cc",
+        "testdata/cc/category_ok/test/hello_test.cc",
+        "testdata/cc/exception/src/hello.cc",
+        "testdata/cc/ok_used/src/hello.cc",
+        "testdata/cc/ok_used/src/main.cc",
+        "testdata/cc/platform_optional/src/hello.cc",
+        "testdata/cc/platform_optional/src/hello_windows.cc",
+        "testdata/cc/platform_optional_unused/src/hello.cc",
+        "testdata/cc/stale/src/hello.cc",
+        "testdata/cc/stale/src/main.cc",
+        "testdata/cc/transitive_shared/pkg_a/a.cc",
+        "testdata/cc/transitive_shared/pkg_b/b.cc",
+        "testdata/cc/unused/src/hello.cc",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_d_samples",
+    d_srcs = [
+        "testdata/d/mixed/source/app.d",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_dart_samples",
+    dart_srcs = [
+        "testdata/dart/app/lib/app.dart",
+        "testdata/dart/app/test/app_test.dart",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_fortran_samples",
+    fortran_srcs = [
+        "testdata/fortran/mixed/src/hello.f90",
+        "testdata/fortran/mixed/test/check.f90",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_go_samples",
+    go_srcs = [
+        "testdata/go/category/hello.go",
+        "testdata/go/category/hello_test.go",
+        "testdata/go/category_ok/hello.go",
+        "testdata/go/category_ok/hello_test.go",
+        "testdata/go/exception/hello.go",
+        "testdata/go/ok_used/hello.go",
+        "testdata/go/ok_used/main.go",
+        "testdata/go/platform_optional/hello.go",
+        "testdata/go/platform_optional/hello_windows.go",
+        "testdata/go/platform_optional_unused/hello.go",
+        "testdata/go/stale/hello.go",
+        "testdata/go/stale/main.go",
+        "testdata/go/transitive_shared/pkg_a/a.go",
+        "testdata/go/transitive_shared/pkg_b/b.go",
+        "testdata/go/unused/hello.go",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_java_samples",
+    java_srcs = [
+        "testdata/java/category/src/Hello.java",
+        "testdata/java/category/test/HelloTest.java",
+        "testdata/java/category_ok/src/Hello.java",
+        "testdata/java/category_ok/test/HelloTest.java",
+        "testdata/java/exception/src/Hello.java",
+        "testdata/java/ok_used/src/Hello.java",
+        "testdata/java/ok_used/src/Main.java",
+        "testdata/java/platform_optional/src/Hello.java",
+        "testdata/java/platform_optional/src/HelloWindows.java",
+        "testdata/java/platform_optional_unused/src/Hello.java",
+        "testdata/java/stale/src/Hello.java",
+        "testdata/java/stale/src/Main.java",
+        "testdata/java/transitive_shared/pkg_a/A.java",
+        "testdata/java/transitive_shared/pkg_b/B.java",
+        "testdata/java/unused/src/Hello.java",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "testdata/js/category/src/hello.js",
+        "testdata/js/category/test/hello.test.js",
+        "testdata/js/category_ok/src/hello.js",
+        "testdata/js/category_ok/test/hello.test.js",
+        "testdata/js/exception/src/hello.js",
+        "testdata/js/ok_used/src/hello.js",
+        "testdata/js/ok_used/src/main.js",
+        "testdata/js/platform_optional/src/hello.js",
+        "testdata/js/platform_optional_unused/src/hello.js",
+        "testdata/js/stale/src/hello.js",
+        "testdata/js/transitive_shared/packages/a/lib.js",
+        "testdata/js/transitive_shared/packages/b/label.js",
+        "testdata/js/unused/src/hello.js",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "testdata/ansible/mixed/ansible.lock.json",
+        "testdata/cc/category/cc_lock.json",
+        "testdata/cc/category_ok/cc_lock.json",
+        "testdata/cc/exception/cc_lock.json",
+        "testdata/cc/ok_used/cc_lock.json",
+        "testdata/cc/platform_optional/cc_lock.json",
+        "testdata/cc/platform_optional_unused/cc_lock.json",
+        "testdata/cc/stale/cc_lock.json",
+        "testdata/cc/transitive_shared/cc_lock.json",
+        "testdata/cc/unused/cc_lock.json",
+        "testdata/d/mixed/dub.json",
+        "testdata/d/mixed/dub.selections.json",
+        "testdata/elixir/mixed/hex.lock.json",
+        "testdata/erlang/mixed/hex.lock.json",
+        "testdata/fortran/mixed/fpm.lock.json",
+        "testdata/java/category/maven_install.json",
+        "testdata/java/category_ok/maven_install.json",
+        "testdata/java/exception/maven_install.json",
+        "testdata/java/ok_used/maven_install.json",
+        "testdata/java/platform_optional/maven_install.json",
+        "testdata/java/platform_optional_unused/maven_install.json",
+        "testdata/java/stale/maven_install.json",
+        "testdata/java/transitive_shared/maven_install.json",
+        "testdata/java/unused/maven_install.json",
+        "testdata/js/category/package.json",
+        "testdata/js/category_ok/package.json",
+        "testdata/js/exception/package.json",
+        "testdata/js/ok_used/package.json",
+        "testdata/js/platform_optional/package.json",
+        "testdata/js/platform_optional_unused/package.json",
+        "testdata/js/stale/package.json",
+        "testdata/js/transitive_shared/package.json",
+        "testdata/js/unused/package.json",
+        "testdata/kotlin/category/maven_install.json",
+        "testdata/kotlin/category_ok/maven_install.json",
+        "testdata/kotlin/exception/maven_install.json",
+        "testdata/kotlin/ok_used/maven_install.json",
+        "testdata/kotlin/platform_optional/maven_install.json",
+        "testdata/kotlin/platform_optional_unused/maven_install.json",
+        "testdata/kotlin/stale/maven_install.json",
+        "testdata/kotlin/transitive_shared/maven_install.json",
+        "testdata/kotlin/unused/maven_install.json",
+        "testdata/lua/mixed/luarocks.lock.json",
+        "testdata/php/mixed/composer.json",
+        "testdata/powershell/mixed/powershell.lock.json",
+        "testdata/prettier_lock/package.json",
+        "testdata/scala/category/maven_install.json",
+        "testdata/scala/category_ok/maven_install.json",
+        "testdata/scala/exception/maven_install.json",
+        "testdata/scala/ok_used/maven_install.json",
+        "testdata/scala/platform_optional/maven_install.json",
+        "testdata/scala/platform_optional_unused/maven_install.json",
+        "testdata/scala/stale/maven_install.json",
+        "testdata/scala/transitive_shared/maven_install.json",
+        "testdata/scala/unused/maven_install.json",
+        "testdata/ts/category/package.json",
+        "testdata/ts/category_ok/package.json",
+        "testdata/ts/exception/package.json",
+        "testdata/ts/ok_used/package.json",
+        "testdata/ts/platform_optional/package.json",
+        "testdata/ts/platform_optional_unused/package.json",
+        "testdata/ts/stale/package.json",
+        "testdata/ts/transitive_shared/package.json",
+        "testdata/ts/unused/package.json",
+        "testdata/zig/mixed/zig.lock.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_julia_samples",
+    julia_srcs = [
+        "testdata/julia/mixed/src/Hello.jl",
+        "testdata/julia/mixed/test/runtests.jl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_kotlin_samples",
+    kotlin_srcs = [
+        "testdata/kotlin/category/src/Hello.kt",
+        "testdata/kotlin/category/test/HelloTest.kt",
+        "testdata/kotlin/category_ok/src/Hello.kt",
+        "testdata/kotlin/category_ok/test/HelloTest.kt",
+        "testdata/kotlin/exception/src/Hello.kt",
+        "testdata/kotlin/ok_used/src/Hello.kt",
+        "testdata/kotlin/ok_used/src/Main.kt",
+        "testdata/kotlin/platform_optional/src/Hello.kt",
+        "testdata/kotlin/platform_optional/src/HelloWindows.kt",
+        "testdata/kotlin/platform_optional_unused/src/Hello.kt",
+        "testdata/kotlin/stale/src/Hello.kt",
+        "testdata/kotlin/stale/src/Main.kt",
+        "testdata/kotlin/transitive_shared/pkg_a/A.kt",
+        "testdata/kotlin/transitive_shared/pkg_b/B.kt",
+        "testdata/kotlin/unused/src/Hello.kt",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_lua_samples",
+    lua_srcs = [
+        "testdata/lua/mixed/src/mixed.lua",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_perl_samples",
+    perl_srcs = [
+        "testdata/perl/mixed/lib/Hello.pm",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_powershell_samples",
+    powershell_srcs = [
+        "testdata/powershell/mixed/Hello.psd1",
+        "testdata/powershell/mixed/src/Hello.psm1",
+        "testdata/powershell/mixed/src/Run.ps1",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_python_samples",
+    python_srcs = [
+        "testdata/python/category/src/hello.py",
+        "testdata/python/category/tests/test_hello.py",
+        "testdata/python/category_ok/src/hello.py",
+        "testdata/python/category_ok/tests/test_hello.py",
+        "testdata/python/exception/src/hello.py",
+        "testdata/python/ok_used/src/hello.py",
+        "testdata/python/ok_used/src/main.py",
+        "testdata/python/platform_optional/src/hello.py",
+        "testdata/python/platform_optional_unused/src/hello.py",
+        "testdata/python/stale/src/hello.py",
+        "testdata/python/transitive_shared/pkg_a/lib.py",
+        "testdata/python/transitive_shared/pkg_b/lib.py",
+        "testdata/python/unused/src/hello.py",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_rust_samples",
+    rust_srcs = [
+        "testdata/rust/category/src/lib.rs",
+        "testdata/rust/category/tests/greet_test.rs",
+        "testdata/rust/category_ok/src/lib.rs",
+        "testdata/rust/category_ok/tests/greet_test.rs",
+        "testdata/rust/exception/src/build.rs",
+        "testdata/rust/exception/src/lib.rs",
+        "testdata/rust/exception/src/main.rs",
+        "testdata/rust/ok_used/src/lib.rs",
+        "testdata/rust/ok_used/src/main.rs",
+        "testdata/rust/platform_optional/src/lib.rs",
+        "testdata/rust/platform_optional/src/main.rs",
+        "testdata/rust/platform_optional_unused/src/lib.rs",
+        "testdata/rust/platform_optional_unused/src/main.rs",
+        "testdata/rust/stale/src/lib.rs",
+        "testdata/rust/stale/src/main.rs",
+        "testdata/rust/transitive_shared/crates/a/src/lib.rs",
+        "testdata/rust/transitive_shared/crates/b/src/lib.rs",
+        "testdata/rust/unused/src/lib.rs",
+        "testdata/rust/unused/src/main.rs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_scala_samples",
+    scala_srcs = [
+        "testdata/scala/category/src/Hello.scala",
+        "testdata/scala/category/test/HelloTest.scala",
+        "testdata/scala/category_ok/src/Hello.scala",
+        "testdata/scala/category_ok/test/HelloTest.scala",
+        "testdata/scala/exception/src/Hello.scala",
+        "testdata/scala/ok_used/src/Hello.scala",
+        "testdata/scala/ok_used/src/Main.scala",
+        "testdata/scala/platform_optional/src/Hello.scala",
+        "testdata/scala/platform_optional/src/HelloWindows.scala",
+        "testdata/scala/platform_optional_unused/src/Hello.scala",
+        "testdata/scala/stale/src/Hello.scala",
+        "testdata/scala/stale/src/Main.scala",
+        "testdata/scala/transitive_shared/pkg_a/A.scala",
+        "testdata/scala/transitive_shared/pkg_b/B.scala",
+        "testdata/scala/unused/src/Hello.scala",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_swift_samples",
+    swift_srcs = [
+        "testdata/swift/mixed/Package.swift",
+        "testdata/swift/mixed/Sources/App/main.swift",
+        "testdata/swift/mixed/Tests/AppTests/AppTests.swift",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_typescript_samples",
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+    typescript_srcs = [
+        "testdata/ts/category/src/hello.ts",
+        "testdata/ts/category/test/hello.test.ts",
+        "testdata/ts/category_ok/src/hello.ts",
+        "testdata/ts/category_ok/test/hello.test.ts",
+        "testdata/ts/exception/src/hello.ts",
+        "testdata/ts/ok_used/src/hello.ts",
+        "testdata/ts/ok_used/src/main.ts",
+        "testdata/ts/platform_optional/src/hello.ts",
+        "testdata/ts/platform_optional_unused/src/hello.ts",
+        "testdata/ts/stale/src/hello.ts",
+        "testdata/ts/transitive_shared/packages/a/lib.ts",
+        "testdata/ts/transitive_shared/packages/b/label.ts",
+        "testdata/ts/unused/src/hello.ts",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+    yaml_srcs = [
+        "testdata/ansible/mixed/playbooks/site.yml",
+        "testdata/ansible/mixed/requirements.yml",
+        "testdata/dart/app/pubspec.yaml",
+        "testdata/js/category/pnpm-lock.yaml",
+        "testdata/js/category_ok/pnpm-lock.yaml",
+        "testdata/js/exception/pnpm-lock.yaml",
+        "testdata/js/ok_used/pnpm-lock.yaml",
+        "testdata/js/platform_optional/pnpm-lock.yaml",
+        "testdata/js/platform_optional_unused/pnpm-lock.yaml",
+        "testdata/js/stale/pnpm-lock.yaml",
+        "testdata/js/transitive_shared/pnpm-lock.yaml",
+        "testdata/js/unused/pnpm-lock.yaml",
+        "testdata/prettier_lock/pnpm-lock.yaml",
+        "testdata/ts/category/pnpm-lock.yaml",
+        "testdata/ts/category_ok/pnpm-lock.yaml",
+        "testdata/ts/exception/pnpm-lock.yaml",
+        "testdata/ts/ok_used/pnpm-lock.yaml",
+        "testdata/ts/platform_optional/pnpm-lock.yaml",
+        "testdata/ts/platform_optional_unused/pnpm-lock.yaml",
+        "testdata/ts/stale/pnpm-lock.yaml",
+        "testdata/ts/transitive_shared/pnpm-lock.yaml",
+        "testdata/ts/unused/pnpm-lock.yaml",
+    ],
+)
+
+real_source_target(
+    name = "corpus_zig_samples",
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+    zig_srcs = [
+        "testdata/zig/mixed/build.zig",
+        "testdata/zig/mixed/src/main.zig",
+    ],
+)

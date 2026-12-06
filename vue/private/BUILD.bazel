@@ -34,3 +34,15 @@ filegroup(
     srcs = glob(["*.bzl"]),
     visibility = ["//tools/api:__pkg__"],
 )
+
+real_source_target(
+    name = "corpus_javascript_rest",
+    javascript_srcs = [
+        "jest.config.cjs",
+        "jest_transform.cjs",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

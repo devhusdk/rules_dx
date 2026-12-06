@@ -164,3 +164,14 @@ filegroup(
     ]) + ["BUILD.bazel"] + ["swift_format_windows_test.ps1"],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_powershell_rest",
+    powershell_srcs = [
+        "swift_format_windows_test.ps1",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

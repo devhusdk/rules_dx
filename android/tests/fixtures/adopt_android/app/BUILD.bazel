@@ -111,3 +111,16 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_java_samples",
+    java_srcs = [
+        "src/main/java/org/example/adoptandroid/MainActivity.java",
+        "src/main/java/org/example/adoptandroid/NativeBridge.java",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

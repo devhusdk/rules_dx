@@ -38,3 +38,14 @@ filegroup(
     srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_lua_rest",
+    lua_srcs = [
+        "dx_ldoc_json.lua",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

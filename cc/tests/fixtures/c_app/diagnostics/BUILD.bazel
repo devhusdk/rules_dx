@@ -45,3 +45,19 @@ real_source_target(
         "//tools/ci:__pkg__",
     ],
 )
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "clean.c",
+        "lint_error.c",
+        "syntax_error.c",
+        "type_error.c",
+        "unused.c",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

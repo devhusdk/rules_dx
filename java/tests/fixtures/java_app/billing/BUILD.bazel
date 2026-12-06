@@ -127,3 +127,19 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "invoices.json",
+        "malformed/fractional.json",
+        "malformed/negative.json",
+        "malformed/not_array.json",
+        "malformed/wrong_type.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
+    "BUILD.bazel",
     "pyproject.toml",
     "uv.lock",
 ])

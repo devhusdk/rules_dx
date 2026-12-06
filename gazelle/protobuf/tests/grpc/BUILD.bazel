@@ -6,6 +6,7 @@ load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":package_tests.bzl", "proto_package_tests")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -114,4 +115,41 @@ filegroup(
         "uv.lock",
     ],
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_python_samples",
+    python_srcs = [
+        "client_test.py",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "package_tests.bzl",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_toml_samples",
+    toml_srcs = [
+        "pyproject.toml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

@@ -3,6 +3,7 @@
 load("//cc:defs.bzl", "cc_library")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "cuda_library")
 load("//cuda/private/toolchain:check.bzl", "cuda_gpu_device")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -55,5 +56,16 @@ cuda_library(
         ":gpu_device",
         ":gpu_facts",
         ":gpu_guard",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
     ],
 )

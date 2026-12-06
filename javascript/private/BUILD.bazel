@@ -69,3 +69,16 @@ filegroup(
     ],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_javascript_rest",
+    javascript_srcs = [
+        "framework_jest_config.cjs",
+        "fuzz_driver.cjs",
+        "vite_tool.mjs",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

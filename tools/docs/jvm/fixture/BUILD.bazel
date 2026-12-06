@@ -207,3 +207,25 @@ docs_site(
     prose = ["jvm_prose.md"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )
+
+real_source_target(
+    name = "corpus_markdown_rest",
+    markdown_srcs = [
+        "jvm_prose.md",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_toml_rest",
+    toml_srcs = [
+        "book.toml",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

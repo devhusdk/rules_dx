@@ -32,3 +32,15 @@ real_source_target(
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
 )
+
+real_source_target(
+    name = "corpus_flatbuffers_samples",
+    flatbuffers_srcs = [
+        "hidden.fbs",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

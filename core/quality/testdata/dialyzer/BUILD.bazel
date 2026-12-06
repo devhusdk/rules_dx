@@ -1,5 +1,6 @@
 load("//elixir:defs.bzl", "elixir_app")
 load("//erlang:defs.bzl", "erlang_app")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -13,4 +14,16 @@ elixir_app(
     name = "elixir_dirty",
     app_name = "dx_elixir_dirty",
     app_version = "1.0.0",
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

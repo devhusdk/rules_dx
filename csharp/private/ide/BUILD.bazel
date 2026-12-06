@@ -1,3 +1,5 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 # gazelle:dx_rust_corpus false
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -18,4 +20,15 @@ ide_acquisition_test(
 filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

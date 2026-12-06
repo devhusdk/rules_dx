@@ -1,4 +1,5 @@
 load("//go:defs.bzl", "go_library", "go_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 go_library(
     name = "staticcheck",
@@ -29,4 +30,15 @@ go_test(
     embed = [":staticcheck"],
     env = {"CONFIG_CONF": "$(rootpath //core/quality/configs/staticcheck:config.conf)"},
     deps = ["@org_golang_x_tools//go/analysis"],
+)
+
+real_source_target(
+    name = "corpus_starlark_rest",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

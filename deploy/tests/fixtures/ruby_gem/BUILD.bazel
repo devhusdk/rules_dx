@@ -1,3 +1,5 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 filegroup(
     name = "rubygems_demo_gem",
     srcs = [
@@ -5,4 +7,16 @@ filegroup(
         "rubygems_demo.gemspec",
     ],
     visibility = ["//deploy/private:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

@@ -153,3 +153,32 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_go_rest",
+    go_srcs = [
+        "cargo.go",
+        "cargo_test.go",
+        "cargo_toml.go",
+        "cargolock.go",
+        "corpus.go",
+        "doc.go",
+        "lang.go",
+        "lang_generate.go",
+        "lang_resolve.go",
+        "lang_resolve_test.go",
+        "lang_scopes_test.go",
+        "lang_test.go",
+        "layout.go",
+        "layout_test.go",
+        "naming.go",
+        "naming_test.go",
+        "parser.go",
+        "parser_test.go",
+        "tsnode.go",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

@@ -1,6 +1,7 @@
 # gazelle:ignore
 load("//mdx:defs.bzl", "mdx_library", "mdx_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -101,4 +102,29 @@ dx_conformance_suite(
         "lint_rule": "broken-link",
         "lint_source": "lint_dirty.mdx",
     },
+)
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "fail.test.js",
+        "helper.js",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

@@ -1,4 +1,5 @@
 load("//dart:defs.bzl", "dart_config")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -25,4 +26,44 @@ filegroup(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_json_samples",
+    json_srcs = [
+        "dart_cfg/lints_package_config.json",
+        "dart_cfg/package_config.json",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_samples",
+    yaml_srcs = [
+        "dart_cfg/analysis_options.yaml",
+        "dart_cfg/bad_analysis_options.yaml",
+        "dart_cfg/lints/lib/recommended.yaml",
+        "dart_cfg/lints_options.yaml",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

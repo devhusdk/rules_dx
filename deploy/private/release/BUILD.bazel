@@ -850,3 +850,14 @@ filegroup(
 )
 
 foreign_repos_tests(name = "foreign_repos")
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "pins.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "clang_tidy_profile")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":corpus.bzl", "qt_corpus")
@@ -87,4 +88,15 @@ clang_tidy_profile(
     src = ":tidy_config",
     disabled_checks = ["readability-convert-member-functions-to-static"],
     visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_cpp_rest",
+    cpp_srcs = [
+        "windows_test_console.cc",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
 )

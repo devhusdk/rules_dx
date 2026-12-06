@@ -83,3 +83,71 @@ real_source_target(
         "no-format",
     ],
 )
+
+real_source_target(
+    name = "corpus_github_workflow_rest",
+    github_workflow_srcs = [
+        "workflows/audit.yml",
+        "workflows/ci.yml",
+        "workflows/comment-command.yml",
+        "workflows/docs.yml",
+        "workflows/dx-update.yml",
+        "workflows/evidence.yml",
+        "workflows/hosts.yml",
+        "workflows/lock-refresh.yml",
+        "workflows/release-cells.yml",
+        "workflows/release-consumer.yml",
+        "workflows/release-e2e.yml",
+        "workflows/release-tools.yml",
+        "workflows/release.yml",
+        "workflows/reusable-consumer.yml",
+        "workflows/reusable-docs.yml",
+        "workflows/reusable-release.yml",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_javascript_rest",
+    javascript_srcs = [
+        "actions/assert-clean-tree/clean.cjs",
+        "actions/assert-no-secret/scan.cjs",
+        "actions/remote-cache-helper/helper.cjs",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "rulesets/main.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_rest",
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+    yaml_srcs = [
+        "ISSUE_TEMPLATE/config.yml",
+        "actionlint.yaml",
+        "actions/assert-clean-tree/action.yml",
+        "actions/assert-no-secret/action.yml",
+        "actions/free-disk-report/action.yml",
+        "actions/remote-cache-helper/action.yml",
+        "actions/setup-bazel/action.yml",
+        "actions/upload-scanned/action.yml",
+    ],
+)

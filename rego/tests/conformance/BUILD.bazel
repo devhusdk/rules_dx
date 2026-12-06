@@ -88,3 +88,16 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_rego_samples",
+    rego_srcs = [
+        "fail_test.rego",
+        "pass_test.rego",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

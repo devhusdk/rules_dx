@@ -353,6 +353,8 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "//core/quality/tools/python/docstrfmt:BUILD.bazel",
+        "//core/quality/tools/python/sqlfluff:BUILD.bazel",
     ],
     tags = ["corpus"],
 )
@@ -360,7 +362,11 @@ real_source_target(
 real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
+    toml_srcs = [
+        "pyproject.toml",
+        "//core/quality/tools/python/docstrfmt:pyproject.toml",
+        "//core/quality/tools/python/sqlfluff:pyproject.toml",
+    ],
 )
 
 filegroup(
@@ -368,3 +374,21 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_python_rest",
+    python_srcs = [
+        "ansible_lint_main_test.py",
+        "check_jsonschema_main_test.py",
+        "cmakelint_main_test.py",
+        "griffe_check_test.py",
+        "griffe_dump_test.py",
+        "rst2html_main_test.py",
+        "tool_bootstrap_test.py",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+

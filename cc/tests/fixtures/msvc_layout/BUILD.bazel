@@ -1,4 +1,5 @@
 load("//cc/private/toolchain/msvc:toolchain.bzl", "msvc_cc_toolchain")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = [
     "//cc/tests:__pkg__",
@@ -33,4 +34,32 @@ msvc_cc_toolchain(
     sdk_version = "10.0.26100.0",
     exec_cpu = "arm64",
     target_cpu = "x64",
+)
+
+real_source_target(
+    name = "corpus_c_samples",
+    c_srcs = [
+        "sysroot/Contents/VC/Tools/MSVC/14.44.35207/include/stub.h",
+        "sysroot/base/c/Include/10.0.26100.0/shared/stub.h",
+        "sysroot/base/c/Include/10.0.26100.0/ucrt/stub.h",
+        "sysroot/base/c/Include/10.0.26100.0/um/stub.h",
+        "sysroot/base/c/Include/10.0.26100.0/winrt/stub.h",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

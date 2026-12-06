@@ -2,6 +2,7 @@
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 load("//javascript:defs.bzl", "javascript_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -86,4 +87,29 @@ dx_conformance_suite(
         "lint_rule": "vue/no-unused-vars",
         "lint_source": "LintDirty.vue",
     },
+)
+
+real_source_target(
+    name = "corpus_javascript_samples",
+    javascript_srcs = [
+        "fail.test.js",
+        "pass.test.js",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark_samples",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
 )

@@ -21,3 +21,37 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+real_source_target(
+    name = "corpus_javascript_rest",
+    javascript_srcs = [
+        "plugins/marker.cjs",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "tsconfig.base.json",
+        "tsconfig.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_vue_rest",
+    vue_srcs = [
+        "src/Hostile.vue",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

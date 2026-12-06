@@ -172,3 +172,20 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        "consumer_labels.json",
+        "row_labels.json",
+        "row_tests/linux_arm64.json",
+        "row_tests/linux_x86_64.json",
+        "row_tests/macos_arm64.json",
+        "row_tests/windows_arm64.json",
+        "row_tests/windows_x86_64.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

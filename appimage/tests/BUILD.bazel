@@ -326,3 +326,15 @@ filegroup(
     srcs = module_srcs_glob() + ["Cargo.toml"],
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_shell_samples",
+    shell_srcs = [
+        "fixtures/dxhello/any.sh",
+    ],
+    tags = [
+        "corpus",
+        "manual",
+        "no-format",
+    ],
+)

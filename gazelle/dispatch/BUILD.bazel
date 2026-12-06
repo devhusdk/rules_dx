@@ -62,3 +62,19 @@ filegroup(
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
 )
+
+real_source_target(
+    name = "corpus_go_rest",
+    go_srcs = [
+        "android.go",
+        "build_loads_test.go",
+        "conformance_test.go",
+        "doc.go",
+        "lang.go",
+        "lang_test.go",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)

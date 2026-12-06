@@ -1232,3 +1232,30 @@ exports_files(
     visibility = ["//.dx:__pkg__"],
 )
 # dx:end exports
+
+real_source_target(
+    name = "corpus_json_rest",
+    json_srcs = [
+        ".buildifier.json",
+        ".claude/settings.json",
+        "biome.json",
+        "cargo-bazel-lock.json",
+        "package.json",
+    ],
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+)
+
+real_source_target(
+    name = "corpus_yaml_rest",
+    tags = [
+        "corpus",
+        "no-format",
+    ],
+    yaml_srcs = [
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+    ],
+)

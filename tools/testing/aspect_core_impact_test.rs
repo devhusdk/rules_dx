@@ -3,9 +3,9 @@
 mod tests {
 
     use dx_adopt::BzlImpact;
-    use std::sync::LazyLock;
     use dx_plan::args::Command;
     use dx_plan::plan::registry;
+    use std::sync::LazyLock;
 
     const PATHS: [&str; 8] = [
         "core/quality/real_core.bzl",
@@ -23,7 +23,7 @@ mod tests {
         let labels = registry::all_aspect_labels();
         let paths = PATHS.map(str::to_owned);
         dx_adopt::bzl_impact(&root, &paths, &labels)
-            .unwrap_or_else(|error| panic!("{error}"))
+            .unwrap_or_else(|error| panic!("bzl_impact {PATHS:?}: {error}"))
             .into_iter()
             .collect()
     });

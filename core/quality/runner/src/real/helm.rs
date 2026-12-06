@@ -1,17 +1,23 @@
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::helm::{
-    RenderedFile, parse_helm_lint, parse_helm_template_error, split_rendered,
+    parse_helm_lint, parse_helm_template_error, split_rendered,
 };
 use std::path::{Component, Path, PathBuf};
 
 use quality_adapter::exec::Scratch;
-use quality_adapter::kubernetes_preflight::{self, Document};
+use quality_manifest::kubernetes_preflight::{self, Document};
+use quality_manifest::rendered::{RenderedFile, join_rel};
 use quality_adapter::{TextPosition, commands};
 
 use super::check::ToolDef;
-use super::kubeconform::preflight_finding;
+use super::explicit_steps::{Explicit, Gate};
+use super::split::{CheckInput, tokenized};
+use quality_exec::schema::{FILES, Rendered};
+use super::kubeconform::{DOCS_REL, preflight_finding};
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 
+/// Where exec keeps the rendered manifests between the template step and the schema check.
+const RENDERED_REL: &str = "dx-helm/rendered.yaml";
 const CONTEXT_REL: &str = "dx-helm/context.json";
 const STATE_REL: &str = "dx-helm";
 
@@ -53,7 +59,9 @@ impl RealBackend {
                 "helm needs a kubernetes_schemas config".to_owned(),
             ));
         };
-        let (kube, kubeconform_binary) = kube_inputs(tool_id, tool, config_path)?;
+        let config_bytes = std::fs::read(config_path)
+            .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
+        let (kube, kubeconform_binary) = kube_inputs(tool_id, tool, config_path, &config_bytes)?;
         let (chart_abs, value_paths) = chart_paths(tool_id, scratch, &context)?;
         let value_refs: Vec<&Path> = value_paths.iter().map(PathBuf::as_path).collect();
         let helm = helm_tool(tool_id, tool, scratch)?;
@@ -187,13 +195,6 @@ const fn reset_position(mut found: FileFinding) -> FileFinding {
     found
 }
 
-fn join_rel(root: &str, rel: &str) -> String {
-    if root.is_empty() {
-        rel.to_owned()
-    } else {
-        format!("{root}/{rel}")
-    }
-}
 
 fn helm_state(scratch: &Scratch, tool_id: &str, name: &str) -> Result<String, RunnerError> {
     let dir = scratch
@@ -294,10 +295,9 @@ fn kube_inputs(
     tool_id: &str,
     tool: &RealTool,
     config_path: &Path,
+    config_bytes: &[u8],
 ) -> Result<(commands::KubeconformConfig, PathBuf), RunnerError> {
-    let config_bytes = std::fs::read(config_path)
-        .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
-    let kube = commands::kubeconform_config(config_path, &config_bytes)
+    let kube = commands::kubeconform_config(config_path, config_bytes)
         .map_err(|err| execution(tool_id, err))?;
     let binary = tool
         .path_tools
@@ -417,5 +417,81 @@ fn helm_context(tool_id: &str, tool: &RealTool) -> Result<HelmContext, RunnerErr
         namespace,
         release,
         values,
+    })
+}
+
+/// The three spawns of a chart check: lint, template, and the schema check of the rendered documents.
+///
+/// What the check does with the template output depends on what the chart renders, which only the run knows, so the last step carries `rendered` and exec splits the output and spawns kubeconform over the documents as `check_helm` does.
+pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "helm";
+    let tool = input.tool;
+    let context = helm_context(TOOL, tool)?;
+    let Some(config_path) = input.config else {
+        return Err(execution(
+            TOOL,
+            "helm needs a kubernetes_schemas config".to_owned(),
+        ));
+    };
+    // The plan reads the bound config bytes, as the staged file is not written until exec runs.
+    let config_bytes = tool
+        .bound_config()
+        .ok_or_else(|| execution(TOOL, "helm has no bound config".to_owned()))?;
+    let (kube, kubeconform_binary) = kube_inputs(TOOL, tool, config_path, config_bytes)?;
+    let (chart_abs, value_paths) = chart_paths(TOOL, input.scratch, &context)?;
+    let value_refs: Vec<&Path> = value_paths.iter().map(PathBuf::as_path).collect();
+    let helm = helm_tool(TOOL, tool, input.scratch)?;
+    let lint = commands::helm_lint(
+        &helm.binary,
+        &chart_abs,
+        &value_refs,
+        &kube.kubernetes_version,
+    );
+    let template = commands::helm_template(
+        &helm.binary,
+        &context.release,
+        &context.namespace,
+        &chart_abs,
+        &value_refs,
+        &kube.kubernetes_version,
+    );
+    let documents = commands::kubeconform_check(
+        &kubeconform_binary,
+        &kube,
+        &[Path::new(FILES)],
+    )
+    .map_err(|err| execution(TOOL, err))?;
+    let rendered_at = tokenized(
+        TOOL,
+        root,
+        input.scratch_root.join(RENDERED_REL).as_os_str(),
+    )?;
+    let docs = tokenized(TOOL, root, input.scratch_root.join(DOCS_REL).as_os_str())?;
+    let mut documents_of_template = Rendered::default();
+    documents_of_template.chart_root = context.chart_root;
+    documents_of_template.docs = docs;
+    documents_of_template.from.clone_from(&rendered_at);
+    Ok(Explicit {
+        gates: vec![
+            Gate::default(),
+            Gate::default(),
+            Gate {
+                if_ok: true,
+                optional: false,
+            },
+        ],
+        invocations: vec![lint, template, documents],
+        rendered: vec![
+            None,
+            None,
+            Some(documents_of_template),
+        ],
+        stdout_to: vec![None, Some(rendered_at), None],
+        tools: vec![
+            Some((TOOL, helm.clone())),
+            Some((TOOL, helm)),
+            Some(("kubeconform", kubeconform_tool(kubeconform_binary))),
+        ],
+        ..Explicit::default()
     })
 }

@@ -6,7 +6,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
 
-use crate::pointer_index::{self, Index, SyntaxAt, escape};
+use crate::pointer_index;
+use quality_manifest::yaml_index::{self, Index, SyntaxAt, escape};
 
 /// JSON Schema draft ids the check-jsonschema stand-in supports.
 pub const DRAFTS: [&str; 5] = [
@@ -603,7 +604,7 @@ pub fn syntax_problem(bytes: &[u8], filetype: Filetype) -> Option<(u64, u64, Str
         Filetype::Json => serde_json::from_str::<Value>(text).err().map(|err| {
             at(err.line(), err.column().saturating_sub(1), err.to_string())
         }),
-        Filetype::Yaml => match pointer_index::yaml_documents(text) {
+        Filetype::Yaml => match yaml_index::yaml_documents(text) {
             Err(err) => Some(at(err.line, err.col, err.detail)),
             Ok(docs) => docs.get(1).map(|doc| {
                 (
@@ -624,8 +625,8 @@ pub fn syntax_problem(bytes: &[u8], filetype: Filetype) -> Option<(u64, u64, Str
 pub fn index_for(bytes: &[u8], filetype: Filetype) -> Result<Index, SyntaxAt> {
     let text = strip_bom(bytes)?;
     match filetype {
-        Filetype::Json => Ok(pointer_index::json_index(text)),
-        Filetype::Yaml => pointer_index::yaml_documents(text)?
+        Filetype::Json => Ok(yaml_index::json_index(text)),
+        Filetype::Yaml => yaml_index::yaml_documents(text)?
             .into_iter()
             .next()
             .ok_or_else(|| SyntaxAt::new(1, 0, "no YAML document")),

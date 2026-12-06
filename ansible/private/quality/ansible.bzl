@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 TOOLS = {
     "ansible_lint": {
         "attr": attr.label(default = "//config:tool_ansible_lint", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "ansible",

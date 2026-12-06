@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 17;
+pub const SCHEMA_VERSION: u64 = 18;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -172,8 +172,43 @@ pub struct Step {
     pub if_ok: bool,
     /// Whether the parse may find no spawn of this step in the capture, as when the parse skips a spawn whose precondition it sees fail.
     pub optional: bool,
+    /// Makes the step run once per batch of the manifest documents in an earlier step's output instead of once, or none when it runs once.
+    pub rendered: Option<Rendered>,
     /// Path template the step's standard output is written to when it exits 0, for the steps after it to read.
     pub stdout_to: Option<String>,
+}
+
+/// Where a step finds rendered manifests and where it writes their documents, for a step that checks documents only the run itself produces.
+///
+/// The step reads the file an earlier step wrote with `stdout_to`, splits it at its `# Source:` comments, and spawns its command once for the documents of the files the stage checks and once for each other file's documents, with `${files}` standing for the document files. The step is skipped when the file is missing, when it does not split, or when a batch has no document.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct Rendered {
+    /// The workspace directory the rendered paths are below, `""` for the root; a rendered file belongs to the stage when this joined with its path is a stage file.
+    pub chart_root: String,
+    /// Path template of the directory the document files `0.yaml`, `1.yaml`, and so on are written to before each spawn.
+    pub docs: String,
+    /// Path template of the file that holds the rendered manifests.
+    pub from: String,
+}
+
+impl Rendered {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "rendered")?;
+        Ok(Self {
+            chart_root: text(field(doc, "chart_root")?, "chart_root")?,
+            docs: text(field(doc, "docs")?, "docs")?,
+            from: text(field(doc, "from")?, "from")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("chart_root", Value::String(self.chart_root.clone())),
+            ("docs", Value::String(self.docs.clone())),
+            ("from", Value::String(self.from.clone())),
+        ])
+    }
 }
 
 /// One tool stage.
@@ -407,10 +442,16 @@ impl Step {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "step")?;
         let stdout_to = field(doc, "stdout_to")?;
+        let rendered = field(doc, "rendered")?;
         Ok(Self {
             command: Command::from_value(field(doc, "command")?)?,
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
             optional: flag(field(doc, "optional")?, "optional")?,
+            rendered: if rendered.is_null() {
+                None
+            } else {
+                Some(Rendered::from_value(rendered)?)
+            },
             stdout_to: if stdout_to.is_null() {
                 None
             } else {
@@ -424,6 +465,12 @@ impl Step {
             ("command", self.command.to_value()),
             ("if_ok", Value::Bool(self.if_ok)),
             ("optional", Value::Bool(self.optional)),
+            (
+                "rendered",
+                self.rendered
+                    .as_ref()
+                    .map_or(Value::Null, Rendered::to_value),
+            ),
             (
                 "stdout_to",
                 self.stdout_to.clone().map_or(Value::Null, Value::String),

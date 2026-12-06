@@ -15,7 +15,7 @@ use super::split::{CheckInput, SplitCheck, tokenized};
 use super::sqlfluff::plan_sqlfluff;
 use super::staging::qml_import_roots_of_texts;
 use super::tool_env::Made;
-use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RunnerError, execution};
+use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::BTreeSet;
 use core::str::from_utf8;
@@ -23,7 +23,7 @@ use quality_adapter::api_spec_preflight;
 use quality_adapter::commands;
 use quality_adapter::launch::ResolvedTool;
 use quality_adapter::terraform_preflight;
-use quality_exec::schema::{EXECROOT, SCRATCH, SCRATCH_JSON};
+use quality_exec::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -40,6 +40,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("flatc"),
     row("fortitude"),
     row("fsharplint"),
+    row("helm"),
     row("jet"),
     row("julialint"),
     row("luals"),
@@ -84,8 +85,12 @@ pub(super) struct Explicit {
     pub gates: Vec<Gate>,
     pub invocations: Vec<Invocation>,
     pub made: Made,
+    /// Per invocation, the documents the step checks that an earlier step rendered, in place of running once.
+    pub rendered: Vec<Option<Rendered>>,
     /// Per invocation, the scratch path template its standard output is written to when it exits 0.
     pub stdout_to: Vec<Option<String>>,
+    /// Per invocation, the tool id and tool the spawn runs as when it is not the stage's own, as a companion binary that has its own env rows.
+    pub tools: Vec<Option<(&'static str, RealTool)>>,
 }
 
 const fn row(id: &'static str) -> SplitCheck {
@@ -222,6 +227,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "flatc"
                 | "fortitude"
                 | "fsharplint"
+                | "helm"
                 | "julialint"
                 | "markdown_check"
                 | "pkl_lsp"
@@ -246,7 +252,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
 
 /// Whether the tool reads its tool files itself, so the plan and the parse must load the ones the full runner loads.
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
-    matches!(tool_id, "fsharplint" | "taplo" | "trivy_config")
+    matches!(tool_id, "fsharplint" | "helm" | "taplo" | "trivy_config")
 }
 
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
@@ -360,6 +366,7 @@ pub(super) fn plan(
         "spotbugs" => vec![spotbugs_step(tool_id, input)?],
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
+        "helm" => return super::helm::plan(input, root),
         "trivy_config" => return trivy_config(input, files),
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),

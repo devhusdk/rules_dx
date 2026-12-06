@@ -1,10 +1,10 @@
 use crate::engine::{ExecError, file_units, without_verbatim};
-use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, Plan,
-    Run, Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
-};
 #[cfg(unix)]
 use crate::schema::PathTool;
+use crate::schema::{
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, Plan,
+    Rendered, Run, Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
+};
 use crate::scratch::Scratch;
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
@@ -79,6 +79,7 @@ fn step(command: Command) -> Step {
         command,
         if_ok: false,
         optional: false,
+        rendered: None,
         stdout_to: None,
     }
 }
@@ -225,7 +226,10 @@ fn argv_templates_expand_the_exec_root() {
     let probe = probe.to_str().expect("utf8");
     assert_eq!(
         run.args,
-        vec!["check".to_owned(), format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml")]
+        vec![
+            "check".to_owned(),
+            format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml")
+        ]
     );
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
@@ -436,7 +440,12 @@ fn each_fix_group_takes_only_the_batch_files_it_names() {
         &root,
         &plan(
             &root,
-            &[("a.toml", "a"), ("b.toml", "b"), ("c.toml", "c"), ("d.toml", "d")],
+            &[
+                ("a.toml", "a"),
+                ("b.toml", "b"),
+                ("c.toml", "c"),
+                ("d.toml", "d"),
+            ],
             vec![stage(&names, Some(grouped))],
         ),
     );
@@ -748,6 +757,7 @@ fn plan_and_capture_round_trip() {
         command: command("stat"),
         if_ok: true,
         optional: false,
+        rendered: None,
         stdout_to: Some(format!("{SCRATCH}/out.txt")),
     });
     assert_eq!(
@@ -788,7 +798,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 17");
+    assert_eq!(older.0, "schema_version 6 is not 18");
 }
 
 #[test]
@@ -1073,6 +1083,7 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
         command: command(mode),
         if_ok: true,
         optional: false,
+        rendered: None,
         stdout_to: None,
     };
     only.checks = vec![
@@ -1119,6 +1130,7 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
             ]),
             if_ok: false,
             optional: false,
+            rendered: None,
             stdout_to: Some(listing.clone()),
         },
         step(running(vec![
@@ -1151,8 +1163,112 @@ fn a_failed_step_leaves_its_stdout_unwritten() {
         panic!("two runs: {:?}", capture.runs)
     };
     assert_eq!(failed.code, Some(1i32));
-    assert!(!failed.stdout.is_empty(), "the failed step printed its finding");
-    assert_eq!(read.stdout, b"missing\n", "the failed step's stdout was not kept");
+    assert!(
+        !failed.stdout.is_empty(),
+        "the failed step printed its finding"
+    );
+    assert_eq!(
+        read.stdout, b"missing\n",
+        "the failed step's stdout was not kept"
+    );
+}
+
+fn rendered_step(manifests: &str) -> Capture {
+    let root = temp("step_rendered");
+    let sep = MAIN_SEPARATOR;
+    let listing = format!("{SCRATCH}{sep}dx-steps{sep}rendered.yaml");
+    let mut only = stage(&["chart/templates/a.yaml", "manifests.yaml"], None);
+    only.checks = vec![
+        Step {
+            command: running(vec![
+                fake_tool(),
+                "stat".to_owned(),
+                format!("{SCRATCH}{sep}manifests.yaml"),
+            ]),
+            if_ok: false,
+            optional: false,
+            rendered: None,
+            stdout_to: Some(listing.clone()),
+        },
+        Step {
+            command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
+            if_ok: true,
+            optional: false,
+            rendered: Some(Rendered {
+                chart_root: "chart".to_owned(),
+                docs: format!("{SCRATCH}{sep}docs"),
+                from: listing,
+            }),
+            stdout_to: None,
+        },
+    ];
+    let plan = plan(
+        &root,
+        &[
+            ("chart/templates/a.yaml", "x"),
+            ("manifests.yaml", manifests),
+        ],
+        vec![only],
+    );
+    run_plan(&root, &plan)
+}
+
+#[test]
+fn a_rendered_step_runs_once_for_owned_documents_and_once_per_other_file() {
+    let capture = rendered_step(
+        "---\n# Source: c/templates/a.yaml\nkind: A\n---\n# Source: c/templates/other.yaml\nkind: B\n---\n# Source: c/templates/empty.yaml\n",
+    );
+    let outputs: Vec<String> = capture
+        .runs
+        .iter()
+        .map(|run| String::from_utf8_lossy(&run.stdout).into_owned())
+        .collect();
+    assert_eq!(
+        capture.runs.len(),
+        3,
+        "the stat, one owned batch and one other batch: {outputs:?}"
+    );
+    assert!(
+        outputs.get(1).is_some_and(|out| out.contains("kind: A")),
+        "owned: {outputs:?}"
+    );
+    assert!(
+        outputs.get(2).is_some_and(|out| out.contains("kind: B")),
+        "other: {outputs:?}"
+    );
+    for run in capture.runs.iter().skip(1) {
+        assert_eq!(
+            run.args.len(),
+            2,
+            "one document per batch here: {:?}",
+            run.args
+        );
+        assert!(
+            run.args[1].ends_with("0.yaml"),
+            "documents are numbered per batch: {:?}",
+            run.args
+        );
+    }
+}
+
+#[test]
+fn a_rendered_step_is_skipped_without_rendered_output() {
+    let root = temp("step_rendered_missing");
+    let sep = MAIN_SEPARATOR;
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![Step {
+        command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
+        if_ok: false,
+        optional: false,
+        rendered: Some(Rendered {
+            chart_root: String::new(),
+            docs: format!("{SCRATCH}{sep}docs"),
+            from: format!("{SCRATCH}{sep}never.yaml"),
+        }),
+        stdout_to: None,
+    }];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    assert!(capture.runs.is_empty(), "no spawn: {:?}", capture.runs);
 }
 
 fn copying(root: &Path, outputs: Vec<String>) -> Capture {
@@ -1363,7 +1479,6 @@ fn a_resolve_program_command_spawns_the_canonical_path() {
     assert_eq!(printed, real.to_str().expect("utf8"));
 }
 
-
 #[cfg(unix)]
 #[test]
 fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
@@ -1394,7 +1509,11 @@ fn a_spawn_under_the_exec_root_is_recorded_with_the_execroot_token() {
     let root = temp("record-execroot");
     let mut only = stage(&["a.toml"], None);
     let under = format!("{EXECROOT}/data/x");
-    only.checks = vec![step(running(vec![fake_tool(), "echo".to_owned(), under.clone()]))];
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        under.clone(),
+    ]))];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")

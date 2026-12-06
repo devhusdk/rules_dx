@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-pub use crate::pointer_index::escape;
-use crate::pointer_index::{Offsets, Raw, SyntaxAt, scan_yaml as scan};
+pub use crate::yaml_index::escape;
+use crate::yaml_index::{Offsets, Raw, SyntaxAt, scan_yaml as scan};
 
 /// Rule id for a manifest that is not valid YAML.
 pub const RULE_SYNTAX: &str = "dx/kubernetes-syntax";

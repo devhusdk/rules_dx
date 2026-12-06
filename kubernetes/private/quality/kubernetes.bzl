@@ -7,6 +7,7 @@ load("//helm/private:providers.bzl", "HelmChartInfo")
 TOOLS = {
     "helm": {
         "attr": attr.label(default = "//config:tool_helm", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "kubernetes",

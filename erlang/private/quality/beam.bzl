@@ -48,6 +48,7 @@ TOOLS = {
     "erlfmt": {
         "attr": attr.label(default = "//config:tool_erlfmt", allow_files = True, cfg = "exec"),
         "fallback": "=@rules_dx//erlang/private/tools:erlfmt",
+        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
@@ -55,6 +56,7 @@ TOOLS = {
     "mix_format": {
         "attr": attr.label(default = "//config:tool_mix_format", allow_files = True, cfg = "exec"),
         "fallback": "=@rules_dx//elixir/private/tools:mix_format",
+        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",

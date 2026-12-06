@@ -1,5 +1,5 @@
 {
-  "checksum": "f702ffab81a60f4770faf25549e43c2fe44df5235329eb25ba94a7cbfb5e63ab",
+  "checksum": "fc223ab2cad9bf8ba5ff95cd913a8fd39fafa6ddcd404fc0e35a1ca95591b28d",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -21713,6 +21713,37 @@
       ],
       "version": "0.0.0"
     },
+    "quality_manifest 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "saphyr-parser 0.2.2",
+            "target": "saphyr_parser"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "quality_manifest",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "quality_manifest",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "quality_manifest",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
     "quality_markdown 0.0.0": {
       "common_attrs": {
         "deps": [
@@ -34424,6 +34455,7 @@
     "qt_rust_bridge 0.0.0": "qt/private/tools/qt_rust_bridge",
     "qt_tests 0.0.0": "qt/qt_tests",
     "quality_adapter 0.0.0": "core/quality/quality_adapter",
+    "quality_manifest 0.0.0": "core/quality/quality_manifest",
     "quality_markdown 0.0.0": "core/quality/quality_markdown",
     "quality_notebook 0.0.0": "core/quality/quality_notebook",
     "quality_policy 0.0.0": "core/quality_policy",

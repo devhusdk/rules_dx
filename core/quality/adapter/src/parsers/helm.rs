@@ -2,18 +2,9 @@
 
 use super::common::{FileFinding, ParseError, as_text, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_manifest::rendered::RenderedFile;
 
 const TOOL: &str = "helm";
-const SOURCE: &str = "# Source: ";
-
-/// Rendered file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenderedFile {
-    /// The path.
-    pub path: String,
-    /// The text.
-    pub text: String,
-}
 
 fn join(chart_dir: &str, rel: &str) -> String {
     if chart_dir.is_empty() {
@@ -262,32 +253,8 @@ pub fn parse_helm_template_error(
 /// Returns an error when the input is malformed.
 #[inline]
 pub fn split_rendered(stdout: &[u8]) -> Result<Vec<RenderedFile>, ParseError> {
-    let text = as_text(TOOL, stdout)?;
-    let mut groups: Vec<RenderedFile> = Vec::new();
-    for line in text.lines() {
-        if let Some(source) = line.strip_prefix(SOURCE) {
-            let path = source
-                .trim()
-                .split_once('/')
-                .map(|(_, rel)| rel)
-                .filter(|rel| !rel.is_empty())
-                .ok_or_else(|| ParseError::shape(TOOL, format!("bad source marker {line:?}")))?;
-            groups.push(RenderedFile {
-                path: path.to_owned(),
-                text: String::new(),
-            });
-        } else if line == "---" {
-        } else if let Some(group) = groups.last_mut() {
-            group.text.push_str(line);
-            group.text.push('\n');
-        } else if !line.trim().is_empty() {
-            return Err(ParseError::shape(
-                TOOL,
-                "rendered text before the first source marker",
-            ));
-        }
-    }
-    Ok(groups)
+    quality_manifest::rendered::split_rendered(stdout)
+        .map_err(|err| ParseError::shape(TOOL, err.0))
 }
 
 #[cfg(test)]
@@ -385,19 +352,5 @@ mod tests {
                 .err()
                 .is_some()
         );
-    }
-
-    #[test]
-    fn helm_split_rendered_strips_the_chart_name() {
-        let out = b"---\n# Source: demo/templates/a.yaml\na: 1\n---\n# Source: demo/charts/sub/templates/b.yaml\nb: 2\n";
-        let groups = split_rendered(out).expect("splits");
-        assert_eq!(groups.len(), 2);
-        assert_eq!(groups[0].path, "templates/a.yaml");
-        assert_eq!(groups[0].text, "a: 1\n");
-        assert_eq!(groups[1].path, "charts/sub/templates/b.yaml");
-        assert!(split_rendered(b"stray: 1\n").err().is_some());
-        assert!(split_rendered(b"# Source: demo\n").err().is_some());
-        let actual = split_rendered(b"").expect("empty");
-        assert!(actual.is_empty(), "{actual:?}");
     }
 }

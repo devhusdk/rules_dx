@@ -1,6 +1,6 @@
 use saphyr_parser::{Event, Parser};
 
-use crate::pointer_index::scan_yaml;
+use quality_manifest::yaml_index::scan_yaml;
 
 /// Refuses buf config that needs network deps, aliases, merge keys or tags.
 pub fn check_config(text: &str) -> Result<(), String> {

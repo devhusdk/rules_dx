@@ -2,6 +2,8 @@
 set -euo pipefail
 state="${RUNNER_TEMP:?}/dx-free-disk"
 apps="${DX_APPLICATIONS:-/Applications}"
+trash="${DX_XCODE_TRASH:-${apps}/.dx-xcode-trash}"
+lsregister="${DX_LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}"
 case "${1:?}" in
   start)
     mkdir -p "${state}"
@@ -15,14 +17,29 @@ case "${1:?}" in
         (
           failed=0
           pids=()
+          moved_all=1
+          sudo mkdir -p "${trash}" || moved_all=0
+          same_volume=0
+          [[ ${moved_all} == 0 || "$(stat -f %d "${trash}")" != "$(stat -f %d "${apps}")" ]] || same_volume=1
           for app in "${apps}"/Xcode*.app; do
             [[ ! -L ${app} ]] || continue
             real="$(cd "${app}" 2> /dev/null && pwd -P)" || continue
             if [[ ${real} != "${keep}" ]]; then
+              doomed="${trash}/$(basename "${app}" .app).trash"
+              if [[ ${same_volume} == 1 ]]; then
+                sudo "${lsregister}" -u "${app}" || true
+                if sudo mv "${app}" "${doomed}"; then
+                  sudo nice -n 20 rm -rf "${doomed}" &
+                  pids+=("$!")
+                  continue
+                fi
+              fi
+              moved_all=0
               sudo rm -rf "${app}" &
               pids+=("$!")
             fi
           done
+          [[ ${moved_all} == 0 ]] || touch "${state}/xcode.moved"
           for pid in ${pids[@]+"${pids[@]}"}; do
             wait "${pid}" || failed=1
           done
@@ -55,6 +72,20 @@ case "${1:?}" in
   wait-xcode)
     [[ -f ${state}/xcode.pid ]] || exit 0
     xcode="$(< "${state}/xcode.pid")"
+    until [[ -f ${state}/xcode.moved ]] || ! kill -0 "${xcode}" 2> /dev/null; do
+      sleep 0.1
+    done
+    if [[ -f ${state}/xcode.moved ]]; then
+      keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
+      deadline=$((SECONDS + ${DX_XCODE_POLL_SECONDS:-30}))
+      while ((SECONDS < deadline)) && kill -0 "${xcode}" 2> /dev/null; do
+        if listed="$(mdfind "kMDItemCFBundleIdentifier == 'com.apple.dt.Xcode'" 2> /dev/null)" \
+          && ! printf '%s\n' "${listed}" | grep -v -x -F -e "${keep}" -e '' > /dev/null; then
+          exit 0
+        fi
+        sleep 0.5
+      done
+    fi
     while kill -0 "${xcode}" 2> /dev/null; do
       sleep 1
     done

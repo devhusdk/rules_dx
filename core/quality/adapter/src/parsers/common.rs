@@ -353,7 +353,7 @@ pub(super) fn require_findings(
 }
 
 pub(super) fn point(line: u64, column: u64) -> (TextPosition, Option<TextPosition>) {
-    (TextPosition { line, column }, None)
+    (TextPosition { column, line }, None)
 }
 
 pub(super) fn missing(tool: &'static str, what: &str, line: &str) -> ParseError {
@@ -761,7 +761,7 @@ pub(super) fn unformatted_at(
         String::new(),
         "file is not formatted".to_owned(),
         ToolSeverity::Warning,
-        TextPosition { line, column },
+        TextPosition { column, line },
         encoding,
     )
 }

@@ -121,7 +121,7 @@ fn syntax_error(
                 String::new(),
                 format!("{} {}", last.finding.message, text),
                 ToolSeverity::Error,
-                TextPosition { line, column },
+                TextPosition { column, line },
                 ColumnEncoding::Scalars,
             );
             *last = relocated;
@@ -147,7 +147,7 @@ fn syntax_error(
         String::new(),
         message.trim().to_owned(),
         ToolSeverity::Error,
-        TextPosition { line, column },
+        TextPosition { column, line },
         ColumnEncoding::Scalars,
     ));
     Ok(())

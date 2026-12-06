@@ -93,7 +93,7 @@ pub fn parse_sqlfluff(
             };
             let end = match (violation.end_line_no, violation.end_line_pos) {
                 (Some(line), Some(column)) if line > 0 && column > 0 => {
-                    Some(TextPosition { line, column })
+                    Some(TextPosition { column, line })
                 }
                 _ => None,
             };

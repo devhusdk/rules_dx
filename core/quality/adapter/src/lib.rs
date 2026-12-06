@@ -51,12 +51,12 @@ pub const PLACEMENT_LIMIT: u64 = u32::MAX as u64 - 1;
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolSeverity {
-    /// Warning severity.
-    Warning,
     /// Error severity.
     Error,
     /// Informational severity.
     Info,
+    /// Warning severity.
+    Warning,
 }
 
 impl ToolSeverity {
@@ -74,23 +74,23 @@ impl ToolSeverity {
 /// A one-based line and column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextPosition {
-    /// One-based line.
-    pub line: u64,
     /// One-based column, or `LINE_END`.
     pub column: u64,
+    /// One-based line.
+    pub line: u64,
 }
 
 /// A text replacement a tool proposes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggestion {
-    /// Byte offset where the replaced text starts.
-    pub start: u64,
+    /// Whether applying the replacement keeps the program's meaning.
+    pub applicability: FixApplicability,
     /// Byte offset where the replaced text ends.
     pub end: u64,
     /// Bytes that replace the text.
     pub replacement: Vec<u8>,
-    /// Whether applying the replacement keeps the program's meaning.
-    pub applicability: FixApplicability,
+    /// Byte offset where the replaced text starts.
+    pub start: u64,
 }
 
 /// Whether applying a suggestion keeps the program's meaning. Unsafe ones apply only on request.
@@ -105,27 +105,27 @@ pub enum FixApplicability {
 /// A place in a file that a finding refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelatedLocation {
+    /// Where the place ends, if it spans more than a point.
+    pub end: Option<TextPosition>,
     /// Path of the file.
     pub file: String,
     /// Where the place starts.
     pub start: TextPosition,
-    /// Where the place ends, if it spans more than a point.
-    pub end: Option<TextPosition>,
 }
 
 /// Another place or fix that gives a finding context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Related {
-    /// What the related item is to the finding.
-    pub role: String,
-    /// Message that explains the related item.
-    pub message: String,
-    /// Where the related item is, if it has a location.
-    pub location: Option<RelatedLocation>,
-    /// Replacement text the related item proposes.
-    pub replacement: Option<String>,
     /// Whether applying the replacement keeps the program's meaning.
     pub applicability: String,
+    /// Where the related item is, if it has a location.
+    pub location: Option<RelatedLocation>,
+    /// Message that explains the related item.
+    pub message: String,
+    /// Replacement text the related item proposes.
+    pub replacement: Option<String>,
+    /// What the related item is to the finding.
+    pub role: String,
 }
 
 impl Related {
@@ -148,52 +148,44 @@ impl Related {
 pub enum ColumnEncoding {
     /// Columns count Unicode scalars.
     Scalars,
-    /// Columns count UTF-16 code units.
-    Utf16,
-    /// Columns count UTF-8 bytes.
-    Utf8,
     /// Unicode scalars with tabs expanded to the next multiple of `width`.
     /// A width of 0 counts as 8.
     ScalarsTabs {
         /// Tab stop width in columns; 0 counts as 8.
         width: u32,
     },
+    /// Columns count UTF-16 code units.
+    Utf16,
+    /// Columns count UTF-8 bytes.
+    Utf8,
 }
 
 /// One problem a tool reports in a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
-    /// Id of the tool that reported it.
-    pub tool_id: String,
-    /// Id of the rule that reported it.
-    pub rule_id: String,
+    /// Units the tool counts columns in.
+    pub encoding: ColumnEncoding,
+    /// Where the finding ends, if it spans more than a point.
+    pub end: Option<TextPosition>,
     /// What is wrong, in one sentence.
     pub message: String,
+    /// Other places that give the finding context.
+    pub related: Vec<Related>,
+    /// Id of the rule that reported it.
+    pub rule_id: String,
     /// How serious the finding is.
     pub severity: ToolSeverity,
     /// Where the finding starts.
     pub start: TextPosition,
-    /// Where the finding ends, if it spans more than a point.
-    pub end: Option<TextPosition>,
     /// Fixes the tool proposes.
     pub suggestions: Vec<Suggestion>,
-    /// Units the tool counts columns in.
-    pub encoding: ColumnEncoding,
-    /// Other places that give the finding context.
-    pub related: Vec<Related>,
+    /// Id of the tool that reported it.
+    pub tool_id: String,
 }
 
 /// Why a finding cannot be placed in the file text.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlaceError {
-    /// The line and column are not inside the checked bytes.
-    #[error("position {line}:{column} is outside the checked bytes")]
-    UnmappablePosition {
-        /// One-based line that was requested.
-        line: u64,
-        /// One-based column that was requested.
-        column: u64,
-    },
     /// The end precedes the start.
     #[error("end position precedes start position")]
     InvertedRange,
@@ -203,26 +195,23 @@ pub enum PlaceError {
         /// Size of the text in bytes.
         bytes: u64,
     },
+    /// The line and column are not inside the checked bytes.
+    #[error("position {line}:{column} is outside the checked bytes")]
+    UnmappablePosition {
+        /// One-based line that was requested.
+        line: u64,
+        /// One-based column that was requested.
+        column: u64,
+    },
 }
 
 /// Text with its line index built once, for placing many positions.
 pub struct PlacementText<'a> {
-    text: &'a str,
     index: LineIndex,
+    text: &'a str,
 }
 
 impl<'a> PlacementText<'a> {
-    /// # Errors
-    ///
-    /// Returns [`PlaceError`] when the diagnostic cannot be placed.
-    pub fn new(text: &'a str) -> Result<Self, PlaceError> {
-        check_placeable(text.len() as u64)?;
-        Ok(PlacementText {
-            text,
-            index: LineIndex::new(text),
-        })
-    }
-
     /// Returns the byte offset of a one-based line and column, or `None` when it is outside the text.
     #[must_use]
     pub fn line_col_to_byte(
@@ -262,6 +251,17 @@ impl<'a> PlacementText<'a> {
             u32::from(range.start()) as usize,
             u32::from(range.end()) as usize,
         ))
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`PlaceError`] when the diagnostic cannot be placed.
+    pub fn new(text: &'a str) -> Result<Self, PlaceError> {
+        check_placeable(text.len() as u64)?;
+        Ok(PlacementText {
+            text,
+            index: LineIndex::new(text),
+        })
     }
 }
 

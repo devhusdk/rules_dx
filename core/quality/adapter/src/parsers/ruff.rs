@@ -95,7 +95,7 @@ impl<'input> Mapper<'input> {
         let place = |position: &TextPosition| {
             notebook
                 .locate(cell, position.line, position.column)
-                .map(|(line, column)| TextPosition { line, column })
+                .map(|(line, column)| TextPosition { column, line })
                 .ok_or_else(|| ParseError::Shape {
                     tool,
                     detail: format!(

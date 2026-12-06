@@ -81,7 +81,7 @@ fn position(document: Option<&Document>, path: &str, message: &str) -> TextPosit
         Some(found) => found,
         None => document.locate(path),
     };
-    TextPosition { line, column }
+    TextPosition { column, line }
 }
 
 fn finding(file: &str, rule: &str, message: String, start: TextPosition) -> FileFinding {

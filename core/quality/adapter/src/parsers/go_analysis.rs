@@ -100,7 +100,7 @@ fn parse_report(
                             rule_id: analyzer.clone(),
                             message: diagnostic.message,
                             severity,
-                            start: TextPosition { line, column },
+                            start: TextPosition { column, line },
                             end: None,
                             suggestions: Vec::new(),
                             encoding: ColumnEncoding::Utf8,

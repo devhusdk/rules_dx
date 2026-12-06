@@ -91,7 +91,7 @@ pub fn parse_ghc(
             rule_id,
             message,
             severity,
-            TextPosition { line, column },
+            TextPosition { column, line },
             ColumnEncoding::ScalarsTabs { width: 8 },
         ));
     }

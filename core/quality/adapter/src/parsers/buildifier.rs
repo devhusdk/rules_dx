@@ -64,7 +64,7 @@ pub fn parse_buildifier(
                 String::new(),
                 message,
                 ToolSeverity::Error,
-                TextPosition { line, column },
+                TextPosition { column, line },
                 ColumnEncoding::Scalars,
             ));
             continue;

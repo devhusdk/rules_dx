@@ -55,7 +55,7 @@ fn gplint_error(
             }),
         )
     } else {
-        (TextPosition { line, column }, None)
+        (TextPosition { column, line }, None)
     };
     Ok(FileFinding {
         file: checked.to_owned(),

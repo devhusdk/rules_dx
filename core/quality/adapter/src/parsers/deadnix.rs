@@ -47,7 +47,7 @@ fn deadnix_result(
             (
                 rule_id,
                 ToolSeverity::Warning,
-                TextPosition { line, column },
+                TextPosition { column, line },
                 end,
             )
         }

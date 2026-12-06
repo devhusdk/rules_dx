@@ -153,7 +153,7 @@ fn convert(
                     rule_id: record.id.clone(),
                     message: record.message.clone(),
                     severity,
-                    start: TextPosition { line, column },
+                    start: TextPosition { column, line },
                     end: None,
                     suggestions: Vec::new(),
                     encoding: ColumnEncoding::Utf16,

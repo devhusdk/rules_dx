@@ -274,7 +274,7 @@ fn finding(file: &str, line: u64, column: u64, rule: &str, message: String) -> F
             rule_id: rule.to_owned(),
             message,
             severity: ToolSeverity::Error,
-            start: TextPosition { line, column },
+            start: TextPosition { column, line },
             end: None,
             suggestions: Vec::new(),
             encoding: ColumnEncoding::Utf8,

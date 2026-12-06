@@ -12,13 +12,13 @@ const MAX_RELATED: usize = 32;
 
 #[derive(Debug, Deserialize)]
 struct ClippyMessage {
-    message: String,
-    code: Option<ClippyCode>,
-    level: String,
-    #[serde(default)]
-    spans: Vec<ClippySpan>,
     #[serde(default)]
     children: Vec<serde_json::Value>,
+    code: Option<ClippyCode>,
+    level: String,
+    message: String,
+    #[serde(default)]
+    spans: Vec<ClippySpan>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -28,16 +28,16 @@ struct ClippyCode {
 
 #[derive(Debug, Deserialize)]
 struct ClippySpan {
-    file_name: String,
-    byte_start: u64,
     byte_end: u64,
-    line_start: u64,
-    line_end: u64,
-    column_start: u64,
+    byte_start: u64,
     column_end: u64,
+    column_start: u64,
+    file_name: String,
     is_primary: bool,
     #[serde(default)]
     label: Option<String>,
+    line_end: u64,
+    line_start: u64,
     suggested_replacement: Option<String>,
     suggestion_applicability: Option<String>,
 }

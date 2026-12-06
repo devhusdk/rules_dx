@@ -86,7 +86,7 @@ fn finding(
     let severity = severity_of(&required(element, "severity", decoder)?, &tag)?;
     let message = required(element, "message", decoder)?;
     let source = required(element, "source", decoder)?;
-    let start = TextPosition { line, column };
+    let start = TextPosition { column, line };
     Ok(FileFinding {
         file: file.to_owned(),
         finding: Finding {

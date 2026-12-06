@@ -24,7 +24,7 @@ fn position(value: &serde_json::Value, what: &str) -> Result<TextPosition, Parse
             format!("finding {what} carries a zero position"),
         ));
     }
-    Ok(TextPosition { line, column })
+    Ok(TextPosition { column, line })
 }
 
 /// Parses staticcheck.

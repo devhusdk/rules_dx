@@ -198,8 +198,8 @@ pub fn parse_flatc(
         Vec::new()
     };
     Ok(FlatcReport {
-        findings,
         dependencies,
+        findings,
     })
 }
 

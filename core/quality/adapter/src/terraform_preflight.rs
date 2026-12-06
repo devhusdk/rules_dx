@@ -61,18 +61,6 @@ struct Lexer {
 }
 
 impl Lexer {
-    fn bump(&mut self) -> Option<char> {
-        let next = self.chars.get(self.pos).copied()?;
-        self.pos += 1;
-        if next == '\n' {
-            self.line += 1;
-            self.column = 1;
-        } else {
-            self.column += 1;
-        }
-        Some(next)
-    }
-
     fn block_comment(&mut self) -> Result<bool, String> {
         let start = self.line;
         self.bump();
@@ -87,6 +75,18 @@ impl Lexer {
                 None => return Err(self.fail("unterminated comment")),
             }
         }
+    }
+
+    fn bump(&mut self) -> Option<char> {
+        let next = self.chars.get(self.pos).copied()?;
+        self.pos += 1;
+        if next == '\n' {
+            self.line += 1;
+            self.column = 1;
+        } else {
+            self.column += 1;
+        }
+        Some(next)
     }
 
     fn fail(&self, what: &str) -> String {
@@ -652,9 +652,12 @@ pub fn parse_report(stdout: &str) -> Result<Vec<(PathBuf, Problem)>, String> {
             serde_json::from_str(line).map_err(|err| format!("report line is not JSON: {err}"))?;
         let number = |key: &str| value.get(key).and_then(serde_json::Value::as_u64);
         let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
-        let (Some(file), Some(row), Some(column), Some(message)) =
-            (text("file"), number("line"), number("column"), text("message"))
-        else {
+        let (Some(file), Some(row), Some(column), Some(message)) = (
+            text("file"),
+            number("line"),
+            number("column"),
+            text("message"),
+        ) else {
             return Err(format!("report line is not a problem: {line}"));
         };
         found.push((PathBuf::from(file), at(row, column, message.to_owned())));
@@ -694,7 +697,11 @@ fn scan(args: &[String]) -> Result<Vec<(PathBuf, Problem)>, String> {
             }
         }
         MODE_FILE => {
-            for name in paths.iter().map(Path::new).filter(|path| is_terraform(path)) {
+            for name in paths
+                .iter()
+                .map(Path::new)
+                .filter(|path| is_terraform(path))
+            {
                 if let Some(problem) = check_file(base, name)? {
                     found.push((name.to_path_buf(), problem));
                 }
@@ -1015,7 +1022,11 @@ run "b" {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
         let bad = root.join("bad.tf");
-        fs::write(&bad, "module \"c\" {\n  source = \"hashicorp/consul/aws\"\n}\n").expect("write");
+        fs::write(
+            &bad,
+            "module \"c\" {\n  source = \"hashicorp/consul/aws\"\n}\n",
+        )
+        .expect("write");
         let good = root.join("good.tf");
         fs::write(&good, "resource \"terraform_data\" \"x\" {}\n").expect("write");
         let args = |mode: &str, path: &super::Path| {
@@ -1030,7 +1041,10 @@ run "b" {
             super::run_process(&args("file", &bad)),
             super::EXIT_PROBLEMS
         );
-        assert_eq!(super::run_process(&args("init", root)), super::EXIT_PROBLEMS);
+        assert_eq!(
+            super::run_process(&args("init", root)),
+            super::EXIT_PROBLEMS
+        );
         assert_eq!(
             super::run_process(&args("init", &root.join("absent"))),
             super::EXIT_FAILED

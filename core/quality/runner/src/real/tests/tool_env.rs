@@ -287,6 +287,10 @@ fn credo_clean(_argv: &[OsString]) -> (String, String) {
     )
 }
 
+fn tflint_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"issues":[],"errors":[]}"#.to_owned(), String::new())
+}
+
 fn regal_clean(_argv: &[OsString]) -> (String, String) {
     (
         r#"{"violations":[],"summary":{"files_scanned":1,"files_failed":0,"num_violations":0}}"#
@@ -468,6 +472,16 @@ const CASES: &[Case] = &[
         file: "policy/a.rego",
         key: "TMPDIR",
         tool_id: "regal",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: tflint_clean,
+        config: Some("infra/.tflint.hcl"),
+        edition: None,
+        file: "infra/main.tf",
+        key: "TMPDIR",
+        tool_id: "tflint",
         path_tools: &[],
     },
     Case {
@@ -1494,6 +1508,16 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                     Some(expand(content).as_str()),
                     "{label} {path}"
                 );
+            }
+            if cfg!(unix) && tool_id == "tflint" {
+                // The full runner moves TMPDIR to a short /tmp dir so plugin sockets fit
+                // sun_path. A split spawn keeps the exec's own scratch root, which already
+                // lives under the exec's temp dir and is pinned by the exec.
+                for pair in &mut spawned_env {
+                    if ["TMPDIR", "TEMP", "TMP"].contains(&pair.0.as_str()) {
+                        pair.1.clone_from(&scratch_text);
+                    }
+                }
             }
             planned_env.sort();
             spawned_env.sort();

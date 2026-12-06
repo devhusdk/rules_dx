@@ -1395,7 +1395,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "scalafix",
     "sqlfluff",
     "terraform",
-    "tflint",
     "trivy_config",
     "ty",
 ];

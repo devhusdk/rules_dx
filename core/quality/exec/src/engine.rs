@@ -3,7 +3,7 @@ use crate::schema::{
 };
 use crate::scratch::Scratch;
 use crate::spawn::{self, Output};
-use crate::{expanded, launcher, quoted_parent_dirs, replaced};
+use crate::{expanded, launcher, quoted_parent_dirs, replaced, wrapper};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -425,12 +425,10 @@ impl Engine<'_> {
                 }
             }
         }
-        if !command.path.is_empty() {
+        if !command.path_tools.is_empty() {
+            let dir = self.write_path_tools(tool, command, scratch)?;
             env.retain(|pair| !pair.0.to_string_lossy().eq_ignore_ascii_case("PATH"));
-            let dirs = command.path.iter().map(|dir| self.exec_root.join(dir));
-            let joined =
-                env::join_paths(dirs).map_err(|err| failed(tool, format!("path dirs: {err}")))?;
-            env.push((OsString::from("PATH"), joined));
+            env.push((OsString::from("PATH"), dir.into_os_string()));
         }
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
@@ -445,6 +443,38 @@ impl Engine<'_> {
             .map(|arg| arg.replace(root, SCRATCH))
             .collect();
         Ok((recorded, out))
+    }
+
+    fn write_path_tools(
+        &self,
+        tool: &str,
+        command: &Command,
+        scratch: &Scratch,
+    ) -> Result<PathBuf, ExecError> {
+        let dir = scratch.root().join(wrapper::PATH_TOOLS_DIR);
+        fs::create_dir_all(&dir).map_err(|err| failed(tool, format!("path tools dir: {err}")))?;
+        for helper in &command.path_tools {
+            let binary = self.exec_root.join(&helper.binary);
+            let env: Vec<(String, String)> =
+                launcher::runfiles_env(helper.runfiles, &binary)
+                    .iter()
+                    .map(|pair| {
+                        (
+                            pair.0.to_string_lossy().into_owned(),
+                            pair.1.to_string_lossy().into_owned(),
+                        )
+                    })
+                    .collect();
+            wrapper::write_path_wrapper(
+                &dir,
+                &helper.name,
+                &path_text(&binary)?,
+                &helper.args,
+                &env,
+            )
+            .map_err(|err| failed(tool, format!("path tool {}: {err}", helper.name)))?;
+        }
+        Ok(dir)
     }
 
     fn spawn_fix(

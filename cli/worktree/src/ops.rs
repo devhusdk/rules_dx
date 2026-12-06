@@ -1629,13 +1629,7 @@ pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeE
             fs::create_dir_all(parent).map_err(WorktreeError::from)?;
         }
         if relative == USER_BAZELRC {
-            let bytes = user_bazelrc(&from).map_err(|error| {
-                if error.kind() == ErrorKind::FileTooLarge {
-                    WorktreeError::refused("include_too_large", &error.to_string())
-                } else {
-                    WorktreeError::from(error)
-                }
-            })?;
+            let bytes = user_bazelrc(&from).map_err(WorktreeError::from)?;
             dx_atomic_fs::write_atomic(&to, &bytes).map_err(WorktreeError::from)?;
         } else {
             let _unused9 = fs::copy(&from, &to).map_err(WorktreeError::from)?;
@@ -1666,7 +1660,7 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
 pub(crate) fn user_bazelrc(from: &Path) -> io::Result<Vec<u8>> {
     let too_large = || {
         io::Error::new(
-            ErrorKind::FileTooLarge,
+            ErrorKind::InvalidData,
             format!(
                 "{} is larger than {USER_BAZELRC_LIMIT} bytes",
                 from.display()

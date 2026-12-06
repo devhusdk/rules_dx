@@ -1,10 +1,10 @@
 use super::real_fix::{FixFiles, split_fix};
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, fresh_scratch, launcher_env, staging, tool_env,
+    execution, fresh_scratch, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
-use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, Run, SCRATCH, Stage};
+use quality_exec::schema::{Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, Stage};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
@@ -194,37 +194,19 @@ fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<String, RunnerE
     Ok(text(tool_id, value)?.replace(root, SCRATCH))
 }
 
-/// The directories that put each path tool on `PATH` under its own name, so a split stage needs no wrapper scripts.
-fn path_dirs(tool_id: &str, tool: &RealTool) -> Result<Vec<String>, RunnerError> {
-    let mut dirs: Vec<String> = Vec::with_capacity(tool.path_tools.len());
-    for helper in &tool.path_tools {
-        let named = helper
-            .binary
-            .file_stem()
-            .is_some_and(|stem| stem == helper.name.as_str());
-        if !named
-            || !helper.args.is_empty()
-            || !launcher_env(&helper.name, &helper.binary).is_empty()
-        {
-            return Err(execution(
-                tool_id,
-                format!("{tool_id} path tool {} has no split plan", helper.name),
-            ));
-        }
-        let dir = text(
-            tool_id,
-            helper
-                .binary
-                .parent()
-                .unwrap_or_else(|| Path::new(""))
-                .as_os_str(),
-        )?
-        .to_owned();
-        if !dirs.contains(&dir) {
-            dirs.push(dir);
-        }
-    }
-    Ok(dirs)
+/// The wrappers that put each path tool on `PATH` under its own name, with the runfiles its launcher reads.
+fn planned_path_tools(tool_id: &str, tool: &RealTool) -> Result<Vec<PathTool>, RunnerError> {
+    tool.path_tools
+        .iter()
+        .map(|helper| {
+            let mut planned = PathTool::default();
+            planned.args.clone_from(&helper.args);
+            planned.binary = text(tool_id, helper.binary.as_os_str())?.to_owned();
+            planned.name.clone_from(&helper.name);
+            planned.runfiles = tool_env::runfiles(&helper.name);
+            Ok(planned)
+        })
+        .collect()
 }
 
 fn planned_command(
@@ -263,7 +245,7 @@ fn planned_command(
         ));
     }
     let mut command = Command::default();
-    command.path = path_dirs(tool_id, tool)?;
+    command.path_tools = planned_path_tools(tool_id, tool)?;
     command.argv = argv;
     command.argv_limit = argv_limit;
     command.cwd.clone_from(&invocation.cwd_rel);

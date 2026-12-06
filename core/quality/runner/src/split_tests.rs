@@ -650,7 +650,13 @@ fn actionlint_puts_shellcheck_on_path_and_parses_a_clean_check() {
     let (dir, root, request) = actionlint_with("external/dx_tools/shellcheck-v0.11.0/shellcheck");
     let (plan_path, planned) = planned_from(&root, &request);
     let check = planned.stages[0].check.as_ref().unwrap();
-    assert_eq!(check.path, vec!["external/dx_tools/shellcheck-v0.11.0"]);
+    assert_eq!(check.path_tools.len(), 1);
+    assert_eq!(check.path_tools[0].name, "shellcheck");
+    assert_eq!(
+        check.path_tools[0].binary,
+        "external/dx_tools/shellcheck-v0.11.0/shellcheck"
+    );
+    assert_eq!(check.path_tools[0].runfiles, Runfiles::None);
     assert!(check.env.iter().all(|pair| pair.0 != "PATH"));
     let fixture = Fixture {
         _dir: dir,
@@ -673,17 +679,16 @@ fn actionlint_puts_shellcheck_on_path_and_parses_a_clean_check() {
 }
 
 #[test]
-fn a_path_tool_not_named_by_its_binary_has_no_plan() {
-    let (_dir, root, request) = actionlint_with("external/dx_tools/sc");
-    let output = root.join("plan.json");
-    let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("path tool shellcheck has no split plan"),
-        "{error}"
-    );
-    assert!(!output.exists());
+fn a_path_tool_keeps_its_binary_name_and_leading_args_in_the_plan() {
+    let (_dir, root, request) = tool_request(&ACTIONLINT, "lint", "on: push\n");
+    edited(&request, |doc| {
+        doc["tools"]["actionlint"]["path_tools"] =
+            json!([{"name": "shellcheck", "binary": "external/dx_tools/sc", "args": ["lead"]}]);
+    });
+    let (_plan, planned) = planned_from(&root, &request);
+    let check = planned.stages[0].check.as_ref().unwrap();
+    assert_eq!(check.path_tools[0].binary, "external/dx_tools/sc");
+    assert_eq!(check.path_tools[0].args, vec!["lead"]);
 }
 
 fn deadnix_flags(config: Option<&str>) -> Vec<String> {

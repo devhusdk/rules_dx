@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 7;
+pub const SCHEMA_VERSION: u64 = 8;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -27,6 +27,20 @@ impl fmt::Display for Malformed {
     }
 }
 
+/// One tool a command finds on `PATH` under `name`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct PathTool {
+    /// Arguments placed before the caller's.
+    pub args: Vec<String>,
+    /// The program, relative to the exec root.
+    pub binary: String,
+    /// The name the wrapper answers to.
+    pub name: String,
+    /// The runfiles the wrapper hands the program.
+    pub runfiles: Runfiles,
+}
+
 /// One spawn template.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
@@ -41,8 +55,8 @@ pub struct Command {
     pub env: Vec<(String, String)>,
     /// Ambient variables passed through when the env does not set them.
     pub inherit: Vec<String>,
-    /// Directories relative to the exec root that make up `PATH`, in order; empty leaves `PATH` unset.
-    pub path: Vec<String>,
+    /// Tools put on `PATH` by name as wrapper scripts in the scratch root; empty leaves `PATH` unset.
+    pub path_tools: Vec<PathTool>,
     /// Which runfiles the spawn points the program at.
     pub runfiles: Runfiles,
 }
@@ -195,7 +209,12 @@ impl Command {
             cwd: text(field(doc, "cwd")?, "cwd")?,
             env: pairs(field(doc, "env")?, "env")?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
-            path: texts(field(doc, "path")?, "path")?,
+            path_tools: field(doc, "path_tools")?
+                .as_array()
+                .ok_or_else(|| bad("path_tools is not an array"))?
+                .iter()
+                .map(PathTool::from_value)
+                .collect::<Result<_, _>>()?,
             runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
         })
     }
@@ -210,7 +229,31 @@ impl Command {
             ("cwd", Value::String(self.cwd.clone())),
             ("env", pair_array(&self.env)),
             ("inherit", string_array(&self.inherit)),
-            ("path", string_array(&self.path)),
+            (
+                "path_tools",
+                Value::Array(self.path_tools.iter().map(PathTool::to_value).collect()),
+            ),
+            ("runfiles", Value::String(self.runfiles.name().to_owned())),
+        ])
+    }
+}
+
+impl PathTool {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "path tool")?;
+        Ok(Self {
+            args: texts(field(doc, "args")?, "args")?,
+            binary: text(field(doc, "binary")?, "binary")?,
+            name: text(field(doc, "name")?, "name")?,
+            runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("args", string_array(&self.args)),
+            ("binary", Value::String(self.binary.clone())),
+            ("name", Value::String(self.name.clone())),
             ("runfiles", Value::String(self.runfiles.name().to_owned())),
         ])
     }

@@ -1295,7 +1295,10 @@ fn unowned(
             dx_adopt::nearest_package_pattern(workspace, path),
             format!("unowned {path}"),
         ),
-        Fallback::Package { ref scope, ref reason } => (scope.clone(), reason.clone()),
+        Fallback::Package {
+            ref scope,
+            ref reason,
+        } => (scope.clone(), reason.clone()),
     };
     if scope == "//..." || graph.selects_any_rule(&scope) {
         Some((scope, reason))
@@ -1425,7 +1428,10 @@ fn widen_impact(
                 continue;
             }
             dx_adopt::BzlImpact::Packages(ref packages) => (None, packages),
-            dx_adopt::BzlImpact::Extensions { ref names, ref packages } => (Some(names), packages),
+            dx_adopt::BzlImpact::Extensions {
+                ref names,
+                ref packages,
+            } => (Some(names), packages),
             dx_adopt::BzlImpact::Aspect {
                 ref reason,
                 ref aspects,
@@ -2689,6 +2695,36 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         assert_eq!(selection.targets, strings(&["//:rc_test"]));
         assert_eq!(selection.widened, [] as [WidenedScope; 0]);
         assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn dx_rc_cache_gc_cap_selects_nothing_to_lint() {
+        let scratch = dx_test_scratch::scratch("dx-changed-dx-rc-gc-").unwrap();
+        let workspace = scratch.path();
+        write(workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(workspace, "pkg/main.rs", "fn main() {}\n").unwrap();
+        write(workspace, ".bazelrc", "import %workspace%/.dx/bazelrc\n").unwrap();
+        write(
+            workspace,
+            ".dx/bazelrc",
+            "common --check_direct_dependencies=error\ncommon --repo_contents_cache_gc_max_size=100G\n",
+        )
+        .unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::ok(
+            "common --check_direct_dependencies=error\n",
+        )]);
+        let selection = resolve_affected(
+            &[change(".dx/bazelrc", dx_adopt::ChangeKind::Modified)],
+            workspace,
+            &query,
+            &[],
+            &[],
+            Some(base()),
+        )
+        .expect("gc cap resolves");
+        assert_eq!(selection.targets, [] as [String; 0]);
+        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.aspect_widened, []);
     }
 
     #[test]
@@ -4680,6 +4716,54 @@ use_repo(pip, \"pypi\")\n"
                 "@demo//core/quality:aspects.bzl%lint_aspect"
             )
         );
+    }
+
+    #[test]
+    fn shared_quality_core_selects_quality_loaders_not_source_packages() {
+        let scratch = bzl_workspace("dx-changed-shared-core-");
+        let workspace = scratch.path();
+        write(workspace, "core/resources.bzl", "R = 1\n").unwrap();
+        write(
+            workspace,
+            "core/quality/real_core.bzl",
+            "load(\"//core:resources.bzl\", \"R\")\n",
+        )
+        .unwrap();
+        for family in ["rust", "python"] {
+            write(
+                workspace,
+                &format!("core/quality/families/{family}.bzl"),
+                "load(\"//core/quality:real_core.bzl\", \"x\")\n",
+            )
+            .unwrap();
+        }
+        write(
+            workspace,
+            "core/quality/BUILD.bazel",
+            "load(\":families/rust.bzl\", \"x\")\n",
+        )
+        .unwrap();
+        for core in ["core/resources.bzl", "core/quality/real_core.bzl"] {
+            let query = FakeQuery::new(vec![graph(&[("//app:lib", &["//app:main.py"])])]);
+            let selection = bzl_resolve(
+                workspace,
+                &[change(core, dx_adopt::ChangeKind::Modified)],
+                &query,
+                &[
+                    "@demo//core/quality:families/rust.bzl%lint",
+                    "@demo//core/quality:families/python.bzl%lint",
+                ],
+            );
+            assert!(
+                selection
+                    .targets
+                    .iter()
+                    .all(|target| target != "//..." && !target.starts_with("//app")),
+                "{core}: {:?}",
+                selection.targets
+            );
+            assert_eq!(selection.aspect_widened, [], "{core}");
+        }
     }
 
     fn aspect_widened(reason: &str, aspect: &str) -> Vec<AspectWidening> {

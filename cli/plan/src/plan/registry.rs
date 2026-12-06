@@ -256,12 +256,11 @@ pub fn aspect_marks(label: &str) -> Option<Vec<String>> {
         .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
         .or_else(|| quality_owner(file));
     let marks = match quality {
-        Some(files) if files.licenses.is_empty() => [
+        Some(files) => [
             files.file_extensions.as_slice(),
             files.file_names.as_slice(),
         ]
         .concat(),
-        Some(_) => return None,
         None => dx_families::docs_languages()
             .iter()
             .find(|language| {

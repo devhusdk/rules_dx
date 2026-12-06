@@ -592,6 +592,11 @@ fn build_setting(flag: &str, names: &[String]) -> Option<String> {
 
 /// Bzl impact.
 ///
+/// A file every one of several aspects loads is shared aspect core: it selects the packages
+/// that load it, which hold the rule tests and fixtures, and does not widen
+/// to every source the aspects check. Re-linting the whole repo for a change
+/// to rule code is left to the full run on main.
+///
 /// # Errors
 ///
 /// Returns an error when the operation fails.
@@ -616,12 +621,12 @@ pub fn bzl_impact(
             Some(matched) => graph.effect(
                 &matched,
                 graph.loading_packages(vec![path.as_str()]),
-                graph.aspect_inputs.contains(path).then(|| {
-                    (
-                        format!("aspect input {path}"),
-                        graph.aspects_whose(|inputs| inputs.contains(path)),
-                    )
-                }),
+                graph
+                    .aspect_inputs
+                    .contains(path)
+                    .then(|| graph.aspects_whose(|inputs| inputs.contains(path)))
+                    .filter(|users| users.len() < 2 || users.len() < graph.aspect_closures.len())
+                    .map(|users| (format!("aspect input {path}"), users)),
             ),
         };
         let _inserted = impact.insert(path.clone(), effect);
@@ -1872,6 +1877,63 @@ mod tests {
         assert_eq!(
             graph_over(root).symbol_closure("a.bzl", "", "run").unwrap(),
             BTreeSet::from(["a.bzl".to_owned()])
+        );
+    }
+
+    #[test]
+    fn shared_aspect_core_selects_its_loaders_not_every_source() {
+        let scratch = dx_test_scratch::scratch("dx-load-shared-aspect-core-").unwrap();
+        let root = scratch.path();
+        write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
+        write(root, "core/quality/core.bzl", "CORE = 1\n").unwrap();
+        write(
+            root,
+            "core/quality/a.bzl",
+            "load(\":core.bzl\", \"CORE\")\nload(\":only_a.bzl\", \"A\")\n",
+        )
+        .unwrap();
+        write(root, "core/quality/only_a.bzl", "A = 1\n").unwrap();
+        write(
+            root,
+            "core/quality/b.bzl",
+            "load(\":core.bzl\", \"CORE\")\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "core/quality/BUILD.bazel",
+            "load(\":core.bzl\", \"CORE\")\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "fixtures/BUILD.bazel",
+            "load(\"//core/quality:b.bzl\", \"CORE\")\n",
+        )
+        .unwrap();
+        let aspects = ["//core/quality:a.bzl%lint", "//core/quality:b.bzl%lint"];
+        assert_eq!(
+            impact(root, &["core/quality/core.bzl"], &aspects),
+            [(
+                "core/quality/core.bzl".to_owned(),
+                BzlImpact::Packages(
+                    ["//core/quality:all", "//fixtures:all"]
+                        .map(str::to_owned)
+                        .into()
+                )
+            )]
+        );
+        assert_eq!(
+            impact(root, &["core/quality/only_a.bzl"], &aspects),
+            [(
+                "core/quality/only_a.bzl".to_owned(),
+                aspect(
+                    "aspect input core/quality/only_a.bzl",
+                    &["//core/quality:a.bzl%lint"],
+                    &[],
+                    &[]
+                )
+            )]
         );
     }
 

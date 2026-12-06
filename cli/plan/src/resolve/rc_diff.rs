@@ -17,20 +17,27 @@ const NO_BUILD_EFFECT: &[&str] = &[
     "color",
     "curses",
     "disk_cache",
+    "experimental_disk_cache_gc_idle_delay",
     "experimental_disk_cache_gc_max_age",
     "experimental_disk_cache_gc_max_size",
     "experimental_repository_cache_hardlinks",
     "experimental_ui_max_stdouterr_bytes",
     "jobs",
+    "loading_phase_threads",
     "local_cpu_resources",
     "local_ram_resources",
     "local_resources",
+    "local_test_jobs",
     "max_idle_secs",
     "progress_report_interval",
     "remote_cache",
     "remote_max_connections",
     "remote_retries",
     "remote_timeout",
+    "repo_contents_cache",
+    "repo_contents_cache_gc_idle_delay",
+    "repo_contents_cache_gc_max_age",
+    "repo_contents_cache_gc_max_size",
     "repository_cache",
     "show_progress",
     "show_progress_rate_limit",
@@ -123,6 +130,13 @@ mod tests {
         ] {
             assert!(!changes_builds(base, head), "{head}");
         }
+    }
+
+    #[test]
+    fn cache_gc_and_resource_flags_do_not_change_builds() {
+        let base = "common --check_direct_dependencies=error\n";
+        let head = "common --check_direct_dependencies=error\n# Keep the repository contents cache under 100 GB.\ncommon --repo_contents_cache_gc_max_size=100G\ncommon --repo_contents_cache_gc_max_age=14d --local_test_jobs=4 --loading_phase_threads=8\n";
+        assert!(!changes_builds(base, head));
     }
 
     #[test]

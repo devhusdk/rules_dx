@@ -3,6 +3,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
 load("//rust/private/quality:lint_test.bzl", "cross_lint_test")
 load("//rust/private/quality:target_lint.bzl", "clippy_debt")
 
@@ -45,6 +46,7 @@ def _host_build_test_impl(name, visibility, targets):
             cross_lint_test(
                 name = lint,
                 size = "small",
+                canonical_host = CLIPPY_CANONICAL_HOST,
                 debt = clippy_debt(key),
                 debt_key = key,
                 host = platform,

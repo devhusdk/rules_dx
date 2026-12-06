@@ -7,7 +7,6 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::fmt::Write as _;
 use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
 use hermetic::{AclGroup, Isolation, Net, Outcome, WINDOWS_DENIED_MARKER, capture};
@@ -227,9 +226,10 @@ impl Trail {
 
     fn mark(&mut self, step: &str) -> Vec<String> {
         let now: Vec<String> = self.paths.iter().map(|path| sddl(path)).collect();
-        drop(writeln!(self.text, "{step}:"));
+        self.text.extend([step, ":\n"]);
         for (path, sddl) in self.paths.iter().zip(&now) {
-            drop(writeln!(self.text, "  {} {sddl}", path.display()));
+            self.text
+                .extend(["  ", &path.display().to_string(), " ", sddl.as_str(), "\n"]);
         }
         now
     }

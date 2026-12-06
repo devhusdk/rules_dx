@@ -75,10 +75,9 @@ mod tests {
     use crate::conan::CONAN_GATE;
     use crate::cpan::CPAN_GATE;
     use crate::crates::{CRATES_GATE, crates_main};
-    use crate::github::{
-        GITHUB_GATE, GoApi, Notes, ReleaseBody, Signing, github_main, github_main_checked,
-        github_release_command,
-    };
+    #[cfg(unix)]
+    use crate::github::{GoApi, Notes, ReleaseBody, Signing, github_main_checked};
+    use crate::github::{GITHUB_GATE, github_main, github_release_command};
     use crate::hackage::HACKAGE_GATE;
     use crate::hex::HEX_GATE;
     use crate::luarocks::LUAROCKS_GATE;

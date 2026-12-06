@@ -282,6 +282,7 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    #[cfg(unix)]
     use std::path::PathBuf;
 
     use dx_preset::IMPORT_COMMENT;

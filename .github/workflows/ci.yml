@@ -98,6 +98,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.platform }})
     needs: e2e-scope
+    if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
     timeout-minutes: ${{ fromJSON('{"linux_x86_64":20,"linux_arm64":20,"macos_arm64":30,"macos_x86_64":30,"windows_x86_64":35,"windows_arm64":35}')[matrix.platform] }}
     defaults:
       run:
@@ -112,33 +113,24 @@ jobs:
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
       - name: Use the Bazel version of this checkout
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: echo "USE_BAZEL_VERSION=$(cat ../.bazelversion)" >> "$GITHUB_ENV"
       - name: Write the consumer's .dx and rules_dx wiring with the dx of this checkout
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
       - name: Fail if dx generate changed or added a consumer file git keeps
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         uses: ./.github/actions/assert-clean-tree
         with:
           path: e2e
       - name: Test every target
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel test "${options[@]}" --remote_download_outputs=minimal //...
       - name: Fail when a consumer loads an internal .bzl
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd internal_bzl && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- fails "is not visible for loading" internal_bzl build //:all
       - name: Warn once when a dependency sets a root-only tag
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd root_only_tag && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- warns-once "module 'mid' sets python.toolchain(...), which is ignored" root_only_tag query --color=no --curses=no @@rules_dx++python+dx_python_toolchains//:all
       - name: Run dx check
-        if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//dx/launch:dx -- check
   nightly-failed:
     name: nightly failed (open or update the issue)

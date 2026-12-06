@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 pub const DX_DIR: &str = ".dx";
 /// Local dir.
 pub const LOCAL_DIR: &str = ".dx/local";
+/// The Bazel preset every dx command rewrites from `dx.toml`, so deleting it loses nothing.
+pub const PRESET: &str = ".dx/bazelrc";
 
 /// Setups.
 pub const SETUPS: &str = "setups";

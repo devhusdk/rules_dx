@@ -1788,7 +1788,7 @@ pub(crate) fn rebuilt_state(slot: &Path) -> PathBuf {
 pub(crate) fn ignore_dx_local(fixture: &Fixture) {
     let info = fixture.main.join(".git").join("info");
     fs::create_dir_all(&info).expect("info");
-    fs::write(info.join("exclude"), ".dx/local/\n").expect("exclude");
+    fs::write(info.join("exclude"), ".dx/local/\n.dx/bazelrc\n").expect("exclude");
 }
 
 #[cfg(unix)]
@@ -6590,6 +6590,27 @@ fn a_doubtful_scan_reuses_only_a_slot_whose_ignored_files_are_disposable() {
     assert_eq!(again.path, added[2]);
     assert!(added[0].join("local.txt").exists());
     assert!(added[1].join("scratch.log").exists());
+}
+
+#[test]
+fn the_generated_preset_does_not_keep_a_slot() {
+    let fixture = Fixture::new();
+    ignore_dx_local(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("preset/a")).expect("a");
+    let preset = first.path.join(state::PRESET);
+    fs::create_dir_all(preset.parent().expect("dir")).expect("dx dir");
+    fs::write(&preset, "common --config=generated\n").expect("preset");
+    assert_eq!(
+        keep(&host, &pool.main, &first.path),
+        None,
+        "dx rewrites the preset on its next run"
+    );
+    let released = ops::release(&pool, &host, &me, &first.path, false).expect("release");
+    assert!(!released.already_free);
 }
 
 #[test]

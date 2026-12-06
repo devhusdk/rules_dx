@@ -104,12 +104,12 @@ impl Scratch {
             }
             std::fs::create_dir_all(parent)?;
             ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
-            let contents = match &file.contents {
-                MirrorContents::Bytes(bytes) => {
+            let contents = match file.contents {
+                MirrorContents::Bytes(ref bytes) => {
                     write_scratch(&absolute, bytes)?;
                     StagedContents::Bytes
                 }
-                MirrorContents::Link(source) => {
+                MirrorContents::Link(ref source) => {
                     match materialize_file(source, &absolute, LinkPolicy::LinkOrCopy)? {
                         Mechanism::Linked => StagedContents::Linked,
                         Mechanism::Copied => StagedContents::Copied,
@@ -226,8 +226,8 @@ fn held(err: &io::Error) -> bool {
 fn remove_scratch(path: &Path) -> io::Result<()> {
     let mut outcome = std::fs::remove_dir_all(path);
     for delay in SCRATCH_REMOVE_BACKOFF_MS {
-        match &outcome {
-            Err(err) if held(err) => {}
+        match outcome {
+            Err(ref err) if held(err) => {}
             _ => return outcome,
         }
         dx_process_core::make_writable(path);
@@ -324,7 +324,9 @@ fn build_env(
     ] {
         push_env_once(&mut out, &mut seen, key, value, windows);
     }
-    for (key, value) in extra {
+    for row in extra {
+        let key = &row.0;
+        let value = &row.1;
         push_env_once(&mut out, &mut seen, key.clone(), value.clone(), windows);
     }
     if windows {
@@ -332,7 +334,9 @@ fn build_env(
             .iter()
             .map(|key| fold_env_key(OsStr::new(key), true))
             .collect();
-        for (key, value) in ambient {
+        for row in ambient {
+            let key = &row.0;
+            let value = &row.1;
             if kept.contains(&fold_env_key(key, true)) {
                 push_env_once(&mut out, &mut seen, key.clone(), value.clone(), windows);
             }
@@ -794,8 +798,8 @@ mod tests {
 
     fn value_of(env: &[(OsString, OsString)], key: &str) -> Option<OsString> {
         env.iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, value)| value.clone())
+            .find(|row| row.0 == key)
+            .map(|row| row.1.clone())
     }
 
     fn hostile_ambient() -> Vec<(OsString, OsString)> {
@@ -871,12 +875,12 @@ mod tests {
             &ambient,
         );
         assert_eq!(
-            env.iter().filter(|(key, _)| key == "LANG").count(),
+            env.iter().filter(|row| row.0 == "LANG").count(),
             1,
             "exactly one LANG"
         );
         assert_eq!(
-            env.iter().filter(|(key, _)| key == "TZ").count(),
+            env.iter().filter(|row| row.0 == "TZ").count(),
             1,
             "exactly one TZ"
         );
@@ -903,7 +907,7 @@ mod tests {
                 "HADOLINT_IGNORE",
             ] {
                 assert!(
-                    env.iter().all(|(known, _)| fold_env_key(known, windows)
+                    env.iter().all(|row| fold_env_key(&row.0, windows)
                         != fold_env_key(OsStr::new(key), windows)),
                     "{key} never leaks (windows={windows})"
                 );
@@ -915,7 +919,7 @@ mod tests {
     fn hermetic_env_inherits_only_system_root_on_windows() {
         let unix = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), false);
         assert!(
-            unix.iter().all(|(key, _)| key != "SystemRoot"),
+            unix.iter().all(|row| &row.0 != "SystemRoot"),
             "unix inherits nothing"
         );
         let windows = build_env(Path::new("/tmp/dx"), &[], &hostile_ambient(), true);
@@ -926,7 +930,7 @@ mod tests {
         assert_eq!(
             windows
                 .iter()
-                .filter(|(key, _)| fold_env_key(key, true) == "SYSTEMROOT")
+                .filter(|row| fold_env_key(&row.0, true) == "SYSTEMROOT")
                 .count(),
             1,
             "exactly one system root"
@@ -958,7 +962,7 @@ mod tests {
         assert_eq!(value_of(&env, "Path"), Some(OsString::from("/first")));
         assert_eq!(
             env.iter()
-                .filter(|(key, _)| fold_env_key(key, true) == "PATH")
+                .filter(|row| fold_env_key(&row.0, true) == "PATH")
                 .count(),
             1,
             "one PATH folding"

@@ -95,8 +95,8 @@ pub fn parse_vale(
                 tool: TOOL,
             })?;
         for alert in &alerts {
-            let (start_column, end_column) = match alert.span.as_slice() {
-                [start, end] if *start >= 1 && *end >= *start => (*start, *end + 1),
+            let (start_column, end_column) = match *alert.span.as_slice() {
+                [ref start, ref end] if *start >= 1 && *end >= *start => (*start, *end + 1),
                 _ => {
                     return Err(ParseError::Shape {
                         detail: format!("malformed span for {}: {:?}", alert.check, alert.span),

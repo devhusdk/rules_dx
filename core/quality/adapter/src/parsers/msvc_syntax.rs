@@ -34,7 +34,7 @@ fn location(head: &str) -> Option<(&str, Option<(u64, u64)>)> {
 }
 
 fn severity_and_code(tail: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
-    let (rest, severity) = SEVERITIES.iter().find_map(|(word, severity)| {
+    let (rest, severity) = SEVERITIES.iter().find_map(|pair| { let word = &pair.0; let severity = &pair.1;
         tail.strip_prefix(word)
             .filter(|rest| rest.starts_with(':') || rest.starts_with(' '))
             .map(|rest| (rest, severity))

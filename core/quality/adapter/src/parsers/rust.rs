@@ -126,7 +126,7 @@ fn parse_rust_diagnostics(
             .spans
             .iter()
             .filter_map(|span| placed(files, &span.file_name).map(|file| (span, file)))
-            .find(|(span, _)| span.is_primary)
+            .find(|pair| pair.0.is_primary)
             .or_else(|| {
                 diagnostic
                     .spans
@@ -271,8 +271,10 @@ fn collect_suggestions(
 ) -> Result<(), ParseError> {
     for message in messages {
         for span in &message.spans {
-            if let (Some(replacement), Some(applicability)) =
-                (&span.suggested_replacement, &span.suggestion_applicability)
+            if let (Some(replacement), Some(applicability)) = (
+                span.suggested_replacement.as_ref(),
+                span.suggestion_applicability.as_ref(),
+            )
                 && let Some(applicability) = fix_applicability(applicability)
                 && dx_path::posix_str(&span.file_name) == dx_path::posix_str(file)
             {

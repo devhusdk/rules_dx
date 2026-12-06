@@ -72,9 +72,9 @@ fn parse(text: &str) -> Result<Leaves, String> {
 fn render(leaves: &Leaves) -> String {
     let mut sections: BTreeMap<String, Vec<(String, &String)>> = BTreeMap::new();
     for (path, value) in leaves {
-        let (section, key) = match path.as_slice() {
-            [first, rest @ ..] if first == "core" => ("sqlfluff".to_owned(), rest.join(".")),
-            [head @ .., last] => (format!("sqlfluff:{}", head.join(":")), last.clone()),
+        let (section, key) = match *path.as_slice() {
+            [ref first, ref rest @ ..] if first == "core" => ("sqlfluff".to_owned(), rest.join(".")),
+            [ref head @ .., ref last] => (format!("sqlfluff:{}", head.join(":")), last.clone()),
             [] => continue,
         };
         sections.entry(section).or_default().push((key, value));
@@ -136,7 +136,7 @@ pub fn group(
 ) -> Result<Vec<Group>, String> {
     let mut layers: Vec<(String, String, &str)> = nested
         .iter()
-        .map(|(rel, text)| {
+        .map(|row| { let rel = &row.0; let text = &row.1;
             let normal = normalise(rel);
             let dir = dir_of(&normal).to_owned();
             (dir, normal, text.as_str())
@@ -149,7 +149,8 @@ pub fn group(
         let chain: Vec<usize> = layers
             .iter()
             .enumerate()
-            .filter(|(_, (dir, _, _))| {
+            .filter(|entry| {
+                let dir = &entry.1.0;
                 dir.is_empty()
                     || normal
                         .strip_prefix(dir.as_str())

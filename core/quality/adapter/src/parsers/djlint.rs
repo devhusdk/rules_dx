@@ -93,7 +93,7 @@ pub fn parse_djlint_format(
     let lines: Vec<&str> = text.lines().collect();
     let mut changed: Vec<&str> = Vec::new();
     for pair in lines.windows(2) {
-        let [first, second] = pair else {
+        let [first, second] = *pair else {
             continue;
         };
         let name = first.trim();

@@ -99,8 +99,8 @@ pub(super) enum Spelling<'input> {
 
 pub(super) fn same_drive_path(first_path: &str, second_path: &str) -> bool {
     fn drive(path: &str) -> Option<(u8, &str)> {
-        match path.as_bytes() {
-            [letter, b':', ..] if letter.is_ascii_alphabetic() => path
+        match *path.as_bytes() {
+            [ref letter, b':', ..] if letter.is_ascii_alphabetic() => path
                 .get(2..)
                 .map(|rest| (letter.to_ascii_uppercase(), rest)),
             _ => None,
@@ -269,7 +269,7 @@ pub(super) fn prefixed<'input>(
                 .strip_prefix(':')
                 .map(|rest| (file, rest))
         })
-        .max_by_key(|(file, _)| file.len())
+        .max_by_key(|pair| pair.0.len())
 }
 
 pub(super) fn row_col(text: &str, sep: char) -> Option<(u64, u64)> {
@@ -2981,7 +2981,9 @@ mod tests {
                     }
                 }
             }
-            for (name, parse) in FUZZ_PARSERS {
+            for pair in FUZZ_PARSERS {
+                let name = &pair.0;
+                let parse = &pair.1;
                 for code in [None, Some(0i32), Some(1i32), Some(2i32)] {
                     if let Err(error) = parse(&input, code, FUZZ_FILES) {
                         assert!(

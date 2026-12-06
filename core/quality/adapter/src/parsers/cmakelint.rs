@@ -109,7 +109,7 @@ pub fn parse_cmakelint(
         .lines()
         .filter_map(|line| line.strip_prefix(TOTAL))
         .collect();
-    let [total_text] = totals.as_slice() else {
+    let [total_text] = *totals.as_slice() else {
         return Err(ParseError::shape(
             TOOL,
             format!(

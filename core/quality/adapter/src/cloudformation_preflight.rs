@@ -68,7 +68,12 @@ fn root_problem(message: &str) -> Problem {
 }
 
 fn value_done(stack: &mut [Frame]) {
-    if let Some(Frame::Map { expecting_key, .. }) = stack.last_mut() {
+    if let Some(last) = stack.last_mut()
+        && let Frame::Map {
+            ref mut expecting_key,
+            ..
+        } = *last
+    {
         *expecting_key = true;
     }
 }
@@ -94,7 +99,12 @@ fn scan_scalar(out: &mut Scanned, stack: &mut [Frame], value: &str, start: saphy
                 start.col() as u64 + 1,
             ));
         }
-        if let Some(Frame::Map { expecting_key, key }) = stack.last_mut() {
+        if let Some(last) = stack.last_mut()
+            && let Frame::Map {
+                ref mut expecting_key,
+                ref mut key,
+            } = *last
+        {
             *expecting_key = false;
             *key = Some(value.to_owned());
         }
@@ -212,8 +222,8 @@ fn in_metadata_config(stack: &[Frame]) -> bool {
 }
 
 fn is_resource_type(stack: &[Frame]) -> bool {
-    let key_of = |frame: &Frame| match frame {
-        Frame::Map { key, .. } => key.clone(),
+    let key_of = |frame: &Frame| match *frame {
+        Frame::Map { ref key, .. } => key.clone(),
         Frame::Seq => None,
     };
     matches!(
@@ -228,10 +238,10 @@ fn scan_json(text: &str) -> Result<Scanned, Problem> {
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|err| syntax(err.line(), err.column().saturating_sub(1), &err.to_string()))?;
     let mut out = Scanned::default();
-    if let serde_json::Value::Object(root) = &value {
+    if let serde_json::Value::Object(ref root) = value {
         out.root_is_map = true;
         out.root_keys = root.keys().cloned().collect();
-        if let Some(serde_json::Value::Object(resources)) = root.get("Resources") {
+        if let Some(resources) = root.get("Resources").and_then(serde_json::Value::as_object) {
             out.aws_resource = resources.values().any(|resource| {
                 resource
                     .get("Type")
@@ -304,11 +314,12 @@ pub fn check_template(path: &str, bytes: &[u8]) -> Option<Problem> {
             "a CloudFormation template needs a mapping at the root",
         ));
     }
-    if let Some((key, line, column)) = scanned
+    if let Some(found) = scanned
         .metadata_keys
         .iter()
-        .find(|(key, ..)| !ALLOWED_CONFIG_KEYS.contains(&key.as_str()))
+        .find(|entry| !ALLOWED_CONFIG_KEYS.contains(&entry.0.as_str()))
     {
+        let (key, line, column) = (&found.0, &found.1, &found.2);
         return Some(Problem {
             column: *column,
             line: *line,

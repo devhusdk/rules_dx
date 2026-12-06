@@ -48,10 +48,10 @@ pub fn parse_ghc(
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, format!("malformed message: {raw}")));
         }
-        let rule_id = match object.get("code") {
-            Some(Value::Number(number)) => format!("GHC-{number}"),
-            _ => String::new(),
-        };
+        let rule_id = object
+            .get("code")
+            .filter(|candidate| candidate.is_number())
+            .map_or_else(String::new, |number| format!("GHC-{number}"));
         let located = object.get("span").and_then(|span| {
             let file = span.get("file")?.as_str()?;
             let start = span.get("start")?;

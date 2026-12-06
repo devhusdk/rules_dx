@@ -40,7 +40,7 @@ pub fn check_config(text: &str) -> Result<(), String> {
             if parts.contains(&"<<") {
                 return Err("buf config may not use YAML merge keys".to_owned());
             }
-            let deps = match parts.as_slice() {
+            let deps = match *parts.as_slice() {
                 ["deps", _, ..] => Some("deps"),
                 ["modules", _, "deps", _, ..] => Some("modules[].deps"),
                 _ => None,

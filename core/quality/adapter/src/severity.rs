@@ -29,14 +29,15 @@ pub fn resolve(
     rule_id: &str,
     parsed: ToolSeverity,
 ) -> ToolSeverity {
-    let Some((_, map)) = table.iter().find(|(id, _)| *id == tool_id) else {
+    let Some(found) = table.iter().find(|pair| pair.0 == tool_id) else {
         return parsed;
     };
+    let map = &found.1;
     map.categories
         .iter()
-        .filter(|(prefix, _)| rule_id.starts_with(prefix))
-        .max_by_key(|(prefix, _)| prefix.len())
-        .map(|(_, level)| *level)
+        .filter(|pair| rule_id.starts_with(pair.0))
+        .max_by_key(|pair| pair.0.len())
+        .map(|pair| pair.1)
         .or(map.default)
         .unwrap_or_else(|| match map.floor {
             Some(floor) if rank(floor) > rank(parsed) => floor,
@@ -250,10 +251,10 @@ mod tests {
             }
             let covered = match tool_const(&text) {
                 Some(tool) => {
-                    TOOL_SEVERITIES.iter().any(|(id, _)| *id == tool)
-                        || HINT_PARSERS.iter().any(|(id, _)| *id == tool)
+                    TOOL_SEVERITIES.iter().any(|pair| pair.0 == tool)
+                        || HINT_PARSERS.iter().any(|pair| pair.0 == tool)
                 }
-                None => SHARED_PARSERS.iter().any(|(file, _)| *file == name),
+                None => SHARED_PARSERS.iter().any(|pair| pair.0 == name),
             };
             if !covered {
                 leaks.push(name);
@@ -269,7 +270,7 @@ mod tests {
     fn no_parser_declares_a_level_rule_list() {
         let lists: Vec<String> = parser_sources()
             .into_iter()
-            .filter(|(_, text)| {
+            .filter(|pair| { let text = &pair.1;
                 [
                     "INFO_RULES",
                     "WARNING_RULES",

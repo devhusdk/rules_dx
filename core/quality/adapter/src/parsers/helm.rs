@@ -187,7 +187,11 @@ pub fn parse_helm_lint(
         ));
     }
     let mut findings = Vec::new();
-    for (severity, info, path, message) in &blocks {
+    for pair in &blocks {
+        let severity = &pair.0;
+        let info = &pair.1;
+        let path = &pair.2;
+        let message = &pair.3;
         if *info {
             continue;
         }

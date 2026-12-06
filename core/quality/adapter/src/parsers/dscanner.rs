@@ -52,11 +52,11 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         kind,
         name,
         message,
-    ] = fields.as_slice()
+    ] = *fields.as_slice()
     else {
         return Err(bad("line outside the pinned format"));
     };
-    if *sentinel != DSCANNER_SENTINEL {
+    if sentinel != DSCANNER_SENTINEL {
         return Err(bad("line outside the pinned format"));
     }
     let file = known_native(TOOL, files, path)?;
@@ -72,12 +72,12 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
     };
     number(end_line)?;
     number(end_column)?;
-    let severity = match *kind {
+    let severity = match kind {
         "error" => ToolSeverity::Error,
         "warn" => ToolSeverity::Warning,
         _ => return Err(bad("unknown severity")),
     };
-    let rule = match (*name, severity) {
+    let rule = match (name, severity) {
         ("", ToolSeverity::Error) => "syntax",
         ("", _) => return Err(bad("diagnostic without a check name")),
         (check, _) => check,

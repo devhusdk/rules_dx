@@ -41,7 +41,7 @@ pub fn parse_trivy_config(
             tool: TOOL,
         })?;
     let results = match report.get("Results") {
-        None | Some(serde_json::Value::Null) => return Ok(Vec::new()),
+        None | Some(&serde_json::Value::Null) => return Ok(Vec::new()),
         Some(results) => results
             .as_array()
             .ok_or_else(|| ParseError::shape(TOOL, "Results is not an array"))?,
@@ -50,7 +50,7 @@ pub fn parse_trivy_config(
     for result in results {
         let target = text(result, "Target")?;
         let misconfigurations = match result.get("Misconfigurations") {
-            None | Some(serde_json::Value::Null) => continue,
+            None | Some(&serde_json::Value::Null) => continue,
             Some(list) => list
                 .as_array()
                 .ok_or_else(|| ParseError::shape(TOOL, "Misconfigurations is not an array"))?,

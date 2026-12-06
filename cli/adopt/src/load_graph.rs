@@ -1560,7 +1560,7 @@ fn literal_constant(source: &str, tail: &str) -> bool {
     let closes = trimmed
         .strip_prefix(name.as_str())
         .is_some_and(|rest| rest.trim_start().starts_with(')'));
-    if name.is_empty() || !closes || is_parameter(source, &name) {
+    if name.is_empty() || !closes || is_shadowed(source, &name) {
         return false;
     }
     let mut bound = source.lines().filter(|line| {
@@ -1577,20 +1577,18 @@ fn literal_constant(source: &str, tail: &str) -> bool {
     literal && bound.next().is_none()
 }
 
-fn is_parameter(source: &str, name: &str) -> bool {
+fn is_shadowed(source: &str, name: &str) -> bool {
     source.lines().any(|line| {
-        let Some(params) = line.trim_start().strip_prefix("def ") else {
+        let mut words = line
+            .split(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+            .filter(|word| !word.is_empty());
+        if !words.clone().any(|word| word == name) {
             return false;
-        };
-        let (_, list) = params.split_once('(').unwrap_or_default();
-        list.split(')')
-            .next()
-            .unwrap_or_default()
-            .split(',')
-            .any(|param| {
-                let bare = param.trim_start().trim_start_matches('*');
-                bare.split('=').next().unwrap_or_default().trim() == name
-            })
+        }
+        let head = line.trim_start();
+        line.starts_with([' ', '\t'])
+            || head.starts_with("def ")
+            || words.any(|word| word == "lambda" || word == "for")
     })
 }
 
@@ -3294,17 +3292,30 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
     }
 
     #[test]
-    fn a_parameter_shadowing_a_constant_is_not_a_literal() {
+    fn a_name_rebound_below_the_top_level_is_not_a_literal() {
         let constant = "X = \"//a:b\"\n";
-        assert_eq!(
-            computed_prefixes(&format!("{constant}Label(X)\n")),
-            BTreeSet::new()
-        );
-        let shadowed = format!("{constant}def f(a, X = None, *rest):\n    return Label(X)\n");
-        assert_eq!(
-            computed_prefixes(&shadowed).into_iter().collect::<Vec<_>>(),
-            [""]
-        );
+        for (tail, literal) in [
+            ("Label(X)\n", true),
+            ("def f(a, X = None, *rest):\n    return Label(X)\n", false),
+            (
+                "def f(\n    a,\n    X = None,\n):\n    return Label(X)\n",
+                false,
+            ),
+            ("def f(a = struct(), X = None): return Label(X)\n", false),
+            ("g = lambda X: Label(X)\n", false),
+            ("for X in xs:\n    Label(X)\n", false),
+            ("ys = [Label(X) for X in xs]\n", false),
+            ("def f():\n    X = y\n    return Label(X)\n", false),
+        ] {
+            let expected: &[&str] = if literal { &[] } else { &[""] };
+            assert_eq!(
+                computed_prefixes(&format!("{constant}{tail}"))
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                expected,
+                "{tail}"
+            );
+        }
     }
 
     #[test]

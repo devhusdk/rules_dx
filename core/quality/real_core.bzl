@@ -1,6 +1,6 @@
 """The real aspect engine: request building and shard aspects. Families reach it through hooks."""
 
-load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set")
+load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
@@ -205,6 +205,7 @@ _REAL_BASE_ATTRS = {
 }
 
 _QUALITY_WORKER = {
+    "no-remote-cache": "1",
     "requires-worker-protocol": "json",
     "supports-multiplex-workers": "1",
     "supports-workers": "1",
@@ -217,7 +218,7 @@ def _worker_args(ctx):
     return args
 
 def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inputs, parse_inputs, out):
-    """Runs one shard as a plan worker, a quality_exec spawn and a parse worker, so a runner change re-keys only plan and parse."""
+    """Runs one shard as a plan worker, a quality_exec spawn and a parse worker, so a runner change re-keys only plan and parse. Plan and parse skip the remote cache, since a worker runs them in less time than one remote lookup takes."""
     plan = ctx.actions.declare_file(shard.prefix + "-plan.json")
     capture = ctx.actions.declare_file(shard.prefix + "-capture.json")
     plan_args = _worker_args(ctx)
@@ -230,6 +231,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inp
         arguments = [plan_args],
         mnemonic = "DxQualityPlan",
         execution_requirements = _QUALITY_WORKER,
+        resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality plan " + shard.capability + " (" + shard.name + ") %{label}",
     )
     exec_args = ctx.actions.args()
@@ -258,6 +260,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inp
         arguments = [parse_args],
         mnemonic = "DxQualityParse",
         execution_requirements = _QUALITY_WORKER,
+        resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality parse " + shard.capability + " (" + shard.name + ") %{label}",
     )
 

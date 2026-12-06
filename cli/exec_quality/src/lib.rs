@@ -41,7 +41,9 @@ use dx_exec_core::common::{
     run_bazel_output, server_died, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
-use dx_exec_core::notice_codes::{CODE_CHANGES_PROPOSED, CODE_TOOL_SKIPPED};
+use dx_exec_core::notice_codes::{
+    CODE_CHANGES_PROPOSED, CODE_CONFIG_READERS_UNCHECKED, CODE_TOOL_SKIPPED,
+};
 use dx_exec_reports::build_failures::report_unseen;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
@@ -54,7 +56,7 @@ use dx_plan::plan::{
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{
-    MemoizedGraphQuery, ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes,
+    MemoizedGraphQuery, ResolveError, ResolvedScope, bound_config_files, path_filter, resolve,
     with_source_labels,
 };
 use quality_runner::split;
@@ -368,6 +370,30 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
     }
 }
 
+fn notify_bound_configs(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    bound: &[String],
+) -> Result<(), i32> {
+    if bound.is_empty() {
+        return Ok(());
+    }
+    let message = format!(
+        "checked only the owners of {}; run `dx check --affected` to re-check everything that reads it",
+        bound.join(" ")
+    );
+    if request.common.output == OutputMode::Json {
+        let notice = NoticeEvent {
+            related_command: Some(request.command.name().to_owned()),
+            scope: Some(bound.to_vec()),
+            ..NoticeEvent::info(CODE_CONFIG_READERS_UNCHECKED, message)
+        };
+        return emit_built(env.out, notice_event(&notice));
+    }
+    dx_output::write_stderr(env.err, format_args!("next: {message}\n"));
+    Ok(())
+}
+
 fn run_quality_request(
     request: &QualityRequest,
     mut env: Env<'_>,
@@ -399,17 +425,15 @@ fn run_quality_request(
     };
     let raw = request;
     let request = rewritten.as_ref().unwrap_or(request);
-    let widened = widen_config_scopes(
+    let bound = bound_config_files(
         &request.targets,
         env.workspace,
         env.query_runner,
         &request.bazel_startup_options,
-    )
-    .map(|targets| QualityRequest {
-        targets,
-        ..request.clone()
-    });
-    let request = widened.as_ref().unwrap_or(request);
+    );
+    if let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
+        return exit;
+    }
     let resolved = match resolve(
         &request.targets,
         env.workspace,

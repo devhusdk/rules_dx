@@ -276,8 +276,8 @@ fn clippy_config_scope_reports_its_crate() {
 }
 
 #[test]
-fn workspace_clippy_config_scope_lints_every_crate() {
-    let mut harness = Harness::new("workspace-clippy-config-scope");
+fn workspace_clippy_config_scope_checks_owners_and_points_to_affected() {
+    let harness = Harness::new("workspace-clippy-config-scope");
     harness.write_source(
         ".bazelrc",
         "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\n",
@@ -286,24 +286,22 @@ fn workspace_clippy_config_scope_lints_every_crate() {
     harness.write_source("tools/workspace/clippy.toml", "");
     harness.write_source("pkg/BUILD.bazel", "");
     harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
-    drop(harness.results.insert(
-        "//pkg:lib".to_owned(),
-        harness.valid_result(
-            vec![Harness::diagnostic_with(
-                i32::from(proto::Severity::Warning),
-                "clippy",
-                "pkg/src/lib.rs",
-                "needless",
-                false,
-            )],
-            vec![],
-        ),
-    ));
+    harness
+        .query
+        .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+    harness
+        .query
+        .stand_sources(0, &["//tools/workspace:clippy.toml"]);
     let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=text"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(out.contains("Running lint analysis for //..."), "{out}");
-    assert!(out.contains("pkg/src/lib.rs"), "{out}");
-    assert!(harness.query.calls.borrow().is_empty());
+    assert!(
+        !out.contains("Running lint analysis for //..."),
+        "an explicit config file no longer stands for the workspace: {out}"
+    );
+    assert!(!out.contains("pkg/src/lib.rs"), "{out}{err}");
+    assert!(
+        err.contains("next: checked only the owners of tools/workspace/clippy.toml; run `dx check --affected`"),
+        "{code} {out}{err}"
+    );
 }
 
 #[test]

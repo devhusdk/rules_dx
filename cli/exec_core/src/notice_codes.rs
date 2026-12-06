@@ -16,6 +16,8 @@ pub const CODE_UPDATE_SET_BLOCKED: &str = "update_set_blocked";
 pub const CODE_BUILD_EVENTS_INCOMPLETE: &str = "build_events_incomplete";
 /// The code changes proposed.
 pub const CODE_CHANGES_PROPOSED: &str = "changes_proposed";
+/// The code config readers unchecked.
+pub const CODE_CONFIG_READERS_UNCHECKED: &str = "config_readers_unchecked";
 /// The code tool skipped.
 pub const CODE_TOOL_SKIPPED: &str = "tool_skipped";
 /// The code tests filtered.

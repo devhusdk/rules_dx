@@ -911,7 +911,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
 }
 
 #[test]
-fn check_apply_workspace_config_scope_applies_crate_fixes() {
+fn check_apply_workspace_config_scope_keeps_the_write_limit() {
     let mut harness = Harness::new("umbrella-config-scope-apply");
     harness.write_source(
         ".bazelrc",
@@ -946,14 +946,16 @@ fn check_apply_workspace_config_scope_applies_crate_fixes() {
             "--output=text",
         ],
     );
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("Running format analysis for //..."), "{out}");
+    assert!(
+        !out.contains("Running format analysis for //..."),
+        "{code} {out}{err}"
+    );
     assert_eq!(
         fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        b"y = 1\n",
-        "the config scope stands for the workspace, so the edit is in scope"
+        b"x = 1\n",
+        "an unrelated file stays unchanged"
     );
-    assert!(out.contains("Applied 1 file(s)."), "{out}");
+    assert!(!out.contains("Applied 1 file(s)."), "{out}");
 }
 
 #[test]

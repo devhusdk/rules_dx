@@ -4977,6 +4977,68 @@ use_repo(pip, \"pypi\")\n"
     }
 
     #[test]
+    fn shipped_tool_config_still_selects_the_setting_readers_and_widens_the_aspect() {
+        let scratch = policy_workspace("dx-changed-policy-shipped-", "rules_dx");
+        let workspace = scratch.path();
+        write(workspace, "core/quality/configs/typos/BUILD.bazel", "").unwrap();
+        write(workspace, "core/quality/configs/typos/config.toml", "\n").unwrap();
+        let query = FakeQuery::new(vec![graph(&[
+            (
+                "//core/quality/configs/typos:typos",
+                &["//core/quality/configs/typos:config.toml"],
+            ),
+            (
+                "//config:default_workspace_policy",
+                &["//core/quality/configs/typos:typos"],
+            ),
+            ("//.dx:policy", &["//config:default_workspace_policy"]),
+            ("//config:workspace", &["//config:default_workspace_policy"]),
+            ("//config:policy_subject", &["//config:workspace"]),
+            ("//app:lib", &["//app:main.py"]),
+        ])]);
+        let selection = bzl_resolve(
+            workspace,
+            &[change(
+                "core/quality/configs/typos/config.toml",
+                dx_adopt::ChangeKind::Modified,
+            )],
+            &query,
+            &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+        );
+        assert!(
+            selection
+                .targets
+                .contains(&"//config:policy_subject".to_owned()),
+            "{:?}",
+            selection.targets
+        );
+        assert!(
+            !selection
+                .targets
+                .iter()
+                .any(|label| label.starts_with("//app:")),
+            "{:?}",
+            selection.targets
+        );
+        assert_eq!(
+            selection.widened,
+            vec![WidenedScope {
+                scope: "rdeps(//..., //config:workspace)".to_owned(),
+                reason: "changed files reach //.dx:policy, the value of //config:workspace"
+                    .to_owned(),
+                repos: strings(&["//config:workspace"]),
+            }]
+        );
+        assert!(
+            selection.aspect_widened.iter().any(|widening| widening
+                .aspects
+                .contains("@rules_dx//core/quality:aspects.bzl%lint_aspect")),
+            "{:?}",
+            selection.aspect_widened
+        );
+    }
+
+    #[test]
     fn tool_config_in_a_consumer_selects_the_readers_of_the_external_setting() {
         let scratch = policy_workspace("dx-changed-policy-consumer-", "demo");
         let workspace = scratch.path();

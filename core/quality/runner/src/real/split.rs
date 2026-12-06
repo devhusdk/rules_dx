@@ -501,6 +501,7 @@ fn split_stage_in(
         batch: &refs,
         dirs: Some(FILE_DIRS),
         names: &files,
+        staged: Some(&staged),
     };
     let mut placeholders = Vec::new();
     let fix = match split_fix(

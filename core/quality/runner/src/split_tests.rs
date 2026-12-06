@@ -1384,7 +1384,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "avro_tools",
     "buf",
     "dialyzer",
-    "fantomas",
     "fortitude",
     "fsharplint",
     "helm",

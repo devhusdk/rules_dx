@@ -350,6 +350,12 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "fantomas",
+        invocation: Some(|input| Ok(commands::fantomas_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "google_java_format",
         invocation: Some(|input| {
             Ok(commands::google_java_format_check(

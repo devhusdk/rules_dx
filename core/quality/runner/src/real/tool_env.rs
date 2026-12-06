@@ -289,6 +289,23 @@ fn tex_live_config(tool_id: &str, binary: &Path) -> Result<String, RunnerError> 
     Ok(utf8(tool_id, &anchored.join("texmf-dist").join("web2c"))?.to_owned())
 }
 
+/// The argument templates exec spawns by canonical path: the java launcher pkl-lsp runs, which finds its runtime from its own location.
+pub(super) fn resolved_args(tool_id: &str, tool: &RealTool) -> Vec<String> {
+    if tool_id != "pkl_lsp" {
+        return Vec::new();
+    }
+    tool.path_tools
+        .iter()
+        .filter(|helper| helper.name == "java")
+        .filter_map(|helper| {
+            Path::new(EXECROOT)
+                .join(&helper.binary)
+                .to_str()
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
 /// Whether the tool binds unix sockets under its temp dir, so a spawn needs a short private one.
 pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")

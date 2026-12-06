@@ -717,9 +717,9 @@ real_source_target(
 
 quality_family(
     name = "pkl_family",
-    disabled = ["lint"],
     family_id = "pkl",
     format = ["pkl"],
+    lint = ["pkl_lsp"],
     typecheck = ["pkl"],
 )
 

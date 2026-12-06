@@ -118,6 +118,10 @@ fn run(args: &[String]) -> io::Result<i32> {
             writeln!(io::stdout(), "{}", env::var(key).unwrap_or_default())?;
             Ok(0)
         }
+        "echo" => {
+            writeln!(io::stdout(), "{}", files.first().map_or("", String::as_str))?;
+            Ok(0)
+        }
         "argv0" => {
             writeln!(io::stdout(), "{}", env::args().next().unwrap_or_default())?;
             Ok(0)

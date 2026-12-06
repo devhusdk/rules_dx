@@ -242,7 +242,12 @@ pub(super) fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<Stri
 }
 
 /// The wrappers that put each path tool on `PATH` under its own name, with the runfiles its launcher reads.
+///
+/// pkl-lsp names its companions by path in its argv, so it gets no wrappers.
 fn planned_path_tools(tool_id: &str, tool: &RealTool) -> Result<Vec<PathTool>, RunnerError> {
+    if tool_id == "pkl_lsp" {
+        return Ok(Vec::new());
+    }
     tool.path_tools
         .iter()
         .map(|helper| {
@@ -302,6 +307,7 @@ fn planned_command(
     command.runfiles = tool_env::runfiles(tool_id);
     command.short_tmp = tool_env::short_tmp(tool_id);
     command.resolve_program = super::resolves_launcher(tool_id);
+    command.resolve_args = tool_env::resolved_args(tool_id, tool);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS
         .iter()
         .map(|&key| key.to_owned())

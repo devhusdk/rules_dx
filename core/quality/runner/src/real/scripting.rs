@@ -21,6 +21,7 @@ use quality_adapter::parsers::sorbet::parse_sorbet;
 use quality_adapter::parsers::stylua::parse_stylua;
 use quality_adapter::parsers::yamllint::parse_yamllint;
 use quality_adapter::{commands, dockerfile_guard};
+use quality_exec::schema::EXECROOT;
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
 use super::single_run::paths;
@@ -472,34 +473,42 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     Ok(findings)
 }
 
-fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
-    let tool = call.tool;
-    let scratch = &call.staged.scratch;
-    let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+/// The pkl-lsp spawn over `files`. The companions are named under `${execroot}` so the split plan and its replay agree, which an absolute path of the full runner passes through unchanged.
+pub(super) fn pkl_lsp_invocation(
+    tool: &RealTool,
+    scratch_root: &Path,
+    files: &[&Path],
+) -> Result<Invocation, RunnerError> {
+    const TOOL: &str = "pkl_lsp";
     let companion = |name: &str| {
         tool.path_tools
             .iter()
             .find(|helper| helper.name == name)
-            .map(|helper| helper.binary.clone())
+            .map(|helper| Path::new(EXECROOT).join(&helper.binary))
             .ok_or_else(|| {
                 execution(
-                    tool_id,
+                    TOOL,
                     format!("pkl_lsp needs the {name} companion; the aspect did not supply it"),
                 )
             })
     };
-    let java_bin = companion("java")?;
-    let java = real_launcher(&java_bin);
+    let java = companion("java")?;
     let jar = companion("pkl-lsp.jar")?;
     let natives = companion("pkl-lsp-natives.jar")?;
-    let home = scratch.root().join(PKL_LSP_HOME_REL);
-    fs::create_dir_all(&home)
-        .map_err(|err| execution(tool_id, format!("stage pkl-lsp home: {err}")))?;
-    let invocation = commands::pkl_lsp_check(&tool.binary, &java, &jar, &natives, &home, &refs);
-    // The companions are named by absolute path, so the child needs no PATH shims.
-    let bare = RealTool {
+    let home = scratch_root.join(PKL_LSP_HOME_REL);
+    Ok(commands::pkl_lsp_check(
+        &tool.binary,
+        &java,
+        &jar,
+        &natives,
+        &home,
+        files,
+    ))
+}
+
+/// The tool as the pkl-lsp spawn sees it: the companions are named by path, so the child needs no PATH shims.
+pub(super) fn bare_tool(tool: &RealTool) -> RealTool {
+    RealTool {
         binary: tool.binary.clone(),
         extra_env: tool.extra_env.clone(),
         config_rel: None,
@@ -510,8 +519,18 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         upstream_diagnostics: Vec::new(),
         search_paths: Vec::new(),
         path_tools: Vec::new(),
-    };
-    let out = backend.run(tool_id, &bare, &invocation, scratch)?;
+    }
+}
+
+fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+    let tool_id = call.tool_id;
+    let scratch = &call.staged.scratch;
+    let (refs, names) = paths(call);
+    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let invocation = pkl_lsp_invocation(call.tool, scratch.root(), &refs)?;
+    fs::create_dir_all(scratch.root().join(PKL_LSP_HOME_REL))
+        .map_err(|err| execution(tool_id, format!("stage pkl-lsp home: {err}")))?;
+    let out = backend.run(tool_id, &bare_tool(call.tool), &invocation, scratch)?;
     parsed(tool_id, parse_pkl_lsp(&out.stdout, out.code, &strs))
         .map_err(|err| with_stderr(err, &out.stderr))
 }

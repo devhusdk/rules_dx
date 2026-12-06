@@ -36,12 +36,7 @@ fn run() -> io::Result<ExitCode> {
         seen.push(arg.to_owned());
         Ok(arg.to_owned())
     })?;
-    for arg in &seen {
-        let (_, value) = split_option(arg);
-        if value.starts_with("bazel-out/") || value.starts_with(r"bazel-out\") {
-            rewriter.learn_resolved_root(&cwd, value);
-        }
-    }
+    rewriter.learn_resolved_roots(&cwd, &seen);
 
     let mut out = None;
     edit_args(&mut args, |arg| {

@@ -107,10 +107,37 @@ mod tests {
         fs::create_dir_all(sandbox.join(file.parent().unwrap())).unwrap();
         std::os::unix::fs::symlink(real.join(&file), sandbox.join(&file)).unwrap();
         let mut rewriter = Rewriter::new(&sandbox.to_string_lossy(), "");
-        let text = format!("{}/bazel-out/bin/a.rlib", real.display());
+        let resolved = fs::canonicalize(&real).unwrap();
+        let text = format!("{}/bazel-out/bin/a.rlib", resolved.display());
         assert_eq!(rewriter.rewrite(&text), text);
-        rewriter.learn_resolved_root(&sandbox, "bazel-out/bin/a.rlib");
+        let args = vec![
+            "/OUT:bazel-out/bin/missing.exe".to_owned(),
+            "kernel32.lib".to_owned(),
+            "bazel-out/bin/a.rlib".to_owned(),
+        ];
+        rewriter.learn_resolved_roots(&sandbox, &args);
         assert_eq!(rewriter.rewrite(&text), "bazel-out/bin/a.rlib");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_to_a_different_tail_teaches_no_root() {
+        let scratch = dx_test_scratch::scratch("retargeted").unwrap();
+        let real = scratch.path().join("out").join("execroot").join("_main");
+        let sandbox = scratch.path().join("sandbox");
+        fs::create_dir_all(real.join("bazel-out/bin/x/y")).unwrap();
+        fs::write(real.join("bazel-out/bin/x/y/a.lib"), "").unwrap();
+        fs::create_dir_all(sandbox.join("bazel-out/bin")).unwrap();
+        std::os::unix::fs::symlink(
+            real.join("bazel-out/bin/x/y/a.lib"),
+            sandbox.join("bazel-out/bin/a.lib"),
+        )
+        .unwrap();
+        let mut rewriter = Rewriter::new(&sandbox.to_string_lossy(), "");
+        rewriter.learn_resolved_root(&sandbox, "bazel-out/bin/a.lib");
+        let resolved = fs::canonicalize(&real).unwrap();
+        let text = format!("{}/bazel-out/bin/x/y/a.lib", resolved.display());
+        assert_eq!(rewriter.rewrite(&text), text);
     }
 
     #[test]
@@ -167,6 +194,9 @@ impl Rewriter {
         let Ok(resolved) = fs::canonicalize(cwd.join(relative)) else {
             return;
         };
+        if !resolved.ends_with(relative) {
+            return;
+        }
         let depth = Path::new(relative).components().count();
         let Some(root) = resolved.ancestors().nth(depth) else {
             return;
@@ -178,6 +208,17 @@ impl Rewriter {
             self.roots.push(trimmed.to_owned());
         }
     }
+    /// Learns the resolved root of every `bazel-out` path among `args`.
+    #[inline]
+    pub fn learn_resolved_roots(&mut self, cwd: &Path, args: &[String]) {
+        for arg in args {
+            let (_, value) = split_option(arg);
+            if value.starts_with("bazel-out/") || value.starts_with(r"bazel-out\") {
+                self.learn_resolved_root(cwd, value);
+            }
+        }
+    }
+
     /// New.
     #[inline]
     pub fn new(root: &str, prefix: &str) -> Self {

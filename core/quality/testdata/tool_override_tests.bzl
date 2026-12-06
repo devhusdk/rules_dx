@@ -104,9 +104,13 @@ qml_subject = rule(
     },
 )
 
-def _qml_lint_subject_impl(_ctx):
-    """Applies the real lint aspect to a QML target."""
-    return [DefaultInfo(files = depset([]))]
+def _qml_lint_subject_impl(ctx):
+    """Applies the real lint aspect to a QML target and exposes its lint results."""
+    results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
+    return [
+        DefaultInfo(files = depset([])),
+        DxSubjectInfo(fields = {"results": ",".join([f.short_path for f in results])}),
+    ]
 
 qml_lint_subject = rule(
     implementation = _qml_lint_subject_impl,
@@ -447,10 +451,10 @@ perl_lint_subject = rule(
 )
 
 def _perlcritic_default_impl(ctx):
-    """Asserts an unset flag falls back to the wrapper's perlcritic."""
+    """Asserts the flag defaults to the shipped perlcritic."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.equals(env, "", fields["perlcritic"])
+    asserts.true(env, _stem(fields["perlcritic"]) == "perlcritic", "want the shipped perlcritic, got " + fields["perlcritic"])
     asserts.true(env, _stem(fields["wrapper"]) == "perlcritic", "want perlcritic, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the D target")
     return analysistest.end(env)
@@ -815,16 +819,24 @@ def mix_format_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
+def _qmllint_default_impl(ctx):
+    """Asserts the defaulted qmllint flag still yields a lint stage result for the qml target."""
+    env = analysistest.begin(ctx)
+    fields = _subject_under_test(env)[DxSubjectInfo].fields
+    asserts.true(env, fields["results"] != "", "want a lint stage result for the qml target")
+    return analysistest.end(env)
+
+_qmllint_default_test = analysistest.make(_qmllint_default_impl)
+
 def qmllint_flag_tests(name, subject):
-    """Instantiates the missing qmllint flag proof."""
-    failure_test(
-        name = name + "_unset_test",
+    """Instantiates the qmllint default proof; the flag defaults to the shipped qmllint, so there is no unset failure."""
+    _qmllint_default_test(
+        name = name + "_default_test",
         size = "small",
-        target = _subject(name + "_unset_test_subject", subject, "shared"),
-        expected_failure_substring = "--@rules_dx//config:tool_qmllint",
+        target_under_test = _subject(name + "_default_test_subject", subject, "shared"),
     )
     return [
-        ":" + name + "_unset_test",
+        ":" + name + "_default_test",
     ]
 
 def qmlformat_flag_tests(name, subject):

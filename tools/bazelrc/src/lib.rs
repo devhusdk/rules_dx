@@ -240,7 +240,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 14] = [
+const RESOURCE_FLAGS: [Flag; 15] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -288,6 +288,10 @@ const RESOURCE_FLAGS: [Flag; 14] = [
     (
         "common --repo_contents_cache_gc_max_age=8h",
         "Drop repository contents cache entries unused for 8 hours.",
+    ),
+    (
+        "common --repo_contents_cache_gc_max_size=100G",
+        "Keep the repository contents cache under 100 GB.",
     ),
     (
         "build --experimental_shrink_worker_pool",
@@ -687,6 +691,11 @@ mod tests {
         "remote_exec_header",
         "remote_execution_priority",
     ];
+
+    #[test]
+    fn repo_contents_cache_is_capped_by_size() {
+        assert!(render("my_dx").contains("common --repo_contents_cache_gc_max_size=100G"));
+    }
 
     #[test]
     fn warnings_pin_is_rendered_read_back_and_absent_by_default() {

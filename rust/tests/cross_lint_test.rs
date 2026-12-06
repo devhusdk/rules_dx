@@ -16,8 +16,8 @@ mod tests {
 
     fn lint_env(key: &str) -> Vec<(String, String)> {
         let path = dx_testing::rlocation(key).expect("the lint env must resolve from runfiles");
-        let parsed: Value = serde_json::from_str(&dx_testing::read(&path))
-            .expect("the lint env must be JSON");
+        let parsed: Value =
+            serde_json::from_str(&dx_testing::read(&path)).expect("the lint env must be JSON");
         parsed
             .as_object()
             .expect("the lint env must be an object")
@@ -54,7 +54,8 @@ mod tests {
                     .iter()
                     .map(|pair| (pair.0.as_str(), pair.1.as_str()))
                     .collect();
-                let run = dx_testing::run(&binary, &[], &pairs).expect("the lint binary must start");
+                let run =
+                    dx_testing::run(&binary, &[], &pairs).expect("the lint binary must start");
                 Run {
                     code: run.status.code(),
                     host,
@@ -182,7 +183,8 @@ mod tests {
             let stderr = &run.stderr;
             assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
             assert!(
-                run.linted.starts_with(&format!("{host}/cli/digest:dx_digest=")),
+                run.linted
+                    .starts_with(&format!("{host}/cli/digest:dx_digest=")),
                 "{host} is not linted: {}",
                 run.linted
             );

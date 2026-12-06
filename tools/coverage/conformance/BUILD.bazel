@@ -1,3 +1,4 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
@@ -14,4 +15,10 @@ sh_test(
     name = "lint_dirty",
     srcs = ["lint_dirty.sh"],
     tags = ["manual"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
 )

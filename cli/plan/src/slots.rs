@@ -71,7 +71,7 @@ const POLL: Duration = Duration::from_millis(200);
 
 const STALE: Duration = Duration::from_secs(30);
 
-const REAP_MIN_IDLE: Duration = Duration::from_secs(840);
+const REAP_MIN_IDLE: Duration = Duration::from_mins(14);
 
 thread_local! {
     static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };

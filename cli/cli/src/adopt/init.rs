@@ -27,6 +27,8 @@ use std::path::PathBuf;
 
 pub(crate) const CODE_INIT_FAILED: &str = "init_failed";
 
+const DX_RUNNER: &str = "dx";
+
 struct Target {
     agents: Vec<Agent>,
     blocker: Option<String>,
@@ -345,8 +347,6 @@ pub(crate) fn execute_init(
     }
     code
 }
-
-const DX_RUNNER: &str = "dx";
 
 fn sync_note(runner: &str, envrc_refused: bool) -> String {
     if envrc_refused {

@@ -1,5 +1,6 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::time::Duration;
+use std::env;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -14,6 +15,12 @@ const REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
 const ERROR_SHARING_VIOLATION: i32 = 32;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+
+/// A short private directory for a spawn's `TMPDIR`, removed when dropped.
+///
+/// Unix socket paths are capped at 104 bytes on macOS, and the exec's own temp dir can be long, so a tool that binds a socket under its temp dir needs a dir near `/tmp`. The directory is `0700`.
+#[derive(Debug)]
+pub struct ShortTmp(PathBuf);
 
 pub(crate) struct Scratch {
     root: PathBuf,
@@ -121,6 +128,54 @@ impl Drop for Scratch {
     }
 }
 
+impl ShortTmp {
+    /// Creates a fresh directory under `/tmp`, or under the system temp dir where `/tmp` is missing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no directory can be created.
+    #[inline]
+    pub fn create() -> io::Result<Self> {
+        let base = if Path::new("/tmp").is_dir() {
+            PathBuf::from("/tmp")
+        } else {
+            env::temp_dir()
+        };
+        let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free temp dir name");
+        for _ in 0..ATTEMPTS {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = base.join(format!("{SHORT_PREFIX}{}-{serial}", process::id()));
+            #[cfg(unix)]
+            let created = {
+                use std::os::unix::fs::DirBuilderExt as _;
+                fs::DirBuilder::new().mode(0o700).create(&dir)
+            };
+            #[cfg(not(unix))]
+            let created = fs::DirBuilder::new().create(&dir);
+            match created {
+                Ok(()) => return Ok(Self(dir)),
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last = err,
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last)
+    }
+
+    /// The directory.
+    #[inline]
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for ShortTmp {
+    #[inline]
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
+
 fn held(err: &io::Error) -> bool {
     err.kind() == io::ErrorKind::PermissionDenied
         || (cfg!(windows) && err.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
@@ -146,53 +201,4 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
 #[cfg(not(windows))]
 fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
     dir.canonicalize()
-}
-
-/// A short private directory for a spawn's `TMPDIR`, removed when dropped.
-///
-/// Unix socket paths are capped at 104 bytes on macOS, and the exec's own temp dir can be long, so a tool that binds a socket under its temp dir needs a dir near `/tmp`. The directory is `0700`.
-pub struct ShortTmp(PathBuf);
-
-impl ShortTmp {
-    /// Creates a fresh directory under `/tmp`, or under the system temp dir where `/tmp` is missing.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when no directory can be created.
-    #[inline]
-    pub fn create() -> io::Result<Self> {
-        let base = if Path::new("/tmp").is_dir() {
-            PathBuf::from("/tmp")
-        } else {
-            std::env::temp_dir()
-        };
-        let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free temp dir name");
-        for _ in 0..ATTEMPTS {
-            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-            let dir = base.join(format!("{SHORT_PREFIX}{}-{serial}", process::id()));
-            let mut builder = fs::DirBuilder::new();
-            #[cfg(unix)]
-            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-            match builder.create(&dir) {
-                Ok(()) => return Ok(Self(dir)),
-                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last = err,
-                Err(err) => return Err(err),
-            }
-        }
-        Err(last)
-    }
-
-    /// The directory.
-    #[inline]
-    #[must_use]
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for ShortTmp {
-    #[inline]
-    fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.0));
-    }
 }

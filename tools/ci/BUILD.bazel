@@ -480,6 +480,26 @@ filegroup(
 )
 
 rust_test(
+    name = "check_forwarding_test",
+    size = "small",
+    srcs = ["check_forwarding_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "check_forwarding_test",
+    crate_root = "check_forwarding_test.rs",
+    data = ["//.github:workflows"],
+    env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
+    deps = [
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//tools/ci/ci_workflow",
+    ],
+)
+
+rust_test(
     name = "check_flags_test",
     size = "small",
     srcs = ["check_flags_test.rs"],

@@ -46,6 +46,10 @@ name = "input_validation_test"
 path = "input_validation_test.rs"
 
 [[test]]
+name = "check_forwarding_test"
+path = "check_forwarding_test.rs"
+
+[[test]]
 name = "check_flags_test"
 path = "check_flags_test.rs"
 

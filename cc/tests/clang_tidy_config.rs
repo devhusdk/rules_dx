@@ -14,7 +14,6 @@ mod tests {
     const POLICY_FAMILIES: &[&str] = &[
         "abseil",
         "altera",
-        "android",
         "boost",
         "darwin",
         "fuchsia",
@@ -24,7 +23,6 @@ mod tests {
         "llvmlibc",
         "mpi",
         "objc",
-        "openmp",
         "zircon",
     ];
 
@@ -83,8 +81,11 @@ mod tests {
                 .split('-')
                 .next()
                 .unwrap_or("");
+            // android-cloexec-* and openmp-* find bugs. From google-* only the
+            // named bug-finding checks are enabled, never the whole family.
+            let named_google_check = family == "google" && !entry.ends_with('*');
             assert!(
-                !POLICY_FAMILIES.contains(&family) && entry != "*",
+                (named_google_check || !POLICY_FAMILIES.contains(&family)) && entry != "*",
                 "the config is limited to checks that find bugs or improve clarity: {entry}"
             );
         }

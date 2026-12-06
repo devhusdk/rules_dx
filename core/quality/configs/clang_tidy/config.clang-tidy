@@ -1,4 +1,5 @@
 # Each disabled check names its reason class from docs/design/quality-config.md.
+# -android-cloexec-fopen: project input, the fopen mode flag "e" is not portable to MSVC
 # -bugprone-throwing-static-initialization: project input, the exception policy
 # -cert-err58-cpp: project input, the exception policy
 # -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling: project input, C11 Annex K is not in every libc
@@ -25,6 +26,7 @@ Checks: >
   performance-*,
   portability-*,
   readability-*,
+  -android-cloexec-fopen,
   -bugprone-throwing-static-initialization,
   -cert-err58-cpp,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,

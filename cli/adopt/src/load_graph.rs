@@ -84,7 +84,6 @@ struct ExtensionSlice {
     inputs: BTreeSet<String>,
 }
 
-/// Labels sharing one aspect file, its load closure, the repos it names, and whether it builds repo labels dynamically.
 struct AspectClosure {
     computed: BTreeSet<String>,
     inputs: BTreeSet<String>,
@@ -887,7 +886,10 @@ fn impact_graph<'a>(
                     .flatten()
                     .cloned(),
             );
-            let computed = computed_repo_prefixes(&graph, &inputs)?;
+            let mut computed = computed_repo_prefixes(&graph, &inputs)?;
+            if loads_ours(&graph, &inputs, &roots.extensions) {
+                let _inserted = computed.insert(String::new());
+            }
             Ok(AspectClosure {
                 computed,
                 inputs,
@@ -910,6 +912,17 @@ fn impact_graph<'a>(
     let aspect_repos = named_repos(&graph, &aspect_inputs)?;
     let bazelrc_aspect_repos = named_repos(&graph, &bazelrc_aspect_inputs)?;
     global_repos.extend(bazelrc_aspect_repos.iter().cloned());
+    let mut bazelrc_computed = computed_repo_prefixes(&graph, &bazelrc_aspect_inputs)?;
+    if loads_ours(&graph, &bazelrc_aspect_inputs, &roots.extensions) {
+        let _inserted = bazelrc_computed.insert(String::new());
+    }
+    global_repos.extend(
+        roots
+            .extensions
+            .iter()
+            .filter(|root| computed_matches(&bazelrc_computed, &root.imports))
+            .flat_map(|root| root.imports.iter().cloned()),
+    );
     let mut aspect_used_repos = aspect_repos.clone();
     aspect_used_repos.extend(
         aspects
@@ -1496,7 +1509,6 @@ fn named_repos(
     Ok(repos)
 }
 
-/// Literal leading parts of the `@repo` labels the files build at run time; an empty prefix names any repo.
 fn computed_repo_prefixes(
     graph: &LoadGraph<'_>,
     rels: &BTreeSet<String>,
@@ -1511,7 +1523,24 @@ fn computed_repo_prefixes(
     Ok(prefixes)
 }
 
-/// A prefix that may also open a canonical name (`+` or `~` separators) cannot be matched against apparent names, so it matches every extension.
+fn loads_ours(graph: &LoadGraph<'_>, inputs: &BTreeSet<String>, roots: &[ExtensionRoot]) -> bool {
+    inputs
+        .iter()
+        .filter_map(|input| graph.external.get(input))
+        .flatten()
+        .any(|repo| {
+            repo == "rules_dx"
+                || repo.starts_with(['+', '~'])
+                || roots.iter().any(|root| {
+                    root.imports.contains(repo)
+                        || root
+                            .name
+                            .as_ref()
+                            .is_some_and(|name| extension_repo(name, &root.imports, repo))
+                })
+        })
+}
+
 fn computed_matches(prefixes: &BTreeSet<String>, imports: &BTreeSet<String>) -> bool {
     prefixes.iter().any(|prefix| {
         prefix.is_empty()
@@ -1522,7 +1551,6 @@ fn computed_matches(prefixes: &BTreeSet<String>, imports: &BTreeSet<String>) -> 
     })
 }
 
-/// True when `tail` is `NAME)` for a name bound once, at top level, to a string literal, which the literal scan already covers.
 fn literal_constant(source: &str, tail: &str) -> bool {
     let trimmed = tail.trim_start();
     let name: String = trimmed
@@ -1565,9 +1593,6 @@ fn computed_prefixes(text: &str) -> BTreeSet<String> {
             continue;
         }
         let _inserted = prefixes.insert(literal_part.to_owned());
-    }
-    if scanned.contains("'@") {
-        let _inserted = prefixes.insert(String::new());
     }
     for tail in scanned.split("Label(").skip(1) {
         let first = tail.trim_start().chars().next();
@@ -1872,13 +1897,53 @@ fn scan_inputs(file: &ModuleFile, package: &str, names: &[String], inputs: &mut 
 
 fn string_literals(source: &str) -> Vec<&str> {
     let mut found = Vec::new();
-    let mut rest = source;
-    while let Some((_, tail)) = rest.split_once('"') {
-        let Some((literal, after)) = tail.split_once('"') else {
+    let mut pos = 0;
+    while let Some(rest) = source.get(pos..) {
+        let Some(offset) = rest.find(['#', '"', '\'']) else {
             break;
         };
-        found.push(literal);
-        rest = after;
+        let at = pos.saturating_add(offset);
+        let tail = source.get(at..).unwrap_or_default();
+        let Some(opener) = tail.chars().next() else {
+            break;
+        };
+        if opener == '#' {
+            pos = at.saturating_add(tail.find('\n').unwrap_or(tail.len()));
+            continue;
+        }
+        let triple = tail.starts_with(&opener.to_string().repeat(3));
+        let width = if triple { 3 } else { 1 };
+        let quote = tail.get(..width).unwrap_or_default();
+        let body_start = at.saturating_add(width);
+        let body = source.get(body_start..).unwrap_or_default();
+        let mut escaped = false;
+        let mut closing = None;
+        for (index, each) in body.char_indices() {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            if each == '\\' {
+                escaped = true;
+                continue;
+            }
+            if each == '\n' && !triple {
+                break;
+            }
+            if body
+                .get(index..)
+                .is_some_and(|text| text.starts_with(quote))
+            {
+                closing = Some(index);
+                break;
+            }
+        }
+        let Some(end) = closing else {
+            pos = body_start;
+            continue;
+        };
+        found.push(body.get(..end).unwrap_or_default());
+        pos = body_start.saturating_add(end).saturating_add(width);
     }
     found
 }
@@ -3038,51 +3103,6 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
     }
 
     #[test]
-    fn computed_repo_labels_widen_the_aspect_to_every_extension_repo() {
-        let scratch = dx_test_scratch::scratch("dx-ext-aspect-computed-").unwrap();
-        let root = scratch.path();
-        write(
-            root,
-            "MODULE.bazel",
-            "module(name = \"demo\")\n\
-trim = use_extension(\"//e:trim.bzl\", \"trim\")\nuse_repo(trim, \"trim.tool\")\n\
-plain = use_extension(\"//e:plain.bzl\", \"plain\")\nuse_repo(plain, \"plain_repo\")\n",
-        )
-        .unwrap();
-        write(root, "e/trim.bzl", "X = 1\n").unwrap();
-        write(root, "e/plain.bzl", "X = 1\n").unwrap();
-        write(
-            root,
-            "q/helper.bzl",
-            "def tool(name):\n    return Label(\"@%s//x\" % name)\n",
-        )
-        .unwrap();
-        write(
-            root,
-            "q/aspect.bzl",
-            "load(\"//q:helper.bzl\", \"tool\")\nlint = aspect(attrs = {})\n",
-        )
-        .unwrap();
-        write(root, "q/fixed.bzl", "fixed = aspect(attrs = {})\n").unwrap();
-        let aspects = ["//q:aspect.bzl%lint", "//q:fixed.bzl%fixed"];
-        for name in ["trim", "plain"] {
-            let changed = format!("e/{name}.bzl");
-            assert_eq!(
-                impact(root, &[&changed], &aspects),
-                [(
-                    changed.clone(),
-                    aspect(
-                        &format!("aspects use repos of module extension {name}"),
-                        &["//q:aspect.bzl%lint"],
-                        &[name],
-                        &[]
-                    )
-                )]
-            );
-        }
-    }
-
-    #[test]
     fn computed_prefixes_keep_only_the_literal_leading_part() {
         let prefixes = |text| computed_prefixes(text).into_iter().collect::<Vec<_>>();
         for text in [
@@ -3151,42 +3171,85 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
     }
 
     #[test]
-    fn a_literal_prefix_selects_only_extensions_with_matching_repos() {
-        let scratch = dx_test_scratch::scratch("dx-ext-prefix-").unwrap();
+    fn computed_labels_select_extensions_by_literal_prefix() {
+        let cases: [(&str, &str, &[&str]); 3] = [
+            ("one", "Label(\"@dx_py_%s//:t\" % p)", &["py"]),
+            ("two", "Label(\"@dx_go_{}//:t\".format(p))", &["go", "gold"]),
+            (
+                "empty",
+                "Label(\"@\" + p + \"//:t\")",
+                &["go", "gold", "py"],
+            ),
+        ];
+        for (case, label, widened) in cases {
+            let scratch = dx_test_scratch::scratch("dx-ext-prefix-").unwrap();
+            let root = scratch.path();
+            prefix_workspace(
+                root,
+                &format!("def t(p):\n    return {label}\nlint = aspect(attrs = {{}})\n"),
+            );
+            for name in ["go", "gold", "py"] {
+                assert_eq!(
+                    widened_by(root, name),
+                    widened.contains(&name),
+                    "{case} {name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_closure_loading_our_repos_widens_but_a_third_party_one_does_not() {
+        for (load, widens) in [
+            ("@rules_dx//q:helper.bzl", true),
+            ("@dx_py_linux//:helper.bzl", true),
+            ("@third_party//q:helper.bzl", false),
+        ] {
+            let scratch = dx_test_scratch::scratch("dx-ext-prefix-load-").unwrap();
+            let root = scratch.path();
+            prefix_workspace(
+                root,
+                &format!("load(\"{load}\", \"t\")\nlint = aspect(attrs = {{}})\n"),
+            );
+            for name in ["go", "gold", "py"] {
+                assert_eq!(widened_by(root, name), widens, "{load} {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn computed_prefixes_of_bazelrc_aspects_make_matching_extensions_global() {
+        let scratch = dx_test_scratch::scratch("dx-ext-prefix-bazelrc-").unwrap();
         let root = scratch.path();
         prefix_workspace(
             root,
             "def t(p):\n    return Label(\"@dx_py_%s//:t\" % p)\nlint = aspect(attrs = {})\n",
         );
-        assert!(widened_by(root, "py"));
-        assert!(!widened_by(root, "go"));
-        assert!(!widened_by(root, "gold"));
+        write(root, ".bazelrc", "build --aspects=//q:aspect.bzl%lint\n").unwrap();
+        assert_eq!(
+            impact(root, &["e/py.bzl"], &[]),
+            [global("e/py.bzl", "module extension input")]
+        );
+        assert_eq!(
+            impact(root, &["e/go.bzl"], &[]),
+            [extension("e/go.bzl", &["go"], &[])]
+        );
     }
 
     #[test]
-    fn a_prefix_fitting_two_extensions_selects_both() {
-        let scratch = dx_test_scratch::scratch("dx-ext-prefix-two-").unwrap();
-        let root = scratch.path();
-        prefix_workspace(
-            root,
-            "def t(p):\n    return Label(\"@dx_go_{}//:t\".format(p))\nlint = aspect(attrs = {})\n",
+    fn string_literals_skip_quotes_inside_other_literals_and_comments() {
+        let source =
+            "Q = '\"'\nR = \"\\\"\"  # a \" stray\nS = \"\"\"x\"y\"\"\"\nT = \"@dx_%s//:t\"\n";
+        assert_eq!(
+            string_literals(source),
+            ["\"", "\\\"", "x\"y", "@dx_%s//:t"]
         );
-        assert!(widened_by(root, "go"));
-        assert!(widened_by(root, "gold"));
-        assert!(!widened_by(root, "py"));
-    }
-
-    #[test]
-    fn an_empty_prefix_selects_every_extension() {
-        let scratch = dx_test_scratch::scratch("dx-ext-prefix-empty-").unwrap();
-        let root = scratch.path();
-        prefix_workspace(
-            root,
-            "def t(p):\n    return Label(\"@\" + p + \"//:t\")\nlint = aspect(attrs = {})\n",
+        assert_eq!(
+            computed_prefixes(&format!("{source}Label(n)"))
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ["", "dx_"]
         );
-        for name in ["go", "gold", "py"] {
-            assert!(widened_by(root, name), "{name}");
-        }
     }
 
     #[test]

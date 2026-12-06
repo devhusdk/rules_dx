@@ -639,7 +639,10 @@ quality_family(
     disabled = ["typecheck"],
     family_id = "bicep",
     format = ["bicep"],
-    lint = ["bicep"],
+    lint = [
+        "bicep",
+        "trivy_config",
+    ],
 )
 
 real_source_target(

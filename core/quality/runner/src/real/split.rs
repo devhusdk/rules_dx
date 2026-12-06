@@ -469,12 +469,17 @@ fn split_stage_in(
         staged: &staged,
         tool,
     };
-    let (invocations, made, gates) = match check.invocation {
+    let (invocations, made, gates, captures) = match check.invocation {
         Some(_)
             if spawns_check(check, tool) && explicit_steps::is_explicit(tool_id, capability) =>
         {
             let explicit = explicit_steps::plan(tool_id, &input, &files, around, root)?;
-            (explicit.invocations, explicit.made, explicit.gates)
+            (
+                explicit.invocations,
+                explicit.made,
+                explicit.gates,
+                explicit.stdout_to,
+            )
         }
         Some(build) if spawns_check(check, tool) && read.spawns => {
             let mut invocations = vec![build(&input)?];
@@ -483,9 +488,15 @@ fn split_stage_in(
                 invocations,
                 made_by_check(tool_id, &input, root)?,
                 Vec::new(),
+                Vec::new(),
             )
         }
-        _ => (Vec::new(), tool_env::Made::default(), Vec::new()),
+        _ => (
+            Vec::new(),
+            tool_env::Made::default(),
+            Vec::new(),
+            Vec::new(),
+        ),
     };
     let rewritten = rewritten_configs(tool_id, tool)?;
     let made_configs: Vec<(String, String)> = rewritten
@@ -559,6 +570,7 @@ fn split_stage_in(
         step.command = planned_command(tool_id, tool, found, root)?;
         step.if_ok = gate.if_ok;
         step.optional = gate.optional || explicit_steps::may_skip_spawns(tool_id);
+        step.stdout_to = captures.get(at).cloned().flatten();
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());
         step.command

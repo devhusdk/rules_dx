@@ -7,6 +7,7 @@ use super::check::{
     terraform_mirrors,
 };
 use super::config_tools::{
+    ARM_DIR_REL,
     DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
     preflight_invocation, structure_test_configs, trivy_severities,
 };
@@ -20,7 +21,7 @@ use quality_adapter::api_spec_preflight;
 use quality_adapter::commands;
 use quality_adapter::launch::ResolvedTool;
 use quality_adapter::terraform_preflight;
-use quality_exec::schema::{EXECROOT, SCRATCH_JSON};
+use quality_exec::schema::{EXECROOT, SCRATCH, SCRATCH_JSON};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -75,6 +76,8 @@ pub(super) struct Explicit {
     pub gates: Vec<Gate>,
     pub invocations: Vec<Invocation>,
     pub made: Made,
+    /// Per invocation, the scratch path template its standard output is written to when it exits 0.
+    pub stdout_to: Vec<Option<String>>,
 }
 
 const fn row(id: &'static str) -> SplitCheck {
@@ -1000,23 +1003,55 @@ fn terraform(
 }
 
 /// Per staged file, the module-source preflight for a Terraform file, then `trivy config` over it when the preflight found nothing; one `trivy config` over the chart directory for a chart. Bicep files scan through their own flow, which has no split plan.
+/// One `bicep build` per file, each writing its ARM template into one directory, then one scan of that directory; a file that does not compile is left out of it, so the scan may find nothing to read.
+fn bicep_scan(
+    input: &CheckInput<'_>,
+    files: &[String],
+    bicep: &Path,
+    cache: &Path,
+    severities: &[&str],
+) -> Explicit {
+    let arm_dir = input.scratch_root.join(ARM_DIR_REL);
+    let mut explicit = Explicit::default();
+    for (index, name) in files.iter().enumerate() {
+        explicit.invocations.push(commands::bicep_build_stdout(
+            bicep,
+            &staged_path(input.scratch_root, name),
+        ));
+        explicit.gates.push(Gate::default());
+        explicit
+            .stdout_to
+            .push(Some(format!("{SCRATCH}/{ARM_DIR_REL}/{index}.json")));
+    }
+    explicit.invocations.push(commands::trivy_config_check(
+        &input.tool.binary,
+        &arm_dir,
+        cache,
+        severities,
+    ));
+    explicit.gates.push(Gate {
+        if_ok: false,
+        optional: true,
+    });
+    explicit.stdout_to.push(None);
+    explicit.made.dirs.push(format!("{SCRATCH}/{ARM_DIR_REL}"));
+    explicit
+}
+
 fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "trivy_config";
-    if input
-        .tool
-        .path_tools
-        .iter()
-        .any(|helper| helper.name == "bicep")
-    {
-        return Err(execution(
-            TOOL,
-            format!("{TOOL} has no split plan for bicep files"),
-        ));
-    }
     let owned = trivy_severities(TOOL, input.tool, input.config)?;
     let severities: Vec<&str> = owned.iter().map(String::as_str).collect();
     let cache = input.scratch_root.join("dx-trivy-cache");
     let mut explicit = Explicit::default();
+    if let Some(bicep) = input
+        .tool
+        .path_tools
+        .iter()
+        .find(|helper| helper.name == "bicep")
+    {
+        return Ok(bicep_scan(input, files, &bicep.binary, &cache, &severities));
+    }
     if let Some(chart_root) = helm_chart_root(input.tool) {
         let chart = if chart_root.is_empty() {
             input.scratch_root.to_path_buf()

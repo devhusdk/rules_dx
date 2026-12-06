@@ -665,7 +665,7 @@ impl Engine<'_> {
             let (args, out) = self.spawn(tool, &step.command, scratch, files)?;
             passed = out.code == Some(0i32);
             failing |= !passed;
-            if let Some(template) = step.stdout_to.as_ref() {
+            if let Some(template) = step.stdout_to.as_ref().filter(|_| passed) {
                 write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
             }
             let outputs = Self::captured(tool, &step.command, root, &exec_root)?;

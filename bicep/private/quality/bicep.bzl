@@ -15,6 +15,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["bicep"],
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "bicep",

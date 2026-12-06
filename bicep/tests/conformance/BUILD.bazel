@@ -19,6 +19,12 @@ bicep_library(
 )
 
 bicep_library(
+    name = "trivy_dirty",
+    srcs = ["trivy_dirty.bicep"],
+    tags = ["manual"],
+)
+
+bicep_library(
     name = "format_dirty",
     srcs = ["format_dirty.bicep"],
     tags = ["manual"],

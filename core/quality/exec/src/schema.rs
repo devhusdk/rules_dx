@@ -170,7 +170,7 @@ pub struct Step {
     pub if_ok: bool,
     /// Whether the parse may find no spawn of this step in the capture, as when the parse skips a spawn whose precondition it sees fail.
     pub optional: bool,
-    /// Path template the step's standard output is written to, for the steps after it to read.
+    /// Path template the step's standard output is written to when it exits 0, for the steps after it to read.
     pub stdout_to: Option<String>,
 }
 

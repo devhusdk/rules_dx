@@ -1101,15 +1101,18 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     assert_eq!(capture.runs[3].stdout, b"UP\n");
 }
 
-#[test]
-fn a_step_reads_the_stdout_an_earlier_step_wrote() {
+fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
     let root = temp("step_stdout");
     let sep = MAIN_SEPARATOR;
     let listing = format!("{SCRATCH}{sep}dx-steps{sep}listing.txt");
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![
         Step {
-            command: command("check"),
+            command: running(vec![
+                fake_tool(),
+                mode.to_owned(),
+                format!("{SCRATCH}{sep}a.toml"),
+            ]),
             if_ok: false,
             optional: false,
             stdout_to: Some(listing.clone()),
@@ -1120,19 +1123,32 @@ fn a_step_reads_the_stdout_an_earlier_step_wrote() {
             listing.clone(),
         ])),
     ];
-    let plan = plan(&root, &[("a.toml", "low")], vec![only]);
-    let capture = run_plan(&root, &plan);
+    let plan = plan(&root, &[("a.toml", content)], vec![only]);
+    (run_plan(&root, &plan), listing)
+}
+
+#[test]
+fn a_step_reads_the_stdout_an_earlier_step_wrote() {
+    let (capture, listing) = staged_stdout("stat", "low");
     let [ref wrote, ref read] = *capture.runs.as_slice() else {
         panic!("two runs: {:?}", capture.runs)
     };
-    assert_eq!(wrote.code, Some(1i32));
-    assert_eq!(
-        String::from_utf8_lossy(&wrote.stdout),
-        format!("{SCRATCH}{sep}a.toml: lower\n")
-    );
+    assert_eq!(wrote.code, Some(0i32));
+    assert_eq!(wrote.stdout, b"low\n");
     assert_eq!(read.args, vec!["stat".to_owned(), listing]);
     assert_eq!(read.code, Some(0i32));
-    assert_eq!(read.stdout, [wrote.stdout.as_slice(), b"\n"].concat());
+    assert_eq!(read.stdout, b"low\n\n");
+}
+
+#[test]
+fn a_failed_step_leaves_its_stdout_unwritten() {
+    let (capture, _listing) = staged_stdout("check", "low");
+    let [ref failed, ref read] = *capture.runs.as_slice() else {
+        panic!("two runs: {:?}", capture.runs)
+    };
+    assert_eq!(failed.code, Some(1i32));
+    assert!(!failed.stdout.is_empty(), "the failed step printed its finding");
+    assert_eq!(read.stdout, b"missing\n", "the failed step's stdout was not kept");
 }
 
 fn copying(root: &Path, outputs: Vec<String>) -> Capture {

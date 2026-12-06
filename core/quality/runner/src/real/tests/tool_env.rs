@@ -154,6 +154,16 @@ const CASES: &[Case] = &[
         tool_id: "trivy_config",
     },
     Case {
+        capability: "lint",
+        clean_run: trivy_image_clean,
+        config: None,
+        edition: None,
+        file: "infra/main.bicep",
+        key: "TMPDIR",
+        path_tools: &["bicep"],
+        tool_id: "trivy_config",
+    },
+    Case {
         capability: "typecheck",
         clean_run: nothing,
         config: None,
@@ -1117,11 +1127,11 @@ fn case_sources(tool_id: &str, file: &str) -> Vec<FileInput> {
 /// Every spawn of the tool's own binary in one full-runner check, in spawn order.
 fn full_runner_spawns(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Vec<Spawned> {
     let mut programs = vec![tool.binary.clone()];
-    // The preflight spawns dx, which the plan lists as a step too.
+    // The preflight spawns dx and the bicep scan spawns bicep, which the plan lists as steps too.
     programs.extend(
         tool.path_tools
             .iter()
-            .filter(|helper| helper.name == "terraform_preflight")
+            .filter(|helper| matches!(helper.name.as_str(), "terraform_preflight" | "bicep"))
             .map(|helper| helper.binary.clone()),
     );
     let backend = backend_for(tool_id, tool, recorded);

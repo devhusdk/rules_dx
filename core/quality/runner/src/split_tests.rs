@@ -1549,6 +1549,50 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
 }
 
 #[test]
+fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
+    let bicep = Tool {
+        class: "bicep",
+        file: "infra/a.bicep",
+        id: "trivy_config",
+    };
+    let files = [("infra/a.bicep", "param a string\n"), ("infra/b.bicep", "param b\n")];
+    let fixture = batched_fixture(&bicep, "lint", &files);
+    edited(&fixture.request, |doc| {
+        doc["tools"]["trivy_config"]["path_tools"] =
+            json!([{"name": "bicep", "binary": "external/bicep/bicep", "args": []}]);
+    });
+    let plan_path = fixture.root.join("plan.json");
+    plan(fixture.request.to_str().unwrap(), plan_path.to_str().unwrap()).unwrap();
+    let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
+    let checks = &planned.stages[0].checks;
+    assert_eq!(checks.len(), 3, "a build per file, then one scan");
+    let arm = |index: usize| format!("{SCRATCH}/dx-bicep-arm/{index}.json");
+    assert_eq!(checks[0].stdout_to.as_deref(), Some(arm(0).as_str()));
+    assert_eq!(checks[1].stdout_to.as_deref(), Some(arm(1).as_str()));
+    assert!(checks[2].optional && checks[2].stdout_to.is_none(), "{:?}", checks[2]);
+    assert_eq!(
+        checks[2].command.argv.last().map(String::as_str),
+        Some(format!("{SCRATCH}/dx-bicep-arm").as_str())
+    );
+    let args = |at: usize| checks[at].command.argv[1..].to_vec();
+    let mut built = run(args(0), 0i32, Vec::new());
+    built.stdout = b"{}".to_vec();
+    let broken = run(
+        args(1),
+        1i32,
+        b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec(),
+    );
+    let mut scanned = run(args(2), 0i32, Vec::new());
+    scanned.stdout = br#"{"Results":[{"Target":"0.json","Misconfigurations":[{"ID":"AVD-AZU-0001","Title":"open","Severity":"HIGH","CauseMetadata":{"StartLine":9}}]}]}"#.to_vec();
+    let mut found = capture(vec![built, broken, scanned]);
+    found.convergence = Convergence::Stable;
+    found.rounds = 1;
+    let result = parsed(&fixture, &found).unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
+    assert_eq!(result.initial_diagnostics[0].path, "infra/a.bicep");
+}
+
+#[test]
 fn cue_parse_sees_the_module_the_resolves_declare() {
     let (dir, root, request) = tool_request(&CUE, "typecheck", "package pkg\n");
     let module = root.join("module.cue");

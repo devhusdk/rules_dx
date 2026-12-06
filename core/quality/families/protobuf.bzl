@@ -2,7 +2,7 @@
 
 load("//core/proto:proto_info.bzl", "ProtoInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 
 visibility("public")
 
@@ -51,14 +51,11 @@ def _buf_format_context(ctx, capability):
         "options": {"path_tools": [("diff", ctx.executable._dx, ["buf_diff"])]},
     }
 
-def _exec_line(f):
-    return f.path + "\t" + f.path
-
 def _buf_hook(target, ctx, _resolved, capability, _what, _shared):
     if ProtoInfo not in target:
         return real_context(**_buf_format_context(ctx, capability))
     info = target[ProtoInfo]
-    return real_context(resolve_lists = [real_resolve_list(info.transitive_sources, map_each = _exec_line, strip_roots = info.transitive_proto_path)], **_buf_format_context(ctx, capability))
+    return real_context(resolve_lists = [real_resolve_list(info.transitive_sources, map_each = real_exec_line, strip_roots = info.transitive_proto_path)], **_buf_format_context(ctx, capability))
 
 def _proto_sources(target, ctx):
     if ProtoInfo not in target:

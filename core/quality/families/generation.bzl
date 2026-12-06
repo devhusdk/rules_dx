@@ -2,7 +2,7 @@
 
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 load("//flatbuffers:defs.bzl", "FlatBuffersInfo")
 load("//thrift:defs.bzl", "ThriftInfo")
 
@@ -90,9 +90,6 @@ SHARD_SPECS = {
     },
 }
 
-def _capnp_closure(target):
-    return [(i.path, i.file) for i in target[CapnprotoInfo].transitive_imports.to_list()]
-
 def _flatc_line(f):
     ws_path = f.short_path
     if ws_path.startswith("../"):
@@ -106,31 +103,26 @@ def _flatc_hook(target, _ctx, _resolved, _capability, _what, _shared):
         return real_context()
     return real_context(resolve_lists = [real_resolve_list(target[FlatBuffersInfo].transitive_srcs, map_each = _flatc_line)])
 
-def _avro_closure(target):
-    return [(f.short_path, f) for f in target[AvroInfo].transitive_srcs.to_list() if ".." not in f.short_path.split("/")]
+def _capnp_hook(target, _ctx, _resolved, _capability, _what, _shared):
+    if CapnprotoInfo not in target:
+        return real_context()
+    info = target[CapnprotoInfo]
+    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = real_exec_line, strip_roots = info.stage_roots)])
 
-def _thrift_closure(target):
-    return [(i.path, i.file) for i in target[ThriftInfo].transitive_includes.to_list()]
+def _thrift_hook(target, _ctx, _resolved, _capability, _what, _shared):
+    if ThriftInfo not in target:
+        return real_context()
+    info = target[ThriftInfo]
+    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = real_exec_line, strip_roots = info.stage_roots)])
 
-_CLOSURE_STAGING = {
-    "capnp": (CapnprotoInfo, _capnp_closure, True),
-    "thrift": (ThriftInfo, _thrift_closure, True),
-    "avro_tools": (AvroInfo, _avro_closure, True),
-}
-
-def _closure_hook(tool):
-    (provider, closure_files, strict) = _CLOSURE_STAGING[tool]
-
-    def _hook(target, _ctx, _resolved, _capability, _what, _shared):
-        if provider not in target:
-            return real_context()
-        return real_context(resolve_pairs = [(ws_path, f, strict) for (ws_path, f) in closure_files(target)])
-
-    return _hook
+def _avro_hook(target, _ctx, _resolved, _capability, _what, _shared):
+    if AvroInfo not in target:
+        return real_context()
+    return real_context(resolve_lists = [real_resolve_list(target[AvroInfo].transitive_srcs)])
 
 HOOK_ORDER = ["capnp", "flatc", "thrift", "avro_tools"]
 
-HOOKS = {"flatc": _flatc_hook} | {tool: _closure_hook(tool) for tool in _CLOSURE_STAGING.keys()}
+HOOKS = {"capnp": _capnp_hook, "flatc": _flatc_hook, "thrift": _thrift_hook, "avro_tools": _avro_hook}
 
 _CFG = real_config(
     tools = TOOLS,

@@ -1,6 +1,7 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, Plan, Run, Runfiles, SCRATCH,
+    Stage,
 };
 use crate::scratch::Scratch;
 use crate::{execute, launcher, quoted_parent_dirs, run_cli, spawn};
@@ -49,7 +50,7 @@ fn command(mode: &str) -> Command {
         env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
         inherit: vec!["SystemRoot".to_owned()],
         path: Vec::new(),
-        runfiles: false,
+        runfiles: Runfiles::None,
     }
 }
 
@@ -551,14 +552,29 @@ fn plan_and_capture_round_trip() {
     if let Some(ref mut planned_fix) = delegated.stages[0].fix {
         planned_fix.cell_sources = true;
         planned_fix.outputs_only = true;
-        planned_fix.command.runfiles = true;
+        planned_fix.command.runfiles = Runfiles::Own;
     }
     assert_eq!(
         Plan::from_json(delegated.to_json().as_bytes()).expect("delegated plan"),
         delegated
     );
-    let older = Plan::from_json(br#"{"schema_version":5}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 5 is not 6");
+    if let Some(ref mut planned_fix) = delegated.stages[0].fix {
+        planned_fix.command.runfiles = Runfiles::OwnIfPresent;
+    }
+    assert_eq!(
+        Plan::from_json(delegated.to_json().as_bytes()).expect("own-if-present plan"),
+        delegated
+    );
+    let unknown = Plan::from_json(
+        delegated
+            .to_json()
+            .replace("\"own_if_present\"", "\"shared\"")
+            .as_bytes(),
+    )
+    .expect_err("unknown runfiles mode");
+    assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
+    let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
+    assert_eq!(older.0, "schema_version 6 is not 7");
 }
 
 #[test]
@@ -616,7 +632,7 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
         "env".to_owned(),
         "RUNFILES_DIR".to_owned(),
     ];
-    check.runfiles = true;
+    check.runfiles = Runfiles::Own;
     only.check = Some(check);
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
@@ -629,13 +645,48 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
 }
 
 #[test]
+fn an_own_if_present_command_points_the_program_at_its_manifest() {
+    let root = temp("runfiles_spawn_manifest");
+    let tool = PathBuf::from(fake_tool());
+    let name = tool.file_name().expect("tool name").to_owned();
+    let copied = root.join("bin").join(&name);
+    fs::create_dir_all(root.join("bin")).expect("bin");
+    let _bytes = {
+        let _writing = SPAWNING.write().expect("spawn lock");
+        fs::copy(&tool, &copied).expect("copy tool")
+    };
+    let mut manifest_name = name;
+    manifest_name.push(".runfiles_manifest");
+    let manifest = root.join("bin").join(manifest_name);
+    fs::write(&manifest, "").expect("manifest");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = command("env");
+    check.argv = vec![
+        copied.to_str().expect("utf8").to_owned(),
+        "env".to_owned(),
+        "RUNFILES_MANIFEST_FILE".to_owned(),
+    ];
+    check.runfiles = Runfiles::OwnIfPresent;
+    only.check = Some(check);
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).trim_end(),
+        manifest.to_str().expect("utf8")
+    );
+}
+
+#[test]
 fn own_runfiles_prefer_the_manifest_beside_the_program() {
     let root = temp("runfiles_manifest");
     let program = root.join("tool");
     let tree = root.join("tool.runfiles");
     let manifest = root.join("tool.runfiles_manifest");
+    let own = || launcher::runfiles_env(Runfiles::Own, &program);
     assert_eq!(
-        launcher::own_runfiles_env(&program),
+        own(),
         vec![(
             OsString::from("RUNFILES_MANIFEST_FILE"),
             manifest.clone().into_os_string()
@@ -643,17 +694,56 @@ fn own_runfiles_prefer_the_manifest_beside_the_program() {
     );
     fs::create_dir_all(&tree).expect("tree");
     assert_eq!(
-        launcher::own_runfiles_env(&program),
+        own(),
         vec![(OsString::from("RUNFILES_DIR"), tree.into_os_string())]
     );
     fs::write(&manifest, "").expect("manifest");
     assert_eq!(
-        launcher::own_runfiles_env(&program),
+        own(),
         vec![(
             OsString::from("RUNFILES_MANIFEST_FILE"),
             manifest.into_os_string()
         )]
     );
+}
+
+#[test]
+fn own_if_present_runfiles_take_only_an_existing_manifest() {
+    let root = temp("runfiles_if_present");
+    let program = root.join("tool.bat");
+    fs::create_dir_all(root.join("tool.bat.runfiles")).expect("tree");
+    assert_eq!(
+        launcher::runfiles_env(Runfiles::OwnIfPresent, &program),
+        Vec::new()
+    );
+    let manifest = root.join("tool.runfiles_manifest");
+    fs::write(&manifest, "").expect("manifest");
+    assert_eq!(
+        launcher::runfiles_env(Runfiles::OwnIfPresent, &program),
+        vec![(
+            OsString::from("RUNFILES_MANIFEST_FILE"),
+            manifest.into_os_string()
+        )]
+    );
+    assert_eq!(launcher::runfiles_env(Runfiles::None, &program), Vec::new());
+}
+
+#[test]
+fn a_manifest_only_program_reads_its_manifest_in_every_mode_that_reads_runfiles() {
+    let root = temp("runfiles_manifest_only");
+    let program = root.join("tool.exe");
+    let manifest = root.join("tool.exe.runfiles_manifest");
+    fs::write(&manifest, "").expect("manifest");
+    for mode in [Runfiles::Own, Runfiles::OwnIfPresent] {
+        assert_eq!(
+            launcher::runfiles_env(mode, &program),
+            vec![(
+                OsString::from("RUNFILES_MANIFEST_FILE"),
+                manifest.clone().into_os_string()
+            )],
+            "{mode:?}"
+        );
+    }
 }
 
 #[test]

@@ -7,7 +7,6 @@ TOOLS = {
         "attr": attr.label(default = "//config:tool_cfn_lint", cfg = "exec", executable = True),
         "kind": "executable",
         "resources": "medium",
-        "runfiles_env": True,
         "shard": "cloudformation",
     },
     "trivy_config": {

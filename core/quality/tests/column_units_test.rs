@@ -143,7 +143,7 @@ fn eslint_columns_are_utf16_units() {
         "eslint.config.mjs",
         "export default [{ rules: { \"no-undef\": \"error\" } }];\n",
     );
-    let launch = ResolvedTool::javascript("eslint", &env_file("DX_ESLINT"));
+    let launch = ResolvedTool::direct("eslint", &env_file("DX_ESLINT"));
     let invocation = commands::eslint_check(&launch, &[file.as_path()], &config).expect("argv");
     let out = run(&invocation, dir);
     let name = file.to_str().expect("utf-8 path");

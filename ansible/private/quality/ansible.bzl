@@ -7,7 +7,6 @@ TOOLS = {
         "attr": attr.label(default = "//config:tool_ansible_lint", cfg = "exec", executable = True),
         "kind": "executable",
         "resources": "heavy",
-        "runfiles_env": True,
         "shard": "ansible",
     },
     "yamlfmt": {

@@ -7,7 +7,6 @@ TOOLS = {
         "attr": attr.label(default = "//config:tool_cmakelint", cfg = "exec", executable = True),
         "kind": "executable",
         "resources": "light",
-        "runfiles_env": True,
         "shard": "cmake",
     },
     "gersemi": {

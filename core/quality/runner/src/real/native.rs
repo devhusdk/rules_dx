@@ -626,6 +626,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "docstrfmt",
+        invocation: Some(|input| {
+            Ok(commands::docstrfmt_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "docstrfmt")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "dscanner",
         invocation: Some(|input| {
             Ok(commands::dscanner_check(
@@ -644,6 +656,17 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
                 &input.tool.binary,
                 input.refs,
                 required_config(input, "gersemi")?,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },    SplitCheck {
+        each_file: false,
+        id: "mbake",
+        invocation: Some(|input| {
+            Ok(commands::mbake_check(
+                &input.tool.binary,
+                input.refs,
+                required_config(input, "mbake")?,
             ))
         }),
         per_file_on_failure: |_| false,

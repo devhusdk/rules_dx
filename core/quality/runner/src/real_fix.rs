@@ -997,7 +997,7 @@ impl RealBackend {
                 };
                 match tool_id {
                     "eslint" => {
-                        let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+                        let launch = ResolvedTool::direct(tool_id, &tool.binary);
                         commands::eslint_fix(&launch, refs, cfg)
                             .map_err(|err| execution(tool_id, err.to_string()))
                     }
@@ -1192,12 +1192,12 @@ impl RealBackend {
             "csharpier" => Ok(commands::csharpier_fix(&tool.binary, refs, config)),
             "qmlformat" => Ok(commands::qmlformat_fix(&tool.binary, refs, config)),
             "prettier" => {
-                let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+                let launch = ResolvedTool::direct(tool_id, &tool.binary);
                 commands::prettier_fix(&launch, refs, config)
                     .map_err(|err| execution(tool_id, err.to_string()))
             }
             "remark" => {
-                let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+                let launch = ResolvedTool::direct(tool_id, &tool.binary);
                 commands::remark_fix(&launch, refs, config)
                     .map_err(|err| execution(tool_id, err.to_string()))
             }

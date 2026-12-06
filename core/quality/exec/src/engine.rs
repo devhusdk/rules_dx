@@ -432,10 +432,8 @@ impl Engine<'_> {
                 env::join_paths(dirs).map_err(|err| failed(tool, format!("path dirs: {err}")))?;
             env.push((OsString::from("PATH"), joined));
         }
-        if command.runfiles
-            && let Some(program) = argv.first()
-        {
-            env.extend(launcher::own_runfiles_env(Path::new(program)));
+        if let Some(program) = argv.first() {
+            env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
         let cwd = scratch.root().join(&command.cwd);
         let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();

@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 6;
+pub const SCHEMA_VERSION: u64 = 7;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -43,8 +43,47 @@ pub struct Command {
     pub inherit: Vec<String>,
     /// Directories relative to the exec root that make up `PATH`, in order; empty leaves `PATH` unset.
     pub path: Vec<String>,
-    /// Whether the program reads its own runfiles, so the spawn points it at the tree or manifest beside it.
-    pub runfiles: bool,
+    /// Which runfiles the spawn points the program at.
+    pub runfiles: Runfiles,
+}
+
+/// Which runfiles a spawned program reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Runfiles {
+    /// The spawn sets no runfiles variable.
+    #[default]
+    None,
+    /// The runfiles beside the program: its tree when it has no manifest, else its manifest, so a manifest-only host works.
+    Own,
+    /// The manifest beside the program, only when one exists.
+    OwnIfPresent,
+}
+
+impl Runfiles {
+    /// Reads the name the plan and the request use.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a name that is no runfiles mode.
+    #[inline]
+    pub fn from_name(name: &str) -> Result<Self, Malformed> {
+        [Self::None, Self::Own, Self::OwnIfPresent]
+            .into_iter()
+            .find(|known| known.name() == name)
+            .ok_or_else(|| bad(format!("unknown runfiles mode {name:?}")))
+    }
+
+    /// The name the plan and the request use.
+    #[inline]
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Own => "own",
+            Self::OwnIfPresent => "own_if_present",
+        }
+    }
 }
 
 /// How one stage rewrites files.
@@ -157,7 +196,7 @@ impl Command {
             env: pairs(field(doc, "env")?, "env")?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
             path: texts(field(doc, "path")?, "path")?,
-            runfiles: flag(field(doc, "runfiles")?, "runfiles")?,
+            runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
         })
     }
 
@@ -172,7 +211,7 @@ impl Command {
             ("env", pair_array(&self.env)),
             ("inherit", string_array(&self.inherit)),
             ("path", string_array(&self.path)),
-            ("runfiles", Value::Bool(self.runfiles)),
+            ("runfiles", Value::String(self.runfiles.name().to_owned())),
         ])
     }
 }

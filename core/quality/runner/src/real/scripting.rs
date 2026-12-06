@@ -841,6 +841,17 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
             ))
         }),
         per_file_on_failure: |_| false,
+    },    SplitCheck {
+        each_file: false,
+        id: "yamllint",
+        invocation: Some(|input| {
+            Ok(commands::yamllint_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
     },
     SplitCheck {
         each_file: false,

@@ -8,7 +8,6 @@ TOOLS = {
         "attr": attr.label(default = "//config:tool_sqlfluff", cfg = "exec", executable = True),
         "kind": "executable",
         "resources": "medium",
-        "runfiles_env": True,
         "shard": "sql",
     },
 }

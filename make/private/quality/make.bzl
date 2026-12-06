@@ -12,9 +12,9 @@ TOOLS = {
     },
     "mbake": {
         "attr": attr.label(default = "//config:tool_mbake", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "light",
-        "runfiles_env": True,
         "shard": "make",
     },
 }

@@ -72,7 +72,7 @@ impl RealBackend {
             .map(|pair| pair.1.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let launch = ResolvedTool::javascript(tool_id, &tool.binary);
+        let launch = ResolvedTool::direct(tool_id, &tool.binary);
         let mut findings = Vec::new();
         for pair in &staged.pairs {
             let workspace = &pair.0;

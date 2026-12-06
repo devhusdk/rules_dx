@@ -3,15 +3,6 @@ use std::path::{Path, PathBuf};
 
 use super::commands::Invocation;
 
-/// Whether a launched tool keeps the caller's runfiles or uses its own manifest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RunfilesPolicy {
-    /// Inherit the caller's runfiles.
-    Inherit,
-    /// Use the tool's own runfiles manifest.
-    OwnManifest,
-}
-
 /// A tool resolved to the program and arguments needed to run it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedTool {
@@ -21,8 +12,6 @@ pub struct ResolvedTool {
     pub cwd_rel: String,
     /// The executable to run.
     pub program: PathBuf,
-    /// Which runfiles the launched tool uses.
-    pub runfiles: RunfilesPolicy,
     /// The tool identifier.
     pub tool_id: String,
 }
@@ -38,37 +27,14 @@ pub enum LaunchError {
     },
 }
 
-/// Returns the runfiles policy for a known tool id.
-#[must_use]
-pub fn policy_for(tool_id: &str) -> RunfilesPolicy {
-    match tool_id {
-        "asciidoctor" | "eslint" | "gplint" | "graphql_eslint" | "prettier" | "redocly"
-        | "remark" | "stylelint" => RunfilesPolicy::OwnManifest,
-        _ => RunfilesPolicy::Inherit,
-    }
-}
-
 impl ResolvedTool {
-    /// Builds a tool that inherits the caller's runfiles.
+    /// Builds a tool that runs its program directly.
     #[must_use]
     pub fn direct(tool_id: &str, program: &Path) -> Self {
         Self {
             argv_prefix: Vec::new(),
             cwd_rel: String::new(),
             program: program.to_owned(),
-            runfiles: RunfilesPolicy::Inherit,
-            tool_id: tool_id.to_owned(),
-        }
-    }
-
-    /// Builds a tool that runs with its own runfiles manifest.
-    #[must_use]
-    pub fn javascript(tool_id: &str, program: &Path) -> Self {
-        Self {
-            argv_prefix: Vec::new(),
-            cwd_rel: String::new(),
-            program: program.to_owned(),
-            runfiles: RunfilesPolicy::OwnManifest,
             tool_id: tool_id.to_owned(),
         }
     }

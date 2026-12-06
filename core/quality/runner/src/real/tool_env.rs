@@ -4,7 +4,7 @@ use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
     execution,
 };
-use quality_exec::schema::{EXECROOT, SCRATCH};
+use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -45,6 +45,38 @@ enum Op {
 struct Row {
     ops: &'static [Op],
     tool: &'static str,
+}
+
+/// The tools that read runfiles of their own; every other tool reads none.
+///
+/// The Python bundles always get theirs, tree or manifest; the `js_binary` launchers take a manifest only when one sits beside them.
+const RUNFILES: &[(&str, Runfiles)] = &[
+    ("ansible_lint", Runfiles::Own),
+    ("asciidoctor", Runfiles::OwnIfPresent),
+    ("cfn_lint", Runfiles::Own),
+    ("cmakelint", Runfiles::Own),
+    ("djlint", Runfiles::Own),
+    ("docstrfmt", Runfiles::Own),
+    ("eslint", Runfiles::OwnIfPresent),
+    ("gplint", Runfiles::OwnIfPresent),
+    ("graphql_eslint", Runfiles::OwnIfPresent),
+    ("mbake", Runfiles::Own),
+    ("prettier", Runfiles::OwnIfPresent),
+    ("pydoclint", Runfiles::Own),
+    ("redocly", Runfiles::OwnIfPresent),
+    ("remark", Runfiles::OwnIfPresent),
+    ("rst2html", Runfiles::Own),
+    ("sqlfluff", Runfiles::Own),
+    ("stylelint", Runfiles::OwnIfPresent),
+    ("yamllint", Runfiles::Own),
+];
+
+/// Which runfiles the tool reads, for the full runner and the split plan alike.
+pub(super) fn runfiles(tool_id: &str) -> Runfiles {
+    RUNFILES
+        .iter()
+        .find(|&&(tool, _)| tool == tool_id)
+        .map_or(Runfiles::None, |&(_, mode)| mode)
 }
 
 const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));

@@ -14,9 +14,9 @@ TOOLS = {
     },
     "yamllint": {
         "attr": attr.label(default = "//config:tool_yamllint", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "medium",
-        "runfiles_env": True,
         "shard": "yaml",
     },
 }

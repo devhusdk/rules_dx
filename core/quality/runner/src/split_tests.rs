@@ -1,7 +1,7 @@
 use super::{parse, plan};
 use alloc::collections::BTreeMap;
 use quality_exec::quoted_parent_dirs;
-use quality_exec::schema::{Capture, Convergence, FILE_DIRS, FILES, Plan, Run, SCRATCH};
+use quality_exec::schema::{Capture, Convergence, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH};
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;
@@ -546,7 +546,7 @@ fn pydoclint_reads_its_own_runfiles_and_keeps_files() {
     let fixture = tool_fixture(&tool, "lint", "x = 1\n");
     let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
     let stage = &planned.stages[0];
-    assert!(stage.check.as_ref().unwrap().runfiles);
+    assert_eq!(stage.check.as_ref().unwrap().runfiles, Runfiles::Own);
     assert!(stage.fix.is_none());
     let mut clean = capture(vec![run(
         tool_staged_args(&fixture, &tool),
@@ -1193,19 +1193,14 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "dart",
     "detekt",
     "dialyzer",
-    "djlint",
-    "docstrfmt",
     "elvis",
     "erlfmt",
-    "eslint",
     "fantomas",
     "flatc",
     "fortitude",
     "fsharplint",
     "gofumpt",
     "google_java_format",
-    "gplint",
-    "graphql_eslint",
     "helm",
     "jet",
     "julia_format",
@@ -1215,7 +1210,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "latexindent",
     "luals",
     "markdown_check",
-    "mbake",
     "mix_format",
     "modfmt",
     "opa",
@@ -1226,20 +1220,17 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "pkl",
     "pkl_lsp",
     "pmd",
-    "prettier",
     "psscriptanalyzer",
     "qmlformat",
     "qmllint",
     "redocly",
     "regal",
-    "remark",
     "rubocop",
     "scalafix",
     "scalafmt",
     "sorbet",
     "spotbugs",
     "sqlfluff",
-    "stylelint",
     "swift_format",
     "swift_lint",
     "terraform",
@@ -1252,7 +1243,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "trivy_image_config",
     "ty",
     "weeder",
-    "yamllint",
     "zanuda",
     "zig_ast_check",
     "zig_fmt",

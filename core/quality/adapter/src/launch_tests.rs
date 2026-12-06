@@ -1,38 +1,16 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use super::{LaunchError, ResolvedTool, RunfilesPolicy, policy_for};
+use super::{LaunchError, ResolvedTool};
 
 fn launch() -> ResolvedTool {
-    ResolvedTool::javascript("eslint", Path::new("/out/bin/eslint"))
+    ResolvedTool::direct("eslint", Path::new("/out/bin/eslint"))
 }
 
 fn strings(argv: &[OsString]) -> Vec<String> {
     argv.iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect()
-}
-
-#[test]
-fn a_javascript_launch_names_its_own_runfiles() {
-    let launch = launch();
-    assert_eq!(launch.tool_id, "eslint");
-    assert_eq!(launch.runfiles, RunfilesPolicy::OwnManifest);
-    assert_eq!(policy_for("eslint"), RunfilesPolicy::OwnManifest);
-    assert_eq!(policy_for("prettier"), RunfilesPolicy::OwnManifest);
-    assert_eq!(policy_for("remark"), RunfilesPolicy::OwnManifest);
-    assert_eq!(policy_for("stylelint"), RunfilesPolicy::OwnManifest);
-    assert_eq!(policy_for("gplint"), RunfilesPolicy::OwnManifest);
-    assert_eq!(policy_for("graphql_eslint"), RunfilesPolicy::OwnManifest);
-    assert_eq!(policy_for("redocly"), RunfilesPolicy::OwnManifest);
-}
-
-#[test]
-fn a_direct_tool_inherits_its_runfiles() {
-    let launch = ResolvedTool::direct("biome", Path::new("/out/bin/biome"));
-    assert_eq!(launch.runfiles, RunfilesPolicy::Inherit);
-    assert_eq!(policy_for("biome"), RunfilesPolicy::Inherit);
-    assert_eq!(policy_for("ruff"), RunfilesPolicy::Inherit);
 }
 
 #[test]
@@ -87,7 +65,7 @@ fn resolve_preserves_host_bytes_verbatim() {
 
 #[test]
 fn resolve_without_a_program_names_the_tool() {
-    let launch = ResolvedTool::javascript("prettier", Path::new(""));
+    let launch = ResolvedTool::direct("prettier", Path::new(""));
     let error = launch.resolve(&[], &[]).expect_err("no program");
     assert_eq!(
         error,

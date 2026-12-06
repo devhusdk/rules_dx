@@ -7,3 +7,9 @@ real_source_target(
     pkl_srcs = ["mismatch.pkl"],
     tags = ["manual"],
 )
+
+real_source_target(
+    name = "unused",
+    pkl_srcs = ["unused.pkl"],
+    tags = ["manual"],
+)

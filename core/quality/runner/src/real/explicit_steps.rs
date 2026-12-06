@@ -15,7 +15,7 @@ use super::split::{CheckInput, SplitCheck, tokenized};
 use super::sqlfluff::plan_sqlfluff;
 use super::staging::qml_import_roots_of_texts;
 use super::tool_env::Made;
-use super::{Invocation, RunnerError, execution};
+use super::{Invocation, PKL_LSP_HOME_REL, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::BTreeSet;
 use core::str::from_utf8;
@@ -42,6 +42,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("julialint"),
     row("luals"),
     row("markdown_check"),
+    row("pkl_lsp"),
     row("pmd"),
     row("qmllint"),
     row("redocly"),
@@ -216,6 +217,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "fortitude"
                 | "julialint"
                 | "markdown_check"
+                | "pkl_lsp"
                 | "pmd"
                 | "qmllint"
                 | "redocly"
@@ -343,6 +345,7 @@ pub(super) fn plan(
             vec![commands::pmd_check(binary, &refs, required(tool_id, input)?)]
         }
         "fortitude" => fortitude_steps(input, files),
+        "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
         "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
         "tflint" => tflint_steps(input, files)?,
         "redocly" => redocly_steps(input, files)?,
@@ -469,6 +472,34 @@ fn fortitude_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> 
         &refs,
         input.config,
     )]
+}
+
+/// One pkl-lsp spawn over the staged files, with the home directory it writes its caches to made first.
+fn pkl_lsp_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "pkl_lsp";
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let staged: Vec<PathBuf> = files
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    made.dirs.push(tokenized(
+        TOOL,
+        root,
+        input.scratch_root.join(PKL_LSP_HOME_REL).as_os_str(),
+    )?);
+    Ok(vec![super::scripting::pkl_lsp_invocation(
+        input.tool,
+        input.scratch_root,
+        &refs,
+    )?])
 }
 
 /// One qmllint spawn over the staged files, with the import roots the `qmldir` resolves name and, when a config is bound, the settings file exec copies into each source directory as the full runner does.

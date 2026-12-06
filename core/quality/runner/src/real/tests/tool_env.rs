@@ -756,6 +756,16 @@ const CASES: &[Case] = &[
     Case {
         capability: "lint",
         clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "a/a.pkl",
+        key: "USERPROFILE",
+        tool_id: "pkl_lsp",
+        path_tools: &["java", "pkl-lsp.jar", "pkl-lsp-natives.jar"],
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
         config: Some(".perlcriticrc"),
         edition: None,
         file: "a/a.pl",
@@ -1668,7 +1678,7 @@ fn assert_wrappers(
     spawned_env: &mut Vec<(String, String)>,
 ) {
     let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
-    if case.path_tools.is_empty() {
+    if case.path_tools.is_empty() || case.tool_id == "pkl_lsp" {
         assert_eq!(spawned_path, None, "{label} sets no PATH");
         return;
     }

@@ -2,7 +2,7 @@ use super::{parse, plan, run_request};
 use alloc::collections::BTreeMap;
 use crate::entry::RunnerError;
 use quality_exec::quoted_parent_dirs;
-use quality_exec::schema::{Capture, Convergence, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH};
+use quality_exec::schema::{Capture, Convergence, EXECROOT, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH};
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;
@@ -363,7 +363,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "buf",
     "fsharplint",
     "helm",
-    "pkl_lsp",
     "ty",
 ];
 
@@ -1683,6 +1682,67 @@ fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
     assert_eq!(
         parsed(&fixture, &clean).unwrap().initial_diagnostics,
         Vec::new()
+    );
+}
+
+fn pkl_lsp_request(companions: &[&str]) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    let pkl = Tool {
+        class: "pkl",
+        file: "a/a.pkl",
+        id: "pkl_lsp",
+    };
+    let (dir, root, request) = tool_request(&pkl, "lint", "retries = 3\n");
+    let helpers: Vec<serde_json::Value> = companions
+        .iter()
+        .map(|name| json!({"name": name, "binary": format!("external/{name}/{name}")}))
+        .collect();
+    edited(&request, |doc| {
+        doc["tools"]["pkl_lsp"]["path_tools"] = json!(helpers);
+    });
+    (dir, root, request)
+}
+
+#[test]
+fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
+    let (dir, root, request) =
+        pkl_lsp_request(&["java", "pkl-lsp.jar", "pkl-lsp-natives.jar"]);
+    let (plan_path, planned) = planned_from(&root, &request);
+    let command = &planned.stages[0].checks[0].command;
+    assert_eq!(command.path_tools, Vec::new(), "no PATH wrappers");
+    assert_eq!(command.make_dirs, vec![format!("{SCRATCH}/.dx-pkl-lsp/home")]);
+    let java = format!("{EXECROOT}/external/java/java");
+    assert_eq!(command.argv[4], java);
+    assert_eq!(command.resolve_args, vec![java]);
+    assert_eq!(
+        command.argv[5],
+        format!("-Duser.home={SCRATCH}/.dx-pkl-lsp/home")
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(command.argv[1..].to_vec(), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn pkl_lsp_without_a_companion_has_no_plan() {
+    let (_dir, root, request) = pkl_lsp_request(&["java", "pkl-lsp.jar"]);
+    let err = plan(
+        request.to_str().unwrap(),
+        root.join("plan.json").to_str().unwrap(),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("pkl_lsp needs the pkl-lsp-natives.jar companion"),
+        "{err:?}"
     );
 }
 

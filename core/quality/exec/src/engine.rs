@@ -1,6 +1,6 @@
 use crate::oci;
 use crate::schema::{
-    Capture, Command, Convergence, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Run, SCRATCH, Stage,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Run, SCRATCH, Stage,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::spawn::{self, Output};
@@ -549,13 +549,23 @@ impl Engine<'_> {
         {
             *first = real.into_os_string();
         }
+        for template in &command.resolve_args {
+            let named = expanded(template, root, &exec_root);
+            for arg in os_argv.iter_mut().skip(1) {
+                if *arg == OsString::from(&named)
+                    && let Ok(real) = fs::canonicalize(&*arg)
+                {
+                    *arg = without_verbatim(real).into_os_string();
+                }
+            }
+        }
         let out = spawn::run(&os_argv, &cwd, &env, self.timeout)
             .map_err(|err| failed(tool, format!("spawn: {err}")))?;
         drop(short_tmp);
         let recorded = argv
             .iter()
             .skip(1)
-            .map(|arg| arg.replace(root, SCRATCH))
+            .map(|arg| arg.replace(root, SCRATCH).replace(&exec_root, EXECROOT))
             .collect();
         Ok((recorded, out))
     }
@@ -975,4 +985,12 @@ fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
     )
     .map(drop)
     .map_err(|err| err.to_string())
+}
+
+/// The path without the `\\?\` prefix Windows canonicalization adds, which tools such as java do not take as a classpath entry.
+pub(crate) fn without_verbatim(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        Some(plain) if !plain.starts_with("UNC\\") => PathBuf::from(plain),
+        _ => path,
+    }
 }

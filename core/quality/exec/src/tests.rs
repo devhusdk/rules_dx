@@ -1,4 +1,4 @@
-use crate::engine::{ExecError, file_units};
+use crate::engine::{ExecError, file_units, without_verbatim};
 use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, Plan,
     Run, Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
@@ -63,6 +63,7 @@ fn command(mode: &str) -> Command {
         runfiles: Runfiles::None,
         short_tmp: false,
         resolve_program: false,
+        resolve_args: Vec::new(),
     }
 }
 
@@ -222,7 +223,10 @@ fn argv_templates_expand_the_exec_root() {
     };
     let probe = root.join("probe.toml");
     let probe = probe.to_str().expect("utf8");
-    assert_eq!(run.args, vec!["check".to_owned(), probe.to_owned()]);
+    assert_eq!(
+        run.args,
+        vec!["check".to_owned(), format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml")]
+    );
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
         format!("{probe}: lower\n")
@@ -784,7 +788,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 16");
+    assert_eq!(older.0, "schema_version 6 is not 17");
 }
 
 #[test]
@@ -1357,6 +1361,61 @@ fn a_resolve_program_command_spawns_the_canonical_path() {
     let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
     let real = fs::canonicalize(fake_tool()).expect("canonical");
     assert_eq!(printed, real.to_str().expect("utf8"));
+}
+
+
+#[cfg(unix)]
+#[test]
+fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
+    let root = temp("resolve-args");
+    let link = root.join("linked-launcher");
+    symlink(fake_tool(), &link).expect("symlink");
+    let link_text = link.to_str().expect("utf8").to_owned();
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![fake_tool(), "echo".to_owned(), link_text.clone()]);
+    check.resolve_args = vec![link_text];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
+    let real = fs::canonicalize(fake_tool()).expect("canonical");
+    assert_eq!(printed, real.to_str().expect("utf8"));
+    assert_eq!(
+        run.args,
+        vec!["echo".to_owned(), format!("{EXECROOT}/linked-launcher")]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_spawn_under_the_exec_root_is_recorded_with_the_execroot_token() {
+    let root = temp("record-execroot");
+    let mut only = stage(&["a.toml"], None);
+    let under = format!("{EXECROOT}/data/x");
+    only.checks = vec![step(running(vec![fake_tool(), "echo".to_owned(), under.clone()]))];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    assert_eq!(run.args, vec!["echo".to_owned(), under]);
+}
+
+#[test]
+fn verbatim_prefixes_are_dropped_but_unc_shares_keep_theirs() {
+    assert_eq!(
+        without_verbatim(PathBuf::from(r"\\?\C:\a\b")),
+        PathBuf::from(r"C:\a\b")
+    );
+    assert_eq!(
+        without_verbatim(PathBuf::from(r"\\?\UNC\host\share")),
+        PathBuf::from(r"\\?\UNC\host\share")
+    );
+    assert_eq!(
+        without_verbatim(PathBuf::from("/a/b")),
+        PathBuf::from("/a/b")
+    );
 }
 
 #[cfg(unix)]

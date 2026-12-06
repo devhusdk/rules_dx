@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 16;
+pub const SCHEMA_VERSION: u64 = 17;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -79,6 +79,8 @@ pub struct Command {
     pub outputs: Vec<String>,
     /// Tools put on `PATH` by name as wrapper scripts in the scratch root; empty leaves `PATH` unset.
     pub path_tools: Vec<PathTool>,
+    /// Argument templates exec replaces with their canonical path before the spawn, for a launcher the program runs and locates its payload from.
+    pub resolve_args: Vec<String>,
     /// Whether exec spawns the program's canonical path, so a launcher symlink that finds its payload from its own location runs the real file.
     pub resolve_program: bool,
     /// Which runfiles the spawn points the program at.
@@ -283,6 +285,7 @@ impl Command {
                 .collect::<Result<_, _>>()?,
             runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
             short_tmp: flag(field(doc, "short_tmp")?, "short_tmp")?,
+            resolve_args: texts(field(doc, "resolve_args")?, "resolve_args")?,
             resolve_program: flag(field(doc, "resolve_program")?, "resolve_program")?,
         })
     }
@@ -309,6 +312,7 @@ impl Command {
             ),
             ("runfiles", Value::String(self.runfiles.name().to_owned())),
             ("short_tmp", Value::Bool(self.short_tmp)),
+            ("resolve_args", string_array(&self.resolve_args)),
             ("resolve_program", Value::Bool(self.resolve_program)),
         ])
     }

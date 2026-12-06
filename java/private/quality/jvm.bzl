@@ -34,6 +34,7 @@ TOOLS = {
     },
     "pkl_lsp": {
         "attr": attr.label(default = "//config:tool_pkl_lsp", cfg = "exec", executable = True),
+        "engine": "split",
         "extra": "runfiles",
         "kind": "executable",
         "resources": "heavy",

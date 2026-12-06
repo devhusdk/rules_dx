@@ -37,8 +37,9 @@ auto run() -> int {
     return 2;
   }
   std::ifstream image(path, std::ios::binary);
-  const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(image)),
-                                         std::istreambuf_iterator<char>());
+  const std::istreambuf_iterator<char> first(image);
+  const std::istreambuf_iterator<char> last;
+  const std::vector<unsigned char> bytes(first, last);
   // Little-endian read of `width` bytes at `offset`; throws if out of range.
   const auto read_le = [&bytes](std::size_t offset,
                                 std::size_t width) -> std::uint32_t {

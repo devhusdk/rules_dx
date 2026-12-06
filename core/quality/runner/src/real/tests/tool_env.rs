@@ -144,6 +144,16 @@ const CASES: &[Case] = &[
         tool_id: "trivy_config",
     },
     Case {
+        capability: "lint",
+        clean_run: trivy_image_clean,
+        config: None,
+        edition: None,
+        file: "deploy/pod.yaml",
+        key: "TMPDIR",
+        path_tools: &[],
+        tool_id: "trivy_config",
+    },
+    Case {
         capability: "typecheck",
         clean_run: nothing,
         config: None,

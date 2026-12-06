@@ -994,6 +994,8 @@ REAL_RESULT_CASES = [
     _split_case("tflint", "lint", "terraform", "dirty", "//terraform/tests/conformance:lint_dirty", "terraform/tests/conformance/lint_dirty/main.tf", "terraform_unused_declarations"),
     _split_case("trivy_config", "lint", "terraform", "clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "AWS-0017"),
     _split_case("trivy_config", "lint", "terraform", "dirty", "//terraform/tests/conformance:trivy_dirty", "terraform/tests/conformance/trivy_dirty/main.tf", "AWS-0017"),
+    _split_case("trivy_config", "lint", "bicep", "bicep_clean", "//bicep/tests/conformance:conformance", "bicep/tests/conformance/clean.bicep", "AZU-"),
+    _split_case("trivy_config", "lint", "bicep", "bicep_dirty", "//bicep/tests/conformance:trivy_dirty", "bicep/tests/conformance/trivy_dirty.bicep", "AZU-"),
     _split_case("terraform", "format", "terraform", "format_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     _split_case("terraform", "format", "terraform", "unformatted", "//terraform/tests/conformance:format_dirty", "terraform/tests/conformance/format_dirty/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     _split_case("terraform", "typecheck", "terraform", "typecheck_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "validate"),

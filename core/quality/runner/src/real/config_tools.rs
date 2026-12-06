@@ -650,7 +650,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
 const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
 const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
 
-const ARM_DIR_REL: &str = "dx-bicep-arm";
+pub(super) const ARM_DIR_REL: &str = "dx-bicep-arm";
 
 pub(super) const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
 

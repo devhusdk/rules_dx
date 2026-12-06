@@ -162,9 +162,9 @@ def rust(
             for package, file in labels
         )
         rows.append(
-            f"Module {{ name: {json.dumps(name)}, version: {json.dumps(version)}, "
-            f"patch_strip: {strip}, opt_in: {'true' if opt_in else 'false'}, "
-            f"patches: &[{patches}] }}"
+            f"Module {{ name: {json.dumps(name)}, "
+            f"opt_in: {'true' if opt_in else 'false'}, patch_strip: {strip}, "
+            f"patches: &[{patches}], version: {json.dumps(version)} }}"
         )
     sdks = ", ".join(
         "(" + ", ".join(json.dumps(part) for part in sdk.split(",")) + ")"
@@ -195,14 +195,14 @@ def rust(
             "pub struct Module {",
             "    /// Name of the module.",
             "    pub name: &'static str,",
-            "    /// Version of the module.",
-            "    pub version: &'static str,",
-            "    /// Number of leading path components the patches strip.",
-            "    pub patch_strip: u32,",
             "    /// Whether the module is patched only when the consumer opts in.",
             "    pub opt_in: bool,",
+            "    /// Number of leading path components the patches strip.",
+            "    pub patch_strip: u32,",
             "    /// Patches applied to the module.",
             "    pub patches: &'static [Patch],",
+            "    /// Version of the module.",
+            "    pub version: &'static str,",
             "}",
             "",
         ]

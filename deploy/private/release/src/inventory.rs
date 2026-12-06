@@ -33,13 +33,13 @@ const TEXT_NAME: &str = "LICENSE";
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ShippedCrate {
+    label: String,
     #[serde(default)]
-    texts: Vec<PathBuf>,
+    manifest: Option<PathBuf>,
     #[serde(rename = "crate")]
     name: String,
     #[serde(default)]
-    manifest: Option<PathBuf>,
-    label: String,
+    texts: Vec<PathBuf>,
     version: String,
 }
 

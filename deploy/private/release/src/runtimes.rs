@@ -124,20 +124,20 @@ pub const SECTION_MARKER: &str = "=== native runtimes ===";
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShippedRuntime {
+    /// The files.
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
     /// The name.
     pub name: String,
-    /// The version.
-    pub version: String,
+    /// The notice.
+    #[serde(default)]
+    pub notice: Option<PathBuf>,
     /// The redistribution.
     pub redistribution: String,
     /// The source.
     pub source: String,
-    /// The files.
-    #[serde(default)]
-    pub files: Vec<PathBuf>,
-    /// The notice.
-    #[serde(default)]
-    pub notice: Option<PathBuf>,
+    /// The version.
+    pub version: String,
 }
 
 /// Runtime file.
@@ -152,24 +152,24 @@ pub struct RuntimeFile {
 /// Runtime record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeRecord {
+    /// The files.
+    pub files: Vec<RuntimeFile>,
     /// The name.
     pub name: String,
-    /// The version.
-    pub version: String,
+    /// The notice.
+    pub notice: Option<String>,
     /// The redistribution.
     pub redistribution: String,
     /// The source.
     pub source: String,
-    /// The files.
-    pub files: Vec<RuntimeFile>,
-    /// The notice.
-    pub notice: Option<String>,
+    /// The version.
+    pub version: String,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Doc {
-    schema: String,
     runtimes: Vec<RuntimeRecord>,
+    schema: String,
 }
 
 /// Runtimes error.

@@ -183,36 +183,36 @@ pub enum Error {
 /// One build action from the aquery output.
 #[derive(Debug, Deserialize)]
 pub struct Action {
-    /// Kind of the action, such as `CppCompile`.
-    #[serde(default)]
-    pub mnemonic: String,
-    /// Command line arguments.
-    #[serde(default)]
-    pub arguments: Vec<String>,
-    /// Ids of the dep sets the action reads.
-    #[serde(default, rename = "inputDepSetIds")]
-    pub input_dep_set_ids: Vec<i64>,
-    /// Ids of the artifacts the action writes.
-    #[serde(default, rename = "outputIds")]
-    pub output_ids: Vec<i64>,
-    /// Id of the target that owns the action.
-    #[serde(rename = "targetId", default)]
-    pub target_id: i64,
-    /// Id of the configuration the action ran in.
-    #[serde(rename = "configurationId", default)]
-    pub configuration_id: i64,
-    /// Platform the action runs on.
-    #[serde(default, rename = "executionPlatform")]
-    pub execution_platform: String,
     /// Key that identifies the action.
     #[serde(rename = "actionKey", default)]
     pub action_key: String,
+    /// Command line arguments.
+    #[serde(default)]
+    pub arguments: Vec<String>,
+    /// Id of the configuration the action ran in.
+    #[serde(rename = "configurationId", default)]
+    pub configuration_id: i64,
     /// Environment the action runs with.
     #[serde(default, rename = "environmentVariables")]
     pub environment_variables: Vec<EnvironmentVariable>,
+    /// Platform the action runs on.
+    #[serde(default, rename = "executionPlatform")]
+    pub execution_platform: String,
+    /// Ids of the dep sets the action reads.
+    #[serde(default, rename = "inputDepSetIds")]
+    pub input_dep_set_ids: Vec<i64>,
+    /// Kind of the action, such as `CppCompile`.
+    #[serde(default)]
+    pub mnemonic: String,
+    /// Ids of the artifacts the action writes.
+    #[serde(default, rename = "outputIds")]
+    pub output_ids: Vec<i64>,
     /// Parameter files the action reads.
     #[serde(default, rename = "paramFiles")]
     pub param_files: Vec<ParamFile>,
+    /// Id of the target that owns the action.
+    #[serde(rename = "targetId", default)]
+    pub target_id: i64,
 }
 
 /// A parameter file an action reads.
@@ -380,12 +380,12 @@ pub struct CompileCommand {
 /// One entry of the compilation database.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
+    /// Command line arguments.
+    pub arguments: Vec<String>,
     /// Directory the command runs in.
     pub directory: String,
     /// Source file the command compiles.
     pub file: String,
-    /// Command line arguments.
-    pub arguments: Vec<String>,
 }
 
 impl AqueryGraph {
@@ -526,18 +526,18 @@ pub enum Quoting {
 /// What qualification found for one target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Qualified {
-    /// Label of the target.
-    pub target: String,
-    /// Configuration concerned.
-    pub configuration: String,
     /// Path or name of the compiler.
     pub compiler: String,
+    /// Configuration concerned.
+    pub configuration: String,
     /// Name of the driver.
     pub driver: String,
     /// Flags the target is expected to carry.
     pub expected: Vec<String>,
     /// Flags the compile action exports.
     pub exported: Vec<String>,
+    /// Label of the target.
+    pub target: String,
 }
 
 /// Returns whether the action target is `label` or its upstream twin.

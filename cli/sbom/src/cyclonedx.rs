@@ -46,23 +46,23 @@ pub enum CdxLicenseChoice {
 /// `CdxComponent`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxComponent {
-    /// Kind.
-    #[serde(rename = "type")]
-    pub kind: String,
     /// Bom ref.
     #[serde(rename = "bom-ref")]
     pub bom_ref: String,
-    /// Name.
-    pub name: String,
-    /// Version.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub version: String,
-    /// Purl.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub purl: String,
+    /// Kind.
+    #[serde(rename = "type")]
+    pub kind: String,
     /// Licenses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub licenses: Vec<CdxLicenseChoice>,
+    /// Name.
+    pub name: String,
+    /// Purl.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub purl: String,
+    /// Version.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
 }
 
 /// `CdxTool`.
@@ -85,23 +85,23 @@ pub struct CdxTools {
 /// `CdxMetadata`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxMetadata {
+    /// Component.
+    pub component: CdxComponent,
     /// Timestamp.
     pub timestamp: String,
     /// Tools.
     pub tools: CdxTools,
-    /// Component.
-    pub component: CdxComponent,
 }
 
 /// `CdxDependency`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxDependency {
-    /// Reference.
-    #[serde(rename = "ref")]
-    pub reference: String,
     /// Depends on.
     #[serde(rename = "dependsOn", default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
+    /// Reference.
+    #[serde(rename = "ref")]
+    pub reference: String,
 }
 
 /// `CycloneDxDocument`.
@@ -110,17 +110,17 @@ pub struct CycloneDxDocument {
     /// Bom format.
     #[serde(rename = "bomFormat")]
     pub bom_format: String,
+    /// Components.
+    pub components: Vec<CdxComponent>,
+    /// Dependencies.
+    pub dependencies: Vec<CdxDependency>,
+    /// Metadata.
+    pub metadata: CdxMetadata,
     /// Spec version.
     #[serde(rename = "specVersion")]
     pub spec_version: String,
     /// Version.
     pub version: u32,
-    /// Metadata.
-    pub metadata: CdxMetadata,
-    /// Components.
-    pub components: Vec<CdxComponent>,
-    /// Dependencies.
-    pub dependencies: Vec<CdxDependency>,
 }
 
 impl CycloneDxDocument {

@@ -14,12 +14,12 @@ const REPLY_LIMIT: u64 = 16 << 20;
 #[derive(Debug)]
 pub struct GitHub {
     api: String,
-    graphql: String,
-    token: Option<String>,
-    root: PathBuf,
-    git: PathBuf,
-    repo: OnceLock<String>,
     client: OnceLock<Result<Client, Error>>,
+    git: PathBuf,
+    graphql: String,
+    repo: OnceLock<String>,
+    root: PathBuf,
+    token: Option<String>,
 }
 
 impl GitHub {

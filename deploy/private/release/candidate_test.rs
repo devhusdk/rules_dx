@@ -54,11 +54,11 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     const FILLED_RUNTIMES: &[u8] = b"{\"macos_aarch64\": {}}\n";
 
     struct Fixture {
-        dir: tempfile::TempDir,
-        repo: PathBuf,
         canonical: PathBuf,
+        dir: tempfile::TempDir,
         foreign: PathBuf,
         head: String,
+        repo: PathBuf,
     }
 
     impl Fixture {
@@ -149,11 +149,11 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 .unwrap();
             }
             Self {
-                dir,
-                repo,
                 canonical,
+                dir,
                 foreign,
                 head,
+                repo,
             }
         }
 

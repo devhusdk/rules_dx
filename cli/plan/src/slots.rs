@@ -84,10 +84,10 @@ const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 /// The slot type.
 pub struct Slot {
     _file: File,
-    reserve: Vec<File>,
     holder: PathBuf,
     /// The index.
     pub index: usize,
+    reserve: Vec<File>,
     sizing: Option<Arc<ShareSizing>>,
     token: Option<dx_process::rc::ShareToken>,
 }
@@ -250,8 +250,8 @@ pub struct ShareReport {
 }
 
 struct Ticket {
-    number: u64,
     file: Option<File>,
+    number: u64,
     path: PathBuf,
 }
 

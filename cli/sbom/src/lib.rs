@@ -56,26 +56,26 @@ pub struct SpdxExternalRef {
     /// Category.
     #[serde(rename = "referenceCategory")]
     pub category: String,
-    /// Ref type.
-    #[serde(rename = "referenceType")]
-    pub ref_type: String,
     /// Locator.
     #[serde(rename = "referenceLocator")]
     pub locator: String,
+    /// Ref type.
+    #[serde(rename = "referenceType")]
+    pub ref_type: String,
 }
 
 /// `SpdxFile`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxFile {
+    /// Checksums.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checksums: Vec<SpdxChecksum>,
     /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
     /// Name.
     #[serde(rename = "fileName", default)]
     pub name: String,
-    /// Checksums.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub checksums: Vec<SpdxChecksum>,
 }
 
 /// `SpdxRelationship`.
@@ -116,19 +116,43 @@ pub struct SpdxCreationInfo {
 /// `SpdxPackage`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxPackage {
+    /// Checksums.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checksums: Vec<SpdxChecksum>,
+    /// Comment.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+    #[serde(
+        default,
+        rename = "copyrightText",
+        skip_serializing_if = "String::is_empty"
+    )]
+    /// Copyright.
+    pub copyright: String,
+    #[serde(
+        default,
+        rename = "downloadLocation",
+        skip_serializing_if = "String::is_empty"
+    )]
+    /// Download location.
+    pub download_location: String,
+    #[serde(
+        default,
+        rename = "externalRefs",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    /// External refs.
+    pub external_refs: Vec<SpdxExternalRef>,
+    #[serde(
+        default,
+        rename = "filesAnalyzed",
+        skip_serializing_if = "Option::is_none"
+    )]
+    /// Files analyzed.
+    pub files_analyzed: Option<bool>,
     /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
-    /// Name.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
-    #[serde(
-        default,
-        rename = "versionInfo",
-        skip_serializing_if = "String::is_empty"
-    )]
-    /// Version.
-    pub version: String,
     #[serde(
         default,
         rename = "licenseConcluded",
@@ -143,54 +167,37 @@ pub struct SpdxPackage {
     )]
     /// License declared.
     pub license_declared: String,
-    #[serde(
-        default,
-        rename = "copyrightText",
-        skip_serializing_if = "String::is_empty"
-    )]
-    /// Copyright.
-    pub copyright: String,
+    /// Name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// Supplier.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub supplier: String,
-    /// Comment.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub comment: String,
     #[serde(
         default,
-        rename = "downloadLocation",
+        rename = "versionInfo",
         skip_serializing_if = "String::is_empty"
     )]
-    /// Download location.
-    pub download_location: String,
-    #[serde(
-        default,
-        rename = "filesAnalyzed",
-        skip_serializing_if = "Option::is_none"
-    )]
-    /// Files analyzed.
-    pub files_analyzed: Option<bool>,
-    /// Checksums.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub checksums: Vec<SpdxChecksum>,
-    #[serde(
-        default,
-        rename = "externalRefs",
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    /// External refs.
-    pub external_refs: Vec<SpdxExternalRef>,
+    /// Version.
+    pub version: String,
 }
 
 /// `SpdxDocument`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpdxDocument {
-    /// Version.
-    #[serde(rename = "spdxVersion")]
-    pub version: String,
+    #[serde(
+        default,
+        rename = "creationInfo",
+        skip_serializing_if = "Option::is_none"
+    )]
+    /// Creation info.
+    pub creation_info: Option<SpdxCreationInfo>,
     /// Data license.
     #[serde(rename = "dataLicense")]
     pub data_license: String,
+    /// Files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<SpdxFile>,
     /// Id.
     #[serde(rename = "SPDXID", default, skip_serializing_if = "String::is_empty")]
     pub id: String,
@@ -204,22 +211,15 @@ pub struct SpdxDocument {
     )]
     /// Namespace.
     pub namespace: String,
-    #[serde(
-        default,
-        rename = "creationInfo",
-        skip_serializing_if = "Option::is_none"
-    )]
-    /// Creation info.
-    pub creation_info: Option<SpdxCreationInfo>,
-    /// Files.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub files: Vec<SpdxFile>,
     /// Packages.
     #[serde(default)]
     pub packages: Vec<SpdxPackage>,
     /// Relationships.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relationships: Vec<SpdxRelationship>,
+    /// Version.
+    #[serde(rename = "spdxVersion")]
+    pub version: String,
 }
 
 /// Document.

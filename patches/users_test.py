@@ -196,12 +196,20 @@ class UsersTest(unittest.TestCase):
             ["linux_amd64,go.tgz,abc"],
         )
         assert (
-            'Module { name: "foo", version: "2.0", patch_strip: 1, opt_in: false, '
+            'Module { name: "foo", opt_in: false, patch_strip: 1, '
             'patches: &[Patch { file: "a.patch", '
-            'text: include_str!("copies/foo/a.patch") }] }' in text
+            'text: include_str!("copies/foo/a.patch") }], version: "2.0" }' in text
         )
         assert '("linux_amd64", "go.tgz", "abc")' in text
         assert "copies//" not in text
+
+    def test_rust_declares_struct_fields_alphabetically(self) -> None:
+        """Check the generated structs keep their fields alphabetical."""
+        text = users.rust([], "copies", "1.0", [])
+        for struct in ("Patch", "Module"):
+            body = text.split(f"pub struct {struct} {{")[1].split("}")[0]
+            names = re.findall(r"pub (\w+):", body)
+            assert names == sorted(names)
 
     def test_rust_places_consts_before_types(self) -> None:
         """Check rust places consts before types."""

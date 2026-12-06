@@ -25,11 +25,11 @@ pub struct DxConfig {
     /// Oversized files a change may keep.
     #[serde(default)]
     pub large_files: LargeFiles,
+    /// The version of the dx.toml format.
+    pub schema_version: u32,
     /// Bazel targets dx leaves out.
     #[serde(default)]
     pub scope: Scope,
-    /// The version of the dx.toml format.
-    pub schema_version: u32,
     /// Tools dropped from every family.
     #[serde(default)]
     pub skip_tools: Vec<String>,

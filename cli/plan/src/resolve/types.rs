@@ -238,6 +238,15 @@ pub struct ResolvedScope {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
     #[error(
+        "every target in {scopes} is excluded by dx.toml [scope] exclude: name a label explicitly to run it anyway",
+        scopes = scopes.join(" ")
+    )]
+    /// All excluded.
+    AllExcluded {
+        /// Scopes.
+        scopes: Vec<String>,
+    },
+    #[error(
         "multiple executable targets own the scope ({candidates}): pass one explicit runnable label",
         candidates = candidates.join(" ")
     )]
@@ -385,15 +394,6 @@ pub enum ResolveError {
     UnsupportedName {
         /// Scope.
         scope: String,
-    },
-    #[error(
-        "every target in {scopes} is excluded by dx.toml [scope] exclude: name a label explicitly to run it anyway",
-        scopes = scopes.join(" ")
-    )]
-    /// All excluded.
-    AllExcluded {
-        /// Scopes.
-        scopes: Vec<String>,
     },
 }
 

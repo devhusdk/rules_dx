@@ -1,4 +1,5 @@
 # Each disabled check names its reason class from docs/design/quality-config.md.
+# -android-cloexec-fopen: project input, the fopen mode flag "e" is not portable to MSVC
 # -bugprone-throwing-static-initialization: project input, the exception policy
 # -cert-err58-cpp: project input, the exception policy
 # -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling: project input, C11 Annex K is not in every libc
@@ -8,19 +9,24 @@
 # -modernize-use-trailing-return-type: project input, the return type style
 WarningsAsErrors: '*'
 Checks: >
+  android-cloexec-*,
   bugprone-*,
   cert-*,
   clang-analyzer-*,
   concurrency-*,
   cppcoreguidelines-*,
-  hicpp-exception-baseclass,
-  hicpp-multiway-paths-covered,
-  hicpp-signed-bitwise,
+  google-build-explicit-make-pair,
+  google-build-using-namespace,
+  google-default-arguments,
+  google-global-names-in-headers,
+  google-runtime-operator,
   misc-*,
   modernize-*,
+  openmp-*,
   performance-*,
   portability-*,
   readability-*,
+  -android-cloexec-fopen,
   -bugprone-throwing-static-initialization,
   -cert-err58-cpp,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
@@ -29,4 +35,5 @@ Checks: >
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -modernize-use-trailing-return-type
 CheckOptions:
+  misc-use-internal-linkage.FixMode: None
   misc-include-cleaner.IgnoreHeaders: '(.*/)?_[A-Za-z0-9_]+\.h'

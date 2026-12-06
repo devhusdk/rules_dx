@@ -32,12 +32,13 @@ import (
 	"golang.org/x/tools/go/analysis/passes/defers"
 	"golang.org/x/tools/go/analysis/passes/directive"
 	"golang.org/x/tools/go/analysis/passes/errorsas"
-	"golang.org/x/tools/go/analysis/passes/fieldalignment"
 	"golang.org/x/tools/go/analysis/passes/framepointer"
+	"golang.org/x/tools/go/analysis/passes/gofix"
 	"golang.org/x/tools/go/analysis/passes/hostport"
 	"golang.org/x/tools/go/analysis/passes/httpmux"
 	"golang.org/x/tools/go/analysis/passes/httpresponse"
 	"golang.org/x/tools/go/analysis/passes/ifaceassert"
+	"golang.org/x/tools/go/analysis/passes/inline"
 	"golang.org/x/tools/go/analysis/passes/loopclosure"
 	"golang.org/x/tools/go/analysis/passes/lostcancel"
 	"golang.org/x/tools/go/analysis/passes/modernize"
@@ -67,7 +68,11 @@ import (
 	"golang.org/x/tools/go/analysis/passes/waitgroup"
 )
 
-var analyzers = []*analysis.Analyzer{
+// analyzers is every vet analyzer dx runs. fieldalignment is left out: it
+// flags struct field order for memory layout, which trades readability for
+// bytes. modernize.Suite already leaves out the analyzers upstream marks as
+// risky (bloop, fmtappendf, appendclipped, slicesdelete).
+var analyzers = append([]*analysis.Analyzer{
 	appends.Analyzer,
 	asmdecl.Analyzer,
 	assign.Analyzer,
@@ -115,11 +120,19 @@ var analyzers = []*analysis.Analyzer{
 	bodyclose.Analyzer,
 	errorlint.NewAnalyzer(),
 	exhaustive.Analyzer,
-	modernize.ForVarAnalyzer,
-	fieldalignment.Analyzer,
+	gofix.Analyzer,
+	inline.Analyzer,
 	noctx.Analyzer,
 	shadow.Analyzer,
 	analyzer.NewDeferOnlyAnalyzer(),
+}, modernize.Suite...)
+
+func init() {
+	// Strict shadow also reports a shadowing declaration whose outer variable
+	// is used again later, which the default mode treats as intentional.
+	if err := shadow.Analyzer.Flags.Set("strict", "true"); err != nil {
+		panic(err)
+	}
 }
 
 var excludes = map[string][]*regexp.Regexp{}
@@ -134,7 +147,7 @@ func loadExcludes(path string, valid []*analysis.Analyzer) (map[string][]*regexp
 		return nil, err
 	}
 	var cfg analyzerConfig
-	if err := json.Unmarshal(raw, &cfg); err != nil {
+	if err = json.Unmarshal(raw, &cfg); err != nil {
 		return nil, fmt.Errorf("parse govet config %s: %w", path, err)
 	}
 	known := map[string]bool{}
@@ -150,9 +163,9 @@ func loadExcludes(path string, valid []*analysis.Analyzer) (map[string][]*regexp
 			return nil, fmt.Errorf("govet config %s: unknown analyzer %q, valid names: %s", path, name, strings.Join(names, ", "))
 		}
 		for pattern := range entry.ExcludeFiles {
-			re, err := regexp.Compile(pattern)
-			if err != nil {
-				return nil, fmt.Errorf("govet config %s: %w", path, err)
+			re, compileErr := regexp.Compile(pattern)
+			if compileErr != nil {
+				return nil, fmt.Errorf("govet config %s: %w", path, compileErr)
 			}
 			out[name] = append(out[name], re)
 		}

@@ -66,7 +66,7 @@ func TestSubcommandReachesTheToolInItsChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(dir, "cfg.json")
-	if err := os.WriteFile(cfg, raw, 0o644); err != nil {
+	if err = os.WriteFile(cfg, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	args := os.Args

@@ -78,11 +78,11 @@ func runMain(t *testing.T, dir string, args []string) result {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(dir); err != nil {
+	if err = os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
-		if err := os.Chdir(wd); err != nil {
+		if err = os.Chdir(wd); err != nil {
 			t.Fatal(err)
 		}
 	}()

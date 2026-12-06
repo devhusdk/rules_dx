@@ -12,6 +12,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"honnef.co/go/tools/analysis/lint"
 	"honnef.co/go/tools/config"
+	"honnef.co/go/tools/quickfix"
 	"honnef.co/go/tools/simple"
 	"honnef.co/go/tools/staticcheck"
 	"honnef.co/go/tools/stylecheck"
@@ -20,7 +21,7 @@ import (
 
 func allAnalyzers() []*lint.Analyzer {
 	var out []*lint.Analyzer
-	for _, set := range [][]*lint.Analyzer{staticcheck.Analyzers, simple.Analyzers, stylecheck.Analyzers} {
+	for _, set := range [][]*lint.Analyzer{staticcheck.Analyzers, simple.Analyzers, stylecheck.Analyzers, quickfix.Analyzers} {
 		out = append(out, set...)
 	}
 	return append(out, reporting(unused.Analyzer))
@@ -69,7 +70,7 @@ func position(fset *token.FileSet, at token.Position) token.Pos {
 
 func defaultConfig() config.Config {
 	cfg := config.DefaultConfig
-	cfg.Checks = []string{"SA*", "-SA9003", "U1000"}
+	cfg.Checks = []string{"SA*", "U1000"}
 	return cfg
 }
 
@@ -79,7 +80,7 @@ func loadConfig(path string) (config.Config, error) {
 		return config.Config{}, err
 	}
 	var own config.Config
-	if err := toml.Unmarshal(data, &own); err != nil {
+	if err = toml.Unmarshal(data, &own); err != nil {
 		return config.Config{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return defaultConfig().Merge(own), nil

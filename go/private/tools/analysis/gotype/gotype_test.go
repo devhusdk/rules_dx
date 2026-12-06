@@ -138,7 +138,7 @@ func TestRunWritesReportAndRejectsBadConfig(t *testing.T) {
 	if !strings.Contains(string(raw), `"typecheck":[{"posn"`) || !strings.Contains(string(raw), `"example.com/p"`) {
 		t.Fatalf("unexpected report %s", raw)
 	}
-	if err := run(write(t, dir, "bad.json", "{"), out); err == nil {
+	if err = run(write(t, dir, "bad.json", "{"), out); err == nil {
 		t.Fatal("expected config error")
 	}
 }

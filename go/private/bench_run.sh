@@ -28,4 +28,7 @@ BEGIN { printf "{\"schema\":\"dx-bench/v1\",\"results\":[" }
     }
 }
 END { printf "]}\n"; exit count ? 0 : 3 }
-' "${log}" >"${out}/dx-bench.json" || { echo "bench_run: no benchmark results in the test output" >&2; exit 1; }
+' "${log}" >"${out}/dx-bench.json" || {
+	echo "bench_run: no benchmark results in the test output" >&2
+	exit 1
+}

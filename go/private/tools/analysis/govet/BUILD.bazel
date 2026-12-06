@@ -27,12 +27,13 @@ go_library(
         "@org_golang_x_tools//go/analysis/passes/defers",
         "@org_golang_x_tools//go/analysis/passes/directive",
         "@org_golang_x_tools//go/analysis/passes/errorsas",
-        "@org_golang_x_tools//go/analysis/passes/fieldalignment",
         "@org_golang_x_tools//go/analysis/passes/framepointer",
+        "@org_golang_x_tools//go/analysis/passes/gofix",
         "@org_golang_x_tools//go/analysis/passes/hostport",
         "@org_golang_x_tools//go/analysis/passes/httpmux",
         "@org_golang_x_tools//go/analysis/passes/httpresponse",
         "@org_golang_x_tools//go/analysis/passes/ifaceassert",
+        "@org_golang_x_tools//go/analysis/passes/inline",
         "@org_golang_x_tools//go/analysis/passes/loopclosure",
         "@org_golang_x_tools//go/analysis/passes/lostcancel",
         "@org_golang_x_tools//go/analysis/passes/modernize",
@@ -71,5 +72,6 @@ go_test(
     deps = [
         "//go/private/tools/analysis/unit",
         "@org_golang_x_tools//go/analysis",
+        "@org_golang_x_tools//go/analysis/passes/shadow",
     ],
 )

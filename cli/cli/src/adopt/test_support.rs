@@ -178,7 +178,7 @@ mod tests {
             scratch.path(),
         );
         assert_eq!(code, 0i32);
-        assert!(out.contains(".dx/pins"), "{out}");
+        assert!(out.contains("MODULE.bazel"), "{out}");
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(err.contains("next: run `dx sync`"), "{err}");
 

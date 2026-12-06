@@ -120,26 +120,30 @@ mod tests {
     fn a_non_semver_pin_is_an_init_failure() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-semver-").unwrap();
         let root = scratch.path();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), "1\"; x\n").expect("pin");
+        fs::write(
+            root.join("MODULE.bazel"),
+            "bazel_dep(name = \"rules_dx\", version = \"1\\\"; x\")\n",
+        )
+        .expect("module");
         drop(init_files::preflight(root, "", &plan(root)).expect_err("expected an error"));
         let (code, _out, err) = init(root);
         assert_eq!(code, 1i32);
         assert!(err.contains("init_failed"));
         assert!(!root.join("tools").exists());
+        assert!(!root.join(".dx/pins").exists());
     }
 
     #[test]
     fn a_file_parent_fails_preflight_without_writing() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-fail-").unwrap();
         let root = scratch.path();
-        fs::write(root.join("tools"), "file").expect("blocker");
+        fs::write(root.join(".dx"), "file").expect("blocker");
         let error = init_files::preflight(root, "demo/", &plan(root)).expect_err("blocked");
         assert_eq!(error.kind(), ErrorKind::Failure);
-        assert_eq!(error.message(), "demo/tools is not a directory");
-        let (code, _out, err) = init(root);
-        assert_eq!(code, 3i32);
-        assert!(err.contains("init_failed"));
+        assert_eq!(error.message(), "demo/.dx is not a directory");
+        let (code, _out, err) = full_init(root);
+        assert_eq!(code, 1i32);
+        assert!(err.contains("init_failed"), "{err}");
         let file = scratch.path().join("file");
         fs::write(&file, "x").expect("file");
         let file_error =
@@ -154,7 +158,10 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-wiring-preset-").unwrap();
         let root = scratch.path();
         let drift = test_support::drift_of(root);
-        assert!(drift.missing.contains(&"dx".to_owned()), "{drift:?}");
+        assert!(
+            drift.missing.contains(&"MODULE.bazel".to_owned()),
+            "{drift:?}"
+        );
         assert_eq!(full_init(root).0, 0i32);
         assert!(
             test_support::drift_of(root).missing.is_empty(),
@@ -186,17 +193,13 @@ mod tests {
         assert_eq!(code, 0i32);
         assert_eq!(
             out,
-            "wrote demo/tools/dx\nwrote demo/tools/dx.cmd\nwrote demo/tools/bazel\nwrote demo/tools/bazel.bat\nwrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.dx/BUILD.bazel\nwrote demo/.dx/bazelrc\nwrote demo/.dx/config/gitleaks/base.toml\nwrote demo/.dx/config/lychee/base.toml\nwrote demo/.dx/config/typos/base.toml\n"
+            "wrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.dx/BUILD.bazel\nwrote demo/.dx/bazelrc\nwrote demo/.dx/config/gitleaks/base.toml\nwrote demo/.dx/config/lychee/base.toml\nwrote demo/.dx/config/typos/base.toml\n"
         );
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
         let (rerun_code, rerun_out, rerun_err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
         assert_eq!(rerun_code, 0i32);
         assert_eq!(rerun_out, "wrote demo/.claude/settings.json\n");
-        assert!(
-            rerun_err.contains("dx: demo/dx (absent-only, left untouched)"),
-            "{rerun_err}"
-        );
-        assert!(!rerun_err.contains("add these hooks"), "{rerun_err}");
+        assert!(rerun_err.is_empty(), "{rerun_err}");
     }
 
     #[test]
@@ -221,7 +224,7 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let applied = Applied {
             refused: vec![".envrc".to_owned()],
-            wrote: vec!["dx".to_owned(), "AGENTS.md".to_owned()],
+            wrote: vec!["MODULE.bazel".to_owned(), "AGENTS.md".to_owned()],
         };
         let notes = vec!["a note".to_owned()];
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -237,7 +240,7 @@ mod tests {
         assert_eq!(code, 1i32);
         assert_eq!(
             String::from_utf8_lossy(&out),
-            "wrote tools/dx\nwrote AGENTS.md\n"
+            "wrote MODULE.bazel\nwrote AGENTS.md\n"
         );
         let err_text = String::from_utf8_lossy(&err);
         assert!(
@@ -279,7 +282,10 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-wiring-drift-").unwrap();
         let root = scratch.path();
         let fresh = test_support::drift_of(root);
-        assert!(fresh.missing.contains(&"dx".to_owned()), "{fresh:?}");
+        assert!(
+            fresh.missing.contains(&"MODULE.bazel".to_owned()),
+            "{fresh:?}"
+        );
         for path in [".claude/settings.json", "AGENTS.md", "CLAUDE.md"] {
             assert!(
                 !fresh.missing.iter().any(|module| module == path),

@@ -834,7 +834,7 @@ mod tests {
 
     #[test]
     fn upgrade_refreshes_a_stale_preset_hooks_and_claude_md() {
-        let (_scratch, root) = pinned("dx-adopt-upgrade-kinds-", OLD);
+        let (_scratch, root) = pinned("dx-adopt-upgrade-kinds-", module());
         let plan =
             init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
         let mut applied = Applied::default();
@@ -847,7 +847,6 @@ mod tests {
             &mut Vec::new(),
         )
         .expect("init");
-        fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
         fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let stale = [
             (".dx/bazelrc", "old\n".to_owned()),
@@ -991,7 +990,7 @@ mod tests {
 
     #[test]
     fn upgrade_refreshes_only_what_exists_from_the_init_plan() {
-        let (_scratch, root) = pinned("dx-adopt-upgrade-plan-", OLD);
+        let (_scratch, root) = pinned("dx-adopt-upgrade-plan-", module());
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             &root,
@@ -1022,7 +1021,11 @@ mod tests {
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
         let known: Vec<&str> = plan.iter().map(|file| file.path.as_str()).collect();
-        for line in out.lines().filter_map(|line| line.strip_prefix("wrote ")) {
+        for line in out
+            .lines()
+            .filter_map(|line| line.strip_prefix("wrote "))
+            .filter(|line| !line.starts_with("MODULE.bazel"))
+        {
             assert!(known.contains(&line), "{line} is not in the plan");
             assert!(existed.contains(&line), "{line} did not exist before");
         }
@@ -1305,7 +1308,7 @@ mod tests {
 
     #[test]
     fn check_mode_names_the_planned_module_change_and_runs_nothing() {
-        let (_scratch, root) = pinned("dx-adopt-upgrade-plan-", OLD);
+        let (_scratch, root) = pinned("dx-adopt-upgrade-plan-", module());
         fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let before = snapshot(&root);
         let runner = Recorder::default();

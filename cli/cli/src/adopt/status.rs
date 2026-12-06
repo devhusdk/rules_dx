@@ -31,7 +31,6 @@ use std::path::Path;
 
 pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
-
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
     problem: Option<dx_adopt::StatusCheck>,
@@ -639,7 +638,11 @@ mod tests {
             (first.name.as_str(), first.status.as_str()),
             ("init", "warn")
         );
-        assert!(first.detail.contains("dx"), "{}", first.detail);
+        assert!(
+            first.detail.contains("missing MODULE.bazel"),
+            "{}",
+            first.detail
+        );
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
@@ -694,8 +697,6 @@ mod tests {
         let inv = invocation(&["status"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-status-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
@@ -707,8 +708,6 @@ mod tests {
         let inv = invocation(&["status", "--output=json"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-json-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32);
@@ -820,11 +819,11 @@ mod tests {
         assert_eq!(config["file"], "ruff.toml");
     }
 
-    fn assert_pin_warns(words: &[&str], root: &Path) {
+    fn assert_pin_warns(words: &[&str], root: &Path, hint: &str) {
         let inv = invocation(words);
         let (code, out, err) = run(&inv, root);
-        assert_eq!(code, 0i32, "words: {words:?}: {err}");
-        assert!(err.is_empty(), "{err}");
+        assert_eq!(code, 1i32, "words: {words:?}: {err}");
+        assert!(err.contains("failed checks: module"), "{err}");
         if words.contains(&"--output=json") {
             let events = json_events(&out);
             let pin = events
@@ -832,7 +831,7 @@ mod tests {
                 .find(|event| event["name"] == serde_json::json!("pin"))
                 .expect("pin status event");
             assert_eq!(pin["severity"], serde_json::json!("warning"));
-            assert_eq!(pin["hint"], serde_json::json!("dx init --apply"));
+            assert_eq!(pin["hint"], serde_json::json!(hint));
         } else {
             assert!(out.contains("pin: warn"), "{out}");
         }
@@ -843,10 +842,12 @@ mod tests {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
             let scratch = dx_test_scratch::scratch("dx-adopt-status-mismatch-").unwrap();
             let root = scratch.path().to_path_buf();
-            fs::create_dir_all(root.join(".dx")).expect("dx");
-            fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
-            write_module(&root);
-            assert_pin_warns(&words, &root);
+            fs::write(
+                root.join("MODULE.bazel"),
+                "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
+            )
+            .expect("module");
+            assert_pin_warns(&words, &root, "dx upgrade");
         }
     }
 
@@ -855,8 +856,8 @@ mod tests {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
             let scratch = dx_test_scratch::scratch("dx-adopt-status-missing-").unwrap();
             let root = scratch.path().to_path_buf();
-            write_module(&root);
-            assert_pin_warns(&words, &root);
+            fs::write(root.join("MODULE.bazel"), "module(name = \"demo\")\n").expect("module");
+            assert_pin_warns(&words, &root, "dx init --apply");
         }
     }
 
@@ -864,10 +865,12 @@ mod tests {
     fn status_empty_pin_warns() {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-empty-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), "\n").expect("empty pin");
-        write_module(&root);
-        assert_pin_warns(&["status"], &root);
+        fs::write(
+            root.join("MODULE.bazel"),
+            "bazel_dep(name = \"rules_dx\", version = \"\")\n",
+        )
+        .expect("module");
+        assert_pin_warns(&["status"], &root, "dx init --apply");
     }
 
     #[test]
@@ -875,8 +878,6 @@ mod tests {
         let inv = invocation(&["status", "--capabilities"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-text-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
@@ -959,8 +960,6 @@ mod tests {
     fn status_default_output_omits_capability_records() {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-compact-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let json = invocation(&["status", "--output=json"]);
         let (code, out, err) = run(&json, &root);
@@ -982,8 +981,6 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--verbose"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-verbose-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");
@@ -997,8 +994,6 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-cap-json-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{err}");

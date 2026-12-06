@@ -37,6 +37,21 @@ mod tests {
         fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
+    /// The `PATH` agents run with: the dx under test is the global `dx` the hooks call.
+    fn on_path(env: &Env) -> String {
+        let bin = env.base.join("dx-on-path");
+        fs::create_dir_all(&bin).expect("dx bin dir");
+        let link = bin.join("dx");
+        if !link.exists() {
+            std::os::unix::fs::symlink(env_file("DX_BIN"), &link).expect("link dx");
+        }
+        format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        )
+    }
+
     fn run_with(program: &str, args: &[&str], cwd: &Path, env: &Env, stdin: &str) -> Out {
         run_env(program, args, cwd, env, stdin, &[])
     }
@@ -53,6 +68,7 @@ mod tests {
             .args(args)
             .current_dir(cwd)
             .env("HOME", &env.home)
+            .env("PATH", on_path(env))
             .env("XDG_CACHE_HOME", env.home.join(".cache"))
             .env("CLAUDE_CODE_SESSION_ID", env.session)
             .env("CLAUDE_PROJECT_DIR", &env.project)
@@ -292,7 +308,7 @@ mod tests {
         assert_eq!(added.code, 0, "{}{}", added.stdout, added.stderr);
         let slot = PathBuf::from(added.stdout.trim());
         assert!(slot.join(".git").exists(), "{slot:?}");
-        assert!(slot.join("dx").exists());
+        assert!(!slot.join("dx").exists(), "dx writes no launcher into a slot");
 
         let taken = run_with(
             launcher,
@@ -387,8 +403,7 @@ mod tests {
             .expect("rules_dx version");
         consumer_repo(&root, &env, &version);
 
-        let launcher_path = root.join("dx");
-        let launcher = launcher_path.to_str().expect("utf8");
+        let launcher = "dx";
         let launched = run_with(launcher, &["--version"], &root, &env, "");
         assert_eq!(launched.code, 0, "{}{}", launched.stdout, launched.stderr);
 

@@ -3,7 +3,26 @@
 load("//bicep/private:registry.bzl", "bicep_hub")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
 
-def _impl(mctx):
+def _manifest_problems(package):
+    """Returns why the manifest archive of a locked module is not a valid lock archive, empty when it is."""
+    manifests = [package.get("extra", {}).get("bicep_manifest")]
+    if type(manifests[0]) != "dict" or len(package.get("archives", [])) != 1:
+        return []
+    return lock_problems({"schema": 1, "packages": [{"name": package["name"], "version": package["version"], "archives": manifests}]})
+
+def lock_failure(label, lock):
+    """Returns the error for a decoded lock the hub cannot build, empty when it can."""
+    problems = lock_problems(lock)
+    if problems:
+        return "%s %s" % (label, "; ".join(problems))
+    for package in lock["packages"]:
+        problems = _manifest_problems(package)
+        if problems:
+            return "bicep hub: %s" % "; ".join(problems)
+    return ""
+
+def bicep_impl(mctx):
+    """Creates one hub repository per lock tag."""
     direct = []
     dev = []
     seen = {}
@@ -13,9 +32,9 @@ def _impl(mctx):
                 fail("bicep hub %r is declared by both %s and %s" % (tag.name, seen[tag.name], module.name))
             seen[tag.name] = module.name
             text = mctx.read(tag.lock)
-            problems = lock_problems(json.decode(text))
-            if problems:
-                fail("%s %s" % (tag.lock, "; ".join(problems)))
+            failure = lock_failure(tag.lock, json.decode(text))
+            if failure:
+                fail(failure)
             bicep_hub(name = tag.name, lock = text)
             if module.is_root:
                 if mctx.is_dev_dependency(tag):
@@ -30,6 +49,6 @@ def _impl(mctx):
 
 bicep = module_extension(
     doc = "Builds one hub of Bicep registry modules per lock tag.",
-    implementation = _impl,
+    implementation = bicep_impl,
     tag_classes = {"lock": lock_tag},
 )

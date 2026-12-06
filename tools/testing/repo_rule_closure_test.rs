@@ -21,6 +21,10 @@ mod tests {
 
     const PIN_ENTRIES: &str = "core/private/pins";
 
+    const PIN_ENTRIES_PREFIX: &str = "core/private/pins/";
+
+    const TRIPLE_QUOTES: [&str; 2] = ["\"\"\"", "'''"];
+
     const STABLE_FILES: [&str; 17] = [
         "core/cell_archive.bzl",
         "core/cells.bzl",
@@ -31,14 +35,14 @@ mod tests {
         "core/hub.bzl",
         "core/jammy_runtime.bzl",
         "core/license.bzl",
+        "core/lock_repo.bzl",
         "core/modules/platforms.bzl",
         "core/modules/toolchain_indexes.bzl",
-        "core/pins.bzl",
+        "core/pinned_archive.bzl",
         "core/platform_key.bzl",
-        "core/repo.bzl",
         "core/root_only.bzl",
+        "core/seven_zip.bzl",
         "core/toolchain_hub.bzl",
-        "qt/private/toolchain/seven_zip.bzl",
     ];
 
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
@@ -70,12 +74,62 @@ mod tests {
         }
     }
 
+    fn after_first_char(text: &str) -> &str {
+        let mut chars = text.chars();
+        let _first = chars.next();
+        chars.as_str()
+    }
+
+    fn after_string(mut rest: &str, quote: char) -> &str {
+        while let Some(first) = rest.chars().next() {
+            rest = after_first_char(rest);
+            if first == quote {
+                break;
+            }
+            if first == '\\' {
+                rest = after_first_char(rest);
+            }
+        }
+        rest
+    }
+
+    /// The triple quote still open at the end of `line` when `open` was open before it. A triple
+    /// quote inside a one-line string or a comment opens nothing.
+    fn open_triple(line: &str, mut open: Option<&'static str>) -> Option<&'static str> {
+        let mut rest = line;
+        while let Some(first) = rest.chars().next() {
+            if let Some(quotes) = open {
+                if let Some(after) = rest.strip_prefix(quotes) {
+                    open = None;
+                    rest = after;
+                } else if first == '\\' {
+                    rest = after_first_char(after_first_char(rest));
+                } else {
+                    rest = after_first_char(rest);
+                }
+            } else if let Some((quotes, after)) = TRIPLE_QUOTES
+                .into_iter()
+                .find_map(|quotes| rest.strip_prefix(quotes).map(|after| (quotes, after)))
+            {
+                open = Some(quotes);
+                rest = after;
+            } else if first == '#' {
+                break;
+            } else if first == '"' || first == '\'' {
+                rest = after_string(after_first_char(rest), first);
+            } else {
+                rest = after_first_char(rest);
+            }
+        }
+        open
+    }
+
     fn loads(text: &str) -> Vec<&str> {
-        let mut in_string = false;
+        let mut open = None;
         let mut offset: usize = 0;
         let mut found = Vec::new();
         for line in text.split_inclusive('\n') {
-            if !in_string
+            if open.is_none()
                 && let Some(rest) = text
                     .get(offset.saturating_add("load(".len())..)
                     .filter(|_| line.starts_with("load("))
@@ -86,9 +140,7 @@ mod tests {
             {
                 found.push(label);
             }
-            for _ in line.matches("\"\"\"") {
-                in_string = !in_string;
-            }
+            open = open_triple(line, open);
             offset = offset.saturating_add(line.len());
         }
         found
@@ -175,7 +227,7 @@ mod tests {
             for reached in closure(file, texts) {
                 let allowed = reached == *file
                     || !texts.contains_key(&reached)
-                    || reached.starts_with(PIN_ENTRIES)
+                    || reached.starts_with(PIN_ENTRIES_PREFIX)
                     || stable.contains(&reached.as_str())
                     || family(file).is_some_and(|own| family(&reached).as_ref() == Some(&own));
                 if !allowed {
@@ -352,6 +404,40 @@ mod tests {
                 "lang/private/repos.bzl loads core/toolchain.bzl",
                 "lang/private/repos.bzl loads other/own.bzl"
             ]
+        );
+    }
+
+    #[test]
+    fn a_triple_quote_inside_a_string_does_not_hide_the_next_load() {
+        let text = "\"\"\"Repos.\"\"\"\n\nX = '\"\"\"'\n\nload(\":a.bzl\", \"A\")\n";
+        assert_eq!(loads(text), [":a.bzl"]);
+    }
+
+    #[test]
+    fn a_triple_quote_inside_a_comment_does_not_hide_the_next_load() {
+        let text = "\"\"\"Repos.\"\"\"\n\n# a \"\"\" comment\n\nload(\":a.bzl\", \"A\")\n";
+        assert_eq!(loads(text), [":a.bzl"]);
+    }
+
+    #[test]
+    fn a_directory_that_only_starts_with_the_pin_entries_name_is_found() {
+        let repos = format!(
+            "\"\"\"Repos.\"\"\"\n\nload(\"//core/private:pins_data.bzl\", \"DATA\")\nload(\"//core/private/pins:dx_lang.bzl\", \"ENTRY\")\n\n{CACHED_RULE}"
+        );
+        let found = unstable_loads(
+            &texts(&[
+                ("lang/private/repos.bzl", &repos),
+                (
+                    "core/private/pins_data.bzl",
+                    "\"\"\"Generated from every dx_pins tag.\"\"\"\n",
+                ),
+                ("core/private/pins/dx_lang.bzl", "ENTRY = {}\n"),
+            ]),
+            &[],
+        );
+        assert_eq!(
+            found,
+            ["lang/private/repos.bzl loads core/private/pins_data.bzl"]
         );
     }
 

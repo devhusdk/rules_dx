@@ -1,7 +1,8 @@
 """Windows SDK Build Tools acquisition behind an explicit license acceptance, and the msix module extension."""
 
 load("//core:license.bzl", "accepted", "unaccepted")
-load("//core:repo.bzl", "hub_repo", "pinned_archive")
+load("//core:pinned_archive.bzl", "pinned_archive")
+load("//core:repo.bzl", "hub_repo")
 load(":pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_SHA256", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE", "LICENSE_URL", "TOOL_ARCHES")
 
 HUB_NAME = "dx_msix_tools"

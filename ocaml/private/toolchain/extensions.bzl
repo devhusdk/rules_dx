@@ -1,6 +1,7 @@
 """The ocaml module extension."""
 
-load("//core:pins.bzl", "lock_problems", "lock_repo")
+load("//core:lock_repo.bzl", "lock_repo")
+load("//core:pins.bzl", "lock_problems")
 load("//core:repo.bzl", "hub_repo")
 load(":opam.bzl", "pick_annotation")
 load(":pins.bzl", "OCAML_CELLS")

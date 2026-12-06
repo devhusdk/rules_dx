@@ -1,9 +1,10 @@
 """Opt-in hermetic Qt SDK acquisition."""
 
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core:seven_zip.bzl", "seven_zip_fetch", "seven_zip_host")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(
     ":pins.bzl",
     "CELLS",
@@ -16,7 +17,7 @@ load(
     "RUNTIME_REPOSITORIES",
     "license_texts",
 )
-load(":seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
+load(":seven_zip.bzl", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
 
 VC_REDIST_VERSION = "14.50.35710"
 

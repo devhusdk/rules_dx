@@ -3,6 +3,7 @@
 load("//cc/private/toolchain/gcc_repo:defs.bzl", "gcc_declare_toolchain")
 load("//cc/private/toolchain/msvc:extensions.bzl", "msvc_hub")
 load(":hub.bzl", "cc_hub_files")
+load(":hub_repo.bzl", "cc_hub")
 load(":pins.bzl", "GCC_GLIBC", "GCC_LINUX_AARCH64", "GCC_LINUX_AARCH64_TO_X86_64", "GCC_LINUX_X86_64", "GCC_LINUX_X86_64_TO_AARCH64", "GCC_RUNTIME_COPYING3", "GCC_RUNTIME_EXCEPTION", "GCC_VERSION")
 load(":runtime_notice.bzl", "gcc_runtime_notice")
 
@@ -16,17 +17,6 @@ _EXTRA_KNOWN = [
     str(Label("//cc/private/toolchain/gcc_features:static_linking_mode")),
     str(Label("//cc/private/toolchain/gcc_features:dynamic_linking_mode")),
 ]
-
-def _hub_impl(rctx):
-    for path, content in rctx.attr.files.items():
-        rctx.file(path, content)
-    return rctx.repo_metadata(reproducible = True)
-
-_hub = repository_rule(
-    implementation = _hub_impl,
-    doc = "Writes the BUILD files of the C and C++ toolchain hub.",
-    attrs = {"files": attr.string_dict(mandatory = True, doc = "BUILD file content of the hub by path.")},
-)
 
 def _cc_impl(mctx):
     gcc_declare_toolchain(
@@ -77,7 +67,7 @@ def _cc_impl(mctx):
         license_urls = [GCC_RUNTIME_COPYING3["url"]],
     )
     msvc_hub(mctx)
-    _hub(name = "dx_cc_toolchains", files = cc_hub_files(mctx.getenv("DX_CC_TOOLCHAINS")))
+    cc_hub(name = "dx_cc_toolchains", files = cc_hub_files(mctx.getenv("DX_CC_TOOLCHAINS")))
     return mctx.extension_metadata(reproducible = True)
 
 cc = module_extension(

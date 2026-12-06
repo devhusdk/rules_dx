@@ -1,6 +1,7 @@
 """bicep_library ownership and provider proofs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//bicep:extensions.bzl", "bicep_impl", "lock_failure")
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//bicep/private:registry.bzl", "blob_url", "cache_directory", "fetch_failure", "is_digest", "manifest_url", "module_layer")
 load("//core:owns_class_test.bzl", "owns_class_test")
@@ -36,6 +37,12 @@ def _layer(digest):
 def _manifest(layers):
     return json.encode({"schemaVersion": 2, "layers": layers})
 
+def _locked(manifest):
+    return {"schema": 1, "packages": [{"name": "m", "version": "1", "archives": [{"sha256": "a" * 64, "urls": ["https://example.invalid/blob"]}], "extra": {"bicep_manifest": manifest}}]}
+
+def _metadata(**kwargs):
+    return kwargs
+
 def registry_unit_tests(name):
     """Declares unit tests of the registry cache layout, URLs and manifest checks."""
     starlark_test(name = name, mode = "unit", checks = [
@@ -65,5 +72,10 @@ def registry_unit_tests(name):
             fetch_failure(_REF, "manifest", _DIGEST, manifest_url(_REF, _DIGEST)),
             "bicep registry module %s: manifest %s was not fetched from https://mcr.microsoft.com/v2/bicep/avm/res/storage/storage-account/manifests/%s with that sha256" % (_REF, _DIGEST, _DIGEST),
         ),
+        expect_equal("a valid manifest archive is accepted", lock_failure("lock.json", _locked({"sha256": "b" * 64, "urls": ["https://example.invalid/manifest"]})), ""),
+        expect_equal("a manifest archive without a sha256 is a hub error", lock_failure("lock.json", _locked({"sha256": "zz", "urls": ["https://example.invalid/manifest"]})), "bicep hub: package m has an archive without a 64 hex character sha256"),
+        expect_equal("a manifest archive without https urls is a hub error", lock_failure("lock.json", _locked({"sha256": "b" * 64, "urls": ["http://example.invalid/manifest"]})), "bicep hub: package m has an archive without https urls"),
+        expect_equal("a bad lock names its file", lock_failure("lock.json", {"schema": 2, "packages": []}), "lock.json has schema 2, not 1"),
+        expect_equal("a consumer with no lock tag creates nothing", bicep_impl(struct(modules = [], extension_metadata = _metadata)), {"reproducible": True, "root_module_direct_deps": [], "root_module_direct_dev_deps": []}),
         expect_equal("digest", [is_digest(_DIGEST), is_digest("sha256:" + "g" * 64), is_digest("sha256:" + "a" * 65)], [True, False, False]),
     ])

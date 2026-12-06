@@ -1,0 +1,50 @@
+"""The cached repository rule that fetches one Hackage package."""
+
+load("//core:fetch.bzl", "fetch_pinned")
+load(":packages.bzl", "cabal_libraries", "is_sha256", "package_build")
+
+visibility(["//haskell/..."])
+
+def _hackage_package_impl(rctx):
+    pins = {"sha256": rctx.attr.sha256}
+    if rctx.attr.cabal_url:
+        pins["cabal_sha256"] = rctx.attr.cabal_sha256
+    for field, value in pins.items():
+        if not is_sha256(value):
+            fail("package {} has {} {}, expected 64 lowercase hex characters".format(rctx.attr.package, field, repr(value)))
+    fetch_pinned(
+        rctx,
+        urls = rctx.attr.urls,
+        sha256 = rctx.attr.sha256,
+        canonical_id = " ".join(rctx.attr.urls),
+        strip_prefix = rctx.attr.strip_prefix,
+    )
+    if rctx.attr.cabal_url:
+        fetch_pinned(
+            rctx,
+            urls = [rctx.attr.cabal_url],
+            download_as = "{}.cabal".format(rctx.attr.package),
+            sha256 = rctx.attr.cabal_sha256,
+            canonical_id = rctx.attr.cabal_url,
+        )
+    rctx.file("REPO.bazel", "")
+    libraries = cabal_libraries(rctx.read("{}.cabal".format(rctx.attr.package)))
+    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries))
+    return rctx.repo_metadata(reproducible = True)
+
+hackage_package = repository_rule(
+    implementation = _hackage_package_impl,
+    doc = "Fetches one Hackage sdist, replaces its .cabal file with the pinned revision and writes its BUILD file.",
+    attrs = {
+        "cabal_sha256": attr.string(doc = "Digest of the pinned .cabal revision."),
+        "cabal_url": attr.string(doc = "URL of the pinned .cabal revision. Empty for revision 0."),
+        "components": attr.string_list(mandatory = True, doc = "Components of the package in the lock."),
+        "deps": attr.string_list(doc = "Dependency labels of the package."),
+        "package": attr.string(mandatory = True, doc = "Package name."),
+        "sha256": attr.string(mandatory = True, doc = "Digest of the sdist."),
+        "strip_prefix": attr.string(doc = "Directory prefix stripped from the sdist."),
+        "tools": attr.string_list(doc = "Build tool labels of the package."),
+        "urls": attr.string_list(mandatory = True, doc = "Sdist URLs."),
+        "version": attr.string(mandatory = True, doc = "Package version."),
+    },
+)

@@ -2,7 +2,7 @@
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 load("//core:repo.bzl", "hub_repo")
-load("//core/quality/artifacts:hub.bzl", "artifact_map_errors", "artifact_metadata_errors", "hub_build")
+load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "hub_build")
 load("//core/quality/artifacts:ocaml_duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
 load("//core/quality/artifacts:platforms.bzl", "artifact_platform_key", "platform_repeat_message")
 load("//core/quality/artifacts:tool_repo.bzl", "standalone_tool_repo")

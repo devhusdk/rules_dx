@@ -3,7 +3,7 @@
 load("//core:pins.bzl", "is_sha256")
 load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
-load(":hub.bzl", "artifact_metadata_errors")
+load(":hub_render.bzl", "artifact_metadata_errors")
 load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")
 load(":repos.bzl", "DX_TOOL_REPOS")
 

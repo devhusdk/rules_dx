@@ -26,6 +26,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("luals"),
     row("markdown_check"),
     row("regal"),
+    row("spotbugs"),
     row("thrift"),
     row("trivy_image_config"),
     row("weeder"),
@@ -170,6 +171,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "flatc"
                 | "markdown_check"
                 | "regal"
+                | "spotbugs"
                 | "thrift"
                 | "trivy_image_config"
                 | "weeder"
@@ -186,7 +188,7 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
 
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
 pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
-    matches!(tool_id, "weeder" | "zanuda")
+    matches!(tool_id, "spotbugs" | "weeder" | "zanuda")
 }
 
 fn text(tool_id: &str, name: &str, bytes: &[u8]) -> Result<String, RunnerError> {
@@ -295,6 +297,7 @@ pub(super) fn plan(
         }
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "weeder" => weeder_step(input, root, &mut made)?,
+        "spotbugs" => vec![spotbugs_step(tool_id, input)?],
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
         "luals" => return luals(input, files, root),
@@ -393,6 +396,30 @@ fn markdown_step(
 }
 
 /// The weeder run over the staged `.hie` files, with the config it writes first.
+/// One spotbugs run over the staged owned jars, with the auxiliary jars on its classpath.
+fn spotbugs_step(tool_id: &str, input: &CheckInput<'_>) -> Result<Invocation, RunnerError> {
+    let jars = |prefix: &str| -> Vec<PathBuf> {
+        input
+            .staged
+            .iter()
+            .filter(|name| name.starts_with(prefix) && super::has_extension(name, "jar"))
+            .map(|name| input.scratch_root.join(name))
+            .collect()
+    };
+    let owned = jars("dx-spotbugs/owned/");
+    let auxiliary = jars("dx-spotbugs/aux/");
+    let targets: Vec<&Path> = owned.iter().map(PathBuf::as_path).collect();
+    let aux_refs: Vec<&Path> = auxiliary.iter().map(PathBuf::as_path).collect();
+    commands::spotbugs_check(
+        &input.tool.binary,
+        &targets,
+        &aux_refs,
+        input.tool.args.first().map_or("default", String::as_str),
+        input.config,
+    )
+    .map_err(|err| execution(tool_id, err.to_string()))
+}
+
 fn weeder_step(
     input: &CheckInput<'_>,
     root: &str,

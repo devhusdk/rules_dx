@@ -1395,7 +1395,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "qmllint",
     "redocly",
     "scalafix",
-    "spotbugs",
     "sqlfluff",
     "terraform",
     "tflint",

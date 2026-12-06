@@ -343,6 +343,14 @@ fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
     (String::new(), "Total Errors: 0\n".to_owned())
 }
 
+fn spotbugs_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[]}]}"#
+            .to_owned(),
+        String::new(),
+    )
+}
+
 fn detekt_clean(argv: &[OsString]) -> (String, String) {
     let report = argv
         .iter()
@@ -540,6 +548,16 @@ const CASES: &[Case] = &[
         file: "deploy/BUILD.bazel",
         key: "TMPDIR",
         tool_id: "container_structure_test",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: spotbugs_clean,
+        config: None,
+        edition: None,
+        file: "a/A.java",
+        key: "TMPDIR",
+        tool_id: "spotbugs",
         path_tools: &[],
     },
     Case {
@@ -1252,6 +1270,7 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
         tool_files: match case.tool_id {
             "weeder" => vec![("weeder.hie/A.hie".to_owned(), Vec::new())],
             "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
+            "spotbugs" => vec![("dx-spotbugs/owned/a.jar".to_owned(), Vec::new())],
             _ => configured.tool_files,
         },
         ..configured

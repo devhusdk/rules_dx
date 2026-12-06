@@ -14,7 +14,7 @@ mod spawn;
 mod tests;
 pub mod wrapper;
 
-pub use engine::crash_line;
+pub use engine::{ExecError, crash_line};
 pub use scratch::{SHORT_PREFIX, ShortTmp};
 use engine::{TIMEOUT, execute};
 use std::env;
@@ -149,15 +149,36 @@ fn parse(args: &[String]) -> Result<(String, String), String> {
     }
 }
 
+/// Runs the plan in `plan_path` from `exec_root`, keeps its scratch directories under `scratch_parent`, and writes the capture to `capture_path`.
+///
+/// # Errors
+///
+/// Returns exec's own message when the plan or its files cannot be read, a spawn fails or times out, or the capture cannot be written.
+#[inline]
+pub fn run_files(
+    plan_path: &Path,
+    capture_path: &Path,
+    exec_root: &Path,
+    scratch_parent: &Path,
+) -> Result<(), ExecError> {
+    let bytes = fs::read(plan_path)
+        .map_err(|err| ExecError(format!("cannot read {}: {err}", plan_path.display())))?;
+    let plan = schema::Plan::from_json(&bytes).map_err(|err| ExecError(err.to_string()))?;
+    let capture = execute(&plan, exec_root, scratch_parent, TIMEOUT)?;
+    fs::write(capture_path, capture.to_json())
+        .map_err(|err| ExecError(format!("cannot write {}: {err}", capture_path.display())))
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let (plan_path, capture_path) = parse(args)?;
-    let bytes = fs::read(&plan_path).map_err(|err| format!("cannot read {plan_path}: {err}"))?;
-    let plan = schema::Plan::from_json(&bytes).map_err(|err| err.to_string())?;
     let exec_root = env::current_dir().map_err(|err| format!("current dir: {err}"))?;
-    let capture =
-        execute(&plan, &exec_root, &env::temp_dir(), TIMEOUT).map_err(|err| err.to_string())?;
-    fs::write(Path::new(&capture_path), capture.to_json())
-        .map_err(|err| format!("cannot write {capture_path}: {err}"))
+    run_files(
+        Path::new(&plan_path),
+        Path::new(&capture_path),
+        &exec_root,
+        &env::temp_dir(),
+    )
+    .map_err(|err| err.to_string())
 }
 
 /// Runs the command line and returns the process exit code.

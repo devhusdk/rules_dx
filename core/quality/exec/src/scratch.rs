@@ -113,6 +113,14 @@ impl Scratch {
     }
 }
 
+/// A scratch dropped without `close` (an error path) still goes away; `close` stays the way to see a removal error.
+impl Drop for Scratch {
+    #[inline]
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.root));
+    }
+}
+
 fn held(err: &io::Error) -> bool {
     err.kind() == io::ErrorKind::PermissionDenied
         || (cfg!(windows) && err.raw_os_error() == Some(ERROR_SHARING_VIOLATION))

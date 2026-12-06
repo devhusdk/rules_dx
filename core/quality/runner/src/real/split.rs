@@ -32,6 +32,7 @@ const SPAWNING_TYPECHECKERS: &[&str] = &[
     "taplo",
     "terraform",
     "thrift",
+    "ty",
 ];
 
 /// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
@@ -328,7 +329,7 @@ pub(crate) fn split_stage(
 ) -> Result<Stage, RunnerError> {
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
-    if spawns_check(check, tool) && !tool.search_paths.is_empty() {
+    if spawns_check(check, tool) && !tool.search_paths.is_empty() && !super::reads_search_paths(tool_id) {
         return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
     let scratch = fresh_scratch(&backend.scratch_parent, tool_id)?;

@@ -764,6 +764,16 @@ const CASES: &[Case] = &[
         path_tools: &["java", "pkl-lsp.jar", "pkl-lsp-natives.jar"],
     },
     Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "a/a.py",
+        key: "TMPDIR",
+        tool_id: "ty",
+        path_tools: &[],
+    },
+    Case {
         capability: "lint",
         clean_run: nothing,
         config: Some(".perlcriticrc"),

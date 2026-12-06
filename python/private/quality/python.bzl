@@ -21,9 +21,14 @@ TOOLS = {
     },
     "ty": {
         "attr": attr.label(default = "//config:tool_ty", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
+        "reads_resolves": True,
+        "reads_search_paths": True,
+        "reads_sources": True,
         "resources": "medium",
         "shard": "py",
+        "split_typecheck": True,
     },
 }
 

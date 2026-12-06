@@ -1,0 +1,12 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+[
+    real_source_target(
+        name = name,
+        python_srcs = [name + ".py"],
+        tags = ["manual"] if name != "clean" else [],
+    )
+    for name in ["clean", "mismatch"]
+]

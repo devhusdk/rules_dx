@@ -442,7 +442,7 @@ pub(crate) fn write_result(result: &QualityResult, output: &str) -> Result<(), R
     })
 }
 
-fn site_packages(dir: PathBuf) -> PathBuf {
+pub(crate) fn site_packages(dir: PathBuf) -> PathBuf {
     let lib = dir.join("lib");
     if let Ok(entries) = fs::read_dir(&lib) {
         let mut found: Vec<PathBuf> = entries

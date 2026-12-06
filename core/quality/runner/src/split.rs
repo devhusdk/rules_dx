@@ -8,7 +8,7 @@ use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
 use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
-use quality_exec::schema::{self, Capture, Plan};
+use quality_exec::schema::{self, Capture, EXECROOT, Plan};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -66,7 +66,17 @@ fn split_tool(
         edition: entry.edition.clone(),
         extra_env: entry.env.clone(),
         path_tools: entry.path_tools.clone(),
-        search_paths: entry.search_paths.clone(),
+        search_paths: entry
+            .search_paths
+            .iter()
+            .map(|dir| {
+                if real::reads_search_paths(tool_id) {
+                    Path::new(EXECROOT).join(entry::site_packages(dir.clone()))
+                } else {
+                    dir.clone()
+                }
+            })
+            .collect(),
         tool_files,
         upstream_diagnostics: entry.upstream.clone(),
     })

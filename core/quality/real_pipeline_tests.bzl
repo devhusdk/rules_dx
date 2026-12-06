@@ -803,6 +803,16 @@ def real_pipeline_unit_tests(name):
                 "",
             ),
             expect_equal(
+                "reads_search_paths needs the split engine",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_search_paths": True}}),
+                "real aspects: table tool 'biome' sets reads_search_paths without the split engine",
+            ),
+            expect_equal(
+                "a split tool may read its search paths in the plan",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_search_paths": True}}),
+                "",
+            ),
+            expect_equal(
                 "a setting tool with a fallback may run the split engine",
                 real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
                 "",

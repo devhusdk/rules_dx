@@ -1165,8 +1165,14 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
         ),
         &[],
     );
-    assert!(!lua_format_only.contains(&off("stylua")), "{lua_format_only}");
-    assert!(lua_format_only.contains(&off("selene")), "{lua_format_only}");
+    assert!(
+        !lua_format_only.contains(&off("stylua")),
+        "{lua_format_only}"
+    );
+    assert!(
+        lua_format_only.contains(&off("selene")),
+        "{lua_format_only}"
+    );
     assert!(lua_format_only.contains(&off("luals")), "{lua_format_only}");
     let detected = rc(None, &["python"]);
     assert!(detected.contains(&off("pydoclint")), "{detected}");

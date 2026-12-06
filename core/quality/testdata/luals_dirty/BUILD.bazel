@@ -1,0 +1,12 @@
+load("//lua:defs.bzl", "lua_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+lua_library(
+    name = "mismatch",
+    srcs = ["mismatch.lua"],
+    tags = ["manual"],
+)

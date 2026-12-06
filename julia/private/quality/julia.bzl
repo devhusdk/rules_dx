@@ -11,10 +11,12 @@ _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 TOOLS = {
     "jet": {
         "attr": attr.label(default = "//config:tool_jet", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@rules_dx//julia/private/tools/jet:jet",
         "kind": "setting",
         "resources": "heavy",
         "shard": "julia",
+        "split_typecheck": True,
     },
     "julialint": {
         "attr": attr.label(default = "//config:tool_julialint", allow_files = True, cfg = "exec"),

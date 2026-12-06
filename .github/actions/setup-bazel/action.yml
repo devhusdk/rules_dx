@@ -103,34 +103,9 @@ runs:
     - name: Free preinstalled macOS content rules_dx does not use
       if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
       shell: bash
-      run: |
-        state="$RUNNER_TEMP/dx-free-disk"
-        mkdir -p "$state"
-        (
-          set +e
-          (
-            set -e
-            df -h /
-            keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
-            for app in /Applications/Xcode*.app; do
-              if [ ! -L "$app" ] && [ "$(cd "$app" && pwd -P)" != "$keep" ]; then
-                sudo rm -rf "$app" &
-              fi
-            done
-            if [ -n "${ANDROID_HOME:-}" ]; then
-              sudo rm -rf "$ANDROID_HOME" &
-            fi
-            wait
-            find /Applications -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} +
-            echo "kept $keep"
-            df -h /
-          )
-          echo "$?" > "$state/status"
-        ) > "$state/log" 2>&1 < /dev/null &
-        echo "$!" > "$state/pid"
-        for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
-          echo "$var=" >> "$GITHUB_ENV"
-        done
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/free_macos.sh" start
     - name: Free preinstalled Linux content rules_dx does not use
       if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
       shell: bash
@@ -162,7 +137,7 @@ runs:
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}
         output-base: ${{ steps.disk-root.outputs.output-base }}
-        bazelisk-cache: ${{ inputs.local-cache }}
+        bazelisk-cache: true
         disk-cache: ${{ inputs.local-cache }}
         repository-cache: ${{ inputs.local-cache }}
         external-cache: false
@@ -177,6 +152,12 @@ runs:
           ACTION_PATH="$(cygpath -u "$ACTION_PATH")"
         fi
         bash "$ACTION_PATH/startup.sh"
+    - name: Wait for the Xcode deletes so xcode_configure sees a settled /Applications
+      if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/free_macos.sh" wait-xcode
     - name: Start the Bazel server
       shell: bash
       run: bazel info output_base >/dev/null 2>&1 &
@@ -189,19 +170,6 @@ runs:
         echo "path=$path" >> "$GITHUB_OUTPUT"
     - name: Put dx on PATH in the rules_dx repository
       shell: bash
-      run: |
-        # This repository never uses a prebuilt dx: build it from source.
-        if grep -qs '^    name = "rules_dx",$' MODULE.bazel && [ -f cli/cli/BUILD.bazel ]; then
-          # Same flags as tools/ci/check.sh so the analysis cache survives into the check, and no
-          # --lockfile_mode=error here: lock-refresh runs this before dx generate fixes a stale lock.
-          # shellcheck disable=SC2086
-          set -- --allow_analysis_cache_discard=false ${BAZEL_CONFIG-} ${BB_ARGS-} \
-            --@rules_dx//config:clippy_output_diagnostics=true --@rules_dx//config:rustc_output_diagnostics=true \
-            --track_incremental_state --keep_state_after_build
-          bazel build "$@" //cli/cli:dx
-          built="$(bazel cquery "$@" --output=files //cli/cli:dx | grep -v '\.pdb$' | head -n 1)"
-          bin="$RUNNER_TEMP/dx-path"
-          mkdir -p "$bin"
-          cp "$(bazel info execution_root)/$built" "$bin/dx$([ "$RUNNER_OS" = Windows ] && echo .exe)"
-          echo "$bin" >> "$GITHUB_PATH"
-        fi
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: if grep -qs '^    name = "rules_dx",$' MODULE.bazel && [ -f cli/cli/BUILD.bazel ]; then bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"; fi

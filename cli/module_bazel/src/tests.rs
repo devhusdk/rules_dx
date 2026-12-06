@@ -1931,3 +1931,22 @@ fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
         "{text}"
     );
 }
+
+#[test]
+fn value_accessors_view_only_their_own_variant() {
+    let module = parse(
+        "demo(name = \"a\", items = [\"x\"], word = True, table = {\"k\": \"v\"})\n",
+    );
+    let call = module.calls_named("demo").next().expect("call");
+    assert_eq!(
+        call.arg("name").and_then(Value::as_str_literal).map(|literal| literal.value.as_str()),
+        Some("a")
+    );
+    assert_eq!(call.arg("items").and_then(Value::as_list).map(<[Value]>::len), Some(1));
+    assert_eq!(call.arg("word").and_then(Value::as_ident), Some("True"));
+    assert_eq!(call.arg("table").and_then(Value::as_dict).map(<[(Value, Value)]>::len), Some(1));
+    assert!(call.arg("name").and_then(Value::as_list).is_none());
+    assert!(call.arg("items").and_then(Value::as_str_literal).is_none());
+    assert!(call.arg("word").and_then(Value::as_dict).is_none());
+    assert!(call.arg("table").and_then(Value::as_ident).is_none());
+}

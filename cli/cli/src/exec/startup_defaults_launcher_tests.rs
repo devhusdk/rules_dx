@@ -301,7 +301,7 @@ fn init_and_completion_run_without_a_workspace() {
     );
     assert!(out.contains("wrote demo/MODULE.bazel\n"), "{out}");
     assert!(root.join("demo/MODULE.bazel").is_file());
-    assert!(root.join("demo/.dx/pins").is_file());
+    assert!(!root.join("demo/.dx/pins").exists());
     let (code_5, out_3, err_5) = run_dx(
         root,
         &[

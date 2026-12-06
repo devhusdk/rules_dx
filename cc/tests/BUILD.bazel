@@ -73,7 +73,15 @@ rust_test(
     srcs = ["clang_tidy_config.rs"],
     crate_name = "clang_tidy_config_test",
     crate_root = "clang_tidy_config.rs",
-    data = ["//core/quality/configs/clang_tidy:files"],
+    data = [
+        "//core/quality/configs/clang_tidy:files",
+        "@llvm//tools:clang-tidy",
+    ],
+    env = {"DX_CLANG_TIDY": "$(rootpath @llvm//tools:clang-tidy)"},
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
 )
 
 rust_test(

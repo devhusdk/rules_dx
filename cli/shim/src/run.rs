@@ -205,7 +205,7 @@ fn is_bare_fast_command(args: &[OsString]) -> bool {
     let word = |index: usize| -> Option<&str> { args.get(index)?.to_str() };
     match word(0) {
         Some("--help" | "-h" | "version" | "--version") => args.len() == 1,
-        Some("worktree") => matches!(word(1), Some("hook" | "add" | "release")),
+        Some("worktree") => word(1).is_some(),
         Some(_) => args.iter().skip(1).any(|arg| arg == "--help" || arg == "-h"),
         None => false,
     }
@@ -221,6 +221,15 @@ fn from_source(cwd: &Path, own: bool, args: Vec<OsString>) -> Result<i32, Launch
         let built = root.join(FAST_BIN);
         if built.is_file() {
             return exec(&built, args);
+        }
+        // A clone with no build yet (the main clone never builds) falls back to
+        // a dx the user parked at <cache>/source/dx, so `dx worktree add` works.
+        let candidate = protocol::cache_root(&env_get, cfg!(windows))
+            .ok()
+            .flatten()
+            .map(|cache| cache.join("source").join("dx"));
+        if let Some(parked) = candidate.filter(|path| path.is_file()) {
+            return exec(&parked, args);
         }
     }
     let target = if own { OWN_DX } else { DX };
@@ -284,11 +293,12 @@ mod tests {
             &["check", "--help"],
             &["worktree", "hook", "bazel"],
             &["worktree", "add", "x"],
+            &["worktree", "list"],
             &["worktree", "release", "/p"],
         ] {
             assert!(is_bare_fast_command(&args(words)), "{words:?}");
         }
-        for words in [&["check"][..], &["worktree", "list"], &["version", "x"], &[]] {
+        for words in [&["check"][..], &["version", "x"], &[]] {
             assert!(!is_bare_fast_command(&args(words)), "{words:?}");
         }
     }

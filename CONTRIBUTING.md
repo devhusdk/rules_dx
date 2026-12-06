@@ -125,7 +125,7 @@ dx test --affected -- --config=bb
 
 Use these steps when you or an agent start from a fresh Linux checkout, such as a cloud agent container.
 
-1. Install Bazelisk as `bazel` and the global `dx` (or build dx once with `bazel run //cli/cli:dx -- --version`). In this repo `dx` always builds from source and never uses a prebuilt. If the environment has a setup script, put this line in it:
+1. Install Bazelisk as `bazel` and the global `dx`: `bazel build //cli/shim:dx_shim_bin && install -m755 bazel-bin/cli/shim/dx_shim_bin ~/.local/bin/dx`. For `dx worktree` in a clone with no build, park a built dx at `~/.cache/dx/source/dx`. In this repo `dx` always builds from source and never uses a prebuilt. If the environment has a setup script, put this line in it:
 
    ```sh
    dx --version

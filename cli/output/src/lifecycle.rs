@@ -453,6 +453,7 @@ pub struct FinishedCounts {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 /// The wall time of one phase of an umbrella command.
 pub struct PhaseWall {
     /// The phase's own process counts.
@@ -461,6 +462,19 @@ pub struct PhaseWall {
     pub phase: String,
     /// The wall time in milliseconds.
     pub wall_ms: u64,
+}
+
+impl PhaseWall {
+    /// A phase that ran for `wall_ms`, with its own process counts when it ran a build.
+    #[must_use]
+    #[inline]
+    pub const fn new(phase: String, wall_ms: u64, actions: Option<ActionCounts>) -> Self {
+        Self {
+            actions,
+            phase,
+            wall_ms,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

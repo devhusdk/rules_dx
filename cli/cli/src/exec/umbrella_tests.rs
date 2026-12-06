@@ -32,6 +32,12 @@ use std::process;
 
 const NOT_CONVERGED: &str = "dx: not_converged: //test:corpus did not converge: \
                              OSCILLATION after 2 round(s) of lint-tool";
+const BES_EVENTS: &str = concat!(
+    r#"{"id":{"started":{}},"started":{"uuid":"inv-42"}}"#,
+    "\n",
+    r#"{"id":{"optionsParsed":{}},"optionsParsed":{"cmdLine":["--bes_backend=grpcs://bes.example.com","--bes_header=x-api-key=hunter2","--bes_results_url=https://app.example.com/invocation/"]}}"#,
+);
+
 const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
 const PATCHED_MODULE: &str = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\"//patches/m:a.patch\"],\n    version = \"1.0.0\",\n)\n";
 
@@ -655,12 +661,6 @@ fn check_json_counts_the_shared_quality_build_once() {
     assert_eq!(finished_actions(&out), Some(counts));
 }
 
-const BES_EVENTS: &str = concat!(
-    r#"{"id":{"started":{}},"started":{"uuid":"inv-42"}}"#,
-    "\n",
-    r#"{"id":{"optionsParsed":{}},"optionsParsed":{"cmdLine":["--bes_backend=grpcs://bes.example.com","--bes_header=x-api-key=hunter2","--bes_results_url=https://app.example.com/invocation/"]}}"#,
-);
-
 fn bes_harness(name: &str) -> Harness {
     let mut harness = umbrella_clean(name);
     harness.build_metrics = Some(format!(
@@ -673,7 +673,7 @@ fn bes_harness(name: &str) -> Harness {
 fn without_phase_noise(err: &str) -> String {
     err.lines()
         .filter(|line| *line != "no findings in 1 target(s)" && !line.starts_with("dx: phase "))
-        .map(|line| format!("{line}\n"))
+        .flat_map(|line| [line, "\n"])
         .collect()
 }
 
@@ -741,7 +741,10 @@ fn check_json_carries_the_bes_url_and_phase_times() {
         "{out}"
     );
     let phases = finished["phases"].as_array().expect("phases");
-    let names: Vec<&str> = phases.iter().filter_map(|p| p["phase"].as_str()).collect();
+    let names: Vec<&str> = phases
+        .iter()
+        .filter_map(|entry| entry["phase"].as_str())
+        .collect();
     assert_eq!(names, ["generate", "format", "lint", "typecheck"], "{out}");
     assert!(
         phases.iter().all(|phase| phase["wall_ms"].is_u64()),

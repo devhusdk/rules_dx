@@ -399,35 +399,23 @@ pub struct Env<'a> {
 #[derive(Debug, Default)]
 /// The action tally.
 pub struct ActionTally {
-    bes_url: RefCell<Option<String>>,
     bes_shown: Cell<bool>,
+    bes_url: RefCell<Option<String>>,
     phase: RefCell<Option<ActionCounts>>,
     total: RefCell<Option<ActionCounts>>,
 }
 impl ActionTally {
-    /// The BES results URL, once: the first call after a build reported it.
+    /// The BES results URL, when a build reported one.
     #[inline]
-    pub fn take_unshown_bes_url(&self) -> Option<String> {
-        let url = self
-            .bes_url
-            .borrow()
-            .clone()
-            .filter(|_| !self.bes_shown.get());
-        self.bes_shown.set(self.bes_shown.get() || url.is_some());
-        url
-    }
-
-    /// The counts recorded since the last call.
-    #[inline]
-    pub fn take_phase(&self) -> Option<ActionCounts> {
-        self.phase.borrow_mut().take()
+    pub fn bes_url(&self) -> Option<String> {
+        self.bes_url.borrow().clone()
     }
 
     /// Implements record.
     #[inline]
-    pub fn record(&self, counts: ActionCounts) {
-        for held in [&self.phase, &self.total] {
-            let mut held = held.borrow_mut();
+    pub fn record(&self, counts: &ActionCounts) {
+        for cell in [&self.phase, &self.total] {
+            let mut held = cell.borrow_mut();
             let sum = held.take().unwrap_or_default() + counts.clone();
             *held = Some(sum);
         }
@@ -442,10 +430,22 @@ impl ActionTally {
         }
     }
 
-    /// The BES results URL, when a build reported one.
+    /// The counts recorded since the last call.
     #[inline]
-    pub fn bes_url(&self) -> Option<String> {
-        self.bes_url.borrow().clone()
+    pub fn take_phase(&self) -> Option<ActionCounts> {
+        self.phase.borrow_mut().take()
+    }
+
+    /// The BES results URL, once: the first call after a build reported it.
+    #[inline]
+    pub fn take_unshown_bes_url(&self) -> Option<String> {
+        let url = self
+            .bes_url
+            .borrow()
+            .clone()
+            .filter(|_| !self.bes_shown.get());
+        self.bes_shown.set(self.bes_shown.get() || url.is_some());
+        url
     }
 
     /// Implements total.
@@ -717,7 +717,7 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
         process_kinds: summary.process_kinds,
         process_total: summary.process_total,
     };
-    tally.record(counts.clone());
+    tally.record(&counts);
     Some(counts)
 }
 
@@ -741,7 +741,12 @@ pub fn print_actions(output: OutputMode, tally: &ActionTally, err: &mut dyn Writ
 #[inline]
 pub fn wall_time(elapsed: Duration) -> String {
     let seconds = elapsed.as_secs();
-    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
+    let minutes_total = seconds.div_euclid(60);
+    match (
+        minutes_total.div_euclid(60),
+        minutes_total.rem_euclid(60),
+        seconds.rem_euclid(60),
+    ) {
         (0, 0, _) => format!("{:.1}s", elapsed.as_secs_f64()),
         (0, minutes, rest) => format!("{minutes}m{rest:02}s"),
         (hours, minutes, rest) => format!("{hours}h{minutes:02}m{rest:02}s"),
@@ -770,11 +775,11 @@ pub fn print_phase(
     err: &mut dyn Write,
 ) -> Option<ActionCounts> {
     let counts = tally.take_phase();
-    let url = tally.take_unshown_bes_url();
+    let unshown = tally.take_unshown_bes_url();
     if !dx_output::dx_text_visible(&output) {
         return counts;
     }
-    if let Some(url) = url {
+    if let Some(url) = unshown {
         dx_output::write_stderr(err, format_args!("dx: BES results: {url}\n"));
     }
     dx_output::write_stderr(

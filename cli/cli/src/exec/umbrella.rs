@@ -1238,11 +1238,11 @@ fn run_step(
         )
     };
     let elapsed = started.elapsed();
-    run.walls.push(PhaseWall {
-        actions: print_phase(output, base.actions, (label, elapsed), err),
-        phase: label.to_owned(),
-        wall_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
-    });
+    run.walls.push(PhaseWall::new(
+        label.to_owned(),
+        u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+        print_phase(output, base.actions, (label, elapsed), err),
+    ));
     if effects.touched() {
         run.last_touched = Some(index);
     }

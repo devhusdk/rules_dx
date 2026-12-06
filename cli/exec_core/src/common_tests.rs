@@ -182,8 +182,8 @@ fn actions_line_formats_action_counts() {
         local: 4,
         ..ActionCounts::default()
     };
-    tally.record(counts.clone());
-    tally.record(counts);
+    tally.record(&counts);
+    tally.record(&counts);
     print_actions(OutputMode::Json, &tally, &mut err);
     print_actions(OutputMode::Text { quiet: true }, &tally, &mut err);
     assert!(err.is_empty(), "{err:?}");
@@ -1349,7 +1349,7 @@ fn print_phase_splits_the_tally_per_phase_and_shows_the_url_once() {
     let tally = ActionTally::default();
     tally.record_bes_url("https://bes.example/invocation/a".to_owned());
     tally.record_bes_url("https://bes.example/invocation/b".to_owned());
-    tally.record(ActionCounts {
+    tally.record(&ActionCounts {
         process_kinds: [("local".to_owned(), 2)].into(),
         process_total: 2,
         ..ActionCounts::default()

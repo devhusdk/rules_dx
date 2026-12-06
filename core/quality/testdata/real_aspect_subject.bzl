@@ -369,6 +369,7 @@ REAL_SUBJECT_BY_CLASS = {
     "dockerfile": _real_aspect_subject,
     "helm": _real_aspect_subject,
     "kubernetes": _real_aspect_subject,
+    "lua": _real_aspect_subject,
     "make": _real_aspect_subject,
     "markdown": real_core_aspect_subject,
     "terraform": _real_aspect_subject,

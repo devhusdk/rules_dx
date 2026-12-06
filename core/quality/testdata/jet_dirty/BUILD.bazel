@@ -1,0 +1,12 @@
+load("//julia:defs.bzl", "julia_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+julia_library(
+    name = "buggy",
+    srcs = ["buggy.jl"],
+    tags = ["manual"],
+)

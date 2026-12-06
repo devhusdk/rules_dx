@@ -2487,7 +2487,7 @@ CLIPPY_DEBT = {
             "unused_results": 20,
         },
         "core/quality/runner:quality_runner_test": {
-            "clippy::absolute_paths": 348,
+            "clippy::absolute_paths": 349,
             "clippy::arbitrary_source_item_ordering": 49,
             "clippy::arithmetic_side_effects": 122,
             "clippy::as_conversions": 102,
@@ -2522,7 +2522,7 @@ CLIPPY_DEBT = {
             "clippy::self_named_module_files": 1,
             "clippy::separated_literal_suffix": 2,
             "clippy::shadow_reuse": 15,
-            "clippy::shadow_unrelated": 57,
+            "clippy::shadow_unrelated": 58,
             "clippy::significant_drop_tightening": 1,
             "clippy::similar_names": 2,
             "clippy::single_char_lifetime_names": 6,

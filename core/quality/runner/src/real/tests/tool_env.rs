@@ -64,13 +64,19 @@ fn recorded(
         *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = dirs;
         *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
     }
-    // zanuda reports through a file it was told to write.
+    // zanuda, jet and luals report through a file they were told to write.
     if let Some(report) = argv
         .iter()
-        .position(|arg| arg == "-ordjsonl")
+        .position(|arg| arg == "-ordjsonl" || (arg == "--report" && argv.iter().any(|arg| arg == "--scratch")))
         .and_then(|at| argv.get(at.saturating_add(1)))
     {
         std::fs::write(report, "")?;
+    }
+    if let Some(report) = argv
+        .iter()
+        .find_map(|arg| arg.to_str()?.strip_prefix("--check_out_path="))
+    {
+        std::fs::write(report, "[]")?;
     }
     SPAWNED
         .lock()
@@ -486,6 +492,26 @@ const CASES: &[Case] = &[
         file: "schema/a.thrift",
         key: "TMPDIR",
         tool_id: "thrift",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "pkg/a.jl",
+        key: "TMPDIR",
+        tool_id: "jet",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: Some("lua/.luarc.json"),
+        edition: None,
+        file: "lua/a.lua",
+        key: "TMPDIR",
+        tool_id: "luals",
         path_tools: &[],
     },
     Case {

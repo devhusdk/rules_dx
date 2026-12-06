@@ -9,6 +9,8 @@ use super::{Invocation, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::BTreeSet;
 use quality_adapter::commands;
+use quality_exec::schema::SCRATCH_JSON;
+use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
@@ -18,6 +20,8 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("credo"),
     row("elvis"),
     row("flatc"),
+    row("jet"),
+    row("luals"),
     row("markdown_check"),
     row("regal"),
     row("thrift"),
@@ -68,7 +72,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
     match capability {
         "typecheck" => matches!(
             tool_id,
-            "capnp" | "cue" | "flatc" | "pkl" | "taplo" | "thrift"
+            "capnp" | "cue" | "flatc" | "jet" | "luals" | "pkl" | "taplo" | "thrift"
         ),
         "lint" => matches!(
             tool_id,
@@ -201,6 +205,8 @@ pub(super) fn plan(
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "weeder" => weeder_step(input, root, &mut made)?,
         "zanuda" => return zanuda(input, files, root),
+        "jet" => return jet(input, files, root),
+        "luals" => return luals(input, files, root),
         _ => {
             return Err(execution(
                 tool_id,
@@ -404,6 +410,90 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
             &list,
             &report,
             &disabled,
+        )],
+        made,
+    })
+}
+
+/// The directory a tool of this kind makes under the scratch root for its report, and the report path inside it.
+fn work_report(
+    input: &CheckInput<'_>,
+    tool_id: &str,
+    dir: &str,
+    report_name: &str,
+    root: &str,
+) -> Result<(PathBuf, PathBuf, Made), RunnerError> {
+    let work = input.scratch_root.join(dir);
+    let report = work.join(report_name);
+    let mut made = Made::default();
+    made.dirs.push(tokenized(tool_id, root, work.as_os_str())?);
+    made.outputs
+        .push(tokenized(tool_id, root, report.as_os_str())?);
+    Ok((work, report, made))
+}
+
+/// One `jet` run over the staged project, reporting into a file it is told to write.
+fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "jet";
+    if files.is_empty() {
+        return Ok(Explicit {
+            invocations: Vec::new(),
+            made: Made::default(),
+        });
+    }
+    let (_, report, made) = work_report(input, TOOL, ".dx-jet", "report.json", root)?;
+    Ok(Explicit {
+        invocations: vec![commands::jet_check(
+            &input.tool.binary,
+            &input.scratch_root.join("dx-jet/config.toml"),
+            input.scratch_root,
+            &report,
+        )],
+        made,
+    })
+}
+
+/// One `lua-language-server --check` over the scratch root, with the `.luarc.json` it reads made first.
+fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "luals";
+    let config = required(TOOL, input)?;
+    if files.is_empty() {
+        return Ok(Explicit {
+            invocations: Vec::new(),
+            made: Made::default(),
+        });
+    }
+    let bytes = input.tool.bound_config().ok_or_else(|| {
+        execution(
+            TOOL,
+            format!("read luals config: {} is not staged", config.display()),
+        )
+    })?;
+    let consumer: Value = serde_json::from_slice(bytes).map_err(|err| {
+        execution(
+            TOOL,
+            format!("luals config is not plain JSON (.jsonc is unsupported): {err}"),
+        )
+    })?;
+    let (work, report, mut made) = work_report(input, TOOL, ".dx-luals", "check.json", root)?;
+    // The text is JSON, so the library path carries the escaped root token.
+    let library = input
+        .staged
+        .iter()
+        .any(|name| name.starts_with("dx-luals/mod/"))
+        .then(|| PathBuf::from(format!("{SCRATCH_JSON}/dx-luals/mod")));
+    let luarc = work.join("luarc.json");
+    made.files.push((
+        tokenized(TOOL, root, luarc.as_os_str())?,
+        commands::luals_luarc(&consumer, library.as_deref(), &["dx-luals", ".dx-luals"]),
+    ));
+    Ok(Explicit {
+        invocations: vec![commands::luals_check(
+            &input.tool.binary,
+            input.scratch_root,
+            &work,
+            &report,
+            &luarc,
         )],
         made,
     })

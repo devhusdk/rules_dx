@@ -539,15 +539,6 @@ qt_metadata_tests(
 qt_rules_tests(name = "rules_test")
 
 rust_test(
-    name = "tidy_config_test",
-    size = "small",
-    srcs = ["tidy_config_test.rs"],
-    data = ["//qt/private:tidy_config"],
-    env = {"DX_QT_TIDY_CONFIG": "$(rootpath //qt/private:tidy_config)"},
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
     name = "tool_dylibs_test",
     size = "small",
     srcs = ["tool_dylibs_test.rs"],

@@ -665,6 +665,16 @@ const CASES: &[Case] = &[
     },
     Case {
         capability: "lint",
+        clean_run: nothing,
+        config: Some("fsharplint.json"),
+        edition: None,
+        file: "a/a.fs",
+        key: "TMPDIR",
+        tool_id: "fsharplint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
         clean_run: pmd_clean,
         config: Some("ruleset.xml"),
         edition: None,
@@ -1542,6 +1552,24 @@ fn helper_tool(root: &Path, name: &str) -> PathTool {
 
 /// The tool a case runs: toolchain tools keep their relative paths, and every runfiles case gets an absolute binary with its own runfiles laid out beside it.
 /// Jars that hold a semanticdb member, as the full runner extracts them before a scalafix spawn.
+fn fsharplint_files() -> Vec<(String, Vec<u8>)> {
+    vec![
+        (
+            "dx-fsharplint/context.json".to_owned(),
+            br#"{"defines":["DEBUG"],"langversion":"8.0","refs":["dx-fsharplint/ref/0-lib.dll"],"sources":["a/a.fs"]}"#.to_vec(),
+        ),
+        ("dx-fsharplint/ref/0-lib.dll".to_owned(), Vec::new()),
+    ]
+}
+
+fn with_nested_sqlfluff(mut files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    files.push((
+        "db/.sqlfluff".to_owned(),
+        b"[sqlfluff]\nmax_line_length = 80\n".to_vec(),
+    ));
+    files
+}
+
 fn scalafix_jars() -> Vec<(String, Vec<u8>)> {
     let mut writer = dx_archive_testing::RawZip::new();
     writer
@@ -1599,19 +1627,13 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
                 ("dx-dialyzer/pa/c.beam".to_owned(), Vec::new()),
                 ("dx-dialyzer/plt/000-core.plt".to_owned(), Vec::new()),
             ],
+            "fsharplint" => fsharplint_files(),
             "weeder" => vec![("weeder.hie/A.hie".to_owned(), Vec::new())],
             "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
             "spotbugs" => vec![("dx-spotbugs/owned/a.jar".to_owned(), Vec::new())],
             "scalafix" => scalafix_jars(),
             // A nested config makes the plan merge it and write the result beside the files.
-            "sqlfluff" => {
-                let mut files = configured.tool_files;
-                files.push((
-                    "db/.sqlfluff".to_owned(),
-                    b"[sqlfluff]\nmax_line_length = 80\n".to_vec(),
-                ));
-                files
-            }
+            "sqlfluff" => with_nested_sqlfluff(configured.tool_files),
             _ => configured.tool_files,
         },
         ..configured

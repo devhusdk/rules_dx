@@ -903,6 +903,8 @@ REAL_RESULT_CASES = [
         "contains": ["Unformatted.cs"],
         "absent": ["Fatal error"],
     },
+    _split_case("fsharplint", "lint", "fsharp", "clean", "//core/quality/testdata/fsharp_owned:clean", "core/quality/testdata/fsharp_owned/Clean.fs", "FSharpLint"),
+    _split_case("fsharplint", "lint", "fsharp", "dirty", "//core/quality/testdata/fsharp_owned:lint_dirty", "core/quality/testdata/fsharp_owned/LintDirty.fs", "redundant"),
     _split_case("fantomas", "format", "fsharp", "clean", "//core/quality/testdata/fsharp_owned:clean", "core/quality/testdata/fsharp_owned/Clean.fs", "file is not formatted"),
     _split_case("fantomas", "format", "fsharp", "unformatted", "//core/quality/testdata/fsharp_owned:unformatted", "core/quality/testdata/fsharp_owned/Unformatted.fs", "file is not formatted"),
     _split_case("gofumpt", "format", "go", "clean", "//go/tests/conformance:conformance", "go/tests/conformance/greet.go", "file is not formatted", config = "default"),

@@ -65,6 +65,14 @@ const TY: Tool = Tool {
 
 const TY_NOTEBOOK: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": null, \"metadata\": {}, \"outputs\": [], \"source\": [\"x = 1\"]}], \"metadata\": {\"language_info\": {\"name\": \"python\"}}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
 
+const FSHARPLINT: Tool = Tool {
+    class: "fsharp",
+    file: "src/a.fs",
+    id: "fsharplint",
+};
+
+const FSHARPLINT_CONTEXT: &str = r#"{"defines":["DEBUG"],"langversion":"8.0","refs":["dx-fsharplint/ref/0-lib.dll"],"sources":["src/a.fs"]}"#;
+
 const FIX_ROUTES: &[FixRoute] = &[
     FixRoute {
         accept: &[0, 2, 8],
@@ -369,7 +377,6 @@ const UPSTREAM_ONLY: &[Upstream] = &[
 
 const FULL_RUNNER_ONLY: &[&str] = &[
     "buf",
-    "fsharplint",
     "helm",
 ];
 
@@ -1758,6 +1765,65 @@ fn argv_pairs(argv: &[String], flag: &str) -> Vec<String> {
         .filter(|pair| pair[0] == flag)
         .map(|pair| pair[1].clone())
         .collect()
+}
+
+#[test]
+fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
+    let (dir, root, request) = tool_request(&FSHARPLINT, "lint", "module A\n");
+    let context = root.join("context.json");
+    fs::write(&context, FSHARPLINT_CONTEXT).unwrap();
+    let lib = root.join("lib.dll");
+    fs::write(&lib, [0u8, 159, 146, 150]).unwrap();
+    with_tool_files(
+        &request,
+        "fsharplint",
+        &[
+            ("dx-fsharplint/context.json", &context),
+            ("dx-fsharplint/ref/0-lib.dll", &lib),
+        ],
+    );
+    let (plan_path, planned) = planned_from(&root, &request);
+    let argv = check_argv(&planned);
+    let staged = format!("{SCRATCH}/src/a.fs");
+    let wanted = [
+        ("--compile", staged.clone()),
+        ("--ref", format!("{SCRATCH}/dx-fsharplint/ref/0-lib.dll")),
+        ("--define", "DEBUG".to_owned()),
+        ("--langversion", "8.0".to_owned()),
+    ];
+    for (flag, value) in wanted {
+        assert_eq!(argv_pairs(&argv, flag), vec![value], "{argv:?}");
+    }
+    assert_eq!(argv.last(), Some(&staged));
+    assert_eq!(
+        planned.stages[0].tool_files.len(),
+        2,
+        "exec stages the context and the assembly"
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(argv[1..].to_vec(), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn fsharplint_refuses_a_target_without_a_compile_context() {
+    let (_dir, root, request) = tool_request(&FSHARPLINT, "lint", "module A\n");
+    let err = plan(
+        request.to_str().unwrap(),
+        root.join("plan.json").to_str().unwrap(),
+    )
+    .unwrap_err();
+    assert!(format!("{err:?}").contains("compile context"), "{err:?}");
 }
 
 #[test]

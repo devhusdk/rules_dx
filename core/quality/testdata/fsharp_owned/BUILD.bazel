@@ -44,3 +44,11 @@ fsharp_library(
     ],
     deps = ["@nuget//fsharp.core"],
 )
+
+fsharp_library(
+    name = "lint_dirty",
+    testonly = True,
+    srcs = ["LintDirty.fs"],
+    tags = ["manual"],
+    deps = ["@nuget//fsharp.core"],
+)

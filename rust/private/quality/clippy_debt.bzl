@@ -1067,7 +1067,7 @@ CLIPPY_DEBT = {
             "unused_results": 1,
         },
         "cli/exec_quality:dx_exec_quality": {
-            "clippy::absolute_paths": 3,
+            "clippy::absolute_paths": 2,
             "clippy::arithmetic_side_effects": 14,
             "clippy::as_conversions": 12,
             "clippy::else_if_without_else": 4,
@@ -1087,7 +1087,7 @@ CLIPPY_DEBT = {
             "missing_debug_implementations": 1,
         },
         "cli/exec_quality:dx_exec_quality_test": {
-            "clippy::absolute_paths": 8,
+            "clippy::absolute_paths": 6,
             "clippy::arithmetic_side_effects": 15,
             "clippy::as_conversions": 21,
             "clippy::else_if_without_else": 4,
@@ -1677,7 +1677,7 @@ CLIPPY_DEBT = {
             "clippy::missing_trait_methods": 2,
         },
         "cli/plan:dx_plan": {
-            "clippy::absolute_paths": 41,
+            "clippy::absolute_paths": 39,
             "clippy::arbitrary_source_item_ordering": 14,
             "clippy::arithmetic_side_effects": 19,
             "clippy::as_conversions": 4,
@@ -1708,7 +1708,7 @@ CLIPPY_DEBT = {
             "clippy::pub_use": 43,
             "clippy::rest_pattern_accessible_field": 39,
             "clippy::self_named_module_files": 5,
-            "clippy::shadow_reuse": 56,
+            "clippy::shadow_reuse": 55,
             "clippy::shadow_unrelated": 7,
             "clippy::similar_names": 2,
             "clippy::single_char_lifetime_names": 21,
@@ -1724,7 +1724,7 @@ CLIPPY_DEBT = {
             "unused_results": 46,
         },
         "cli/plan:dx_plan_test": {
-            "clippy::absolute_paths": 72,
+            "clippy::absolute_paths": 70,
             "clippy::arbitrary_source_item_ordering": 16,
             "clippy::arithmetic_side_effects": 28,
             "clippy::as_conversions": 31,
@@ -1760,7 +1760,7 @@ CLIPPY_DEBT = {
             "clippy::renamed_function_params": 1,
             "clippy::rest_pattern_accessible_field": 63,
             "clippy::self_named_module_files": 5,
-            "clippy::shadow_reuse": 78,
+            "clippy::shadow_reuse": 74,
             "clippy::shadow_unrelated": 63,
             "clippy::similar_names": 5,
             "clippy::single_char_lifetime_names": 22,
@@ -1779,9 +1779,6 @@ CLIPPY_DEBT = {
             "unfulfilled_lint_expectations": 1,
             "unused_qualifications": 30,
             "unused_results": 105,
-        },
-        "cli/process:dx_process_test": {
-            "clippy::absolute_paths": 1,
         },
         "cli/roots:dx_roots": {
             "clippy::exhaustive_enums": 1,
@@ -2349,7 +2346,7 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 115,
             "clippy::redundant_pattern_matching": 16,
             "clippy::redundant_type_annotations": 5,
-            "clippy::rest_pattern_accessible_field": 144,
+            "clippy::rest_pattern_accessible_field": 110,
             "clippy::return_and_then": 1,
             "clippy::self_named_module_files": 1,
             "clippy::separated_literal_suffix": 2,
@@ -3341,9 +3338,6 @@ CLIPPY_DEBT = {
         },
         "tools/ci:config_consistency_test": {
             "clippy::pattern_type_mismatch": 5,
-        },
-        "tools/ci:e2e_scope_test": {
-            "unused_results": 1,
         },
         "tools/ci:input_validation_test": {
             "clippy::pattern_type_mismatch": 3,

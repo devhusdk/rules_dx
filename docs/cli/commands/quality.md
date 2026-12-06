@@ -301,9 +301,11 @@ The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-t
 
 `shfmt` runs in simplify mode, so it also simplifies code. It picks the shell dialect from the shebang or the file extension.
 
-`vale` runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = warning`, with `write-good.Passive` on, `write-good.E-Prime` off because it contradicts `Passive`, and `Vale.Spelling` off because spelling is left to `typos` and the project's own vocabulary. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings.
+`vale` runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = suggestion`, with `write-good.Passive` on, `write-good.E-Prime` off because it contradicts `Passive`, and `Vale.Spelling` off because spelling is left to `typos` and the project's own vocabulary. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings, and `write-good.So` is a suggestion.
 
-`typos` checks file names and contents in the `en-us` locale, includes hidden files, and skips lockfiles and generated files.
+`typos` checks file names and contents in the default `en` locale, which accepts both US and UK spellings, includes hidden files, and skips lockfiles and generated files.
+
+`checkmake` leaves `minphony` off because the required targets are the project's own; every other rule is on. `qmllint` enables the `Void` category, so `void expr` statements are findings. `qmlformat` writes `\n` line endings on every host, and `tombi` and `taplo` share a width of 80 columns.
 
 `hlint` takes its config from `core/quality/configs/hlint/`. It turns on every hint group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`, `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
 

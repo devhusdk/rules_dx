@@ -20,7 +20,7 @@ tools/dx test //fortran/...
 ### Modules
 
 A source can `use` modules from the targets in its `deps`. It cannot `use` a
-module from another source of the same target. So put each module that other
+module from another source of the same target, so put each module that other
 code uses in its own `fortran_library`, and share it through `deps`:
 
 ```python

@@ -1232,6 +1232,12 @@ qml_sources(
 )
 
 qml_sources(
+    name = "qml_void",
+    srcs = ["VoidDirty.qml"],
+    tags = ["manual"],
+)
+
+qml_sources(
     name = "qml_unformatted",
     srcs = ["Unformatted.qml"],
     tags = ["manual"],

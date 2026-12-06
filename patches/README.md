@@ -22,7 +22,7 @@ This page helps you add, change or drop a patch that rules_dx applies to another
 
    It copies each Version from `MODULE.bazel` and fails when a patch that `MODULE.bazel` applies is missing from this page, or a row names a patch that `MODULE.bazel` does not apply.
 
-Bazel applies a `single_version_override` only in the root module and reads its patches from the root repository. So `dx generate --apply` copies the patches into a consumer's `third_party/rules_dx/`, writes the same overrides into `third_party/rules_dx/rules_dx.MODULE.bazel`, and includes that file from the consumer's `MODULE.bazel`.
+Bazel applies a `single_version_override` only in the root module and reads its patches from the root repository, so `dx generate --apply` copies the patches into a consumer's `third_party/rules_dx/`, writes the same overrides into `third_party/rules_dx/rules_dx.MODULE.bazel`, and includes that file from the consumer's `MODULE.bazel`.
 
 Root-only entries (patches that only make sense in the rules_dx repository itself) are not applied for users: `dx generate` leaves them out of `rules_dx.MODULE.bazel`.
 

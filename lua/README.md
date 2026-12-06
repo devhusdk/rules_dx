@@ -168,7 +168,7 @@ of plain `require` calls, found with a Lua parser.
   library.
 - Standard library modules and `runfiles` need no dep.
 - A third-party module resolves through the lock. You need no directive.
-- `require` inside `pcall` or `xpcall` is optional and is skipped. So are
+- `require` inside `pcall` or `xpcall` is optional and is skipped, as are
   dynamic names, an aliased `require` (`local r = require`) and text in
   comments or strings.
 - `strip_import_prefix` and `import_prefix` are never generated. A

@@ -43,6 +43,8 @@ workspace_policy(
         "//core/quality/configs/elvis:config",
         "//core/quality/configs/perlcritic:config",
         "//core/quality/configs/pmd:config",
+        "//core/quality/configs/qmlformat:config",
+        "//core/quality/configs/qmllint:config",
         "//core/quality/configs/redocly:config",
         "//core/quality/configs/regal:config",
         "//core/quality/configs/roslyn:config",

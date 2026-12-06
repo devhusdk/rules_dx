@@ -5,7 +5,7 @@ enabled = false
 enabled = false
 
 [format.rules]
-indent-width = 2
+# line-width: matches taplo column_width, the other TOML formatter
 line-width = 80
 
 [lint.rules]
@@ -13,5 +13,6 @@ dotted-keys-out-of-order = "error"
 key-empty = "error"
 tables-out-of-order = "error"
 
+# schema.enabled: project input, schema lookups need the network and the project catalog
 [schema]
 enabled = false

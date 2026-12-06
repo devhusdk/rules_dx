@@ -2688,13 +2688,23 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_make_lint_project_targets_pass",
+        capability = "lint",
+        tool = "checkmake",
+        binary = "@dx_tools//:checkmake",
+        source_class = "make",
+        generated = {
+            "matrix/make_project_targets/Makefile": ".PHONY: build\nbuild:\n\t@echo build\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_make_lint_fail",
         capability = "lint",
         tool = "checkmake",
         binary = "@dx_tools//:checkmake",
         source_class = "make",
         generated = {
-            "matrix/make_dirty/Makefile": "all:\n\t@echo all\n",
+            "matrix/make_dirty/Makefile": ".PHONY: all\nall:\n\t@echo one\nall:\n\t@echo two\n",
         },
     ),
     matrix_case(
@@ -2709,6 +2719,32 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
         tool_env = ["docstrfmt=RUNFILES_DIR=$TEST_SRCDIR"],
+    ),
+    matrix_case(
+        name = "matrix_rst_format_wide_pass",
+        capability = "format",
+        tool = "docstrfmt",
+        binary = "//core/quality/tools/python:docstrfmt",
+        source_class = "rst",
+        generated = {
+            "matrix/rst_format_wide/index.rst": "#######\n Title\n#######\n\nThis line is long enough to pass eighty columns but stays below the eighty eight limit.\n",
+        },
+        platforms = ["linux_x86_64"],
+        config = "//core/quality/configs/docstrfmt:config.toml",
+        tool_env = ["docstrfmt=RUNFILES_DIR=$TEST_SRCDIR"],
+    ),
+    matrix_case(
+        name = "matrix_make_format_defaults_pass",
+        capability = "format",
+        tool = "mbake",
+        binary = "//core/quality/tools/python:mbake",
+        source_class = "make",
+        generated = {
+            "matrix/make_format_defaults/Makefile": "build:\n\t@echo build\n\ntest:\n\t@echo test\n",
+        },
+        platforms = ["linux_x86_64"],
+        config = "//core/quality/configs/mbake:config.toml",
+        tool_env = ["mbake=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_rst_format_fail",
@@ -2868,6 +2904,16 @@ FILE_FAMILY_CASES = [
         source_class = "text",
         generated = {
             "matrix/typos_clean.txt": "say the word\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_text_typos_locale_pass",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "text",
+        generated = {
+            "matrix/typos_locale.txt": "the colour of the neighbour\n",  # spellchecker:disable-line
         },
     ),
     matrix_case(

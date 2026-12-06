@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_markdown_lint_profile_suggestion
+capability LINT
+stages 1
+stage vale classes=markdown sources=matrix/vale_profile_suggestion.md
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING vale write-good.So matrix/vale_profile_suggestion.md 14 17 fixable=false "Don't start a sentence with 'So '."
+terminal 1
+terminal WARNING vale write-good.So matrix/vale_profile_suggestion.md 14 17 fixable=false "Don't start a sentence with 'So '."
+replacements 0

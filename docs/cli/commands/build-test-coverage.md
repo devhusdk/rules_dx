@@ -288,7 +288,7 @@ Write the marker in a comment of the file's language:
 | `--` | Haskell, Lua |
 | `(* *)` | OCaml |
 
-A marker that covers no instrumented line fails the `min` gate. So does a marker that excludes every instrumented line of a file.
+A marker that covers no instrumented line fails the `min` gate. A marker that excludes every instrumented line of a file fails it too.
 
 ## Signals
 

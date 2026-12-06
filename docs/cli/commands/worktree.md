@@ -325,8 +325,8 @@ A new server starts when both hold:
 
 A busy server runs a command now. An idle server does not count against the
 build slots, though its memory still counts in `MemAvailable`. A server younger
-than 3 minutes counts at a full slot's memory. So does a server admitted in the
-last 3 minutes that has not started yet. When no other server runs, the server
+than 3 minutes counts at a full slot's memory. A server admitted in the
+last 3 minutes that has not started yet counts the same. When no other server runs, the server
 starts at once. Admissions take turns under a lock. Outside Linux only the
 server count applies.
 

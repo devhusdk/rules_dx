@@ -1,5 +1,6 @@
 """Fails analysis unless the target platform resolves to the expected C and C++ toolchain."""
 
+load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_tools//tools/cpp:toolchain_utils.bzl", "find_cpp_toolchain", "use_cpp_toolchain")
 
 APPLE_SUPPORT_TOOLCHAIN_ID = str(Label("@apple_support//toolchain:toolchain"))
@@ -20,3 +21,15 @@ resolved_cc_toolchain = rule(
     fragments = ["cpp"],
     toolchains = use_cpp_toolchain(),
 )
+
+def _analyzes_impl(ctx):
+    return analysistest.end(analysistest.begin(ctx))
+
+_macos_arm64_analyzes_test = analysistest.make(
+    _analyzes_impl,
+    config_settings = {"//command_line_option:platforms": [str(Label("//tools/platforms:macos_arm64"))]},
+)
+
+def resolved_cc_toolchain_analyzes_test(name, target):
+    """Analyzes `target` for macos_arm64: it must pass or be skipped on a host that cannot resolve the Apple toolchain, never fail."""
+    _macos_arm64_analyzes_test(name = name, target_under_test = target)

@@ -1,4 +1,5 @@
 load("@crates//:crates.bzl", "aliases")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
@@ -16,7 +17,7 @@ load(":macos_link_flags.bzl", "macos_link_flags_tests")
 load(":msvc_repos_tests.bzl", "msvc_repos_tests", "msvc_unaccepted_directory_tests", "msvc_unavailable_tests", "msvc_unsupported_tests")
 load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
 load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
-load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain")
+load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain", "resolved_cc_toolchain_analyzes_test")
 load(":toolchain_tests.bzl", "GCC_CROSS_BUILD_HOST", "GCC_X86_64_CROSS_BUILD_HOST", "cc_toolchain_identity_tests")
 
 # gazelle:lang rust,dx_dispatch
@@ -971,7 +972,12 @@ resolved_cc_toolchain(
     target_compatible_with = [
         "@platforms//cpu:arm64",
         "@platforms//os:macos",
-    ],
+    ] if "@platforms//os:macos" in HOST_CONSTRAINTS else ["@platforms//:incompatible"],
+)
+
+resolved_cc_toolchain_analyzes_test(
+    name = "macos_arm64_cc_analyzes_test",
+    target = ":macos_arm64_cc",
 )
 
 filegroup(

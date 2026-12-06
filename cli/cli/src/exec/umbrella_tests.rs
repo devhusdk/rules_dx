@@ -650,7 +650,7 @@ fn check_json_counts_the_shared_quality_build_once() {
         .collect();
     assert_eq!(phases.len(), 1, "{out}");
     assert_eq!(phases[0]["phase"], "format", "{out}");
-    let counts = serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}});
+    let counts = serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}, "processes": {"total": 9i32, "by_kind": {"disk cache hit": 2i32, "linux-sandbox": 4i32, "remote cache hit": 3i32}}});
     assert_eq!(phases[0]["actions"], counts, "{out}");
     assert_eq!(finished_actions(&out), Some(counts));
 }

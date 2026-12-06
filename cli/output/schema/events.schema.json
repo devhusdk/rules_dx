@@ -81,7 +81,7 @@
           "const": 4
         },
         "minor": {
-          "const": 4
+          "const": 5
         }
       },
       "required": [
@@ -627,6 +627,27 @@
                 "disk",
                 "remote",
                 "local"
+              ],
+              "additionalProperties": false
+            },
+            "processes": {
+              "type": "object",
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "by_kind": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "required": [
+                "total",
+                "by_kind"
               ],
               "additionalProperties": false
             }

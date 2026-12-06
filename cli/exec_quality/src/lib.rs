@@ -727,7 +727,7 @@ fn shared_build_run(
         }]
     };
     Ok(BuildRun {
-        actions: read.actions,
+        actions: read.actions.clone(),
         failures,
     })
 }

@@ -171,7 +171,14 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         Ok(phase) => phase,
         Err(code) => return code,
     };
-    let mut gathered = match gather(&ctx, failure_count, results_complete, actions, out, err) {
+    let mut gathered = match gather(
+        &ctx,
+        failure_count,
+        results_complete,
+        actions.clone(),
+        out,
+        err,
+    ) {
         Ok(gathered) => gathered,
         Err(code) => return code,
     };
@@ -435,7 +442,7 @@ fn finish(
                 results_complete: Some(gathered.complete && emitted.reports_ok),
                 run_id: (!run.results_reports.is_empty()).then(|| run.run_id.to_owned()),
                 tests: (!reported.is_empty()).then(|| counts.clone()),
-                actions: run.actions,
+                actions: run.actions.clone(),
                 ..FinishedCounts::default()
             },
         );

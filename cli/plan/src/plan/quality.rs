@@ -304,14 +304,23 @@ pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<
         || spec(command).aspects.to_vec(),
         |selected| aspects_for(command, selected),
     );
-    let (os, arch) = protocol::host_platform();
-    match platform::platform_key(os, arch) {
+    match host_platform_key() {
         Some(host) => aspects
             .into_iter()
             .filter(|aspect| runs_on(aspect, &host))
             .collect(),
         None => aspects,
     }
+}
+
+/// The platform whose quality aspects run. Unit tests assert on the full aspect set, which only
+/// the reference host runs, so they must not depend on the host that happens to run them.
+fn host_platform_key() -> Option<String> {
+    if cfg!(test) {
+        return Some("linux_x86_64".to_owned());
+    }
+    let (os, arch) = protocol::host_platform();
+    platform::platform_key(os, arch)
 }
 
 /// Plan shared build.

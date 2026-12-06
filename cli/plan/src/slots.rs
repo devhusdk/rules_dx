@@ -1634,7 +1634,7 @@ fn base_held_back(
     reading: &Reading<'_>,
     allowed: &dyn Fn(usize) -> bool,
 ) -> bool {
-    if admission.pressure.is_none() || admission.pause.expired() {
+    if admission.pressure.is_none() || admission.pause.expired() || reading.get() != Some(true) {
         return false;
     }
     let free = (0..layout.count).any(|index| {

@@ -178,6 +178,17 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "phpcs",
+        invocation: Some(|input| {
+            let standard = input
+                .config
+                .map_or_else(|| OsString::from(PHPCS_STANDARD), |path| path.as_os_str().to_owned());
+            Ok(commands::phpcs_check(&input.tool.binary, &standard, input.refs))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "phpstan",
         invocation: Some(|input| {
             Ok(phpstan_setup(

@@ -1387,7 +1387,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "fortitude",
     "fsharplint",
     "helm",
-    "phpcs",
     "pkl_lsp",
     "qmllint",
     "redocly",

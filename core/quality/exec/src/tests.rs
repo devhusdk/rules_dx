@@ -1293,3 +1293,18 @@ fn a_short_tmp_dir_is_private() {
     let mode = fs::metadata(dir.path()).expect("metadata").permissions().mode();
     assert_eq!(mode & 0o777, 0o700);
 }
+
+#[test]
+fn output_tokenizes_a_root_whose_slashes_a_json_writer_escaped() {
+    let root = "/tmp/dx-scratch-1";
+    let output = br#"{"files":{"\/tmp\/dx-scratch-1\/a.php":{}},"plain":"/tmp/dx-scratch-1/a.php"}"#;
+    let tokens = tokenized(output, root);
+    assert_eq!(
+        String::from_utf8_lossy(&tokens),
+        r#"{"files":{"${scratch_json_slashes}\/a.php":{}},"plain":"${scratch}/a.php"}"#
+    );
+    assert_eq!(
+        detokenized(&tokens, "/work/dx-scratch-7"),
+        br#"{"files":{"\/work\/dx-scratch-7\/a.php":{}},"plain":"/work/dx-scratch-7/a.php"}"#
+    );
+}

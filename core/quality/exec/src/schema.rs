@@ -12,6 +12,8 @@ pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 /// Stands for the scratch root inside JSON text, in templates and captured output, where a Windows root has its backslashes doubled.
 pub const SCRATCH_JSON: &str = "${scratch_json}";
+/// Stands for the scratch root inside JSON text whose writer escapes every `/` as `\/`, as PHP's `json_encode` does.
+pub const SCRATCH_JSON_SLASHES: &str = "${scratch_json_slashes}";
 /// Stands for the directory that holds the scratch root, in templates.
 pub const SCRATCH_PARENT: &str = "${scratch_parent}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.

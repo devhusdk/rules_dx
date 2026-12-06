@@ -930,6 +930,8 @@ REAL_RESULT_CASES = [
     _split_case("zig_fmt", "format", "zig", "unformatted", "//zig/tests/conformance:format_dirty", "zig/tests/conformance/format_dirty.zig", "file is not formatted"),
     _split_case("phpstan", "typecheck", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "should return int"),
     _split_case("phpstan", "typecheck", "php", "dirty", "//core/quality/testdata/php_owned:type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int"),
+    _split_case("phpcs", "lint", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "Generic.PHP.LowerCaseConstant"),
+    _split_case("phpcs", "lint", "php", "dirty", "//php/tests/conformance:lint_dirty", "php/tests/conformance/src/Conformance/LintDirty.php", "Generic.PHP.LowerCaseConstant"),
     _split_case("csharpier", "format", "csharp", "clean", "//core/quality/testdata/dotnet_owned:clean", "core/quality/testdata/dotnet_owned/Clean.cs", "file is not formatted"),
     _split_case("biome", "format", "javascript", "clean", "//javascript/tests/conformance:conformance", "javascript/tests/conformance/greet.js", "file is not formatted", config = "default"),
     _split_case("biome", "format", "javascript", "unformatted", "//javascript/tests/conformance:format_dirty", "javascript/tests/conformance/format_dirty.js", "file is not formatted", config = "default"),

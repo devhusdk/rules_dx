@@ -22,3 +22,10 @@ real_source_target(
     tags = ["manual"],
     yaml_srcs = ["dirty.yaml"],
 )
+
+sql_library(
+    name = "sql_strict",
+    srcs = ["dirty_strict.sql"],
+    dialect = "sqlite",
+    tags = ["manual"],
+)

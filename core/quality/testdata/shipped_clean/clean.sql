@@ -1,2 +1,2 @@
 SELECT a
-FROM t
+FROM t;

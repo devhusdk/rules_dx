@@ -1,4 +1,4 @@
 select
     a,
     b
-from t
+from t;

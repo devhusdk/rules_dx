@@ -377,6 +377,12 @@ impl Engine<'_> {
             oci::docker_archive(Path::new(&layout), Path::new(&target))
                 .map_err(|err| failed(tool, format!("archive {layout}: {err}")))?;
         }
+        for extract in &command.make_extracts {
+            let jar = expanded(&extract.0, root, exec_root);
+            let into = expanded(&extract.1, root, exec_root);
+            extract_semanticdb(Path::new(&jar), Path::new(&into))
+                .map_err(|err| failed(tool, format!("extract {jar}: {err}")))?;
+        }
         Ok(())
     }
 
@@ -904,4 +910,22 @@ pub(crate) fn execute(
         rounds,
         runs,
     })
+}
+
+/// Replaces `into` with the `META-INF/semanticdb/` members of the zip at `jar`.
+fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(into) {
+        Ok(()) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(format!("clearing {}: {err}", into.display())),
+    }
+    dx_archive::extract_matching(
+        jar,
+        dx_archive::Format::Zip,
+        into,
+        dx_archive::Limits::default(),
+        |name| name.starts_with("META-INF/semanticdb/"),
+    )
+    .map(drop)
+    .map_err(|err| err.to_string())
 }

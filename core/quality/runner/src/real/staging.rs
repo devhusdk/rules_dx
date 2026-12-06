@@ -53,6 +53,12 @@ pub(super) struct FsharplintInputs {
     pub refs: Vec<PathBuf>,
 }
 
+/// What a scalafix spawn reads: its classpath, and the jars whose semanticdb members something extracts into the directories that lead it.
+pub(super) struct ScalafixClasspath {
+    pub classpath: Vec<PathBuf>,
+    pub extracts: Vec<(PathBuf, PathBuf)>,
+}
+
 impl RealBackend {
     pub(super) fn ansible_collection_dirs(
         tool_id: &str,
@@ -149,6 +155,20 @@ impl RealBackend {
                 .unwrap_or_default(),
             _ => String::new(),
         }
+    }
+
+    /// Extracts the semanticdb of every owned jar, as the scalafix spawn's classpath expects to find it.
+    pub(super) fn extract_scalafix_semanticdb(
+        tool_id: &str,
+        tool: &RealTool,
+        scratch: &Scratch,
+    ) -> Result<(), RunnerError> {
+        for (jar, into) in scalafix_classpath(&staged_names(tool), scratch.root()).extracts {
+            extract_semanticdb(&jar, &into).map_err(|err| {
+                execution(tool_id, format!("semanticdb from {}: {err}", jar.display()))
+            })?;
+        }
+        Ok(())
     }
 
     pub(super) fn fsharplint_context(
@@ -293,33 +313,6 @@ impl RealBackend {
                 "missing tool edition: the quality aspect must pass the CrateInfo edition as the request tool edition".to_owned(),
             )
         })
-    }
-
-    pub(super) fn scalafix_classpath(
-        tool_id: &str,
-        tool: &RealTool,
-        scratch: &Scratch,
-    ) -> Result<Vec<PathBuf>, RunnerError> {
-        let jars = |prefix: &'static str| {
-            tool.tool_files
-                .iter()
-                .filter(move |entry| {
-                    entry.0.starts_with(prefix) && super::has_extension(&entry.0, "jar")
-                })
-                .map(|entry| scratch.root().join(&entry.0))
-        };
-        let semanticdb = scratch.root().join("dx-scalafix").join("semanticdb");
-        let mut classpath = Vec::new();
-        for (index, jar) in jars("dx-scalafix/owned/").enumerate() {
-            let into = semanticdb.join(index.to_string());
-            extract_semanticdb(&jar, &into).map_err(|err| {
-                execution(tool_id, format!("semanticdb from {}: {err}", jar.display()))
-            })?;
-            classpath.push(into);
-        }
-        classpath.extend(jars("dx-scalafix/owned/"));
-        classpath.extend(jars("dx-scalafix/aux/"));
-        Ok(classpath)
     }
 
     pub(super) fn stage_scratch(
@@ -571,6 +564,37 @@ pub(super) fn place_qmllint_settings(
     Ok(())
 }
 
+pub(super) fn staged_names(tool: &RealTool) -> Vec<&str> {
+    tool.tool_files
+        .iter()
+        .map(|entry| entry.0.as_str())
+        .collect()
+}
+
+/// The classpath over the staged jars, named relative to `root`; it names the extraction directories but makes none.
+pub(super) fn scalafix_classpath(staged: &[&str], root: &Path) -> ScalafixClasspath {
+    let jars = |prefix: &'static str| {
+        staged
+            .iter()
+            .filter(move |name| name.starts_with(prefix) && super::has_extension(name, "jar"))
+            .map(|name| root.join(name))
+    };
+    let semanticdb = root.join("dx-scalafix").join("semanticdb");
+    let mut classpath = Vec::new();
+    let mut extracts = Vec::new();
+    for (index, jar) in jars("dx-scalafix/owned/").enumerate() {
+        let into = semanticdb.join(index.to_string());
+        classpath.push(into.clone());
+        extracts.push((jar, into));
+    }
+    classpath.extend(jars("dx-scalafix/owned/"));
+    classpath.extend(jars("dx-scalafix/aux/"));
+    ScalafixClasspath {
+        classpath,
+        extracts,
+    }
+}
+
 fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
     match std::fs::remove_dir_all(into) {
         Ok(()) => {}
@@ -590,7 +614,7 @@ fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod semanticdb_tests {
-    use super::{RealBackend, RealTool, extract_semanticdb};
+    use super::{RealBackend, RealTool, extract_semanticdb, staged_names};
 
     fn jar(dir: &std::path::Path, members: &[&str]) -> std::path::PathBuf {
         let path = dir.join("owned.jar");
@@ -643,11 +667,11 @@ mod semanticdb_tests {
             search_paths: Vec::new(),
             path_tools: Vec::new(),
         };
-        let first = RealBackend::scalafix_classpath("scalafix", &tool, &scratch).expect("first");
-        let second = RealBackend::scalafix_classpath("scalafix", &tool, &scratch).expect("second");
-        assert_eq!(first, second);
+        RealBackend::extract_scalafix_semanticdb("scalafix", &tool, &scratch).expect("first");
+        RealBackend::extract_scalafix_semanticdb("scalafix", &tool, &scratch).expect("second");
+        let classpath = super::scalafix_classpath(&staged_names(&tool), scratch.root()).classpath;
         assert!(
-            first[0]
+            classpath[0]
                 .join("META-INF/semanticdb/src/A.scala.semanticdb")
                 .is_file()
         );

@@ -1388,7 +1388,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "helm",
     "pkl_lsp",
     "qmllint",
-    "scalafix",
     "sqlfluff",
     "terraform",
     "trivy_config",

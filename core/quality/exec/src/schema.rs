@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 15;
+pub const SCHEMA_VERSION: u64 = 16;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -71,6 +71,8 @@ pub struct Command {
     pub make_copies: Vec<(String, String)>,
     /// Directory templates created, with their parents, before every spawn.
     pub make_dirs: Vec<String>,
+    /// Zip archive and directory path templates; before every spawn the directory is cleared and the archive's `META-INF/semanticdb/` members are extracted into it.
+    pub make_extracts: Vec<(String, String)>,
     /// Path and content templates of the files written, with their parent directories, before every spawn.
     pub make_files: Vec<(String, String)>,
     /// Path templates of the files the spawn writes that the parser reads, captured after every spawn when they exist.
@@ -258,6 +260,7 @@ impl Command {
             make_archives: pairs(field(doc, "make_archives")?, "make_archives")?,
             make_copies: pairs(field(doc, "make_copies")?, "make_copies")?,
             make_dirs: texts(field(doc, "make_dirs")?, "make_dirs")?,
+            make_extracts: pairs(field(doc, "make_extracts")?, "make_extracts")?,
             make_files: pairs(field(doc, "make_files")?, "make_files")?,
             outputs: texts(field(doc, "outputs")?, "outputs")?,
             path_tools: field(doc, "path_tools")?
@@ -285,6 +288,7 @@ impl Command {
             ("make_archives", pair_array(&self.make_archives)),
             ("make_copies", pair_array(&self.make_copies)),
             ("make_dirs", string_array(&self.make_dirs)),
+            ("make_extracts", pair_array(&self.make_extracts)),
             ("make_files", pair_array(&self.make_files)),
             ("outputs", string_array(&self.outputs)),
             (

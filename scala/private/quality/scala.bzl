@@ -19,6 +19,7 @@ TOOLS = {
     "scalafix": {
         "attr": attr.label(default = "//config:tool_scalafix", cfg = "exec", executable = True),
         "capabilities": ["lint"],
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "scala",

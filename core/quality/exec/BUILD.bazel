@@ -23,6 +23,7 @@ rust_library(
     crate_name = "quality_exec",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/os_sys:dx_os_sys",
         "//core/quality/notebook:quality_notebook_lib",
         "@crates//:serde_json",
@@ -67,6 +68,8 @@ rust_test(
     data = [":fake_tool"],
     env = {"DX_FAKE_TOOL": "$(rootpath :fake_tool)"},
     deps = [
+        "//cli/archive:dx_archive",
+        "//cli/archive:dx_archive_testing",
         "//cli/os_sys:dx_os_sys",
         "//core/quality/notebook:quality_notebook_lib",
         "@crates//:serde_json",

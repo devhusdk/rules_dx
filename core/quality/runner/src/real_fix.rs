@@ -495,6 +495,9 @@ impl<'session> FixSession<'session> {
             })
             .collect();
         let refs: Vec<&Path> = absolute.iter().map(PathBuf::as_path).collect();
+        if matches!(route, Route::Scalafix) {
+            RealBackend::extract_scalafix_semanticdb(tool_id, tool, &session.scratch)?;
+        }
         let batches = if SINGLE_FILE_FIXERS.contains(&tool_id) {
             refs.iter().map(|file| vec![*file]).collect()
         } else {
@@ -715,7 +718,8 @@ impl RealBackend {
                 let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));
                 };
-                let classpath = Self::scalafix_classpath(tool_id, tool, scratch)?;
+                let classpath = super::staging::scalafix_classpath(&super::staging::staged_names(tool), scratch.root())
+                    .classpath;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
                 let context = commands::ScalafixContext {
                     config: &config,

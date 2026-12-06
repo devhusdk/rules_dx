@@ -44,6 +44,7 @@ scalafix_config(
 
 scala_library(
     name = "unused_lib",
+    visibility = ["//core/quality/testdata:__pkg__"],
     srcs = ["Unused.scala"],
     aspect_hints = [":unused"],
     tags = ["manual"],
@@ -61,6 +62,7 @@ scala_library(
 
 scala_library(
     name = "core",
+    visibility = ["//core/quality/testdata:__pkg__"],
     srcs = ["Core.scala"],
     aspect_hints = [":types"],
     tags = ["manual"],

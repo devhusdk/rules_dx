@@ -50,6 +50,7 @@ fn command(mode: &str) -> Command {
         make_archives: Vec::new(),
         make_copies: Vec::new(),
         make_dirs: Vec::new(),
+        make_extracts: Vec::new(),
         make_files: Vec::new(),
         outputs: Vec::new(),
         path_tools: Vec::new(),
@@ -742,7 +743,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 15");
+    assert_eq!(older.0, "schema_version 6 is not 16");
 }
 
 #[test]
@@ -1162,6 +1163,35 @@ fn a_command_reads_the_tree_the_plan_copied_into_the_scratch() {
     assert_eq!(
         capture.runs[0].files,
         BTreeMap::from([(report, b"bytes".to_vec())])
+    );
+}
+
+#[test]
+fn a_command_reads_only_the_semanticdb_members_the_plan_extracted_from_a_jar() {
+    let root = temp("extracts");
+    let sep = MAIN_SEPARATOR;
+    let jar = root.join("owned.jar");
+    let mut zip = dx_archive_testing::RawZip::new();
+    zip.add_file("META-INF/semanticdb/A.scala.semanticdb", b"db")
+        .expect("db");
+    zip.add_file("A.class", b"class").expect("class");
+    fs::write(&jar, zip.finish().expect("finish")).expect("jar");
+    let report = format!("{SCRATCH}{sep}out{sep}report");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}db{sep}META-INF{sep}semanticdb{sep}A.scala.semanticdb"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_extracts = vec![(jar.display().to_string(), format!("{SCRATCH}{sep}db"))];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    assert_eq!(
+        capture.runs[0].files,
+        BTreeMap::from([(report, b"db".to_vec())])
     );
 }
 

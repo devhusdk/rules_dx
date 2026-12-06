@@ -514,6 +514,10 @@ fn split_stage_in(
             fix.quiet_stderr = fixer.quiet_stderr;
             fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
             fix.command.make_files.extend(made_configs.iter().cloned());
+            if tool_id == "scalafix" {
+                fix.command.make_extracts =
+                    explicit_steps::scalafix_extracts(&staged, scratch.root(), root)?;
+            }
             placeholders = fixer.placeholders;
             Some(fix)
         }
@@ -543,6 +547,7 @@ fn split_stage_in(
         step.command.make_files.extend(made.files.iter().cloned());
         step.command.make_archives.extend(made.archives.iter().cloned());
         step.command.make_copies.extend(made.copies.iter().cloned());
+        step.command.make_extracts.extend(made.extracts.iter().cloned());
         step.command.outputs.extend(made.outputs.iter().cloned());
         step.command.make_files.extend(made_configs.iter().cloned());
         stage.checks.push(step);

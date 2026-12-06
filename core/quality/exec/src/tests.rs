@@ -51,6 +51,7 @@ fn command(mode: &str) -> Command {
         inherit: vec!["SystemRoot".to_owned()],
         make_dirs: Vec::new(),
         make_files: Vec::new(),
+        outputs: Vec::new(),
         path_tools: Vec::new(),
         runfiles: Runfiles::None,
     }
@@ -615,6 +616,7 @@ fn plan_and_capture_round_trip() {
         runs: vec![Run {
             args: vec!["x".to_owned()],
             code: None,
+            files: BTreeMap::from([(format!("{SCRATCH}/r.json"), vec![0xff, b'{'])]),
             optional: true,
             stderr: vec![0xff, 0],
             stdout: b"ok".to_vec(),
@@ -644,6 +646,7 @@ fn plan_and_capture_round_trip() {
         planned_fix.match_newlines = true;
         planned_fix.command.make_dirs = vec![format!("{SCRATCH}/d")];
         planned_fix.command.make_files = vec![(format!("{SCRATCH}/f"), "t".to_owned())];
+        planned_fix.command.outputs = vec![format!("{SCRATCH}/o")];
         planned_fix.command.runfiles = Runfiles::Own;
     }
     assert_eq!(
@@ -666,7 +669,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 10");
+    assert_eq!(older.0, "schema_version 6 is not 11");
 }
 
 #[test]
@@ -1006,4 +1009,50 @@ fn a_step_reads_the_stdout_an_earlier_step_wrote() {
     assert_eq!(read.args, vec!["stat".to_owned(), listing]);
     assert_eq!(read.code, Some(0i32));
     assert_eq!(read.stdout, [wrote.stdout.as_slice(), b"\n"].concat());
+}
+
+fn copying(root: &Path, outputs: Vec<String>) -> Capture {
+    let sep = MAIN_SEPARATOR;
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}in{sep}made.txt"),
+        format!("{SCRATCH}{sep}out{sep}report.txt"),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_files = vec![(
+        format!("{SCRATCH}{sep}in{sep}made.txt"),
+        format!("raw {SCRATCH} json {SCRATCH_JSON}"),
+    )];
+    check.outputs = outputs;
+    only.checks = vec![step(check)];
+    run_plan(root, &plan(root, &[("a.toml", "x")], vec![only]))
+}
+
+#[test]
+fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
+    let root = temp("outputs");
+    let sep = MAIN_SEPARATOR;
+    let report = format!("{SCRATCH}{sep}out{sep}report.txt");
+    let capture = copying(
+        &root,
+        vec![report.clone(), format!("{SCRATCH}{sep}out{sep}never.txt")],
+    );
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(run.code, Some(0i32));
+    let json = if sep == '\\' { SCRATCH_JSON } else { SCRATCH };
+    assert_eq!(
+        run.files,
+        BTreeMap::from([(report, format!("raw {SCRATCH} json {json}").into_bytes())])
+    );
+}
+
+#[test]
+fn a_command_without_outputs_captures_no_files() {
+    let root = temp("no_outputs");
+    let capture = copying(&root, Vec::new());
+    assert!(capture.runs[0].files.is_empty(), "{:?}", capture.runs[0]);
 }

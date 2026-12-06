@@ -242,6 +242,21 @@ fn phpstan_clean(_argv: &[OsString]) -> (String, String) {
     )
 }
 
+fn tombi_clean(argv: &[OsString]) -> (String, String) {
+    let report = argv
+        .iter()
+        .position(|arg| arg == "--diagnostics-file")
+        .and_then(|at| argv.get(at + 1));
+    if let Some(path) = report {
+        std::fs::write(path, "[]").expect("tombi report");
+    }
+    (String::new(), String::new())
+}
+
+fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
+    (String::new(), "Total Errors: 0\n".to_owned())
+}
+
 fn vale_clean(_argv: &[OsString]) -> (String, String) {
     ("{}".to_owned(), String::new())
 }
@@ -454,6 +469,36 @@ const CASES: &[Case] = &[
         file: "docs/a.tex",
         key: "HOME",
         tool_id: "latexindent",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: tombi_clean,
+        config: None,
+        edition: None,
+        file: "config/a.toml",
+        key: "NO_COLOR",
+        tool_id: "tombi",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: tombi_clean,
+        config: None,
+        edition: None,
+        file: "config/a.toml",
+        key: "NO_COLOR",
+        tool_id: "tombi",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: cmakelint_clean,
+        config: None,
+        edition: None,
+        file: "lib/CMakeLists.txt",
+        key: RUNFILES_DIR,
+        tool_id: "cmakelint",
         path_tools: &[],
     },
     Case {

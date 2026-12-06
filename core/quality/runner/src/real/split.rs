@@ -8,6 +8,7 @@ use quality_exec::schema::{
     Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
 };
 use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::path::Path;
 
 /// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
@@ -129,6 +130,7 @@ impl Replay {
             .collect::<Result<Vec<_>, _>>()?;
         while let Some(run) = self.runs.pop_front() {
             if run.args == wanted {
+                restore_files(tool_id, &run, root)?;
                 return Ok(ChildOutput {
                     code: run.code,
                     stderr: quality_exec::detokenized(&run.stderr, root),
@@ -152,9 +154,25 @@ impl Replay {
     }
 }
 
+/// Writes the files exec captured beside a run where the spawn left them, so the parser reads them as the full runner does.
+fn restore_files(tool_id: &str, run: &Run, root: &str) -> Result<(), RunnerError> {
+    for (path, bytes) in &run.files {
+        let target = Path::new(&path.replace(SCRATCH, root)).to_path_buf();
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|err| {
+                execution(tool_id, format!("create {}: {err}", parent.display()))
+            })?;
+        }
+        fs::write(&target, quality_exec::detokenized(bytes, root))
+            .map_err(|err| execution(tool_id, format!("restore {}: {err}", target.display())))?;
+    }
+    Ok(())
+}
+
 pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
     super::config_tools::SPLIT_CHECKS
         .iter()
+        .chain(super::cmakelint::SPLIT_CHECKS.iter())
         .chain(super::delegated::SPLIT_CHECKS.iter())
         .chain(super::jvm::SPLIT_CHECKS.iter())
         .chain(super::native::SPLIT_CHECKS.iter())
@@ -305,6 +323,22 @@ fn made_by_check(
     root: &str,
 ) -> Result<tool_env::Made, RunnerError> {
     let mut made = tool_env::Made::default();
+    if tool_id == "tombi" {
+        let report = super::web::tombi_report(input.scratch_root);
+        if let Some(dir) = report.parent() {
+            made.dirs.push(tokenized(tool_id, root, dir.as_os_str())?);
+        }
+        made.outputs
+            .push(tokenized(tool_id, root, report.as_os_str())?);
+    }
+    if tool_id == "cmakelint"
+        && let Some((path, body)) = super::cmakelint::planned_default(input)
+    {
+        made.files.push((
+            tokenized(tool_id, root, path.as_os_str())?,
+            body.to_owned(),
+        ));
+    }
     if tool_id == "phpstan" {
         let setup = scripting::phpstan_setup(
             &input.tool.binary,
@@ -436,6 +470,7 @@ fn split_stage_in(
         step.command = planned_command(tool_id, tool, found, root)?;
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());
+        step.command.outputs.extend(made.outputs.iter().cloned());
         step.command.make_files.extend(made_configs.iter().cloned());
         stage.checks.push(step);
     }

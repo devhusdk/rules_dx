@@ -388,6 +388,7 @@ fn prepare(tool_id: &str, value: Value, path: &Path) -> Result<(), RunnerError> 
 pub(super) struct Made {
     pub dirs: Vec<String>,
     pub files: Vec<(String, String)>,
+    pub outputs: Vec<String>,
 }
 
 /// Applies the tool's rows to a planned env as `${scratch}` and `${execroot}` templates, and lists what the spawn needs made first.

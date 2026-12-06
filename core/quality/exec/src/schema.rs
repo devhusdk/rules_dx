@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 10;
+pub const SCHEMA_VERSION: u64 = 11;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -63,6 +63,8 @@ pub struct Command {
     pub make_dirs: Vec<String>,
     /// Path and content templates of the files written, with their parent directories, before every spawn.
     pub make_files: Vec<(String, String)>,
+    /// Path templates of the files the spawn writes that the parser reads, captured after every spawn when they exist.
+    pub outputs: Vec<String>,
     /// Tools put on `PATH` by name as wrapper scripts in the scratch root; empty leaves `PATH` unset.
     pub path_tools: Vec<PathTool>,
     /// Which runfiles the spawn points the program at.
@@ -184,6 +186,8 @@ pub struct Run {
     pub code: Option<i32>,
     /// Whether a reader may skip this run.
     pub optional: bool,
+    /// The files the command's outputs named that the spawn left behind, by path with the scratch root as `${scratch}`, with their contents tokenized like the output.
+    pub files: BTreeMap<String, Vec<u8>>,
     /// Standard error with the scratch root as `${scratch}`.
     pub stderr: Vec<u8>,
     /// Standard output with the scratch root as `${scratch}`.
@@ -233,6 +237,7 @@ impl Command {
             inherit: texts(field(doc, "inherit")?, "inherit")?,
             make_dirs: texts(field(doc, "make_dirs")?, "make_dirs")?,
             make_files: pairs(field(doc, "make_files")?, "make_files")?,
+            outputs: texts(field(doc, "outputs")?, "outputs")?,
             path_tools: field(doc, "path_tools")?
                 .as_array()
                 .ok_or_else(|| bad("path_tools is not an array"))?
@@ -255,6 +260,7 @@ impl Command {
             ("inherit", string_array(&self.inherit)),
             ("make_dirs", string_array(&self.make_dirs)),
             ("make_files", pair_array(&self.make_files)),
+            ("outputs", string_array(&self.outputs)),
             (
                 "path_tools",
                 Value::Array(self.path_tools.iter().map(PathTool::to_value).collect()),
@@ -469,6 +475,7 @@ impl Run {
             } else {
                 Some(code(exit, "code")?)
             },
+            files: byte_map(field(doc, "files")?, "files")?,
             optional: flag(field(doc, "optional")?, "optional")?,
             stderr: bytes_of(field(doc, "stderr")?, "stderr")?,
             stdout: bytes_of(field(doc, "stdout")?, "stdout")?,
@@ -479,6 +486,15 @@ impl Run {
         document(vec![
             ("args", string_array(&self.args)),
             ("code", self.code.map_or(Value::Null, Value::from)),
+            (
+                "files",
+                Value::Object(
+                    self.files
+                        .iter()
+                        .map(|(path, bytes)| (path.clone(), bytes_value(bytes)))
+                        .collect(),
+                ),
+            ),
             ("optional", Value::Bool(self.optional)),
             ("stderr", bytes_value(&self.stderr)),
             ("stdout", bytes_value(&self.stdout)),
@@ -589,6 +605,13 @@ fn text_map(value: &Value, what: &str) -> Result<BTreeMap<String, String>, Malfo
     object(value, what)?
         .iter()
         .map(|(key, item)| Ok((key.clone(), text(item, what)?)))
+        .collect()
+}
+
+fn byte_map(value: &Value, what: &str) -> Result<BTreeMap<String, Vec<u8>>, Malformed> {
+    object(value, what)?
+        .iter()
+        .map(|(key, item)| Ok((key.clone(), bytes_of(item, what)?)))
         .collect()
 }
 

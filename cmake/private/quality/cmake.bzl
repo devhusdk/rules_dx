@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "cmakelint": {
         "attr": attr.label(default = "//config:tool_cmakelint", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "light",
         "shard": "cmake",

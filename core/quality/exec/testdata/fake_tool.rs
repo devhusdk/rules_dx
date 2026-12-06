@@ -56,6 +56,14 @@ fn stat(paths: &[String]) -> io::Result<i32> {
     Ok(0)
 }
 
+fn copy(paths: &[String]) -> io::Result<i32> {
+    let [from, to] = paths else {
+        return Ok(64);
+    };
+    fs::write(to, fs::read(from)?)?;
+    Ok(0)
+}
+
 fn check(files: &[String]) -> io::Result<i32> {
     let mut code = 0i32;
     let mut out = io::stdout().lock();
@@ -83,6 +91,7 @@ fn run(args: &[String]) -> io::Result<i32> {
         "flip" => rewrite(files, flip),
         "list" => list(files),
         "stat" => stat(files),
+        "copy" => copy(files),
         "crlf" => rewrite(files, |text| {
             text.replace("\r\n", "\n").replace('\n', "\r\n")
         }),

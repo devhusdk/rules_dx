@@ -1,14 +1,15 @@
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_adapter::parsers::common::FileFinding;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use quality_adapter::commands;
 
 use super::check::ToolDef;
+use super::split::{CheckInput, SplitCheck};
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 
 const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
-const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../configs/cmakelint/config.cmakelintrc");
+const DEFAULT_CONFIG_TEXT: &str = include_str!("../../../configs/cmakelint/config.cmakelintrc");
 
 const CONFIG_KEYS: &[&str] = &["filter=", "spaces=", "linelength="];
 
@@ -34,6 +35,40 @@ fn check_config(text: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// The default config exec writes when the rule binds none, as the scratch path and its text.
+pub(super) fn planned_default(input: &CheckInput<'_>) -> Option<(PathBuf, &'static str)> {
+    input.config.is_none().then(|| {
+        (
+            input.scratch_root.join(DEFAULT_CONFIG_REL),
+            DEFAULT_CONFIG_TEXT,
+        )
+    })
+}
+
+pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[SplitCheck {
+    each_file: false,
+    id: "cmakelint",
+    invocation: Some(|input| {
+        let config = match (input.config, planned_default(input)) {
+            (Some(path), _) => {
+                if let Some(bytes) = input.tool.bound_config() {
+                    let text = String::from_utf8_lossy(bytes);
+                    check_config(&text).map_err(|err| execution("cmakelint", err))?;
+                }
+                path.to_path_buf()
+            }
+            (None, Some((path, _))) => path,
+            (None, None) => return Err(execution("cmakelint", "no config".to_owned())),
+        };
+        Ok(commands::cmakelint_check(
+            &input.tool.binary,
+            input.refs,
+            &config,
+        ))
+    }),
+    per_file_on_failure: |_| false,
+}];
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "cmakelint",
@@ -71,7 +106,7 @@ impl RealBackend {
                 std::fs::create_dir_all(parent)
                     .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             }
-            std::fs::write(&default, DEFAULT_CONFIG_BYTES)
+            std::fs::write(&default, DEFAULT_CONFIG_TEXT)
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             default
         };

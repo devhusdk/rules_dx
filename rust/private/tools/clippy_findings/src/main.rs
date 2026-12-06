@@ -212,9 +212,13 @@ fn verdict(lint: &Lint, host: &str, counts: &Counts) -> (bool, String) {
 fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
     let mut targets = targets(batch)?;
     if targets.is_empty() {
+        let command = if lint.host_update_command.is_empty() {
+            &lint.update_command
+        } else {
+            &lint.host_update_command
+        };
         return Err(format!(
-            "no host to record here; run `{}` on a host that lints it",
-            lint.update_command
+            "no host to record here; run `{command}` on a host that lints it"
         ));
     }
     targets.sort_by_key(|target| target.host != lint.canonical_host);

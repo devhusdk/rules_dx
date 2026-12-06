@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":clippy_debt.bzl", "CLIPPY_DEBT")
-load(":host.bzl", "CLIPPY_ALL_HOSTS_CONFIG", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_CANONICAL_HOST", "CLIPPY_HOSTS")
+load(":host.bzl", "CLIPPY_ALL_HOSTS_CONFIG", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_CANONICAL_HOST", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
 load(":lint_test.bzl", "cross_lint_test", "lint_test", "lint_update")
 
 _HOME_REPO = Label("//:MODULE.bazel").repo_name
@@ -68,14 +68,14 @@ def rust_target_lint(name, tags = None):
         visibility = ["//:__subpackages__"],
     )
     manual = [tag for tag in tags or [] if tag == "manual"]
-    lint_test(name = name + "_lint_test", tags = ["dx-clippy-lint"] + manual, **common)
+    lint_test(name = name + "_lint_test", tags = [CLIPPY_LINT_TAG] + manual, **common)
     for lint_host in CLIPPY_HOSTS:
         cross_lint_test(
             name = _cross_name(name, lint_host),
             config = CLIPPY_ALL_HOSTS_CONFIG,
             host_test = "//%s:%s_lint_test" % (native.package_name(), name),
             lint_host = lint_host,
-            tags = ["dx-clippy-lint", CLIPPY_ALL_HOSTS_TAG] + manual,
+            tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG] + manual,
             target_compatible_with = cross_lint_compatible_with(lint_host),
             **common
         )

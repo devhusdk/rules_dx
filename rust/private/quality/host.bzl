@@ -8,6 +8,8 @@ CLIPPY_ALL_HOSTS_CONFIG = "clippy_all_hosts"
 
 CLIPPY_ALL_HOSTS_TAG = "dx-clippy-all-hosts"
 
+CLIPPY_LINT_TAG = "dx-clippy-lint"
+
 CLIPPY_HOSTS = {
     host: struct(
         platform = Label("//tools/platforms:" + host),

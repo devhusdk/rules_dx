@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//rust/private/quality:host.bzl", "CLIPPY_LINT_TAG")
 
 visibility(["//core/..."])
 
@@ -16,7 +17,7 @@ def _normalize(label):
 def suite_membership_test(name, views = []):
     """Declares a test over every rule declared before it in the package.
 
-    Generated lint tests that no suite lists join <name>_lints.
+    Generated clippy lint tests for every host that no suite lists join <name>_lints.
     """
     rules = native.existing_rules()
     suites = {n: r for n, r in rules.items() if r["kind"] == "test_suite"}
@@ -31,7 +32,7 @@ def suite_membership_test(name, views = []):
     lints = sorted([
         _label(rule_name)
         for rule_name, rule in rules.items()
-        if rule["kind"] == "lint_test" and _label(rule_name) not in owners
+        if CLIPPY_LINT_TAG in rule.get("tags", []) and _label(rule_name) not in owners
     ])
     if lints:
         native.test_suite(name = name + "_lints", tests = lints)

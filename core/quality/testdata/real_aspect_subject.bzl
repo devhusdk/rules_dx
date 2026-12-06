@@ -360,6 +360,7 @@ real_sql_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, r
 real_core_aspect_subject = _subject_rule(_CORE_ASPECTS)
 
 REAL_SUBJECT_BY_CLASS = {
+    "api_spec": real_js_aspect_subject,
     "asciidoc": real_core_aspect_subject,
     "ansible": _real_aspect_subject,
     "bicep": _real_aspect_subject,

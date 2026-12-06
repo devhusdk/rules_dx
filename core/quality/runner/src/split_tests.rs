@@ -1,5 +1,6 @@
-use super::{parse, plan};
+use super::{parse, plan, run_request};
 use alloc::collections::BTreeMap;
+use crate::entry::RunnerError;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{Capture, Convergence, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH};
 use quality_result::decode_validated;
@@ -1389,7 +1390,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "helm",
     "pkl_lsp",
     "qmllint",
-    "redocly",
     "scalafix",
     "sqlfluff",
     "terraform",
@@ -1551,18 +1551,16 @@ fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
     // The tool's binary does not exist, so the exec step fails after its scratch exists.
     let (_dir, root, request) = tool_request(&tool, "lint", "[b](b.md)\n");
     let output = root.join("out.pb");
-    let error = crate::split::run_request(
+    let error = run_request(
         request.to_str().unwrap(),
         output.to_str().unwrap(),
         Some("link-check"),
     )
     .expect_err("missing binary");
-    match error {
-        crate::entry::RunnerError::ExecFailed { detail } => {
-            assert!(!detail.is_empty() && !detail.contains("exited"), "{detail}");
-        }
-        other => panic!("unexpected error: {other:?}"),
-    }
+    let RunnerError::ExecFailed(detail) = error else {
+        panic!("unexpected error: {error:?}")
+    };
+    assert!(!detail.is_empty() && !detail.contains("exited"), "{detail}");
     let scratch: Vec<_> = fs::read_dir(root.join("scratch")).unwrap().collect();
     assert!(scratch.is_empty(), "{scratch:?}");
     assert!(!root.join("out.pb.plan.json").exists());

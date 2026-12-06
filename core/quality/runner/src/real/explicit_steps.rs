@@ -11,7 +11,9 @@ use super::tool_env::Made;
 use super::{Invocation, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::BTreeSet;
+use quality_adapter::api_spec_preflight;
 use quality_adapter::commands;
+use quality_adapter::launch::ResolvedTool;
 use quality_exec::schema::{EXECROOT, SCRATCH_JSON};
 use serde_json::Value;
 use std::ffi::OsStr;
@@ -28,6 +30,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("julialint"),
     row("luals"),
     row("markdown_check"),
+    row("redocly"),
     row("regal"),
     row("spotbugs"),
     row("tflint"),
@@ -176,6 +179,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "flatc"
                 | "julialint"
                 | "markdown_check"
+                | "redocly"
                 | "regal"
                 | "spotbugs"
                 | "tflint"
@@ -196,6 +200,11 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
 pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
     matches!(tool_id, "spotbugs" | "weeder" | "zanuda")
+}
+
+/// Whether the parse may skip a spawn the plan wrote. Redocly's parse checks each root's references first and spawns only the roots that pass, which needs documents the plan does not read, so the plan spawns every root and the parse takes the runs it needs.
+pub(crate) fn may_skip_spawns(tool_id: &str) -> bool {
+    tool_id == "redocly"
 }
 
 fn text(tool_id: &str, name: &str, bytes: &[u8]) -> Result<String, RunnerError> {
@@ -320,6 +329,7 @@ pub(super) fn plan(
                 })
                 .collect()
         }
+        "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "weeder" => weeder_step(input, root, &mut made)?,
         "spotbugs" => vec![spotbugs_step(tool_id, input)?],
@@ -335,6 +345,28 @@ pub(super) fn plan(
         }
     };
     Ok(Explicit { invocations, made })
+}
+
+/// One `redocly lint` per root, after the config check the full runner makes before it spawns anything.
+fn redocly_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "redocly";
+    let config = required(TOOL, input)?;
+    let bytes = input.tool.bound_config().ok_or_else(|| {
+        execution(
+            TOOL,
+            format!("read config: {} is not staged", config.display()),
+        )
+    })?;
+    api_spec_preflight::check_config(&text(TOOL, "config", bytes)?)
+        .map_err(|err| execution(TOOL, err))?;
+    let launch = ResolvedTool::direct(TOOL, &input.tool.binary);
+    files
+        .iter()
+        .map(|name| {
+            commands::redocly_check(&launch, Path::new(name), config)
+                .map_err(|err| execution(TOOL, err.to_string()))
+        })
+        .collect()
 }
 
 /// One `opa check` over the stage's files and then the resolved dependencies, each once.

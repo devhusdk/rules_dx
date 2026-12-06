@@ -164,8 +164,8 @@ fn plan_request(
         let files = tool_paths(&stage.tool_id, tool, &sources)?;
         let read = if !real::reads_sources(&stage.tool_id) {
             Vec::new()
-        } else if let Some(files) = preread {
-            files
+        } else if let Some(shared) = preread {
+            shared
                 .iter()
                 .filter(|file| stage.source_paths.contains(&file.path))
                 .cloned()
@@ -255,12 +255,11 @@ fn parse_request(
     })?;
     let capture = Capture::from_json(&bytes).map_err(|error| bad(error.to_string()))?;
     let owned;
-    let files: &[FileInput] = match preread {
-        Some(files) => files,
-        None => {
-            owned = entry::read_sources(&request.sources)?;
-            &owned
-        }
+    let files: &[FileInput] = if let Some(shared) = preread {
+        shared
+    } else {
+        owned = entry::read_sources(&request.sources)?;
+        &owned
     };
     let siblings = entry::read_siblings(&request.siblings)?;
     // The full runner stages the resolves beside the sources, and cue picks its module roots from them.
@@ -346,9 +345,7 @@ pub fn run_request(
         .scratch_parent
         .as_deref()
         .map_or_else(env::temp_dir, PathBuf::from);
-    let exec_root = env::current_dir().map_err(|error| RunnerError::ExecFailed {
-        detail: format!("current dir: {error}"),
-    })?;
+    let exec_root = env::current_dir().map_err(|error| RunnerError::ExecFailed(format!("current dir: {error}")))?;
     let plan_path = format!("{output}.plan.json");
     let capture_path = format!("{output}.capture.json");
     let ran = plan_request(&request, Some(&files), &plan_path)
@@ -359,7 +356,7 @@ pub fn run_request(
                 &exec_root,
                 &scratch_parent,
             )
-            .map_err(|error| RunnerError::ExecFailed { detail: error.0 })
+            .map_err(|error| RunnerError::ExecFailed(error.0))
         })
         .and_then(|()| parse_request(&request, &capture_path, output, shard, Some(&files)));
     drop(fs::remove_file(&plan_path));

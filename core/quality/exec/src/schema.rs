@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 14;
+pub const SCHEMA_VERSION: u64 = 15;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -154,6 +154,8 @@ pub struct Step {
     pub command: Command,
     /// Whether the step runs only when the step before it in the batch ran and exited 0.
     pub if_ok: bool,
+    /// Whether the parse may find no spawn of this step in the capture, as when the parse skips a spawn whose precondition it sees fail.
+    pub optional: bool,
     /// Path template the step's standard output is written to, for the steps after it to read.
     pub stdout_to: Option<String>,
 }
@@ -361,6 +363,7 @@ impl Step {
         Ok(Self {
             command: Command::from_value(field(doc, "command")?)?,
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
+            optional: flag(field(doc, "optional")?, "optional")?,
             stdout_to: if stdout_to.is_null() {
                 None
             } else {
@@ -373,6 +376,7 @@ impl Step {
         document(vec![
             ("command", self.command.to_value()),
             ("if_ok", Value::Bool(self.if_ok)),
+            ("optional", Value::Bool(self.optional)),
             (
                 "stdout_to",
                 self.stdout_to.clone().map_or(Value::Null, Value::String),

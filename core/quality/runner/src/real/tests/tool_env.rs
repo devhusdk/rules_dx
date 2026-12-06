@@ -108,6 +108,7 @@ fn case_text(tool_id: &str) -> &'static str {
     match tool_id {
         "cfn_lint" => "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n",
         "cue" => "package schema\n",
+        "redocly" => "openapi: 3.0.0\n",
         "pkl" => "x = 1\n",
         "taplo" => "a = 1\n",
         "kubeconform" => "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
@@ -284,6 +285,13 @@ fn credo_clean(_argv: &[OsString]) -> (String, String) {
     (
         r#"{"issues":[]}"#.to_owned(),
         "dx-credo: {\"invalid\":[]}\n".to_owned(),
+    )
+}
+
+fn redocly_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"totals":{"errors":0,"warnings":0},"problems":[]}"#.to_owned(),
+        String::new(),
     )
 }
 
@@ -490,6 +498,16 @@ const CASES: &[Case] = &[
         file: "src/A.php",
         key: "TMPDIR",
         tool_id: "phpcs",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: redocly_clean,
+        config: Some("redocly.yaml"),
+        edition: None,
+        file: "api/openapi.yaml",
+        key: "TMPDIR",
+        tool_id: "redocly",
         path_tools: &[],
     },
     Case {

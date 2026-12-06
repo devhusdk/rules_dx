@@ -1,4 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("//api_spec:defs.bzl", "api_spec_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
@@ -24,6 +25,17 @@ proto_library(
     name = "format_dirty",
     srcs = ["proto/conformance/v1/format_dirty.proto"],
     strip_import_prefix = "proto",
+    tags = ["manual"],
+)
+
+api_spec_library(
+    name = "spec_clean",
+    srcs = ["spec/clean.yaml"],
+)
+
+api_spec_library(
+    name = "spec_lint_dirty",
+    srcs = ["spec/lint_dirty.yaml"],
     tags = ["manual"],
 )
 

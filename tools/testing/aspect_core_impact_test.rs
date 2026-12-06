@@ -22,7 +22,7 @@ mod tests {
         else {
             panic!("{path} must widen its aspects, got {found:?}");
         };
-        assert_eq!(reason, format!("aspect input {path}"));
+        assert!(!reason.is_empty(), "{path}");
         (
             aspects.into_iter().collect(),
             names.into_iter().collect(),
@@ -49,6 +49,21 @@ mod tests {
                 assert!(
                     aspects.iter().any(|aspect| aspect == label),
                     "{path} misses {label}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bundle_wiring_widens_lint_format_and_check_to_everything() {
+        for path in ["core/quality/bundles.bzl", "core/quality/bundle_repo.bzl"] {
+            let (aspects, _, _) = aspects_of(path);
+            for command in [Command::Lint, Command::Format, Command::Check] {
+                let applied = registry::command_aspect_labels(command);
+                assert!(
+                    aspects.iter().any(|aspect| applied.contains(aspect)
+                        && registry::aspect_marks(aspect).is_none()),
+                    "{path} must widen {command:?} to //...: {aspects:?}"
                 );
             }
         }

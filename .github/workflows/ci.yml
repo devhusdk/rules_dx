@@ -45,13 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 2 }}
-      - name: Find the merge base with the target branch
-        id: base
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          TARGET_TIP: ${{ github.event.pull_request.base.sha }}
-        run: echo "sha=$(git merge-base "$TARGET_TIP" HEAD)" >> "$GITHUB_OUTPUT"
+          fetch-depth: 2
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
@@ -59,7 +53,7 @@ jobs:
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         env:
-          SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (github.event_name == 'push' && '//...' || (steps.base.outputs.sha != '' && format('--affected --base={0}', steps.base.outputs.sha) || '--affected --base=HEAD^1')) }}
+          SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (github.event_name == 'push' && '//...' || '--affected --base=HEAD^1') }}
         run: tools/ci/check.sh
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree
@@ -79,23 +73,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 2 }}
+          fetch-depth: 2
           persist-credentials: false
-      - name: Find the merge base with the target branch
-        id: base
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          TARGET_TIP: ${{ github.event.pull_request.base.sha }}
-        run: echo "sha=$(git merge-base "$TARGET_TIP" HEAD)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: List the targets the change affects, or none on push and the nightly
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
-        env:
-          BASE: ${{ steps.base.outputs.sha != '' && format('--base={0}', steps.base.outputs.sha) || '--base=HEAD^1' }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected "$BASE" --output=json //... -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //... -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
       - name: List the lint tests of the affected targets, or all of them without a change list; dx leaves them out of wildcards for the other hosts
         run: |
           read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"

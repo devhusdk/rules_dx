@@ -44,6 +44,8 @@ common:ci --remote_cache=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader=grpcs://remote.buildbuddy.io
 common:ci --experimental_remote_downloader_local_fallback
 common:ci --bes_backend=grpcs://remote.buildbuddy.io
+common:ci --bes_upload_mode=fully_async
+common:ci --bes_timeout=60s
 common:ci --bes_results_url=https://app.buildbuddy.io/invocation/
 common:ci --experimental_repository_downloader_retries=5
 common:ci --build_metadata=ROLE=CI

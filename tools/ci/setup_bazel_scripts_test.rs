@@ -8,8 +8,14 @@
 mod tests {
     use std::fs;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
+
+    struct Mac {
+        android: PathBuf,
+        apps: PathBuf,
+        vars: Vec<(&'static str, String)>,
+    }
 
     fn executable(path: &Path, text: &str) {
         dx_testing::write(path, text);
@@ -75,10 +81,7 @@ mod tests {
             .unwrap()
             .trim_start_matches("info ")
             .trim_end_matches(" bazel-bin");
-        assert!(
-            build_flags.starts_with(info_flags),
-            "{build_flags} vs {info_flags}"
-        );
+        assert_eq!(build_flags, format!("{info_flags} //cli/cli:dx"));
         assert_eq!(dx_testing::read(&work.join("temp/dx-path/dx")), "dx binary");
         assert_eq!(
             dx_testing::read(&work.join("github_path")).trim_end(),
@@ -86,15 +89,11 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_wait_ends_after_the_xcode_deletes_but_not_the_android_one() {
-        let scratch = dx_test_scratch::scratch("free_macos").unwrap();
-        let work = scratch.path();
+    fn mac(failing_delete: &str, work: &Path, apps_to_make: &[&str]) -> Mac {
         let apps = work.join("Applications");
-        for name in ["Xcode_16.app", "Xcode_15.app", "Keep.app"] {
-            fs::create_dir_all(apps.join(name).join("Contents/Developer")).expect("app");
+        for app in apps_to_make {
+            fs::create_dir_all(apps.join(app).join("Contents/Developer")).expect("app");
         }
-        symlink(apps.join("Xcode_16.app"), apps.join("Xcode.app")).expect("link");
         let android = work.join("android");
         fs::create_dir_all(&android).expect("android");
         executable(
@@ -104,30 +103,102 @@ mod tests {
                 apps.join("Xcode_16.app/Contents/Developer").display()
             ),
         );
-        executable(&work.join("bin/sudo"), "#!/bin/sh\nexec \"$@\"\n");
         executable(&work.join("bin/df"), "#!/bin/sh\n");
+        executable(
+            &work.join("bin/sudo"),
+            "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"$FAIL_DELETE\"*) exit 1 ;;\n  *Xcode*) sleep 1 ;;\nesac\nexec \"$@\"\n",
+        );
         fs::create_dir_all(work.join("temp")).expect("temp");
-        let vars = [
-            ("DX_APPLICATIONS", apps.to_str().unwrap()),
-            ("ANDROID_HOME", android.to_str().unwrap()),
+        let vars = vec![
+            ("DX_APPLICATIONS", apps.display().to_string()),
+            ("ANDROID_HOME", android.display().to_string()),
+            ("ANDROID_GO", work.join("android_go").display().to_string()),
+            ("FAIL_DELETE", failing_delete.to_owned()),
         ];
-        let started = run("DX_FREE_MACOS_SH", &["start"], work, &vars);
+        Mac {
+            android,
+            apps,
+            vars,
+        }
+    }
+
+    fn mac_run(mac: &Mac, work: &Path, mode: &str) -> Output {
+        let vars: Vec<(&str, &str)> = mac
+            .vars
+            .iter()
+            .map(|&(key, ref value)| (key, value.as_str()))
+            .collect();
+        run("DX_FREE_MACOS_SH", &[mode], work, &vars)
+    }
+
+    fn cleanup_status(work: &Path) -> String {
+        let pid = dx_testing::read(&work.join("temp/dx-free-disk/pid"));
+        let waited = Command::new("tail")
+            .args(["--pid", pid.trim(), "-f", "/dev/null"])
+            .output()
+            .expect("wait for the cleanup");
+        assert!(waited.status.success());
+        dx_testing::read(&work.join("temp/dx-free-disk/status"))
+            .trim()
+            .to_owned()
+    }
+
+    #[test]
+    fn the_wait_ends_after_the_xcode_deletes_but_not_the_android_one() {
+        let scratch = dx_test_scratch::scratch("free_macos").unwrap();
+        let work = scratch.path();
+        let mac = mac(
+            "no-such-app",
+            work,
+            &["Xcode_16.app", "Xcode_15.app", "Keep.app"],
+        );
+        symlink(mac.apps.join("Xcode_16.app"), mac.apps.join("Xcode.app")).expect("link");
+        let started = mac_run(&mac, work, "start");
         assert!(
             started.status.success(),
             "{}",
             String::from_utf8_lossy(&started.stderr)
         );
-        let waited = run("DX_FREE_MACOS_SH", &["wait-xcode"], work, &vars);
+        let waited = mac_run(&mac, work, "wait-xcode");
         assert!(
             waited.status.success(),
             "{}",
             String::from_utf8_lossy(&waited.stderr)
         );
-        assert!(apps.join("Xcode_16.app").exists());
-        assert!(!apps.join("Xcode_15.app").exists());
-        assert!(apps.join("Keep.app").exists());
+        assert!(mac.apps.join("Xcode_16.app").exists());
+        assert!(!mac.apps.join("Xcode_15.app").exists());
+        assert!(mac.apps.join("Keep.app").exists());
+        assert!(mac.android.exists(), "the Android delete is still running");
+        assert!(!work.join("temp/dx-free-disk/status").exists());
         let env = dx_testing::read(&work.join("github_env"));
         assert!(env.contains("ANDROID_HOME=\n"), "{env}");
+        fs::write(work.join("android_go"), "").expect("release the Android delete");
+        assert_eq!(cleanup_status(work), "0");
+        assert!(!mac.android.exists());
+    }
+
+    #[test]
+    fn a_failed_xcode_delete_fails_the_cleanup() {
+        let scratch = dx_test_scratch::scratch("free_macos_fail").unwrap();
+        let work = scratch.path();
+        let mac = mac("Xcode_15", work, &["Xcode_16.app", "Xcode_15.app"]);
+        fs::write(work.join("android_go"), "").expect("release the Android delete");
+        assert!(mac_run(&mac, work, "start").status.success());
+        assert!(mac_run(&mac, work, "wait-xcode").status.success());
+        assert_ne!(cleanup_status(work), "0");
+    }
+
+    #[test]
+    fn an_xcode_that_cannot_be_entered_does_not_stop_the_others() {
+        let scratch = dx_test_scratch::scratch("free_macos_cd").unwrap();
+        let work = scratch.path();
+        let mac = mac("no-such-app", work, &["Xcode_16.app", "Xcode_15.app"]);
+        fs::write(mac.apps.join("Xcode_13.app"), "not a directory").expect("broken app");
+        fs::write(work.join("android_go"), "").expect("release the Android delete");
+        assert!(mac_run(&mac, work, "start").status.success());
+        assert!(mac_run(&mac, work, "wait-xcode").status.success());
+        assert!(!mac.apps.join("Xcode_15.app").exists());
+        assert_eq!(cleanup_status(work), "0");
     }
 
     #[test]

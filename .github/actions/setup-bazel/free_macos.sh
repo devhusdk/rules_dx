@@ -13,23 +13,34 @@ case "${1:?}" in
         developer="$(xcode-select -p)"
         keep="$(cd "${developer}/../.." && pwd -P)"
         (
+          failed=0
+          pids=()
           for app in "${apps}"/Xcode*.app; do
             [[ ! -L ${app} ]] || continue
-            real="$(cd "${app}" && pwd -P)"
+            real="$(cd "${app}" 2> /dev/null && pwd -P)" || continue
             if [[ ${real} != "${keep}" ]]; then
               sudo rm -rf "${app}" &
+              pids+=("$!")
             fi
           done
-          wait
-          find "${apps}" -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} +
+          for pid in ${pids[@]+"${pids[@]}"}; do
+            wait "${pid}" || failed=1
+          done
+          find "${apps}" -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} + || failed=1
+          exit "${failed}"
         ) &
-        echo "$!" > "${state}/xcode.pid"
+        xcode_pid=$!
+        echo "${xcode_pid}" > "${state}/xcode.pid"
+        failed=0
         if [[ -n ${ANDROID_HOME:-} ]]; then
           sudo rm -rf "${ANDROID_HOME}" &
+          android_pid=$!
+          wait "${android_pid}" || failed=1
         fi
-        wait
+        wait "${xcode_pid}" || failed=1
         echo "kept ${keep}"
         df -h /
+        exit "${failed}"
       )
       echo "$?" > "${state}/status"
     ) > "${state}/log" 2>&1 < /dev/null &

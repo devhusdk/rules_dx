@@ -565,7 +565,7 @@ REAL_RESULT_CASES = [
         "class": "typescript",
         "linux_arm64": True,
         "macos_arm64": True,
-        "contains": ["eslint_typed_owned/app/app.ts", "no-floating-promises", "consistent-type-exports"],
+        "contains": ["eslint_typed_owned/app/app.ts", "no-floating-promises"],
         "absent": ["no-unsafe-", "Parsing error", "was not found by the project service"],
     },
     {

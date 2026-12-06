@@ -1196,3 +1196,18 @@ fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
     assert!(tar.len().is_multiple_of(512), "whole blocks");
     assert!(tar.ends_with(&[0u8; 1024]), "two zero blocks end the archive");
 }
+
+#[test]
+fn output_tokenizes_the_forward_slash_form_of_a_windows_root() {
+    let root = "C:\\s\\dx-scratch-1";
+    let output = b"flatc C:/s/dx-scratch-1/schema/a.fbs: C:/s/dx-scratch-1/schema/b.fbs";
+    let tokens = tokenized(output, root);
+    assert_eq!(
+        String::from_utf8_lossy(&tokens),
+        "flatc ${scratch}/schema/a.fbs: ${scratch}/schema/b.fbs"
+    );
+    assert_eq!(
+        detokenized(&tokens, root),
+        b"flatc C:\\s\\dx-scratch-1/schema/a.fbs: C:\\s\\dx-scratch-1/schema/b.fbs"
+    );
+}

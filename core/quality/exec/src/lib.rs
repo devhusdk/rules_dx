@@ -75,6 +75,8 @@ fn json_escaped(text: &str) -> String {
 }
 
 /// Returns captured tool output with the scratch `root` replaced by `${scratch}`, and by `${scratch_json}` where a JSON string holds it escaped.
+///
+/// A Windows root is also replaced in its forward-slash form, which some tools (flatc's `-M` output) print; it detokenizes to the root's own separators, which Windows reads as the same path.
 #[inline]
 #[must_use]
 pub fn tokenized(bytes: &[u8], root: &str) -> Vec<u8> {
@@ -84,7 +86,13 @@ pub fn tokenized(bytes: &[u8], root: &str) -> Vec<u8> {
     } else {
         replaced(bytes, &escaped, schema::SCRATCH_JSON)
     };
-    replaced(&once, root, schema::SCRATCH)
+    let twice = replaced(&once, root, schema::SCRATCH);
+    let slashed = root.replace('\\', "/");
+    if slashed == root {
+        twice
+    } else {
+        replaced(&twice, &slashed, schema::SCRATCH)
+    }
 }
 
 /// Returns captured tool output with the tokens of [`tokenized`] replaced by the scratch `root` of this run.

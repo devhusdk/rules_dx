@@ -1,0 +1,41 @@
+load("//avro:defs.bzl", "avro_library")
+load("//capnproto:defs.bzl", "capnproto_library")
+load("//thrift:defs.bzl", "thrift_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+capnproto_library(
+    name = "capnp_base",
+    srcs = ["base.capnp"],
+)
+
+capnproto_library(
+    name = "capnp_top",
+    srcs = ["top.capnp"],
+    deps = [":capnp_base"],
+)
+
+thrift_library(
+    name = "thrift_base",
+    srcs = ["base.thrift"],
+)
+
+thrift_library(
+    name = "thrift_top",
+    srcs = ["top.thrift"],
+    deps = [":thrift_base"],
+)
+
+avro_library(
+    name = "avro_base",
+    srcs = ["base.avsc"],
+)
+
+avro_library(
+    name = "avro_top",
+    srcs = ["top.avdl"],
+    deps = [":avro_base"],
+)

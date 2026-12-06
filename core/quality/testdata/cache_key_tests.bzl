@@ -1,8 +1,11 @@
 """Analysis test that real quality actions carry no workspace path or volatile env in their cache key."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//avro/private:providers.bzl", "AvroInfo")
+load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core/quality:bundles.bzl", "format", "lint")
-load(":all_languages.bzl", "real_capnp_lint_aspect", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load("//thrift:defs.bzl", "ThriftInfo")
+load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -167,3 +170,52 @@ quality_parse_inputs_capnp_test = analysistest.make(
     extra_target_under_test_aspects = [real_capnp_lint_aspect],
     config_settings = _DEFAULT,
 )
+
+def _import_paths(target, kind):
+    """The import paths the flattened closure staged before resolve lists took over."""
+    if kind == "capnp":
+        return [i.path for i in target[CapnprotoInfo].transitive_imports.to_list()]
+    if kind == "thrift":
+        return [i.path for i in target[ThriftInfo].transitive_includes.to_list()]
+    return [f.short_path for f in target[AvroInfo].transitive_srcs.to_list() if ".." not in f.short_path.split("/")]
+
+def _strip_root(line, roots):
+    """Drops the longest stage root that prefixes the workspace side of a resolve line."""
+    listed = line.split("\t")[0]
+    for root in sorted(roots, key = len, reverse = True):
+        if listed.startswith(root + "/"):
+            return listed[len(root) + 1:]
+    return listed
+
+def _closure_resolves_impl(ctx):
+    """Checks a two-level closure reaches the runner as resolve lists, not flattened resolves."""
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    writes = {a.outputs.to_list()[0].basename: a.content for a in target.actions if a.mnemonic in ["FileWrite", "ParameterFileWrite"]}
+    requests = [content for (name, content) in writes.items() if name.endswith("-request.json")]
+    asserts.true(env, len(requests) > 0, "no request file write on the target")
+    for content in requests:
+        asserts.equals(env, [], json.decode(content).get("resolves", []), "request carries flattened resolves")
+    lists = [name for name in writes if name.endswith("-resolves-0.txt")]
+    asserts.equals(env, 1, len(lists), "one resolves-0 list: %s" % lists)
+    if len(lists) != 1:
+        return analysistest.end(env)
+    roots = [line for name in writes if name.endswith("-resolves-0-roots.txt") for line in writes[name].splitlines() if line]
+    lines = [line for line in writes[lists[0]].splitlines() if line]
+    got = sorted([_strip_root(line, roots) for line in lines])
+    asserts.equals(env, sorted(_import_paths(target, ctx.attr.kind)), got, "resolve list does not match the old closure")
+    return analysistest.end(env)
+
+def _closure_resolves_test(aspect):
+    return analysistest.make(
+        _closure_resolves_impl,
+        attrs = {"kind": attr.string(mandatory = True)},
+        extra_target_under_test_aspects = [aspect],
+        config_settings = _DEFAULT,
+    )
+
+quality_closure_resolves_capnp_test = _closure_resolves_test(real_capnp_lint_aspect)
+
+quality_closure_resolves_thrift_test = _closure_resolves_test(real_thrift_lint_aspect)
+
+quality_closure_resolves_avro_test = _closure_resolves_test(real_avro_lint_aspect)

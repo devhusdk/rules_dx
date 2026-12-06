@@ -8,11 +8,11 @@ check() {
   want_out="$2"
   want_err="$3"
   shift 3
-  out=$("$bin" "$@" 2>"${TEST_TMPDIR:-/tmp}/stderr")
+  out=$("${bin}" "$@" 2>"${TEST_TMPDIR:-/tmp}/stderr")
   code=$?
   err=$(cat "${TEST_TMPDIR:-/tmp}/stderr")
-  if [ "$code" != "$want_code" ] || [ "$out" != "$want_out" ] || [ "$err" != "$want_err" ]; then
-    echo "FAIL: $* -> $code '$out' '$err' (want $want_code '$want_out' '$want_err')"
+  if [ "${code}" != "${want_code}" ] || [ "${out}" != "${want_out}" ] || [ "${err}" != "${want_err}" ]; then
+    echo "FAIL: $* -> ${code} '${out}' '${err}' (want ${want_code} '${want_out}' '${want_err}')"
     failures=$((failures + 1))
   fi
 }
@@ -24,11 +24,11 @@ total 7388
 schema 2
 digest 2d2cd74489c77bdd"
 
-check 0 "$report" ""
-check 0 "$report" "" report
+check 0 "${report}" ""
+check 0 "${report}" "" report
 check 0 "cable 12 @ 199" "" get cable
 check 4 "" "manifest: no item bulb" get bulb
 check 2 "" "usage: manifest [report | get NAME]" sell
 check 2 "" "usage: manifest [report | get NAME]" get
 
-exit "$failures"
+exit "${failures}"

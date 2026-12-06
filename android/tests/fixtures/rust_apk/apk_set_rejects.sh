@@ -13,13 +13,13 @@ expect() {
     pattern="$3"
     shift 3
     set +e
-    out="$("$build" apk-set "$@" 2>&1)"
+    out="$("${build}" apk-set "$@" 2>&1)"
     code="$?"
     set -e
-    [ "$code" = "$want" ] || { echo "$label exited $code, want $want: $out"; exit 1; }
-    echo "$out" | grep -q "^dx-android-apk-set: .*$pattern" || { echo "$label misses '$pattern': $out"; exit 1; }
+    [ "${code}" = "${want}" ] || { echo "${label} exited ${code}, want ${want}: ${out}"; exit 1; }
+    echo "${out}" | grep -q "^dx-android-apk-set: .*${pattern}" || { echo "${label} misses '${pattern}': ${out}"; exit 1; }
 }
-expect "abi mismatch" 1 "does not match .*ABI" "$bundletool" "$aab" "$spec" "$keystore" "$work/a.apks" "$work/a"
-expect "missing spec" 2 "no device spec at" "$bundletool" "$aab" "$spec.missing" "$keystore" "$work/b.apks" "$work/b"
-expect "missing bundle" 2 "no app bundle at" "$bundletool" "$aab.missing" "$spec" "$keystore" "$work/c.apks" "$work/c"
-expect "bad arguments" 2 "usage:" "$bundletool" "$aab"
+expect "abi mismatch" 1 "does not match .*ABI" "${bundletool}" "${aab}" "${spec}" "${keystore}" "${work}/a.apks" "${work}/a"
+expect "missing spec" 2 "no device spec at" "${bundletool}" "${aab}" "${spec}.missing" "${keystore}" "${work}/b.apks" "${work}/b"
+expect "missing bundle" 2 "no app bundle at" "${bundletool}" "${aab}.missing" "${spec}" "${keystore}" "${work}/c.apks" "${work}/c"
+expect "bad arguments" 2 "usage:" "${bundletool}" "${aab}"

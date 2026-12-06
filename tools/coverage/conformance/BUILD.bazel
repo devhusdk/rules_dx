@@ -1,0 +1,17 @@
+load("//tools/coverage:sh_test.bzl", "sh_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+sh_test(
+    name = "conformance",
+    srcs = ["clean.sh"],
+)
+
+sh_test(
+    name = "lint_dirty",
+    srcs = ["lint_dirty.sh"],
+    tags = ["manual"],
+)

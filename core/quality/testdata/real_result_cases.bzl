@@ -331,6 +331,7 @@ REAL_RESULT_CASES = [
     },
     _iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "dirty", ["command-instead-of-shell"], "shared", windows_x86_64 = False),
     _iac_dirty_case("bicep", "bicep", "bicep/tests", "dirty", ["no-unused-params", "BCP033"], "shared"),
+    dict(_iac_dirty_case("bicep", "bicep", "bicep/tests", "strict_dirty", ["strict_dirty.bicep", "use-description-params", "use-description-vars", "use-description-outputs"], "shared"), name = "real_result_bicep_strict_dirty"),
     _iac_dirty_case("cfn_lint", "cloudformation", "cloudformation/tests", "dirty", ["E3002"]),
     _iac_dirty_case("hadolint", "dockerfile", "dockerfile/tests", "dirty", ["DL4006"]),
     _iac_dirty_case("helm", "helm", "helm/tests/fixtures/dirty", "dirty", ["got number, want string"]),

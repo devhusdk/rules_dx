@@ -1,16 +1,27 @@
 """Pinned 7-Zip extractors that unpack .7z archives."""
 
+load("//core/private/pins:dx_seven_zip.bzl", "DATA")
 load(":fetch.bzl", "fetch_pinned")
 load(":host.bzl", "host_cell", "host_cell_of")
 
 visibility("public")
 
-def seven_zip_extractors(pins):
-    """Returns the pinned 7-Zip extractor of every host cell in a decoded qt/pins.json."""
+def seven_zip_extractors(cells):
+    """Returns the pinned 7-Zip extractor of every host cell in the decoded pin cells."""
     return {
         host: struct(archive = entry["archive"], binary = entry["binary"], sha256 = entry["sha256"], url = entry["urls"][0])
-        for host, entry in pins["seven_zip"].items()
+        for host, entry in cells.items()
     }
+
+_EXTRACTORS = seven_zip_extractors(DATA["cells"])
+
+def seven_zip_reads_rpm(extractor):
+    """Returns whether one pinned extractor unpacks the rpm and cpio runtime packages."""
+    return extractor.binary.removesuffix(".exe") != "7zr"
+
+def seven_zip_host_unsupported(rctx):
+    """Returns why no pinned extractor runs on the repository host, or "" when one does."""
+    return seven_zip_host_error(_EXTRACTORS, rctx.os.name, rctx.os.arch)
 
 def seven_zip_fetch(rctx, output):
     """Downloads the pinned extractor of the repository host into output and returns its path."""
@@ -43,11 +54,10 @@ def seven_zip_host_error(extractors, os_name, arch):
 
 def seven_zip_host(rctx):
     """Returns the pinned extractor of the repository host."""
-    extractors = seven_zip_extractors(json.decode(rctx.read(Label("//qt:pins.json"))))
-    error = seven_zip_host_error(extractors, rctx.os.name, rctx.os.arch)
+    error = seven_zip_host_unsupported(rctx)
     if error:
         fail(error)
-    return extractors[host_cell(rctx)]
+    return _EXTRACTORS[host_cell(rctx)]
 
 def seven_zip_extract(rctx, binary, archive, output, args = []):
     """Extracts one .7z archive into output with the fetched extractor, failing with its output."""

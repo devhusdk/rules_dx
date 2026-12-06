@@ -821,6 +821,10 @@ dx_pins.data(
     name = "dx_patchelf",
     pins = "//core/patchelf:pins.json",
 )
+dx_pins.data(
+    name = "dx_seven_zip",
+    pins = "//core/seven_zip:pins.json",
+)
 dx_pins.pin(
     name = "dx_fortran_toolchains",
     build = "//fortran/private:flang.BUILD.bazel",

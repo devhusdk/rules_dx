@@ -272,6 +272,7 @@ PINS_DATA_NAMES = [
     "dx_patchelf",
     "dx_playwright",
     "dx_ruby",
+    "dx_seven_zip",
 ]
 
 PINS_DATA_INPUTS = [
@@ -284,6 +285,7 @@ PINS_DATA_INPUTS = [
     "//core/patchelf:pins.json",
     "//core/quality/artifacts:lock.json",
     "//core/quality/artifacts:pins.json",
+    "//core/seven_zip:pins.json",
     "//cuda:pins.json",
     "//d:pins.json",
     "//deploy/private/pins:pins.json",

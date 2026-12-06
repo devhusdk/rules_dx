@@ -4,7 +4,8 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/private/quality:clippy_debt.bzl", "CLIPPY_DEBT")
 load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
-load("//rust/private/quality:lint_test.bzl", "lint_binary")
+load("//rust/private/quality:lint_test.bzl", "all_hosts_lint_binary", "lint_binary")
+load("//rust/private/quality:target_lint.bzl", "clippy_host")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":cargo_bazel_generator_tests.bzl", "cargo_bazel_generator_test")
 load(":crate_build_script_tests.bzl", "crate_build_scripts_no_coverage_test", "raw_build_script_coverage_env_test")
@@ -159,6 +160,43 @@ rust_test(
         "DX_DIRTY_LINT": "$(rlocationpath :lint_dirty_findings)",
     },
     deps = ["//tools/testing:dx_testing"],
+)
+
+all_hosts_lint_binary(
+    name = "lint_host_gated_findings",
+    testonly = True,
+    canonical_host = CLIPPY_CANONICAL_HOST,
+    debt_key = "rust/tests/conformance:lint_host_gated",
+    host = clippy_host(),
+    target_compatible_with = ["@platforms//os:linux"],
+    targets = ["//rust/tests/conformance:lint_host_gated"],
+)
+
+filegroup(
+    name = "lint_host_gated_env",
+    testonly = True,
+    srcs = [":lint_host_gated_findings"],
+    output_group = "clippy_env",
+)
+
+rust_test(
+    name = "all_hosts_lint_test",
+    size = "small",
+    srcs = ["all_hosts_lint_test.rs"],
+    crate_root = "all_hosts_lint_test.rs",
+    data = [
+        ":lint_host_gated_env",
+        ":lint_host_gated_findings",
+    ],
+    env = {
+        "DX_HOST_GATED_ENV": "$(rlocationpath :lint_host_gated_env)",
+        "DX_HOST_GATED_LINT": "$(rlocationpath :lint_host_gated_findings)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
 )
 
 analysis_test(

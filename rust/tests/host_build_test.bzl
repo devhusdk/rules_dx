@@ -1,11 +1,8 @@
-"""Builds and lints Rust targets for every host platform from Linux, so host-gated code compiles and passes clippy on each OS."""
+"""Builds Rust targets for every host platform from Linux, so host-gated code compiles on each OS."""
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
-load("//rust/private/quality:lint_test.bzl", "cross_lint_test")
-load("//rust/private/quality:target_lint.bzl", "clippy_debt")
 
 HOST_ONLY = {
     "@@//cli/os_sys:dx_os_sys_test": {
@@ -38,23 +35,6 @@ def _host_build_test_impl(name, visibility, targets):
             targets = [":" + build],
         )
         tests.append(":" + build + "_build_test")
-        for target in targets:
-            if platform not in _cross_hosts(target):
-                continue
-            key = "{}:{}".format(target.package, target.name)
-            lint = "{}_{}_{}_clippy_test".format(name, target.name, platform)
-            cross_lint_test(
-                name = lint,
-                size = "small",
-                canonical_host = CLIPPY_CANONICAL_HOST,
-                debt = clippy_debt(key),
-                debt_key = key,
-                host = platform,
-                platform = Label("//tools/platforms:" + platform),
-                target_compatible_with = ["@platforms//os:linux"],
-                targets = [target],
-            )
-            tests.append(":" + lint)
     native.test_suite(
         name = name,
         tests = tests,
@@ -62,7 +42,7 @@ def _host_build_test_impl(name, visibility, targets):
     )
 
 host_build_test = macro(
-    doc = "Builds and lints targets for every host platform; HOST_ONLY lists the target and platform pairs that cannot cross-build, with the reason.",
+    doc = "Builds targets for every host platform; HOST_ONLY lists the target and platform pairs that cannot cross-build, with the reason.",
     implementation = _host_build_test_impl,
     attrs = {
         "targets": attr.label_list(configurable = False, mandatory = True),

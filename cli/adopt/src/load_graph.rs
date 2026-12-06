@@ -1184,6 +1184,9 @@ fn next_token<'src>(source: &'src str, pos: usize, spans: &[Span]) -> (Option<To
             .find(|span| span.start == pos)
             .map_or((None, after), |span| (Some(Tok::Str), span.end()));
     }
+    if ch == '\\' && rest.starts_with("\\\n") {
+        return (None, pos.saturating_add(2));
+    }
     if ch == '#' {
         return (
             None,
@@ -1287,10 +1290,16 @@ fn string_spans(source: &str) -> Vec<Span> {
 fn tokens(source: &str) -> Vec<Tok<'_>> {
     let spans = string_spans(source);
     let mut toks = Vec::new();
+    let mut depth = 0u32;
     let mut pos = 0;
     while pos < source.len() {
         let (tok, next) = next_token(source, pos, &spans);
-        toks.extend(tok);
+        if let Some(each) = tok {
+            depth = depth_after(depth, each);
+            if each != Tok::Newline || depth == 0 {
+                toks.push(each);
+            }
+        }
         pos = next;
     }
     toks
@@ -3490,6 +3499,29 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
         for (tail, literal) in [
             ("ok = X == \"y\"\nLabel(X)\n", true),
             ("Label(X)\n[X] = g()", false),
+            ("ys = [Label(X) for (a,\n      X) in xs]\n", false),
+            (
+                "def f(xs):\n    for (a,\n         X) in xs:\n        Label(X)\n",
+                false,
+            ),
+            (
+                "def f(xs):\n    for a, \\\n         X, b in xs:\n        Label(X)\n",
+                false,
+            ),
+            ("g = f(lambda a,\n      X, b: Label(X))\n", false),
+            ("g = lambda a, \\\n    X, b: Label(X)\n", false),
+            (
+                "def f():\n    a, X, \\\n        b = g()\n    return Label(X)\n",
+                false,
+            ),
+            (
+                "def f(c):\n    if c: a, X, \\\n  b = g()\n    return Label(X)\n",
+                false,
+            ),
+            ("def f():\n    X, \\\n  = g()\n    return Label(X)\n", false),
+            ("def f(d):\n    d[X] += 1\n    return Label(X)\n", false),
+            ("Label(X); y = 1\n", true),
+            ("if (X): y = 1\nLabel(X)\n", true),
             ("def f(X):\n    return Label(X)\n", false),
             ("g = lambda X, a: Label(X)\n", false),
             ("for X, a in xs:\n    pass\nLabel(X)\n", false),

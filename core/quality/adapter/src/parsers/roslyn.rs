@@ -16,6 +16,25 @@ const REFERENCE_TRIMMER_RULES: [&str; 3] = ["RT0001", "RT0002", "RT0003"];
 
 const EXEC_ROOT: &str = "/execroot/_main/";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    All,
+    Compiler,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct DepsMap {
+    deps: Vec<MappedDep>,
+    package: String,
+    target: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct MappedDep {
+    label: String,
+    refs: Vec<String>,
+}
+
 fn exec_relative(spelled: &str) -> Option<&str> {
     let at = spelled.rfind(EXEC_ROOT)?;
     spelled.get(at + EXEC_ROOT.len()..)
@@ -121,12 +140,6 @@ fn analyzer_failure(result: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .unwrap_or_default();
     Some(format!("{rule}: {message}"))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Scope {
-    All,
-    Compiler,
 }
 
 fn is_compiler_rule(run: &Value, result: &Value) -> bool {
@@ -311,19 +324,6 @@ fn parse_scoped(
     parse_sarif(tool, &bytes, exit_code, files, ColumnEncoding::Utf16)
 }
 
-#[derive(Debug, serde::Deserialize)]
-struct DepsMap {
-    deps: Vec<MappedDep>,
-    package: String,
-    target: String,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct MappedDep {
-    label: String,
-    refs: Vec<String>,
-}
-
 /// Parses unused references.
 ///
 /// # Errors
@@ -395,11 +395,17 @@ mod tests {
     use super::*;
     use crate::{TextPosition, ToolSeverity};
 
+    const SINGLE: &str = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CA1822", "level": "warning", "message": {"text": "Member 'Greet' does not access instance data"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "csharp/tests/fixtures/roslyn/Sample.cs"}, "region": {"startLine": 7, "startColumn": 19, "endLine": 7, "endColumn": 24}}}]}]}]}"#;
+
+    const EXECROOT: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"note","message":{"text":"Mark assemblies"}},{"ruleId":"CA1822","level":"note","message":{"text":"static"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///work/sandbox/1/execroot/_main/core/Greeter.cs"},"region":{"startLine":6,"startColumn":19}}}]},{"ruleId":"CS8019","level":"warning","message":{"text":"generated"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///work/sandbox/1/execroot/_main/bazel-out/gen/Other.cs"},"region":{"startLine":1,"startColumn":1}}}]}]}]}"#;
+
+    const SAMPLE: &str = "csharp/tests/fixtures/roslyn/Sample.cs";
+
+    const DEPS: &str = r#"{"package":"app","target":"lib","deps":[{"label":"@@//app:used","refs":["a.dll"]},{"label":"@@//app:unused","refs":["b.dll"]},{"label":"@@//app:pair","refs":["c.dll","d.dll"]}]}"#;
+
     fn parse_exit_zero(sarif: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
         parse_roslyn(sarif, Some(0), files)
     }
-
-    const SINGLE: &str = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CA1822", "level": "warning", "message": {"text": "Member 'Greet' does not access instance data"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "csharp/tests/fixtures/roslyn/Sample.cs"}, "region": {"startLine": 7, "startColumn": 19, "endLine": 7, "endColumn": 24}}}]}]}]}"#;
 
     #[test]
     fn roslyn_reports_sarif_results() {
@@ -449,8 +455,6 @@ mod tests {
             TextPosition { line: 9, column: 1 }
         );
     }
-
-    const EXECROOT: &str = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"note","message":{"text":"Mark assemblies"}},{"ruleId":"CA1822","level":"note","message":{"text":"static"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///work/sandbox/1/execroot/_main/core/Greeter.cs"},"region":{"startLine":6,"startColumn":19}}}]},{"ruleId":"CS8019","level":"warning","message":{"text":"generated"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///work/sandbox/1/execroot/_main/bazel-out/gen/Other.cs"},"region":{"startLine":1,"startColumn":1}}}]}]}]}"#;
 
     #[test]
     fn roslyn_reports_unused_members_as_warnings() {
@@ -592,8 +596,6 @@ mod tests {
         )
     }
 
-    const SAMPLE: &str = "csharp/tests/fixtures/roslyn/Sample.cs";
-
     fn located(suppressions: &str) -> String {
         csc(&format!(
             r#"{{"ruleId":"CA1822","level":"warning","message":{{"text":"static"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"{SAMPLE}"}},"region":{{"startLine":7,"startColumn":19}}}}}}],"suppressions":{suppressions}}}"#
@@ -725,8 +727,6 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "CS0168");
     }
-
-    const DEPS: &str = r#"{"package":"app","target":"lib","deps":[{"label":"@@//app:used","refs":["a.dll"]},{"label":"@@//app:unused","refs":["b.dll"]},{"label":"@@//app:pair","refs":["c.dll","d.dll"]}]}"#;
 
     fn trimmer(messages: &[&str]) -> String {
         let results = messages

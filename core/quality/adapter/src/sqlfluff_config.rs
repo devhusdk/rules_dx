@@ -190,6 +190,8 @@ mod tests {
 
     const BOUND: &str = "[sqlfluff]\ndialect = ansi\ntemplater = raw\n[sqlfluff:rules:capitalisation.keywords]\ncapitalisation_policy = upper\n";
 
+    const FOREIGN_MULTILINE: &str = "[sqlfluff]\ndialect = ansi\n[testenv]\ndeps =\n    pytest\n    ruff\ncommands = pytest\n[sqlfluff:rules]\nmax_line_length = 80\n";
+
     fn nested(rel: &str, text: &str) -> (String, String) {
         (rel.to_owned(), text.to_owned())
     }
@@ -309,8 +311,6 @@ mod tests {
         assert!(parse("[sqlfluff]\na = 1\na = 2\n").is_err());
         assert!(parse("[testenv]\n    pytest\n").is_err());
     }
-
-    const FOREIGN_MULTILINE: &str = "[sqlfluff]\ndialect = ansi\n[testenv]\ndeps =\n    pytest\n    ruff\ncommands = pytest\n[sqlfluff:rules]\nmax_line_length = 80\n";
 
     #[test]
     fn foreign_multiline_values_are_skipped() {

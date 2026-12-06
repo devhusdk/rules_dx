@@ -58,6 +58,31 @@ mod tests {
         floor: None,
     };
 
+    const FLOORED: ToolSeverityMap = ToolSeverityMap {
+        categories: &[("hint", ToolSeverity::Info)],
+        default: None,
+        floor: Some(ToolSeverity::Warning),
+    };
+
+    /// Parsers that may report `Info` as a hint by design, and why.
+    const HINT_PARSERS: &[(&str, &str)] = &[
+        ("hlint", "hlint Suggestion findings are optional rewrites"),
+        ("vale", "vale suggestion-level rules are style hints"),
+    ];
+
+    /// Shared parsers whose callers pass the tool id, and why their `Info` is fine.
+    const SHARED_PARSERS: &[(&str, &str)] = &[
+        (
+            "common.rs",
+            "the rubocop-style parser maps per tool through TOOL_SEVERITIES",
+        ),
+        ("jvm_diagnostics.rs", "compiler notes are not rule findings"),
+        (
+            "sarif.rs",
+            "SARIF note levels map per tool through TOOL_SEVERITIES",
+        ),
+    ];
+
     #[test]
     fn unmapped_tool_keeps_the_parser_severity() {
         assert_eq!(
@@ -162,12 +187,6 @@ mod tests {
         );
     }
 
-    const FLOORED: ToolSeverityMap = ToolSeverityMap {
-        categories: &[("hint", ToolSeverity::Info)],
-        default: None,
-        floor: Some(ToolSeverity::Warning),
-    };
-
     #[test]
     fn floor_raises_info_but_keeps_higher_levels() {
         let table = [("t", FLOORED)];
@@ -189,25 +208,6 @@ mod tests {
             ToolSeverity::Info
         );
     }
-
-    /// Parsers that may report `Info` as a hint by design, and why.
-    const HINT_PARSERS: &[(&str, &str)] = &[
-        ("hlint", "hlint Suggestion findings are optional rewrites"),
-        ("vale", "vale suggestion-level rules are style hints"),
-    ];
-
-    /// Shared parsers whose callers pass the tool id, and why their `Info` is fine.
-    const SHARED_PARSERS: &[(&str, &str)] = &[
-        (
-            "common.rs",
-            "the rubocop-style parser maps per tool through TOOL_SEVERITIES",
-        ),
-        ("jvm_diagnostics.rs", "compiler notes are not rule findings"),
-        (
-            "sarif.rs",
-            "SARIF note levels map per tool through TOOL_SEVERITIES",
-        ),
-    ];
 
     fn parser_sources() -> Vec<(String, String)> {
         let anchor = dx_testing::env_file("DX_PARSER_MOD");

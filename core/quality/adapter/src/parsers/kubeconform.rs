@@ -234,18 +234,6 @@ mod tests {
 
     const MANIFEST: &str = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: \"2\"\n  template:\n    spec:\n      extra: 1\n";
 
-    fn docs() -> Vec<Document> {
-        check_file("m.yaml", MANIFEST.as_bytes()).documents
-    }
-
-    fn target(documents: &[Document]) -> Vec<KubeconformTarget<'_>> {
-        vec![KubeconformTarget {
-            documents,
-            file: "/s/k8s/m.yaml",
-            reported: "/s/dx-kubeconform/docs/0.yaml",
-        }]
-    }
-
     const INVALID: &str = r#"{
   "resources": [
     {
@@ -264,6 +252,18 @@ mod tests {
     }
   ]
 }"#;
+
+    fn docs() -> Vec<Document> {
+        check_file("m.yaml", MANIFEST.as_bytes()).documents
+    }
+
+    fn target(documents: &[Document]) -> Vec<KubeconformTarget<'_>> {
+        vec![KubeconformTarget {
+            documents,
+            file: "/s/k8s/m.yaml",
+            reported: "/s/dx-kubeconform/docs/0.yaml",
+        }]
+    }
 
     #[test]
     fn kubeconform_clean_run_is_clean() {

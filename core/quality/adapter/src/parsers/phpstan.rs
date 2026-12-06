@@ -6,6 +6,12 @@ use super::common::{FileFinding, ParseError, as_text, code_name, finding, requir
 
 const TOOL: &str = "phpstan";
 
+const UNUSED_PUBLIC: [&str; 3] = [
+    "phpstan/public.method.unused",
+    "phpstan/public.property.unused",
+    "phpstan/public.classConstant.unused",
+];
+
 /// Parses phpstan.
 ///
 /// # Errors
@@ -91,12 +97,6 @@ pub fn parse_phpstan(
     }
     Ok(findings)
 }
-
-const UNUSED_PUBLIC: [&str; 3] = [
-    "phpstan/public.method.unused",
-    "phpstan/public.property.unused",
-    "phpstan/public.classConstant.unused",
-];
 
 /// Keep unused public.
 #[must_use]

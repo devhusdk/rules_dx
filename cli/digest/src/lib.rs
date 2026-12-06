@@ -279,6 +279,30 @@ mod tests {
     use proptest::prelude::*;
     use std::fs;
 
+    struct Flaky(u8);
+
+    impl io::Read for Flaky {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.0 += 1;
+            match self.0 {
+                1 => Err(io::ErrorKind::Interrupted.into()),
+                2 => {
+                    buf[..3].copy_from_slice(b"abc");
+                    Ok(3)
+                }
+                _ => Ok(0),
+            }
+        }
+    }
+
+    struct Broken;
+
+    impl io::Read for Broken {
+        fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("broken"))
+        }
+    }
+
     proptest! {
         #[test]
         fn hex_round_trip_any_bytes(bytes in prop::array::uniform32(any::<u8>())) {
@@ -486,30 +510,6 @@ mod tests {
         fs::write(&path, b"abc").unwrap();
         assert_eq!(sha256_file_hex(&path).unwrap(), sha256_hex(b"abc"));
         sha256_file_hex(&dir.path().join("missing")).unwrap_err();
-    }
-
-    struct Flaky(u8);
-
-    impl io::Read for Flaky {
-        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            self.0 += 1;
-            match self.0 {
-                1 => Err(io::ErrorKind::Interrupted.into()),
-                2 => {
-                    buf[..3].copy_from_slice(b"abc");
-                    Ok(3)
-                }
-                _ => Ok(0),
-            }
-        }
-    }
-
-    struct Broken;
-
-    impl io::Read for Broken {
-        fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
-            Err(io::Error::other("broken"))
-        }
     }
 
     #[test]

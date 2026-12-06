@@ -260,6 +260,9 @@ pub fn parse_check_jsonschema(
 mod tests {
     use super::*;
 
+    const CLEAN: &str = r#"{"status":"ok","errors":[],"checked_paths":["/s/b.json","/s/a.json"]}"#;
+    const SOURCE: &[u8] = b"{\n  \"n\": 1\n}\n";
+
     fn targets(bytes: &[u8]) -> Vec<CheckJsonschemaTarget<'_>> {
         vec![
             CheckJsonschemaTarget {
@@ -280,9 +283,6 @@ mod tests {
     fn run(stdout: &str, code: i32, bytes: &[u8]) -> Result<Vec<FileFinding>, ParseError> {
         parse_check_jsonschema(stdout.as_bytes(), b"", Some(code), &targets(bytes))
     }
-
-    const CLEAN: &str = r#"{"status":"ok","errors":[],"checked_paths":["/s/b.json","/s/a.json"]}"#;
-    const SOURCE: &[u8] = b"{\n  \"n\": 1\n}\n";
 
     #[test]
     fn clean_run_has_no_findings() {

@@ -8,6 +8,19 @@ use super::common::{
 };
 use crate::ToolSeverity;
 
+#[derive(Debug, Deserialize)]
+struct KeepSortedLines {
+    end: u64,
+    start: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct KeepSortedReport {
+    lines: KeepSortedLines,
+    message: String,
+    path: String,
+}
+
 /// Parses keep sorted.
 ///
 /// # Errors
@@ -47,19 +60,6 @@ pub fn parse_keep_sorted(
     }
     require_findings(TOOL, &findings, code)?;
     Ok(findings)
-}
-
-#[derive(Debug, Deserialize)]
-struct KeepSortedLines {
-    end: u64,
-    start: u64,
-}
-
-#[derive(Debug, Deserialize)]
-struct KeepSortedReport {
-    lines: KeepSortedLines,
-    message: String,
-    path: String,
 }
 
 /// Parses keep sorted lint.

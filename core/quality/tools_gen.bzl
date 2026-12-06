@@ -30,6 +30,11 @@ _CONFIG_HEADER = """// Generated from core/quality/tools.bzl.
 
 //! Config metadata of the tools dx generates configs for.
 
+/// Config metadata of every tool that has a config.
+pub const TOOL_CONFIGS: &[ToolConfig] = &[
+"""
+
+_CONFIG_STRUCT = """
 /// Config metadata of one tool.
 pub struct ToolConfig {
     /// Id of the tool.
@@ -79,9 +84,6 @@ pub struct ToolConfig {
     /// File extensions that can carry suppression comments.
     pub suppression_extensions: &'static [&'static str],
 }
-
-/// Config metadata of every tool that has a config.
-pub const TOOL_CONFIGS: &[ToolConfig] = &[
 """
 
 def _str(value):
@@ -164,7 +166,7 @@ def _config_row(tool, prefix):
 def config_rust(prefix):
     """Returns the full text of the generated dx tool-config table."""
     tools = sorted([tool for tool in TOOLS if tool.config.kind != "none"], key = lambda tool: (tool.config.init_order == 0, tool.config.init_order, tool.id))
-    return _CONFIG_HEADER + "".join([_config_row(tool, prefix) for tool in tools]) + "];\n"
+    return _CONFIG_HEADER + "".join([_config_row(tool, prefix) for tool in tools]) + "];\n" + _CONFIG_STRUCT
 
 def config_tools_gen(name, out, visibility):
     """Declares the generated dx tool-config table as a build output."""

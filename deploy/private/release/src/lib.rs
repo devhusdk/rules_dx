@@ -3,12 +3,6 @@
 
 extern crate alloc;
 
-use core::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-
 /// Release candidate archives, local registries and git state.
 pub mod candidate;
 /// Release matrix cells: qualification records and their verification.
@@ -29,16 +23,11 @@ pub mod runtimes;
 mod spdx;
 mod tool;
 
-macro_rules! release_repository {
-    () => {
-        "https://github.com/devhusdk/rules_dx"
-    };
-}
+use core::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
 
-/// Release repository URL.
-pub const RELEASE_REPOSITORY: &str = release_repository!();
-/// Git remote URL of the release repository.
-pub const RELEASE_REMOTE: &str = concat!(release_repository!(), ".git");
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 pub use publish::{
     PublishDryRunInputs, PublishDryRunOutcome, PublishError, REPORT_SCHEMA, publish_dry_run_check,
@@ -64,6 +53,36 @@ use spdx::SpdxDocument;
 
 use candidate::{CandidateError, GitError};
 use cell::CellError;
+
+pub use dx_audit::notice_manifest::{
+    NoticeEntry, notice_text_path_error, notice_text_sha256, parse_notice_manifest,
+    render_notice_manifest,
+};
+
+macro_rules! release_repository {
+    () => {
+        "https://github.com/devhusdk/rules_dx"
+    };
+}
+
+/// Release repository URL.
+pub const RELEASE_REPOSITORY: &str = release_repository!();
+/// Git remote URL of the release repository.
+pub const RELEASE_REMOTE: &str = concat!(release_repository!(), ".git");
+
+/// Module name expected in Bazel Central Registry entries.
+pub const BCR_WANT_MODULE: &str = "rules_dx";
+/// Sigstore TUF trust root URL.
+pub const SIGNING_TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
+/// Media type of Sigstore bundles.
+pub const SIGNING_BUNDLE_MEDIA_TYPE: &str = "application/vnd.dev.sigstore.bundle.v0.3+json";
+/// Default OIDC issuer for signing identities.
+pub const SIGNING_ISSUER_DEFAULT: &str = "https://token.actions.githubusercontent.com";
+/// Builder identity of release provenance.
+pub const PROVENANCE_BUILDER_RELEASE: &str =
+    concat!(release_repository!(), "/.github/workflows/release.yml");
+
+const BCR_PR_PREFIX: &str = "https://github.com/bazelbuild/bazel-central-registry/pull/";
 
 #[derive(Debug)]
 /// A failure rendering or checking a Bazel Central Registry entry.
@@ -533,6 +552,299 @@ impl core::error::Error for SbomError {
 }
 
 impl From<PathIoError> for SbomError {
+    #[inline]
+    fn from(source: PathIoError) -> Self {
+        Self::Io(source)
+    }
+}
+
+#[derive(Debug)]
+/// A failure while signing release assets.
+pub enum SigningError {
+    /// Cosign could not run or failed.
+    Cosign(CosignError),
+    /// There are no assets to sign.
+    NoAssets,
+    /// The signing identity is not set.
+    NoIdentity,
+    /// The output directory could not be prepared.
+    Outdir(PathIoError),
+    /// The cosign pin could not be read.
+    Pin(CosignError),
+    /// Signing failed with a message from the signer.
+    Sign(String),
+}
+
+impl core::fmt::Display for SigningError {
+    #[inline]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoAssets => f.write_str("signing: need at least one artifact"),
+            Self::NoIdentity => f.write_str(
+                "signing: missing SIGNING_IDENTITY (owner-approved release workflow identity)",
+            ),
+            Self::Pin(source) | Self::Cosign(source) => write!(f, "{source}"),
+            Self::Sign(message) => f.write_str(message),
+            Self::Outdir(source) => write!(f, "signing: {source}"),
+        }
+    }
+}
+
+impl core::error::Error for SigningError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &'static str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Outdir(source) => Some(source),
+            Self::Pin(source) | Self::Cosign(source) => Some(source),
+            Self::NoAssets | Self::NoIdentity | Self::Sign(_) => None,
+        }
+    }
+}
+
+#[derive(Debug)]
+/// Git state of a release checkout.
+pub struct GitState {
+    /// Commit that HEAD points at.
+    pub head: String,
+    /// Commit that the tag points at, if the tag exists.
+    pub tag_commit: Option<String>,
+    /// Whether the working tree has uncommitted changes.
+    pub tree_dirty: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// A failure checking notice text.
+pub enum NoticeTextError {
+    /// A notice body does not match the digest in the manifest.
+    BodyDigest {
+        /// Manifest entry concerned.
+        entry: Box<NoticeEntry>,
+        /// Digest the text has.
+        got: String,
+    },
+    /// A manifest entry has an empty notice body.
+    EmptyBody {
+        /// Manifest entry concerned.
+        entry: Box<NoticeEntry>,
+    },
+    /// The notice lacks an entry header.
+    MissingHeader {
+        /// Entry header concerned.
+        header: String,
+    },
+    /// The manifest lists no entries.
+    NoEntries,
+    /// The notice has no root header.
+    NoRoot,
+    /// A manifest entry has no notice text.
+    NoText {
+        /// Manifest entry concerned.
+        entry: Box<NoticeEntry>,
+    },
+    /// The notice holds content outside the audited entries.
+    Outside,
+    /// The notice repeats an entry header.
+    RepeatedHeader {
+        /// Entry header concerned.
+        header: String,
+    },
+}
+
+impl fmt::Display for NoticeTextError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoEntries => {
+                f.write_str("notice manifest lists no packages; refusing empty NOTICE")
+            }
+            Self::NoRoot => f.write_str("NOTICE missing 'NOTICE for <root>' header"),
+            Self::NoText { entry } => write!(
+                f,
+                "missing-notice-text: {}@{} ({}) ships no LICENSE*/NOTICE* words; record the words in the audited inventory before bundling",
+                entry.package, entry.version, entry.license
+            ),
+            Self::RepeatedHeader { header } => write!(
+                f,
+                "NOTICE repeats entry header '{header}' (fail closed before install)"
+            ),
+            Self::MissingHeader { header } => write!(
+                f,
+                "NOTICE missing entry header '{header}' (fail closed before install)"
+            ),
+            Self::EmptyBody { entry } => write!(
+                f,
+                "NOTICE missing words for {}@{} ({}): entry body is empty",
+                entry.package, entry.version, entry.license
+            ),
+            Self::BodyDigest { entry, got } => write!(
+                f,
+                "NOTICE missing words for {}@{} ({}): body sha256 {got}, manifest records {}",
+                entry.package, entry.version, entry.license, entry.text_sha256
+            ),
+            Self::Outside => f.write_str("NOTICE has content outside the audited entries"),
+        }
+    }
+}
+
+impl core::error::Error for NoticeTextError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &'static str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        None
+    }
+}
+
+#[derive(Debug)]
+/// A failure rendering or writing a notice.
+pub enum NoticeError {
+    /// Several input files match the text path of an entry.
+    Ambiguous {
+        /// Manifest entry concerned.
+        entry: Box<NoticeEntry>,
+        /// Input files that match.
+        paths: Vec<PathBuf>,
+    },
+    /// A text input does not match the digest in the manifest.
+    Digest {
+        /// Manifest entry concerned.
+        entry: Box<NoticeEntry>,
+        /// Digest the text has.
+        got: String,
+    },
+    /// A text input is empty.
+    EmptyText {
+        /// Path concerned.
+        path: PathBuf,
+    },
+    /// A file operation failed.
+    Io(PathIoError),
+    /// A manifest could not be read.
+    Manifest(DxError),
+    /// The manifest lists no entries.
+    NoEntries,
+    /// No input file matches the text path of an entry.
+    NoMatch {
+        /// Manifest entry concerned.
+        entry: Box<NoticeEntry>,
+    },
+    /// The notice has no root header.
+    NoRoot,
+    /// A text input could not be read.
+    Read(PathIoError),
+    /// The runtimes table could not be read.
+    Runtimes(runtimes::RuntimesError),
+    /// The notice text is invalid.
+    Text(NoticeTextError),
+    /// A text input has no UTF-8 file name.
+    TextName {
+        /// Path concerned.
+        path: PathBuf,
+    },
+}
+
+impl fmt::Display for NoticeError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TextName { path } => write!(
+                f,
+                "notice: text input {} has no UTF-8 basename",
+                path.display()
+            ),
+            Self::Read(source) => write!(f, "notice: {source}"),
+            Self::EmptyText { path } => write!(
+                f,
+                "notice: missing-notice-text: {} is empty",
+                path.display()
+            ),
+            Self::Manifest(source) => write!(f, "{source}"),
+            Self::NoEntries => {
+                f.write_str("notice: manifest lists no packages; refusing empty NOTICE")
+            }
+            Self::NoMatch { entry } => write!(
+                f,
+                "notice: missing-notice-text: {}@{} ({}) names text '{}' with no matching input file (matched by whole path-component suffix)",
+                entry.package, entry.version, entry.license, entry.text_path
+            ),
+            Self::Ambiguous { entry, paths } => {
+                let paths: Vec<String> = paths
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect();
+                write!(
+                    f,
+                    "notice: ambiguous-notice-text: {}@{} ({}) [{}] text '{}' matches {} inputs: {}; lengthen the manifest path so it names exactly one input",
+                    entry.package,
+                    entry.version,
+                    entry.license,
+                    entry.set,
+                    entry.text_path,
+                    paths.len(),
+                    paths.join(", ")
+                )
+            }
+            Self::Digest { entry, got } => write!(
+                f,
+                "notice: notice-text-digest: {}@{} ({}) text '{}' sha256 {got}, manifest records {}",
+                entry.package, entry.version, entry.license, entry.text_path, entry.text_sha256
+            ),
+            Self::NoRoot => f.write_str("notice: missing 'NOTICE for <root>' header"),
+            Self::Text(source) => write!(f, "notice: {source}"),
+            Self::Runtimes(source) => write!(f, "{source}"),
+            Self::Io(source) => write!(f, "{source}"),
+        }
+    }
+}
+
+impl core::error::Error for NoticeError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn description(&self) -> &'static str {
+        "description() is deprecated; use Display"
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Read(source) | Self::Io(source) => Some(source),
+            Self::Manifest(source) => Some(source),
+            Self::Text(source) => Some(source),
+            Self::Runtimes(source) => Some(source),
+            Self::TextName { .. }
+            | Self::EmptyText { .. }
+            | Self::NoEntries
+            | Self::NoMatch { .. }
+            | Self::Ambiguous { .. }
+            | Self::Digest { .. }
+            | Self::NoRoot => None,
+        }
+    }
+}
+
+impl From<PathIoError> for NoticeError {
     #[inline]
     fn from(source: PathIoError) -> Self {
         Self::Io(source)
@@ -1085,18 +1397,6 @@ pub fn release_remote_record(
     }
 }
 
-/// Module name expected in Bazel Central Registry entries.
-pub const BCR_WANT_MODULE: &str = "rules_dx";
-/// Sigstore TUF trust root URL.
-pub const SIGNING_TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
-/// Media type of Sigstore bundles.
-pub const SIGNING_BUNDLE_MEDIA_TYPE: &str = "application/vnd.dev.sigstore.bundle.v0.3+json";
-/// Default OIDC issuer for signing identities.
-pub const SIGNING_ISSUER_DEFAULT: &str = "https://token.actions.githubusercontent.com";
-/// Builder identity of release provenance.
-pub const PROVENANCE_BUILDER_RELEASE: &str =
-    concat!(release_repository!(), "/.github/workflows/release.yml");
-
 /// Checks that a provenance builder identity is the release builder.
 #[inline]
 pub fn provenance_builder_error(builder: &str) -> Result<(), SbomError> {
@@ -1160,8 +1460,6 @@ pub fn bcr_run(
     Ok(render_bcr_dry_run(module, version, inputs))
 }
 
-const BCR_PR_PREFIX: &str = "https://github.com/bazelbuild/bazel-central-registry/pull/";
-
 #[must_use]
 /// Builds the ledger record for a Bazel Central Registry submission.
 #[inline]
@@ -1220,59 +1518,6 @@ pub fn render_signing_dry_run(
         "  verify: cosign verify-blob --bundle <bundle> --certificate-identity {identity} --certificate-oidc-issuer {issuer} <binary>\n"
     ));
     out
-}
-
-#[derive(Debug)]
-/// A failure while signing release assets.
-pub enum SigningError {
-    /// Cosign could not run or failed.
-    Cosign(CosignError),
-    /// There are no assets to sign.
-    NoAssets,
-    /// The signing identity is not set.
-    NoIdentity,
-    /// The output directory could not be prepared.
-    Outdir(PathIoError),
-    /// The cosign pin could not be read.
-    Pin(CosignError),
-    /// Signing failed with a message from the signer.
-    Sign(String),
-}
-
-impl core::fmt::Display for SigningError {
-    #[inline]
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::NoAssets => f.write_str("signing: need at least one artifact"),
-            Self::NoIdentity => f.write_str(
-                "signing: missing SIGNING_IDENTITY (owner-approved release workflow identity)",
-            ),
-            Self::Pin(source) | Self::Cosign(source) => write!(f, "{source}"),
-            Self::Sign(message) => f.write_str(message),
-            Self::Outdir(source) => write!(f, "signing: {source}"),
-        }
-    }
-}
-
-impl core::error::Error for SigningError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Outdir(source) => Some(source),
-            Self::Pin(source) | Self::Cosign(source) => Some(source),
-            Self::NoAssets | Self::NoIdentity | Self::Sign(_) => None,
-        }
-    }
 }
 
 /// Runs signing for the release assets.
@@ -1445,17 +1690,6 @@ pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
     out
 }
 
-#[derive(Debug)]
-/// Git state of a release checkout.
-pub struct GitState {
-    /// Commit that HEAD points at.
-    pub head: String,
-    /// Commit that the tag points at, if the tag exists.
-    pub tag_commit: Option<String>,
-    /// Whether the working tree has uncommitted changes.
-    pub tree_dirty: bool,
-}
-
 /// Builds the release candidate for a tag.
 #[inline]
 pub fn release_candidate(
@@ -1565,11 +1799,6 @@ pub fn sbom_verify_files(
     Ok(format!("sbom OK: SPDX-2.3 + SLSA v1 bind {digest}\n"))
 }
 
-pub use dx_audit::notice_manifest::{
-    NoticeEntry, notice_text_path_error, notice_text_sha256, parse_notice_manifest,
-    render_notice_manifest,
-};
-
 #[must_use]
 /// Header line of a notice entry.
 #[inline]
@@ -1612,97 +1841,6 @@ pub fn notice_entry_body<'a>(
     }
     let begin = start?;
     notice_text.get(begin..)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// A failure checking notice text.
-pub enum NoticeTextError {
-    /// A notice body does not match the digest in the manifest.
-    BodyDigest {
-        /// Manifest entry concerned.
-        entry: Box<NoticeEntry>,
-        /// Digest the text has.
-        got: String,
-    },
-    /// A manifest entry has an empty notice body.
-    EmptyBody {
-        /// Manifest entry concerned.
-        entry: Box<NoticeEntry>,
-    },
-    /// The notice lacks an entry header.
-    MissingHeader {
-        /// Entry header concerned.
-        header: String,
-    },
-    /// The manifest lists no entries.
-    NoEntries,
-    /// The notice has no root header.
-    NoRoot,
-    /// A manifest entry has no notice text.
-    NoText {
-        /// Manifest entry concerned.
-        entry: Box<NoticeEntry>,
-    },
-    /// The notice holds content outside the audited entries.
-    Outside,
-    /// The notice repeats an entry header.
-    RepeatedHeader {
-        /// Entry header concerned.
-        header: String,
-    },
-}
-
-impl fmt::Display for NoticeTextError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoEntries => {
-                f.write_str("notice manifest lists no packages; refusing empty NOTICE")
-            }
-            Self::NoRoot => f.write_str("NOTICE missing 'NOTICE for <root>' header"),
-            Self::NoText { entry } => write!(
-                f,
-                "missing-notice-text: {}@{} ({}) ships no LICENSE*/NOTICE* words; record the words in the audited inventory before bundling",
-                entry.package, entry.version, entry.license
-            ),
-            Self::RepeatedHeader { header } => write!(
-                f,
-                "NOTICE repeats entry header '{header}' (fail closed before install)"
-            ),
-            Self::MissingHeader { header } => write!(
-                f,
-                "NOTICE missing entry header '{header}' (fail closed before install)"
-            ),
-            Self::EmptyBody { entry } => write!(
-                f,
-                "NOTICE missing words for {}@{} ({}): entry body is empty",
-                entry.package, entry.version, entry.license
-            ),
-            Self::BodyDigest { entry, got } => write!(
-                f,
-                "NOTICE missing words for {}@{} ({}): body sha256 {got}, manifest records {}",
-                entry.package, entry.version, entry.license, entry.text_sha256
-            ),
-            Self::Outside => f.write_str("NOTICE has content outside the audited entries"),
-        }
-    }
-}
-
-impl core::error::Error for NoticeTextError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        None
-    }
 }
 
 /// Verifies notice text against its entries.
@@ -1797,144 +1935,6 @@ pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
         out.push('\n');
     }
     out
-}
-
-#[derive(Debug)]
-/// A failure rendering or writing a notice.
-pub enum NoticeError {
-    /// Several input files match the text path of an entry.
-    Ambiguous {
-        /// Manifest entry concerned.
-        entry: Box<NoticeEntry>,
-        /// Input files that match.
-        paths: Vec<PathBuf>,
-    },
-    /// A text input does not match the digest in the manifest.
-    Digest {
-        /// Manifest entry concerned.
-        entry: Box<NoticeEntry>,
-        /// Digest the text has.
-        got: String,
-    },
-    /// A text input is empty.
-    EmptyText {
-        /// Path concerned.
-        path: PathBuf,
-    },
-    /// A file operation failed.
-    Io(PathIoError),
-    /// A manifest could not be read.
-    Manifest(DxError),
-    /// The manifest lists no entries.
-    NoEntries,
-    /// No input file matches the text path of an entry.
-    NoMatch {
-        /// Manifest entry concerned.
-        entry: Box<NoticeEntry>,
-    },
-    /// The notice has no root header.
-    NoRoot,
-    /// A text input could not be read.
-    Read(PathIoError),
-    /// The runtimes table could not be read.
-    Runtimes(runtimes::RuntimesError),
-    /// The notice text is invalid.
-    Text(NoticeTextError),
-    /// A text input has no UTF-8 file name.
-    TextName {
-        /// Path concerned.
-        path: PathBuf,
-    },
-}
-
-impl fmt::Display for NoticeError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TextName { path } => write!(
-                f,
-                "notice: text input {} has no UTF-8 basename",
-                path.display()
-            ),
-            Self::Read(source) => write!(f, "notice: {source}"),
-            Self::EmptyText { path } => write!(
-                f,
-                "notice: missing-notice-text: {} is empty",
-                path.display()
-            ),
-            Self::Manifest(source) => write!(f, "{source}"),
-            Self::NoEntries => {
-                f.write_str("notice: manifest lists no packages; refusing empty NOTICE")
-            }
-            Self::NoMatch { entry } => write!(
-                f,
-                "notice: missing-notice-text: {}@{} ({}) names text '{}' with no matching input file (matched by whole path-component suffix)",
-                entry.package, entry.version, entry.license, entry.text_path
-            ),
-            Self::Ambiguous { entry, paths } => {
-                let paths: Vec<String> = paths
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect();
-                write!(
-                    f,
-                    "notice: ambiguous-notice-text: {}@{} ({}) [{}] text '{}' matches {} inputs: {}; lengthen the manifest path so it names exactly one input",
-                    entry.package,
-                    entry.version,
-                    entry.license,
-                    entry.set,
-                    entry.text_path,
-                    paths.len(),
-                    paths.join(", ")
-                )
-            }
-            Self::Digest { entry, got } => write!(
-                f,
-                "notice: notice-text-digest: {}@{} ({}) text '{}' sha256 {got}, manifest records {}",
-                entry.package, entry.version, entry.license, entry.text_path, entry.text_sha256
-            ),
-            Self::NoRoot => f.write_str("notice: missing 'NOTICE for <root>' header"),
-            Self::Text(source) => write!(f, "notice: {source}"),
-            Self::Runtimes(source) => write!(f, "{source}"),
-            Self::Io(source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for NoticeError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Read(source) | Self::Io(source) => Some(source),
-            Self::Manifest(source) => Some(source),
-            Self::Text(source) => Some(source),
-            Self::Runtimes(source) => Some(source),
-            Self::TextName { .. }
-            | Self::EmptyText { .. }
-            | Self::NoEntries
-            | Self::NoMatch { .. }
-            | Self::Ambiguous { .. }
-            | Self::Digest { .. }
-            | Self::NoRoot => None,
-        }
-    }
-}
-
-impl From<PathIoError> for NoticeError {
-    #[inline]
-    fn from(source: PathIoError) -> Self {
-        Self::Io(source)
-    }
 }
 
 fn read_texts(text_files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, NoticeError> {

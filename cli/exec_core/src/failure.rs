@@ -532,6 +532,23 @@ mod tests {
     use core::str;
     use dx_plan::slots::Stop;
     use std::path::PathBuf;
+
+    use super::*;
+    use dx_process::{broken_pipe_code, operational_code};
+    use std::io;
+
+    struct BrokenPipe;
+
+    impl Write for BrokenPipe {
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::BrokenPipe))
+        }
+    }
+
     #[test]
     fn the_panic_hint_names_the_bug_template_and_dx_version() {
         let mut err = Vec::new();
@@ -612,22 +629,6 @@ mod tests {
         assert_eq!(lines[0]["code"], "internal_error");
         assert_eq!(lines[1]["event"], "command_finished");
         assert_eq!(lines[1]["exit_code"], 101i32);
-    }
-
-    use super::*;
-    use dx_process::{broken_pipe_code, operational_code};
-    use std::io;
-
-    struct BrokenPipe;
-
-    impl Write for BrokenPipe {
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-
-        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-            Err(io::Error::from(io::ErrorKind::BrokenPipe))
-        }
     }
 
     #[test]

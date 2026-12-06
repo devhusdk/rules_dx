@@ -5,6 +5,9 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dscanner";
 
+const DSCANNER_SENTINEL: &str = "dx";
+const DSCANNER_FIELDS: usize = 9;
+
 /// Parses dscanner.
 ///
 /// # Errors
@@ -94,9 +97,6 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         },
     })
 }
-
-const DSCANNER_SENTINEL: &str = "dx";
-const DSCANNER_FIELDS: usize = 9;
 
 #[cfg(test)]
 mod tests {

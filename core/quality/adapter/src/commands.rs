@@ -3,15 +3,6 @@ use std::path::{Path, PathBuf};
 
 use super::launch::{LaunchError, ResolvedTool};
 
-/// A command to run: its arguments and the directory it runs in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Invocation {
-    /// Program and arguments.
-    pub argv: Vec<OsString>,
-    /// Directory to run in, relative to the workspace.
-    pub cwd_rel: String,
-}
-
 const BUILDIFIER_CHECK_ARGS: &[&str] = &["--mode=check", "--format=json", "--lint=warn"];
 const BUILDIFIER_CHECK_BARE_ARGS: &[&str] = &[
     "--mode=check",
@@ -408,6 +399,111 @@ const CLANG_TIDY_PREFIX: &[&str] = &["--quiet"];
 const FSHARPLINT_CONFIG_FLAG: &[&str] = &["--config"];
 const SCALAFIX_CHECK_FLAGS: &[&str] = &["--check", "--no-stale-semanticdb"];
 
+const TAPLO_LINT_SCHEMA_REL: &str = "dx-taplo-lint/schema.json";
+
+/// dx-private flag the Prettier shim strips: a bound config replaces dx's default options.
+/// The shim owns `--config`, `--no-config` and `--ignore-path`, so dx never sends those.
+pub const PRETTIER_DX_CONFIG: &str = "--dx-config=";
+
+/// The problem cap passed to Redocly, far above any real report so totals stay comparable.
+pub const REDOCLY_MAX_PROBLEMS: &str = "1000000";
+
+/// The rules `sqlfluff format` applies; the format check lints with exactly these.
+pub const SQLFLUFF_FORMAT_RULES: &str = "capitalisation,layout,ambiguous.union,convention.not_equal,convention.coalesce,convention.select_trailing_comma,convention.is_null,jinja.padding,structure.distinct";
+
+/// The suffix of a kubeconform config file.
+pub const KUBECONFORM_CONFIG_SUFFIX: &str = ".kubeconform.json";
+const KUBECONFORM_CORE_TEMPLATE: &str = "{{.ResourceKind}}{{.KindSuffix}}.json";
+const KUBECONFORM_CRD_TEMPLATE: &str = "{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json";
+
+/// Maximum argv length one tool spawn may carry, in bytes and UTF-16 code units.
+///
+/// Windows refuses command lines past 32,767 characters while Linux allows megabytes, so
+/// one conservative budget keeps every platform below its native limit.
+pub const ARGV_BATCH_BUDGET: usize = 24_000;
+
+/// Batch budget for a `.bat` or `.cmd` launcher, which cmd.exe re-parses under its 8,191 limit.
+pub const LAUNCHER_BATCH_BUDGET: usize = 6_000;
+
+/// cmd.exe command-line limit of 8,191 characters, less room for quoting.
+pub const LAUNCHER_COMMAND_LINE_LIMIT: usize = 8_000;
+
+/// `CreateProcess` command-line limit of 32,767 characters, less room for quoting.
+pub const WINDOWS_COMMAND_LINE_LIMIT: usize = 32_000;
+
+/// A command to run: its arguments and the directory it runs in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invocation {
+    /// Program and arguments.
+    pub argv: Vec<OsString>,
+    /// Directory to run in, relative to the workspace.
+    pub cwd_rel: String,
+}
+
+/// Scalafix inputs besides the binary and the files.
+pub struct ScalafixContext<'a> {
+    /// Scalafix config file.
+    pub config: &'a Path,
+    /// Root the scalafix paths are relative to.
+    pub sourceroot: &'a Path,
+    /// Compiled classes the semantic rules read.
+    pub classpath: &'a [&'a Path],
+}
+
+/// F# compile inputs that fsharplint needs besides the binary and the files.
+pub struct FsharplintContext<'a> {
+    /// Source files the project compiles.
+    pub compile: &'a [&'a Path],
+    /// Assemblies the project references.
+    pub refs: &'a [&'a Path],
+    /// Compiler defines.
+    pub defines: &'a [String],
+    /// F# language version.
+    pub langversion: &'a str,
+}
+
+/// Everything an ansible-lint invocation needs besides the binary and the files.
+pub struct AnsibleLintContext<'a> {
+    /// Ansible-lint config file.
+    pub config: Option<&'a Path>,
+    /// Collection roots staged for ansible-lint.
+    pub collections: &'a [&'a Path],
+    /// Project directory ansible-lint runs in.
+    pub project_dir: &'a Path,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KubeconformConfigFile {
+    kubernetes_version: String,
+    #[serde(default)]
+    skip_kinds: Vec<String>,
+    core_dir: String,
+    crd_dir: String,
+}
+
+/// A parsed `<name>.kubeconform.json` with its schema directories resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KubeconformConfig {
+    /// Kubernetes version to validate against.
+    pub kubernetes_version: String,
+    /// Resource kinds kubeconform skips.
+    pub skip_kinds: Vec<String>,
+    /// Directory of the core API schemas.
+    pub core_dir: PathBuf,
+    /// Directory of the CRD schemas.
+    pub crd_dir: PathBuf,
+}
+
+/// How a tool carries its input files across the process boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArgTransport {
+    /// The files go on the command line, one invocation per file.
+    Single,
+    /// The files go on the command line, many to an invocation.
+    Batched,
+}
+
 fn invocation(binary: &Path, args: &[&str], files: &[&Path], cwd_rel: &str) -> Invocation {
     let mut command_line = Vec::with_capacity(1 + args.len() + files.len());
     command_line.push(binary.as_os_str().to_owned());
@@ -554,8 +650,6 @@ pub fn rustfmt(
     }
     assemble(binary, head, files, "")
 }
-
-const TAPLO_LINT_SCHEMA_REL: &str = "dx-taplo-lint/schema.json";
 
 /// Checks TOML syntax with `--schema` naming the staged accept-all schema:
 /// taplo 0.10 still fetches a `#:schema` directive under `--no-schema`, and
@@ -925,10 +1019,6 @@ pub fn eslint_fix(
     launch.resolve(&args, files)
 }
 
-/// dx-private flag the Prettier shim strips: a bound config replaces dx's default options.
-/// The shim owns `--config`, `--no-config` and `--ignore-path`, so dx never sends those.
-pub const PRETTIER_DX_CONFIG: &str = "--dx-config=";
-
 fn prettier_args(config: Option<&Path>, tail: &[&str]) -> Vec<OsString> {
     let mut args = Vec::with_capacity(tail.len() + 2);
     if let Some(cfg) = config {
@@ -1057,16 +1147,6 @@ pub fn scalafmt_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> In
     )
 }
 
-/// Scalafix inputs besides the binary and the files.
-pub struct ScalafixContext<'a> {
-    /// Scalafix config file.
-    pub config: &'a Path,
-    /// Root the scalafix paths are relative to.
-    pub sourceroot: &'a Path,
-    /// Compiled classes the semantic rules read.
-    pub classpath: &'a [&'a Path],
-}
-
 fn scalafix_invocation(
     binary: &Path,
     files: &[&Path],
@@ -1149,18 +1229,6 @@ pub fn fantomas_check(binary: &Path, files: &[&Path]) -> Invocation {
 #[must_use]
 pub fn fantomas_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, FANTOMAS_FIX_ARGS, files, "")
-}
-
-/// F# compile inputs that fsharplint needs besides the binary and the files.
-pub struct FsharplintContext<'a> {
-    /// Source files the project compiles.
-    pub compile: &'a [&'a Path],
-    /// Assemblies the project references.
-    pub refs: &'a [&'a Path],
-    /// Compiler defines.
-    pub defines: &'a [String],
-    /// F# language version.
-    pub langversion: &'a str,
 }
 
 /// Returns the command that checks files with fsharplint.
@@ -2711,9 +2779,6 @@ pub fn graphql_typecheck(
     launch.resolve(&args, files)
 }
 
-/// The problem cap passed to Redocly, far above any real report so totals stay comparable.
-pub const REDOCLY_MAX_PROBLEMS: &str = "1000000";
-
 /// One `redocly lint` over a single API root, with a JSON report on stdout.
 ///
 /// # Errors
@@ -2847,16 +2912,6 @@ pub fn psscriptanalyzer_format_fix(
     )
 }
 
-/// Everything an ansible-lint invocation needs besides the binary and the files.
-pub struct AnsibleLintContext<'a> {
-    /// Ansible-lint config file.
-    pub config: Option<&'a Path>,
-    /// Collection roots staged for ansible-lint.
-    pub collections: &'a [&'a Path],
-    /// Project directory ansible-lint runs in.
-    pub project_dir: &'a Path,
-}
-
 /// `--offline --nocolor -f sarif --project-dir <dir>`, an optional `-c <config>`, and a leading `--dx-collections-path` when collection roots are staged.
 pub fn ansible_lint_check(
     binary: &Path,
@@ -2972,9 +3027,6 @@ pub fn cfn_lint_check(binary: &Path, files: &[&Path], config: &Path) -> Invocati
         cwd_rel: String::new(),
     }
 }
-
-/// The rules `sqlfluff format` applies; the format check lints with exactly these.
-pub const SQLFLUFF_FORMAT_RULES: &str = "capitalisation,layout,ambiguous.union,convention.not_equal,convention.coalesce,convention.select_trailing_comma,convention.is_null,jinja.padding,structure.distinct";
 
 /// `<verb-args> --config <config> --ignore-local-config ... --` before the files.
 ///
@@ -3294,34 +3346,6 @@ pub fn deadnix_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, DEADNIX_FIX_ARGS, files, "")
 }
 
-/// The suffix of a kubeconform config file.
-pub const KUBECONFORM_CONFIG_SUFFIX: &str = ".kubeconform.json";
-const KUBECONFORM_CORE_TEMPLATE: &str = "{{.ResourceKind}}{{.KindSuffix}}.json";
-const KUBECONFORM_CRD_TEMPLATE: &str = "{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json";
-
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct KubeconformConfigFile {
-    kubernetes_version: String,
-    #[serde(default)]
-    skip_kinds: Vec<String>,
-    core_dir: String,
-    crd_dir: String,
-}
-
-/// A parsed `<name>.kubeconform.json` with its schema directories resolved.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KubeconformConfig {
-    /// Kubernetes version to validate against.
-    pub kubernetes_version: String,
-    /// Resource kinds kubeconform skips.
-    pub skip_kinds: Vec<String>,
-    /// Directory of the core API schemas.
-    pub core_dir: PathBuf,
-    /// Directory of the CRD schemas.
-    pub crd_dir: PathBuf,
-}
-
 fn remote_location(location: &str) -> bool {
     location == "default" || location.contains("://")
 }
@@ -3530,30 +3554,6 @@ pub fn notebook_outputs_fix(binary: &Path, files: &[&Path]) -> Invocation {
 #[must_use]
 pub fn keep_sorted_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KEEP_SORTED_FIX_ARGS, files, "")
-}
-
-/// Maximum argv length one tool spawn may carry, in bytes and UTF-16 code units.
-///
-/// Windows refuses command lines past 32,767 characters while Linux allows megabytes, so
-/// one conservative budget keeps every platform below its native limit.
-pub const ARGV_BATCH_BUDGET: usize = 24_000;
-
-/// Batch budget for a `.bat` or `.cmd` launcher, which cmd.exe re-parses under its 8,191 limit.
-pub const LAUNCHER_BATCH_BUDGET: usize = 6_000;
-
-/// cmd.exe command-line limit of 8,191 characters, less room for quoting.
-pub const LAUNCHER_COMMAND_LINE_LIMIT: usize = 8_000;
-
-/// `CreateProcess` command-line limit of 32,767 characters, less room for quoting.
-pub const WINDOWS_COMMAND_LINE_LIMIT: usize = 32_000;
-
-/// How a tool carries its input files across the process boundary.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArgTransport {
-    /// The files go on the command line, one invocation per file.
-    Single,
-    /// The files go on the command line, many to an invocation.
-    Batched,
 }
 
 /// The transport a tool proved: Batched tools report each file independently of the others.

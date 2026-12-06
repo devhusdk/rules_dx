@@ -6,6 +6,14 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 const TOOL: &str = "tinymist";
 const RULE_ID: &str = "tinymist/lint";
 
+struct Diagnostic<'input> {
+    column: u64,
+    line: u64,
+    message: &'input str,
+    path: &'input str,
+    severity: ToolSeverity,
+}
+
 /// Parses tinymist.
 ///
 /// # Errors
@@ -62,14 +70,6 @@ pub fn parse_tinymist(
             format!("unexpected exit {} (want 0 or 1)", code_name(code)),
         )),
     }
-}
-
-struct Diagnostic<'input> {
-    column: u64,
-    line: u64,
-    message: &'input str,
-    path: &'input str,
-    severity: ToolSeverity,
 }
 
 fn split_diagnostic(text: &str) -> Option<Diagnostic<'_>> {

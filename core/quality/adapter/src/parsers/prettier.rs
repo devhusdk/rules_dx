@@ -8,6 +8,15 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "prettier";
 
+const SNIPPED: &str = "\u{2702}prettier:content\u{2702}";
+
+#[derive(Debug, Default)]
+struct SvelteFrame {
+    caret: Option<(usize, usize)>,
+    lines: Vec<String>,
+    pending: Option<usize>,
+}
+
 /// Parses prettier check.
 ///
 /// # Errors
@@ -143,15 +152,6 @@ fn syntax_error(
     ));
     Ok(())
 }
-
-#[derive(Debug, Default)]
-struct SvelteFrame {
-    caret: Option<(usize, usize)>,
-    lines: Vec<String>,
-    pending: Option<usize>,
-}
-
-const SNIPPED: &str = "\u{2702}prettier:content\u{2702}";
 
 fn svelte_frame(raw: &str, frame: &mut Option<SvelteFrame>, findings: &[FileFinding]) -> bool {
     let Some(last) = findings.last() else {

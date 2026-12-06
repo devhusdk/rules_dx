@@ -113,6 +113,11 @@ mod tests {
         "\"typo\":\"receive\",\"corrections\":[\"receive\"]}\n"
     );
 
+    const NAME_TYPO: &str = concat!(
+        "{\"type\":\"typo\",\"path\":\"docs/recieve.md\",\"byte_offset\":0,",
+        "\"typo\":\"receive\",\"corrections\":[\"receive\"]}\n"
+    );
+
     #[test]
     fn typos_reports_the_word_and_its_correction() {
         let found = parse_typos(DIRTY.as_bytes(), Some(2i32), &["a.txt"]).expect("parsed");
@@ -165,11 +170,6 @@ mod tests {
                 .is_some()
         );
     }
-
-    const NAME_TYPO: &str = concat!(
-        "{\"type\":\"typo\",\"path\":\"docs/recieve.md\",\"byte_offset\":0,",
-        "\"typo\":\"receive\",\"corrections\":[\"receive\"]}\n"
-    );
 
     #[test]
     fn typos_reports_file_name_typo_at_first_line() {

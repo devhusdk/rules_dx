@@ -22,6 +22,8 @@ pub const BUILTIN_RULESETS: &[&str] = &[
 
 const FORBIDDEN_CONFIG_KEYS: &[&str] = &["plugins", "resolve"];
 
+const EXTENDS_BY_NAME: &str = "redocly config extends must list builtin rulesets by name";
+
 /// One finding the api spec preflight reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
@@ -411,8 +413,6 @@ pub fn check_config(text: &str) -> Result<(), String> {
     }
     Ok(())
 }
-
-const EXTENDS_BY_NAME: &str = "redocly config extends must list builtin rulesets by name";
 
 fn builtin(name: &str) -> Result<(), String> {
     if BUILTIN_RULESETS.contains(&name) {

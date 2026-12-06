@@ -6,21 +6,6 @@ use serde::Deserialize;
 use super::common::{FileFinding, ParseError};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
-fn warnings_as_errors(tool: &str) -> &'static str {
-    match tool {
-        "kotlinc" => "kotlinc.warnings.as.errors",
-        "scalac" => "scalac.warnings.as.errors",
-        _ => "compiler.err.warnings.and.werror",
-    }
-}
-
-fn column_encoding(tool: &str) -> ColumnEncoding {
-    match tool {
-        "kotlinc" | "scalac" => ColumnEncoding::Utf16,
-        _ => ColumnEncoding::ScalarsTabs { width: 8 },
-    }
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Log {
@@ -38,6 +23,21 @@ struct Diagnostic {
     line: u64,
     message: String,
     severity: String,
+}
+
+fn warnings_as_errors(tool: &str) -> &'static str {
+    match tool {
+        "kotlinc" => "kotlinc.warnings.as.errors",
+        "scalac" => "scalac.warnings.as.errors",
+        _ => "compiler.err.warnings.and.werror",
+    }
+}
+
+fn column_encoding(tool: &str) -> ColumnEncoding {
+    match tool {
+        "kotlinc" | "scalac" => ColumnEncoding::Utf16,
+        _ => ColumnEncoding::ScalarsTabs { width: 8 },
+    }
 }
 
 /// The check name in a leading `[Name]` of an Error Prone (javac) or wartremover (scalac, `[wartremover:Name]`) message.

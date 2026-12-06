@@ -12,6 +12,45 @@ use crate::{
     ColumnEncoding, Finding, LINE_END, Related, RelatedLocation, TextPosition, ToolSeverity,
 };
 
+const MAX_RELATED: usize = 32;
+
+struct FileIndex<'input> {
+    exact: HashMap<String, &'input str>,
+    spelled: Vec<(String, &'input str)>,
+}
+
+impl<'input> FileIndex<'input> {
+    fn exact(&self, spelling: &str) -> Option<&'input str> {
+        self.exact.get(spelling).copied()
+    }
+
+    fn matching(&self, path: &str) -> Option<&'input str> {
+        self.exact(path)
+            .or_else(|| self.unique_suffix(&suffix_for(path)))
+    }
+
+    fn new(files: &[&'input str]) -> Self {
+        let spelled: Vec<(String, &'input str)> = files
+            .iter()
+            .map(|file| (host_spelling(file), *file))
+            .collect();
+        let mut exact = HashMap::with_capacity(spelled.len());
+        for entry in &spelled {
+            exact.entry(entry.0.clone()).or_insert(entry.1);
+        }
+        Self { exact, spelled }
+    }
+
+    fn unique_suffix(&self, suffix: &str) -> Option<&'input str> {
+        let mut hits = self
+            .spelled
+            .iter()
+            .filter(|entry| entry.0.ends_with(suffix));
+        let &(_, hit) = hits.next()?;
+        hits.next().is_none().then_some(hit)
+    }
+}
+
 fn sarif_severity(level: Option<ResultLevel>) -> ToolSeverity {
     match level {
         None | Some(ResultLevel::Warning) => ToolSeverity::Warning,
@@ -60,43 +99,6 @@ fn suffix_for(path: &str) -> String {
 
 fn host_spelling(file: &str) -> String {
     dx_path::native(Path::new(file)).replace('/', MAIN_SEPARATOR_STR)
-}
-
-struct FileIndex<'input> {
-    exact: HashMap<String, &'input str>,
-    spelled: Vec<(String, &'input str)>,
-}
-
-impl<'input> FileIndex<'input> {
-    fn exact(&self, spelling: &str) -> Option<&'input str> {
-        self.exact.get(spelling).copied()
-    }
-
-    fn matching(&self, path: &str) -> Option<&'input str> {
-        self.exact(path)
-            .or_else(|| self.unique_suffix(&suffix_for(path)))
-    }
-
-    fn new(files: &[&'input str]) -> Self {
-        let spelled: Vec<(String, &'input str)> = files
-            .iter()
-            .map(|file| (host_spelling(file), *file))
-            .collect();
-        let mut exact = HashMap::with_capacity(spelled.len());
-        for entry in &spelled {
-            exact.entry(entry.0.clone()).or_insert(entry.1);
-        }
-        Self { exact, spelled }
-    }
-
-    fn unique_suffix(&self, suffix: &str) -> Option<&'input str> {
-        let mut hits = self
-            .spelled
-            .iter()
-            .filter(|entry| entry.0.ends_with(suffix));
-        let &(_, hit) = hits.next()?;
-        hits.next().is_none().then_some(hit)
-    }
 }
 
 fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, ParseError> {
@@ -349,8 +351,6 @@ pub(super) fn suppressed<'input>(
     any
 }
 
-const MAX_RELATED: usize = 32;
-
 fn related_locations(
     tool: &'static str,
     result: &serde_sarif::sarif::Result,
@@ -492,6 +492,8 @@ mod tests {
     use super::*;
 
     const TOOL: &str = "sarif-test";
+
+    const FINDING: &str = r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1}}}]}"#;
 
     fn log(results: &str) -> Vec<u8> {
         format!("{{\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"t\"}}}},\"results\":[{results}]}}]}}").into_bytes()
@@ -636,8 +638,6 @@ mod tests {
     fn with_invocation(invocation: &str, results: &str) -> Vec<u8> {
         format!("{{\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"t\"}}}},\"results\":[{results}],\"invocations\":[{invocation}]}}]}}").into_bytes()
     }
-
-    const FINDING: &str = r#"{"ruleId":"R","message":{"text":"m"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"/s/a.java"},"region":{"startLine":1}}}]}"#;
 
     #[test]
     fn a_failed_invocation_is_incomplete_analysis() {

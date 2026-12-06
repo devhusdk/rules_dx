@@ -212,6 +212,8 @@ mod tests {
 
     const LINT: &str = "{\"path\": \"proto/hello.proto\", \"start_line\": 4, \"start_column\": 3, \"end_line\": 4, \"end_column\": 12, \"type\": \"PACKAGE_DIRECTORY_MATCH\", \"message\": \"Files with package foo must be in a directory foo.\"}\n";
 
+    const BROKEN: &str = "{\"path\": \"/s/item/v1/item.proto\", \"start_line\": 5, \"start_column\": 19, \"type\": \"COMPILE\", \"message\": \"syntax error: unexpected '{'\"}\n";
+
     #[test]
     fn package_directory_match_directories_use_forward_slashes() {
         let expected = r#"Files with package "a.b" must be within a directory "a/b" relative to root but were in directory "c/d"."#;
@@ -293,8 +295,6 @@ mod tests {
         assert_eq!(findings[0].finding.rule_id, "FIELD_NO_DELETE");
         assert!(findings[0].finding.message.contains("was deleted"));
     }
-
-    const BROKEN: &str = "{\"path\": \"/s/item/v1/item.proto\", \"start_line\": 5, \"start_column\": 19, \"type\": \"COMPILE\", \"message\": \"syntax error: unexpected '{'\"}\n";
 
     #[test]
     fn buf_lint_names_an_imported_file_that_does_not_compile() {

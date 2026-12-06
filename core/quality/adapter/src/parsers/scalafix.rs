@@ -22,6 +22,20 @@ const EXIT_BITS: [(i32, &str); 6] = [
     (128i32, "no files to check"),
 ];
 
+struct Lint<'input> {
+    column: u64,
+    line: u64,
+    message: &'input str,
+    path: &'input str,
+    rule: &'input str,
+    severity: ToolSeverity,
+}
+
+struct Hunk {
+    first: u64,
+    last: u64,
+}
+
 fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
     let named: Vec<&str> = EXIT_BITS
         .iter()
@@ -42,15 +56,6 @@ fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
         detail.push_str(&lines.join("; "));
     }
     ParseError::shape(TOOL, detail)
-}
-
-struct Lint<'input> {
-    column: u64,
-    line: u64,
-    message: &'input str,
-    path: &'input str,
-    rule: &'input str,
-    severity: ToolSeverity,
 }
 
 fn lint_header(line: &str) -> Option<Lint<'_>> {
@@ -83,11 +88,6 @@ fn caret_width(line: &str) -> Option<u64> {
         return None;
     }
     Some(trimmed.chars().count() as u64)
-}
-
-struct Hunk {
-    first: u64,
-    last: u64,
 }
 
 fn hunk_start(header: &str) -> Option<u64> {

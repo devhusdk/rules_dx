@@ -25,12 +25,6 @@ impl SyntaxAt {
     }
 }
 
-/// Escapes a token for use as one JSON Pointer segment.
-#[must_use]
-pub fn escape(token: &str) -> String {
-    token.replace('~', "~0").replace('/', "~1")
-}
-
 /// An open YAML collection on the scanner stack.
 pub enum Frame {
     /// An open mapping.
@@ -79,6 +73,114 @@ pub struct Raw {
     pub root: Option<(u64, u64)>,
     /// Character index where the document starts.
     pub start_char: usize,
+}
+
+/// Maps character indices to byte offsets in a string.
+pub struct Offsets<'a> {
+    table: Option<Vec<usize>>,
+    text: &'a str,
+}
+
+impl<'a> Offsets<'a> {
+    /// Prepares offset lookup for `text`.
+    #[must_use]
+    pub fn new(text: &'a str) -> Self {
+        let table = (!text.is_ascii()).then(|| text.char_indices().map(|(at, _)| at).collect());
+        Self { table, text }
+    }
+
+    /// Returns the byte offset of a character index, clamped to the text length.
+    #[must_use]
+    pub fn byte(&self, char_index: usize) -> usize {
+        match &self.table {
+            None => char_index.min(self.text.len()),
+            Some(table) => table.get(char_index).copied().unwrap_or(self.text.len()),
+        }
+    }
+}
+
+/// Pointer-to-position index for one document.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Index {
+    /// One-based column of the document root.
+    pub column: u64,
+    /// One-based line of the document root.
+    pub line: u64,
+    /// Start positions keyed by JSON Pointer.
+    pub pointers: BTreeMap<String, (u64, u64)>,
+}
+
+impl Index {
+    fn from_raw(raw: Raw) -> Self {
+        let (line, column) = raw.root.unwrap_or((1, 1));
+        let mut pointers = raw.pointers;
+        pointers.entry(String::new()).or_insert((line, column));
+        Self {
+            column,
+            line,
+            pointers,
+        }
+    }
+
+    /// Returns the position of the nearest indexed ancestor of `pointer`.
+    #[must_use]
+    pub fn locate(&self, pointer: &str) -> (u64, u64) {
+        let mut at = pointer;
+        loop {
+            if let Some(found) = self.pointers.get(at) {
+                return *found;
+            }
+            match at.rsplit_once('/') {
+                Some((parent, _)) => at = parent,
+                None => return (self.line, self.column),
+            }
+        }
+    }
+
+    fn root_only() -> Self {
+        Self {
+            column: 1,
+            line: 1,
+            pointers: BTreeMap::from([(String::new(), (1, 1))]),
+        }
+    }
+}
+
+struct Lines<'a> {
+    starts: Vec<usize>,
+    text: &'a str,
+}
+
+impl<'a> Lines<'a> {
+    fn at(&self, offset: usize) -> Result<(u64, u64), SyntaxAt> {
+        let clamped = offset.min(self.text.len());
+        let line = self
+            .starts
+            .partition_point(|start| *start <= clamped)
+            .saturating_sub(1);
+        let mut end = clamped;
+        while !self.text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let span = self
+            .starts
+            .get(line)
+            .and_then(|from| self.text.get(*from..end))
+            .ok_or_else(|| SyntaxAt::new(line, 0, "the offset is outside the indexed text"))?;
+        Ok((line as u64 + 1, span.chars().count() as u64 + 1))
+    }
+
+    fn new(text: &'a str) -> Self {
+        let mut starts = vec![0];
+        starts.extend(text.match_indices('\n').map(|(at, _)| at + 1));
+        Self { starts, text }
+    }
+}
+
+/// Escapes a token for use as one JSON Pointer segment.
+#[must_use]
+pub fn escape(token: &str) -> String {
+    token.replace('~', "~0").replace('/', "~1")
 }
 
 /// Marks the value at the top of the stack as complete.
@@ -167,30 +269,6 @@ pub fn on_node(
     Ok(())
 }
 
-/// Maps character indices to byte offsets in a string.
-pub struct Offsets<'a> {
-    table: Option<Vec<usize>>,
-    text: &'a str,
-}
-
-impl<'a> Offsets<'a> {
-    /// Prepares offset lookup for `text`.
-    #[must_use]
-    pub fn new(text: &'a str) -> Self {
-        let table = (!text.is_ascii()).then(|| text.char_indices().map(|(at, _)| at).collect());
-        Self { table, text }
-    }
-
-    /// Returns the byte offset of a character index, clamped to the text length.
-    #[must_use]
-    pub fn byte(&self, char_index: usize) -> usize {
-        match &self.table {
-            None => char_index.min(self.text.len()),
-            Some(table) => table.get(char_index).copied().unwrap_or(self.text.len()),
-        }
-    }
-}
-
 /// Scans YAML text into one raw record per document.
 ///
 /// # Errors
@@ -238,53 +316,6 @@ pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
     Ok(done)
 }
 
-/// Pointer-to-position index for one document.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Index {
-    /// One-based column of the document root.
-    pub column: u64,
-    /// One-based line of the document root.
-    pub line: u64,
-    /// Start positions keyed by JSON Pointer.
-    pub pointers: BTreeMap<String, (u64, u64)>,
-}
-
-impl Index {
-    fn from_raw(raw: Raw) -> Self {
-        let (line, column) = raw.root.unwrap_or((1, 1));
-        let mut pointers = raw.pointers;
-        pointers.entry(String::new()).or_insert((line, column));
-        Self {
-            column,
-            line,
-            pointers,
-        }
-    }
-
-    /// Returns the position of the nearest indexed ancestor of `pointer`.
-    #[must_use]
-    pub fn locate(&self, pointer: &str) -> (u64, u64) {
-        let mut at = pointer;
-        loop {
-            if let Some(found) = self.pointers.get(at) {
-                return *found;
-            }
-            match at.rsplit_once('/') {
-                Some((parent, _)) => at = parent,
-                None => return (self.line, self.column),
-            }
-        }
-    }
-
-    fn root_only() -> Self {
-        Self {
-            column: 1,
-            line: 1,
-            pointers: BTreeMap::from([(String::new(), (1, 1))]),
-        }
-    }
-}
-
 /// Indexes every YAML document in the text.
 ///
 /// # Errors
@@ -303,37 +334,6 @@ pub fn json_index(text: &str) -> Index {
     match scan_yaml(text, &[]) {
         Ok(mut raws) if raws.len() == 1 => Index::from_raw(raws.remove(0)),
         _ => Index::root_only(),
-    }
-}
-
-struct Lines<'a> {
-    starts: Vec<usize>,
-    text: &'a str,
-}
-
-impl<'a> Lines<'a> {
-    fn at(&self, offset: usize) -> Result<(u64, u64), SyntaxAt> {
-        let clamped = offset.min(self.text.len());
-        let line = self
-            .starts
-            .partition_point(|start| *start <= clamped)
-            .saturating_sub(1);
-        let mut end = clamped;
-        while !self.text.is_char_boundary(end) {
-            end -= 1;
-        }
-        let span = self
-            .starts
-            .get(line)
-            .and_then(|from| self.text.get(*from..end))
-            .ok_or_else(|| SyntaxAt::new(line, 0, "the offset is outside the indexed text"))?;
-        Ok((line as u64 + 1, span.chars().count() as u64 + 1))
-    }
-
-    fn new(text: &'a str) -> Self {
-        let mut starts = vec![0];
-        starts.extend(text.match_indices('\n').map(|(at, _)| at + 1));
-        Self { starts, text }
     }
 }
 

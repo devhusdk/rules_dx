@@ -17,6 +17,8 @@ pub const MODE_FILE: &str = "file";
 
 const USAGE: &str = "usage: terraform_preflight (init|file) ROOT PATH...";
 
+const TEST_DIR: &str = "tests";
+
 /// A problem found in Terraform module sources, at a one-based position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
@@ -39,6 +41,226 @@ pub struct ModuleSource {
     pub value: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Token {
+    Close,
+    Equals,
+    Heredoc,
+    Ident(String),
+    Newline,
+    Open,
+    Other,
+    Str(Option<String>),
+}
+
+struct Lexer {
+    chars: Vec<char>,
+    column: u64,
+    line: u64,
+    pos: usize,
+}
+
+impl Lexer {
+    fn bump(&mut self) -> Option<char> {
+        let next = self.chars.get(self.pos).copied()?;
+        self.pos += 1;
+        if next == '\n' {
+            self.line += 1;
+            self.column = 1;
+        } else {
+            self.column += 1;
+        }
+        Some(next)
+    }
+
+    fn block_comment(&mut self) -> Result<bool, String> {
+        let start = self.line;
+        self.bump();
+        self.bump();
+        loop {
+            match self.bump() {
+                Some('*') if self.peek(0) == Some('/') => {
+                    self.bump();
+                    return Ok(self.line != start);
+                }
+                Some(_) => {}
+                None => return Err(self.fail("unterminated comment")),
+            }
+        }
+    }
+
+    fn fail(&self, what: &str) -> String {
+        format!("{what} at line {}", self.line)
+    }
+
+    fn heredoc(&mut self) -> Result<(), String> {
+        self.bump();
+        self.bump();
+        if self.peek(0) == Some('-') {
+            self.bump();
+        }
+        let marker = self.ident();
+        if marker.is_empty() {
+            return Err(self.fail("heredoc without a marker"));
+        }
+        while self.peek(0).is_some_and(|ch| ch != '\n') {
+            self.bump();
+        }
+        loop {
+            if self.bump().is_none() {
+                return Err(self.fail("unterminated heredoc"));
+            }
+            let mut text = String::new();
+            while let Some(next) = self.peek(0) {
+                if next == '\n' {
+                    break;
+                }
+                text.push(next);
+                self.bump();
+            }
+            if text.trim() == marker {
+                return Ok(());
+            }
+        }
+    }
+
+    fn ident(&mut self) -> String {
+        let mut out = String::new();
+        while let Some(next) = self.peek(0) {
+            if next.is_alphanumeric() || next == '_' || next == '-' {
+                out.push(next);
+                self.bump();
+            } else {
+                break;
+            }
+        }
+        out
+    }
+
+    fn line_comment(&mut self) {
+        while let Some(next) = self.peek(0) {
+            if next == '\n' {
+                return;
+            }
+            self.bump();
+        }
+    }
+
+    fn peek(&self, ahead: usize) -> Option<char> {
+        self.chars.get(self.pos + ahead).copied()
+    }
+
+    fn string(&mut self) -> Result<Option<String>, String> {
+        self.bump();
+        let mut out = String::new();
+        let mut plain = true;
+        loop {
+            match self.bump() {
+                Some('"') => return Ok(plain.then_some(out)),
+                Some('\\') => match self.bump() {
+                    Some('n') => out.push('\n'),
+                    Some('t') => out.push('\t'),
+                    Some('r') => out.push('\r'),
+                    Some(ch @ ('"' | '\\')) => out.push(ch),
+                    Some(_) => plain = false,
+                    None => return Err(self.fail("unterminated string")),
+                },
+                Some(ch @ ('$' | '%')) if self.peek(0) == Some(ch) && self.peek(1) == Some('{') => {
+                    self.bump();
+                    out.push(ch);
+                }
+                Some('$' | '%') if self.peek(0) == Some('{') => {
+                    self.bump();
+                    plain = false;
+                    self.template()?;
+                }
+                Some('\n') | None => return Err(self.fail("unterminated string")),
+                Some(ch) => out.push(ch),
+            }
+        }
+    }
+
+    fn template(&mut self) -> Result<(), String> {
+        let mut depth = 1usize;
+        while depth > 0 {
+            match self.peek(0) {
+                Some('"') => {
+                    self.string()?;
+                }
+                Some('{') => {
+                    self.bump();
+                    depth += 1;
+                }
+                Some('}') => {
+                    self.bump();
+                    depth -= 1;
+                }
+                Some(_) => {
+                    self.bump();
+                }
+                None => return Err(self.fail("unterminated template")),
+            }
+        }
+        Ok(())
+    }
+
+    fn tokens(mut self) -> Result<Vec<(Token, u64, u64)>, String> {
+        let mut out = Vec::new();
+        while let Some(next) = self.peek(0) {
+            let (line, column) = (self.line, self.column);
+            let token = match next {
+                '\n' => {
+                    self.bump();
+                    Token::Newline
+                }
+                ' ' | '\t' | '\r' => {
+                    self.bump();
+                    continue;
+                }
+                '#' => {
+                    self.line_comment();
+                    continue;
+                }
+                '/' if self.peek(1) == Some('/') => {
+                    self.line_comment();
+                    continue;
+                }
+                '/' if self.peek(1) == Some('*') => {
+                    if self.block_comment()? {
+                        Token::Newline
+                    } else {
+                        continue;
+                    }
+                }
+                '"' => Token::Str(self.string()?),
+                '<' if self.peek(1) == Some('<') => {
+                    self.heredoc()?;
+                    Token::Heredoc
+                }
+                '{' => {
+                    self.bump();
+                    Token::Open
+                }
+                '}' => {
+                    self.bump();
+                    Token::Close
+                }
+                '=' if self.peek(1) != Some('=') && self.peek(1) != Some('>') => {
+                    self.bump();
+                    Token::Equals
+                }
+                ch if ch.is_alphabetic() || ch == '_' => Token::Ident(self.ident()),
+                _ => {
+                    self.bump();
+                    Token::Other
+                }
+            };
+            out.push((token, line, column));
+        }
+        Ok(out)
+    }
+}
+
 /// Reports whether a path is a Terraform configuration file.
 #[must_use]
 pub fn is_terraform(path: &Path) -> bool {
@@ -58,8 +280,6 @@ pub fn is_terraform_test(path: &Path) -> bool {
         .unwrap_or("");
     name.ends_with(".tftest.hcl") || name.ends_with(".tftest.json")
 }
-
-const TEST_DIR: &str = "tests";
 
 /// Lists the module `source` attributes in a Terraform file, by its file name.
 ///
@@ -323,226 +543,6 @@ fn json_bodies(modules: &serde_json::Value) -> Vec<&serde_json::Map<String, serd
         }
     }
     out
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Token {
-    Close,
-    Equals,
-    Heredoc,
-    Ident(String),
-    Newline,
-    Open,
-    Other,
-    Str(Option<String>),
-}
-
-struct Lexer {
-    chars: Vec<char>,
-    column: u64,
-    line: u64,
-    pos: usize,
-}
-
-impl Lexer {
-    fn bump(&mut self) -> Option<char> {
-        let next = self.chars.get(self.pos).copied()?;
-        self.pos += 1;
-        if next == '\n' {
-            self.line += 1;
-            self.column = 1;
-        } else {
-            self.column += 1;
-        }
-        Some(next)
-    }
-
-    fn block_comment(&mut self) -> Result<bool, String> {
-        let start = self.line;
-        self.bump();
-        self.bump();
-        loop {
-            match self.bump() {
-                Some('*') if self.peek(0) == Some('/') => {
-                    self.bump();
-                    return Ok(self.line != start);
-                }
-                Some(_) => {}
-                None => return Err(self.fail("unterminated comment")),
-            }
-        }
-    }
-
-    fn fail(&self, what: &str) -> String {
-        format!("{what} at line {}", self.line)
-    }
-
-    fn heredoc(&mut self) -> Result<(), String> {
-        self.bump();
-        self.bump();
-        if self.peek(0) == Some('-') {
-            self.bump();
-        }
-        let marker = self.ident();
-        if marker.is_empty() {
-            return Err(self.fail("heredoc without a marker"));
-        }
-        while self.peek(0).is_some_and(|ch| ch != '\n') {
-            self.bump();
-        }
-        loop {
-            if self.bump().is_none() {
-                return Err(self.fail("unterminated heredoc"));
-            }
-            let mut text = String::new();
-            while let Some(next) = self.peek(0) {
-                if next == '\n' {
-                    break;
-                }
-                text.push(next);
-                self.bump();
-            }
-            if text.trim() == marker {
-                return Ok(());
-            }
-        }
-    }
-
-    fn ident(&mut self) -> String {
-        let mut out = String::new();
-        while let Some(next) = self.peek(0) {
-            if next.is_alphanumeric() || next == '_' || next == '-' {
-                out.push(next);
-                self.bump();
-            } else {
-                break;
-            }
-        }
-        out
-    }
-
-    fn line_comment(&mut self) {
-        while let Some(next) = self.peek(0) {
-            if next == '\n' {
-                return;
-            }
-            self.bump();
-        }
-    }
-
-    fn peek(&self, ahead: usize) -> Option<char> {
-        self.chars.get(self.pos + ahead).copied()
-    }
-
-    fn string(&mut self) -> Result<Option<String>, String> {
-        self.bump();
-        let mut out = String::new();
-        let mut plain = true;
-        loop {
-            match self.bump() {
-                Some('"') => return Ok(plain.then_some(out)),
-                Some('\\') => match self.bump() {
-                    Some('n') => out.push('\n'),
-                    Some('t') => out.push('\t'),
-                    Some('r') => out.push('\r'),
-                    Some(ch @ ('"' | '\\')) => out.push(ch),
-                    Some(_) => plain = false,
-                    None => return Err(self.fail("unterminated string")),
-                },
-                Some(ch @ ('$' | '%')) if self.peek(0) == Some(ch) && self.peek(1) == Some('{') => {
-                    self.bump();
-                    out.push(ch);
-                }
-                Some('$' | '%') if self.peek(0) == Some('{') => {
-                    self.bump();
-                    plain = false;
-                    self.template()?;
-                }
-                Some('\n') | None => return Err(self.fail("unterminated string")),
-                Some(ch) => out.push(ch),
-            }
-        }
-    }
-
-    fn template(&mut self) -> Result<(), String> {
-        let mut depth = 1usize;
-        while depth > 0 {
-            match self.peek(0) {
-                Some('"') => {
-                    self.string()?;
-                }
-                Some('{') => {
-                    self.bump();
-                    depth += 1;
-                }
-                Some('}') => {
-                    self.bump();
-                    depth -= 1;
-                }
-                Some(_) => {
-                    self.bump();
-                }
-                None => return Err(self.fail("unterminated template")),
-            }
-        }
-        Ok(())
-    }
-
-    fn tokens(mut self) -> Result<Vec<(Token, u64, u64)>, String> {
-        let mut out = Vec::new();
-        while let Some(next) = self.peek(0) {
-            let (line, column) = (self.line, self.column);
-            let token = match next {
-                '\n' => {
-                    self.bump();
-                    Token::Newline
-                }
-                ' ' | '\t' | '\r' => {
-                    self.bump();
-                    continue;
-                }
-                '#' => {
-                    self.line_comment();
-                    continue;
-                }
-                '/' if self.peek(1) == Some('/') => {
-                    self.line_comment();
-                    continue;
-                }
-                '/' if self.peek(1) == Some('*') => {
-                    if self.block_comment()? {
-                        Token::Newline
-                    } else {
-                        continue;
-                    }
-                }
-                '"' => Token::Str(self.string()?),
-                '<' if self.peek(1) == Some('<') => {
-                    self.heredoc()?;
-                    Token::Heredoc
-                }
-                '{' => {
-                    self.bump();
-                    Token::Open
-                }
-                '}' => {
-                    self.bump();
-                    Token::Close
-                }
-                '=' if self.peek(1) != Some('=') && self.peek(1) != Some('>') => {
-                    self.bump();
-                    Token::Equals
-                }
-                ch if ch.is_alphabetic() || ch == '_' => Token::Ident(self.ident()),
-                _ => {
-                    self.bump();
-                    Token::Other
-                }
-            };
-            out.push((token, line, column));
-        }
-        Ok(out)
-    }
 }
 
 fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {

@@ -203,6 +203,13 @@ class UsersTest(unittest.TestCase):
         assert '("linux_amd64", "go.tgz", "abc")' in text
         assert "copies//" not in text
 
+    def test_rust_places_consts_before_types(self) -> None:
+        """Check rust places consts before types."""
+        text = users.rust([], "copies", "1.0", [])
+        consts = [text.index(name) for name in ("pub const MODULES", "pub const GO_SDKS")]
+        types = [text.index(name) for name in ("pub struct Patch", "pub struct Module")]
+        assert max(consts) < min(types)
+
 
 if __name__ == "__main__":
     unittest.main()

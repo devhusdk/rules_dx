@@ -1,5 +1,4 @@
 //! Packs an application directory into an `AppImage`.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -16,7 +15,12 @@ use serde_json::{Value, json};
 use std::env;
 use std::ffi::OsStr;
 
+pub use dx_digest::sha256_hex;
+
 const FIXED_ARGS: usize = 13;
+
+/// FILE COMMAND.
+pub const FILE_COMMAND: &str = "file";
 
 /// Entry.
 #[derive(Debug, PartialEq, Eq)]
@@ -136,8 +140,6 @@ fn parse_entry(entry: &str) -> Result<Entry, String> {
     }
     Err(format!("unknown entry '{entry}'"))
 }
-
-pub use dx_digest::sha256_hex;
 
 fn hash_file(path: &Path) -> Result<String, String> {
     let file = fs::File::open(path).map_err(|error| format!("open {}: {error}", path.display()))?;
@@ -388,9 +390,6 @@ fn check_desktop(desktop: &Path, name: &str) -> Result<(), String> {
         Err(format!("{name}.desktop must have Exec={name}"))
     }
 }
-
-/// FILE COMMAND.
-pub const FILE_COMMAND: &str = "file";
 
 /// Refuse file.
 #[must_use]

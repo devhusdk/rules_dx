@@ -357,11 +357,11 @@ pub fn check_config(text: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    const BASE: &str = "AWSTemplateFormatVersion: '2010-09-09'\n";
+
     fn rule(path: &str, text: &str) -> Option<&'static str> {
         check_template(path, text.as_bytes()).map(|problem| problem.rule)
     }
-
-    const BASE: &str = "AWSTemplateFormatVersion: '2010-09-09'\n";
 
     #[test]
     fn forbidden_metadata_keys_are_refused() {

@@ -4,6 +4,8 @@
 use super::*;
 use std::collections::BTreeSet;
 
+use How::{Arg, NoAutoConfig, Staged};
+
 const CFG: &str = "/scratch/bound/cfg";
 const BIN: &str = "/scratch/bin/tool";
 const FILE: &str = "/scratch/src/file";
@@ -17,8 +19,6 @@ enum How {
     /// launcher the adapter cannot build here; the runner tests cover it.
     Staged,
 }
-
-use How::{Arg, NoAutoConfig, Staged};
 
 fn table() -> Vec<(&'static str, How)> {
     let mut rows = table_head();

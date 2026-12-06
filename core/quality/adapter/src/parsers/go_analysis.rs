@@ -122,6 +122,8 @@ mod tests {
     const DIRTY: &str =
         r#"{"p":{"printf":[{"posn":"go/a.go:7:2","message":"bad verb"}],"unusedresult":[]}}"#;
 
+    const TYPED: &str = r#"{"p":{"typecheck":[{"posn":"go/a.go:4:9","message":"undefined: x"}],"syntax":[{"posn":"go/a.go:9:1","message":"unexpected }"}]}}"#;
+
     #[test]
     fn reports_analyzer_diagnostics() {
         let findings =
@@ -189,8 +191,6 @@ mod tests {
             parse_go_analysis("errcheck", out, Some(0i32), &["C:\\tmp\\a.go"]).expect("parsed");
         assert_eq!(findings[0].finding.start.column, 1);
     }
-
-    const TYPED: &str = r#"{"p":{"typecheck":[{"posn":"go/a.go:4:9","message":"undefined: x"}],"syntax":[{"posn":"go/a.go:9:1","message":"unexpected }"}]}}"#;
 
     #[test]
     fn gotype_reports_errors_with_stable_rule_ids() {

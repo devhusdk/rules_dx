@@ -166,8 +166,12 @@ pub fn parse_psscriptanalyzer_format(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     const DIRTY: &str = r#"{"analyzer":"1.25.0","files":[{"path":"Sample.ps1","diagnostics":[{"rule":"PSAvoidUsingWriteHost","severity":"Warning","line":4,"column":1,"message":"Avoid using Write-Host"}]}]}"#;
     const CLEAN: &str = r#"{"analyzer":"1.25.0","files":[{"path":"Sample.ps1","diagnostics":[]}]}"#;
+
+    const FORMAT: &str = r#"{"analyzer":"1.25.0","files":[{"path":"Bad.ps1","formatted":false},{"path":"Good.ps1","formatted":true},{"path":"Broken.ps1","parse_errors":[{"line":1,"column":12,"message":"Missing closing '}'"}]}]}"#;
+    const FORMAT_FILES: &[&str] = &["Bad.ps1", "Good.ps1", "Broken.ps1"];
 
     #[test]
     fn psscriptanalyzer_reports_rule_severity_and_position() {
@@ -233,9 +237,6 @@ mod tests {
                 .is_some()
         );
     }
-
-    const FORMAT: &str = r#"{"analyzer":"1.25.0","files":[{"path":"Bad.ps1","formatted":false},{"path":"Good.ps1","formatted":true},{"path":"Broken.ps1","parse_errors":[{"line":1,"column":12,"message":"Missing closing '}'"}]}]}"#;
-    const FORMAT_FILES: &[&str] = &["Bad.ps1", "Good.ps1", "Broken.ps1"];
 
     #[test]
     fn format_reports_unformatted_files_and_parse_errors() {

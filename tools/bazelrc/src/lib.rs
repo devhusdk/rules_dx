@@ -472,7 +472,8 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     );
     for (title, groups) in SECTIONS {
         writeln!(out, "\n# {title}").unwrap_or_default();
-        for (flag, comment) in groups.iter().flat_map(|group| group.iter()) {
+        for entry in groups.iter().flat_map(|group| group.iter()) {
+            let (flag, comment) = (&entry.0, &entry.1);
             writeln!(
                 out,
                 "\n# {comment}\n{}",
@@ -644,7 +645,8 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
         &CI_PERFORMANCE_FLAGS,
         &CI_RESOURCE_FLAGS,
     ];
-    for (line, _) in exempt.iter().flat_map(|group| group.iter()) {
+    for entry in exempt.iter().flat_map(|group| group.iter()) {
+        let line = &entry.0;
         lines.remove(*line);
     }
     lines
@@ -723,7 +725,8 @@ mod tests {
             .into_iter()
             .filter_map(|line| line.split_once(' '))
             .collect();
-        for (command, option) in &lines {
+        for entry in &lines {
+            let (command, option) = (&entry.0, &entry.1);
             let Some((_, host)) = command.split_once(':') else {
                 continue;
             };
@@ -731,7 +734,8 @@ mod tests {
                 continue;
             }
             let (name, value) = option_value(option);
-            let clash = lines.iter().find(|(other_command, other_option)| {
+            let clash = lines.iter().find(|entry| {
+                let (other_command, other_option) = (&entry.0, &entry.1);
                 let (other_name, other_value) = option_value(other_option);
                 !other_command.contains(':') && other_name == name && other_value != value
             });
@@ -790,14 +794,25 @@ mod tests {
         let rendered = render(DEFAULT_REPO);
         let expected: Vec<&str> = SECTIONS
             .iter()
-            .flat_map(|(_, groups)| groups.iter().flat_map(|group| group.iter()))
-            .map(|(flag, _)| *flag)
+            .flat_map(|entry| {
+                let groups = &entry.1;
+                groups.iter().flat_map(|group| group.iter())
+            })
+            .map(|entry| {
+                let flag = &entry.0;
+                *flag
+            })
             .collect();
         assert_eq!(flag_sequence(&rendered), expected);
         let titles: Vec<&str> = rendered
             .lines()
             .filter_map(|line| line.strip_prefix("# "))
-            .filter(|line| SECTIONS.iter().any(|(title, _)| title == line))
+            .filter(|line| {
+                SECTIONS.iter().any(|entry| {
+                    let title = &entry.0;
+                    title == line
+                })
+            })
             .collect();
         assert_eq!(titles, SECTIONS.map(|(title, _)| title));
     }
@@ -835,7 +850,8 @@ mod tests {
             assert!(!below.starts_with('#'), "{line} comment is below");
         }
         for (_, groups) in SECTIONS {
-            for (_, comment) in groups.iter().flat_map(|group| group.iter()) {
+            for entry in groups.iter().flat_map(|group| group.iter()) {
+                let comment = &entry.1;
                 assert!(!comment.contains('\n'), "{comment}");
                 assert!(!comment.contains(':'), "{comment}");
             }
@@ -1041,7 +1057,8 @@ mod tests {
             &CI_PERFORMANCE_FLAGS,
             &CI_RESOURCE_FLAGS,
         ];
-        for (line, _) in ci.iter().flat_map(|group| group.iter()) {
+        for entry in ci.iter().flat_map(|group| group.iter()) {
+            let line = &entry.0;
             let command = line.split_once(' ').expect("flag").0;
             assert!(
                 command == "common:ci" || command == "common:ci-pr",

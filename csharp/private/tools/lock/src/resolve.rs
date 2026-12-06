@@ -225,7 +225,7 @@ impl Resolver for Nuget<'_> {
             fs::read_to_string(scratch.set().join(name))
                 .map_err(|error| Error::new(format!("{name}: {error}")))
         };
-        if let Some(paket) = &self.paket {
+        if let Some(paket) = self.paket.as_ref() {
             paket.install(scratch)?;
         }
         let manifest = read(&self.manifest)?;

@@ -185,7 +185,10 @@ impl Builder<'_> {
             .iter()
             .enumerate()
             .skip(start)
-            .find(|(_, line)| line.contains("\"name\"") && line.contains(&quoted))
+            .find(|entry| {
+                let line = &entry.1;
+                line.contains("\"name\"") && line.contains(&quoted)
+            })
             .map_or(0, |(index, _)| index as u64 + 1)
     }
 
@@ -536,11 +539,13 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
 #[inline]
 pub fn run(options: &Options) -> Result<(), AvroExtractError> {
     let mut inputs: Vec<(String, String, String)> = Vec::new();
-    for (file, source) in &options.schemas {
+    for entry in &options.schemas {
+        let (file, source) = (&entry.0, &entry.1);
         let text = path_io::read_to_string(Path::new(file)).map_err(AvroExtractError::Read)?;
         inputs.push((text, source.clone(), file.clone()));
     }
-    for (dir, source) in &options.schema_dirs {
+    for entry in &options.schema_dirs {
+        let (dir, source) = (&entry.0, &entry.1);
         let files = path_io::read_dir(Path::new(dir)).map_err(AvroExtractError::Read)?;
         for path in files.iter().filter(|path| {
             path.extension()
@@ -624,7 +629,8 @@ pub fn convert(
         });
     }
     let mut symbols: BTreeMap<String, Symbol> = BTreeMap::new();
-    for (text, source, file) in inputs {
+    for entry in inputs {
+        let (text, source, file) = (&entry.0, &entry.1, &entry.2);
         let value: Value =
             serde_json::from_str(text).map_err(|error| AvroExtractError::InvalidJson {
                 file: file.clone(),

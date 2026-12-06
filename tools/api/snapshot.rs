@@ -338,10 +338,12 @@ pub(crate) fn package_of(path: &str) -> Result<String, String> {
 
 fn target_labels_txt(builds: &Builds) -> Result<String, Box<dyn Error>> {
     let mut rows = Vec::new();
-    for (package, build) in builds.langs.iter().chain(&builds.commands) {
+    for entry in builds.langs.iter().chain(&builds.commands) {
+        let (package, build) = (&entry.0, &entry.1);
         rows.extend(public_targets(package, build, |rule| !runnable(rule))?);
     }
-    for (package, build) in &builds.packages {
+    for entry in &builds.packages {
+        let (package, build) = (&entry.0, &entry.1);
         rows.extend(
             public_targets(package, build, runnable)?
                 .into_iter()

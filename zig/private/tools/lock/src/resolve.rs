@@ -77,7 +77,7 @@ impl<'a> Zig<'a> {
             .iter()
             .filter_map(|member| member.split_once('/').map(|(top, _)| top))
             .collect();
-        let strip_prefix = match tops.iter().collect::<Vec<_>>().as_slice() {
+        let strip_prefix = match tops.iter().collect::<Vec<_>>()[..] {
             [top] if members.names.iter().all(|member| member.contains('/')) => (**top).to_owned(),
             _ => String::new(),
         };
@@ -213,8 +213,9 @@ impl Resolver for Zig<'_> {
         loop {
             let stale: Vec<&str> = kept
                 .iter()
-                .filter(|(_, package)| {
-                    package
+                .filter(|entry| {
+                    entry
+                        .1
                         .deps
                         .iter()
                         .any(|dep| !kept.contains_key(dep.as_str()))

@@ -444,7 +444,8 @@ pub(crate) fn find_first_imports(
         }
         let hits: Vec<&(String, String)> = texts
             .iter()
-            .filter(|(_, text)| {
+            .filter(|entry| {
+                let text = &entry.1;
                 if eco == Language::Php {
                     return true;
                 }
@@ -460,7 +461,8 @@ pub(crate) fn find_first_imports(
             continue;
         }
         let patterns = dep_patterns(eco, name)?;
-        for (rel, text) in hits {
+        for entry in hits {
+            let (rel, text) = (&entry.0, &entry.1);
             if let Some(at) = patterns.first_match(text) {
                 let line = text.get(..at).unwrap_or_default().matches('\n').count() + 1;
                 let _unused = out.insert(name.clone(), (rel.clone(), line));
@@ -525,11 +527,12 @@ pub fn find_usages(
         let Some(entry) = out.get_mut(dep) else {
             continue;
         };
-        for (kind, text) in &texts {
+        for item in &texts {
+            let (kind, text) = (&item.0, &item.1);
             if !patterns.is_match(text) {
                 continue;
             }
-            match kind {
+            match *kind {
                 FileKind::Build => entry.build = true,
                 FileKind::Test => entry.test = true,
                 FileKind::Src => entry.src = true,

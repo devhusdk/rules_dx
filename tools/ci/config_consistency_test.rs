@@ -660,9 +660,10 @@ mod tests {
             scopes.push(scope.to_owned());
             current = bazel_parent(scope);
         }
-        sections
-            .iter()
-            .any(|(scope, name)| name == config && scopes.contains(scope))
+        sections.iter().any(|entry| {
+            let (scope, name) = (&entry.0, &entry.1);
+            name == config && scopes.contains(scope)
+        })
     }
 
     fn bazel_config_values(value: &serde_json::Value, found: &mut Vec<String>) {
@@ -791,14 +792,16 @@ mod tests {
         let sections = bazelrc_sections(&rc);
         let documents = ci_documents();
         let mut shared = Vec::new();
-        for (_, document) in &documents {
+        for entry in &documents {
+            let document = &entry.1;
             bazel_config_values(document, &mut shared);
         }
         shared.sort();
         shared.dedup();
         let mut checked = 0usize;
         let mut undefined = Vec::new();
-        for (name, _) in &documents {
+        for entry in &documents {
+            let name = &entry.0;
             for script in ci_workflow::strings(name).unwrap() {
                 let carriers = bazel_config_carriers(&script);
                 let lines = bazel_invocations(&script)
@@ -867,7 +870,8 @@ mod tests {
     fn only_rc_sections_do_not_change_the_configuration() {
         let rc = format!("{}\n{}", read_runfiles(".bazelrc"), preset_text());
         let mut offenders = test_only_configuration_options(&rc);
-        for (name, _) in &ci_documents() {
+        for entry in &ci_documents() {
+            let name = &entry.0;
             for script in ci_workflow::strings(name).unwrap() {
                 for (_, line) in user_bazelrc_lines(&script) {
                     offenders.extend(test_only_configuration_options(&line));
@@ -926,7 +930,10 @@ mod tests {
         text.lines()
             .map(|line| line.split(['#', ';']).next().unwrap_or_default().trim())
             .filter_map(|line| line.split_once(separator))
-            .filter(|(_, found)| found.trim().trim_matches('"') == value)
+            .filter(|entry| {
+                let found = &entry.1;
+                found.trim().trim_matches('"') == value
+            })
             .map(|(key, _)| key.trim().to_owned())
             .collect()
     }

@@ -503,7 +503,8 @@ fn composer_check_validates_the_lock() {
     );
     assert!(env.iter().any(|entry| entry.0 == "COMPOSER_HOME"));
     let cache = rc::user_cache_dir(&|var| env::var(var).ok()).expect("cache");
-    for (name, value) in &env {
+    for entry in &env {
+        let (name, value) = (&entry.0, &entry.1);
         assert!(Path::new(value).starts_with(&cache), "{name}={value}");
     }
 }
@@ -574,12 +575,10 @@ fn cpan_update_runs_carton_then_the_lock_step() {
             "Try::Tiny"
         ]
     );
-    assert!(
-        runs[0]
-            .env
-            .iter()
-            .any(|(name, _)| name == "PERL_CARTON_PATH")
-    );
+    assert!(runs[0].env.iter().any(|entry| {
+        let name = &entry.0;
+        name == "PERL_CARTON_PATH"
+    }));
     let step = &runs[1].argv;
     assert_eq!(
         step[step.len() - 4..step.len() - 1],
@@ -688,12 +687,10 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
             "JSON"
         ]
     );
-    assert!(
-        runs[0]
-            .env
-            .iter()
-            .any(|(name, _)| name == "JULIA_DEPOT_PATH")
-    );
+    assert!(runs[0].env.iter().any(|entry| {
+        let name = &entry.0;
+        name == "JULIA_DEPOT_PATH"
+    }));
     assert_eq!(
         runs[1].argv.last().map(String::as_str),
         Some("//app:resolve")
@@ -1312,7 +1309,10 @@ fn opam_update_upgrades_then_relocks() {
             .argv
             .contains(&"@rules_dx//ocaml/private/tools:opam".to_owned())
     );
-    assert!(runs[0].env.iter().any(|(name, _)| name == "OPAMROOT"));
+    assert!(runs[0].env.iter().any(|entry| {
+        let name = &entry.0;
+        name == "OPAMROOT"
+    }));
 }
 
 #[test]
@@ -1475,7 +1475,10 @@ fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
         argv[position + 1..],
         ["--", "pub", "upgrade", "http", "--directory", app.as_str()]
     );
-    assert!(env.iter().any(|(name, _)| name == "PUB_CACHE"));
+    assert!(env.iter().any(|entry| {
+        let name = &entry.0;
+        name == "PUB_CACHE"
+    }));
 }
 
 #[test]
@@ -2368,8 +2371,10 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
         "HEX_HOME",
     ] {
         assert!(
-            env.iter()
-                .any(|(key, value)| key == name && Path::new(value).starts_with(scratch)),
+            env.iter().any(|entry| {
+                let (key, value) = (&entry.0, &entry.1);
+                key == name && Path::new(value).starts_with(scratch)
+            }),
             "{name}"
         );
     }
@@ -2718,7 +2723,10 @@ fn configured_maven_update_runs_only_its_pin_target() {
         unreachable!()
     };
     assert!(argv.contains(&"--output_base=/ob".to_owned()), "{argv:?}");
-    assert!(env.iter().all(|(key, _)| key != "REPIN"));
+    assert!(env.iter().all(|entry| {
+        let key = &entry.0;
+        key != "REPIN"
+    }));
 }
 
 #[test]

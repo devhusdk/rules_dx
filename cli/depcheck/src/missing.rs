@@ -279,7 +279,8 @@ mod tests {
 
     fn eco_case(eco: Language, files: &[(&str, &str)], manifest: &str, lock: &str) -> Vec<String> {
         let dir = tempfile::tempdir().expect("tempdir");
-        for (rel, text) in files {
+        for entry in files {
+            let (rel, text) = (&entry.0, &entry.1);
             write(dir.path(), rel, text);
         }
         find_missing(

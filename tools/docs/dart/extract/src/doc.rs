@@ -261,7 +261,8 @@ pub fn plan(
 ) -> Result<Plan, DartDocError> {
     use core::cmp;
     let mut ordered: Vec<(String, String)> = Vec::new();
-    for (name, root) in packages {
+    for package in packages {
+        let (name, root) = (&package.0, &package.1);
         match ordered.iter_mut().find(|entry| entry.0 == *name) {
             Some(entry) => entry.1.clone_from(root),
             None => ordered.push((name.clone(), root.clone())),
@@ -272,9 +273,11 @@ pub fn plan(
     let mut files: Vec<&(String, String)> = srcs.iter().collect();
     files.sort_by(|item, right| item.0.cmp(&right.0));
     let mut links: Vec<(String, String)> = Vec::new();
-    for (path, short_path) in files {
+    for file in files {
+        let (path, short_path) = (&file.0, &file.1);
         let rel = repo_relative(short_path);
-        for (name, root) in &roots {
+        for held in &roots {
+            let (name, root) = (&held.0, &held.1);
             let Some(inner) = within(short_path, root).or_else(|| within(rel, root)) else {
                 continue;
             };
@@ -282,7 +285,11 @@ pub fn plan(
                 continue;
             }
             let staged = format!("{name}/{inner}");
-            if let Some((_, first)) = links.iter().find(|&(seen, _)| *seen == staged) {
+            if let Some(first) = links
+                .iter()
+                .find(|entry| entry.0 == staged)
+                .map(|found| &found.1)
+            {
                 return Err(DartDocError::StageClash {
                     label: label.to_owned(),
                     first: first.clone(),
@@ -294,7 +301,13 @@ pub fn plan(
             break;
         }
     }
-    let mut names: Vec<&str> = ordered.iter().map(|(name, _)| name.as_str()).collect();
+    let mut names: Vec<&str> = ordered
+        .iter()
+        .map(|entry| {
+            let name = &entry.0;
+            name.as_str()
+        })
+        .collect();
     names.sort_unstable();
     let mut staged_files: Vec<(String, String)> = names
         .iter()
@@ -334,7 +347,8 @@ pub fn plan(
 fn stage_tree(plan: &Plan, stage: &Path) -> Result<(), DartDocError> {
     use std::env;
     let cwd = env::current_dir().map_err(DartDocError::Cwd)?;
-    for (staged, source_path) in &plan.links {
+    for entry in &plan.links {
+        let (staged, source_path) = (&entry.0, &entry.1);
         let at = parent_made(&stage.join(staged))?;
         if let Err(source) = link(&cwd.join(source_path), &at) {
             return Err(DartDocError::Stage {
@@ -344,7 +358,8 @@ fn stage_tree(plan: &Plan, stage: &Path) -> Result<(), DartDocError> {
             });
         }
     }
-    for (staged, text) in &plan.files {
+    for entry in &plan.files {
+        let (staged, text) = (&entry.0, &entry.1);
         let at = parent_made(&stage.join(staged))?;
         fs::write(&at, text)
             .map_err(|source| DartDocError::Io(PathIoError::Write { path: at, source }))?;

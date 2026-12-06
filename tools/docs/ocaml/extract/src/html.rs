@@ -14,8 +14,14 @@ impl Node {
     pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
+            .find(|entry| {
+                let key = &entry.0;
+                key == name
+            })
+            .map(|entry| {
+                let value = &entry.1;
+                value.as_str()
+            })
     }
 
     pub(crate) fn children(&self) -> &[Self] {
@@ -40,10 +46,10 @@ pub(crate) fn decode(raw: &str) -> String {
     let mut rest = raw;
     while let Some((before, after)) = rest.split_once('&') {
         out.push_str(before);
-        let Some((entity, tail)) = after
-            .split_once(';')
-            .filter(|(entity, _)| entity.len() < 10)
-        else {
+        let Some((entity, tail)) = after.split_once(';').filter(|entry| {
+            let entity = &entry.0;
+            entity.len() < 10
+        }) else {
             out.push('&');
             rest = after;
             continue;

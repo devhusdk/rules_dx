@@ -136,7 +136,8 @@ mod tests {
             ("Shape", SymbolKind::Interface),
             ("Shape.area~28~29", SymbolKind::Function),
         ];
-        for (suffix, kind) in &expected {
+        for entry in &expected {
+            let (suffix, kind) = (&entry.0, &entry.1);
             let id = format!("{SHAPES}{suffix}");
             assert_eq!(symbol(&shard, &id).unwrap().kind, i32::from(*kind), "{id}");
         }

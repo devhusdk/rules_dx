@@ -121,13 +121,13 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     fs::write(scratch.set().join(&request.manifest), &manifest)
         .map_err(|error| format!("{}: {error}", request.manifest))?;
-    if let Some(text) = &current {
+    if let Some(text) = current.as_ref() {
         fs::write(scratch.set().join(&request.lock), without_marker(text))
             .map_err(|error| format!("{}: {error}", request.lock))?;
     }
     let mut command = scratch.command(dart);
     command.env("PUB_CACHE", scratch.tmp().join("pub-cache"));
-    if let Some(path) = &request.path {
+    if let Some(path) = request.path.as_ref() {
         command.env("PATH", path);
     }
     if let Some(root) = env::var_os("SYSTEMROOT") {

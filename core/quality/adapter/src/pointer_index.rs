@@ -53,7 +53,7 @@ pub fn toml_index(text: &str) -> Result<Index, SyntaxAt> {
         }
     };
     let mut index = Index::root_only();
-    if let toml_edit::Item::Table(ref root) = *doc.as_item() {
+    if let toml_edit::Item::Table(root) = doc.as_item() {
         walk_table(root, "", (1, 1), &lines, &mut index.pointers)?;
     }
     Ok(index)
@@ -111,9 +111,9 @@ fn walk_item(
     out: &mut BTreeMap<String, (u64, u64)>,
 ) -> Result<(), SyntaxAt> {
     out.entry(pointer.to_owned()).or_insert(at);
-    match *item {
-        toml_edit::Item::Table(ref table) => walk_table(table, pointer, at, lines, out),
-        toml_edit::Item::ArrayOfTables(ref tables) => {
+    match item {
+        toml_edit::Item::Table(table) => walk_table(table, pointer, at, lines, out),
+        toml_edit::Item::ArrayOfTables(tables) => {
             for (n, table) in tables.iter().enumerate() {
                 let here = start(table.span(), lines, at)?;
                 let child = format!("{pointer}/{n}");
@@ -122,7 +122,7 @@ fn walk_item(
             }
             Ok(())
         }
-        toml_edit::Item::Value(ref value) => walk_value(value, pointer, at, lines, out),
+        toml_edit::Item::Value(value) => walk_value(value, pointer, at, lines, out),
         toml_edit::Item::None => Ok(()),
     }
 }
@@ -135,15 +135,15 @@ fn walk_value(
     out: &mut BTreeMap<String, (u64, u64)>,
 ) -> Result<(), SyntaxAt> {
     out.entry(pointer.to_owned()).or_insert(at);
-    match *value {
-        toml_edit::Value::Array(ref array) => {
+    match value {
+        toml_edit::Value::Array(array) => {
             for (n, member) in array.iter().enumerate() {
                 let here = start(member.span(), lines, at)?;
                 walk_value(member, &format!("{pointer}/{n}"), here, lines, out)?;
             }
             Ok(())
         }
-        toml_edit::Value::InlineTable(ref table) => walk_inline(table, pointer, at, lines, out),
+        toml_edit::Value::InlineTable(table) => walk_inline(table, pointer, at, lines, out),
         toml_edit::Value::String(_)
         | toml_edit::Value::Integer(_)
         | toml_edit::Value::Float(_)

@@ -85,9 +85,9 @@ impl<'a> Offsets<'a> {
     /// Returns the byte offset of a character index, clamped to the text length.
     #[must_use]
     pub fn byte(&self, char_index: usize) -> usize {
-        match self.table {
+        match &self.table {
             None => char_index.min(self.text.len()),
-            Some(ref table) => table.get(char_index).copied().unwrap_or(self.text.len()),
+            Some(table) => table.get(char_index).copied().unwrap_or(self.text.len()),
         }
     }
 
@@ -156,8 +156,8 @@ pub fn escape(token: &str) -> String {
 
 /// Marks the value at the top of the stack as complete.
 pub fn value_done(stack: &mut [Frame]) {
-    if let Some(&mut Frame::Map {
-        ref mut expecting_key,
+    if let Some(Frame::Map {
+        expecting_key,
         ..
     }) = stack.last_mut()
     {
@@ -191,10 +191,10 @@ pub fn on_node(
             raw.empty = matches!(node, Node::Scalar(value, style) if is_null(value, style));
             String::new()
         }
-        Some(&mut Frame::Map {
-            ref mut expecting_key,
-            ref mut key,
-            ref mut pointer,
+        Some(Frame::Map {
+            expecting_key,
+            key,
+            pointer,
         }) => {
             if *expecting_key {
                 let Node::Scalar(name, _) = node else {
@@ -212,9 +212,9 @@ pub fn on_node(
             }
             format!("{pointer}/{}", escape(key.as_deref().unwrap_or_default()))
         }
-        Some(&mut Frame::Seq {
-            ref mut index,
-            ref mut pointer,
+        Some(Frame::Seq {
+            index,
+            pointer,
         }) => {
             let child = format!("{pointer}/{index}");
             *index += 1;
@@ -255,29 +255,29 @@ pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
         let (line, col) = (span.start.line(), span.start.col());
         let at = (line.max(1) as u64, col as u64 + 1);
         let node = match &event {
-            &Event::DocumentStart(explicit) => {
+            Event::DocumentStart(explicit) => {
                 current = Some(Raw {
-                    explicit,
+                    explicit: *explicit,
                     start_char: span.start.index(),
                     ..Raw::default()
                 });
                 stack.clear();
                 None
             }
-            &Event::DocumentEnd => {
+            Event::DocumentEnd => {
                 done.extend(current.take());
                 None
             }
-            &Event::Scalar(ref value, style, ..) => Some(Node::Scalar(value, style)),
-            &Event::MappingStart(..) => Some(Node::Map),
-            &Event::SequenceStart(..) => Some(Node::Seq),
-            &Event::Alias(_) => Some(Node::Alias),
-            &Event::MappingEnd | &Event::SequenceEnd => {
+            Event::Scalar(value, style, ..) => Some(Node::Scalar(value, *style)),
+            Event::MappingStart(..) => Some(Node::Map),
+            Event::SequenceStart(..) => Some(Node::Seq),
+            Event::Alias(_) => Some(Node::Alias),
+            Event::MappingEnd | Event::SequenceEnd => {
                 stack.pop();
                 value_done(&mut stack);
                 None
             }
-            &Event::Nothing | &Event::StreamStart | &Event::StreamEnd => None,
+            Event::Nothing | Event::StreamStart | Event::StreamEnd => None,
         };
         if let (Some(node), Some(raw)) = (node, current.as_mut()) {
             on_node(raw, &mut stack, node, at, line, col, captured)?;

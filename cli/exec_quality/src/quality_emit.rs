@@ -84,7 +84,7 @@ fn same_place(first: &DiagnosticEvent, second: &DiagnosticEvent) -> bool {
     first.snapshot == second.snapshot && first.path == second.path && first.range == second.range
 }
 
-fn equivalent(first: &DiagnosticEvent, second: &DiagnosticEvent) -> bool {
+pub(crate) fn equivalent(first: &DiagnosticEvent, second: &DiagnosticEvent) -> bool {
     same_place(first, second)
         && first.severity == second.severity
         && first.tool == second.tool

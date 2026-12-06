@@ -3,7 +3,7 @@ use super::{
     stage_result,
 };
 use crate::quality_apply;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
 use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full, temp_dir};
 use dx_output::{DiagnosticEvent, Severity, Snapshot};
@@ -20,7 +20,7 @@ const TWO_DEPS: &str = "rust_library(\n    name = \"one\",\n    deps = [\"//a:a\
 fn keep_paths_drops_other_files() {
     let mut collected = Collected {
         tools: Vec::new(),
-        targets: 0,
+        targets: BTreeSet::new(),
         initial: Vec::new(),
         terminal: Vec::new(),
         changes: Vec::new(),
@@ -272,7 +272,7 @@ fn two_producers_both_reported_are_complete() {
     let collected = collect(&harness, &lines);
     assert!(collected.complete, "{:?}", collected.problems);
     assert!(collected.problem_detail().is_none());
-    assert_eq!(collected.targets, 2);
+    assert_eq!(collected.targets.len(), 2);
 }
 
 #[test]
@@ -322,7 +322,7 @@ fn no_applicable_work_is_complete_only_once_every_target_reported() {
     let clean = collect(&harness, &[announce.clone(), done, LAST_EVENT.to_owned()]);
     assert!(clean.complete, "{:?}", clean.problems);
     assert!(clean.tools.is_empty(), "{:?}", clean.tools);
-    assert_eq!(clean.targets, 0);
+    assert_eq!(clean.targets.len(), 0);
     let missing = collect(&harness, &[announce, LAST_EVENT.to_owned()]);
     assert!(!missing.complete);
 }

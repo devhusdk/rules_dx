@@ -475,6 +475,7 @@ filegroup(
         "//cli/codegen:module_srcs",
         "//cli/codegen_shard:module_srcs",
         "//cli/compile_check:module_srcs",
+        "//cli/conventional:module_srcs",
         "//cli/coverage_summary:module_srcs",
         "//cli/depcheck:module_srcs",
         "//cli/diff:module_srcs",

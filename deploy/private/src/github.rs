@@ -14,7 +14,7 @@ use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
-use dx_update::conventional;
+use dx_conventional as conventional;
 use std::collections::HashMap;
 use std::env;
 use std::ffi::OsString;

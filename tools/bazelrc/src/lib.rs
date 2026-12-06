@@ -240,7 +240,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 15] = [
+const RESOURCE_FLAGS: [Flag; 14] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -260,10 +260,6 @@ const RESOURCE_FLAGS: [Flag; 15] = [
     (
         "common --local_resources=cpu=HOST_CPUS*.75",
         "Leave a quarter of the CPUs for the rest of the machine.",
-    ),
-    (
-        "startup --max_idle_secs=900",
-        "Stop a Bazel server after 15 idle minutes.",
     ),
     (
         "startup --shutdown_on_low_sys_mem",
@@ -286,8 +282,8 @@ const RESOURCE_FLAGS: [Flag; 15] = [
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --repo_contents_cache_gc_max_age=8h",
-        "Drop repository contents cache entries unused for 8 hours.",
+        "common --repo_contents_cache_gc_max_age=14d",
+        "Drop repository contents cache entries unused for 14 days.",
     ),
     (
         "common --repo_contents_cache_gc_max_size=100G",
@@ -691,6 +687,14 @@ mod tests {
         "remote_exec_header",
         "remote_execution_priority",
     ];
+
+    #[test]
+    fn consumer_preset_keeps_server_and_toolchains_warm() {
+        let rendered = render("my_dx");
+        assert!(!rendered.contains("--max_idle_secs"));
+        assert!(rendered.contains("common --repo_contents_cache_gc_max_age=14d"));
+        assert!(!rendered.contains("--repo_contents_cache_gc_max_age=8h"));
+    }
 
     #[test]
     fn repo_contents_cache_is_capped_by_size() {

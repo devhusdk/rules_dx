@@ -2,7 +2,7 @@
   "ecosystem": "swiftpm",
   "inputs": {
     "Package.resolved": "9785c61a243351f842246dfe0b17ed51bd801da10959f45fa69f393c0ab5de08",
-    "Package.swift": "b44efd1965115467dac36c7bd32074215fc3625e3b1d2ba4cb8f7cb36d855a32"
+    "Package.swift": "496d247f729eaab8b89024e893517ffccf140ce97ecdb85a3426d732aa858163"
   },
   "packages": [
     {

@@ -4,6 +4,7 @@ load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_co
 
 # gazelle:exclude lint_dirty.rego
 # gazelle:exclude format_dirty.rego
+# gazelle:exclude type_dirty.rego
 
 package(
     default_testonly = True,
@@ -35,6 +36,13 @@ rego_test(
 rego_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.rego"],
+    tags = ["manual"],
+)
+
+# keep
+rego_library(
+    name = "type_dirty",
+    srcs = ["type_dirty.rego"],
     tags = ["manual"],
 )
 

@@ -99,7 +99,7 @@ pub fn parse_ghc(
     if code != Some(0i32)
         && !found
             .iter()
-            .any(|f| f.finding.severity == ToolSeverity::Error)
+            .any(|entry| entry.finding.severity == ToolSeverity::Error)
     {
         return Err(ParseError::shape(
             TOOL,

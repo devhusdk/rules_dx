@@ -196,10 +196,9 @@ fn path_matches(stack: &[Frame], n: usize) -> bool {
     let names = ["Metadata", "cfn-lint", "config"];
     n <= names.len()
         && stack.get(..n).is_some_and(|open| {
-            names
-                .iter()
-                .zip(open)
-                .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), .. } if k == name))
+            names.iter().zip(open).all(
+                |(name, frame)| matches!(frame, Frame::Map { key: Some(key), .. } if key == name),
+            )
         })
 }
 
@@ -209,7 +208,7 @@ fn in_metadata_config(stack: &[Frame]) -> bool {
         && names
             .iter()
             .zip(stack)
-            .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(k), .. } if k == name))
+            .all(|(name, frame)| matches!(frame, Frame::Map { key: Some(key), .. } if key == name))
 }
 
 fn is_resource_type(stack: &[Frame]) -> bool {
@@ -245,7 +244,7 @@ fn scan_json(text: &str) -> Result<Scanned, Problem> {
         .pointer("/Metadata/cfn-lint/config")
         .and_then(serde_json::Value::as_object)
     {
-        out.metadata_keys = config.keys().map(|k| (k.clone(), 1, 1)).collect();
+        out.metadata_keys = config.keys().map(|key| (key.clone(), 1, 1)).collect();
     } else if value.pointer("/Metadata/cfn-lint/config").is_some() {
         out.metadata_keys.push(("*non-mapping".to_owned(), 1, 1));
     }
@@ -359,7 +358,7 @@ mod tests {
     use super::*;
 
     fn rule(path: &str, text: &str) -> Option<&'static str> {
-        check_template(path, text.as_bytes()).map(|p| p.rule)
+        check_template(path, text.as_bytes()).map(|problem| problem.rule)
     }
 
     const BASE: &str = "AWSTemplateFormatVersion: '2010-09-09'\n";

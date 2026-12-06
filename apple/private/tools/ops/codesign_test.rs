@@ -69,7 +69,7 @@ fn tools_fake(extra: impl Fn(&Path) + 'static, sign_error: &'static str) -> Fake
             },
             OPENSSL if arg(0) == "rand" => ok("aabbcc\n"),
             OPENSSL if arg(0) == "pkcs12" => {
-                if let Some(at) = cmd.args.iter().position(|a| a == "-out") {
+                if let Some(at) = cmd.args.iter().position(|candidate| candidate == "-out") {
                     std::fs::write(&cmd.args[at + 1], "data").unwrap();
                 }
                 ok("")

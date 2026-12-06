@@ -56,18 +56,18 @@ pub fn parse_elvis(
     if code == Some(1i32) && findings.is_empty() {
         return Err(ParseError::shape(TOOL, "exit 1 with no findings"));
     }
-    findings.sort_by(|a, b| {
+    findings.sort_by(|left, right| {
         (
-            &a.file,
-            a.finding.start.line,
-            &a.finding.rule_id,
-            a.finding.start.column,
+            &left.file,
+            left.finding.start.line,
+            &left.finding.rule_id,
+            left.finding.start.column,
         )
             .cmp(&(
-                &b.file,
-                b.finding.start.line,
-                &b.finding.rule_id,
-                b.finding.start.column,
+                &right.file,
+                right.finding.start.line,
+                &right.finding.rule_id,
+                right.finding.start.column,
             ))
     });
     Ok(findings)
@@ -81,7 +81,7 @@ fn located_finding(line: &str, files: &[&str]) -> Result<FileFinding, ParseError
     if rule.is_empty()
         || !rule
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
     {
         return Err(missing(TOOL, "rule", line));
     }

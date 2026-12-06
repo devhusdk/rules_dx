@@ -98,7 +98,7 @@ impl core::error::Error for StageError {
 }
 
 fn release_api(repo: Option<String>) -> String {
-    let repo = repo.filter(|r| !r.is_empty());
+    let repo = repo.filter(|repo_name| !repo_name.is_empty());
     format!("repos/{}/releases", repo.as_deref().unwrap_or(DEFAULT_REPO))
 }
 
@@ -247,7 +247,7 @@ fn run(argv: &[String]) -> i32 {
         api: release_api(
             std::env::var("GH_REPO")
                 .ok()
-                .filter(|r| !r.is_empty())
+                .filter(|repo_name| !repo_name.is_empty())
                 .or_else(|| std::env::var("GITHUB_REPOSITORY").ok()),
         ),
     };

@@ -541,12 +541,12 @@ mod tests {
 
     #[test]
     fn a_missing_base_merges_what_the_sides_added() {
-        let d = ("d/MODULE.bazel", "h4");
-        let ours = lock(&[BASE_HASHES[0], d], &[]);
+        let extra = ("d/MODULE.bazel", "h4");
+        let ours = lock(&[BASE_HASHES[0], extra], &[]);
         let theirs = lock(&BASE_HASHES, &[]);
         assert_eq!(
             merged("", &ours, &theirs),
-            Ok((lock(&[BASE_HASHES[0], BASE_HASHES[1], d], &[]), 0))
+            Ok((lock(&[BASE_HASHES[0], BASE_HASHES[1], extra], &[]), 0))
         );
     }
 

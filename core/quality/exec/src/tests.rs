@@ -1044,17 +1044,17 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
         .iter()
         .map(|run| (run.args.join(" "), run.code))
         .collect();
-    let a = format!("{SCRATCH}{sep}a.toml");
-    let b = format!("{SCRATCH}{sep}b.toml");
+    let first = format!("{SCRATCH}{sep}a.toml");
+    let second = format!("{SCRATCH}{sep}b.toml");
     assert_eq!(
         ran,
         vec![
-            (format!("check {a}"), Some(1i32)),
-            (format!("single {a}"), Some(0i32)),
-            (format!("check {b}"), Some(0i32)),
-            (format!("stat {b}"), Some(0i32)),
-            (format!("stat {b}"), Some(0i32)),
-            (format!("single {b}"), Some(0i32)),
+            (format!("check {first}"), Some(1i32)),
+            (format!("single {first}"), Some(0i32)),
+            (format!("check {second}"), Some(0i32)),
+            (format!("stat {second}"), Some(0i32)),
+            (format!("stat {second}"), Some(0i32)),
+            (format!("single {second}"), Some(0i32)),
         ]
     );
     assert_eq!(capture.runs[3].stdout, b"UP\n");

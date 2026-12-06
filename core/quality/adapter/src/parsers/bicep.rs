@@ -22,16 +22,20 @@ pub fn parse_bicep_lint(
             detail: err.to_string(),
             tool: TOOL,
         })?;
-    let runs = log.get_mut("runs").and_then(|v| v.as_array_mut());
+    let runs = log.get_mut("runs").and_then(|value| value.as_array_mut());
     for run in runs.into_iter().flatten() {
-        let results = run.get_mut("results").and_then(|v| v.as_array_mut());
+        let results = run
+            .get_mut("results")
+            .and_then(|value| value.as_array_mut());
         for result in results.into_iter().flatten() {
-            let locations = result.get_mut("locations").and_then(|v| v.as_array_mut());
+            let locations = result
+                .get_mut("locations")
+                .and_then(|value| value.as_array_mut());
             for location in locations.into_iter().flatten() {
                 let region_value = location
                     .get_mut("physicalLocation")
-                    .and_then(|v| v.get_mut("region"))
-                    .and_then(|v| v.as_object_mut());
+                    .and_then(|value| value.get_mut("region"))
+                    .and_then(|value| value.as_object_mut());
                 let Some(region) = region_value else {
                     continue;
                 };
@@ -106,8 +110,8 @@ pub fn parse_bicep_format(
     if stdout == input {
         return Ok(Vec::new());
     }
-    let formatted = stdout.split(|b| *b == b'\n');
-    let original = input.split(|b| *b == b'\n');
+    let formatted = stdout.split(|byte| *byte == b'\n');
+    let original = input.split(|byte| *byte == b'\n');
     let line = formatted
         .clone()
         .zip(original.clone())

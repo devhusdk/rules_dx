@@ -19,7 +19,7 @@ pub(crate) fn normalize_dep_key(eco: Language, raw: &str) -> String {
         | Language::Elixir
         | Language::Erlang
         | Language::Fortran
-        | Language::D
+        | Language::Dlang
         | Language::Powershell => normalize_lower(raw),
         Language::Cc => normalize_snake(raw),
         Language::Perl

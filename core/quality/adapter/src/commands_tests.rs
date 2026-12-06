@@ -1628,9 +1628,13 @@ fn ansible_lint_check_puts_collection_roots_first() {
 
 #[test]
 fn cmakelint_check_always_passes_the_config_and_ends_flags() {
-    let a = Path::new("a/CMakeLists.txt");
-    let b = Path::new("b.cmake");
-    let invocation = cmakelint_check(Path::new(BIN), &[a, b], Path::new("/scratch/.cmakelintrc"));
+    let cmake_lists = Path::new("a/CMakeLists.txt");
+    let cmake_module = Path::new("b.cmake");
+    let invocation = cmakelint_check(
+        Path::new(BIN),
+        &[cmake_lists, cmake_module],
+        Path::new("/scratch/.cmakelintrc"),
+    );
     assert_argv(&invocation, &["--config=/scratch/.cmakelintrc", "--"], &[]);
     assert_order(&invocation, &["--", "a/CMakeLists.txt", "b.cmake"]);
     let argv = argv_strings(&invocation);
@@ -1641,11 +1645,11 @@ fn cmakelint_check_always_passes_the_config_and_ends_flags() {
 
 #[test]
 fn cfn_lint_check_always_passes_the_config_and_no_spec_or_region_flags() {
-    let a = Path::new("/scratch/a.yaml");
-    let b = Path::new("/scratch/b.template");
+    let yaml = Path::new("/scratch/a.yaml");
+    let template = Path::new("/scratch/b.template");
     let invocation = cfn_lint_check(
         Path::new(BIN),
-        &[a, b],
+        &[yaml, template],
         Path::new("/scratch/.cfn-lint.yaml"),
     );
     assert_argv(
@@ -1671,11 +1675,11 @@ fn cfn_lint_check_always_passes_the_config_and_no_spec_or_region_flags() {
 
 #[test]
 fn sqlfluff_check_always_passes_the_config_and_ignores_ambient_config() {
-    let a = Path::new("/scratch/a.sql");
-    let b = Path::new("/scratch/b.sql");
+    let first = Path::new("/scratch/a.sql");
+    let second = Path::new("/scratch/b.sql");
     let invocation = sqlfluff_check(
         Path::new(BIN),
-        &[a, b],
+        &[first, second],
         Path::new("/scratch/.sqlfluff"),
         "postgres",
     );
@@ -1702,7 +1706,7 @@ fn sqlfluff_check_always_passes_the_config_and_ignores_ambient_config() {
 
 #[test]
 fn sqlfluff_format_invocations_share_the_bound_config_and_flags() {
-    let a = Path::new("/scratch/a.sql");
+    let first = Path::new("/scratch/a.sql");
     let config = Path::new("/scratch/.sqlfluff");
     let shared_flags = ["--ignore-local-config", "--disregard-sqlfluffignores", "--"];
     let shared_pairs = [
@@ -1710,14 +1714,14 @@ fn sqlfluff_format_invocations_share_the_bound_config_and_flags() {
         ("--dialect", "tsql"),
         ("--processes", "1"),
     ];
-    let check = sqlfluff_format_check(Path::new(BIN), &[a], config, "tsql");
+    let check = sqlfluff_format_check(Path::new(BIN), &[first], config, "tsql");
     assert_argv(&check, &shared_flags, &shared_pairs);
     assert_argv(
         &check,
         &["lint"],
         &[("--format", "json"), ("--rules", SQLFLUFF_FORMAT_RULES)],
     );
-    let fix = sqlfluff_format_fix(Path::new(BIN), &[a], config, "tsql");
+    let fix = sqlfluff_format_fix(Path::new(BIN), &[first], config, "tsql");
     assert_argv(&fix, &["format"], &[]);
     assert_argv(&fix, &shared_flags, &shared_pairs);
 }
@@ -2749,15 +2753,15 @@ fn ansible_lint_unsafe_fix_runs_every_transform() {
 
 #[test]
 fn check_jsonschema_argv_is_offline_and_verbose() {
-    let a = Path::new("/scratch/a.yaml");
-    let b = Path::new("/scratch/b.yaml");
+    let first = Path::new("/scratch/a.yaml");
+    let second = Path::new("/scratch/b.yaml");
     assert_argv(
         &check_jsonschema_check(
             Path::new(BIN),
             Path::new("/scratch/refs.json"),
             Path::new("/cfg/s.json"),
             "yaml",
-            &[a, b],
+            &[first, second],
         ),
         &["--no-cache", "--verbose", "--verbose", "--"],
         &[

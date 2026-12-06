@@ -374,7 +374,7 @@ impl Lexer {
         if marker.is_empty() {
             return Err(self.fail("heredoc without a marker"));
         }
-        while self.peek(0).is_some_and(|c| c != '\n') {
+        while self.peek(0).is_some_and(|ch| ch != '\n') {
             self.bump();
         }
         loop {
@@ -432,13 +432,13 @@ impl Lexer {
                     Some('n') => out.push('\n'),
                     Some('t') => out.push('\t'),
                     Some('r') => out.push('\r'),
-                    Some(c @ ('"' | '\\')) => out.push(c),
+                    Some(ch @ ('"' | '\\')) => out.push(ch),
                     Some(_) => plain = false,
                     None => return Err(self.fail("unterminated string")),
                 },
-                Some(c @ ('$' | '%')) if self.peek(0) == Some(c) && self.peek(1) == Some('{') => {
+                Some(ch @ ('$' | '%')) if self.peek(0) == Some(ch) && self.peek(1) == Some('{') => {
                     self.bump();
-                    out.push(c);
+                    out.push(ch);
                 }
                 Some('$' | '%') if self.peek(0) == Some('{') => {
                     self.bump();
@@ -446,7 +446,7 @@ impl Lexer {
                     self.template()?;
                 }
                 Some('\n') | None => return Err(self.fail("unterminated string")),
-                Some(c) => out.push(c),
+                Some(ch) => out.push(ch),
             }
         }
     }
@@ -520,7 +520,7 @@ impl Lexer {
                     self.bump();
                     Token::Equals
                 }
-                c if c.is_alphabetic() || c == '_' => Token::Ident(self.ident()),
+                ch if ch.is_alphabetic() || ch == '_' => Token::Ident(self.ident()),
                 _ => {
                     self.bump();
                     Token::Other

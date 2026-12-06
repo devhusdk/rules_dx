@@ -79,7 +79,7 @@ fn is_diff_start(lines: &[&str], at: usize) -> bool {
 
 fn caret_width(line: &str) -> Option<u64> {
     let trimmed = line.trim();
-    if trimmed.is_empty() || !trimmed.chars().all(|c| c == '^') {
+    if trimmed.is_empty() || !trimmed.chars().all(|ch| ch == '^') {
         return None;
     }
     Some(trimmed.chars().count() as u64)

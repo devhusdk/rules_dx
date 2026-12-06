@@ -59,7 +59,7 @@ pub fn parse_ocaml_compile(
     flush(&mut pending, &mut found);
     let errors = found
         .iter()
-        .filter(|f| f.finding.severity == ToolSeverity::Error)
+        .filter(|entry| entry.finding.severity == ToolSeverity::Error)
         .count();
     match code {
         Some(0) if errors == 0usize => Ok(found),
@@ -71,7 +71,7 @@ pub fn parse_ocaml_compile(
         other => {
             let first = text
                 .lines()
-                .find(|l| !l.trim().is_empty())
+                .find(|line| !line.trim().is_empty())
                 .unwrap_or("no output");
             Err(ParseError::shape(
                 TOOL,

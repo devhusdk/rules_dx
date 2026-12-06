@@ -4528,10 +4528,10 @@ fn notebook_outputs_settles_only_the_exact_strip() {
 }
 
 fn dialyzer_listed_beams(text: &[String]) -> Vec<String> {
-    assert!(!text.iter().any(|a| a == "--"), "{text:?}");
+    assert!(!text.iter().any(|arg| arg == "--"), "{text:?}");
     let flag = text
         .iter()
-        .position(|a| a == "--input_list_file")
+        .position(|arg| arg == "--input_list_file")
         .expect("input list flag");
     assert_eq!(flag + 2, text.len(), "{text:?}");
     std::fs::read_to_string(&text[flag + 1])
@@ -4550,7 +4550,10 @@ fn dialyzer_report(
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let plts = text.iter().position(|a| a == "--plts").expect("plts flag");
+    let plts = text
+        .iter()
+        .position(|arg| arg == "--plts")
+        .expect("plts flag");
     assert!(
         text[plts + 1].ends_with("dx-dialyzer/plt/000-core.plt"),
         "{text:?}"
@@ -4671,10 +4674,10 @@ fn dialyzer_elixir_report(
         .collect();
     let pa = text
         .iter()
-        .position(|a| a == "-pa")
+        .position(|arg| arg == "-pa")
         .expect("code path flag");
     assert!(text[pa + 1].ends_with("dx-dialyzer/pa"), "{text:?}");
-    assert!(text.iter().any(|a| a == "--fullpath"), "{text:?}");
+    assert!(text.iter().any(|arg| arg == "--fullpath"), "{text:?}");
     let beams = dialyzer_listed_beams(&text);
     assert_eq!(beams.len(), 2, "{beams:?}");
     assert!(
@@ -4761,7 +4764,7 @@ fn phpcs_report(
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     assert!(text.contains(&"--standard=PSR12".to_owned()), "{text:?}");
-    let sep = text.iter().position(|a| a == "--").expect("separator");
+    let sep = text.iter().position(|arg| arg == "--").expect("separator");
     let paths = &text[sep + 1..];
     assert_eq!(paths.len(), 1, "{paths:?}");
     let clean = paths[0].ends_with("clean.php");
@@ -4827,7 +4830,7 @@ fn luals_report(
         .collect();
     let flag = |name: &str| {
         text.iter()
-            .find_map(|a| a.strip_prefix(name))
+            .find_map(|arg| arg.strip_prefix(name))
             .expect("flag")
             .to_owned()
     };
@@ -5116,14 +5119,17 @@ fn phpstan_report(
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let config = text.iter().position(|a| a == "-c").expect("config flag");
+    let config = text
+        .iter()
+        .position(|arg| arg == "-c")
+        .expect("config flag");
     let neon = std::fs::read_to_string(&text[config + 1]).expect("generated neon");
     assert!(neon.contains("maximumNumberOfProcesses: 1"), "{neon}");
     assert!(neon.contains("tmpDir"), "{neon}");
     assert!(neon.contains("dx-phpstan/scan"), "{neon}");
     assert!(neon.contains("dx-phpstan/pkg"), "{neon}");
     assert!(neon.contains("level: 5"), "{neon}");
-    let sep = text.iter().position(|a| a == "--").expect("separator");
+    let sep = text.iter().position(|arg| arg == "--").expect("separator");
     let paths = &text[sep + 1..];
     assert_eq!(paths.len(), 1, "{paths:?}");
     let clean = paths[0].ends_with("clean.php");
@@ -5345,10 +5351,10 @@ fn pkl_eval_fake(
     for flag in ["--no-cache", "--no-project", "--root-dir"] {
         assert!(words.iter().any(|arg| arg == flag), "{flag} in {words:?}");
     }
-    let modules = &words[words.iter().position(|a| a == "--root-dir").unwrap() + 2..];
+    let modules = &words[words.iter().position(|arg| arg == "--root-dir").unwrap() + 2..];
     let load_only = words.iter().any(|arg| arg == "-x");
     let module = PathBuf::from(words.last().expect("module"));
-    assert!(module.is_absolute() && module.extension().is_some_and(|e| e == "pkl"));
+    assert!(module.is_absolute() && module.extension().is_some_and(|ext| ext == "pkl"));
     assert!(modules.len() == if load_only { 3 } else { 1 }, "{words:?}");
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         assert!(
@@ -5558,7 +5564,7 @@ fn terraform_typecheck_clean_runs_init_then_validate_with_an_empty_mirror() {
     assert_eq!(calls[1][1], "validate");
     let mirrors: Vec<&String> = calls[0]
         .iter()
-        .filter(|a| a.starts_with("-plugin-dir="))
+        .filter(|arg| arg.starts_with("-plugin-dir="))
         .collect();
     assert_eq!(
         mirrors.len(),
@@ -5603,7 +5609,7 @@ fn terraform_typecheck_passes_each_mirror_root_absolute_and_in_order() {
     let cwd = std::env::current_dir().expect("cwd");
     let mirrors: Vec<String> = calls[0]
         .iter()
-        .filter_map(|a| a.strip_prefix("-plugin-dir=").map(str::to_owned))
+        .filter_map(|arg| arg.strip_prefix("-plugin-dir=").map(str::to_owned))
         .collect();
     assert_eq!(
         mirrors,

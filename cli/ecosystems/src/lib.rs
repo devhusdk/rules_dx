@@ -75,10 +75,11 @@ pub enum Language {
     Cc,
     /// Csharp.
     Csharp,
-    /// D.
-    D,
     /// Dart.
     Dart,
+    /// D.
+    #[serde(rename = "d")]
+    Dlang,
     /// Elixir.
     Elixir,
     /// Erlang.
@@ -197,7 +198,7 @@ impl Language {
         Self::Elixir,
         Self::Erlang,
         Self::Fortran,
-        Self::D,
+        Self::Dlang,
         Self::Haskell,
         Self::Swift,
         Self::Powershell,

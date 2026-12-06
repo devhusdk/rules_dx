@@ -49,39 +49,40 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
 
     let mut out = String::with_capacity(ours.len().max(theirs.len()));
     let mut hunks = 0usize;
-    let (mut i, mut o, mut t) = (0usize, 0usize, 0usize);
+    let (mut i, mut ours_at, mut theirs_at) = (0usize, 0usize, 0usize);
     loop {
-        let synced = to_ours.get(i) == Some(&Some(o)) && to_theirs.get(i) == Some(&Some(t));
+        let synced =
+            to_ours.get(i) == Some(&Some(ours_at)) && to_theirs.get(i) == Some(&Some(theirs_at));
         if let (true, Some(line)) = (synced, base.get(i)) {
             out.push_str(line);
-            (i, o, t) = (i + 1usize, o + 1usize, t + 1usize);
+            (i, ours_at, theirs_at) = (i + 1usize, ours_at + 1usize, theirs_at + 1usize);
             continue;
         }
-        if i >= base.len() && o >= our.len() && t >= their.len() {
+        if i >= base.len() && ours_at >= our.len() && theirs_at >= their.len() {
             break;
         }
         let next = (i..base.len())
             .find_map(|key| Some((key, (*to_ours.get(key)?)?, (*to_theirs.get(key)?)?)));
-        let (k, oe, te) = next.unwrap_or((base.len(), our.len(), their.len()));
-        let b = lines(&base, i, k);
-        let x = lines(&our, o, oe);
-        let y = lines(&their, t, te);
-        if x == b {
+        let (common, oe, te) = next.unwrap_or((base.len(), our.len(), their.len()));
+        let ancestor_block = lines(&base, i, common);
+        let x = lines(&our, ours_at, oe);
+        let y = lines(&their, theirs_at, te);
+        if x == ancestor_block {
             y.iter().for_each(|item| out.push_str(item));
-        } else if y == b || x == y {
+        } else if y == ancestor_block || x == y {
             x.iter().for_each(|item| out.push_str(item));
         } else {
             hunks += 1usize;
             marker(&mut out, "<<<<<<<", labels.ours, eol);
             side(&mut out, x, eol);
             marker(&mut out, "|||||||", labels.base, eol);
-            side(&mut out, b, eol);
+            side(&mut out, ancestor_block, eol);
             out.push_str("=======");
             out.push_str(eol);
             side(&mut out, y, eol);
             marker(&mut out, ">>>>>>>", labels.theirs, eol);
         }
-        (i, o, t) = (k.max(i), oe.max(o), te.max(t));
+        (i, ours_at, theirs_at) = (common.max(i), oe.max(ours_at), te.max(theirs_at));
     }
 
     if hunks == 0 {
@@ -140,27 +141,30 @@ mod tests {
 
     #[test]
     fn ancestor_equal_to_ours_returns_theirs() {
-        let a = "a\nb\n";
-        let t = "a\n  b \t\nc";
-        assert_eq!(run(a, a, t), Merge3::Merged(t.into()));
+        let ancestor = "a\nb\n";
+        let theirs = "a\n  b \t\nc";
+        assert_eq!(
+            run(ancestor, ancestor, theirs),
+            Merge3::Merged(theirs.into())
+        );
     }
 
     #[test]
     fn ancestor_equal_to_theirs_returns_ours() {
-        let a = "\u{feff}key:\tvalue  \nother\n";
-        let o = "\u{feff}key:\tchanged  \r\nother\nextra";
-        assert_eq!(run(a, o, a), Merge3::Merged(o.into()));
+        let ancestor = "\u{feff}key:\tvalue  \nother\n";
+        let ours = "\u{feff}key:\tchanged  \r\nother\nextra";
+        assert_eq!(run(ancestor, ours, ancestor), Merge3::Merged(ours.into()));
     }
 
     #[test]
     fn crlf_conflict_markers_use_crlf() {
-        let a = "a\r\nb\r\n";
-        let o = "a\r\nx\r\n";
-        let t = "a\r\ny\r\n";
+        let ancestor = "a\r\nb\r\n";
+        let ours = "a\r\nx\r\n";
+        let theirs = "a\r\ny\r\n";
         let text =
             "a\r\n<<<<<<< ours\r\nx\r\n||||||| base\r\nb\r\n=======\r\ny\r\n>>>>>>> theirs\r\n";
         assert_eq!(
-            run(a, o, t),
+            run(ancestor, ours, theirs),
             Merge3::Conflicts {
                 hunks: 1,
                 text: text.into()
@@ -170,18 +174,24 @@ mod tests {
 
     #[test]
     fn crlf_merges_and_stays_crlf() {
-        let a = "a\r\nb\r\nc\r\nd\r\n";
-        let o = "A\r\nb\r\nc\r\nd\r\n";
-        let t = "a\r\nb\r\nc\r\nD\r\n";
-        assert_eq!(run(a, o, t), Merge3::Merged("A\r\nb\r\nc\r\nD\r\n".into()));
+        let ancestor = "a\r\nb\r\nc\r\nd\r\n";
+        let ours = "A\r\nb\r\nc\r\nd\r\n";
+        let theirs = "a\r\nb\r\nc\r\nD\r\n";
+        assert_eq!(
+            run(ancestor, ours, theirs),
+            Merge3::Merged("A\r\nb\r\nc\r\nD\r\n".into())
+        );
     }
 
     #[test]
     fn edits_that_do_not_overlap_merge() {
-        let a = "a\nb\nc\nd\ne\n";
-        let o = "A\nb\nc\nd\ne\n";
-        let t = "a\nb\nc\nd\nE\n";
-        assert_eq!(run(a, o, t), Merge3::Merged("A\nb\nc\nd\nE\n".into()));
+        let ancestor = "a\nb\nc\nd\ne\n";
+        let ours = "A\nb\nc\nd\ne\n";
+        let theirs = "a\nb\nc\nd\nE\n";
+        assert_eq!(
+            run(ancestor, ours, theirs),
+            Merge3::Merged("A\nb\nc\nd\nE\n".into())
+        );
     }
 
     #[test]
@@ -200,10 +210,13 @@ mod tests {
 
     #[test]
     fn insertions_on_both_sides_merge() {
-        let a = "a\nb\nc\n";
-        let o = "a\nx\nb\nc\n";
-        let t = "a\nb\nc\ny\n";
-        assert_eq!(run(a, o, t), Merge3::Merged("a\nx\nb\nc\ny\n".into()));
+        let ancestor = "a\nb\nc\n";
+        let ours = "a\nx\nb\nc\n";
+        let theirs = "a\nb\nc\ny\n";
+        assert_eq!(
+            run(ancestor, ours, theirs),
+            Merge3::Merged("a\nx\nb\nc\ny\n".into())
+        );
     }
 
     #[test]
@@ -228,12 +241,12 @@ mod tests {
 
     #[test]
     fn last_line_without_eol_in_conflict() {
-        let a = "a\nb";
-        let o = "a\nx";
-        let t = "a\ny";
+        let ancestor = "a\nb";
+        let ours = "a\nx";
+        let theirs = "a\ny";
         let text = "a\n<<<<<<< ours\nx\n||||||| base\nb\n=======\ny\n>>>>>>> theirs\n";
         assert_eq!(
-            run(a, o, t),
+            run(ancestor, ours, theirs),
             Merge3::Conflicts {
                 hunks: 1,
                 text: text.into()
@@ -243,12 +256,12 @@ mod tests {
 
     #[test]
     fn overlapping_edits_conflict() {
-        let a = "a\nb\nc\n";
-        let o = "a\nB1\nc\n";
-        let t = "a\nB2\nc\n";
+        let ancestor = "a\nb\nc\n";
+        let ours = "a\nB1\nc\n";
+        let theirs = "a\nB2\nc\n";
         let text = "a\n<<<<<<< ours\nB1\n||||||| base\nb\n=======\nB2\n>>>>>>> theirs\nc\n";
         assert_eq!(
-            run(a, o, t),
+            run(ancestor, ours, theirs),
             Merge3::Conflicts {
                 hunks: 1,
                 text: text.into()
@@ -256,23 +269,23 @@ mod tests {
         );
     }
 
-    fn run(a: &str, o: &str, t: &str) -> Merge3 {
-        merge3(a, o, t, Labels::default())
+    fn run(ancestor: &str, ours: &str, theirs: &str) -> Merge3 {
+        merge3(ancestor, ours, theirs, Labels::default())
     }
 
     #[test]
     fn same_edit_on_both_sides_is_taken_once() {
-        let a = "a\nb\nc\n";
-        let o = "a\nB\nc\n";
-        assert_eq!(run(a, o, o), Merge3::Merged(o.into()));
+        let ancestor = "a\nb\nc\n";
+        let ours = "a\nB\nc\n";
+        assert_eq!(run(ancestor, ours, ours), Merge3::Merged(ours.into()));
     }
 
     #[test]
     fn two_separate_conflicts_count_as_two_hunks() {
-        let a = "a\nb\nc\nd\ne\n";
-        let o = "A1\nb\nc\nd\nE1\n";
-        let t = "A2\nb\nc\nd\nE2\n";
-        let Merge3::Conflicts { hunks, text: _text } = run(a, o, t) else {
+        let ancestor = "a\nb\nc\nd\ne\n";
+        let ours = "A1\nb\nc\nd\nE1\n";
+        let theirs = "A2\nb\nc\nd\nE2\n";
+        let Merge3::Conflicts { hunks, text: _text } = run(ancestor, ours, theirs) else {
             panic!("expected conflicts");
         };
         assert_eq!(hunks, 2);

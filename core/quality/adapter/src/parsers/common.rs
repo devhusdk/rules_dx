@@ -65,7 +65,7 @@ impl ParseError {
     }
 }
 
-pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
+pub(super) fn same_drive_path(first_path: &str, second_path: &str) -> bool {
     fn drive(path: &str) -> Option<(u8, &str)> {
         match path.as_bytes() {
             [letter, b':', ..] if letter.is_ascii_alphabetic() => path
@@ -77,7 +77,7 @@ pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
     fn separator(byte: u8) -> u8 {
         if byte == b'\\' { b'/' } else { byte }
     }
-    match (drive(a), drive(b)) {
+    match (drive(first_path), drive(second_path)) {
         (Some((left, a_rest)), Some((right, b_rest))) => {
             left == right
                 && a_rest.len() == b_rest.len()
@@ -86,7 +86,7 @@ pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
                     .zip(b_rest.bytes())
                     .all(|(x, y)| separator(x) == separator(y))
         }
-        (None, None) => a == b,
+        (None, None) => first_path == second_path,
         _ => false,
     }
 }
@@ -461,7 +461,7 @@ fn rubocop_offense(
 ) -> Result<FileFinding, ParseError> {
     let line = off
         .get("location")
-        .and_then(|l| l.get("line"))
+        .and_then(|line| line.get("line"))
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| ParseError::Shape {
             detail: "missing line".to_owned(),
@@ -469,7 +469,7 @@ fn rubocop_offense(
         })?;
     let col = off
         .get("location")
-        .and_then(|l| l.get("column"))
+        .and_then(|location| location.get("column"))
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| ParseError::Shape {
             detail: "missing column".to_owned(),
@@ -477,7 +477,7 @@ fn rubocop_offense(
         })?;
     let message = off
         .get("message")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .unwrap_or("")
         .to_owned();
     if message.is_empty() {
@@ -488,10 +488,10 @@ fn rubocop_offense(
     }
     let rule = off
         .get("cop_name")
-        .and_then(|v| v.as_str())
+        .and_then(|value| value.as_str())
         .unwrap_or("")
         .to_owned();
-    let severity = match off.get("severity").and_then(|v| v.as_str()) {
+    let severity = match off.get("severity").and_then(|value| value.as_str()) {
         Some("error" | "fatal") => ToolSeverity::Error,
         Some("warning" | "convention" | "refactor") => ToolSeverity::Warning,
         Some("info") => ToolSeverity::Info,
@@ -561,7 +561,7 @@ pub(super) fn rubocop_json(
         })?;
     let entries = value
         .get("files")
-        .and_then(|v| v.as_array())
+        .and_then(|array| array.as_array())
         .ok_or_else(|| ParseError::Shape {
             detail: "missing files".to_owned(),
             tool,
@@ -570,7 +570,7 @@ pub(super) fn rubocop_json(
     for entry in entries {
         let path = entry
             .get("path")
-            .and_then(|v| v.as_str())
+            .and_then(|text| text.as_str())
             .ok_or_else(|| ParseError::Shape {
                 detail: "missing path".to_owned(),
                 tool,
@@ -578,7 +578,7 @@ pub(super) fn rubocop_json(
         let checked = known_relative(tool, files, cwd, path)?;
         let offenses = entry
             .get("offenses")
-            .and_then(|v| v.as_array())
+            .and_then(|items| items.as_array())
             .ok_or_else(|| ParseError::Shape {
                 detail: "missing offenses".to_owned(),
                 tool,
@@ -618,7 +618,7 @@ fn rubocop_error_summary(line: &str) -> bool {
         return false;
     };
     !count.is_empty()
-        && count.bytes().all(|b| b.is_ascii_digit())
+        && count.bytes().all(|byte| byte.is_ascii_digit())
         && matches!(rest, "error occurred:" | "errors occurred:")
 }
 

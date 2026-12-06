@@ -1344,7 +1344,7 @@ pub fn spotbugs_check(
         argv.push(OsString::from("-auxclasspath"));
         argv.push(joined);
     }
-    argv.extend(files.iter().map(|f| f.as_os_str().to_owned()));
+    argv.extend(files.iter().map(|file| file.as_os_str().to_owned()));
     Ok(Invocation {
         argv,
         cwd_rel: String::new(),
@@ -1367,7 +1367,7 @@ pub fn dialyzer_check(
     }
     if !plts.is_empty() {
         argv.push(OsString::from("--plts"));
-        argv.extend(plts.iter().map(|p| p.as_os_str().to_owned()));
+        argv.extend(plts.iter().map(|path| path.as_os_str().to_owned()));
     }
     argv.extend(DIALYZER_ARGS.iter().map(OsString::from));
     argv.push(OsString::from("--input_list_file"));
@@ -1399,7 +1399,7 @@ pub fn phpcs_check(binary: &Path, standard: &OsStr, paths: &[&Path]) -> Invocati
     flag.push(standard);
     argv.push(flag);
     argv.push(OsString::from("--"));
-    argv.extend(paths.iter().map(|p| p.as_os_str().to_owned()));
+    argv.extend(paths.iter().map(|path| path.as_os_str().to_owned()));
     Invocation {
         argv,
         cwd_rel: String::new(),
@@ -1470,7 +1470,7 @@ pub fn sorbet_check(binary: &Path, paths: &[&Path]) -> Invocation {
     let mut argv = vec![binary.as_os_str().to_owned()];
     argv.extend(SORBET_ARGS.iter().map(OsString::from));
     argv.push(OsString::from("--"));
-    argv.extend(paths.iter().map(|p| p.as_os_str().to_owned()));
+    argv.extend(paths.iter().map(|path| path.as_os_str().to_owned()));
     Invocation {
         argv,
         cwd_rel: String::new(),
@@ -1493,7 +1493,7 @@ pub fn phpstan_check(
         argv.push(autoload.as_os_str().to_owned());
     }
     argv.push(OsString::from("--"));
-    argv.extend(paths.iter().map(|p| p.as_os_str().to_owned()));
+    argv.extend(paths.iter().map(|path| path.as_os_str().to_owned()));
     Invocation {
         argv,
         cwd_rel: String::new(),
@@ -3376,7 +3376,7 @@ pub fn kubeconform_config(config: &Path, bytes: &[u8]) -> Result<KubeconformConf
     if version.is_empty()
         || !version
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-'))
     {
         return Err(format!(
             "kubeconform kubernetes_version is not a version: {version:?}"

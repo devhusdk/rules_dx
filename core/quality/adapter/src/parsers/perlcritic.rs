@@ -94,12 +94,12 @@ mod tests {
     use super::*;
     use crate::commands::PERLCRITIC_FORMAT;
 
-    const A: &str = "/s/a.pl";
-    const B: &str = "/s/b.pl";
+    const FIRST: &str = "/s/a.pl";
+    const SECOND: &str = "/s/b.pl";
     const HIT: &[u8] = b"dx\t/s/a.pl\t4\t9\t5\tTestingAndDebugging::RequireUseStrict\tCode before strictures are enabled\n";
 
     fn run(stdout: &[u8], code: i32) -> Result<Vec<FileFinding>, ParseError> {
-        parse_perlcritic(stdout, Some(code), &[A, B])
+        parse_perlcritic(stdout, Some(code), &[FIRST, SECOND])
     }
 
     #[test]
@@ -123,7 +123,7 @@ mod tests {
     fn perlcritic_reports_a_violation_with_its_policy_and_visual_column() {
         let found = run(HIT, 2).expect("parsed");
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].file, A);
+        assert_eq!(found[0].file, FIRST);
         assert_eq!(
             found[0].finding.rule_id,
             "TestingAndDebugging::RequireUseStrict"
@@ -154,7 +154,7 @@ mod tests {
         assert!(run(b"", 1).err().is_some());
         assert!(run(b"", 3).err().is_some());
         assert!(run(HIT, 3).err().is_some());
-        assert!(parse_perlcritic(b"", None, &[A]).err().is_some());
+        assert!(parse_perlcritic(b"", None, &[FIRST]).err().is_some());
     }
 
     #[test]

@@ -28,7 +28,11 @@ pub fn parse_chktex(
         ));
     }
     let diagnostics = as_text(TOOL, stderr)?;
-    if let Some(line) = diagnostics.lines().map(str::trim).find(|l| !l.is_empty()) {
+    if let Some(line) = diagnostics
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+    {
         if line.contains(UNREADABLE) {
             return Err(ParseError::Incomplete {
                 detail: line.to_owned(),
@@ -44,7 +48,7 @@ pub fn parse_chktex(
     let mut worst = 0i32;
     for line in as_text(TOOL, stdout)?
         .lines()
-        .filter(|l| !l.trim().is_empty())
+        .filter(|line| !line.trim().is_empty())
     {
         let (found, level) = diagnostic(line, files)?;
         worst = worst.max(level);

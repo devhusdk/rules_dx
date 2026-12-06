@@ -606,14 +606,17 @@ fn identity_files_are_read_and_checked() {
         fs::write(&path, text).expect("identity");
         path
     };
-    let a = write("a.json", r#"{"configuration":"c","driver":"gnu"}"#);
+    let first = write("a.json", r#"{"configuration":"c","driver":"gnu"}"#);
     let same = write("b.json", r#"{"configuration":"c","driver":"gnu"}"#);
     let other = write("c.json", r#"{"configuration":"c","driver":"msvc"}"#);
     let odd = write("d.json", r#"{"configuration":"d","driver":"borland"}"#);
     let bad = write("e.json", "{");
-    assert_eq!(read_identities(&[a.clone(), same]).expect("same").len(), 1);
+    assert_eq!(
+        read_identities(&[first.clone(), same]).expect("same").len(),
+        1
+    );
     assert!(matches!(
-        read_identities(&[a, other]),
+        read_identities(&[first, other]),
         Err(Error::ConflictingIdentity { configuration: _ })
     ));
     assert_eq!(
@@ -684,7 +687,7 @@ fn exported(arguments: &[&str], identity: Option<CompilerIdentity>) -> CompileCo
         execution_platform: String::new(),
         action_key: "k1".to_owned(),
         source: "pkg/probe.cc".to_owned(),
-        arguments: arguments.iter().map(|a| a.to_string()).collect(),
+        arguments: arguments.iter().map(|arg| arg.to_string()).collect(),
         inputs: Vec::new(),
         outputs: Vec::new(),
         identity,

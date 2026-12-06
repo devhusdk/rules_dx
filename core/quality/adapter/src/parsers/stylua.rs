@@ -58,7 +58,11 @@ pub fn parse_stylua(
     let errors = as_text(TOOL, stderr)?;
     let mut findings = Vec::new();
     let mut mismatched = false;
-    for line in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
+    for line in listed
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
         let report: Report = serde_json::from_str(line).map_err(|err| ParseError::Json {
             detail: err.to_string(),
             tool: TOOL,
@@ -83,7 +87,7 @@ pub fn parse_stylua(
         let first = report
             .mismatches
             .iter()
-            .map(|m| m.original_start_line)
+            .map(|mismatch| mismatch.original_start_line)
             .min()
             .unwrap_or(0);
         findings.push(unformatted_at(

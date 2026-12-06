@@ -3,8 +3,8 @@ mod tests {
     use super::*;
     use core::cell::RefCell;
 
-    const A: &str = "aa";
-    const B: &str = "bb";
+    const FIRST: &str = "aa";
+    const SECOND: &str = "bb";
 
     struct Fake {
         assets: RefCell<BTreeMap<String, Option<String>>>,
@@ -37,7 +37,7 @@ mod tests {
                 });
             }
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
-            let sha = if name == "a.bin" { A } else { B };
+            let sha = if name == "a.bin" { FIRST } else { SECOND };
             self.uploads.borrow_mut().push(name.clone());
             self.assets.borrow_mut().insert(name, Some(sha.to_owned()));
             Ok(String::new())
@@ -48,8 +48,8 @@ mod tests {
                 .assets
                 .borrow()
                 .iter()
-                .map(|(n, d)| {
-                    serde_json::json!({"name": n, "digest": d.as_ref().map(|item| format!("sha256:{item}"))})
+                .map(|(n, digest)| {
+                    serde_json::json!({"name": n, "digest": digest.as_ref().map(|item| format!("sha256:{item}"))})
                 })
                 .collect();
             Ok(serde_json::json!({"draft": self.draft, "assets": assets}).to_string())
@@ -57,7 +57,10 @@ mod tests {
     }
 
     fn staged() -> Vec<(String, String)> {
-        vec![("a.bin".into(), A.into()), ("b.bin".into(), B.into())]
+        vec![
+            ("a.bin".into(), FIRST.into()),
+            ("b.bin".into(), SECOND.into()),
+        ]
     }
 
     fn paths() -> BTreeMap<String, String> {
@@ -86,7 +89,7 @@ mod tests {
 
     #[test]
     fn repeat_run_uploads_nothing() {
-        let fake = Fake::new(true, &[("a.bin", Some(A)), ("b.bin", Some(B))]);
+        let fake = Fake::new(true, &[("a.bin", Some(FIRST)), ("b.bin", Some(SECOND))]);
         let records = run(&fake, true);
         assert!(fake.uploads.borrow().is_empty());
         assert_eq!(states(&records), vec![OpState::Validated; 2]);
@@ -110,7 +113,7 @@ mod tests {
 
     #[test]
     fn published_release_is_never_uploaded_to() {
-        let fake = Fake::new(false, &[("a.bin", Some(A))]);
+        let fake = Fake::new(false, &[("a.bin", Some(FIRST))]);
         let records = run(&fake, true);
         assert!(fake.uploads.borrow().is_empty());
         assert_eq!(states(&records), vec![OpState::Validated, OpState::Partial]);

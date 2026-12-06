@@ -1175,11 +1175,11 @@ fn error_map(
 ) -> Result<serde_json::Map<String, Value>, OutputError> {
     nonempty("code", code)?;
     nonempty("message", message)?;
-    if let Some(p) = path {
-        check_path(p)?;
+    if let Some(path_text) = path {
+        check_path(path_text)?;
     }
-    if let Some(f) = flag {
-        nonempty("flag", f)?;
+    if let Some(flag_text) = flag {
+        nonempty("flag", flag_text)?;
     }
     if let Some(ph) = phase {
         nonempty("phase", ph)?;
@@ -1187,11 +1187,11 @@ fn error_map(
     let mut map = base("error");
     let _unused88 = map.insert("code".to_owned(), Value::String(code.to_owned()));
     let _unused89 = map.insert("message".to_owned(), Value::String(message.to_owned()));
-    if let Some(p) = path {
-        let _unused90 = map.insert("path".to_owned(), Value::String(p.to_owned()));
+    if let Some(path_text) = path {
+        let _unused90 = map.insert("path".to_owned(), Value::String(path_text.to_owned()));
     }
-    if let Some(f) = flag {
-        let _unused91 = map.insert("flag".to_owned(), Value::String(f.to_owned()));
+    if let Some(flag_text) = flag {
+        let _unused91 = map.insert("flag".to_owned(), Value::String(flag_text.to_owned()));
     }
     if let Some(ph) = phase {
         let _unused92 = map.insert("phase".to_owned(), Value::String(ph.to_owned()));
@@ -1533,16 +1533,16 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
         }
         let _unused144 = map.insert("changes".to_owned(), Value::Object(changes));
     }
-    if let Some(t) = counts.tests.as_ref() {
+    if let Some(tests) = counts.tests.as_ref() {
         let _unused145 = map.insert(
             "tests".to_owned(),
-            json!({"passed": t.passed, "failed": t.failed, "cached": t.cached, "no_cases": t.no_cases, "skipped": t.skipped}),
+            json!({"passed": tests.passed, "failed": tests.failed, "cached": tests.cached, "no_cases": tests.no_cases, "skipped": tests.skipped}),
         );
     }
-    if let Some(a) = counts.actions.as_ref() {
+    if let Some(actions) = counts.actions.as_ref() {
         let _unused146 = map.insert(
             "actions".to_owned(),
-            json!({"created": a.created, "executed": a.executed, "cache_hits": {"disk": a.disk, "remote": a.remote, "local": a.local}}),
+            json!({"created": actions.created, "executed": actions.executed, "cache_hits": {"disk": actions.disk, "remote": actions.remote, "local": actions.local}}),
         );
     }
     Value::Object(map)
@@ -2432,8 +2432,8 @@ mod tests {
     #[test]
     fn cut_stops_on_a_char_boundary() {
         for wide in ["\u{e9}", "\u{20ac}", "\u{1f30d}"] {
-            let s = format!("{}{wide}tail", "x".repeat(EVENT_MESSAGE_LIMIT - 1));
-            let out = cut(&s, EVENT_MESSAGE_LIMIT);
+            let message = format!("{}{wide}tail", "x".repeat(EVENT_MESSAGE_LIMIT - 1));
+            let out = cut(&message, EVENT_MESSAGE_LIMIT);
             assert_eq!(out, "x".repeat(EVENT_MESSAGE_LIMIT - 1), "{wide}");
             assert!(out.len() <= EVENT_MESSAGE_LIMIT);
         }

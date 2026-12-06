@@ -33,9 +33,9 @@ mod tests {
                 crate::notice_text_sha256(words_a)
             ),
         );
-        let a = write_text(dir, "demo-lib-a.txt", words_a);
-        let b = write_text(dir, "demo-lib-b.txt", words_b);
-        (manifest, vec![a, b])
+        let first = write_text(dir, "demo-lib-a.txt", words_a);
+        let second = write_text(dir, "demo-lib-b.txt", words_b);
+        (manifest, vec![first, second])
     }
 
     fn valid_inputs(dir: &Path, release: &Release) -> PublishDryRunInputs {

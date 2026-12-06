@@ -60,7 +60,7 @@ impl Node {
     fn attr(&self, key: &str) -> &str {
         self.attrs
             .iter()
-            .find(|&(k, _)| k == key)
+            .find(|&(candidate_key, _)| candidate_key == key)
             .map_or("", |(_, value)| value.as_str())
     }
 
@@ -354,7 +354,7 @@ fn listing(node: &Node) -> String {
         for highlight in line.all("highlight") {
             for child in &highlight.children {
                 match child {
-                    Child::Text(t) => text.push_str(t),
+                    Child::Text(content) => text.push_str(content),
                     Child::Node(n) if n.name == "sp" => text.push(' '),
                     Child::Node(n) => text.push_str(&n.text()),
                 }

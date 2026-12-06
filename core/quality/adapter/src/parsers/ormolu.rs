@@ -40,7 +40,7 @@ fn unformatted_files(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, P
             continue;
         }
         let file = known_native(TOOL, files, line.trim_end())?;
-        if !findings.iter().any(|f| f.file == file) {
+        if !findings.iter().any(|entry| entry.file == file) {
             findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
         }
     }

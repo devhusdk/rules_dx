@@ -378,14 +378,14 @@ fn parse_takes_the_api_tree_and_summary_together() {
 fn an_api_tree_routes_every_page_under_api() {
     let scratch = dx_test_scratch::scratch("dx-site-build-tests-api-tree").unwrap();
     let dir = scratch.path().to_path_buf();
-    let a = write(&dir, "tree/rust/demo/add.md", "# add\n");
-    let b = write(&dir, "tree/rust/demo/shapes.Circle.md", "# Circle\n");
+    let add = write(&dir, "tree/rust/demo/add.md", "# add\n");
+    let circle = write(&dir, "tree/rust/demo/shapes.Circle.md", "# Circle\n");
     let pages = api_pages(&dir.join("tree")).expect("pages");
     assert_eq!(
         pages,
         vec![
-            page("api/rust/demo/add.md", &a),
-            page("api/rust/demo/shapes.Circle.md", &b),
+            page("api/rust/demo/add.md", &add),
+            page("api/rust/demo/shapes.Circle.md", &circle),
         ]
     );
     let mut with_manifest = vec![page("api/rust/demo/add.md", "other.md")];

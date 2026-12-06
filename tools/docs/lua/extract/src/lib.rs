@@ -293,15 +293,15 @@ fn member_symbol(
                 .map(|item| string(item, "type", &item_at))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
-                .filter(|t| !t.is_empty())
+                .filter(|text| !text.is_empty())
                 .collect::<Vec<_>>()
                 .join(", "),
             doc: many
                 .iter()
-                .map(|r| string(r, "doc", &item_at).map(|item| normalize(&item)))
+                .map(|raw| string(raw, "doc", &item_at).map(|item| normalize(&item)))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
-                .filter(|d| !d.is_empty())
+                .filter(|doc| !doc.is_empty())
                 .collect::<Vec<_>>()
                 .join("\n"),
         }),

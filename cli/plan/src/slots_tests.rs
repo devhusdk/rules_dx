@@ -1402,14 +1402,14 @@ fn a_stale_holder_file_on_a_free_slot_is_not_named() {
 fn a_freed_slot_clears_its_holder() {
     let scratch = dx_test_scratch::scratch("dx-slots-holder-").unwrap();
     let dir = scratch.path().join("slots");
-    let a = try_take(&dir, 3, "a").expect("try").expect("a");
-    let b = try_take(&dir, 3, "b").expect("try").expect("b");
+    let first = try_take(&dir, 3, "a").expect("try").expect("a");
+    let second = try_take(&dir, 3, "b").expect("try").expect("b");
     let ch = try_take(&dir, 3, "c").expect("try").expect("c");
     assert_eq!(holder(&dir, 0..3, 2), "a and 2 more, 2 ahead in line");
-    drop(a);
+    drop(first);
     assert!(!holder_path(&dir, 0).exists());
     assert_eq!(holder(&dir, 0..3, 0), "b and 1 more");
-    drop((b, ch));
+    drop((second, ch));
     assert_eq!(holder(&dir, 0..3, 0), "another build");
 }
 

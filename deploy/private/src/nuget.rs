@@ -354,8 +354,14 @@ fn nuget_identity_slot<'src>(
     version: &'src mut Vec<String>,
 ) -> Option<&'src mut Vec<String>> {
     match *stack {
-        [ref a, ref b, ref ch] if a == "package" && b == "metadata" && ch == "id" => Some(id),
-        [ref a, ref b, ref ch] if a == "package" && b == "metadata" && ch == "version" => {
+        [ref head, ref section, ref ch]
+            if head == "package" && section == "metadata" && ch == "id" =>
+        {
+            Some(id)
+        }
+        [ref head, ref section, ref ch]
+            if head == "package" && section == "metadata" && ch == "version" =>
+        {
             Some(version)
         }
         _ => None,
@@ -863,7 +869,7 @@ CP0006: Cannot add interface member 'void Demo.IThing.Stop()' to lib/net10.0/Dem
 API breaking changes found. If those are intentional, the APICompat suppression file can be updated by specifying the '--generate-suppression-file' parameter.
 ";
 
-    fn deploy_env<R>(live: bool, f: impl FnOnce() -> R) -> R {
+    fn deploy_env<R>(live: bool, body: impl FnOnce() -> R) -> R {
         let mut vars: Vec<(&str, Option<&str>)> = vec![
             ("RUNFILES_DIR", None),
             ("RUNFILES_MANIFEST_FILE", None),
@@ -876,7 +882,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
             vars[3] = ("NUGET_PUBLISH_APPROVED", Some("1"));
             vars[4] = ("DX_DEPLOY_LIVE", Some("1"));
         }
-        with_env(&vars, f)
+        with_env(&vars, body)
     }
 
     #[test]
@@ -1199,9 +1205,9 @@ API breaking changes found. If those are intentional, the APICompat suppression 
     #[cfg(unix)]
     fn fake_dotnet(dir: &Path, nuget_version: &str, exit: i32) -> PathBuf {
         let path = dir.join("dotnet");
-        let d = dir.display();
+        let shown = dir.display();
         let script = format!(
-            "#!/bin/sh\nif [ \"$2\" = \"--version\" ]; then printf 'NuGet Command Line\\n{nuget_version}\\n'; exit 0; fi\nprintf '%s\\n' \"$@\" > '{d}/args.txt'\nenv > '{d}/env.txt'\nexit {exit}\n"
+            "#!/bin/sh\nif [ \"$2\" = \"--version\" ]; then printf 'NuGet Command Line\\n{nuget_version}\\n'; exit 0; fi\nprintf '%s\\n' \"$@\" > '{shown}/args.txt'\nenv > '{shown}/env.txt'\nexit {exit}\n"
         );
         dx_testing::executable_script(&path, &script);
         path

@@ -72,11 +72,11 @@ pub fn parse_phpstan(
             .is_some_and(Vec::is_empty) => {}
         None => return Err(ParseError::shape(TOOL, "report without files".to_owned())),
     }
-    findings.sort_by(|a, b| {
-        (&a.file, a.finding.start.line, &a.finding.rule_id).cmp(&(
-            &b.file,
-            b.finding.start.line,
-            &b.finding.rule_id,
+    findings.sort_by(|left, right| {
+        (&left.file, left.finding.start.line, &left.finding.rule_id).cmp(&(
+            &right.file,
+            right.finding.start.line,
+            &right.finding.rule_id,
         ))
     });
     if findings.is_empty() && dependency_trait {
@@ -178,11 +178,11 @@ mod tests {
         let found = parse_phpstan(FINDINGS.as_bytes(), Some(1i32), &["/s/a.php"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.file.as_str(),
-                    f.finding.start.line,
-                    f.finding.rule_id.as_str(),
+                    entry.file.as_str(),
+                    entry.finding.start.line,
+                    entry.finding.rule_id.as_str(),
                 )
             })
             .collect();

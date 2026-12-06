@@ -614,8 +614,8 @@ fn rc_import_paths(content: &str) -> Vec<String> {
             .strip_prefix('"')
             .and_then(|item| item.strip_suffix('"'))
             .or_else(|| {
-                let r = raw.strip_prefix('\'')?;
-                r.strip_suffix('\'')
+                let unquoted = raw.strip_prefix('\'')?;
+                unquoted.strip_suffix('\'')
             })
             .unwrap_or(raw);
         let Some(rest) = raw.strip_prefix("%workspace%/") else {
@@ -650,7 +650,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
         let parts: Vec<String> = relative
             .components()
             .filter_map(|ch| match ch {
-                Component::Normal(p) => Some(p.to_string_lossy().into_owned()),
+                Component::Normal(segment) => Some(segment.to_string_lossy().into_owned()),
                 Component::Prefix(_)
                 | Component::RootDir
                 | Component::CurDir
@@ -2380,21 +2380,9 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     #[test]
     fn added_build_file_in_a_directory_new_since_the_base_scopes_to_it_and_its_parent() {
         let cases = [
-            (
-                FakeQuery::ok(""),
-                "pkg",
-                vec!["//pkg/new/...", "//pkg:all"],
-            ),
-            (
-                FakeQuery::ok(""),
-                "",
-                vec!["//:all", "//pkg/new/..."],
-            ),
-            (
-                FakeQuery::ok("pkg/new/old.txt\n"),
-                "pkg",
-                vec!["//..."],
-            ),
+            (FakeQuery::ok(""), "pkg", vec!["//pkg/new/...", "//pkg:all"]),
+            (FakeQuery::ok(""), "", vec!["//:all", "//pkg/new/..."]),
+            (FakeQuery::ok("pkg/new/old.txt\n"), "pkg", vec!["//..."]),
             (
                 FakeQuery::failed("fatal: Not a valid object name base"),
                 "pkg",

@@ -151,13 +151,13 @@ mod tests {
 
     #[test]
     fn fingerprint_is_stable_and_follows_the_rule() {
-        let a = finding("t", "r1", "a.rs", "m", b"x");
-        let b = finding("t", "r2", "a.rs", "m", b"x");
-        let first = finding_fingerprint(&a).expect("has context");
-        assert_eq!(Some(first.clone()), finding_fingerprint(&a));
+        let rule_one = finding("t", "r1", "a.rs", "m", b"x");
+        let rule_two = finding("t", "r2", "a.rs", "m", b"x");
+        let first = finding_fingerprint(&rule_one).expect("has context");
+        assert_eq!(Some(first.clone()), finding_fingerprint(&rule_one));
         assert_eq!(first.len(), 64);
-        assert_ne!(Some(first), finding_fingerprint(&b));
-        let mut bare = a;
+        assert_ne!(Some(first), finding_fingerprint(&rule_two));
+        let mut bare = rule_one;
         bare.context = None;
         assert_eq!(finding_fingerprint(&bare), None);
     }

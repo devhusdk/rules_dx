@@ -113,7 +113,7 @@ pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
 
 /// Reads a file as text.
 pub fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))
+    std::fs::read_to_string(path).map_err(|err| format!("read {}: {err}", path.display()))
 }
 
 /// Builds the pins and runtimes from the manifest texts.
@@ -174,7 +174,7 @@ fn manifest_hashes<'a>(
     let known: BTreeMap<&str, &Entry> = tools
         .iter()
         .chain(archives)
-        .map(|e| (e.asset.as_str(), e))
+        .map(|entry| (entry.asset.as_str(), entry))
         .collect();
     let mut hashes: BTreeMap<&str, &str> = BTreeMap::new();
     for manifest in manifests {
@@ -192,7 +192,11 @@ fn manifest_hashes<'a>(
                     "{name}: {asset:?} is not in cli/prebuilt/tools.bzl"
                 ));
             }
-            if hash.len() != 64 || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            if hash.len() != 64
+                || !hash
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            {
                 return Err(format!("{name}: {asset} hash is not 64 lowercase hex"));
             }
             if hashes.insert(asset, hash).is_some() {
@@ -219,7 +223,7 @@ pub type Index = BTreeMap<String, Archive>;
 
 /// Parses the inputs file into tool fingerprints.
 pub fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
-    serde_json::from_str(text).map_err(|e| format!("cli/prebuilt/inputs.json: {e}"))
+    serde_json::from_str(text).map_err(|err| format!("cli/prebuilt/inputs.json: {err}"))
 }
 
 /// Fails when a tag was built from other inputs than the current ones.
@@ -247,7 +251,7 @@ pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String>
 pub fn render_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
     serde_json::to_string_pretty(value)
         .map(|text| format!("{text}\n"))
-        .map_err(|e| e.to_string())
+        .map_err(|err| err.to_string())
 }
 
 /// Keeps the prebuilt runtimes that match the fingerprint.
@@ -258,7 +262,7 @@ pub fn fresh_index(
     drop: bool,
 ) -> Result<Index, String> {
     let entries: BTreeMap<String, serde_json::Value> =
-        serde_json::from_str(text).map_err(|e| format!("runtimes_prebuilt.json: {e}"))?;
+        serde_json::from_str(text).map_err(|err| format!("runtimes_prebuilt.json: {err}"))?;
     let listed: Vec<String> = entries.keys().cloned().collect();
     let fresh: Index = entries
         .into_iter()
@@ -358,7 +362,7 @@ fn check_repo(repo: &str) -> Result<(), String> {
         !part.is_empty()
             && part
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
     };
     match repo.split_once('/') {
         Some((owner, name)) if valid(owner) && valid(name) => Ok(()),
@@ -440,14 +444,14 @@ pub fn fingerprint(
     platforms: &[&str],
     files: &[Input],
 ) -> Result<String, String> {
-    let parsed = dx_module_bazel::ModuleFile::parse(module_bazel).map_err(|e| e.to_string())?;
+    let parsed = dx_module_bazel::ModuleFile::parse(module_bazel).map_err(|err| err.to_string())?;
     let version = &parsed
         .bazel_dep_version(module)
-        .map_err(|e| e.to_string())?
+        .map_err(|err| err.to_string())?
         .value;
     let patches = parsed
         .single_version_override(module)
-        .map_err(|e| e.to_string())?
+        .map_err(|err| err.to_string())?
         .str_list("patches");
     let mut stream: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for patch in &patches {

@@ -40,7 +40,7 @@ mod tests {
     fn ldc_reports_errors_warnings_and_skips_supplemental_lines() {
         let text = "d/a.d:4:9: Error: undefined identifier `y`\n       auto x = y;\n                ^\nd/a.d:2:1: Deprecation: `foo` is deprecated\nd/a.d:2:1:        `foo` is declared here\nd/a.d:7:3: Warning: statement is not reachable\n";
         let found = parse_ldc(text.as_bytes(), Some(1i32), &[FILE]).expect("parsed");
-        let severities: Vec<_> = found.iter().map(|f| f.finding.severity).collect();
+        let severities: Vec<_> = found.iter().map(|entry| entry.finding.severity).collect();
         assert_eq!(
             severities,
             vec![

@@ -20,7 +20,7 @@ fn violation_at(line: &str) -> Option<(&str, u64, u64)> {
 
 fn is_caret(line: &str) -> bool {
     let trimmed = line.trim();
-    !trimmed.is_empty() && trimmed.bytes().all(|b| b == b'^')
+    !trimmed.is_empty() && trimmed.bytes().all(|byte| byte == b'^')
 }
 
 /// Parses clang format.

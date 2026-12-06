@@ -499,7 +499,7 @@ fn d_and_fortran_usage_patterns() {
         .iter()
         .map(|name| (*name).to_owned())
         .collect();
-    let hits = find_usages(Language::D, dir.path(), &names).expect("usages");
+    let hits = find_usages(Language::Dlang, dir.path(), &names).expect("usages");
     assert!(hits["vibe-d"].src);
     assert!(!hits["mir-algorithm"].src);
     assert!(hits["silly"].test && !hits["silly"].src);
@@ -520,7 +520,7 @@ fn d_and_fortran_usage_patterns() {
 #[test]
 fn d_fixture_reports_unused_and_missing() {
     assert_unused_and_missing(
-        Language::D,
+        Language::Dlang,
         &["mir-algorithm"],
         &[("silly", "source/app.d", 5)],
     );
@@ -688,7 +688,7 @@ fn eco_dir(eco: Language) -> &'static str {
         Language::Elixir => "elixir",
         Language::Erlang => "erlang",
         Language::Fortran => "fortran",
-        Language::D => "d",
+        Language::Dlang => "d",
         Language::Haskell => "haskell",
         Language::Swift => "swift",
         Language::Powershell => "powershell",
@@ -721,7 +721,7 @@ fn ecosystem_parse_covers_every_name() {
         ("elixir", Language::Elixir),
         ("erlang", Language::Erlang),
         ("fortran", Language::Fortran),
-        ("d", Language::D),
+        ("d", Language::Dlang),
         ("haskell", Language::Haskell),
         ("swift", Language::Swift),
         ("powershell", Language::Powershell),
@@ -1357,7 +1357,7 @@ fn lock_name(eco: Language) -> &'static str {
         Language::Elixir | Language::Erlang => "hex.lock.json",
         Language::Fortran => "fpm.lock.json",
         Language::Lua => "luarocks.lock.json",
-        Language::D => "dub.selections.json",
+        Language::Dlang => "dub.selections.json",
         Language::Haskell => "cabal.project.freeze",
         Language::Swift => "Package.resolved",
         Language::Powershell => "powershell.lock.json",
@@ -1605,7 +1605,7 @@ fn manifest_name(eco: Language) -> &'static str {
         Language::Elixir => "mix.exs",
         Language::Erlang => "rebar.config",
         Language::Fortran => "fpm.toml",
-        Language::D => "dub.json",
+        Language::Dlang => "dub.json",
         Language::Haskell => "hello.cabal",
         Language::Swift => "Package.swift",
         Language::Powershell => "Hello.psd1",

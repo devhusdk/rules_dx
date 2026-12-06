@@ -936,10 +936,10 @@ mod tests {
         );
         let dir = scratch("lock_hubs_manual").unwrap();
         write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), t("<npm:lock>"), "").unwrap();
+        write(dir.path(), expand("<npm:lock>"), "").unwrap();
         write(
             dir.path(),
-            t("<npm:manifest>"),
+            expand("<npm:manifest>"),
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         )
         .unwrap();
@@ -974,7 +974,7 @@ mod tests {
     #[test]
     fn a_lock_without_its_manifest_is_ignored() {
         assert_eq!(
-            plan(&[(t("<cargo:lock>"), ""), (t("<uv:lock>"), "")]),
+            plan(&[(expand("<cargo:lock>"), ""), (expand("<uv:lock>"), "")]),
             LockHubs::default()
         );
     }
@@ -982,11 +982,14 @@ mod tests {
     #[test]
     fn a_maven_manifest_without_its_lock_is_unlocked() {
         assert_eq!(
-            unlocked(&[(t("<maven:manifest>"), "")]),
-            [t("<maven:manifest>")]
+            unlocked(&[(expand("<maven:manifest>"), "")]),
+            [expand("<maven:manifest>")]
         );
         assert_eq!(
-            unlocked(&[(t("<maven:manifest>"), ""), (t("<maven:lock>"), "")]),
+            unlocked(&[
+                (expand("<maven:manifest>"), ""),
+                (expand("<maven:lock>"), "")
+            ]),
             Vec::<&str>::new()
         );
     }
@@ -994,21 +997,27 @@ mod tests {
     #[test]
     fn a_missing_or_empty_cargo_lock_is_unlocked() {
         assert_eq!(
-            unlocked(&[(t("<cargo:manifest>"), "")]),
-            [t("<cargo:manifest>")]
-        );
-        assert_eq!(
-            unlocked(&[(t("<cargo:manifest>"), ""), (t("<cargo:lock>"), "")]),
-            [t("<cargo:manifest>")]
+            unlocked(&[(expand("<cargo:manifest>"), "")]),
+            [expand("<cargo:manifest>")]
         );
         assert_eq!(
             unlocked(&[
-                (t("<cargo:manifest>"), ""),
-                (t("<cargo:lock>"), "version = 4\n")
+                (expand("<cargo:manifest>"), ""),
+                (expand("<cargo:lock>"), "")
+            ]),
+            [expand("<cargo:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[
+                (expand("<cargo:manifest>"), ""),
+                (expand("<cargo:lock>"), "version = 4\n")
             ]),
             Vec::<&str>::new()
         );
-        assert_eq!(unlocked(&[(t("<cargo:lock>"), "")]), Vec::<&str>::new());
+        assert_eq!(
+            unlocked(&[(expand("<cargo:lock>"), "")]),
+            Vec::<&str>::new()
+        );
     }
 
     #[test]
@@ -1018,9 +1027,9 @@ mod tests {
                 "a/BUILD.bazel",
                 "# gazelle:exclude web\n# gazelle:exclude *\n",
             ),
-            (t("a/web/<npm:lock>"), ""),
+            (expand("a/web/<npm:lock>"), ""),
             (
-                t("a/web/<npm:manifest>"),
+                expand("a/web/<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
         ]);
@@ -1034,10 +1043,10 @@ mod tests {
         );
         let dir = scratch("lock_hubs_aspect_npm").unwrap();
         write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), t("web/<npm:lock>"), "").unwrap();
+        write(dir.path(), expand("web/<npm:lock>"), "").unwrap();
         write(
             dir.path(),
-            t("web/<npm:manifest>"),
+            expand("web/<npm:manifest>"),
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         )
         .unwrap();
@@ -1057,12 +1066,12 @@ mod tests {
         let hubs = plan(&[
             ("sub/MODULE.bazel", ""),
             (
-                t("sub/<npm:manifest>"),
+                expand("sub/<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
-            (t("sub/<npm:lock>"), ""),
-            (t("sub/<cargo:manifest>"), ""),
-            (t("sub/<cargo:lock>"), ""),
+            (expand("sub/<npm:lock>"), ""),
+            (expand("sub/<cargo:manifest>"), ""),
+            (expand("sub/<cargo:lock>"), ""),
         ]);
         assert!(hubs.edit.is_none());
         assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
@@ -1070,7 +1079,7 @@ mod tests {
 
     #[test]
     fn a_pnpm_lock_without_a_dependency_gets_no_hub() {
-        let hubs = plan(&[(t("<npm:lock>"), ""), (t("<npm:manifest>"), "{}")]);
+        let hubs = plan(&[(expand("<npm:lock>"), ""), (expand("<npm:manifest>"), "{}")]);
         assert_eq!(hubs, LockHubs::default());
     }
 
@@ -1099,7 +1108,7 @@ mod tests {
             "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n",
         ] {
             assert_eq!(
-                unlocked(&[(t("<pub:manifest>"), manifest)]),
+                unlocked(&[(expand("<pub:manifest>"), manifest)]),
                 Vec::<&str>::new(),
                 "{manifest}"
             );
@@ -1110,18 +1119,21 @@ mod tests {
     fn a_pubspec_without_its_lock_is_unlocked() {
         let manifest = "name: app\ndependencies:\n  path: ^1.9.0\n";
         assert_eq!(
-            unlocked(&[(t("<pub:manifest>"), manifest)]),
-            [t("<pub:manifest>")]
+            unlocked(&[(expand("<pub:manifest>"), manifest)]),
+            [expand("<pub:manifest>")]
         );
         assert_eq!(
             unlocked(&[(
-                t("<pub:manifest>"),
+                expand("<pub:manifest>"),
                 "name: app\ndev_dependencies:\n  test: ^1.25.0\n"
             )]),
-            [t("<pub:manifest>")]
+            [expand("<pub:manifest>")]
         );
         assert_eq!(
-            unlocked(&[(t("<pub:manifest>"), manifest), (t("<pub:lock>"), "")]),
+            unlocked(&[
+                (expand("<pub:manifest>"), manifest),
+                (expand("<pub:lock>"), "")
+            ]),
             Vec::<&str>::new()
         );
     }
@@ -1130,10 +1142,10 @@ mod tests {
     fn a_rockspec_without_its_lock_is_unlocked() {
         assert_eq!(
             unlocked(&[("app-1.0-1.rockspec", "")]),
-            [t("<luarocks:manifest>")]
+            [expand("<luarocks:manifest>")]
         );
         assert_eq!(
-            unlocked(&[("app-1.0-1.rockspec", ""), (t("<luarocks:lock>"), "")]),
+            unlocked(&[("app-1.0-1.rockspec", ""), (expand("<luarocks:lock>"), "")]),
             Vec::<&str>::new()
         );
         assert_eq!(unlocked(&[(".rockspec", "")]), Vec::<&str>::new());
@@ -1143,14 +1155,14 @@ mod tests {
     fn a_second_run_plans_nothing() {
         let dir = scratch("lock_hubs_twice").unwrap();
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), t("<cargo:lock>"), "").unwrap();
-        write(dir.path(), t("<cargo:manifest>"), "").unwrap();
-        write(dir.path(), t("<uv:lock>"), "").unwrap();
-        write(dir.path(), t("<uv:manifest>"), "").unwrap();
-        write(dir.path(), t("<npm:lock>"), "").unwrap();
+        write(dir.path(), expand("<cargo:lock>"), "").unwrap();
+        write(dir.path(), expand("<cargo:manifest>"), "").unwrap();
+        write(dir.path(), expand("<uv:lock>"), "").unwrap();
+        write(dir.path(), expand("<uv:manifest>"), "").unwrap();
+        write(dir.path(), expand("<npm:lock>"), "").unwrap();
         write(
             dir.path(),
-            t("<npm:manifest>"),
+            expand("<npm:manifest>"),
             "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
         )
         .unwrap();
@@ -1175,7 +1187,7 @@ mod tests {
         assert_eq!(hubs.edit, None);
         assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
         assert!(
-            hubs.notes[0].contains(t("svc/<uv:lock>")),
+            hubs.notes[0].contains(expand("svc/<uv:lock>")),
             "{:?}",
             hubs.notes
         );
@@ -1217,23 +1229,29 @@ mod tests {
     #[test]
     fn a_wired_pnpm_lock_without_allow_builds_gets_pnpm_settings() {
         assert_eq!(
-            pnpm_settings(&[(t("<npm:lock>"), ""), (t("apps/web/<npm:lock>"), "")]),
+            pnpm_settings(&[
+                (expand("<npm:lock>"), ""),
+                (expand("apps/web/<npm:lock>"), "")
+            ]),
             ["pnpm-workspace.yaml", "apps/web/pnpm-workspace.yaml"]
         );
         assert_eq!(pnpm_settings(&[]), Vec::<String>::new());
         assert_eq!(
             pnpm_settings(&[
-                (t("<npm:lock>"), ""),
+                (expand("<npm:lock>"), ""),
                 ("pnpm-workspace.yaml", "packages: []\n"),
-                (t("apps/web/<npm:lock>"), ""),
+                (expand("apps/web/<npm:lock>"), ""),
             ]),
             ["apps/web/pnpm-workspace.yaml"]
         );
         for pnpm in ["allowBuilds\": {}", "onlyBuiltDependencies\": []"] {
             let manifest = format!("{{\"pnpm\": {{\"{pnpm}}}}}");
             assert!(
-                pnpm_settings(&[(t("<npm:lock>"), ""), (t("<npm:manifest>"), &manifest)])
-                    .is_empty(),
+                pnpm_settings(&[
+                    (expand("<npm:lock>"), ""),
+                    (expand("<npm:manifest>"), &manifest)
+                ])
+                .is_empty(),
                 "{manifest}"
             );
         }
@@ -1246,8 +1264,8 @@ mod tests {
         );
         let dir = scratch("lock_hubs_alias").unwrap();
         write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), t("<uv:lock>"), "").unwrap();
-        write(dir.path(), t("<uv:manifest>"), "").unwrap();
+        write(dir.path(), expand("<uv:lock>"), "").unwrap();
+        write(dir.path(), expand("<uv:manifest>"), "").unwrap();
         assert_eq!(
             plan_lock_hubs(dir.path()).expect("plan"),
             LockHubs::default()
@@ -1259,9 +1277,9 @@ mod tests {
         for exclude in ["web/", "./web", "./web/"] {
             let hubs = plan(&[
                 ("BUILD.bazel", &format!("# gazelle:exclude {exclude}\n")),
-                (t("web/<npm:lock>"), ""),
+                (expand("web/<npm:lock>"), ""),
                 (
-                    t("web/<npm:manifest>"),
+                    expand("web/<npm:manifest>"),
                     "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
                 ),
             ]);
@@ -1273,9 +1291,9 @@ mod tests {
     fn an_excluded_folder_is_not_planned() {
         let hubs = plan(&[
             ("BUILD.bazel", "# gazelle:exclude web\n"),
-            (t("web/<npm:lock>"), ""),
+            (expand("web/<npm:lock>"), ""),
             (
-                t("web/<npm:manifest>"),
+                expand("web/<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
         ]);
@@ -1285,13 +1303,13 @@ mod tests {
     #[test]
     fn an_extra_cargo_lock_is_reported_not_wired() {
         let hubs = plan(&[
-            (t("tools/<cargo:lock>"), ""),
-            (t("tools/<cargo:manifest>"), ""),
+            (expand("tools/<cargo:lock>"), ""),
+            (expand("tools/<cargo:manifest>"), ""),
         ]);
         assert_eq!(hubs.edit, None);
         assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
         assert!(
-            hubs.notes[0].contains(t("tools/<cargo:lock>")),
+            hubs.notes[0].contains(expand("tools/<cargo:lock>")),
             "{:?}",
             hubs.notes
         );
@@ -1313,27 +1331,27 @@ mod tests {
     #[test]
     fn an_unparsable_pubspec_is_unlocked_so_the_resolver_reports_it() {
         assert_eq!(
-            unlocked(&[(t("<pub:manifest>"), "dependencies: [\n")]),
-            [t("<pub:manifest>")]
+            unlocked(&[(expand("<pub:manifest>"), "dependencies: [\n")]),
+            [expand("<pub:manifest>")]
         );
     }
 
     #[test]
     fn cargo_lock_gets_a_crates_hub_with_workspace_members() {
         let hubs = plan(&[
-            (t("<cargo:lock>"), ""),
+            (expand("<cargo:lock>"), ""),
             (
-                t("<cargo:manifest>"),
+                expand("<cargo:manifest>"),
                 "[workspace]\nmembers = [\"app\", \"libs/*\", \"gone\"]\n",
             ),
-            (t("app/<cargo:manifest>"), ""),
+            (expand("app/<cargo:manifest>"), ""),
         ]);
         let text = new_text(&hubs);
         assert!(text.starts_with(MODULE), "{text}");
         assert!(!text.contains("bazel_dep(name = \"rules_rust\""), "{text}");
         assert!(
             text.contains(
-                t("cargo.from_cargo(\n    name = \"crates\",\n    cargo_lockfile = \"//:<cargo:lock>\",\n    manifests = [\n        \"//:<cargo:manifest>\",\n        \"//app:<cargo:manifest>\",\n    ],\n)\ncargo.annotation(\n")
+                expand("cargo.from_cargo(\n    name = \"crates\",\n    cargo_lockfile = \"//:<cargo:lock>\",\n    manifests = [\n        \"//:<cargo:manifest>\",\n        \"//app:<cargo:manifest>\",\n    ],\n)\ncargo.annotation(\n")
             ),
             "{text}"
         );
@@ -1353,15 +1371,18 @@ mod tests {
     #[test]
     fn cargo_members_with_a_dot_slash_get_clean_labels() {
         let hubs = plan(&[
-            (t("<cargo:lock>"), ""),
+            (expand("<cargo:lock>"), ""),
             (
-                t("<cargo:manifest>"),
+                expand("<cargo:manifest>"),
                 "[workspace]\nmembers = [\"./app\", \"./\"]\n",
             ),
-            (t("app/<cargo:manifest>"), ""),
+            (expand("app/<cargo:manifest>"), ""),
         ]);
         let text = new_text(&hubs);
-        assert!(text.contains(t("\"//app:<cargo:manifest>\"")), "{text}");
+        assert!(
+            text.contains(expand("\"//app:<cargo:manifest>\"")),
+            "{text}"
+        );
         assert!(!text.contains("//./"), "{text}");
         assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
     }
@@ -1370,17 +1391,17 @@ mod tests {
     fn composer_and_dub_manifests_without_their_lock_are_unlocked() {
         assert_eq!(
             unlocked(&[
-                (t("<composer:manifest>"), "{}"),
-                (t("<dub:manifest>"), "{}")
+                (expand("<composer:manifest>"), "{}"),
+                (expand("<dub:manifest>"), "{}")
             ]),
-            [t("<composer:manifest>"), t("<dub:manifest>")]
+            [expand("<composer:manifest>"), expand("<dub:manifest>")]
         );
         assert_eq!(
             unlocked(&[
-                (t("<composer:manifest>"), "{}"),
-                (t("<composer:lock>"), ""),
-                (t("<dub:manifest>"), "{}"),
-                (t("<dub:lock>"), "")
+                (expand("<composer:manifest>"), "{}"),
+                (expand("<composer:lock>"), ""),
+                (expand("<dub:manifest>"), "{}"),
+                (expand("<dub:lock>"), "")
             ]),
             Vec::<&str>::new()
         );
@@ -1389,16 +1410,16 @@ mod tests {
     #[test]
     fn fixture_testdata_and_example_locks_are_ignored() {
         let hubs = plan(&[
-            (t("a/testdata/<uv:lock>"), ""),
-            (t("a/testdata/<uv:manifest>"), ""),
-            (t("fixtures/x/<npm:lock>"), ""),
+            (expand("a/testdata/<uv:lock>"), ""),
+            (expand("a/testdata/<uv:manifest>"), ""),
+            (expand("fixtures/x/<npm:lock>"), ""),
             (
-                t("fixtures/x/<npm:manifest>"),
+                expand("fixtures/x/<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
-            (t("examples/app/<npm:lock>"), ""),
+            (expand("examples/app/<npm:lock>"), ""),
             (
-                t("examples/app/<npm:manifest>"),
+                expand("examples/app/<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
         ]);
@@ -1476,41 +1497,44 @@ mod tests {
     fn maven_stanza(name: &str) -> String {
         format!(
             "maven.from_toml(name = \"{name}\", libs_versions_toml = \"//{name}:{}\")\nmaven.install(name = \"{name}\", lock_file = \"//{name}:{}\")\n",
-            t("<maven:manifest>"),
-            t("<maven:lock>"),
+            expand("<maven:manifest>"),
+            expand("<maven:lock>"),
         )
     }
 
     #[test]
     fn nested_uv_and_pnpm_locks_get_their_own_projects() {
         let hubs = plan(&[
-            (t("<uv:lock>"), ""),
-            (t("<uv:manifest>"), ""),
-            (t("svc/<uv:lock>"), ""),
-            (t("svc/<uv:manifest>"), ""),
-            (t("web/app/<npm:lock>"), ""),
+            (expand("<uv:lock>"), ""),
+            (expand("<uv:manifest>"), ""),
+            (expand("svc/<uv:lock>"), ""),
+            (expand("svc/<uv:manifest>"), ""),
+            (expand("web/app/<npm:lock>"), ""),
             (
-                t("web/app/<npm:manifest>"),
+                expand("web/app/<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
-            (t("<npm:lock>"), ""),
+            (expand("<npm:lock>"), ""),
             (
-                t("<npm:manifest>"),
+                expand("<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
-            (t("node_modules/x/<npm:lock>"), ""),
+            (expand("node_modules/x/<npm:lock>"), ""),
             (
-                t("node_modules/x/<npm:manifest>"),
+                expand("node_modules/x/<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
         ]);
         let text = new_text(&hubs);
-        assert!(text.contains(t("lock = \"//svc:<uv:lock>\"")), "{text}");
-        assert!(text.contains(t("lock = \"//:<uv:lock>\"")), "{text}");
+        assert!(
+            text.contains(expand("lock = \"//svc:<uv:lock>\"")),
+            "{text}"
+        );
+        assert!(text.contains(expand("lock = \"//:<uv:lock>\"")), "{text}");
         assert_eq!(text.matches("declare_hub").count(), 1, "{text}");
         assert!(text.contains("name = \"npm_web_app\""), "{text}");
         assert!(
-            text.contains(t("pnpm_lock = \"//web/app:<npm:lock>\"")),
+            text.contains(expand("pnpm_lock = \"//web/app:<npm:lock>\"")),
             "{text}"
         );
         assert!(
@@ -1528,15 +1552,15 @@ mod tests {
     fn npm_folders_that_share_a_hub_name_plan_one_hub_and_note_the_other() {
         let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
         let hubs = plan(&[
-            (t("web/app/<npm:lock>"), ""),
-            (t("web/app/<npm:manifest>"), manifest),
-            (t("web_app/<npm:lock>"), ""),
-            (t("web_app/<npm:manifest>"), manifest),
+            (expand("web/app/<npm:lock>"), ""),
+            (expand("web/app/<npm:manifest>"), manifest),
+            (expand("web_app/<npm:lock>"), ""),
+            (expand("web_app/<npm:manifest>"), manifest),
         ]);
         let text = new_text(&hubs);
         assert_eq!(text.matches("name = \"npm_web_app\"").count(), 1, "{text}");
         assert!(
-            text.contains(t("pnpm_lock = \"//web/app:<npm:lock>\"")),
+            text.contains(expand("pnpm_lock = \"//web/app:<npm:lock>\"")),
             "{text}"
         );
         assert!(text.contains("use_repo(npm, \"npm_web_app\")"), "{text}");
@@ -1554,25 +1578,34 @@ mod tests {
         let pnpm =
             "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
         assert_eq!(
-            unlocked(&[(t("<npm:manifest>"), pnpm)]),
-            [t("<npm:manifest>")]
+            unlocked(&[(expand("<npm:manifest>"), pnpm)]),
+            [expand("<npm:manifest>")]
         );
         assert_eq!(
-            unlocked(&[(t("<npm:manifest>"), "{}"), ("pnpm-workspace.yaml", "")]),
-            [t("<npm:manifest>")]
+            unlocked(&[
+                (expand("<npm:manifest>"), "{}"),
+                ("pnpm-workspace.yaml", "")
+            ]),
+            [expand("<npm:manifest>")]
         );
-        assert_eq!(unlocked(&[(t("<npm:manifest>"), "{}")]), Vec::<&str>::new());
         assert_eq!(
-            unlocked(&[(t("<npm:manifest>"), "{\"packageManager\": \"pnpm@9.1.0\"}")]),
+            unlocked(&[(expand("<npm:manifest>"), "{}")]),
             Vec::<&str>::new()
         );
         assert_eq!(
-            unlocked(&[(t("<npm:manifest>"), "{\"packageManager\": \"yarn@4\"}")]),
+            unlocked(&[(
+                expand("<npm:manifest>"),
+                "{\"packageManager\": \"pnpm@9.1.0\"}"
+            )]),
             Vec::<&str>::new()
         );
-        for lock in [t("<npm:lock>"), "package-lock.json", "yarn.lock"] {
+        assert_eq!(
+            unlocked(&[(expand("<npm:manifest>"), "{\"packageManager\": \"yarn@4\"}")]),
+            Vec::<&str>::new()
+        );
+        for lock in [expand("<npm:lock>"), "package-lock.json", "yarn.lock"] {
             assert!(
-                unlocked(&[(t("<npm:manifest>"), pnpm), (lock, "")]).is_empty(),
+                unlocked(&[(expand("<npm:manifest>"), pnpm), (lock, "")]).is_empty(),
                 "{lock}"
             );
         }
@@ -1582,21 +1615,24 @@ mod tests {
     fn only_uv_pyprojects_without_a_lock_are_unlocked() {
         let project = "[project]\nname = \"app\"\n";
         assert_eq!(
-            unlocked(&[(t("<uv:manifest>"), project)]),
-            [t("<uv:manifest>")]
+            unlocked(&[(expand("<uv:manifest>"), project)]),
+            [expand("<uv:manifest>")]
         );
         assert_eq!(
-            unlocked(&[(t("<uv:manifest>"), project), (t("<uv:lock>"), "")]),
+            unlocked(&[
+                (expand("<uv:manifest>"), project),
+                (expand("<uv:lock>"), "")
+            ]),
             Vec::<&str>::new()
         );
         assert_eq!(
-            unlocked(&[(t("<uv:manifest>"), "[tool.ruff]\n")]),
+            unlocked(&[(expand("<uv:manifest>"), "[tool.ruff]\n")]),
             Vec::<&str>::new()
         );
         for tool in ["[tool.poetry]\n", "[tool.pdm]\n"] {
             let text = format!("{project}{tool}");
             assert!(
-                unlocked(&[(t("<uv:manifest>"), &text)]).is_empty(),
+                unlocked(&[(expand("<uv:manifest>"), &text)]).is_empty(),
                 "{tool}"
             );
         }
@@ -1614,9 +1650,9 @@ mod tests {
     #[test]
     fn pnpm_lock_gets_an_npm_hub() {
         let hubs = plan(&[
-            (t("<npm:lock>"), ""),
+            (expand("<npm:lock>"), ""),
             (
-                t("<npm:manifest>"),
+                expand("<npm:manifest>"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
         ]);
@@ -1626,7 +1662,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains(t("npm.npm_translate_lock(\n    name = \"npm\",\n    pnpm_lock = \"//:<npm:lock>\",\n)\nuse_repo(npm, \"npm\")\n")),
+            text.contains(expand("npm.npm_translate_lock(\n    name = \"npm\",\n    pnpm_lock = \"//:<npm:lock>\",\n)\nuse_repo(npm, \"npm\")\n")),
             "{text}"
         );
     }
@@ -1680,31 +1716,41 @@ mod tests {
         ]
         .concat();
         write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), &format!("dart/{}", t("<pub:manifest>")), "").unwrap();
         write(
             dir.path(),
-            &format!("app/{}", t("<pub:manifest>")),
+            &format!("dart/{}", expand("<pub:manifest>")),
+            "",
+        )
+        .unwrap();
+        write(
+            dir.path(),
+            &format!("app/{}", expand("<pub:manifest>")),
             "dependencies:\n  flutter:\n    sdk: flutter\n",
         )
         .unwrap();
         write(
             dir.path(),
-            &format!("php/{}", t("<composer:manifest>")),
+            &format!("php/{}", expand("<composer:manifest>")),
             "{}",
         )
         .unwrap();
         for jvm in ["jvm", "rje"] {
-            write(dir.path(), &format!("{jvm}/{}", t("<maven:manifest>")), "").unwrap();
+            write(
+                dir.path(),
+                &format!("{jvm}/{}", expand("<maven:manifest>")),
+                "",
+            )
+            .unwrap();
         }
         write(
             dir.path(),
-            &format!("jvm/{}", t("<maven:lock>")),
+            &format!("jvm/{}", expand("<maven:lock>")),
             "{\n  \"__DX_INPUTS_SHA256\": \"00\"\n}\n",
         )
         .unwrap();
         write(
             dir.path(),
-            &format!("rje/{}", t("<maven:lock>")),
+            &format!("rje/{}", expand("<maven:lock>")),
             "{\n  \"__INPUT_ARTIFACTS_HASH\": 1\n}\n",
         )
         .unwrap();
@@ -1730,7 +1776,7 @@ mod tests {
         assert_eq!(resolver_sets(none.path()).expect("sets"), []);
     }
 
-    fn t(template: &str) -> &'static str {
+    fn expand(template: &str) -> &'static str {
         let mut text = template.to_owned();
         for eco in [
             "cargo", "npm", "uv", "composer", "dub", "luarocks", "maven", "pub",
@@ -1774,16 +1820,16 @@ mod tests {
 
     #[test]
     fn uv_lock_gets_a_pypi_hub() {
-        let hubs = plan(&[(t("<uv:lock>"), ""), (t("<uv:manifest>"), "")]);
+        let hubs = plan(&[(expand("<uv:lock>"), ""), (expand("<uv:manifest>"), "")]);
         let text = new_text(&hubs);
         assert!(!text.contains("bazel_dep(name = \"rules_py\""), "{text}");
         assert!(
             text.contains("uv.declare_hub(\n    hub_name = \"pypi\",\n)"),
             "{text}"
         );
-        assert!(text.contains(t("lock = \"//:<uv:lock>\"")), "{text}");
+        assert!(text.contains(expand("lock = \"//:<uv:lock>\"")), "{text}");
         assert!(
-            text.contains(t("pyproject = \"//:<uv:manifest>\"")),
+            text.contains(expand("pyproject = \"//:<uv:manifest>\"")),
             "{text}"
         );
         assert!(text.ends_with("use_repo(uv, \"pypi\")\n"), "{text}");

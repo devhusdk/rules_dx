@@ -956,8 +956,8 @@ mod tests {
         fn the_copy_keeps_the_bazel_bin_mtime() {
             let repo = source_repo("dx-launcher-mtime-");
             repo.run_ok();
-            let mtime = |p: PathBuf| {
-                fs::metadata(p)
+            let mtime = |path: PathBuf| {
+                fs::metadata(path)
                     .and_then(|item| item.modified())
                     .expect("mtime")
             };
@@ -1738,7 +1738,7 @@ mod tests {
             assert!(
                 files
                     .iter()
-                    .all(|f| !f.rsplit('.').next().is_some_and(
+                    .all(|file_name| !file_name.rsplit('.').next().is_some_and(
                         |x| !x.is_empty() && x.bytes().all(|item| item.is_ascii_digit())
                     )),
                 "{files:?}"

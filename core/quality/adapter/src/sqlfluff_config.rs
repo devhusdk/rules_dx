@@ -142,7 +142,7 @@ pub fn group(
             (dir, normal, text.as_str())
         })
         .collect();
-    layers.sort_by(|a, b| (depth(&a.0), &a.1).cmp(&(depth(&b.0), &b.1)));
+    layers.sort_by(|left, right| (depth(&left.0), &left.1).cmp(&(depth(&right.0), &right.1)));
     let mut chains: BTreeMap<Vec<usize>, Vec<String>> = BTreeMap::new();
     for file in files {
         let normal = normalise(file);
@@ -251,10 +251,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(groups.len(), 3);
-        let by: Vec<_> = groups.iter().map(|g| g.files.clone()).collect();
+        let by: Vec<_> = groups.iter().map(|group| group.files.clone()).collect();
         assert!(by.contains(&vec!["a/w.sql".to_owned(), "a/y.sql".to_owned()]));
         assert!(by.contains(&vec!["c/z.sql".to_owned()]));
-        let plain = groups.iter().find(|g| g.files == ["c/z.sql"]).unwrap();
+        let plain = groups
+            .iter()
+            .find(|group| group.files == ["c/z.sql"])
+            .unwrap();
         assert!(plain.merged.is_none());
     }
 
@@ -282,7 +285,10 @@ mod tests {
             &["a/b/f.sql".into(), "a/bc/g.sql".into()],
         )
         .unwrap();
-        let deep = groups.iter().find(|g| g.files == ["a/b/f.sql"]).unwrap();
+        let deep = groups
+            .iter()
+            .find(|group| group.files == ["a/b/f.sql"])
+            .unwrap();
         assert_eq!(deep.layers, ["a/.sqlfluff", "a/b/.sqlfluff"]);
         assert!(
             deep.merged
@@ -290,7 +296,10 @@ mod tests {
                 .unwrap()
                 .contains("templater = placeholder")
         );
-        let near = groups.iter().find(|g| g.files == ["a/bc/g.sql"]).unwrap();
+        let near = groups
+            .iter()
+            .find(|group| group.files == ["a/bc/g.sql"])
+            .unwrap();
         assert_eq!(near.layers, ["a/.sqlfluff"]);
     }
 

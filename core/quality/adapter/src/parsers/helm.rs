@@ -24,7 +24,7 @@ fn join(chart_dir: &str, rel: &str) -> String {
 }
 
 fn location(message: &str) -> Option<(String, u64, u64)> {
-    let delimiters = |c: char| c.is_whitespace() || matches!(c, '(' | ')' | '"' | ',');
+    let delimiters = |ch: char| ch.is_whitespace() || matches!(ch, '(' | ')' | '"' | ',');
     for token in message.split(delimiters) {
         let trimmed = token.trim_end_matches(':');
         let Some((head, last_text)) = trimmed.rsplit_once(':') else {
@@ -313,7 +313,7 @@ mod tests {
         let out = b"[ERROR] Chart.yaml: version 'bad' is not a valid SemVer\n[WARNING] Chart.yaml: odd\n[INFO] Chart.yaml: icon is recommended\n[ERROR] : unable to load chart\n\tvalidation: bad\n";
         let found = parse_helm_lint(out, Some(1i32), "c", FILES).expect("parses");
         assert_eq!(found.len(), 3);
-        assert!(found.iter().all(|f| f.file == "c/Chart.yaml"));
+        assert!(found.iter().all(|entry| entry.file == "c/Chart.yaml"));
         assert_eq!(found[1].finding.severity, ToolSeverity::Warning);
         assert!(found[2].finding.message.contains("validation: bad"));
     }

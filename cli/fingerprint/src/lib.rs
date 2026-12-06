@@ -48,9 +48,9 @@ pub fn ensure_ascii(text: &str) -> String {
         } else if code <= 0xFFFF {
             out.push_str(&format!("\\u{code:04x}"));
         } else {
-            let v = code - 0x10000;
-            let high = 0xD800 + (v >> 10i32);
-            let low = 0xDC00 + (v & 0x3FF);
+            let offset = code - 0x10000;
+            let high = 0xD800 + (offset >> 10i32);
+            let low = 0xDC00 + (offset & 0x3FF);
             out.push_str(&format!("\\u{high:04x}\\u{low:04x}"));
         }
     }

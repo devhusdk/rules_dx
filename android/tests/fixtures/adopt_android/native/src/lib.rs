@@ -18,12 +18,12 @@ pub fn word_count(data: &[u8]) -> usize {
 #[must_use]
 #[inline]
 pub fn adler32(data: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
+    let (mut sum_low, mut sum_high) = (1u32, 0u32);
     for byte in data {
-        a = (a + u32::from(*byte)) % MOD;
-        b = (b + a) % MOD;
+        sum_low = (sum_low + u32::from(*byte)) % MOD;
+        sum_high = (sum_high + sum_low) % MOD;
     }
-    (b << 16) | a
+    (sum_high << 16) | sum_low
 }
 
 #[unsafe(no_mangle)]

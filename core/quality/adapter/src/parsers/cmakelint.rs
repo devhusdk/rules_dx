@@ -13,7 +13,10 @@ fn split_line<'input>(
 ) -> Option<(&'input str, u64, &'input str, &'input str)> {
     let mut best: Option<(&str, u64, &str, &str)> = None;
     for file in files {
-        let Some(rest) = line.strip_prefix(file).and_then(|r| r.strip_prefix(':')) else {
+        let Some(rest) = line
+            .strip_prefix(file)
+            .and_then(|tail| tail.strip_prefix(':'))
+        else {
             continue;
         };
         let Some((number, tail)) = rest.split_once(": ") else {

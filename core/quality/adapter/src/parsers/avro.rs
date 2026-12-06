@@ -17,7 +17,7 @@ fn strip_class(mut text: &str) -> &str {
             && head.contains('.')
             && head
                 .chars()
-                .all(|c| c.is_alphanumeric() || c == '.' || c == '$');
+                .all(|ch| ch.is_alphanumeric() || ch == '.' || ch == '$');
         if !class {
             break;
         }

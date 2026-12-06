@@ -83,7 +83,9 @@ pub fn parse_sorbet(
             ));
         }
     }
-    findings.sort_by(|a, b| (&a.file, a.finding.start.line).cmp(&(&b.file, b.finding.start.line)));
+    findings.sort_by(|left, right| {
+        (&left.file, left.finding.start.line).cmp(&(&right.file, right.finding.start.line))
+    });
     Ok(findings)
 }
 
@@ -133,12 +135,12 @@ mod tests {
             parse_sorbet(ERRORS.as_bytes(), Some(100i32), &["/s/lib/a.rb"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.file.as_str(),
-                    f.finding.start.line,
-                    f.finding.rule_id.as_str(),
-                    f.finding.message.as_str(),
+                    entry.file.as_str(),
+                    entry.finding.start.line,
+                    entry.finding.rule_id.as_str(),
+                    entry.finding.message.as_str(),
                 )
             })
             .collect();
@@ -162,7 +164,7 @@ mod tests {
         assert!(
             found
                 .iter()
-                .all(|f| f.finding.severity == ToolSeverity::Error)
+                .all(|entry| entry.finding.severity == ToolSeverity::Error)
         );
     }
 

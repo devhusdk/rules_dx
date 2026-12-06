@@ -103,13 +103,13 @@ mod tests {
     use super::*;
     use crate::commands::DSCANNER_FORMAT;
 
-    const A: &str = "/s/a.d";
-    const B: &str = "/s/b.d";
+    const FIRST: &str = "/s/a.d";
+    const SECOND: &str = "/s/b.d";
     const WARN: &[u8] =
         b"dx\t/s/a.d\t4\t9\t4\t10\twarn\tunused_variable_check\tVariable x is never used.\n";
 
     fn run(stdout: &[u8], code: i32) -> Result<Vec<FileFinding>, ParseError> {
-        parse_dscanner(stdout, Some(code), &[A, B])
+        parse_dscanner(stdout, Some(code), &[FIRST, SECOND])
     }
 
     #[test]
@@ -127,7 +127,7 @@ mod tests {
     fn dscanner_reports_a_warning_with_its_check_name_and_byte_column() {
         let found = run(WARN, 1).expect("parsed");
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].file, A);
+        assert_eq!(found[0].file, FIRST);
         assert_eq!(found[0].finding.rule_id, "unused_variable_check");
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(found[0].finding.start.line, 4);
@@ -155,7 +155,7 @@ mod tests {
         assert!(run(WARN, 0).err().is_some());
         assert!(run(b"", 1).err().is_some());
         assert!(run(b"", 2).err().is_some());
-        assert!(parse_dscanner(b"", None, &[A]).err().is_some());
+        assert!(parse_dscanner(b"", None, &[FIRST]).err().is_some());
         assert!(run(WARN, 2).err().is_some());
     }
 

@@ -47,7 +47,7 @@ fn severity_and_code(tail: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
     let name = code.trim_end();
     let letters = name.chars().take_while(char::is_ascii_uppercase).count();
     let digits = name.get(letters..)?;
-    if letters == 0 || digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+    if letters == 0 || digits.is_empty() || !digits.chars().all(|ch| ch.is_ascii_digit()) {
         return None;
     }
     Some((*severity, name, message.trim_start()))
@@ -79,7 +79,7 @@ fn checked<'input>(file: &str, files: &[&'input str]) -> Option<&'input str> {
     files
         .iter()
         .copied()
-        .find(|f| relative == *f || relative.ends_with(&format!("/{f}")))
+        .find(|candidate| relative == *candidate || relative.ends_with(&format!("/{candidate}")))
 }
 
 /// Parses msvc syntax.

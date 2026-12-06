@@ -170,14 +170,18 @@ fn version_ok(value: &str, majors: &[&str]) -> bool {
         value == *major
             || value.strip_prefix(major).is_some_and(|rest| {
                 rest.strip_prefix('.').is_some_and(|patch| {
-                    !patch.is_empty() && patch.bytes().all(|b| b.is_ascii_digit())
+                    !patch.is_empty() && patch.bytes().all(|byte| byte.is_ascii_digit())
                 })
             })
     })
 }
 
 fn root_problem(keys: &[(String, Option<String>)]) -> Option<String> {
-    let find = |name: &str| keys.iter().find(|(key, _)| key == name).map(|(_, v)| v);
+    let find = |name: &str| {
+        keys.iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
     if find("swagger").is_some() {
         return Some(
             "Swagger 2.0 is not supported: convert the document to OpenAPI 3.0, 3.1 or 3.2"
@@ -237,8 +241,8 @@ pub fn is_remote(reference: &str) -> bool {
         return false;
     };
     let mut chars = scheme.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    chars.next().is_some_and(|ch| ch.is_ascii_alphabetic())
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
         && !scheme.contains('/')
         && !scheme.contains('#')
 }
@@ -446,10 +450,10 @@ mod tests {
             "openapi: 2.0.0\n",
         ] {
             let problem = openapi_root_problem(text);
-            assert_eq!(problem.map(|p| p.rule), Some(RULE_ROOT), "{text}");
+            assert_eq!(problem.map(|found| found.rule), Some(RULE_ROOT), "{text}");
         }
         let syntax = openapi_root_problem("openapi: [\n");
-        assert_eq!(syntax.map(|p| p.rule), Some(RULE_SYNTAX));
+        assert_eq!(syntax.map(|problem| problem.rule), Some(RULE_SYNTAX));
     }
 
     #[test]

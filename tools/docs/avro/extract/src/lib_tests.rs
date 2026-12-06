@@ -1,6 +1,6 @@
 use super::*;
 
-const P: &str = "avro:shop:";
+const PREFIX: &str = "avro:shop:";
 
 const ORDER: &str = r#"{
   "type": "record",
@@ -42,7 +42,7 @@ fn shard_of(schemas: &[&str]) -> DocIr {
 }
 
 fn symbol<'a>(shard: &'a DocIr, qualified: &str) -> &'a Symbol {
-    let id = format!("{P}{qualified}");
+    let id = format!("{PREFIX}{qualified}");
     shard
         .symbols
         .iter()
@@ -66,7 +66,7 @@ fn every_kind_maps_to_its_symbol_kind_with_its_doc() {
     let id = symbol(&shard, "shop.v1.Order.id");
     assert_eq!(
         id.relations.as_ref().map(|item| item.member_of.clone()),
-        Some(vec![format!("{P}shop.v1.Order")])
+        Some(vec![format!("{PREFIX}shop.v1.Order")])
     );
     let variant = symbol(&shard, "shop.v1.Status.OPEN");
     assert_eq!(variant.kind, SymbolKind::EnumVariant as i32);
@@ -75,7 +75,7 @@ fn every_kind_maps_to_its_symbol_kind_with_its_doc() {
             .relations
             .as_ref()
             .map(|item| item.member_of.clone()),
-        Some(vec![format!("{P}shop.v1.Status")])
+        Some(vec![format!("{PREFIX}shop.v1.Status")])
     );
 }
 

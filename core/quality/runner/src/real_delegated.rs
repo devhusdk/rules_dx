@@ -826,7 +826,10 @@ fn pkl_lsp_behavior(
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let dashes = text.iter().position(|a| a == "--").expect("java separator");
+    let dashes = text
+        .iter()
+        .position(|arg| arg == "--")
+        .expect("java separator");
     assert_eq!(text[dashes + 1], "/fake/jdk/bin/java");
     assert!(text[dashes + 2].starts_with("-Duser.home="));
     assert!(text[dashes + 2].contains(".dx-pkl-lsp"));

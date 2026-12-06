@@ -676,7 +676,10 @@ rust_test(
         "CONFIGS": "$(rootpath //:.buildifier.json) $(rootpath //core/quality/testdata:buildifier_cfg/.buildifier.json)",
     },
     tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//core/quality/adapter:quality_adapter",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_binary(

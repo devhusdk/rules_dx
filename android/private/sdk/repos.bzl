@@ -1,11 +1,11 @@
 """Opt-in Android NDK and build-tools acquisition."""
 
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private/pins:dx_android.bzl", "DATA")
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/private/pins:dx_android.bzl", "DATA")
 
 ANDROID_NDK_REVISION = "27.0.12077973"
 

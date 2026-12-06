@@ -1,8 +1,8 @@
 """Unit tests for the repository rule helpers."""
 
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _fake_rctx(gem_files):
     calls = []

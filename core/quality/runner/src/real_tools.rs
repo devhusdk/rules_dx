@@ -428,8 +428,8 @@ fn root_editorconfig_bytes(tool_id: &str, tool: &RealTool, staged: &[MirrorFile]
         .filter(|mirror| mirror.mirror_rel == Path::new(".editorconfig"))
         .collect();
     assert_eq!(found.len(), 1, "one .editorconfig");
-    match &found[0].contents {
-        MirrorContents::Bytes(bytes) => bytes.clone(),
+    match found[0].contents {
+        MirrorContents::Bytes(ref bytes) => bytes.clone(),
         MirrorContents::Link(_) => panic!("bytes"),
     }
 }
@@ -813,8 +813,14 @@ fn buf_format_in_scratch_cache(
     assert_hermetic(env);
     let cache = env
         .iter()
-        .find(|(key, _)| key == "BUF_CACHE_DIR")
-        .map(|(_, value)| PathBuf::from(value))
+        .find(|entry| {
+            let key = &entry.0;
+            key == "BUF_CACHE_DIR"
+        })
+        .map(|entry| {
+            let value = &entry.1;
+            PathBuf::from(value)
+        })
         .expect("BUF_CACHE_DIR is set");
     assert!(cache.is_dir(), "{}", cache.display());
     assert!(cache.ends_with("dx-buf/cache"), "{}", cache.display());
@@ -925,7 +931,7 @@ fn hadolint_report(argv: &[OsString], env: &[(OsString, OsString)]) -> io::Resul
     for key in ["XDG_CONFIG_HOME", "HADOLINT_IGNORE"] {
         assert!(
             env.iter()
-                .all(|(known, _)| !known.to_string_lossy().eq_ignore_ascii_case(key)),
+                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
             "{key} never reaches hadolint"
         );
     }
@@ -1078,7 +1084,7 @@ fn checkmake_report(
     for key in ["HOME", "XDG_CONFIG_HOME"] {
         assert!(
             env.iter()
-                .all(|(known, _)| !known.to_string_lossy().eq_ignore_ascii_case(key)),
+                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
             "{key} never reaches checkmake"
         );
     }
@@ -1225,7 +1231,7 @@ fn gersemi_run(
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         assert!(
             env.iter()
-                .all(|(known, _)| !known.to_string_lossy().eq_ignore_ascii_case(key)),
+                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
             "{key} never reaches gersemi"
         );
     }
@@ -1388,22 +1394,25 @@ fn mbake_run(
     for key in ["HOME", "XDG_CONFIG_HOME"] {
         assert!(
             env.iter()
-                .all(|(known, _)| !known.to_string_lossy().eq_ignore_ascii_case(key)),
+                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
             "{key} never reaches mbake"
         );
     }
-    assert!(
-        env.iter()
-            .any(|(key, value)| key == "NO_COLOR" && value == "1")
-    );
-    assert!(
-        env.iter()
-            .any(|(key, value)| key == "TERM" && value == "dumb")
-    );
-    assert!(
-        env.iter()
-            .any(|(key, value)| key == "COLUMNS" && value == "100000")
-    );
+    assert!(env.iter().any(|entry| {
+        let key = &entry.0;
+        let value = &entry.1;
+        key == "NO_COLOR" && value == "1"
+    }));
+    assert!(env.iter().any(|entry| {
+        let key = &entry.0;
+        let value = &entry.1;
+        key == "TERM" && value == "dumb"
+    }));
+    assert!(env.iter().any(|entry| {
+        let key = &entry.0;
+        let value = &entry.1;
+        key == "COLUMNS" && value == "100000"
+    }));
     assert_eq!(argv[1], OsString::from("format"));
     let flags: Vec<String> = argv[1..]
         .iter()
@@ -1847,7 +1856,11 @@ fn rustfmt_fix_spawns_once_per_stage_per_round_in_one_scratch() {
     let log = RUSTFMT_SESSION_LOG.lock().expect("log").clone();
     let shape: Vec<(bool, usize)> = log
         .iter()
-        .map(|(check, _, count)| (*check, *count))
+        .map(|entry| {
+            let check = &entry.0;
+            let count = &entry.2;
+            (*check, *count)
+        })
         .collect();
     assert_eq!(shape, vec![(true, 20), (false, 20), (false, 1), (true, 20)]);
     assert_eq!(log[1].1, log[2].1, "fix spawns share one scratch");
@@ -2160,7 +2173,10 @@ fn kubeconform_fake(
     let locations: Vec<&String> = words
         .iter()
         .zip(words.iter().skip(1))
-        .filter(|(flag, _)| *flag == "-schema-location")
+        .filter(|entry| {
+            let flag = &entry.0;
+            *flag == "-schema-location"
+        })
         .map(|(_, value)| value)
         .collect();
     assert_eq!(locations.len(), 2);
@@ -2319,7 +2335,13 @@ fn cfn_lint_fake(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     for denied in ["AWS_REGION", "AWS_DEFAULT_REGION", "HOME"] {
-        assert!(env.iter().all(|(key, _)| key != denied), "{denied} leaked");
+        assert!(
+            env.iter().all(|entry| {
+                let key = &entry.0;
+                key != denied
+            }),
+            "{denied} leaked"
+        );
     }
     CFN_LINT_SPAWNS.bump();
     let words: Vec<String> = argv
@@ -2519,8 +2541,14 @@ fn bicep_scratch(env: &[(OsString, OsString)]) -> PathBuf {
     assert_hermetic_scratch_home(env);
     let value = |key: &str| {
         env.iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, value)| PathBuf::from(value))
+            .find(|entry| {
+                let known = &entry.0;
+                known == key
+            })
+            .map(|entry| {
+                let value = &entry.1;
+                PathBuf::from(value)
+            })
     };
     let home = value("HOME").expect("HOME is pinned");
     assert!(home.is_dir(), "HOME exists");
@@ -2709,8 +2737,14 @@ fn bicep_staged_registry_file_lands_in_the_home_cache() {
     ) -> io::Result<ChildOutput> {
         let home = env
             .iter()
-            .find(|(key, _)| key == "HOME")
-            .map(|(_, value)| PathBuf::from(value))
+            .find(|entry| {
+                let key = &entry.0;
+                key == "HOME"
+            })
+            .map(|entry| {
+                let value = &entry.1;
+                PathBuf::from(value)
+            })
             .expect("HOME is pinned");
         let file = home.join(".bicep/br/example/m$/main.json");
         assert_eq!(std::fs::read_to_string(file)?, "{}");
@@ -3057,7 +3091,13 @@ fn sqlfluff_fake(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    assert!(env.iter().all(|(key, _)| key != "HOME"), "HOME leaked");
+    assert!(
+        env.iter().all(|entry| {
+            let key = &entry.0;
+            key != "HOME"
+        }),
+        "HOME leaked"
+    );
     SQLFLUFF_SPAWNS.bump();
     let words: Vec<String> = argv
         .iter()
@@ -3566,8 +3606,11 @@ fn typstyle_tool(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     assert!(
-        env.iter()
-            .any(|(key, value)| key == "NO_COLOR" && value == "1"),
+        env.iter().any(|entry| {
+            let key = &entry.0;
+            let value = &entry.1;
+            key == "NO_COLOR" && value == "1"
+        }),
         "typstyle runs without colour"
     );
     let write = argv.iter().any(|arg| arg == "-i");
@@ -3809,8 +3852,14 @@ fn tflint_fake(
     assert_hermetic(env);
     let value = |key: &str| {
         env.iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, value)| PathBuf::from(value))
+            .find(|entry| {
+                let known = &entry.0;
+                known == key
+            })
+            .map(|entry| {
+                let value = &entry.1;
+                PathBuf::from(value)
+            })
     };
     let plugins = value("TFLINT_PLUGIN_DIR").expect("plugin dir is pinned");
     assert!(value("HOME").is_none(), "HOME never reaches tflint");
@@ -4002,10 +4051,19 @@ fn latexindent_tool(
 ) -> io::Result<ChildOutput> {
     assert_hermetic_scratch_home(env);
     for name in ["HOME", "USERPROFILE"] {
-        let home = env.iter().find(|(key, _)| key == name).map_or_else(
-            || panic!("{name} names the scratch home"),
-            |(_, value)| PathBuf::from(value),
-        );
+        let home = env
+            .iter()
+            .find(|entry| {
+                let key = &entry.0;
+                key == name
+            })
+            .map_or_else(
+                || panic!("{name} names the scratch home"),
+                |entry| {
+                    let value = &entry.1;
+                    PathBuf::from(value)
+                },
+            );
         assert!(home.is_dir(), "{name} {home:?} exists");
     }
     let write = argv.iter().any(|arg| arg == "-w");
@@ -4173,8 +4231,14 @@ fn chktex_tool(
     // TEXMFCNF names the web2c dir of the TeX Live tree the binary sits in.
     let texmfcnf: Vec<PathBuf> = env
         .iter()
-        .filter(|(key, _)| key == "TEXMFCNF")
-        .map(|(_, value)| PathBuf::from(value))
+        .filter(|entry| {
+            let key = &entry.0;
+            key == "TEXMFCNF"
+        })
+        .map(|entry| {
+            let value = &entry.1;
+            PathBuf::from(value)
+        })
         .collect();
     let binary = Path::new(argv.first().expect("binary"));
     let root = binary.ancestors().nth(3).expect("TeX Live root");
@@ -5302,8 +5366,14 @@ fn cue_vet_fake(
     assert!(cwd.ends_with("app"), "{cwd:?}");
     let get = |key: &str| {
         env.iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, value)| PathBuf::from(value))
+            .find(|entry| {
+                let known = &entry.0;
+                known == key
+            })
+            .map(|entry| {
+                let value = &entry.1;
+                PathBuf::from(value)
+            })
     };
     let scratch = cwd.parent().expect("scratch root");
     assert!(get("CUE_CACHE_DIR").expect("cache").starts_with(scratch));
@@ -5311,7 +5381,7 @@ fn cue_vet_fake(
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         assert!(
             env.iter()
-                .all(|(known, _)| !known.to_string_lossy().eq_ignore_ascii_case(key)),
+                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
             "{key} never reaches cue"
         );
     }
@@ -5364,7 +5434,7 @@ fn pkl_eval_fake(
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         assert!(
             env.iter()
-                .all(|(known, _)| !known.to_string_lossy().eq_ignore_ascii_case(key)),
+                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
             "{key} never reaches pkl"
         );
     }
@@ -5487,8 +5557,8 @@ fn terraform_fake(
     assert_hermetic(&unpathed);
     let value = |key: &str| {
         env.iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, value)| PathBuf::from(value))
+            .find(|entry| entry.0 == key)
+            .map(|entry| PathBuf::from(&entry.1))
     };
     for key in [
         "TF_DATA_DIR",

@@ -1229,9 +1229,11 @@ fn full_runner_spawns(tool_id: &str, tool: RealTool, capability: &str, file: &st
         .diagnose(tool_id, capability, &single(file, case_text(tool_id)))
         .expect("clean check");
     let mut spawned = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
-    let (own, rest): (Vec<Spawned>, Vec<Spawned>) = spawned
-        .drain(..)
-        .partition(|run| programs.iter().any(|binary| Path::new(&run.0[0]).ends_with(binary)));
+    let (own, rest): (Vec<Spawned>, Vec<Spawned>) = spawned.drain(..).partition(|run| {
+        programs
+            .iter()
+            .any(|binary| Path::new(&run.0[0]).ends_with(binary))
+    });
     *spawned = rest;
     assert!(!own.is_empty(), "the full runner spawned {tool_id}");
     own
@@ -1309,7 +1311,12 @@ fn qmllint_clean(argv: &[OsString]) -> (String, String) {
         .iter()
         .filter_map(|arg| arg.to_str())
         .filter(|arg| Path::new(arg).extension().is_some_and(|ext| ext == "qml"))
-        .map(|arg| format!(r#"{{"filename":"{}","success":true,"warnings":[]}}"#, arg.replace('\\', "\\\\")))
+        .map(|arg| {
+            format!(
+                r#"{{"filename":"{}","success":true,"warnings":[]}}"#,
+                arg.replace('\\', "\\\\")
+            )
+        })
         .collect();
     (
         format!(r#"{{"files":[{}],"revision":6}}"#, files.join(",")),
@@ -1829,7 +1836,9 @@ fn assert_made(label: &str, case: &Case, command: &Command, expand: &dyn Fn(&str
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
-    for (path, content) in &command.make_files {
+    for row in &command.make_files {
+        let path = &row.0;
+        let content = &row.1;
         let at = PathBuf::from(expand(path));
         let seen = configs.iter().find(|pair| pair.0 == at);
         assert_eq!(
@@ -2011,13 +2020,16 @@ fn split_commands_name_the_dirs_and_files_their_tools_need() {
             .contains(&format!("{SCRATCH}/.dx-phpstan/tmp")),
         "{php:?}"
     );
-    let [(neon, text)] = php.make_files.as_slice() else {
+    let Some(config) = sole(&php.make_files) else {
         panic!("one generated config: {php:?}");
     };
-    assert_eq!(neon, &format!("{SCRATCH}/.dx-phpstan/dx.neon"));
+    assert_eq!(config.0, format!("{SCRATCH}/.dx-phpstan/dx.neon"));
     assert!(
-        text.contains(&format!("tmpDir: '{SCRATCH}/.dx-phpstan/tmp'")),
-        "{text}"
+        config
+            .1
+            .contains(&format!("tmpDir: '{SCRATCH}/.dx-phpstan/tmp'")),
+        "{}",
+        config.1
     );
 }
 
@@ -2112,11 +2124,11 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
         assert_eq!(stage.checks.len(), steps, "{capability}");
         let pinned = format!("{SCRATCH}/bicepconfig.json");
         for step in &stage.checks {
-            let [(path, text)] = step.command.make_files.as_slice() else {
+            let Some(written) = sole(&step.command.make_files) else {
                 panic!("one written config: {:?}", step.command.make_files);
             };
-            assert_eq!(path, &pinned);
-            let config: serde_json::Value = serde_json::from_str(text).expect("JSON");
+            assert_eq!(written.0, pinned);
+            let config: serde_json::Value = serde_json::from_str(&written.1).expect("JSON");
             let cache = config["cacheRootDirectory"].as_str().expect("cache root");
             assert!(cache.starts_with(SCRATCH_JSON), "{cache}");
         }
@@ -2205,7 +2217,7 @@ fn widened_parity(
     drop(recorded_spawns);
     let ran: Vec<Spawn2> = spawns
         .iter()
-        .map(|(argv, cwd, _)| (argv.iter().map(|arg| text_of(arg)).collect(), cwd.clone()))
+        .map(|row| (row.0.iter().map(|arg| text_of(arg)).collect(), row.1.clone()))
         .collect();
     let names = |pairs: &[(&str, &str)]| -> Vec<String> {
         pairs.iter().map(|pair| pair.0.to_owned()).collect()
@@ -2311,9 +2323,11 @@ fn the_plan_and_the_full_runner_agree_on_taplo_stand_ins() {
     let (ran, expected) = widened_parity(case, &make, &around);
     assert_eq!(without_program(ran.clone()), expected);
     assert!(
-        ran.iter().any(|(argv, _)| argv
-            .iter()
-            .any(|arg| arg.contains("dx-taplo-schemas") && arg.starts_with("file://"))),
+        ran.iter().any(|row| {
+            let argv = &row.0;
+            argv.iter()
+                .any(|arg| arg.contains("dx-taplo-schemas") && arg.starts_with("file://"))
+        }),
         "the stand-in is pinned: {ran:?}"
     );
 }
@@ -2356,7 +2370,7 @@ fn the_plan_and_the_full_runner_agree_on_markdown_siblings() {
     assert_eq!(without_program(ran.clone()), expected);
     assert!(
         ran.iter()
-            .any(|(argv, _)| argv.iter().any(|arg| arg.contains("b.md"))),
+            .any(|row| row.0.iter().any(|arg| arg.contains("b.md"))),
         "the sibling is named: {ran:?}"
     );
 }

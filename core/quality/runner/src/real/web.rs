@@ -40,13 +40,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let specs: Vec<(&str, &Path)> = pairs
                 .iter()
-                .map(|(workspace, absolute)| (workspace.as_str(), absolute.as_path()))
+                .map(|pair| (pair.0.as_str(), pair.1.as_path()))
                 .collect();
             let sibling_specs: Vec<(&str, &Path)> = call
                 .staged
                 .sibling_pairs
                 .iter()
-                .map(|(workspace, absolute)| (workspace.as_str(), absolute.as_path()))
+                .map(|pair| (pair.0.as_str(), pair.1.as_path()))
                 .collect();
             let kind_text = match call.config {
                 Some(path) => fs::read_to_string(path)
@@ -59,10 +59,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             let invocation = commands::markdown_check(&tool.binary, &specs, &sibling_specs, &kinds);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let workspaces: Vec<&str> = pairs
-                .iter()
-                .map(|(workspace, _)| workspace.as_str())
-                .collect();
+            let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
             let reported = parsed(
                 tool_id,
                 parse_markdown_findings(&out.stdout, out.code, &workspaces),
@@ -89,13 +86,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let names: Vec<String> = pairs
                 .iter()
-                .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+                .map(|pair| pair.1.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
@@ -141,7 +135,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .staged
                 .pairs
                 .iter()
-                .map(|(_, absolute)| absolute.as_path())
+                .map(|pair| pair.1.as_path())
                 .collect();
             let names: Vec<String> = refs
                 .iter()
@@ -181,13 +175,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let names: Vec<String> = pairs
                 .iter()
-                .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+                .map(|pair| pair.1.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = vale_check_invocation(tool, &refs, call.config)?;
@@ -210,10 +201,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let capability = call.capability;
             let config_dir = RealBackend::biome_config_dir(tool, scratch)?;
             let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
@@ -222,12 +210,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let cwd = scratch.root().join(&cwd_rel);
             let spelled: Vec<(String, &Path)> = pairs
                 .iter()
-                .map(|(_, absolute)| {
+                .map(|pair| {
+                    let absolute = &pair.1;
                     let shown = absolute.strip_prefix(&cwd).unwrap_or(absolute);
                     (shown.to_string_lossy().into_owned(), absolute.as_path())
                 })
                 .collect();
-            let names: Vec<&str> = spelled.iter().map(|(shown, _)| shown.as_str()).collect();
+            let names: Vec<&str> = spelled.iter().map(|pair| pair.0.as_str()).collect();
             let report = if capability == "format" {
                 parse_biome_format(&out.stdout, out.code, &names)
             } else {
@@ -237,8 +226,14 @@ pub(super) const TOOLS: &[ToolDef] = &[
             for found in &mut findings {
                 let absolute = spelled
                     .iter()
-                    .find(|(shown, _)| *shown == found.file)
-                    .map(|(_, absolute)| *absolute)
+                    .find(|pair| {
+                        let shown = &pair.0;
+                        *shown == found.file
+                    })
+                    .map(|pair| {
+                        let absolute = &pair.1;
+                        *absolute
+                    })
                     .ok_or_else(|| super::RunnerError::UnplaceableFinding {
                         tool_id: tool_id.to_owned(),
                         detail: format!("finding names unstaged file: {}", found.file),
@@ -255,13 +250,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let names: Vec<String> = pairs
                 .iter()
-                .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+                .map(|pair| pair.1.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
@@ -290,12 +282,14 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 return Err(missing_base(tool_id));
             };
             let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-            for (workspace, absolute) in pairs {
+            for pair in pairs {
+                let workspace = &pair.0;
+                let absolute = &pair.1;
                 let real = fs::canonicalize(absolute)
                     .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
                 owned.push((dx_path::without_verbatim(&real), absolute));
             }
-            let path_refs: Vec<&Path> = owned.iter().map(|(real, _)| real.as_path()).collect();
+            let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
             let invocation = commands::gplint_check(&launch, &path_refs, cfg)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -311,20 +305,21 @@ pub(super) const TOOLS: &[ToolDef] = &[
             }
             let real_names: Vec<String> = owned
                 .iter()
-                .map(|(real, _)| real.to_string_lossy().into_owned())
+                .map(|pair| pair.0.to_string_lossy().into_owned())
                 .collect();
             let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
             let mut findings = parsed(tool_id, parse_gplint(&out.stdout, out.code, &real_strs))?;
             for found in &mut findings {
-                for ((real, _), (workspace, _)) in owned.iter().zip(pairs.iter()) {
+                for (real_pair, workspace_pair) in owned.iter().zip(pairs.iter()) {
                     found.finding.message = found
                         .finding
                         .message
-                        .replace(real.to_string_lossy().as_ref(), workspace);
+                        .replace(real_pair.0.to_string_lossy().as_ref(), &workspace_pair.0);
                 }
-                if let Some((_, absolute)) = owned
+                if let Some(absolute) = owned
                     .iter()
-                    .find(|(real, _)| real.to_string_lossy() == found.file.as_str())
+                    .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
+                    .map(|pair| &pair.1)
                 {
                     found.file = absolute.to_string_lossy().into_owned();
                 }
@@ -339,13 +334,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let names: Vec<String> = pairs
                 .iter()
-                .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+                .map(|pair| pair.1.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
@@ -371,13 +363,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let names: Vec<String> = pairs
                 .iter()
-                .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+                .map(|pair| pair.1.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
@@ -412,26 +401,20 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let config = call.config;
             let launch = ResolvedTool::direct(tool_id, &tool.binary);
             let invocation = commands::prettier_check(&launch, &refs, config)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let workspaces: Vec<&str> = pairs
-                .iter()
-                .map(|(workspace, _)| workspace.as_str())
-                .collect();
+            let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
             let report = parse_prettier_check_with_sources(
                 &out.stderr,
                 out.code,
                 &workspaces,
                 |workspace| {
-                    let (_, absolute) = pairs.iter().find(|(known, _)| known == workspace)?;
-                    fs::read_to_string(absolute).ok()
+                    let found = pairs.iter().find(|pair| pair.0 == workspace)?;
+                    fs::read_to_string(&found.1).ok()
                 },
             );
             let mut findings = parsed(tool_id, report)?;
@@ -449,13 +432,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs
-                .iter()
-                .map(|(_, absolute)| absolute.as_path())
-                .collect();
+            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
             let names: Vec<String> = pairs
                 .iter()
-                .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+                .map(|pair| pair.1.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
@@ -478,7 +458,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let names: Vec<String> = pairs
                 .iter()
-                .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+                .map(|pair| pair.1.to_string_lossy().into_owned())
                 .collect();
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let config = call.config;
@@ -704,16 +684,19 @@ fn taplo_stand_ins(
     tool: &RealTool,
     root: &Path,
 ) -> Result<Option<json_schema::Config>, RunnerError> {
-    let Some((rel, bytes)) = tool
+    let Some(entry) = tool
         .tool_files
         .iter()
         .find(|entry| entry.0 == TAPLO_SCHEMAS_REL)
     else {
         return Ok(None);
     };
-    json_schema::parse_config(&super::explicit_steps::staged_path(root, rel), bytes)
-        .map(Some)
-        .map_err(|err| execution(tool_id, err))
+    json_schema::parse_config(
+        &super::explicit_steps::staged_path(root, &entry.0),
+        &entry.1,
+    )
+    .map(Some)
+    .map_err(|err| execution(tool_id, err))
 }
 
 fn taplo_typecheck(
@@ -727,7 +710,8 @@ fn taplo_typecheck(
     let mut plain: Vec<&Path> = Vec::new();
     let mut pinned: Vec<(&Path, String)> = Vec::new();
     let mut findings = Vec::new();
-    for (_, absolute) in &call.staged.pairs {
+    for pair in &call.staged.pairs {
+        let absolute = &pair.1;
         let Some(url) = remote_schema(absolute) else {
             plain.push(absolute);
             continue;
@@ -757,7 +741,9 @@ fn taplo_typecheck(
     if !plain.is_empty() {
         run(&plain, None)?;
     }
-    for (path, local) in &pinned {
+    for pair in &pinned {
+        let path = &pair.0;
+        let local = &pair.1;
         run(slice::from_ref(path), Some(local))?;
     }
     Ok(findings)

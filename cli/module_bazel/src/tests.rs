@@ -486,25 +486,29 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let source = "pip.parse(\n    target_settings = {\"\": [\"@@//a:b\"]},\n    requirements_by_platform = {\"//:r.txt\": \"linux_*\", KEY: f()},\n)\n";
     let file = parse(source);
     let call = &file.calls()[0];
-    let text = |value: &Value| match value {
-        Value::Str(literal) => literal.value.clone(),
-        other
-        @ (&Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. }) => {
+    let text = |value: &Value| match *value {
+        Value::Str(ref literal) => literal.value.clone(),
+        ref
+        other @ (Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. }) => {
             panic!("not a string: {other:?}")
         }
     };
-    let Some(Value::Dict(settings)) = call.arg("target_settings") else {
+    let Some(settings) = call.arg("target_settings").and_then(Value::as_dict) else {
         panic!("target_settings is not a dict");
     };
     assert_eq!(settings.len(), 1);
     assert_eq!(text(&settings[0].0), "");
-    let Value::List(items) = &settings[0].1 else {
+    let Value::List(ref items) = settings[0].1 else {
         panic!("value is not a list");
     };
     assert_eq!(items.iter().map(text).collect::<Vec<_>>(), ["@@//a:b"]);
-    let Some(Value::Dict(platforms)) = call.arg("requirements_by_platform") else {
+    let Some(platforms) = call
+        .arg("requirements_by_platform")
+        .and_then(Value::as_dict)
+    else {
         panic!("requirements_by_platform is not a dict");
     };
+    assert_eq!(platforms.len(), 2);
     assert_eq!(text(&platforms[0].0), "//:r.txt");
     assert_eq!(text(&platforms[0].1), "linux_*");
     assert_eq!(platforms[1].0, Value::Ident("KEY".to_owned()));
@@ -1934,17 +1938,28 @@ fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
 
 #[test]
 fn value_accessors_view_only_their_own_variant() {
-    let module = parse(
-        "demo(name = \"a\", items = [\"x\"], word = True, table = {\"k\": \"v\"})\n",
-    );
+    let module =
+        parse("demo(name = \"a\", items = [\"x\"], word = True, table = {\"k\": \"v\"})\n");
     let call = module.calls_named("demo").next().expect("call");
     assert_eq!(
-        call.arg("name").and_then(Value::as_str_literal).map(|literal| literal.value.as_str()),
+        call.arg("name")
+            .and_then(Value::as_str_literal)
+            .map(|literal| literal.value.as_str()),
         Some("a")
     );
-    assert_eq!(call.arg("items").and_then(Value::as_list).map(<[Value]>::len), Some(1));
+    assert_eq!(
+        call.arg("items")
+            .and_then(Value::as_list)
+            .map(<[Value]>::len),
+        Some(1)
+    );
     assert_eq!(call.arg("word").and_then(Value::as_ident), Some("True"));
-    assert_eq!(call.arg("table").and_then(Value::as_dict).map(<[(Value, Value)]>::len), Some(1));
+    assert_eq!(
+        call.arg("table")
+            .and_then(Value::as_dict)
+            .map(<[(Value, Value)]>::len),
+        Some(1)
+    );
     assert!(call.arg("name").and_then(Value::as_list).is_none());
     assert!(call.arg("items").and_then(Value::as_str_literal).is_none());
     assert!(call.arg("word").and_then(Value::as_dict).is_none());

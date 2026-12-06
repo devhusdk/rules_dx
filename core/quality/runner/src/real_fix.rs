@@ -742,7 +742,8 @@ impl RealBackend {
                 let staged = files
                     .staged
                     .map_or_else(|| super::staging::staged_names(tool), <[&str]>::to_vec);
-                let classpath = super::staging::scalafix_classpath(&staged, scratch.root()).classpath;
+                let classpath =
+                    super::staging::scalafix_classpath(&staged, scratch.root()).classpath;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
                 let context = commands::ScalafixContext {
                     config: &config,

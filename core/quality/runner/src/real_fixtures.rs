@@ -188,7 +188,10 @@ fn assert_hermetic_with(env: &[(OsString, OsString)], allow_scratch_home: bool) 
     assert_eq!(pinned("TEMP"), tmpdir, "TEMP matches TMPDIR");
     assert_eq!(pinned("TMP"), tmpdir, "TMP matches TMPDIR");
     assert!(
-        !env.iter().any(|(key, _)| folded(key) == "PATH"),
+        !env.iter().any(|item| {
+            let key = &item.0;
+            folded(key) == "PATH"
+        }),
         "PATH is never set"
     );
     for denied in [
@@ -214,7 +217,11 @@ fn assert_hermetic_with(env: &[(OsString, OsString)], allow_scratch_home: bool) 
                 .filter(|pair| folded(&pair.0) == denied)
                 .all(|pair| Path::new(&pair.1).starts_with(Path::new(&tmpdir)));
         assert!(
-            scratch_home || env.iter().all(|(key, _)| folded(key) != denied),
+            scratch_home
+                || env.iter().all(|item| {
+                    let key = &item.0;
+                    folded(key) != denied
+                }),
             "{denied} never leaks"
         );
     }
@@ -1386,15 +1393,15 @@ pub(super) fn roundtrip_redocly(
 }
 
 fn notebook_cell_text(cell: &serde_json::Value) -> String {
-    match &cell["source"] {
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Array(lines) => {
+    match cell["source"] {
+        serde_json::Value::String(ref text) => text.clone(),
+        serde_json::Value::Array(ref lines) => {
             lines.iter().filter_map(serde_json::Value::as_str).collect()
         }
-        &serde_json::Value::Null
-        | &serde_json::Value::Bool(_)
-        | &serde_json::Value::Number(_)
-        | &serde_json::Value::Object(_) => String::new(),
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::Object(_) => String::new(),
     }
 }
 
@@ -1583,7 +1590,11 @@ fn hermetic_env(home: Option<&str>) -> Vec<(OsString, OsString)> {
         ("TZ", "UTC"),
     ]
     .iter()
-    .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+    .map(|item| {
+        let key = &item.0;
+        let value = &item.1;
+        (OsString::from(key), OsString::from(value))
+    })
     .collect();
     if let Some(home_dir) = home {
         env.push((OsString::from("HOME"), OsString::from(home_dir)));

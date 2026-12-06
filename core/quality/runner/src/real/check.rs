@@ -55,11 +55,13 @@ impl RealBackend {
                 .pairs
                 .iter()
                 .chain(staged.resolve_pairs.iter())
-                .map(|(ws, _)| ws.as_str()),
+                .map(|row| row.0.as_str()),
         );
         let mut groups: alloc::collections::BTreeSet<(String, String, String)> =
             collections::BTreeSet::new();
-        for (ws, absolute) in &staged.pairs {
+        for row in &staged.pairs {
+            let ws = &row.0;
+            let absolute = &row.1;
             if cue_module_file(ws) {
                 continue;
             }
@@ -70,11 +72,12 @@ impl RealBackend {
         let owned_paths: Vec<String> = staged
             .pairs
             .iter()
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|row| row.1.to_string_lossy().into_owned())
             .collect();
         let owned: Vec<&str> = owned_paths.iter().map(String::as_str).collect();
         let mut known_paths: Vec<String> = owned.iter().map(|path| (*path).to_owned()).collect();
-        for (_, absolute) in &staged.resolve_pairs {
+        for row in &staged.resolve_pairs {
+            let absolute = &row.1;
             let text = absolute.to_string_lossy().into_owned();
             if !known_paths.contains(&text) {
                 known_paths.push(text);
@@ -83,7 +86,10 @@ impl RealBackend {
         let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
         let mut findings = Vec::new();
         let mut reported = Vec::new();
-        for (root, dir, package) in &groups {
+        for row in &groups {
+            let root = &row.0;
+            let dir = &row.1;
+            let package = &row.2;
             let target = PathBuf::from(cue_vet_spec(root, dir, package));
             let invocation = commands::cue_vet(&tool.binary, &[target.as_path()], root);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
@@ -124,13 +130,10 @@ impl RealBackend {
         B: Fn(&[&Path]) -> Result<Invocation, RunnerError>,
         P: Fn(&ChildOutput, &[&str]) -> Result<Vec<FileFinding>, RunnerError>,
     {
-        let refs: Vec<&Path> = pairs
-            .iter()
-            .map(|(_, absolute)| absolute.as_path())
-            .collect();
+        let refs: Vec<&Path> = pairs.iter().map(|row| row.1.as_path()).collect();
         let names: Vec<String> = pairs
             .iter()
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|row| row.1.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         let batches = match (commands::transport_for(tool_id), self.replay.as_ref()) {
@@ -192,11 +195,12 @@ impl RealBackend {
         let owned_paths: Vec<String> = staged
             .pairs
             .iter()
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|row| row.1.to_string_lossy().into_owned())
             .collect();
         let owned: Vec<&str> = owned_paths.iter().map(String::as_str).collect();
         let mut known_paths: Vec<String> = owned.iter().map(|path| (*path).to_owned()).collect();
-        for (_, absolute) in &staged.resolve_pairs {
+        for row in &staged.resolve_pairs {
+            let absolute = &row.1;
             let text = absolute.to_string_lossy().into_owned();
             if !known_paths.contains(&text) {
                 known_paths.push(text);
@@ -205,7 +209,9 @@ impl RealBackend {
         let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
         let mut findings: Vec<FileFinding> = Vec::new();
         let mut reported = Vec::new();
-        for (ws, absolute) in &staged.pairs {
+        for row in &staged.pairs {
+            let ws = &row.0;
+            let absolute = &row.1;
             let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
             let load_only = pkl_load_only(&text);
@@ -258,10 +264,11 @@ impl RealBackend {
         let owned: Vec<String> = staged
             .pairs
             .iter()
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|row| row.1.to_string_lossy().into_owned())
             .collect();
         let mut known_paths = owned.clone();
-        for (_, absolute) in &staged.resolve_pairs {
+        for row in &staged.resolve_pairs {
+            let absolute = &row.1;
             let text = absolute.to_string_lossy().into_owned();
             if !known_paths.contains(&text) {
                 known_paths.push(text);
@@ -271,7 +278,10 @@ impl RealBackend {
         let sources: Vec<(String, PathBuf)> = staged
             .pairs
             .iter()
-            .filter(|(ws, _)| super::has_extension(ws, "tf") || ws.ends_with(".tf.json"))
+            .filter(|row| {
+                let ws = &row.0;
+                super::has_extension(ws, "tf") || ws.ends_with(".tf.json")
+            })
             .cloned()
             .collect();
         let mut findings: Vec<FileFinding> = Vec::new();
@@ -282,17 +292,11 @@ impl RealBackend {
             } else {
                 scratch.root().join(&dir)
             };
-            let Some((_, _, first)) = members.first() else {
+            let Some(first) = members.first().map(|member| &member.2) else {
                 continue;
             };
             let refused = super::config_tools::terraform_init_problems(
-                self,
-                tool_id,
-                tool,
-                scratch,
-                &abs_dir,
-                &owned,
-                first,
+                self, tool_id, tool, scratch, &abs_dir, &owned, first,
             )?;
             if !refused.is_empty() {
                 for item in refused {
@@ -354,7 +358,9 @@ impl RealBackend {
             .map(String::as_str)
             .collect();
         let mut lines = Vec::with_capacity(pairs.len());
-        for (workspace, absolute) in pairs {
+        for row in pairs {
+            let workspace = &row.0;
+            let absolute = &row.1;
             let kind = if super::has_extension(workspace, "mli") {
                 ("intf", "cmti")
             } else {
@@ -405,7 +411,7 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("read {}: {err}", report.display())))?;
         let names: Vec<String> = pairs
             .iter()
-            .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
+            .map(|row| row.1.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         parsed(tool_id, parse_zanuda(&bytes, out.code, &strs))
@@ -519,7 +525,8 @@ fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
 
 pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGroups {
     let mut groups = DirGroups::new();
-    for (_, absolute) in pairs {
+    for row in pairs {
+        let absolute = &row.1;
         let rel = absolute.strip_prefix(root).unwrap_or(absolute);
         let dir = rel
             .parent()

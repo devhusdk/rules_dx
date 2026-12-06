@@ -542,6 +542,11 @@ fn spawn_argv(tool_id: &str, invocation: &Invocation) -> Vec<OsString> {
     argv
 }
 
+/// The only item of a slice, and nothing when it holds none or several.
+fn sole<T>(items: &[T]) -> Option<&T> {
+    items.first().filter(|_| items.len() == 1)
+}
+
 fn has_extension<P: AsRef<Path>>(path: P, extension: &str) -> bool {
     path.as_ref()
         .extension()
@@ -592,6 +597,13 @@ mod tests {
 
     fn out(scratch: &dx_test_scratch::TempDir) -> PathBuf {
         scratch.path().join("out")
+    }
+
+    #[test]
+    fn sole_yields_only_a_single_item() {
+        assert_eq!(super::sole::<u8>(&[]), None);
+        assert_eq!(super::sole(&[7u8]), Some(&7u8));
+        assert_eq!(super::sole(&[7u8, 8u8]), None);
     }
 
     #[test]

@@ -39,7 +39,7 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("weeder config: {err}")))?;
         let invocation = commands::weeder_check(&tool.binary, &config, &hie);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
-        let names: Vec<&str> = staged.pairs.iter().map(|(rel, _)| rel.as_str()).collect();
+        let names: Vec<&str> = staged.pairs.iter().map(|entry| entry.0.as_str()).collect();
         let mut findings = parsed(
             tool_id,
             parse_weeder(&out.stdout, &out.stderr, out.code, &names),

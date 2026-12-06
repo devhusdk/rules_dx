@@ -14,7 +14,7 @@ pub(super) const SPLIT: SplitCheck = SplitCheck {
     each_file: true,
     id: "bicep",
     invocation: Some(|input| {
-        let [file] = input.refs else {
+        let Some(file) = super::sole(input.refs) else {
             return Err(execution(
                 "bicep",
                 "bicep checks one file per spawn".to_owned(),

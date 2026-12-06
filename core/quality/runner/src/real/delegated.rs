@@ -774,7 +774,7 @@ impl RealBackend {
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
-        let &[ref path] = tool.upstream_diagnostics.as_slice() else {
+        let Some(path) = super::sole(&tool.upstream_diagnostics) else {
             return Err(execution(
                 tool_id,
                 format!(

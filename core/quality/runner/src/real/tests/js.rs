@@ -464,7 +464,7 @@ fn prettier_config_argv_ending(
         .iter()
         .filter_map(|arg| arg.strip_prefix("--dx-config="))
         .collect();
-    let [config] = bound.as_slice() else {
+    let Some(config) = sole(&bound) else {
         return Err(io::Error::other("hinted config passes one --dx-config"));
     };
     for reserved in ["--config", "--no-config", "--ignore-path"] {

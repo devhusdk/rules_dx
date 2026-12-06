@@ -7,8 +7,7 @@ use super::check::{
     terraform_mirrors,
 };
 use super::config_tools::{
-    ARM_DIR_REL,
-    DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
+    ARM_DIR_REL, DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
     preflight_invocation, structure_test_configs, trivy_severities,
 };
 use super::schema::{breaking_image, check_buf_config, matching_import};
@@ -340,7 +339,11 @@ pub(super) fn plan(
                 .collect();
             let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
             // `--dir` once per file, as the full runner passes it; `${files}` would expand to one flag.
-            vec![commands::pmd_check(binary, &refs, required(tool_id, input)?)]
+            vec![commands::pmd_check(
+                binary,
+                &refs,
+                required(tool_id, input)?,
+            )]
         }
         "buf" => buf_steps(input, files, around, root, &mut made)?,
         "fortitude" => fortitude_steps(input, files),
@@ -377,11 +380,7 @@ pub(super) fn plan(
 }
 
 /// One sqlfluff spawn per config and dialect over the stage's staged files. A merged config of nested `.sqlfluff` files is written by exec, as the full runner writes it beside the files.
-fn sqlfluff(
-    input: &CheckInput<'_>,
-    files: &[String],
-    root: &str,
-) -> Result<Explicit, RunnerError> {
+fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "sqlfluff";
     let config = required(TOOL, input)?;
     let staged: Vec<PathBuf> = files
@@ -676,12 +675,12 @@ fn buf_config_text(
 ) -> Result<Option<String>, RunnerError> {
     const TOOL: &str = "buf";
     let bytes = if input.config.is_some() {
-        Some(
-            input
-                .tool
-                .bound_config()
-                .ok_or_else(|| execution(TOOL, "read config: the bound config was not staged".to_owned()))?,
-        )
+        Some(input.tool.bound_config().ok_or_else(|| {
+            execution(
+                TOOL,
+                "read config: the bound config was not staged".to_owned(),
+            )
+        })?)
     } else {
         around
             .sources
@@ -750,9 +749,7 @@ fn qmllint_steps(
             decoded.push((staged_path(input.scratch_root, &source.path), body));
         }
     }
-    let roots = qml_import_roots_of_texts(
-        decoded.iter().map(|pair| (pair.0.as_path(), pair.1)),
-    );
+    let roots = qml_import_roots_of_texts(decoded.iter().map(|pair| (pair.0.as_path(), pair.1)));
     if let Some(config) = input.config {
         let mut placed: Vec<PathBuf> = Vec::new();
         for file in &staged {
@@ -980,11 +977,9 @@ fn dialyzer_steps(
     made: &mut Made,
 ) -> Result<Vec<Invocation>, RunnerError> {
     const TOOL: &str = "dialyzer";
-    let Some(setup) = super::scripting::dialyzer_setup(
-        &input.tool.binary,
-        input.staged,
-        input.scratch_root,
-    ) else {
+    let Some(setup) =
+        super::scripting::dialyzer_setup(&input.tool.binary, input.staged, input.scratch_root)
+    else {
         return Ok(Vec::new());
     };
     made.files.push((
@@ -1292,7 +1287,8 @@ fn terraform(
 ) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "terraform";
     let preflight = preflight_binary(TOOL, input.tool)?;
-    let (mirrors, stand_in) = terraform_mirrors(input.tool, Path::new(EXECROOT), input.scratch_root);
+    let (mirrors, stand_in) =
+        terraform_mirrors(input.tool, Path::new(EXECROOT), input.scratch_root);
     let mut made = Made::default();
     if stand_in {
         for empty in &mirrors {

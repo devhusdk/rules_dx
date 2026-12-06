@@ -78,9 +78,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let mut findings = Vec::new();
             for pair in pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
-                let file = dx_path::without_verbatim(&fs::canonicalize(absolute).map_err(
-                    |err| execution(call.tool_id, format!("resolve {workspace}: {err}")),
-                )?);
+                let file =
+                    dx_path::without_verbatim(&fs::canonicalize(absolute).map_err(|err| {
+                        execution(call.tool_id, format!("resolve {workspace}: {err}"))
+                    })?);
                 let invocation = commands::flatc_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;

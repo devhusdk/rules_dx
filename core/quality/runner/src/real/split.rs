@@ -330,7 +330,10 @@ pub(crate) fn split_stage(
 ) -> Result<Stage, RunnerError> {
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
-    if spawns_check(check, tool) && !tool.search_paths.is_empty() && !super::reads_search_paths(tool_id) {
+    if spawns_check(check, tool)
+        && !tool.search_paths.is_empty()
+        && !super::reads_search_paths(tool_id)
+    {
         return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
     let scratch = fresh_scratch(&backend.scratch_parent, tool_id)?;
@@ -418,7 +421,7 @@ fn made_by_check(
 fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>, RunnerError> {
     match (tool_id, input.capability) {
         ("bicep", "format") => {
-            let [file] = input.refs else {
+            let Some(file) = super::sole(input.refs) else {
                 return Err(execution(
                     tool_id,
                     "bicep checks one file per spawn".to_owned(),

@@ -195,6 +195,11 @@ cross_lint_fixture(
     target = "//rust/tests/conformance:lint_not_windows",
 )
 
+rust_lint_update(
+    name = "lint_not_windows_lint_update",
+    targets = ["//rust/tests/conformance:lint_not_windows"],
+)
+
 cross_lint_fixture(
     name = "lint_runtime_inputs",
     hosts = HOST_PLATFORMS,

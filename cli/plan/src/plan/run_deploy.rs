@@ -5,6 +5,9 @@ use crate::args;
 use crate::args::BuildMode;
 pub use dx_process_core::shell::{join as shell_join, word as shell_quote};
 
+/// The cquery `--output=starlark` expression that prints each label, then `incompatible` when it is incompatible with the target platform, or else its files.
+pub const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {}) else ' '.join([f.path for f in target.files.to_list()]))";
+
 /// Plan run targets.
 #[inline]
 ///
@@ -61,6 +64,37 @@ pub fn plan_run_build(
         startup_options,
     )?;
     let summary = format!("Running run build for {}", targets.join(" "));
+    Ok(BuildPlan { argv, summary })
+}
+
+/// Plan the cquery that tells which run targets are incompatible, under the same options as their build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn run_probe(
+    targets: &[String],
+    bazel_options: &[String],
+    build_mode: BuildMode,
+    startup_options: &[String],
+) -> Result<BuildPlan, DxError> {
+    let argv = super::bazel_argv(
+        "cquery",
+        &super::build_mode_options(
+            Some(build_mode),
+            &args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
+        ),
+        &[
+            "--keep_going".to_owned(),
+            "--output=starlark".to_owned(),
+            PROBE_EXPR.to_owned(),
+        ],
+        &[],
+        &[targets.join(" + ")],
+        startup_options,
+    )?;
+    let summary = format!("Probing run targets {}", targets.join(" "));
     Ok(BuildPlan { argv, summary })
 }
 

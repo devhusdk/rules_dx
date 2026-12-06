@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        Harness, event, event_kinds, events_of_kind, graph_rule, invocation, json_events,
+        Harness, ProbeRun, event, event_kinds, events_of_kind, graph_rule, invocation, json_events,
     };
     use super::*;
     use core::cell::RefCell;
@@ -262,6 +262,147 @@ mod tests {
                 "{words:?}"
             );
         }
+    }
+
+    fn probe_skips(harness: &Harness, words: &[&str], codes: &[Option<i32>]) -> (ProbeRun, String) {
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let mut run = harness.probe_streams(&invocation(words), codes, &mut out, &mut err);
+        run.out = String::from_utf8(out).expect("stdout");
+        (run, String::from_utf8(err).expect("stderr"))
+    }
+
+    #[test]
+    fn run_skips_each_incompatible_target_with_one_line() {
+        let harness = Harness::new("run-skip-some");
+        harness.query.script_stdout(
+            "@@//b:bin incompatible\n@@//a:bin bazel-out/k8-fastbuild/bin/a/bin\n@@//c:bin incompatible\n",
+        );
+        let (run, err) = probe_skips(
+            &harness,
+            &["run", "//a:bin", "//b:bin", "//c:bin"],
+            &[Some(0i32), Some(0i32)],
+        );
+        assert_eq!(run.code, 0i32, "{err}");
+        let probe = harness.query.calls.borrow();
+        assert_eq!(probe.len(), 1, "{probe:?}");
+        assert!(probe[0].contains(&"cquery".to_owned()), "{probe:?}");
+        assert!(probe[0].contains(&"--keep_going".to_owned()), "{probe:?}");
+        assert!(
+            probe[0].contains(&"//a:bin + //b:bin + //c:bin".to_owned()),
+            "{probe:?}"
+        );
+        let skips: Vec<&str> = err
+            .lines()
+            .filter(|line| line.contains("skipped"))
+            .collect();
+        assert_eq!(
+            skips,
+            [
+                "dx: skipped //b:bin: incompatible with this platform",
+                "dx: skipped //c:bin: incompatible with this platform",
+            ],
+            "{err}"
+        );
+        assert_eq!(run.argv.len(), 2, "{run:?}");
+        for argv in &run.argv {
+            assert!(argv.contains(&"//a:bin".to_owned()), "{run:?}");
+            assert!(!argv.contains(&"//b:bin".to_owned()), "{run:?}");
+            assert!(!argv.contains(&"//c:bin".to_owned()), "{run:?}");
+        }
+    }
+
+    #[test]
+    fn run_skips_the_windows_updates_of_a_target_windows_cannot_build() {
+        let harness = Harness::new("run-skip-not-windows");
+        harness.query.script_stdout(concat!(
+            "@@//rust/tests:lint_not_windows_lint_update bazel-out/k8-fastbuild/bin/rust/tests/lint_not_windows_lint_update\n",
+            "@@//rust/tests:lint_not_windows_macos_arm64_lint_update bazel-out/k8-fastbuild/bin/rust/tests/lint_not_windows_macos_arm64_lint_update\n",
+            "@@//rust/tests:lint_not_windows_windows_arm64_lint_update incompatible\n",
+            "@@//rust/tests:lint_not_windows_windows_x86_64_lint_update incompatible\n",
+        ));
+        let (run, err) = probe_skips(
+            &harness,
+            &[
+                "run",
+                "//rust/tests:lint_not_windows_lint_update",
+                "//rust/tests:lint_not_windows_macos_arm64_lint_update",
+                "//rust/tests:lint_not_windows_windows_arm64_lint_update",
+                "//rust/tests:lint_not_windows_windows_x86_64_lint_update",
+            ],
+            &[Some(0i32), Some(0i32), Some(0i32)],
+        );
+        assert_eq!(run.code, 0i32, "{err}");
+        let skips: Vec<&str> = err
+            .lines()
+            .filter(|line| line.contains("skipped"))
+            .collect();
+        assert_eq!(
+            skips,
+            [
+                "dx: skipped //rust/tests:lint_not_windows_windows_arm64_lint_update: incompatible with this platform",
+                "dx: skipped //rust/tests:lint_not_windows_windows_x86_64_lint_update: incompatible with this platform",
+            ],
+            "{err}"
+        );
+        let windows = [
+            "//rust/tests:lint_not_windows_windows_arm64_lint_update".to_owned(),
+            "//rust/tests:lint_not_windows_windows_x86_64_lint_update".to_owned(),
+        ];
+        assert_eq!(run.argv.len(), 3, "{run:?}");
+        for argv in &run.argv {
+            assert!(!windows.iter().any(|label| argv.contains(label)), "{run:?}");
+        }
+    }
+
+    #[test]
+    fn run_json_reports_each_skipped_target_as_a_notice() {
+        let harness = Harness::new("run-skip-json");
+        harness
+            .query
+            .script_stdout("//b:bin incompatible\n//a:bin bazel-out/k8-fastbuild/bin/a/bin\n");
+        let (run, _) = probe_skips(
+            &harness,
+            &["run", "//a:bin", "//b:bin", "--output=json"],
+            &[Some(0i32), Some(0i32)],
+        );
+        assert_eq!(run.code, 0i32, "{}", run.out);
+        let events = json_events(&run.out);
+        let notices: Vec<_> = events_of_kind(&events, "notice")
+            .into_iter()
+            .filter(|notice| notice["code"] == "targets_skipped")
+            .collect();
+        assert_eq!(notices.len(), 1, "{}", run.out);
+        assert_eq!(
+            notices[0]["message"],
+            serde_json::json!("skipped //b:bin: incompatible with this platform"),
+            "{}",
+            run.out
+        );
+    }
+
+    #[test]
+    fn run_fails_when_every_target_is_incompatible() {
+        let harness = Harness::new("run-skip-all");
+        harness
+            .query
+            .script_stdout("@@//a:bin incompatible\n@@//b:bin incompatible\n");
+        let (run, err) = probe_skips(&harness, &["run", "//a:bin", "//b:bin"], &[Some(0i32)]);
+        assert_eq!(run.code, dx_process::pre_exec_code(), "{err}");
+        assert!(run.argv.is_empty(), "{run:?}");
+        assert!(
+            err.contains("every run target is incompatible with this platform: //a:bin //b:bin"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn run_one_target_leaves_incompatibility_to_bazel() {
+        let harness = Harness::new("run-skip-one");
+        let (run, err) = probe_skips(&harness, &["run", "//a:bin"], &[Some(0i32), Some(0i32)]);
+        assert_eq!(run.code, 0i32, "{err}");
+        assert!(harness.query.calls.borrow().is_empty(), "{err}");
+        assert!(!err.contains("skipped"), "{err}");
     }
 
     #[test]
@@ -849,19 +990,24 @@ mod tests {
     }
 }
 
+use super::lock_tools::{incompatible_keys, label_key};
 use dx_exec_core::common::{
-    AppExit, CODE_APPLICATION_FAILED, CODE_INVALID_ARGUMENTS, Env, app_exited_line,
-    app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
-    pre_exec, report_dx_error, resolve_failed, run_bazel, run_bazel_app,
-    run_bazel_app_withdrawable, run_bazel_withdrawable,
+    AppExit, CODE_APPLICATION_FAILED, CODE_INVALID_ARGUMENTS, CODE_TARGETS_SKIPPED, Env, Failure,
+    app_exited_line, app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built,
+    emit_event, kept_child, pre_exec, report_dx_error, report_failure, resolve_failed, run_bazel,
+    run_bazel_app, run_bazel_app_withdrawable, run_bazel_withdrawable,
 };
 use dx_exec_core::failure;
+use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_output::validation;
-use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, operation_event};
+use dx_output::{
+    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
+    operation_event,
+};
 use dx_plan::args::Invocation;
-use dx_plan::plan::{BuildPlan, plan_run, plan_run_build};
+use dx_plan::plan::{BuildPlan, plan_run, plan_run_build, run_probe};
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::resolve_run;
+use dx_plan::resolve::{QueryRunner, resolve_run};
 use dx_plan::slots::Phase;
 use std::io::Write;
 use std::path::Path;
@@ -1097,6 +1243,31 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
             return resolve_failed(invocation.output, out, err, &error);
         }
     };
+    let skipped = if targets.len() > 1 {
+        match incompatible_targets(invocation, query_runner, workspace, &targets) {
+            Ok(skipped) => skipped,
+            Err(message) => return pre_exec(invocation.output, out, err, &message),
+        }
+    } else {
+        Vec::new()
+    };
+    let runnable: Vec<String> = targets
+        .iter()
+        .filter(|target| !skipped.contains(target))
+        .cloned()
+        .collect();
+    if runnable.is_empty() {
+        let message = format!(
+            "every run target is incompatible with this platform: {}",
+            targets.join(" ")
+        );
+        return report_failure(
+            invocation.output,
+            out,
+            err,
+            &Failure::new(CODE_INVALID_SCOPE, &message, dx_process::pre_exec_code()),
+        );
+    }
     let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);
     let launcher = Launcher {
         invocation,
@@ -1105,7 +1276,54 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
         withdraw,
         workspace,
     };
-    run_targets(&launcher, out, err, &targets)
+    run_targets(&launcher, out, err, &runnable, &skipped)
+}
+
+/// A probe that cannot start or exits nonzero skips nothing: the build that follows reports the real error.
+fn incompatible_targets(
+    invocation: &Invocation,
+    query: &dyn QueryRunner,
+    workspace: &Path,
+    targets: &[String],
+) -> Result<Vec<String>, String> {
+    let plan = run_probe(
+        targets,
+        &invocation.quiet_bazel_options(),
+        invocation.build_mode(),
+        &invocation.bazel_startup_options,
+    )
+    .map_err(|error| error.to_string())?;
+    let Ok(result) = query.run_query(&plan.argv, workspace) else {
+        return Ok(Vec::new());
+    };
+    let incompatible = incompatible_keys(&String::from_utf8_lossy(&result.stdout));
+    Ok(targets
+        .iter()
+        .filter(|target| label_key(target).is_some_and(|key| incompatible.contains(&key)))
+        .cloned()
+        .collect())
+}
+
+fn report_skipped(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    skipped: &[String],
+) -> Result<(), i32> {
+    for target in skipped {
+        let message = format!("skipped {target}: incompatible with this platform");
+        match output {
+            OutputMode::Json => emit_built(
+                out,
+                notice_event(&NoticeEvent::info(CODE_TARGETS_SKIPPED, message)),
+            )?,
+            OutputMode::Text { quiet: _quiet } => {
+                dx_output::write_stderr(err, format_args!("dx: {message}\n"));
+            }
+            OutputMode::Diff => {}
+        }
+    }
+    Ok(())
 }
 
 fn withdrawn(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -1199,6 +1417,7 @@ fn run_targets(
     out: &mut dyn Write,
     err: &mut dyn Write,
     targets: &[String],
+    skipped: &[String],
 ) -> i32 {
     let invocation = launcher.invocation;
     let json = invocation.output == OutputMode::Json;
@@ -1216,6 +1435,9 @@ fn run_targets(
         if let Err(exit) = emit_run_operations(out, invocation.command.name(), targets) {
             return exit;
         }
+    }
+    if let Err(exit) = report_skipped(invocation.output, out, err, skipped) {
+        return exit;
     }
     if let Some(code) = launcher.prebuild(out, err, targets) {
         return code;

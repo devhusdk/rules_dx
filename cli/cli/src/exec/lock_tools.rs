@@ -272,13 +272,13 @@ mod tests {
     }
 }
 
+use dx_plan::plan::PROBE_EXPR;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{BazelHead, Runner};
 use dx_update::backend;
 use std::collections::HashMap;
 use std::path::Path;
 
-const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {}) else ' '.join([f.path for f in target.files.to_list()]))";
 const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_state_after_build"];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -427,6 +427,13 @@ fn probe_argv(head: &BazelHead, resolvers: &[&str]) -> Vec<String> {
     argv
 }
 
+pub(crate) fn incompatible_keys(stdout: &str) -> Vec<String> {
+    parse_probes(stdout)
+        .into_iter()
+        .filter_map(|(key, probe)| (probe == Probe::Incompatible).then_some(key))
+        .collect()
+}
+
 fn parse_probes(stdout: &str) -> HashMap<String, Probe> {
     stdout
         .lines()
@@ -461,7 +468,7 @@ fn query_failure(verb: &str, result: &QueryResult) -> String {
         )
 }
 
-fn label_key(label: &str) -> Option<String> {
+pub(crate) fn label_key(label: &str) -> Option<String> {
     let (_, target) = label.split_once("//")?;
     Some(if target.contains(':') {
         target.to_owned()

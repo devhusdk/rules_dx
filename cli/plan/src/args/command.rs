@@ -754,7 +754,7 @@ static RUN: CommandMeta = CommandMeta {
     scope_policy: "require",
     describe: "build and run runnable targets sequentially (labels/patterns; file/dir scopes need exactly one runnable)",
     usage: "Usage: dx run [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
-    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target, @repo//...), or workspace-relative files/dirs resolved via Bazel query. With no scope, runs the only executable target in the repo or lists up to 10 to choose from; file/dir scopes need exactly one runnable.",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target, @repo//...), or workspace-relative files/dirs resolved via Bazel query. With no scope, runs the only executable target in the repo or lists up to 10 to choose from; file/dir scopes need exactly one runnable. With several targets, dx skips each one incompatible with this platform and prints one line per skip; it fails when every target is incompatible.",
     is_managed: false,
     is_adoption: false,
     default_release: false,

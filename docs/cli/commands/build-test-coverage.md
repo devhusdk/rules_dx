@@ -74,6 +74,7 @@ dx run --release //app -- --port 8080
 - `--bazel-option <token>` passes one Bazel option to the build and the run. Repeat it for more.
 - With no scope, dx runs the only executable target under `//...`. If there are several, it fails with `pass one of: ...` and lists up to 10.
 - Labels and patterns run in the order you give. A file or directory scope must match exactly one runnable target.
+- With several targets, dx first runs a `cquery` to find the ones incompatible with this platform. It skips each of them and prints `dx: skipped <label>: incompatible with this platform` (a `targets_skipped` notice in JSON). If every target is incompatible, `dx run` fails with `invalid_scope`. A single target is left to Bazel.
 - The first app that exits nonzero stops the rest.
 - `dx run` never publishes. Use `dx deploy` for that. An apply flag is a usage error. `dx run` works with `CI=true`.
 - Text output prints `dx: <label> exited <code>` for each app. `dx run` writes no reports.

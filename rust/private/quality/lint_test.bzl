@@ -185,7 +185,7 @@ def _update_impl(ctx):
     env = {
         _BATCH_ENV: " ".join(entries),
         _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
-        _UPDATE_COMMAND_ENV: update_command(_test_label(ctx.label)),
+        _UPDATE_COMMAND_ENV: update_command(_test_label(ctx.label), ctx.attr.config),
     }
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
@@ -195,11 +195,12 @@ def _update_impl(ctx):
 
 lint_update = rule(
     implementation = _update_impl,
-    doc = "Records the clippy debt of many lint tests on every host they lint in one write of the table; run it with --update.",
+    doc = "Records the clippy debt of many lint tests in one write of the table; run it with --update.",
     executable = True,
     attrs = {
         "_checker": _ATTRS["_checker"],
         "canonical_host": _ATTRS["canonical_host"],
+        "config": _ATTRS["config"],
         "tests": attr.label_list(
             doc = "The lint tests to record.",
             allow_empty = False,

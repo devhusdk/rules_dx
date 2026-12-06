@@ -249,13 +249,17 @@ def _split_actions(ctx, shard, request_file, plan_inputs, exec_inputs, parse_inp
     parse_args.add("--shard", shard.name)
     ctx.actions.run(
         executable = ctx.executable._quality_parse,
-        inputs = [request_file, capture] + parse_inputs,
+        inputs = depset([request_file, capture], transitive = [parse_inputs]),
         outputs = [out],
         arguments = [parse_args],
         mnemonic = "DxQualityParse",
         execution_requirements = _QUALITY_WORKER,
         progress_message = "Dx quality parse " + shard.capability + " (" + shard.name + ") %{label}",
     )
+
+def _parse_inputs(files, resolve_depsets):
+    """The parse reads the sources, siblings, resolves and the lists naming them, so each must be an input beside the capture."""
+    return depset(files, transitive = resolve_depsets)
 
 def _real_attrs_for(table, tools):
     """Builds one shard attr set from the attrs in the tool table."""
@@ -627,6 +631,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     resolve_pairs = {}
     request_resolve_lists = []
     staged_inputs = []
+    resolve_depsets = []
     tool_env_entries = launch.env
     run_tools = launch.run_tools
     for tool in cfg.hook_order:
@@ -654,6 +659,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 list_files.append(roots)
             request_resolve_lists.append(request_list)
             staged_inputs.append(entry.files)
+            resolve_depsets.append(entry.files)
         for (ws_path, error) in found.reserved:
             if _staged([path_to_file, sibling_pairs, resolve_pairs], ws_path) != None:
                 fail(what + ": " + error)
@@ -769,7 +775,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     )
     if all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools]):
         plan_sources = source_inputs if any([cfg.tools[tool].get("reads_sources", False) for tool in stage_tools]) else []
-        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + dep_lists, out)
+        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources, depset(inputs, transitive = staged_inputs), _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values(), resolve_depsets), out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

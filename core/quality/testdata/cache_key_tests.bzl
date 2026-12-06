@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:bundles.bzl", "format", "lint")
-load(":all_languages.bzl", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_capnp_lint_aspect", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -145,4 +145,25 @@ quality_typecheck_runner_test = analysistest.make(
     _runner_only_impl,
     extra_target_under_test_aspects = [real_typecheck_aspect],
     config_settings = _TOML_TYPECHECK,
+)
+
+def _parse_inputs_impl(ctx):
+    """Checks the parse action lists every resolve file and resolve list the exec action stages, as the parse reads them to replay the full runner."""
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_under_test(env).actions
+    parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
+    execs = [a for a in actions if a.mnemonic.startswith("DxRealQuality")]
+    asserts.equals(env, 1, len(parses), "one parse action")
+    asserts.equals(env, 1, len(execs), "one exec action")
+    wanted = [f for f in execs[0].inputs.to_list() if "-resolves-" in f.basename or f.basename == ctx.attr.resolved]
+    asserts.true(env, len([f for f in wanted if f.basename == ctx.attr.resolved]) > 0, "exec stages no %s, so the test checks nothing" % ctx.attr.resolved)
+    known = [f.path for f in parses[0].inputs.to_list()]
+    asserts.equals(env, [], [f.path for f in wanted if f.path not in known], "parse does not list the resolves the exec stages")
+    return analysistest.end(env)
+
+quality_parse_inputs_capnp_test = analysistest.make(
+    _parse_inputs_impl,
+    attrs = {"resolved": attr.string(mandatory = True)},
+    extra_target_under_test_aspects = [real_capnp_lint_aspect],
+    config_settings = _DEFAULT,
 )

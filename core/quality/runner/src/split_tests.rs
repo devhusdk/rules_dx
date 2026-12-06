@@ -1539,6 +1539,41 @@ fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
 }
 
 #[test]
+fn pmd_plans_one_dir_flag_per_file_as_the_full_runner_passes_them() {
+    let java = Tool {
+        class: "java",
+        file: "a/A.java",
+        id: "pmd",
+    };
+    let (_dir, root, request) = tool_request(&java, "lint", "class A {}\n");
+    let second = root.join("a/B.java");
+    fs::write(&second, "class B {}\n").unwrap();
+    let ruleset = root.join("ruleset.xml");
+    fs::write(&ruleset, "<ruleset/>").unwrap();
+    edited(&request, |doc| {
+        doc["sources"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"workspace": "a/B.java", "exec": second.to_str().unwrap()}));
+        doc["stages"][0]["sources"] = json!(["a/A.java", "a/B.java"]);
+        let entry = &mut doc["tools"]["pmd"];
+        entry["config"] = json!("cfg/ruleset.xml");
+        entry["files"] =
+            json!([{"mirror_rel": "cfg/ruleset.xml", "exec": ruleset.to_str().unwrap()}]);
+    });
+    let output = root.join("plan.json");
+    plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+    let argv = check_argv(&Plan::from_json(&fs::read(&output).unwrap()).unwrap());
+    let dirs: Vec<&str> = argv
+        .windows(2)
+        .filter(|pair| pair[0] == "--dir")
+        .map(|pair| pair[1].as_str())
+        .collect();
+    assert_eq!(dirs.len(), 2, "{argv:?}");
+    assert!(dirs.iter().all(|dir| dir.contains("/a/")), "{argv:?}");
+}
+
+#[test]
 fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
     let tool = Tool {
         class: "markdown",

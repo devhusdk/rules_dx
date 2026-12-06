@@ -54,6 +54,8 @@ cc_binary(
         "//conditions:default": ["-fPIC"],
     }),
     data = ["@dx_qt//:qml_imports"],
+    # The Qt cells export their include paths as external ones, which a consumer without this feature compiles without (cl.exe then misses QCoreApplication).
+    features = ["external_include_paths"],
     linkstatic = False,
     local_defines = ['DX_QT_PINNED_VERSION=\\"' + QT_VERSION + '\\"'],
     tags = ["manual"],

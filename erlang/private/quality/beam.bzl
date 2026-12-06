@@ -20,8 +20,10 @@ TOOLS = {
         "engine": "split",
         "fallback": "=@rules_dx//erlang/private/tools:dialyzer",
         "kind": "setting",
+        "reads_staged_names": True,
         "resources": "heavy",
         "shard": "erlang",
+        "split_typecheck": True,
     },
     "elixirc": {
         "engine": "split",
@@ -127,7 +129,7 @@ def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     for index, plt in enumerate(plts):
         stage(tool_files, inputs, "dx-dialyzer/plt/%s-%s" % (("000" + str(index))[-3:], plt.basename), plt)
     _stage_beams(target, "dx-dialyzer", tool_files, inputs)
-    return real_context(tool_files = tool_files, inputs = inputs)
+    return real_context(early_inputs = list(target[BeamInfo].owned.to_list()), tool_files = tool_files, inputs = inputs)
 
 def _erlc_hook(target, _ctx, resolved, _capability, _what, _shared):
     if ErlcInfo not in target:

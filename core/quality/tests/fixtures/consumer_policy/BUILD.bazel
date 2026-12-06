@@ -212,6 +212,70 @@ workspace_policy(
 )
 
 quality_family(
+    name = "typechecked_erlang_family",
+    disabled = [
+        "audit",
+        "format",
+        "lint",
+    ],
+    family_id = "erlang",
+    typecheck = ["dialyzer"],
+)
+
+workspace_policy(
+    name = "typecheck_erlang_policy",
+    families = [":typechecked_erlang_family"],
+)
+
+quality_family(
+    name = "typechecked_graphql_family",
+    disabled = [
+        "audit",
+        "format",
+        "lint",
+    ],
+    family_id = "graphql",
+    typecheck = ["graphql_eslint"],
+)
+
+workspace_policy(
+    name = "typecheck_graphql_policy",
+    families = [":typechecked_graphql_family"],
+)
+
+quality_family(
+    name = "typechecked_rego_family",
+    disabled = [
+        "audit",
+        "format",
+        "lint",
+    ],
+    family_id = "rego",
+    typecheck = ["opa"],
+)
+
+workspace_policy(
+    name = "typecheck_rego_policy",
+    families = [":typechecked_rego_family"],
+)
+
+quality_family(
+    name = "typechecked_terraform_family",
+    disabled = [
+        "audit",
+        "format",
+        "lint",
+    ],
+    family_id = "terraform",
+    typecheck = ["terraform"],
+)
+
+workspace_policy(
+    name = "typecheck_terraform_policy",
+    families = [":typechecked_terraform_family"],
+)
+
+quality_family(
     name = "unconfigured_toml_family",
     family_id = "toml",
     lint = ["taplo"],

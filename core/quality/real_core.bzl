@@ -156,6 +156,8 @@ def real_tool_table_shape_error(table):
             return prefix + "runs the split engine outside the " + ", ".join(_SPLIT_KINDS) + " kinds"
         if spec.get("split_typecheck", False) and spec.get("engine") != "split":
             return prefix + "sets split_typecheck without the split engine"
+        if "typecheck" in spec["capabilities"] and not spec.get("split_typecheck", False):
+            return prefix + "runs typecheck without split_typecheck"
         if spec.get("reads_sources", False) and spec.get("engine") != "split":
             return prefix + "sets reads_sources without the split engine"
         if spec.get("reads_resolves", False) and spec.get("engine") != "split":
@@ -805,7 +807,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         plan_depsets = resolve_depsets if reads_resolves else []
         search_inputs = []
         for tool in stage_tools:
-            if cfg.tools[tool].get("reads_search_paths", False) and contexts.get(tool) != None:
+            if (cfg.tools[tool].get("reads_search_paths", False) or cfg.tools[tool].get("reads_staged_names", False)) and contexts.get(tool) != None:
                 search_inputs.extend(contexts[tool].early_inputs)
         _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources + plan_resolves + search_inputs, plan_depsets, depset(inputs, transitive = staged_inputs), _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets), out)
         inputs.append(request_file)

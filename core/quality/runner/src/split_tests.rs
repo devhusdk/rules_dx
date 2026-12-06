@@ -1,6 +1,7 @@
 use super::{parse, plan, run_request};
 use crate::entry::RunnerError;
 use alloc::collections::BTreeMap;
+use quality_adapter::terraform_preflight::SUBCOMMAND;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{
     Capture, Convergence, EXECROOT, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH,
@@ -2215,10 +2216,13 @@ fi"#,
     (dir, root, request)
 }
 
-/// The diagnostics of one chart check through plan, exec and parse, and through the full runner.
+/// The diagnostics of one request through plan, exec and parse, and through the full runner.
 #[cfg(unix)]
-fn helm_results(kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
-    let (dir, root, request) = helm_chart_request(kubeconform);
+fn split_and_full(
+    dir: dx_test_scratch::TempDir,
+    root: PathBuf,
+    request: PathBuf,
+) -> (QualityResult, QualityResult, Plan) {
     let (plan_path, planned) = planned_from(&root, &request);
     let capture_path = root.join("capture.json");
     quality_exec::run_files(
@@ -2241,6 +2245,12 @@ fn helm_results(kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
 }
 
 #[cfg(unix)]
+fn helm_results(kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
+    let (dir, root, request) = helm_chart_request(kubeconform);
+    split_and_full(dir, root, request)
+}
+
+#[cfg(unix)]
 #[test]
 fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
     let invalid = r#"printf '{"resources":['
@@ -2256,7 +2266,11 @@ exit 1"#;
     let steps = &planned.stages[0].checks;
     assert_eq!(steps.len(), 3, "lint, template and the document check");
     assert!(steps[1].stdout_to.is_some(), "the template output is kept");
-    assert!(steps[2].if_ok && steps[2].rendered.is_some(), "{:?}", steps[2]);
+    assert!(
+        steps[2].if_ok && steps[2].rendered.is_some(),
+        "{:?}",
+        steps[2]
+    );
     assert!(
         !full.initial_diagnostics.is_empty(),
         "the full runner reports the invalid document"
@@ -2266,4 +2280,184 @@ exit 1"#;
     let (clean_split, clean_full, _planned) = helm_results(r#"printf '{"resources":[]}'"#);
     assert_eq!(clean_full.initial_diagnostics, Vec::new());
     assert_eq!(clean_split.initial_diagnostics, Vec::new());
+}
+
+#[cfg(unix)]
+fn fake_script(root: &Path, rel: &str, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+fn assert_same_findings(split: &QualityResult, full: &QualityResult, id: &str) {
+    assert!(
+        !full.initial_diagnostics.is_empty(),
+        "{id}: the full runner reports nothing"
+    );
+    assert_eq!(split.initial_diagnostics, full.initial_diagnostics, "{id}");
+    assert_eq!(
+        split.terminal_diagnostics, full.terminal_diagnostics,
+        "{id}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn opa_typecheck_reports_through_plan_and_parse_what_the_full_runner_reports() {
+    let opa = Tool {
+        class: "rego",
+        file: "policy/a.rego",
+        id: "opa",
+    };
+    let (dir, root, request) = tool_request(&opa, "typecheck", COMPILE_SOURCE);
+    let binary = fake_script(
+        &root,
+        "bin/opa",
+        r#"for arg; do last=$arg; done
+printf '{"errors":[{"message":"undefined function data.lib.nope","code":"rego_type_error","location":{"file":"%s","row":3,"col":6}}]}' "$last" >&2
+exit 1"#,
+    );
+    edited(&request, |doc| {
+        doc["tools"]["opa"]["binary"] = json!(binary.to_str().unwrap());
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    let argv = check_argv(&planned);
+    assert_eq!(argv.get(1).map(String::as_str), Some("check"), "{argv:?}");
+    assert_same_findings(&split, &full, "opa");
+}
+
+#[cfg(unix)]
+#[test]
+fn graphql_eslint_typecheck_plans_the_typecheck_flag_and_matches_the_full_runner() {
+    let graphql = Tool {
+        class: "graphql",
+        file: "api/a.graphql",
+        id: "graphql_eslint",
+    };
+    let (dir, root, request) = tool_request(&graphql, "typecheck", COMPILE_SOURCE);
+    bind_config(&root, &request, "graphql_eslint");
+    let binary = fake_script(
+        &root,
+        "bin/graphql_eslint",
+        r#"[ "$1" = --typecheck ] || exit 3
+for arg; do last=$arg; done
+printf '[{"filePath":"%s","messages":[{"ruleId":"@graphql-eslint/fields-on-correct-type","severity":2,"message":"Cannot query field","line":1,"column":9}]}]' "$last"
+exit 1"#,
+    );
+    edited(&request, |doc| {
+        doc["tools"]["graphql_eslint"]["binary"] = json!(binary.to_str().unwrap());
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    let argv = check_argv(&planned);
+    assert!(argv.iter().any(|arg| arg == "--typecheck"), "{argv:?}");
+    assert_same_findings(&split, &full, "graphql_eslint");
+}
+
+#[cfg(unix)]
+#[test]
+fn graphql_eslint_lint_does_not_plan_the_typecheck_flag() {
+    let graphql = Tool {
+        class: "graphql",
+        file: "api/a.graphql",
+        id: "graphql_eslint",
+    };
+    let (_dir, root, request) = tool_request(&graphql, "lint", "type Query { a: Int }\n");
+    bind_config(&root, &request, "graphql_eslint");
+    let (_plan_path, planned) = planned_from(&root, &request);
+    let argv = check_argv(&planned);
+    assert!(!argv.iter().any(|arg| arg == "--typecheck"), "{argv:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn terraform_typecheck_validates_each_module_and_matches_the_full_runner() {
+    let terraform = Tool {
+        class: "terraform",
+        file: "mod/main.tf",
+        id: "terraform",
+    };
+    let (dir, root, request) = tool_request(&terraform, "typecheck", COMPILE_SOURCE);
+    let binary = fake_script(
+        &root,
+        "bin/terraform",
+        r#"case "$*" in
+*init*) exit 0;;
+*validate*)
+printf '{"format_version":"1.0","valid":false,"error_count":1,"warning_count":0,"diagnostics":[{"severity":"error","summary":"Unsupported argument","detail":"bad","range":{"filename":"main.tf","start":{"line":2,"column":3},"end":{"line":2,"column":8}}}]}'
+exit 1;;
+esac
+exit 9"#,
+    );
+    let preflight = fake_script(&root, "bin/preflight", "exit 0");
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["terraform"];
+        entry["binary"] = json!(binary.to_str().unwrap());
+        entry["path_tools"] = json!([{
+            "name": SUBCOMMAND,
+            "binary": preflight.to_str().unwrap(),
+        }]);
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    let steps = &planned.stages[0].checks;
+    assert_eq!(steps.len(), 3, "preflight, init and validate");
+    assert_same_findings(&split, &full, "terraform");
+}
+
+#[cfg(unix)]
+#[test]
+fn dialyzer_analyses_the_staged_beams_and_matches_the_full_runner() {
+    let dialyzer = Tool {
+        class: "erlang",
+        file: "src/a.erl",
+        id: "dialyzer",
+    };
+    let (dir, root, request) = tool_request(&dialyzer, "typecheck", COMPILE_SOURCE);
+    let binary = fake_script(
+        &root,
+        "bin/dialyzer",
+        "printf 'src/a.erl:3:5: Function f/0 has no local return\\n'\nexit 2",
+    );
+    let beam = root.join("a.beam");
+    fs::write(&beam, "").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["dialyzer"];
+        entry["binary"] = json!(binary.to_str().unwrap());
+        entry["files"] =
+            json!([{"mirror_rel": "dx-dialyzer/owned/a.beam", "exec": beam.to_str().unwrap()}]);
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    assert_eq!(planned.stages[0].checks.len(), 1);
+    assert_same_findings(&split, &full, "dialyzer");
+}
+
+#[cfg(unix)]
+#[test]
+fn dialyzer_plans_the_beams_inside_an_owned_directory() {
+    let dialyzer = Tool {
+        class: "erlang",
+        file: "src/a.erl",
+        id: "dialyzer",
+    };
+    let (dir, root, request) = tool_request(&dialyzer, "typecheck", COMPILE_SOURCE);
+    let binary = fake_script(
+        &root,
+        "bin/dialyzer",
+        "printf 'src/a.erl:3:5: Function f/0 has no local return\\n'\nexit 2",
+    );
+    let ebin = root.join("ebin");
+    fs::create_dir_all(&ebin).unwrap();
+    fs::write(ebin.join("a.beam"), "").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["dialyzer"];
+        entry["binary"] = json!(binary.to_str().unwrap());
+        entry["files"] =
+            json!([{"mirror_rel": "dx-dialyzer/owned/0/ebin", "exec": ebin.to_str().unwrap()}]);
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    assert_eq!(planned.stages[0].checks.len(), 1);
+    assert_same_findings(&split, &full, "dialyzer");
 }

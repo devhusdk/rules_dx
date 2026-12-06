@@ -9,6 +9,7 @@ load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 TOOLS = {
     "credo": {
         "attr": attr.label(default = "//config:tool_credo", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@rules_dx//elixir/private/tools:credo",
         "kind": "setting",
         "resources": "medium",
@@ -30,6 +31,7 @@ TOOLS = {
     },
     "elvis": {
         "attr": attr.label(default = "//config:tool_elvis", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@rules_dx//erlang/private/tools:elvis",
         "kind": "setting",
         "resources": "medium",

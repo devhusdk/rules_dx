@@ -28,10 +28,55 @@ use std::fs;
 const TAPLO_SCHEMAS_REL: &str = "dx-taplo-schemas/schemas.json";
 
 fn remote_schema(path: &Path) -> Option<String> {
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| declared_schema(&bytes, Filetype::Toml))
+    let bytes = fs::read(path).ok()?;
+    remote_schema_of(&bytes)
+}
+
+fn remote_schema_of(bytes: &[u8]) -> Option<String> {
+    declared_schema(bytes, Filetype::Toml)
         .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+}
+
+/// The taplo typecheck spawns for the staged files, in the order the full runner runs them: one for every file without a remote schema, then one per file whose remote schema has a local stand-in.
+pub(super) fn taplo_typecheck_invocations(
+    input: &CheckInput<'_>,
+    files: &[(String, Vec<u8>)],
+) -> Result<Vec<Invocation>, RunnerError> {
+    let stand_ins = taplo_stand_ins("taplo", input.tool, input.scratch_root)?;
+    let mut plain: Vec<PathBuf> = Vec::new();
+    let mut pinned: Vec<(PathBuf, String)> = Vec::new();
+    for file in files {
+        let absolute = input.scratch_root.join(&file.0);
+        let Some(url) = remote_schema_of(&file.1) else {
+            plain.push(absolute);
+            continue;
+        };
+        if let Some(local) = stand_ins
+            .as_ref()
+            .and_then(|config| json_schema::stand_in_url(config, &url))
+        {
+            pinned.push((absolute, local));
+        }
+    }
+    let mut invocations = Vec::new();
+    if !plain.is_empty() {
+        let refs: Vec<&Path> = plain.iter().map(PathBuf::as_path).collect();
+        invocations.push(commands::taplo_typecheck(
+            &input.tool.binary,
+            &refs,
+            input.config,
+            None,
+        ));
+    }
+    for pin in &pinned {
+        invocations.push(commands::taplo_typecheck(
+            &input.tool.binary,
+            slice::from_ref(&pin.0.as_path()),
+            input.config,
+            Some(&pin.1),
+        ));
+    }
+    Ok(invocations)
 }
 
 fn taplo_stand_ins(
@@ -98,7 +143,7 @@ fn taplo_typecheck(
     Ok(findings)
 }
 
-const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
+pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
 
 pub(super) fn vale_check_invocation(

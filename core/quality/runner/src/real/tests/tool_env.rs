@@ -60,6 +60,14 @@ fn recorded(
         *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = dirs;
         *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
     }
+    // zanuda reports through a file it was told to write.
+    if let Some(report) = argv
+        .iter()
+        .position(|arg| arg == "-ordjsonl")
+        .and_then(|at| argv.get(at.saturating_add(1)))
+    {
+        std::fs::write(report, "")?;
+    }
     SPAWNED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -89,6 +97,9 @@ fn directories(root: &Path) -> Vec<PathBuf> {
 fn case_text(tool_id: &str) -> &'static str {
     match tool_id {
         "cfn_lint" => "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n",
+        "cue" => "package schema\n",
+        "pkl" => "x = 1\n",
+        "taplo" => "a = 1\n",
         "kubeconform" => "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
         _ => "",
     }
@@ -144,6 +155,15 @@ fn planned_steps(
     file: &str,
     staged: Vec<(String, String)>,
 ) -> Vec<Command> {
+    // The plan sees the tool's own files as staged names, as the full runner finds them in the scratch tree.
+    let with_tool_files: Vec<(String, String)> = staged
+        .into_iter()
+        .chain(
+            tool.tool_files
+                .iter()
+                .map(|pair| (pair.0.clone(), pair.0.clone())),
+        )
+        .collect();
     let backend = backend_for(tool_id, tool, recorded);
     let known = BTreeSet::from([file.to_owned()]);
     split_stage(
@@ -151,9 +171,12 @@ fn planned_steps(
         tool_id,
         capability,
         vec![file.to_owned()],
-        staged,
-        &known,
-        &case_sources(tool_id, file),
+        with_tool_files,
+        &Surroundings {
+            known: &known,
+            siblings: &[],
+            sources: &case_sources(tool_id, file),
+        },
     )
     .expect("split plan")
     .checks
@@ -246,6 +269,21 @@ fn checkmake_clean(argv: &[OsString]) -> (String, String) {
     )
 }
 
+fn credo_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"issues":[]}"#.to_owned(),
+        "dx-credo: {\"invalid\":[]}\n".to_owned(),
+    )
+}
+
+fn regal_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"violations":[],"summary":{"files_scanned":1,"files_failed":0,"num_violations":0}}"#
+            .to_owned(),
+        String::new(),
+    )
+}
+
 fn bicep_clean(argv: &[OsString]) -> (String, String) {
     let lint = argv.iter().any(|arg| arg == "lint");
     (
@@ -283,7 +321,7 @@ fn tombi_clean(argv: &[OsString]) -> (String, String) {
     let report = argv
         .iter()
         .position(|arg| arg == "--diagnostics-file")
-        .and_then(|at| argv.get(at + 1));
+        .and_then(|at| argv.get(at.saturating_add(1)));
     if let Some(path) = report {
         std::fs::write(path, "[]").expect("tombi report");
     }
@@ -357,6 +395,66 @@ const RUNFILES_DIR: &str = "RUNFILES_DIR";
 const RUNFILES_MANIFEST_FILE: &str = "RUNFILES_MANIFEST_FILE";
 
 const CASES: &[Case] = &[
+    Case {
+        capability: "lint",
+        clean_run: credo_clean,
+        config: Some(".credo.exs"),
+        edition: None,
+        file: "lib/a.ex",
+        key: "TMPDIR",
+        tool_id: "credo",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: Some("elvis.config"),
+        edition: None,
+        file: "src/a.erl",
+        key: "TMPDIR",
+        tool_id: "elvis",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: Some("docs.markdown_check"),
+        edition: None,
+        file: "docs/a.md",
+        key: "TMPDIR",
+        tool_id: "markdown_check",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: regal_clean,
+        config: Some(".regal/config.yaml"),
+        edition: None,
+        file: "policy/a.rego",
+        key: "TMPDIR",
+        tool_id: "regal",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "src/A.hs",
+        key: "TMPDIR",
+        tool_id: "weeder",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "lib/a.ml",
+        key: "TMPDIR",
+        tool_id: "zanuda",
+        path_tools: &[],
+    },
     Case {
         capability: "lint",
         clean_run: no_findings,
@@ -966,6 +1064,36 @@ const CASES: &[Case] = &[
         tool_id: "pkl",
         path_tools: &[],
     },
+    Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "schema/a.cue",
+        key: "CUE_CACHE_DIR",
+        tool_id: "cue",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "config/a.pkl",
+        key: "TMPDIR",
+        tool_id: "pkl",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "config/a.toml",
+        key: "TMPDIR",
+        tool_id: "taplo",
+        path_tools: &[],
+    },
 ];
 
 /// A path tool with its own runfiles laid out beside it, for the mode the shared table gives it.
@@ -992,6 +1120,14 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
         ..case
             .config
             .map_or_else(plain_tool, |rel| bound_tool(rel, case_config(case.tool_id)))
+    };
+    let configured = RealTool {
+        tool_files: match case.tool_id {
+            "weeder" => vec![("weeder.hie/A.hie".to_owned(), Vec::new())],
+            "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
+            _ => configured.tool_files,
+        },
+        ..configured
     };
     let (binary, runfiles) = match case.key {
         RUNFILES_DIR => {
@@ -1317,8 +1453,11 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
             capability,
             vec![case.file.to_owned()],
             staged.clone(),
-            &known,
-            &[],
+            &Surroundings {
+                known: &known,
+                siblings: &[],
+                sources: &[],
+            },
         )
         .expect("split plan");
         assert_eq!(stage.checks.len(), steps, "{capability}");
@@ -1364,8 +1503,11 @@ fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
         "lint",
         vec![case.file.to_owned()],
         staged.clone(),
-        &known,
-        &[],
+        &Surroundings {
+            known: &known,
+            siblings: &[],
+            sources: &[],
+        },
     )
     .expect("split plan");
     for step in &stage.checks {

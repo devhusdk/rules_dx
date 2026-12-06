@@ -1,0 +1,9 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+real_source_target(
+    name = "mismatch",
+    pkl_srcs = ["mismatch.pkl"],
+    tags = ["manual"],
+)

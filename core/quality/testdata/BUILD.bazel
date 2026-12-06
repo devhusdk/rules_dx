@@ -416,6 +416,13 @@ real_source_target(
 )
 
 real_source_target(
+    name = "fixture_real_markdown_dirty",
+    aspect_hints = [":vale_cfg"],
+    markdown_srcs = ["real_dirty.md"],
+    tags = ["manual"],
+)
+
+real_source_target(
     name = "fixture_real_asciidoc_no_converter",
     asciidoc_converter = False,
     asciidoc_srcs = ["real_clean.adoc"],

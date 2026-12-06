@@ -10,8 +10,10 @@ TOOLS = {
         "attr": attr.label(default = "//config:tool_pkl", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "kind": "file",
+        "reads_sources": True,
         "resources": "medium",
         "shard": "pkl",
+        "split_typecheck": True,
     },
 }
 

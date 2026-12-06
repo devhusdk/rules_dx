@@ -91,9 +91,16 @@ fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
         if !uri.starts_with("file:") {
             // The worker writes execroot-relative, percent-encoded URIs.
             let decoded = percent_decoded(uri).replace('\\', "/");
-            let owned = files.iter().find(|file| {
-                let spelled = file.replace('\\', "/");
-                spelled == decoded || spelled.ends_with(&format!("/{decoded}"))
+            let spelled = |file: &&str| file.replace('\\', "/");
+            let exact = files.iter().find(|file| spelled(file) == decoded);
+            // An absolute owned file may be named by its tail, but only when that is unambiguous.
+            let tail = format!("/{decoded}");
+            let mut tails = files
+                .iter()
+                .filter(|file| file.starts_with('/') && spelled(file).ends_with(&tail));
+            let owned = exact.or_else(|| match (tails.next(), tails.next()) {
+                (Some(only), None) => Some(only),
+                _ => None,
             });
             return match owned {
                 Some(file) => {
@@ -512,6 +519,21 @@ mod tests {
         let files = ["core/My File.cs", "bazel-out/k8-fastbuild/bin/gen/Made.cs"];
         let findings = parse_exit_zero(log.as_bytes(), &files).expect("parsed");
         assert_eq!(files_of(&findings), files.to_vec());
+    }
+
+    #[test]
+    fn roslyn_does_not_claim_a_relative_file_by_its_tail() {
+        let log = warnings_at(&["Foo.cs"]);
+        let findings = parse_exit_zero(log.as_bytes(), &["app/Foo.cs"]).expect("parsed");
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn roslyn_does_not_pick_between_two_owned_files_with_the_same_tail() {
+        let log = warnings_at(&["Other.cs"]);
+        let findings =
+            parse_exit_zero(log.as_bytes(), &["/a/Other.cs", "/b/Other.cs"]).expect("parsed");
+        assert!(findings.is_empty(), "{findings:?}");
     }
 
     #[test]

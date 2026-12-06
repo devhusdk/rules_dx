@@ -47,6 +47,7 @@ scala_library(
     srcs = ["Unused.scala"],
     aspect_hints = [":unused"],
     tags = ["manual"],
+    warnings_as_errors = False,
 )
 
 scala_library(

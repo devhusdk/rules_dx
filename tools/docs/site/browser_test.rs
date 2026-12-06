@@ -17,8 +17,8 @@ mod tests {
     const WIDE: (u64, u64) = (1600, 1000);
 
     struct ProfiledBrowser {
-        browser: Browser,
         _profile: dx_test_scratch::TempDir,
+        browser: Browser,
     }
 
     impl Deref for ProfiledBrowser {

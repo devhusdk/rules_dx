@@ -174,30 +174,30 @@ use crate::{BcrError, CosignPin, bcr_run, signing_run};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BcrDeployConfig {
+    /// The input rlocs.
+    pub input_rlocs: Vec<String>,
     /// The module.
     pub module: String,
     /// The version.
     pub version: String,
-    /// The input rlocs.
-    pub input_rlocs: Vec<String>,
 }
 
 /// Signing deploy config.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SigningDeployConfig {
+    /// The asset rlocs.
+    pub asset_rlocs: Vec<String>,
+    /// The cosign rloc.
+    pub cosign_rloc: String,
+    /// The cosign sha256.
+    pub cosign_sha256: String,
+    /// The cosign version.
+    pub cosign_version: String,
     /// The identity.
     pub identity: String,
     /// The issuer.
     pub issuer: String,
-    /// The cosign rloc.
-    pub cosign_rloc: String,
-    /// The cosign version.
-    pub cosign_version: String,
-    /// The cosign sha256.
-    pub cosign_sha256: String,
-    /// The asset rlocs.
-    pub asset_rlocs: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

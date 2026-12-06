@@ -2008,9 +2008,9 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     }
 
     struct EditWorkspace {
-        scratch: tempfile::TempDir,
-        base_module: String,
         base_lock: String,
+        base_module: String,
+        scratch: tempfile::TempDir,
     }
 
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {

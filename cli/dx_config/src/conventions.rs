@@ -57,8 +57,8 @@ pub enum ConventionProblem {
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum PatternKind {
-    Recursive,
     Package,
+    Recursive,
     Target,
 }
 

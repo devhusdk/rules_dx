@@ -234,29 +234,29 @@ pub const LEDGER_SCHEMA: &str = "release-ledger/v1";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OpState {
-    /// Validated.
-    Validated,
     /// Executed.
     Executed,
     /// Failed.
     Failed,
-    /// Partial.
-    Partial,
     /// Not authorized.
     NotAuthorized,
+    /// Partial.
+    Partial,
+    /// Validated.
+    Validated,
 }
 
 /// Op record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpRecord {
-    /// The operation.
-    pub operation: String,
-    /// The subject.
-    pub subject: String,
-    /// The state.
-    pub state: OpState,
     /// The detail.
     pub detail: String,
+    /// The operation.
+    pub operation: String,
+    /// The state.
+    pub state: OpState,
+    /// The subject.
+    pub subject: String,
 }
 
 impl OpRecord {
@@ -341,18 +341,18 @@ struct AssetJson {
 
 /// Release backend.
 pub trait ReleaseBackend {
-    /// View.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    fn view(&self, tag: &str) -> Result<String, LedgerError>;
     /// Upload.
     ///
     /// # Errors
     ///
     /// Returns an error when the operation fails.
     fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError>;
+    /// View.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn view(&self, tag: &str) -> Result<String, LedgerError>;
 }
 
 /// Render ledger.

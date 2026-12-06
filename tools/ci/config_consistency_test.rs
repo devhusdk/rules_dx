@@ -187,12 +187,17 @@ mod tests {
     }
 
     fn bound_base_tools(generated: &str) -> Vec<String> {
-        let mut id = "";
+        let mut binds = false;
         let mut found = Vec::new();
         for line in generated.lines().map(str::trim) {
             match line.strip_prefix("id: \"") {
-                Some(value) => id = value.trim_end_matches("\","),
-                None if line == "binds_base: true," => found.push(id.to_owned()),
+                Some(value) => {
+                    if binds {
+                        found.push(value.trim_end_matches("\",").to_owned());
+                    }
+                    binds = false;
+                }
+                None if line == "binds_base: true," => binds = true,
                 None => {}
             }
         }
@@ -201,7 +206,7 @@ mod tests {
 
     #[test]
     fn bound_base_tools_reads_only_the_binds_base_ids() {
-        let generated = "id: \"ruff\",\nbinds_base: true,\nid: \"prettier\",\nbinds_base: false,\n";
+        let generated = "binds_base: true,\nid: \"ruff\",\nbinds_base: false,\nid: \"prettier\",\n";
         assert_eq!(bound_base_tools(generated), ["ruff"]);
     }
 

@@ -202,6 +202,7 @@ fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
 
 /// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
 const SPAWNING_TYPECHECKERS: &[&str] = &[
+    "avro_tools",
     "capnp",
     "container_structure_test",
     "cue",

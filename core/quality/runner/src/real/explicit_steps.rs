@@ -21,6 +21,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// Rows for the tools that plan through `plan`; the row itself builds nothing.
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    row("avro_tools"),
     row("capnp"),
     row("container_structure_test"),
     row("credo"),
@@ -160,7 +161,8 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
     match capability {
         "typecheck" => matches!(
             tool_id,
-            "capnp"
+            "avro_tools"
+                | "capnp"
                 | "container_structure_test"
                 | "cue"
                 | "flatc"
@@ -173,7 +175,8 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
         ),
         "lint" => matches!(
             tool_id,
-            "capnp"
+            "avro_tools"
+                | "capnp"
                 | "credo"
                 | "elvis"
                 | "flatc"
@@ -229,6 +232,11 @@ pub(super) fn plan(
     let binary = &input.tool.binary;
     let mut made = Made::default();
     let invocations = match tool_id {
+        "avro_tools" => {
+            let out = input.scratch_root.join(".dx-avro-out");
+            made.dirs.push(tokenized(tool_id, root, out.as_os_str())?);
+            avro_steps(input, files, around, &out)
+        }
         "capnp" => files
             .iter()
             .map(|name| commands::capnp_check(binary, Path::new(name), input.scratch_root))
@@ -365,6 +373,34 @@ fn redocly_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocat
         .map(|name| {
             commands::redocly_check(&launch, Path::new(name), config)
                 .map_err(|err| execution(TOOL, err.to_string()))
+        })
+        .collect()
+}
+
+/// One avro-tools run per file. An `.avsc` compile names every other schema the stage has, its files first, then the sibling files, then the resolved ones, as the full runner lists them.
+fn avro_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+    out: &Path,
+) -> Vec<Invocation> {
+    let staged: Vec<PathBuf> = files
+        .iter()
+        .chain(around.siblings)
+        .chain(around.resolves)
+        .filter(|name| Path::new(name).extension().is_some_and(|ext| ext == "avsc"))
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    files
+        .iter()
+        .map(|name| {
+            let file = staged_path(input.scratch_root, name);
+            let deps: Vec<&Path> = staged
+                .iter()
+                .filter(|dep| **dep != file)
+                .map(PathBuf::as_path)
+                .collect();
+            commands::avro_check(&input.tool.binary, &file, &deps, out)
         })
         .collect()
 }

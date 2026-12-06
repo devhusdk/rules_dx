@@ -141,9 +141,9 @@ fn batch_args(fixture: &Fixture, rels: &[&str]) -> Vec<String> {
 
 fn check_argv(planned: &Plan) -> Vec<String> {
     planned.stages[0]
-        .check
-        .as_ref()
-        .map(|command| command.argv.clone())
+        .checks
+        .first()
+        .map(|step| step.command.argv.clone())
         .unwrap_or_default()
 }
 
@@ -236,7 +236,11 @@ fn plan_holds_no_workspace_scratch_or_version() {
     let text = fs::read_to_string(&fixture.plan).unwrap();
     let planned = Plan::from_json(text.as_bytes()).unwrap();
     let root = fixture.root.to_str().unwrap();
-    let mut commands: Vec<_> = planned.stages[0].check.iter().collect();
+    let mut commands: Vec<_> = planned.stages[0]
+        .checks
+        .iter()
+        .map(|step| &step.command)
+        .collect();
     commands.extend(planned.stages[0].fix.as_ref().map(|fix| &fix.command));
     for command in commands {
         for arg in command
@@ -552,7 +556,7 @@ fn pydoclint_reads_its_own_runfiles_and_keeps_files() {
     let fixture = tool_fixture(&tool, "lint", "x = 1\n");
     let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
     let stage = &planned.stages[0];
-    assert_eq!(stage.check.as_ref().unwrap().runfiles, Runfiles::Own);
+    assert_eq!(stage.checks[0].command.runfiles, Runfiles::Own);
     assert!(stage.fix.is_none());
     let mut clean = capture(vec![run(
         tool_staged_args(&fixture, &tool),
@@ -624,7 +628,7 @@ fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
     });
     let (plan_path, planned) = planned_from(&root, &request);
     let stage = &planned.stages[0];
-    assert!(stage.check.is_none());
+    assert!(stage.checks.is_empty());
     assert!(stage.fix.is_none());
     assert_eq!(stage.check_budget, None);
     let fixture = Fixture {
@@ -655,7 +659,7 @@ fn actionlint_with(shellcheck: &str) -> (dx_test_scratch::TempDir, PathBuf, Path
 fn actionlint_puts_shellcheck_on_path_and_parses_a_clean_check() {
     let (dir, root, request) = actionlint_with("external/dx_tools/shellcheck-v0.11.0/shellcheck");
     let (plan_path, planned) = planned_from(&root, &request);
-    let check = planned.stages[0].check.as_ref().unwrap();
+    let check = &planned.stages[0].checks[0].command;
     assert_eq!(check.path_tools.len(), 1);
     assert_eq!(check.path_tools[0].name, "shellcheck");
     assert_eq!(
@@ -692,7 +696,7 @@ fn a_path_tool_keeps_its_binary_name_and_leading_args_in_the_plan() {
             json!([{"name": "shellcheck", "binary": "external/dx_tools/sc", "args": ["lead"]}]);
     });
     let (_plan, planned) = planned_from(&root, &request);
-    let check = planned.stages[0].check.as_ref().unwrap();
+    let check = &planned.stages[0].checks[0].command;
     assert_eq!(check.path_tools[0].binary, "external/dx_tools/sc");
     assert_eq!(check.path_tools[0].args, vec!["lead"]);
 }
@@ -1155,7 +1159,7 @@ fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
         let (dir, root, request) = upstream_request(case);
         let (plan_path, planned) = planned_from(&root, &request);
         let stage = &planned.stages[0];
-        assert!(stage.check.is_none(), "{}", case.id);
+        assert!(stage.checks.is_empty(), "{}", case.id);
         assert!(stage.fix.is_none(), "{}", case.id);
         assert!(stage.tool_files.is_empty(), "{}", case.id);
         let fixture = Fixture {
@@ -1258,15 +1262,12 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
 const FULL_RUNNER_ONLY: &[&str] = &[
     "ansible_lint",
     "avro_tools",
-    "bicep",
     "buf",
     "capnp",
     "cfn_lint",
     "cmakelint",
     "container_structure_test",
     "credo",
-    "cue",
-    "dart",
     "detekt",
     "dialyzer",
     "elvis",
@@ -1282,10 +1283,8 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "luals",
     "markdown_check",
     "mix_format",
-    "opa",
     "perltidy",
     "phpcs",
-    "pkl",
     "pkl_lsp",
     "psscriptanalyzer",
     "qmllint",

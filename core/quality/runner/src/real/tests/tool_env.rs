@@ -1,6 +1,6 @@
 use super::*;
 use alloc::collections::BTreeSet;
-use quality_exec::schema::{Command, FILES, Runfiles, SCRATCH};
+use quality_exec::schema::{Command, FILES, Runfiles, SCRATCH, SCRATCH_JSON};
 use quality_exec::{expanded, launcher, wrapper};
 use std::sync::{Mutex, PoisonError};
 
@@ -49,15 +49,16 @@ fn recorded(
         })
         .map(Path::to_path_buf);
     if let Some(root) = scratch_root {
-        *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = directories(&root);
+        let dirs = directories(&root);
+        let configs: Vec<(PathBuf, String)> = dirs
+            .iter()
+            .flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten().flatten())
+            .map(|entry| entry.path())
+            .filter_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
+            .collect();
+        *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = dirs;
+        *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
     }
-    let configs: Vec<(PathBuf, String)> = argv
-        .iter()
-        .map(PathBuf::from)
-        .filter(|path| path.extension().is_some_and(|ext| ext == "neon"))
-        .filter_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
-        .collect();
-    *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
     SPAWNED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -83,27 +84,42 @@ fn directories(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Spawned {
+/// Every spawn of the tool's own binary in one full-runner check, in spawn order.
+fn full_runner_spawns(
+    tool_id: &str,
+    tool: RealTool,
+    capability: &str,
+    file: &str,
+) -> Vec<Spawned> {
     let binary = tool.binary.clone();
     let backend = backend_for(tool_id, tool, recorded);
     backend
         .diagnose(tool_id, capability, &single(file, ""))
         .expect("clean check");
     let mut spawned = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
-    let at = spawned
-        .iter()
-        .position(|run| Path::new(&run.0[0]).ends_with(&binary))
-        .expect("the full runner spawned the tool");
-    spawned.remove(at)
+    let (own, rest): (Vec<Spawned>, Vec<Spawned>) = spawned
+        .drain(..)
+        .partition(|run| Path::new(&run.0[0]).ends_with(&binary));
+    *spawned = rest;
+    assert!(!own.is_empty(), "the full runner spawned {tool_id}");
+    own
 }
 
-fn planned_check(
+fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Spawned {
+    let [only]: [Spawned; 1] = full_runner_spawns(tool_id, tool, capability, file)
+        .try_into()
+        .expect("one spawn");
+    only
+}
+
+/// The commands of the planned check steps, in run order.
+fn planned_steps(
     tool_id: &str,
     tool: RealTool,
     capability: &str,
     file: &str,
     staged: Vec<(String, String)>,
-) -> Command {
+) -> Vec<Command> {
     let backend = backend_for(tool_id, tool, recorded);
     let known = BTreeSet::from([file.to_owned()]);
     split_stage(
@@ -115,8 +131,23 @@ fn planned_check(
         &known,
     )
     .expect("split plan")
-    .check
-    .expect("check command")
+    .checks
+    .into_iter()
+    .map(|step| step.command)
+    .collect()
+}
+
+fn planned_check(
+    tool_id: &str,
+    tool: RealTool,
+    capability: &str,
+    file: &str,
+    staged: Vec<(String, String)>,
+) -> Command {
+    let [only]: [Command; 1] = planned_steps(tool_id, tool, capability, file, staged)
+        .try_into()
+        .expect("one check step");
+    only
 }
 
 fn text_of(value: &OsStr) -> String {
@@ -175,6 +206,32 @@ fn checkmake_clean(argv: &[OsString]) -> (String, String) {
     (
         String::new(),
         format!("Using configuration file: {config:?}\n"),
+    )
+}
+
+fn bicep_clean(argv: &[OsString]) -> (String, String) {
+    let lint = argv.iter().any(|arg| arg == "lint");
+    (
+        if lint {
+            r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"bicep"}},"results":[]}]}"#
+        } else {
+            ""
+        }
+        .to_owned(),
+        String::new(),
+    )
+}
+
+fn dart_clean(argv: &[OsString]) -> (String, String) {
+    let analyze = argv.iter().any(|arg| arg == "analyze");
+    (
+        if analyze {
+            r#"{"version":1,"diagnostics":[]}"#
+        } else {
+            "Formatted 1 file (0 changed) in 0.01 seconds.\n"
+        }
+        .to_owned(),
+        String::new(),
     )
 }
 
@@ -629,6 +686,86 @@ const CASES: &[Case] = &[
         tool_id: "zig_fmt",
         path_tools: &[],
     },
+    Case {
+        capability: "lint",
+        clean_run: bicep_clean,
+        config: Some("bicepconfig.json"),
+        edition: None,
+        file: "infra/a.bicep",
+        key: "DOTNET_NOLOGO",
+        tool_id: "bicep",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: bicep_clean,
+        config: Some("bicepconfig.json"),
+        edition: None,
+        file: "infra/a.bicep",
+        key: "DOTNET_NOLOGO",
+        tool_id: "bicep",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "schema/a.cue",
+        key: "CUE_CACHE_DIR",
+        tool_id: "cue",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: dart_clean,
+        config: None,
+        edition: None,
+        file: "lib/a.dart",
+        key: "DART_SUPPRESS_ANALYTICS",
+        tool_id: "dart",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: dart_clean,
+        config: None,
+        edition: None,
+        file: "lib/a.dart",
+        key: "DART_SUPPRESS_ANALYTICS",
+        tool_id: "dart",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: dart_clean,
+        config: None,
+        edition: None,
+        file: "lib/a.dart",
+        key: "DART_SUPPRESS_ANALYTICS",
+        tool_id: "dart",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "policy/a.rego",
+        key: "TMPDIR",
+        tool_id: "opa",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "config/a.pkl",
+        key: "TMPDIR",
+        tool_id: "pkl",
+        path_tools: &[],
+    },
 ];
 
 /// A path tool with its own runfiles laid out beside it, for the mode the shared table gives it.
@@ -711,7 +848,7 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
         let tool_id = case.tool_id;
         let label = format!("{tool_id} {}", case.capability);
         let (planned_tool, runfiles) = case_tool(case, root.path());
-        let command = planned_check(
+        let steps = planned_steps(
             tool_id,
             planned_tool,
             case.capability,
@@ -720,128 +857,131 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
         );
         let (spawned_tool, _) = case_tool(case, root.path());
         *CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner) = case.clean_run;
-        let (argv, cwd, env) = full_runner_spawn(tool_id, spawned_tool, case.capability, case.file);
-        let scratch: PathBuf = cwd
-            .ancestors()
-            .find(|dir| dir.join(&command.cwd) == cwd)
-            .expect("cwd under the scratch root")
-            .components()
-            .collect();
-        let scratch_text = text_of(scratch.as_os_str());
-        let expand = |template: &str| expanded(template, &scratch_text, &exec_root_text);
-        let program = exec_root.join(expand(&command.argv[0]));
-        let mut planned_argv = vec![text_of(program.as_os_str())];
-        for arg in command.argv.iter().skip(1) {
-            if arg == FILES {
-                planned_argv.push(expand(&text_of(
-                    Path::new(SCRATCH).join(case.file).as_os_str(),
-                )));
-            } else {
-                planned_argv.push(expand(arg));
+        let spawns = full_runner_spawns(tool_id, spawned_tool, case.capability, case.file);
+        assert_eq!(steps.len(), spawns.len(), "{label} spawns one per step");
+        for (command, (argv, cwd, env)) in steps.iter().zip(spawns) {
+            let scratch: PathBuf = cwd
+                .ancestors()
+                .find(|dir| dir.join(&command.cwd) == cwd)
+                .expect("cwd under the scratch root")
+                .components()
+                .collect();
+            let scratch_text = text_of(scratch.as_os_str());
+            let expand = |template: &str| expanded(template, &scratch_text, &exec_root_text);
+            let program = exec_root.join(expand(&command.argv[0]));
+            let mut planned_argv = vec![text_of(program.as_os_str())];
+            for arg in command.argv.iter().skip(1) {
+                if arg == FILES {
+                    planned_argv.push(expand(&text_of(
+                        Path::new(SCRATCH).join(case.file).as_os_str(),
+                    )));
+                } else {
+                    planned_argv.push(expand(arg));
+                }
             }
-        }
-        let spawned_argv: Vec<String> = argv.iter().map(|arg| text_of(arg)).collect();
-        assert_eq!(spawned_argv, planned_argv, "{label} argv");
-        let mut planned_env: Vec<(String, String)> = command
-            .env
-            .iter()
-            .map(|pair| (pair.0.clone(), expand(&pair.1)))
-            .chain(
-                launcher::runfiles_env(command.runfiles, &program)
-                    .iter()
-                    .map(|pair| (text_of(&pair.0), text_of(&pair.1))),
-            )
-            .collect();
-        let mut spawned_env: Vec<(String, String)> = env
-            .iter()
-            .map(|pair| (text_of(&pair.0), text_of(&pair.1)))
-            .filter(|pair| {
-                !command
-                    .inherit
-                    .iter()
-                    .any(|key| key.eq_ignore_ascii_case(&pair.0))
-            })
-            .collect();
-        let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
-        if case.path_tools.is_empty() {
-            assert_eq!(spawned_path, None, "{label} sets no PATH");
-        } else {
-            let at = spawned_path.unwrap_or_else(|| panic!("{label} sets PATH"));
-            assert!(
-                Path::new(&spawned_env.remove(at).1).ends_with(wrapper::PATH_TOOLS_DIR),
-                "{label} PATH is the wrapper dir"
-            );
-            let planned_wrappers = root
-                .path()
-                .join("planned")
-                .join(format!("{tool_id}-{}", case.path_tools.join("-")));
-            std::fs::create_dir_all(&planned_wrappers).expect("planned wrappers");
-            assert_eq!(
-                command.path_tools.len(),
-                case.path_tools.len(),
-                "{label} path tools"
-            );
-            for helper in &command.path_tools {
-                let binary = exec_root.join(&helper.binary);
-                let vars: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
-                    .iter()
-                    .map(|pair| (text_of(&pair.0), text_of(&pair.1)))
-                    .collect();
-                wrapper::write_path_wrapper(
-                    &planned_wrappers,
-                    &helper.name,
-                    &text_of(binary.as_os_str()),
-                    &helper.args,
-                    &vars,
+            let spawned_argv: Vec<String> = argv.iter().map(|arg| text_of(arg)).collect();
+            assert_eq!(spawned_argv, planned_argv, "{label} argv");
+            let mut planned_env: Vec<(String, String)> = command
+                .env
+                .iter()
+                .map(|pair| (pair.0.clone(), expand(&pair.1)))
+                .chain(
+                    launcher::runfiles_env(command.runfiles, &program)
+                        .iter()
+                        .map(|pair| (text_of(&pair.0), text_of(&pair.1))),
                 )
-                .expect("planned wrapper");
-            }
-            let mut planned_files: Vec<(String, String)> = std::fs::read_dir(&planned_wrappers)
-                .expect("planned dir")
-                .map(|entry| {
-                    let path = entry.expect("entry").path();
-                    (
-                        text_of(path.file_name().expect("name")),
-                        std::fs::read_to_string(&path).expect("wrapper"),
-                    )
+                .collect();
+            let mut spawned_env: Vec<(String, String)> = env
+                .iter()
+                .map(|pair| (text_of(&pair.0), text_of(&pair.1)))
+                .filter(|pair| {
+                    !command
+                        .inherit
+                        .iter()
+                        .any(|key| key.eq_ignore_ascii_case(&pair.0))
                 })
                 .collect();
-            planned_files.sort();
-            let spawned_files = WRAPPERS
+            let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
+            if case.path_tools.is_empty() {
+                assert_eq!(spawned_path, None, "{label} sets no PATH");
+            } else {
+                let at = spawned_path.unwrap_or_else(|| panic!("{label} sets PATH"));
+                assert!(
+                    Path::new(&spawned_env.remove(at).1).ends_with(wrapper::PATH_TOOLS_DIR),
+                    "{label} PATH is the wrapper dir"
+                );
+                let planned_wrappers = root
+                    .path()
+                    .join("planned")
+                    .join(format!("{tool_id}-{}", case.path_tools.join("-")));
+                std::fs::create_dir_all(&planned_wrappers).expect("planned wrappers");
+                assert_eq!(
+                    command.path_tools.len(),
+                    case.path_tools.len(),
+                    "{label} path tools"
+                );
+                for helper in &command.path_tools {
+                    let binary = exec_root.join(&helper.binary);
+                    let vars: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
+                        .iter()
+                        .map(|pair| (text_of(&pair.0), text_of(&pair.1)))
+                        .collect();
+                    wrapper::write_path_wrapper(
+                        &planned_wrappers,
+                        &helper.name,
+                        &text_of(binary.as_os_str()),
+                        &helper.args,
+                        &vars,
+                    )
+                    .expect("planned wrapper");
+                }
+                let mut planned_files: Vec<(String, String)> = std::fs::read_dir(&planned_wrappers)
+                    .expect("planned dir")
+                    .map(|entry| {
+                        let path = entry.expect("entry").path();
+                        (
+                            text_of(path.file_name().expect("name")),
+                            std::fs::read_to_string(&path).expect("wrapper"),
+                        )
+                    })
+                    .collect();
+                planned_files.sort();
+                let spawned_files = WRAPPERS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                assert_eq!(spawned_files, planned_files, "{label} path tool wrappers");
+            }
+            let made_dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            for dir in &command.make_dirs {
+                assert!(
+                    made_dirs.contains(&PathBuf::from(expand(dir))),
+                    "{label} makes {dir} before the spawn: {made_dirs:?}"
+                );
+            }
+            let configs = CONFIGS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone();
-            assert_eq!(spawned_files, planned_files, "{label} path tool wrappers");
-        }
-        let made_dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        for dir in &command.make_dirs {
-            assert!(
-                made_dirs.contains(&PathBuf::from(expand(dir))),
-                "{label} makes {dir} before the spawn: {made_dirs:?}"
-            );
-        }
-        let configs = CONFIGS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        for (path, content) in &command.make_files {
-            let at = PathBuf::from(expand(path));
-            let seen = configs.iter().find(|pair| pair.0 == at);
-            assert_eq!(
-                seen.map(|pair| pair.1.as_str()),
-                Some(expand(content).as_str()),
-                "{label} {path}"
-            );
-        }
-        planned_env.sort();
-        spawned_env.sort();
-        assert_eq!(spawned_env, planned_env, "{label} env");
-        let found = planned_env
-            .iter()
-            .find(|pair| pair.0 == case.key)
-            .unwrap_or_else(|| panic!("{label} spawns with {}", case.key));
-        if let Some(path) = runfiles {
-            assert_eq!(found.1, text_of(path.as_os_str()), "{label} runfiles");
+            for (path, content) in &command.make_files {
+                let at = PathBuf::from(expand(path));
+                let seen = configs.iter().find(|pair| pair.0 == at);
+                assert_eq!(
+                    seen.map(|pair| pair.1.as_str()),
+                    Some(expand(content).as_str()),
+                    "{label} {path}"
+                );
+            }
+            planned_env.sort();
+            spawned_env.sort();
+            assert_eq!(spawned_env, planned_env, "{label} env");
+            let found = planned_env
+                .iter()
+                .find(|pair| pair.0 == case.key)
+                .unwrap_or_else(|| panic!("{label} spawns with {}", case.key));
+            if let Some(path) = runfiles.as_ref() {
+                assert_eq!(found.1, text_of(path.as_os_str()), "{label} runfiles");
+            }
         }
     }
 }
@@ -947,4 +1087,50 @@ fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
         })
         .collect();
     assert_eq!(spawned, planned);
+}
+
+#[test]
+fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
+    let root = dx_test_scratch::scratch("split-bicep").expect("scratch");
+    let case = CASES
+        .iter()
+        .find(|case| case.tool_id == "bicep" && case.config.is_some())
+        .expect("bicep case");
+    let staged = vec![
+        ("bicepconfig.json".to_owned(), "exec/bicepconfig.json".to_owned()),
+        (
+            "dx-bicep/home/.bicep/br/m.json".to_owned(),
+            "exec/m.json".to_owned(),
+        ),
+    ];
+    for (capability, steps) in [("format", 2usize), ("lint", 1usize)] {
+        let (tool, _) = case_tool(case, root.path());
+        let backend = backend_for("bicep", tool, recorded);
+        let known = BTreeSet::from([case.file.to_owned()]);
+        let stage = split_stage(
+            &backend,
+            "bicep",
+            capability,
+            vec![case.file.to_owned()],
+            staged.clone(),
+            &known,
+        )
+        .expect("split plan");
+        assert_eq!(stage.checks.len(), steps, "{capability}");
+        let pinned = format!("{SCRATCH}/bicepconfig.json");
+        for step in &stage.checks {
+            let [(path, text)] = step.command.make_files.as_slice() else {
+                panic!("one written config: {:?}", step.command.make_files);
+            };
+            assert_eq!(path, &pinned);
+            let config: serde_json::Value = serde_json::from_str(text).expect("JSON");
+            let cache = config["cacheRootDirectory"].as_str().expect("cache root");
+            assert!(cache.starts_with(SCRATCH_JSON), "{cache}");
+        }
+        assert_eq!(
+            stage.tool_files,
+            vec![staged[1].clone()],
+            "{capability} drops the bound config"
+        );
+    }
 }

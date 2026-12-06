@@ -3,11 +3,28 @@ use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, pa
 use quality_adapter::parsers::common::FileFinding;
 
 use super::check::ToolDef;
+use super::split::SplitCheck;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 use std::fs;
 
 const UNRESTORED_HINT: &str =
     " (declare the module with bicep.registry_module in MODULE.bazel and add it to deps)";
+
+pub(super) const SPLIT: SplitCheck = SplitCheck {
+    each_file: true,
+    id: "bicep",
+    invocation: Some(|input| {
+        let [file] = input.refs else {
+            return Err(execution("bicep", "bicep checks one file per spawn".to_owned()));
+        };
+        Ok(if input.capability == "format" {
+            commands::bicep_format_check(&input.tool.binary, file)
+        } else {
+            commands::bicep_lint_check(&input.tool.binary, file)
+        })
+    }),
+    per_file_on_failure: |_| false,
+};
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "bicep",

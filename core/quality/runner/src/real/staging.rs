@@ -94,7 +94,7 @@ fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
+pub(super) fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
     let mut config = match bound {
         None => serde_json::Value::Object(serde_json::Map::new()),
         Some(bytes) => {

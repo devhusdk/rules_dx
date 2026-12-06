@@ -9,6 +9,7 @@ TOOLS = {
     "cue": {
         "attr": attr.label(default = "//config:tool_cue", allow_single_file = True, cfg = "exec"),
         "env": [["CUE_REGISTRY", "none"]],
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "cue",

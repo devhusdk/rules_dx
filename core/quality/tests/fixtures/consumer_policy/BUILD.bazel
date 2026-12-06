@@ -27,6 +27,7 @@ workspace_policy(
         "//core/quality/configs/hlint:config",
         "//core/quality/configs/julialint:config",
         "//core/quality/configs/mbake:config",
+        "//core/quality/configs/staticcheck:config",
     ],
     configs = [
         ":policy_rubocop_config",

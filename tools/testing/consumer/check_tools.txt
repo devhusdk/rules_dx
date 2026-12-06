@@ -16,7 +16,7 @@ cloudformation: ansible_lint biome cfn_lint helm kubeconform trivy_config yamlfm
 cmake: cmakelint gersemi
 csharp: csc csharpier fantomas fsc fsharplint roslyn
 cuda:
-d: dscanner ldc
+d: dfmt dscanner ldc
 dart: dart
 dockerfile: hadolint trivy_config
 dotnet:

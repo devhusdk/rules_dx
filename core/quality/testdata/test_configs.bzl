@@ -26,6 +26,7 @@ _TOOL_DEFAULTS = {
     "//config:tool_dart": "//config:no_dart",
     "//config:tool_deadnix": "//rust/private/quality/tools:deadnix_tool",
     "//config:tool_detekt": "//java/private/quality/tools:detekt",
+    "//config:tool_dfmt": "//d/private:dfmt",
     "//config:tool_dialyzer": "//erlang/private/tools:dialyzer",
     "//config:tool_djlint": "@dx_prebuilt//:python_tool_djlint",
     "//config:tool_docstrfmt": "@dx_prebuilt//:python_tool_docstrfmt",

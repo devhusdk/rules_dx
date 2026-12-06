@@ -61,6 +61,7 @@ fn table_head() -> Vec<(&'static str, How)> {
             Arg(|binary, file, config| csharpier_check(binary, &[file], Some(config))),
         ),
         ("dart", Staged),
+        ("dfmt", Staged),
         ("deadnix", Staged),
         (
             "detekt",
@@ -223,6 +224,10 @@ fn table_last() -> Vec<(&'static str, How)> {
         (
             "swift_lint",
             Arg(|binary, file, config| swift_lint(binary, &[file], Some(config))),
+        ),
+        (
+            "swiftlint",
+            Arg(|binary, file, config| swiftlint(binary, &[file], Some(config))),
         ),
         (
             "taplo",

@@ -99,7 +99,9 @@
     ],
     "defaults": {
       "audit": [],
-      "format": [],
+      "format": [
+        "dfmt"
+      ],
       "lint": [
         "dscanner",
         "typos"

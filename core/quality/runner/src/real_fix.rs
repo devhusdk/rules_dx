@@ -257,6 +257,12 @@ const FIX_SPECS: &[FixSpec] = &[
         tool: "shfmt",
     },
     FixSpec {
+        config: FixConfig::None,
+        crash: &[],
+        keep_exit_one: false,
+        tool: "dfmt",
+    },
+    FixSpec {
         config: FixConfig::Optional,
         crash: RUBOCOP_CRASH,
         keep_exit_one: true,
@@ -948,6 +954,7 @@ impl RealBackend {
             "modfmt" => Ok(commands::modfmt_fix(&tool.binary, refs)),
             "terraform" => Ok(commands::terraform_fix(&tool.binary, refs)),
             "shfmt" => Ok(commands::shfmt_fix(&tool.binary, refs)),
+            "dfmt" => Ok(commands::dfmt_fix(&tool.binary, refs)),
             "keep_sorted" => Ok(commands::keep_sorted_fix(&tool.binary, refs)),
             "deadnix" => Ok(commands::deadnix_fix(&tool.binary, refs)),
             _ => Err(execution(
@@ -1210,6 +1217,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "zig"
             | "zig_ast_check"
             | "swift_lint"
+            | "swiftlint"
             | "xml_check"
             | "selene"
             | "zanuda"

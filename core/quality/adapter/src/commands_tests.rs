@@ -3052,6 +3052,41 @@ fn dscanner_check_pins_the_format_and_reads_only_the_bound_config() {
 }
 
 #[test]
+fn swiftlint_runs_strict_uncached_with_json_and_only_the_bound_config() {
+    let files = [Path::new("/scratch/a.swift"), Path::new("/scratch/b.swift")];
+    let invocation = swiftlint(
+        Path::new(BIN),
+        &files,
+        Some(Path::new("/scratch/cfg/swiftlint.yml")),
+    );
+    assert_eq!(invocation.cwd_rel, "");
+    assert_argv(
+        &invocation,
+        &["lint", "--quiet", "--no-cache", "--strict"],
+        &[
+            ("--reporter", "json"),
+            ("--config", "/scratch/cfg/swiftlint.yml"),
+        ],
+    );
+    assert_order(&invocation, &["lint", "--config", "/scratch/a.swift"]);
+    assert!(!argv_strings(&swiftlint(Path::new(BIN), &files, None)).contains(&"--config".to_owned()));
+}
+
+#[test]
+fn dfmt_check_prints_one_file_and_fix_rewrites_every_file_in_place() {
+    let check = dfmt_check(Path::new(BIN), Path::new("/scratch/a.d"));
+    assert_eq!(argv_strings(&check), [BIN, "/scratch/a.d"]);
+    let fix = dfmt_fix(
+        Path::new(BIN),
+        &[Path::new("/scratch/a.d"), Path::new("/scratch/b.d")],
+    );
+    assert_eq!(
+        argv_strings(&fix),
+        [BIN, "--inplace", "/scratch/a.d", "/scratch/b.d"]
+    );
+}
+
+#[test]
 fn taplo_lint_schema_url_keeps_a_drive_root_verbatim_and_parses_to_it() {
     let lint = taplo_lint(Path::new(BIN), &[Path::new(FILE)], None, Path::new(r"C:\s"));
     let schema = lint

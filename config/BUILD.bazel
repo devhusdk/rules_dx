@@ -528,6 +528,12 @@ label_flag(
 )
 
 label_flag(
+    name = "tool_dfmt",
+    build_setting_default = "//d/private:dfmt",
+    scope = "universal",
+)
+
+label_flag(
     name = "tool_dscanner",
     build_setting_default = "//d/private:dscanner",
     scope = "universal",

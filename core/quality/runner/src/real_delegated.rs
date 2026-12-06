@@ -278,6 +278,7 @@ pub(super) fn every_real_fix_tool_reaches_a_fix_round() {
         "cue",
         "csharpier",
         "dart",
+        "dfmt",
         "djlint",
         "docstrfmt",
         "erlfmt",

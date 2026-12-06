@@ -259,6 +259,16 @@ const SWIFT_FORMAT_CHECK_ARGS: &[&str] = &["format"];
 const SWIFT_FORMAT_FIX_ARGS: &[&str] = &["format", "--in-place"];
 const SWIFT_LINT_ARGS: &[&str] = &["lint", "--strict"];
 const SWIFT_CONFIG_FLAG: &str = "--configuration";
+const SWIFTLINT_ARGS: &[&str] = &[
+    "lint",
+    "--quiet",
+    "--no-cache",
+    "--strict",
+    "--reporter",
+    "json",
+];
+const SWIFTLINT_CONFIG_FLAG: &str = "--config";
+const DFMT_FIX_ARGS: &[&str] = &["--inplace"];
 const ERLFMT_CHECK_ARGS: &[&str] = &["--check"];
 const ERLFMT_FIX_ARGS: &[&str] = &["--write"];
 const MIX_FORMAT_CHECK_ARGS: &[&str] = &["--check-formatted"];
@@ -2114,6 +2124,32 @@ pub fn swift_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
         files,
         "",
     )
+}
+
+/// One batched lint with the JSON reporter; `--strict` promotes every warning to an error.
+#[must_use]
+pub fn swiftlint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+    optional_flag(
+        binary,
+        SWIFTLINT_ARGS,
+        SWIFTLINT_CONFIG_FLAG,
+        config,
+        &[],
+        files,
+        "",
+    )
+}
+
+/// Returns the command that prints one file formatted by dfmt, which has no check mode.
+#[must_use]
+pub fn dfmt_check(binary: &Path, file: &Path) -> Invocation {
+    fixed(binary, &[], &[file], "")
+}
+
+/// Returns the command that formats files in place with dfmt.
+#[must_use]
+pub fn dfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
+    fixed(binary, DFMT_FIX_ARGS, files, "")
 }
 
 /// Returns the command that checks files with zig-fmt.

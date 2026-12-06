@@ -4,6 +4,26 @@ load("//core/quality:tool_defs.bzl", "config", "row", "tool")
 
 TOOLS = [
     tool(
+        id = "dfmt",
+        adapters = {"format": ["d"]},
+        config = config(
+            suffixes = [".editorconfig"],
+            files = [".editorconfig"],
+            ext = "editorconfig",
+            comment = "#",
+            ships_config = True,
+        ),
+        support = [
+            row(
+                capability = "format",
+                classes = ["d"],
+                family = "d",
+                fix = "supported",
+                platforms = ["linux_x86_64"],
+            ),
+        ],
+    ),
+    tool(
         id = "dscanner",
         adapters = {"lint": ["d"]},
         config = config(

@@ -2975,6 +2975,66 @@
           "checksums_url": "https://github.com/EmbarkStudios/cargo-deny/releases/download/{version}/cargo-deny-{version}-x86_64-pc-windows-msvc.tar.gz.sha256"
         }
       }
+    },
+    "swiftlint": {
+      "version": "0.65.1",
+      "release_page": "https://github.com/realm/SwiftLint/releases/tag/{version}",
+      "licenses": [
+        {
+          "name": "MIT",
+          "source": "https://github.com/realm/SwiftLint/blob/{version}/LICENSE"
+        }
+      ],
+      "cells": {
+        "linux_x86_64": {
+          "os": "linux",
+          "cpu": "x86_64",
+          "asset": "swiftlint_linux_amd64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/swiftlint_linux_amd64.zip",
+          "kind": "zip",
+          "executable": "swiftlint-static"
+        },
+        "linux_arm64": {
+          "os": "linux",
+          "cpu": "arm64",
+          "asset": "swiftlint_linux_arm64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/swiftlint_linux_arm64.zip",
+          "kind": "zip",
+          "executable": "swiftlint-static"
+        },
+        "macos_x86_64": {
+          "os": "macos",
+          "cpu": "x86_64",
+          "asset": "portable_swiftlint.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip",
+          "kind": "zip",
+          "executable": "swiftlint"
+        },
+        "macos_arm64": {
+          "os": "macos",
+          "cpu": "arm64",
+          "asset": "portable_swiftlint.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip",
+          "kind": "zip",
+          "executable": "swiftlint"
+        },
+        "windows_x86_64": {
+          "os": "windows",
+          "cpu": "x86_64",
+          "asset": "SwiftLint.amd64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLint.amd64.zip",
+          "kind": "zip",
+          "executable": "swiftlint.exe"
+        },
+        "windows_arm64": {
+          "os": "windows",
+          "cpu": "arm64",
+          "asset": "SwiftLint.arm64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLint.arm64.zip",
+          "kind": "zip",
+          "executable": "swiftlint.exe"
+        }
+      }
     }
   },
   "sources": {

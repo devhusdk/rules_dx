@@ -34,7 +34,7 @@ pub(super) const BASE_TOOLS: &[&str] = &[
     "tflint",
 ];
 
-const SHFMT_CONFIG_REL: &str = ".editorconfig";
+const ROOT_EDITORCONFIG_REL: &str = ".editorconfig";
 
 const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 
@@ -266,12 +266,12 @@ impl RealBackend {
                 contents: MirrorContents::Bytes(pin_bicep_cache(bound, root)),
             });
         }
-        if tool_id == "shfmt" {
+        if matches!(tool_id, "shfmt" | "dfmt") {
             let bound = tool.bound_config();
-            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(SHFMT_CONFIG_REL));
+            mirrors.retain(|mirror| mirror.mirror_rel != Path::new(ROOT_EDITORCONFIG_REL));
             mirrors.push(MirrorFile {
-                mirror_rel: PathBuf::from(SHFMT_CONFIG_REL),
-                contents: MirrorContents::Bytes(shfmt_editorconfig(bound)),
+                mirror_rel: PathBuf::from(ROOT_EDITORCONFIG_REL),
+                contents: MirrorContents::Bytes(root_editorconfig(bound)),
             });
         }
         if tool_id == "fantomas" {
@@ -374,7 +374,7 @@ impl RealBackend {
     }
 }
 
-fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
+fn root_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {
     let mut out = b"root = true\n".to_vec();
     out.extend_from_slice(bound.unwrap_or_default());
     out

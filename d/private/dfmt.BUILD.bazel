@@ -1,0 +1,16 @@
+load("@rules_d//d:defs.bzl", "d_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "githash",
+    srcs = ["githash.txt"],
+)
+
+d_binary(
+    name = "dfmt",
+    srcs = glob(["src/**/*.d"]),
+    imports = ["src"],
+    string_srcs = [":githash"],
+    deps = ["@dx_d_libdparse//:dparse"],
+)

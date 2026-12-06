@@ -15,6 +15,8 @@ exports_files([
     "containers.BUILD.bazel",
     "dcd.BUILD.bazel",
     "defs.bzl",
+    "dfmt.BUILD.bazel",
+    "dfmt_githash.txt",
     "dscanner.BUILD.bazel",
     "dscanner_githash.txt",
     "inifiled.BUILD.bazel",
@@ -23,6 +25,21 @@ exports_files([
     "libdparse.BUILD.bazel",
     "rules_d.BUILD.bazel",
 ])
+
+alias(
+    name = "dfmt",
+    actual = select(tool_cases(
+        PLATFORM_SUPPORT.settings,
+        "@dx_d_dfmt//:dfmt",
+        ":dfmt_unsupported",
+    )),
+)
+
+write_file(
+    name = "dfmt_unsupported",
+    out = "dfmt_unsupported.txt",
+    content = ["dfmt needs a D toolchain, which this host has none of"],
+)
 
 alias(
     name = "dscanner",
@@ -48,6 +65,7 @@ real_source_target(
         "kwargs.bzl",
         "containers.BUILD.bazel",
         "dcd.BUILD.bazel",
+        "dfmt.BUILD.bazel",
         "dscanner.BUILD.bazel",
         "inifiled.BUILD.bazel",
         "libddoc.BUILD.bazel",

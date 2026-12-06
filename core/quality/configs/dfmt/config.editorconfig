@@ -1,0 +1,6 @@
+[*.d]
+# matches a linter: dscanner indentation_style and indentation_width are space and 4
+indent_style = space
+indent_size = 4
+# matches a linter: dscanner allman_braces_check and brace_style are allman
+dfmt_brace_style = allman

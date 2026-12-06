@@ -4,6 +4,13 @@ load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 TOOLS = {
+    "dfmt": {
+        "attr": attr.label(default = "//config:tool_dfmt", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
+        "kind": "file",
+        "resources": "light",
+        "shard": "d",
+    },
     "dscanner": {
         "attr": attr.label(default = "//config:tool_dscanner", allow_single_file = True, cfg = "exec"),
         "engine": "split",
@@ -29,7 +36,7 @@ SHARD_SPECS = {
     },
     "real_d_format": {
         "capability": "format",
-        "doc": "Additive D format family aspect (typos).",
+        "doc": "Additive D format family aspect (dfmt, typos).",
         "shard": "d",
     },
     "real_d_lint": {

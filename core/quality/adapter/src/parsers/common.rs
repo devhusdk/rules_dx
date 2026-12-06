@@ -938,6 +938,7 @@ mod tests {
         ("jsonnet_lint", fuzz_jsonnet_lint),
         ("jsonnetfmt", fuzz_jsonnetfmt),
         ("dart", fuzz_dart_format),
+        ("dfmt", fuzz_dfmt),
         ("dart_analyze", fuzz_dart_analyze),
         ("julia_format", fuzz_julia_format),
         ("julialint", fuzz_julialint),
@@ -1009,6 +1010,7 @@ mod tests {
         ("stylua", fuzz_stylua),
         ("swift_format", fuzz_swift_format),
         ("swift_lint", fuzz_swift_lint),
+        ("swiftlint", fuzz_swiftlint),
         ("swiftc", fuzz_swiftc),
         ("taplo_lint", fuzz_taplo_lint),
         ("taplo_format_check", fuzz_taplo_format_check),
@@ -2340,6 +2342,28 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         crate::parsers::swiftc::parse_swiftc(input, code, files)
+    }
+
+    fn fuzz_dfmt(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        crate::parsers::dfmt::parse_dfmt(
+            input,
+            input,
+            code,
+            input,
+            files.first().copied().unwrap_or(""),
+        )
+    }
+
+    fn fuzz_swiftlint(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        crate::parsers::swiftlint::parse_swiftlint(input, input, code, files)
     }
 
     fn fuzz_swift_lint(

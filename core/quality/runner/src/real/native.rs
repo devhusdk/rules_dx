@@ -5,6 +5,7 @@ use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::docstrfmt::parse_docstrfmt;
+use quality_adapter::parsers::dfmt::parse_dfmt;
 use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::fortitude::parse_fortitude;
 use quality_adapter::parsers::gersemi::parse_gersemi;
@@ -17,6 +18,7 @@ use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
+use quality_adapter::parsers::swiftlint::parse_swiftlint;
 use quality_adapter::parsers::tinymist::parse_tinymist;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
@@ -211,6 +213,46 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call.tool_id,
                 parse_swift_lint(&out.stdout, &out.stderr, out.code, &strs),
             )
+        },
+    },
+    ToolDef {
+        id: "swiftlint",
+        run: |backend, call| {
+            let (refs, names) = paths(call);
+            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let config = backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
+            let out = run(
+                backend,
+                call,
+                &commands::swiftlint(&call.tool.binary, &refs, config.as_deref()),
+            )?;
+            parsed(
+                call.tool_id,
+                parse_swiftlint(&out.stdout, &out.stderr, out.code, &strs),
+            )
+        },
+    },
+    ToolDef {
+        id: "dfmt",
+        run: |backend, call| {
+            let mut findings = Vec::new();
+            for pair in &call.staged.pairs {
+                let workspace = &pair.0;
+                let absolute = &pair.1;
+                let out = run(
+                    backend,
+                    call,
+                    &commands::dfmt_check(&call.tool.binary, absolute.as_path()),
+                )?;
+                let input = std::fs::read(absolute)
+                    .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
+                let name = absolute.to_string_lossy();
+                findings.extend(parsed(
+                    call.tool_id,
+                    parse_dfmt(&out.stdout, &out.stderr, out.code, &input, &name),
+                )?);
+            }
+            Ok(findings)
         },
     },
     ToolDef {
@@ -502,6 +544,32 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         id: "qmlformat",
         invocation: Some(|input| {
             Ok(commands::qmlformat_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "dfmt",
+        invocation: Some(|input| {
+            let Some(file) = super::sole(input.refs) else {
+                return Err(execution(
+                    "dfmt",
+                    "dfmt checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::dfmt_check(&input.tool.binary, file))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "swiftlint",
+        invocation: Some(|input| {
+            Ok(commands::swiftlint(
                 &input.tool.binary,
                 input.refs,
                 input.config,

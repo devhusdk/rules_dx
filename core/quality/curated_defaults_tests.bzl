@@ -285,11 +285,11 @@ def curated_defaults_unit_tests(name):
                 },
             ),
             expect_equal(
-                "d curated defaults lint with dscanner and typos",
+                "d curated defaults format with dfmt and lint with dscanner and typos",
                 CURATED_DEFAULTS["d"],
                 {
                     "audit": [],
-                    "format": [],
+                    "format": ["dfmt"],
                     "lint": ["dscanner", "typos"],
                     "typecheck": [],
                 },

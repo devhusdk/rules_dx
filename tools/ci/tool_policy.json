@@ -138,6 +138,7 @@
     "d/pins.json": [
       "archives/dx_d_containers",
       "archives/dx_d_dcd",
+      "archives/dx_d_dfmt",
       "archives/dx_d_dscanner",
       "archives/dx_d_inifiled",
       "archives/dx_d_libddoc",

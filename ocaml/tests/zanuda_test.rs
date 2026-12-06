@@ -24,14 +24,6 @@ mod tests {
             "on_offer_epilogue",
             "another codebase's convention: a course-specific file layout",
         ),
-        (
-            "mutability_check",
-            "rule that fights the idiom: flags mutable state the code needs",
-        ),
-        (
-            "no_docs_parsetree",
-            "ceremony: documentation comments on every item",
-        ),
     ];
 
     fn runfiles_root() -> PathBuf {
@@ -58,6 +50,7 @@ mod tests {
             "-cmt-list",
             &path_text(list),
             "-no-top_file_license",
+            "-with-no_toplevel_eval",
             "-ordjsonl",
             &path_text(report),
         ])
@@ -96,7 +89,12 @@ mod tests {
         let out = lint(&list, &report);
         assert!(out.status.success(), "{}", out.combined());
         let findings = read(&report);
-        for id in ["if_bool", "list_length_comparisons"] {
+        for id in [
+            "if_bool",
+            "list_length_comparisons",
+            "mutability_check",
+            "no_toplevel_eval",
+        ] {
             assert!(
                 findings.contains(&format!("\"value\":\"{id}\"")),
                 "no {id} finding:\n{findings}"
@@ -212,6 +210,7 @@ mod tests {
         args.push(&list_text);
         args.extend(off.iter().map(String::as_str));
         args.push("-no-check-filesystem");
+        args.push("-with-no_toplevel_eval");
         args.push("-ordjsonl");
         let report_text = path_text(report);
         args.push(&report_text);
@@ -228,11 +227,13 @@ mod tests {
             let out = lint_with(&config, &all, &env_file(list), &report);
             assert!(out.status.success(), "{}", out.combined());
             let found = fs::read_to_string(&report).unwrap_or_default();
-            assert_eq!(
-                found.contains("\"value\":\"if_bool\""),
-                flagged,
-                "{list}:\n{found}"
-            );
+            for id in ["if_bool", "mutability_check", "no_toplevel_eval"] {
+                assert_eq!(
+                    found.contains(&format!("\"value\":\"{id}\"")),
+                    flagged,
+                    "{list} {id}:\n{found}"
+                );
+            }
             if !flagged {
                 assert!(found.is_empty(), "unexpected findings:\n{found}");
             }

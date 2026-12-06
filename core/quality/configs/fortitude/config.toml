@@ -1,5 +1,6 @@
 [check]
 line-length = 100
+preview = true
 select = ["ALL"]
 # Each ignore names its reason class from docs/design/quality-config.md.
 ignore = [
@@ -7,10 +8,6 @@ ignore = [
   "C031",
   # project input: which unit numbers are magic has no setting
   "C032",
-  # preview
+  # project input: the indent width is inferred per file
   "S105",
-  # project input: the complexity limit is the project's own
-  "S901",
-  # project input: the argument limit is the project's own
-  "S902",
 ]

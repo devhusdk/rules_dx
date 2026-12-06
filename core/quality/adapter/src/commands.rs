@@ -169,7 +169,11 @@ const SELENE_CHECK_ARGS: &[&str] = &[
     "--num-threads=1",
 ];
 /// `top_file_license` wants an SPDX header on every file, which says nothing about the code.
-const ZANUDA_CHECK_ARGS: &[&str] = &["-no-top_file_license", "-no-check-filesystem"];
+const ZANUDA_CHECK_ARGS: &[&str] = &[
+    "-no-top_file_license",
+    "-no-check-filesystem",
+    "-with-no_toplevel_eval",
+];
 const STYLUA_CHECK_ARGS: &[&str] = &["--no-editorconfig", "--check", "--output-format=json"];
 const STYLUA_FIX_ARGS: &[&str] = &["--no-editorconfig"];
 const STYLUA_CONFIG_FLAG: &str = "--config-path";

@@ -90,6 +90,7 @@ workspace_policy(
         ":lua_family",
         ":make_family",
         ":nix_family",
+        ":oci_image_family",
         ":pkl_family",
         ":protobuf_family",
         ":python_ruff_family",
@@ -761,6 +762,17 @@ quality_family(
     family_id = "flatbuffers",
     lint = ["flatc"],
     typecheck = ["flatc"],
+)
+
+quality_family(
+    name = "oci_image_family",
+    disabled = [
+        "audit",
+        "format",
+    ],
+    family_id = "oci_image",
+    lint = ["trivy_image_config"],
+    typecheck = ["container_structure_test"],
 )
 
 quality_family(

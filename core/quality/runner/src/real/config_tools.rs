@@ -342,12 +342,16 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     "trivy_image_config needs the image layout path".to_owned(),
                 ));
             };
-            let source = std::env::current_dir()
-                .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
-                .join(layout);
-            let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
-            copy_layout(&source, &layout_dir)
-                .map_err(|err| execution(tool_id, format!("copy {}: {err}", source.display())))?;
+            let source = Path::new(layout);
+            // A replay reads the capture of the run that already copied the layout.
+            if backend.replay.is_none() {
+                let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
+                let from = std::env::current_dir()
+                    .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
+                    .join(source);
+                copy_layout(&from, &layout_dir)
+                    .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
+            }
             let (_, names) = super::single_run::paths(call);
             let Some(file) = names.first() else {
                 return Ok(Vec::new());
@@ -386,13 +390,27 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if configs.is_empty() {
                 return Ok(Vec::new());
             }
-            let cwd = std::env::current_dir()
-                .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
-            let source = cwd.join(layout);
+            let source = Path::new(layout);
             let archive = scratch.root().join(DOCKER_ARCHIVE_REL);
-            layout_to_docker_archive(&source, &archive).map_err(|err| {
-                execution(tool_id, format!("archive {}: {err}", source.display()))
-            })?;
+            let staged = structure_test_configs(scratch.root(), configs);
+            // A replay reads the capture of the run that already built the archive and copied the configs.
+            if backend.replay.is_none() {
+                let cwd = std::env::current_dir()
+                    .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
+                quality_exec::oci::docker_archive(&cwd.join(source), &archive).map_err(|err| {
+                    execution(tool_id, format!("archive {}: {err}", source.display()))
+                })?;
+                for (config, target) in configs.iter().zip(&staged) {
+                    let from = cwd.join(config);
+                    let copied = target
+                        .parent()
+                        .map_or(Ok(()), std::fs::create_dir_all)
+                        .and_then(|()| std::fs::copy(&from, target).map(|_bytes| ()));
+                    copied.map_err(|err| {
+                        execution(tool_id, format!("copy {}: {err}", from.display()))
+                    })?;
+                }
+            }
             let (_, names) = super::single_run::paths(call);
             let Some(file) = names.first() else {
                 return Ok(Vec::new());
@@ -400,8 +418,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let name = source
                 .file_name()
                 .map_or("image", |base| base.to_str().unwrap_or("image"));
-            let absolute: Vec<PathBuf> = configs.iter().map(|config| cwd.join(config)).collect();
-            let refs: Vec<&Path> = absolute.iter().map(PathBuf::as_path).collect();
+            let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
             let invocation =
                 commands::container_structure_test_check(&tool.binary, &archive, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -635,9 +652,9 @@ const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/confi
 
 const ARM_DIR_REL: &str = "dx-bicep-arm";
 
-const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
+pub(super) const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
 
-const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
+pub(super) const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
@@ -922,91 +939,18 @@ pub(super) fn zizmor_check_invocation(
     Ok(commands::zizmor_check(&tool.binary, refs, &persona))
 }
 
-fn invalid(detail: String) -> std::io::Error {
-    use std::io;
-    use std::io::ErrorKind;
-    io::Error::new(ErrorKind::InvalidData, detail)
-}
-
-fn layout_blob(layout: &Path, digest: &str) -> std::io::Result<(String, PathBuf)> {
-    let hex = digest
-        .strip_prefix("sha256:")
-        .filter(|hex| !hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .ok_or_else(|| invalid(format!("unsupported digest {digest:?}")))?;
-    Ok((
-        format!("blobs/sha256/{hex}"),
-        layout.join("blobs").join("sha256").join(hex),
-    ))
-}
-
-fn digest_of<'json>(value: &'json serde_json::Value, what: &str) -> std::io::Result<&'json str> {
-    value
-        .get("digest")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| invalid(format!("{what} has no digest")))
-}
-
-fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()> {
-    use std::fs;
-    use std::io;
-    let read_json = |path: &Path| -> std::io::Result<serde_json::Value> {
-        serde_json::from_slice(&fs::read(path)?)
-            .map_err(|err| invalid(format!("{}: {err}", path.display())))
-    };
-    let mut document = read_json(&layout.join("index.json"))?;
-    let manifest = loop {
-        let Some(next) = document
-            .get("manifests")
-            .and_then(serde_json::Value::as_array)
-        else {
-            break document;
-        };
-        let first = next
-            .first()
-            .ok_or_else(|| invalid("index lists no manifest".to_owned()))?;
-        let (_, path) = layout_blob(layout, digest_of(first, "index entry")?)?;
-        document = read_json(&path)?;
-    };
-    let config = manifest
-        .get("config")
-        .ok_or_else(|| invalid("manifest has no config".to_owned()))?;
-    let layers = manifest
-        .get("layers")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| invalid("manifest has no layers".to_owned()))?;
-    let config_member = layout_blob(layout, digest_of(config, "config")?)?;
-    let config_name = config_member.0.clone();
-    let mut members = vec![config_member];
-    for layer in layers {
-        let member = layout_blob(layout, digest_of(layer, "layer")?)?;
-        if !members.iter().any(|entry| entry.0 == member.0) {
-            members.push(member);
-        }
-    }
-    let listing = serde_json::json!([{
-        "Config": config_name,
-        "RepoTags": [],
-        "Layers": layers
-            .iter()
-            .map(|layer| digest_of(layer, "layer").and_then(|digest| layout_blob(layout, digest)))
-            .map(|member| member.map(|(name, _)| name))
-            .collect::<std::io::Result<Vec<_>>>()?,
-    }])
-    .to_string();
-    let mut out = dx_archive::TarStream::new(io::BufWriter::new(fs::File::create(archive)?));
-    out.add_file_from(
-        "manifest.json",
-        u64::try_from(listing.len()).map_err(|err| invalid(err.to_string()))?,
-        &mut listing.as_bytes(),
-        0o644,
-    )?;
-    for member in &members {
-        let (name, path) = (&member.0, &member.1);
-        let size = fs::metadata(path)?.len();
-        out.add_file_from(name, size, &mut fs::File::open(path)?, 0o644)?;
-    }
-    out.finish()?;
-    Ok(())
+/// Where each structure test config is copied under the scratch root, so the spawn names only scratch paths; an index keeps same-named configs apart.
+pub(super) fn structure_test_configs(root: &Path, configs: &[String]) -> Vec<PathBuf> {
+    configs
+        .iter()
+        .enumerate()
+        .map(|(index, config)| {
+            let base = Path::new(config).file_name().unwrap_or_default();
+            root.join("dx-structure-tests")
+                .join(index.to_string())
+                .join(base)
+        })
+        .collect()
 }
 
 fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {

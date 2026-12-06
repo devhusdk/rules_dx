@@ -4,12 +4,13 @@
 
 use super::check::{cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, pkl_load_only};
 use super::split::{CheckInput, SplitCheck, tokenized};
+use super::config_tools::{DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, structure_test_configs};
 use super::tool_env::Made;
 use super::{Invocation, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::BTreeSet;
 use quality_adapter::commands;
-use quality_exec::schema::SCRATCH_JSON;
+use quality_exec::schema::{EXECROOT, SCRATCH_JSON};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -17,6 +18,7 @@ use std::path::{Component, Path, PathBuf};
 /// Rows for the tools that plan through `plan`; the row itself builds nothing.
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("capnp"),
+    row("container_structure_test"),
     row("credo"),
     row("elvis"),
     row("flatc"),
@@ -25,6 +27,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("markdown_check"),
     row("regal"),
     row("thrift"),
+    row("trivy_image_config"),
     row("weeder"),
     row("zanuda"),
 ];
@@ -56,6 +59,83 @@ const fn row(id: &'static str) -> SplitCheck {
     }
 }
 
+/// The one scan of the image layout, which exec first copies beside the tool as the full runner does.
+fn trivy_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "trivy_image_config";
+    let layout = input
+        .tool
+        .args
+        .first()
+        .ok_or_else(|| execution(TOOL, format!("{TOOL} needs the image layout path")))?;
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    made.copies.push((
+        Path::new(EXECROOT)
+            .join(layout)
+            .to_string_lossy()
+            .into_owned(),
+        tokenized(
+            TOOL,
+            root,
+            input.scratch_root.join(OCI_LAYOUT_DIR_REL).as_os_str(),
+        )?,
+    ));
+    let cache = input.scratch_root.join("dx-trivy-cache");
+    Ok(vec![commands::trivy_image_config_check(
+        &input.tool.binary,
+        Path::new(OCI_LAYOUT_DIR_REL),
+        &cache,
+    )])
+}
+
+/// The one run of every structure test config against the image, whose docker archive and config copies exec makes first as the full runner does.
+fn structure_test_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "container_structure_test";
+    let (layout, configs) = input
+        .tool
+        .args
+        .split_first()
+        .ok_or_else(|| execution(TOOL, format!("{TOOL} needs the image layout path")))?;
+    if configs.is_empty() || files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let archive = input.scratch_root.join(DOCKER_ARCHIVE_REL);
+    made.archives.push((
+        Path::new(EXECROOT)
+            .join(layout)
+            .to_string_lossy()
+            .into_owned(),
+        tokenized(TOOL, root, archive.as_os_str())?,
+    ));
+    let staged = structure_test_configs(input.scratch_root, configs);
+    for (config, target) in configs.iter().zip(&staged) {
+        made.copies.push((
+            Path::new(EXECROOT)
+                .join(config)
+                .to_string_lossy()
+                .into_owned(),
+            tokenized(TOOL, root, target.as_os_str())?,
+        ));
+    }
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    Ok(vec![commands::container_structure_test_check(
+        &input.tool.binary,
+        &archive,
+        &refs,
+    )])
+}
+
 /// A staged file under `root`, joined one component at a time as `Scratch::resolve` places it, so the separators are the host's. `root` empty gives the relative form a tool that runs from the scratch root is handed.
 pub(super) fn staged_path(root: &Path, rel: &str) -> PathBuf {
     let mut path = root.to_path_buf();
@@ -72,7 +152,15 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
     match capability {
         "typecheck" => matches!(
             tool_id,
-            "capnp" | "cue" | "flatc" | "jet" | "luals" | "pkl" | "taplo" | "thrift"
+            "capnp"
+                | "container_structure_test"
+                | "cue"
+                | "flatc"
+                | "jet"
+                | "luals"
+                | "pkl"
+                | "taplo"
+                | "thrift"
         ),
         "lint" => matches!(
             tool_id,
@@ -83,6 +171,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "markdown_check"
                 | "regal"
                 | "thrift"
+                | "trivy_image_config"
                 | "weeder"
                 | "zanuda"
         ),
@@ -148,6 +237,8 @@ pub(super) fn plan(
                 })
                 .collect()
         }
+        "trivy_image_config" => trivy_steps(input, files, root, &mut made)?,
+        "container_structure_test" => structure_test_steps(input, files, root, &mut made)?,
         "cue" => cue_steps(input, files, around)?,
         "pkl" => pkl_steps(input, files, around.sources)?,
         "taplo" => {

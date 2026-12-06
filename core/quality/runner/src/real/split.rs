@@ -202,7 +202,17 @@ fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
 
 /// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
 const SPAWNING_TYPECHECKERS: &[&str] = &[
-    "capnp", "cue", "dart", "flatc", "jet", "luals", "phpstan", "pkl", "sorbet", "taplo",
+    "capnp",
+    "container_structure_test",
+    "cue",
+    "dart",
+    "flatc",
+    "jet",
+    "luals",
+    "phpstan",
+    "pkl",
+    "sorbet",
+    "taplo",
     "thrift",
 ];
 
@@ -525,6 +535,8 @@ fn split_stage_in(
         step.command = planned_command(tool_id, tool, found, root)?;
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());
+        step.command.make_archives.extend(made.archives.iter().cloned());
+        step.command.make_copies.extend(made.copies.iter().cloned());
         step.command.outputs.extend(made.outputs.iter().cloned());
         step.command.make_files.extend(made_configs.iter().cloned());
         stage.checks.push(step);

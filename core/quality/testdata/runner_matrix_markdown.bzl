@@ -289,6 +289,7 @@ MARKDOWN_CASES = [
         runner_failure = True,
     ),
     _vale_profile_case("matrix_markdown_lint_profile", "markdown", "matrix/vale_profile.md", "# Profile\n\nThe ball was kicked.\n"),
+    _vale_profile_case("matrix_markdown_lint_profile_suggestion", "markdown", "matrix/vale_profile_suggestion.md", "# Suggestion\n\nSo we ship it.\n"),
     _clean_case(),
     _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum in order to ship.\n"),
     _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nThe ball was kicked.\n"),

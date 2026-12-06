@@ -444,7 +444,7 @@ Quality config:
 
 ### Rule names
 
-dx names rules `<language>_<kind>`. So `py_library` is `python_library`,
+dx names rules `<language>_<kind>`, so `py_library` is `python_library`,
 `ts_project` is `typescript_library` and `kt_jvm_library` is `kotlin_library`.
 This table maps each upstream rule to the dx rule that wraps it. Rows with an
 empty upstream column are dx's own rules.

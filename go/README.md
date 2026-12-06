@@ -66,7 +66,7 @@ libstdc++ links statically. cgo does not work on Windows or with MSVC.
 
 cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it
-runs anything. So a package never builds without cgo by mistake.
+runs anything, so a package never builds without cgo by mistake.
 
 ## Platforms
 

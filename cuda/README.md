@@ -54,7 +54,7 @@ nvcc warnings fail the build by default. `cuda_library`, `cuda_objects`,
 -Wext-lambda-captures-this --display-error-number
 ```
 
-So give every kernel `__launch_bounds__` and every launch an explicit stream:
+Give every kernel `__launch_bounds__` and every launch an explicit stream:
 
 ```cuda
 __global__ void __launch_bounds__(256) saxpy(int n, float a, const float* x, float* y);

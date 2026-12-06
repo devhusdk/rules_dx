@@ -1,5 +1,4 @@
 [default]
-locale = "en-us"
 check-filename = true
 check-file = true
 

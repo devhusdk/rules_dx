@@ -51,17 +51,15 @@ pub fn runfiles_env(mode: Runfiles, program: &Path) -> Vec<(OsString, OsString)>
     let found = match mode {
         Runfiles::None => None,
         Runfiles::OwnIfPresent => manifest_beside(program).map(manifest_env),
-        Runfiles::Own => Some(
-            manifest_beside(program).map_or_else(
-                || {
-                    tree_beside(program).map_or_else(
-                        || manifest_env(with_suffix(program, ".runfiles_manifest")),
-                        |tree| (OsString::from("RUNFILES_DIR"), tree.into_os_string()),
-                    )
-                },
-                manifest_env,
-            ),
-        ),
+        Runfiles::Own => Some(manifest_beside(program).map_or_else(
+            || {
+                tree_beside(program).map_or_else(
+                    || manifest_env(with_suffix(program, ".runfiles_manifest")),
+                    |tree| (OsString::from("RUNFILES_DIR"), tree.into_os_string()),
+                )
+            },
+            manifest_env,
+        )),
     };
     found.into_iter().collect()
 }

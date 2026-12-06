@@ -6,6 +6,19 @@ visibility(["//core/..."])
 
 _MACOS_ONLY = ["@platforms//os:macos"]
 
+def _split_case(tool, capability, cls, kind, target, file, finding, config = "shared"):
+    clean = kind == "clean"
+    return {
+        "name": "real_result_%s_%s" % (tool, kind),
+        "target": target,
+        "config": config,
+        "tool": tool,
+        "capability": capability,
+        "class": cls,
+        "contains": [tool, file] + ([] if clean else [finding]),
+        "absent": ["Fatal error"] + ([finding] if clean else []),
+    }
+
 def _gcc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
     return {
         "name": "real_result_" + tool + "_cc_gcc_" + name,
@@ -878,6 +891,40 @@ REAL_RESULT_CASES = [
         "contains": ["Unformatted.fs"],
         "absent": ["Fatal error"],
     },
+    _split_case("gofumpt", "format", "go", "clean", "//go/tests/conformance:conformance", "go/tests/conformance/greet.go", "file is not formatted", config = "default"),
+    _split_case("gofumpt", "format", "go", "unformatted", "//go/tests/conformance:format_dirty", "go/tests/conformance/format_dirty.go", "file is not formatted", config = "default"),
+    _split_case("google_java_format", "format", "java", "clean", "//java/tests/conformance:conformance", "java/tests/conformance/Greet.java", "file is not formatted", config = "default"),
+    _split_case("google_java_format", "format", "java", "unformatted", "//java/tests/conformance:format_dirty", "java/tests/conformance/FormatDirty.java", "file is not formatted", config = "default"),
+    _split_case("julia_format", "format", "julia", "clean", "//julia/tests/conformance:Greet", "julia/tests/conformance/src/Greet.jl", "file is not formatted"),
+    _split_case("julia_format", "format", "julia", "unformatted", "//julia/tests/conformance:FormatDirty", "julia/tests/conformance/format_dirty/FormatDirty.jl", "file is not formatted"),
+    _split_case("ktfmt", "format", "kotlin", "clean", "//kotlin/tests/conformance:conformance", "kotlin/tests/conformance/Greet.kt", "file is not formatted", config = "default"),
+    _split_case("ktfmt", "format", "kotlin", "unformatted", "//kotlin/tests/conformance:format_dirty", "kotlin/tests/conformance/FormatDirty.kt", "file is not formatted", config = "default"),
+    _split_case("perlcritic", "lint", "perl", "clean", "//perl/tests/conformance:conformance", "perl/tests/conformance/lib/Greet.pm", "RequireUseStrict"),
+    _split_case("perlcritic", "lint", "perl", "dirty", "//perl/tests/conformance:lint_dirty", "perl/tests/conformance/lib/LintDirty.pm", "RequireUseStrict"),
+    _split_case("pmd", "lint", "java", "dirty", "//java/tests/conformance:lint_dirty", "java/tests/conformance/LintDirty.java", "CommentRequired"),
+    _split_case("scalafmt", "format", "scala", "clean", "//scala/tests/conformance:conformance", "scala/tests/conformance/Greet.scala", "file is not formatted", config = "default"),
+    _split_case("scalafmt", "format", "scala", "unformatted", "//scala/tests/conformance:format_dirty", "scala/tests/conformance/FormatDirty.scala", "file is not formatted", config = "default"),
+    _split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
+    _split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
+    _split_case("topiary", "format", "ocaml", "clean", "//ocaml/tests/conformance:greet", "ocaml/tests/conformance/greet.ml", "file is not formatted", config = "default"),
+    _split_case("topiary", "format", "ocaml", "unformatted", "//ocaml/tests/conformance:format_dirty", "ocaml/tests/conformance/format_dirty.ml", "file is not formatted", config = "default"),
+    _split_case("zig_ast_check", "lint", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "unused local constant"),
+    _split_case("zig_ast_check", "lint", "zig", "dirty", "//zig/tests/conformance:lint_dirty", "zig/tests/conformance/lint_dirty.zig", "unused local constant"),
+    _split_case("zig_fmt", "format", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "file is not formatted"),
+    _split_case("zig_fmt", "format", "zig", "unformatted", "//zig/tests/conformance:format_dirty", "zig/tests/conformance/format_dirty.zig", "file is not formatted"),
+    _split_case("phpstan", "typecheck", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "should return int"),
+    _split_case("phpstan", "typecheck", "php", "dirty", "//core/quality/testdata/php_owned:type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int"),
+    _split_case("csharpier", "format", "csharp", "clean", "//core/quality/testdata/dotnet_owned:clean", "core/quality/testdata/dotnet_owned/Clean.cs", "file is not formatted"),
+    _split_case("biome", "format", "javascript", "clean", "//javascript/tests/conformance:conformance", "javascript/tests/conformance/greet.js", "file is not formatted", config = "default"),
+    _split_case("biome", "format", "javascript", "unformatted", "//javascript/tests/conformance:format_dirty", "javascript/tests/conformance/format_dirty.js", "file is not formatted", config = "default"),
+    _split_case("tinymist", "lint", "typst", "clean", "//core/quality/testdata/split_sources:typst_clean", "core/quality/testdata/split_sources/clean.typ", "unknown_name", config = "typst_lint"),
+    _split_case("tinymist", "lint", "typst", "dirty", "//core/quality/testdata/split_sources:typst_dirty", "core/quality/testdata/split_sources/dirty.typ", "unknown_name", config = "typst_lint"),
+    _split_case("latexindent", "format", "latex", "clean", "//core/quality/testdata/split_sources:latex_clean", "core/quality/testdata/split_sources/clean.tex", "file is not formatted"),
+    _split_case("latexindent", "format", "latex", "unformatted", "//core/quality/testdata/split_sources:latex_unformatted", "core/quality/testdata/split_sources/unformatted.tex", "file is not formatted"),
+    _split_case("modfmt", "format", "go", "clean", "//core/quality/testdata/split_sources:go_mod_clean", "core/quality/testdata/split_sources/mod_clean/go.mod", "file is not formatted", config = "default"),
+    _split_case("modfmt", "format", "go", "unformatted", "//core/quality/testdata/split_sources:go_mod_unformatted", "core/quality/testdata/split_sources/mod_dirty/go.mod", "file is not formatted", config = "default"),
+    _split_case("qmlformat", "format", "qml", "clean", "//core/quality/testdata:qml_clean", "core/quality/testdata/Clean.qml", "file is not formatted", config = "tool_overrides"),
+    _split_case("qmlformat", "format", "qml", "unformatted", "//core/quality/testdata:qml_unformatted", "core/quality/testdata/Unformatted.qml", "file is not formatted", config = "tool_overrides"),
 ]
 
 def real_result_evidence(case):

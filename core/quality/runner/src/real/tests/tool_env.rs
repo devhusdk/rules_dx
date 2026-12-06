@@ -136,7 +136,8 @@ fn no_findings(_argv: &[OsString]) -> (String, String) {
 
 fn pmd_clean(_argv: &[OsString]) -> (String, String) {
     (
-        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},"results":[]}]}"#.to_owned(),
+        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},"results":[]}]}"#
+            .to_owned(),
         String::new(),
     )
 }

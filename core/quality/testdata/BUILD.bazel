@@ -1212,6 +1212,18 @@ qml_sources(
     srcs = ["Fixture.qml"],
 )
 
+qml_sources(
+    name = "qml_clean",
+    srcs = ["Clean.qml"],
+    tags = ["manual"],
+)
+
+qml_sources(
+    name = "qml_unformatted",
+    srcs = ["Unformatted.qml"],
+    tags = ["manual"],
+)
+
 qml_subject(
     name = "qml_subject",
     tags = ["manual"],

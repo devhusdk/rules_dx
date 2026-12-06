@@ -498,7 +498,10 @@ mod tests {
         )
         .expect("link");
         fs::write(root.join("e2e/internal_bzl/bazel-notes"), b"x").expect("file");
-        let found = names(&root, &["e2e/internal_bzl/bazel-out", "e2e/internal_bzl/bazel-notes"]);
+        let found = names(
+            &root,
+            &["e2e/internal_bzl/bazel-out", "e2e/internal_bzl/bazel-notes"],
+        );
         assert_eq!(found, ["e2e/internal_bzl/bazel-out"]);
     }
 

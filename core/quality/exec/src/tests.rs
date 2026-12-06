@@ -284,7 +284,7 @@ fn noisy_fix_run(mode: &str, quiet: bool, crash: &[&str]) -> Result<Capture, Exe
     noisy.quiet_stderr = quiet;
     noisy.crash = crash.iter().map(|&pattern| pattern.to_owned()).collect();
     let mut only = stage(&["a.toml"], Some(noisy));
-    only.check = None;
+    only.checks = Vec::new();
     let planned = plan(&root, &[("a.toml", "low")], vec![only]);
     let _spawning = spawning();
     execute(&planned, &root, &root, Duration::from_secs(60))

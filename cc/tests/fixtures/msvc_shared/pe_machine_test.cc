@@ -32,7 +32,7 @@ constexpr std::size_t kMachineWidth = 2;
 constexpr unsigned kBitsPerByte = 8;
 
 auto run() -> int {
-  char* path = nullptr;
+  char *path = nullptr;
   if (_get_pgmptr(&path) != 0 || path == nullptr) {
     return 2;
   }

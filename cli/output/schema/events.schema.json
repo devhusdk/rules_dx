@@ -81,7 +81,7 @@
           "const": 4
         },
         "minor": {
-          "const": 5
+          "const": 6
         }
       },
       "required": [
@@ -595,6 +595,50 @@
             "skipped"
           ],
           "additionalProperties": false
+        },
+        "bes_url": {
+          "type": "string"
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "phase": {
+                "type": "string"
+              },
+              "wall_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "processes": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "by_kind": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "required": [
+                  "total",
+                  "by_kind"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "phase",
+              "wall_ms"
+            ],
+            "additionalProperties": false
+          }
         },
         "actions": {
           "type": "object",

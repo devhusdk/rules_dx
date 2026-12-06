@@ -567,6 +567,7 @@ fn run_quality_request(
             effects: apply.then_some([emit_counts.applied_count, emit_counts.not_applied_count]),
             tests: None,
             actions: action_counts,
+            ..FinishedCounts::default()
         };
         if let Err(exit) = emit_event(env.out, &command_finished(exit_code, &counts)) {
             return exit;

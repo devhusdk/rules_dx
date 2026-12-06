@@ -655,6 +655,101 @@ fn check_json_counts_the_shared_quality_build_once() {
     assert_eq!(finished_actions(&out), Some(counts));
 }
 
+const BES_EVENTS: &str = concat!(
+    r#"{"id":{"started":{}},"started":{"uuid":"inv-42"}}"#,
+    "\n",
+    r#"{"id":{"optionsParsed":{}},"optionsParsed":{"cmdLine":["--bes_backend=grpcs://bes.example.com","--bes_header=x-api-key=hunter2","--bes_results_url=https://app.example.com/invocation/"]}}"#,
+);
+
+fn bes_harness(name: &str) -> Harness {
+    let mut harness = umbrella_clean(name);
+    harness.build_metrics = Some(format!(
+        "{BES_EVENTS}\n{}",
+        build_metrics_line(10, 9, 2, 3, 5)
+    ));
+    harness
+}
+
+fn without_phase_noise(err: &str) -> String {
+    err.lines()
+        .filter(|line| *line != "no findings in 1 target(s)" && !line.starts_with("dx: phase "))
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+#[test]
+fn check_text_prints_the_bes_url_once_and_a_line_per_phase() {
+    let harness = bes_harness("umbrella-check-phase-lines");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        err.matches("dx: BES results: https://app.example.com/invocation/inv-42\n")
+            .count(),
+        1,
+        "{err}"
+    );
+    assert!(!err.contains("hunter2"), "{err}");
+    let lines: Vec<&str> = err
+        .lines()
+        .filter(|line| line.starts_with("dx: phase "))
+        .collect();
+    let labels: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("dx: phase ")?.split(':').next())
+        .collect();
+    assert_eq!(labels, ["generate", "format", "lint", "typecheck"], "{err}");
+    let format = lines
+        .iter()
+        .find(|line| line.contains("phase format"))
+        .expect("format");
+    assert!(
+        format.ends_with("s, 9 processes: 2 disk cache hit, 3 remote cache hit, 4 linux-sandbox"),
+        "{format}"
+    );
+    let url = err.find("dx: BES results:").expect("url");
+    assert!(url < err.find("dx: phase format").expect("format"), "{err}");
+}
+
+#[test]
+fn check_quiet_hides_the_phase_lines_and_the_bes_url() {
+    let harness = bes_harness("umbrella-check-phase-quiet");
+    let (code, out, err) = harness.run(&["check", "--output=text", "--quiet"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("dx: phase "), "{err}");
+    assert!(!err.contains("BES results"), "{err}");
+}
+
+#[test]
+fn check_without_bes_prints_no_url() {
+    let harness = umbrella_clean("umbrella-check-no-bes");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("BES results"), "{err}");
+    assert!(err.contains("dx: phase generate: "), "{err}");
+}
+
+#[test]
+fn check_json_carries_the_bes_url_and_phase_times() {
+    let harness = bes_harness("umbrella-check-phase-json");
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("dx: phase "), "{err}");
+    let events = json_events(&out);
+    let finished = events.last().expect("last");
+    assert_eq!(
+        finished["bes_url"], "https://app.example.com/invocation/inv-42",
+        "{out}"
+    );
+    let phases = finished["phases"].as_array().expect("phases");
+    let names: Vec<&str> = phases.iter().filter_map(|p| p["phase"].as_str()).collect();
+    assert_eq!(names, ["generate", "format", "lint", "typecheck"], "{out}");
+    assert!(
+        phases.iter().all(|phase| phase["wall_ms"].is_u64()),
+        "{out}"
+    );
+    assert_eq!(phases[1]["processes"]["total"], 9i32, "{out}");
+}
+
 #[test]
 fn check_json_brackets_phase_lifecycles() {
     let harness = umbrella_clean("umbrella-check-json");
@@ -2157,7 +2252,7 @@ fn check_missing_capture_fails_the_run_and_keeps_valid_partial_runs() {
     );
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        err.replace("no findings in 1 target(s)\n", ""),
+        without_phase_noise(&err),
         "dx: collection_failed: lint wrote no sarif capture\n",
         "{err}"
     );
@@ -2224,7 +2319,7 @@ fn check_unreadable_capture_fails_the_run() {
     );
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        err.replace("no findings in 1 target(s)\n", ""),
+        without_phase_noise(&err),
         "dx: collection_failed: lint sarif capture is unreadable\n",
         "{err}"
     );
@@ -2265,7 +2360,7 @@ fn fix_apply_mode_shares_the_same_capture_collector() {
     let (code, out, err) = harness.execute_with(&inv, &breaking);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        err.replace("no findings in 1 target(s)\n", ""),
+        without_phase_noise(&err),
         "dx: collection_failed: lint wrote no sarif capture\n",
         "{err}"
     );
@@ -2311,7 +2406,7 @@ fn check_malformed_capture_fails_the_run() {
         );
         assert_eq!(code, 1i32, "{name}: {out}{err}");
         assert_eq!(
-            err.replace("no findings in 1 target(s)\n", ""),
+            without_phase_noise(&err),
             "dx: collection_failed: lint sarif capture is malformed\n",
             "{name}: {err}"
         );

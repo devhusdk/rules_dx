@@ -10,7 +10,7 @@ use std::io::Write;
 /// The schema major.
 pub const SCHEMA_MAJOR: u64 = 4;
 /// The schema minor.
-pub const SCHEMA_MINOR: u64 = 5;
+pub const SCHEMA_MINOR: u64 = 6;
 
 /// The events.
 pub const EVENTS: &[&str] = &[
@@ -432,6 +432,8 @@ pub struct BuildFailureEvent {
 pub struct FinishedCounts {
     /// The actions.
     pub actions: Option<ActionCounts>,
+    /// The BES results URL of the first build that reported one.
+    pub bes_url: Option<String>,
     /// The changes.
     pub changes: Option<[u64; 2]>,
     /// The diagnostics.
@@ -440,12 +442,25 @@ pub struct FinishedCounts {
     pub effects: Option<[u64; 2]>,
     /// The findings.
     pub findings: Option<FindingCounts>,
+    /// The wall time and process counts of each phase, in run order.
+    pub phases: Vec<PhaseWall>,
     /// The results complete.
     pub results_complete: Option<bool>,
     /// The run id.
     pub run_id: Option<String>,
     /// The tests.
     pub tests: Option<TestCounts>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The wall time of one phase of an umbrella command.
+pub struct PhaseWall {
+    /// The phase's own process counts.
+    pub actions: Option<ActionCounts>,
+    /// The phase label.
+    pub phase: String,
+    /// The wall time in milliseconds.
+    pub wall_ms: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1582,18 +1597,42 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
         );
     }
     if let Some(actions) = counts.actions.as_ref() {
-        let mut value = json!({"created": actions.created, "executed": actions.executed, "cache_hits": {"disk": actions.disk, "remote": actions.remote, "local": actions.local}});
-        if actions.process_total > 0
-            && let Some(fields) = value.as_object_mut()
-        {
-            let _unused149 = fields.insert(
-                "processes".to_owned(),
-                json!({"total": actions.process_total, "by_kind": actions.process_kinds}),
-            );
-        }
-        let _unused146 = map.insert("actions".to_owned(), value);
+        let _unused146 = map.insert("actions".to_owned(), actions_json(actions));
+    }
+    if let Some(url) = counts.bes_url.as_ref() {
+        let _unused150 = map.insert("bes_url".to_owned(), Value::from(url.as_str()));
+    }
+    if !counts.phases.is_empty() {
+        let phases: Vec<Value> = counts
+            .phases
+            .iter()
+            .map(|phase| {
+                let mut entry = json!({"phase": phase.phase, "wall_ms": phase.wall_ms});
+                if let (Some(fields), Some(processes)) = (
+                    entry.as_object_mut(),
+                    phase.actions.as_ref().and_then(processes_json),
+                ) {
+                    let _unused151 = fields.insert("processes".to_owned(), processes);
+                }
+                entry
+            })
+            .collect();
+        let _unused152 = map.insert("phases".to_owned(), Value::Array(phases));
     }
     Value::Object(map)
+}
+
+fn actions_json(actions: &ActionCounts) -> Value {
+    let mut value = json!({"created": actions.created, "executed": actions.executed, "cache_hits": {"disk": actions.disk, "remote": actions.remote, "local": actions.local}});
+    if let (Some(fields), Some(processes)) = (value.as_object_mut(), processes_json(actions)) {
+        let _unused149 = fields.insert("processes".to_owned(), processes);
+    }
+    value
+}
+
+fn processes_json(actions: &ActionCounts) -> Option<Value> {
+    (actions.process_total > 0)
+        .then(|| json!({"total": actions.process_total, "by_kind": actions.process_kinds}))
 }
 
 /// Implements write event.
@@ -1815,6 +1854,7 @@ mod tests {
             results_complete: Some(true),
             run_id: Some("7-1-abc".to_owned()),
             tests: None,
+            ..FinishedCounts::default()
         };
         let event = command_finished(1, &counts);
         assert_eq!(event["exit_code"], Value::from(1i32));
@@ -1936,6 +1976,44 @@ mod tests {
     }
 
     #[test]
+    fn finished_renders_bes_url_and_phase_walls() {
+        let counts = FinishedCounts {
+            bes_url: Some("https://bes.example/invocation/abc".to_owned()),
+            phases: vec![
+                PhaseWall {
+                    actions: Some(ActionCounts {
+                        process_kinds: [("local".to_owned(), 2u64)].into(),
+                        process_total: 2,
+                        ..ActionCounts::default()
+                    }),
+                    phase: "test".to_owned(),
+                    wall_ms: 134_000,
+                },
+                PhaseWall {
+                    phase: "lint".to_owned(),
+                    wall_ms: 5,
+                    ..PhaseWall::default()
+                },
+            ],
+            ..FinishedCounts::default()
+        };
+        let event = command_finished(0, &counts);
+        assert_eq!(event["bes_url"], "https://bes.example/invocation/abc");
+        assert_eq!(
+            event["phases"],
+            serde_json::json!([
+                {"phase": "test", "wall_ms": 134_000u64, "processes": {"total": 2u64, "by_kind": {"local": 2u64}}},
+                {"phase": "lint", "wall_ms": 5u64},
+            ])
+        );
+        assert!(
+            command_finished(0, &FinishedCounts::default())
+                .get("phases")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn finished_findings_render_exact_counts() {
         let mut findings = FindingCounts {
             omitted: 70,
@@ -1964,6 +2042,7 @@ mod tests {
             results_complete: None,
             run_id: None,
             tests: None,
+            ..FinishedCounts::default()
         };
         let event = command_finished(0, &counts);
         assert_eq!(event["changes"]["create"], Value::from(1u64));
@@ -2273,10 +2352,10 @@ mod tests {
     }
 
     #[test]
-    fn schema_is_four_five_with_forward_compat() {
+    fn schema_is_four_six_with_forward_compat() {
         assert_eq!(SCHEMA_MAJOR, 4);
-        assert_eq!(SCHEMA_MINOR, 5);
-        assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 5u64}));
+        assert_eq!(SCHEMA_MINOR, 6);
+        assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 6u64}));
         assert!(!EVENTS.contains(&"test_case"));
         assert!(!EVENTS.contains(&"mutation"));
         let correlated = with_correlation(

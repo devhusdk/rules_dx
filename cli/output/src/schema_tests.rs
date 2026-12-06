@@ -57,6 +57,7 @@ fn finished() -> Value {
         results_complete: Some(true),
         run_id: Some("r1".to_owned()),
         tests: Some(TestCounts::default()),
+        ..FinishedCounts::default()
     };
     command_finished(0, &counts)
 }

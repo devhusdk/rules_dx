@@ -518,7 +518,14 @@ impl Engine<'_> {
             None
         };
         let cwd = scratch.root().join(&command.cwd);
-        let os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let mut os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        // The runfiles env above names the launcher as planned; only the spawned path is resolved.
+        if command.resolve_program
+            && let Some(first) = os_argv.first_mut()
+            && let Ok(real) = fs::canonicalize(&*first)
+        {
+            *first = real.into_os_string();
+        }
         let out = spawn::run(&os_argv, &cwd, &env, self.timeout)
             .map_err(|err| failed(tool, format!("spawn: {err}")))?;
         drop(short_tmp);

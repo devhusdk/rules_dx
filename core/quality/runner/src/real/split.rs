@@ -301,6 +301,7 @@ fn planned_command(
     command.make_files = made.files;
     command.runfiles = tool_env::runfiles(tool_id);
     command.short_tmp = tool_env::short_tmp(tool_id);
+    command.resolve_program = super::resolves_launcher(tool_id);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS
         .iter()
         .map(|&key| key.to_owned())

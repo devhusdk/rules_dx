@@ -8,6 +8,7 @@ TOOLS = {
     "psscriptanalyzer": {
         "attr": attr.label(default = "//config:tool_psscriptanalyzer", cfg = "exec", executable = True),
         "env": [["DOTNET_CLI_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_UPDATECHECK", "Off"]],
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "powershell",

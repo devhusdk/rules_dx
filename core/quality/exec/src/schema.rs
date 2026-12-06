@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 13;
+pub const SCHEMA_VERSION: u64 = 14;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -79,6 +79,8 @@ pub struct Command {
     pub runfiles: Runfiles,
     /// Whether exec points `TMPDIR`, `TEMP` and `TMP` at a fresh short private directory for the spawn, so a socket the tool binds there fits the host's path limit; Windows ignores it.
     pub short_tmp: bool,
+    /// Whether exec spawns the program's canonical path, so a launcher symlink that finds its payload from its own location runs the real file.
+    pub resolve_program: bool,
 }
 
 /// Which runfiles a spawned program reads.
@@ -262,6 +264,7 @@ impl Command {
                 .collect::<Result<_, _>>()?,
             runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
             short_tmp: flag(field(doc, "short_tmp")?, "short_tmp")?,
+            resolve_program: flag(field(doc, "resolve_program")?, "resolve_program")?,
         })
     }
 
@@ -286,6 +289,7 @@ impl Command {
             ),
             ("runfiles", Value::String(self.runfiles.name().to_owned())),
             ("short_tmp", Value::Bool(self.short_tmp)),
+            ("resolve_program", Value::Bool(self.resolve_program)),
         ])
     }
 }

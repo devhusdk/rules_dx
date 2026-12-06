@@ -49,6 +49,7 @@ fn command(mode: &str) -> Command {
         path_tools: Vec::new(),
         runfiles: Runfiles::None,
         short_tmp: false,
+        resolve_program: false,
     }
 }
 
@@ -730,7 +731,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 13");
+    assert_eq!(older.0, "schema_version 6 is not 14");
 }
 
 #[test]
@@ -1217,6 +1218,28 @@ fn output_tokenizes_the_forward_slash_form_of_a_windows_root() {
 const SOCKET_PATH_LIMIT: usize = 104;
 /// A plugin socket name under a temp dir, such as tflint's `plugin123456789`.
 const SOCKET_NAME: &str = "/plugin1234567890123";
+
+#[cfg(unix)]
+#[test]
+fn a_resolve_program_command_spawns_the_canonical_path() {
+    let root = temp("resolve-program");
+    let link = root.join("linked-tool");
+    std::os::unix::fs::symlink(fake_tool(), &link).expect("symlink");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        link.to_str().expect("utf8").to_owned(),
+        "argv0".to_owned(),
+    ]);
+    check.resolve_program = true;
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
+    let real = fs::canonicalize(fake_tool()).expect("canonical");
+    assert_eq!(printed, real.to_str().expect("utf8"));
+}
 
 #[cfg(unix)]
 #[test]

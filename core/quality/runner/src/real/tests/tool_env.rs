@@ -347,6 +347,17 @@ fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
     (String::new(), "Total Errors: 0\n".to_owned())
 }
 
+fn psscriptanalyzer_clean(argv: &[OsString]) -> (String, String) {
+    // One report that both the lint and the format grammar accept.
+    (
+        format!(
+            r#"{{"files":[{{"path":{:?},"diagnostics":[],"formatted":true}}]}}"#,
+            last_arg(argv)
+        ),
+        String::new(),
+    )
+}
+
 fn spotbugs_clean(_argv: &[OsString]) -> (String, String) {
     (
         r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"SpotBugs"}},"results":[]}]}"#
@@ -572,6 +583,26 @@ const CASES: &[Case] = &[
         file: "deploy/BUILD.bazel",
         key: "TMPDIR",
         tool_id: "container_structure_test",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: psscriptanalyzer_clean,
+        config: None,
+        edition: None,
+        file: "lib/A.psm1",
+        key: "TMPDIR",
+        tool_id: "psscriptanalyzer",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: psscriptanalyzer_clean,
+        config: None,
+        edition: None,
+        file: "lib/A.psm1",
+        key: "TMPDIR",
+        tool_id: "psscriptanalyzer",
         path_tools: &[],
     },
     Case {
@@ -1386,7 +1417,17 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             let scratch_text = text_of(scratch.as_os_str());
             let expand = |template: &str| expanded(template, &scratch_text, &exec_root_text);
             let program = exec_root.join(expand(&command.argv[0]));
-            let mut planned_argv = vec![text_of(program.as_os_str())];
+            assert_eq!(
+                command.resolve_program,
+                super::super::resolves_launcher(tool_id),
+                "{label} resolves its program"
+            );
+            let spawned_program = if command.resolve_program {
+                std::fs::canonicalize(&program).unwrap_or_else(|_| program.clone())
+            } else {
+                program.clone()
+            };
+            let mut planned_argv = vec![text_of(spawned_program.as_os_str())];
             for arg in command.argv.iter().skip(1) {
                 if arg == FILES {
                     planned_argv.push(expand(&text_of(

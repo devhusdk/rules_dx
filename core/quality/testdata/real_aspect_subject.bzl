@@ -398,6 +398,7 @@ REAL_SUBJECT_BY_CLASS = {
     "php": _real_aspect_subject,
     "python": real_python_aspect_subject,
     "qml": real_cc_aspect_subject,
+    "powershell": _real_aspect_subject,
     "rego": _real_aspect_subject,
     "rst": real_core_aspect_subject,
     "ruby": real_ruby_aspect_subject,

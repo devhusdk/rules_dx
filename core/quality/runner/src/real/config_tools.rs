@@ -696,6 +696,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "psscriptanalyzer",
+        invocation: Some(|input| {
+            Ok(if input.capability == "format" {
+                commands::psscriptanalyzer_format_check(&input.tool.binary, input.refs, input.config)
+            } else {
+                commands::psscriptanalyzer_check(&input.tool.binary, input.refs, input.config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "pkl",
         invocation: Some(|input| Ok(commands::pkl_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,

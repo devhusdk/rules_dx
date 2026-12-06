@@ -1,0 +1,32 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+
+erlang_app(
+    app_name = "repro",
+    app_version = "1.0.0",
+)
+
+erlang_escript_archive(
+    name = "repro_escript",
+    app = ":erlang_app",
+    headers = ["shebang"],
+    tags = ["manual"],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
+rebuilt_identical_test(
+    name = "escript_identical_test",
+    size = "small",
+    target = ":repro_escript_upstream",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

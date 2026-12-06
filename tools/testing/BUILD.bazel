@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -30,6 +31,7 @@ exports_files(
         "nested_bazel.bzl",
         "node_diagnostics_test.rs",
         "platform_config.bzl",
+        "rebuilt_identical.bzl",
         "stub_target.bzl",
         "test_macros.bzl",
         "web_app_logo.png",
@@ -468,6 +470,12 @@ real_source_target(
     tags = ["corpus"],
 )
 
+string_flag(
+    name = "rebuild_salt",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
@@ -480,6 +488,7 @@ real_source_target(
         "repos.bzl",
         "extensions.bzl",
         "action_input.bzl",
+        "rebuilt_identical.bzl",
         "platform_config.bzl",
         "stub_target.bzl",
         "test.bzl",

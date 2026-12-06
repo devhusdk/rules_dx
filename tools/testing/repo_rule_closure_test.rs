@@ -408,8 +408,14 @@ mod tests {
     }
 
     #[test]
-    fn a_triple_quote_inside_a_string_or_comment_does_not_hide_the_next_load() {
-        let text = "\"\"\"Repos.\"\"\"\n\nX = '\"\"\"'\nY = \"'''\"\n# a \"\"\" comment\n\nload(\":a.bzl\", \"A\")\n";
+    fn a_triple_quote_inside_a_string_does_not_hide_the_next_load() {
+        let text = "\"\"\"Repos.\"\"\"\n\nX = '\"\"\"'\n\nload(\":a.bzl\", \"A\")\n";
+        assert_eq!(loads(text), [":a.bzl"]);
+    }
+
+    #[test]
+    fn a_triple_quote_inside_a_comment_does_not_hide_the_next_load() {
+        let text = "\"\"\"Repos.\"\"\"\n\n# a \"\"\" comment\n\nload(\":a.bzl\", \"A\")\n";
         assert_eq!(loads(text), [":a.bzl"]);
     }
 

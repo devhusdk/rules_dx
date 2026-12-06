@@ -74,8 +74,6 @@ def _exec_key_impl(ctx):
     shards = sorted([_basenames(a.outputs)[0] for a in actions if a.mnemonic in ["DxQualityPlan", "DxRealQualityFormat", "DxRealQualityLint"]])
     asserts.equals(env, ["DxQualityPlan"] * ctx.attr.plans, [a.mnemonic for a in plans], "each split shard plans once: %s" % shards)
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
-    for action in plans + parses:
-        asserts.equals(env, "1", action.execution_info.get("no-remote-cache"), "%s looks up the remote cache" % action.mnemonic)
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
         execs = [a for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)]
@@ -87,7 +85,6 @@ def _exec_key_impl(ctx):
             inputs = action.inputs.to_list()
             asserts.equals(env, [], [str(f.owner) for f in inputs if _runner_owned(f)], "%s keys on runner, adapter or cli files" % action.mnemonic)
             asserts.true(env, len([f for f in inputs if f.owner == _EXEC_BINARY]) > 0, "%s does not run quality_exec" % action.mnemonic)
-            asserts.equals(env, None, (action.execution_info or {}).get("no-remote-cache"), "%s skips the remote cache" % action.mnemonic)
             capture = _basenames(action.outputs)
             asserts.equals(env, [plan_file.replace("-plan.json", "-capture.json")], capture, "%s writes only its capture" % action.mnemonic)
             asserts.equals(env, 1, len([p for p in parses if capture[0] in _basenames(p.inputs)]), "%s feeds one parse" % capture[0])

@@ -214,6 +214,9 @@ common --experimental_repository_cache_gc_max_age=30d
 # Drop repository contents cache entries unused for 8 hours.
 common --repo_contents_cache_gc_max_age=8h
 
+# Cap the repository contents cache at 100 GB (patched Bazel, bazelbuild/bazel#33173).
+common --repo_contents_cache_gc_max_size=100G
+
 # Shrink persistent worker pools when memory runs low.
 build --experimental_shrink_worker_pool
 

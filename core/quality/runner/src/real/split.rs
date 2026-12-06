@@ -16,6 +16,7 @@ use std::path::Path;
 /// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
 const SPAWNING_TYPECHECKERS: &[&str] = &[
     "avro_tools",
+    "buf",
     "capnp",
     "container_structure_test",
     "cue",

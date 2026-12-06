@@ -73,6 +73,12 @@ const FSHARPLINT: Tool = Tool {
 
 const FSHARPLINT_CONTEXT: &str = r#"{"defines":["DEBUG"],"langversion":"8.0","refs":["dx-fsharplint/ref/0-lib.dll"],"sources":["src/a.fs"]}"#;
 
+const BUF: Tool = Tool {
+    class: "protobuf",
+    file: "api/a.proto",
+    id: "buf",
+};
+
 const FIX_ROUTES: &[FixRoute] = &[
     FixRoute {
         accept: &[0, 2, 8],
@@ -375,10 +381,7 @@ const UPSTREAM_ONLY: &[Upstream] = &[
     },
 ];
 
-const FULL_RUNNER_ONLY: &[&str] = &[
-    "buf",
-    "helm",
-];
+const FULL_RUNNER_ONLY: &[&str] = &["helm"];
 
 const CUE: Tool = Tool {
     class: "cue",
@@ -1824,6 +1827,82 @@ fn fsharplint_refuses_a_target_without_a_compile_context() {
     )
     .unwrap_err();
     assert!(format!("{err:?}").contains("compile context"), "{err:?}");
+}
+
+#[test]
+fn buf_lints_the_import_copy_and_compares_against_the_base_image() {
+    let (dir, root, request) = tool_request(&BUF, "lint", "syntax = \"proto3\";\n");
+    let copy = root.join("vendor/a.proto");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    fs::write(&copy, "syntax = \"proto3\";\n").unwrap();
+    edited(&request, |doc| {
+        doc["resolves"] = json!([{"workspace": "vendor/a.proto", "exec": copy.to_str().unwrap()}]);
+        doc["tools"]["buf"]["env"] =
+            json!([{"key": "DX_BUF_BREAKING_AGAINST", "value": "base/image.binpb"}]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let steps = &planned.stages[0].checks;
+    assert_eq!(steps.len(), 2, "{steps:?}");
+    let lint = &steps[0].command.argv;
+    assert_eq!(argv_pairs(lint, "--path"), vec![format!("{SCRATCH}/vendor/a.proto")]);
+    assert_eq!(lint[1], "lint");
+    assert!(steps[0].command.make_dirs.contains(&format!("{SCRATCH}/.dx-buf-out")));
+    let breaking = &steps[1].command.argv;
+    assert_eq!(breaking[1], "breaking");
+    assert_eq!(
+        argv_pairs(breaking, "--against"),
+        vec![Path::new(EXECROOT).join("base/image.binpb").to_str().unwrap().to_owned()]
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![
+        run(lint[1..].to_vec(), 0i32, Vec::new()),
+        run(breaking[1..].to_vec(), 0i32, Vec::new()),
+    ]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn buf_checks_each_file_of_a_format_stage_and_builds_an_image_for_a_typecheck() {
+    let (_dir, root, request) = tool_request(&BUF, "format", "syntax = \"proto3\";\n");
+    let (_plan_path, planned) = planned_from(&root, &request);
+    let steps = &planned.stages[0].checks;
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].command.argv[1], "format");
+    assert_eq!(
+        argv_pairs(&steps[0].command.argv, "--path"),
+        vec![format!("{SCRATCH}/api/a.proto")]
+    );
+    let (_typed_dir, typed_root, typed_request) = tool_request(&BUF, "typecheck", "syntax = \"proto3\";\n");
+    let (_typed_plan, typed_planned) = planned_from(&typed_root, &typed_request);
+    let build = &typed_planned.stages[0].checks[0].command.argv;
+    assert_eq!(build[1], "build");
+    assert!(build.contains(&format!("{SCRATCH}/.dx-buf-out/image.binpb")), "{build:?}");
+}
+
+#[test]
+fn buf_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
+    let (_dir, root, request) = tool_request(&BUF, "lint", "syntax = \"proto3\";\n");
+    let bound = root.join("buf.yaml");
+    fs::write(&bound, "version: v1\ndeps: &deps [a]\nuse: *deps\n").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["buf"];
+        entry["config"] = json!("buf.yaml");
+        entry["files"] = json!([{"mirror_rel": "buf.yaml", "exec": bound.to_str().unwrap()}]);
+    });
+    let output = root.join("plan.json");
+    let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+    assert!(error.to_string().contains("aliases"), "{error}");
+    assert!(!output.exists());
 }
 
 #[test]

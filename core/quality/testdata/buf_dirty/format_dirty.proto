@@ -1,0 +1,5 @@
+syntax = "proto3";
+package formatdirty.v1;
+message Spaced {
+    string name = 1;
+}

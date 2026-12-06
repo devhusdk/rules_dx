@@ -7,6 +7,7 @@ use quality_adapter::parsers::thrift::parse_thrift;
 
 use super::check::{CheckCall, ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
+use quality_exec::schema::EXECROOT;
 use std::fs;
 use std::path;
 use std::path::Component;
@@ -237,13 +238,38 @@ fn buf_run(
     if let Some(config_path) = config {
         let text = fs::read_to_string(&config_path)
             .map_err(|err| execution(call.tool_id, format!("read config: {err}")))?;
-        buf_preflight::check_config(&text).map_err(|err| execution(call.tool_id, err))?;
+        check_buf_config(call.tool_id, &text)?;
     }
     if call.capability == "format" {
         buf_format(backend, call, &root)
     } else {
         buf_lint(backend, call, &root)
     }
+}
+
+pub(super) fn check_buf_config(tool_id: &str, text: &str) -> Result<(), RunnerError> {
+    buf_preflight::check_config(text).map_err(|err| execution(tool_id, err))
+}
+
+/// The base image `buf breaking` compares against. A split run names it under the exec root, which the exec action expands where it runs.
+pub(super) fn breaking_image(
+    tool_id: &str,
+    tool: &super::RealTool,
+) -> Result<Option<PathBuf>, RunnerError> {
+    let Some(image) = tool
+        .extra_env
+        .iter()
+        .find(|entry| entry.0 == "DX_BUF_BREAKING_AGAINST")
+        .map(|entry| entry.1.as_str())
+    else {
+        return Ok(None);
+    };
+    if image.starts_with(EXECROOT) {
+        return Ok(Some(PathBuf::from(image)));
+    }
+    path::absolute(image)
+        .map(Some)
+        .map_err(|err| execution(tool_id, format!("resolve base image {image}: {err}")))
 }
 
 fn buf_format(
@@ -330,15 +356,7 @@ fn buf_lint(
             &context,
         ),
     )?;
-    let base = call
-        .tool
-        .extra_env
-        .iter()
-        .find(|entry| entry.0 == "DX_BUF_BREAKING_AGAINST")
-        .map(|entry| entry.1.as_str());
-    if let Some(image) = base.filter(|_| !typecheck) {
-        let absolute_image = path::absolute(image)
-            .map_err(|err| execution(call.tool_id, format!("resolve base image {image}: {err}")))?;
+    if let Some(absolute_image) = breaking_image(call.tool_id, call.tool)?.filter(|_| !typecheck) {
         let breaking_invocation =
             commands::buf_breaking_check(&call.tool.binary, &absolute_image, root, call.config);
         let breaking_out = backend.run(
@@ -422,23 +440,33 @@ fn import_path_copy(
     let bytes =
         fs::read(absolute).map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
     let name = Path::new(workspace).file_name();
-    let mut same = Vec::new();
+    let mut candidates = Vec::with_capacity(resolve_pairs.len());
     for pair in resolve_pairs {
-        let (path, copy) = (&pair.0, &pair.1);
-        if Path::new(path).file_name() != name {
+        if Path::new(&pair.0).file_name() != name {
             continue;
         }
-        let other =
-            fs::read(copy).map_err(|err| execution(tool_id, format!("read {path}: {err}")))?;
-        if other == bytes {
-            same.push((path, copy));
-        }
+        let other = fs::read(&pair.1)
+            .map_err(|err| execution(tool_id, format!("read {}: {err}", pair.0)))?;
+        candidates.push((pair.0.as_str(), pair.1.as_path(), other));
     }
-    let chosen = same
+    Ok(matching_import(workspace, &bytes, &candidates))
+}
+
+/// The staged copy of the import that has the checked file's name and bytes, preferring the one whose path the file's workspace path ends with.
+pub(super) fn matching_import(
+    workspace: &str,
+    bytes: &[u8],
+    candidates: &[(&str, &Path, Vec<u8>)],
+) -> Option<PathBuf> {
+    let name = Path::new(workspace).file_name();
+    let same: Vec<&(&str, &Path, Vec<u8>)> = candidates
         .iter()
-        .find(|candidate| workspace.ends_with(candidate.0.as_str()))
-        .or(same.first());
-    Ok(chosen.map(|entry| entry.1.clone()))
+        .filter(|candidate| Path::new(candidate.0).file_name() == name && candidate.2 == bytes)
+        .collect();
+    same.iter()
+        .find(|candidate| workspace.ends_with(candidate.0))
+        .or_else(|| same.first())
+        .map(|candidate| candidate.1.to_path_buf())
 }
 
 #[cfg(test)]

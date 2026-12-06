@@ -9,9 +9,13 @@ visibility("public")
 TOOLS = {
     "buf": {
         "attr": attr.label(default = "//config:tool_buf", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
+        "reads_resolves": True,
+        "reads_sources": True,
         "resources": "light",
         "shard": "protobuf",
+        "split_typecheck": True,
     },
 }
 

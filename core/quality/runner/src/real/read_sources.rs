@@ -4,10 +4,10 @@ use quality_adapter::cloudformation_preflight;
 use quality_adapter::kubernetes_preflight;
 
 /// The tools whose plan reads the source files; the Starlark `reads_sources` table key adds those files to the plan action's inputs.
-const READERS: &[&str] = &["cfn_lint", "cue", "kubeconform", "pkl", "taplo", "ty"];
+const READERS: &[&str] = &["buf", "cfn_lint", "cue", "kubeconform", "pkl", "taplo", "ty"];
 
 /// The tools whose plan also reads the resolve files, as qmllint reads the `qmldir` files that name its import roots.
-const RESOLVE_READERS: &[&str] = &["qmllint"];
+const RESOLVE_READERS: &[&str] = &["buf", "qmllint"];
 
 /// What the plan derives from the sources of one stage: the files its spawn reads, the documents it writes for the spawn, and whether it spawns at all.
 pub(super) struct Facts {

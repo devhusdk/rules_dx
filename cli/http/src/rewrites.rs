@@ -19,10 +19,10 @@ impl Rewrites {
         let same = self
             .rewrites
             .iter_mut()
-            .find(|(known, _)| known.as_str() == regex.as_str());
+            .find(|entry| entry.0.as_str() == regex.as_str());
         match same {
-            Some((_, replacements)) if replacements.contains(&replacement) => {}
-            Some((_, replacements)) => replacements.push(replacement),
+            Some(entry) if entry.1.contains(&replacement) => {}
+            Some(entry) => entry.1.push(replacement),
             None => self.rewrites.push((regex, vec![replacement])),
         }
     }
@@ -36,7 +36,8 @@ impl Rewrites {
     pub fn amend(&self, url: &str) -> Result<Vec<String>, Error> {
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
         let mut urls: Vec<String> = Vec::new();
-        for (regex, replacements) in &self.rewrites {
+        for entry in &self.rewrites {
+            let (regex, replacements) = (&entry.0, &entry.1);
             let Some(captures) = regex.captures(rest) else {
                 continue;
             };
@@ -59,7 +60,7 @@ impl Rewrites {
         urls.retain(|candidate| !self.blocked(candidate));
         if urls.is_empty() {
             let mut message = format!("Configured URL rewriter blocked all URLs: [{url}]");
-            if let Some(extra) = &self.all_blocked_message {
+            if let Some(extra) = self.all_blocked_message.as_deref() {
                 message.push_str(" - ");
                 message.push_str(extra);
             }
@@ -105,14 +106,14 @@ impl Rewrites {
             let directive = words.next().unwrap_or_default();
             let args: Vec<&str> = words.collect();
             match (directive, args.as_slice()) {
-                ("allow", [host]) => rewrites.allow.push((*host).to_owned()),
-                ("block", [host]) => rewrites.block.push((*host).to_owned()),
-                ("rewrite", [pattern, replacement]) => {
+                ("allow", &[host]) => rewrites.allow.push(host.to_owned()),
+                ("block", &[host]) => rewrites.block.push(host.to_owned()),
+                ("rewrite", &[pattern, replacement]) => {
                     let regex = Regex::new(&format!("^(?:{pattern})$"))
                         .map_err(|error| bad(&error.to_string()))?;
                     rewrites.add(regex, java_replacement(replacement));
                 }
-                ("all_blocked_message", [_, ..]) => {
+                ("all_blocked_message", &[_, ..]) => {
                     let message = line.strip_prefix(directive).unwrap_or_default().trim();
                     rewrites.all_blocked_message = Some(message.to_owned());
                 }

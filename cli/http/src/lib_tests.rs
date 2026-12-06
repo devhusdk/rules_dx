@@ -30,8 +30,8 @@ impl Seen {
     fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
+            .find(|pair| pair.0 == name)
+            .map(|pair| pair.1.as_str())
     }
 }
 
@@ -103,11 +103,9 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Mutex<Vec<String>>, full: &Mut
     drop((&mut reader).take(length).read_to_end(&mut seen.body));
     full.lock().expect("log").push(seen);
     let mut out = stream;
-    let (code, length, body, location) = match reply {
-        Reply::Full(code, body) => (*code, body.len(), *body, String::new()),
-        Reply::Cut(length, body) | Reply::Stall(length, body) => {
-            (200, *length, *body, String::new())
-        }
+    let (code, length, body, location) = match *reply {
+        Reply::Full(code, body) => (code, body.len(), body, String::new()),
+        Reply::Cut(length, body) | Reply::Stall(length, body) => (200, length, body, String::new()),
         Reply::Redirect(to) => (302, 0, &b""[..], format!("Location: {to}\r\n")),
     };
     let head = format!(
@@ -116,7 +114,7 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Mutex<Vec<String>>, full: &Mut
     drop(out.write_all(head.as_bytes()));
     drop(out.write_all(body));
     drop(out.flush());
-    if let Reply::Stall(..) = reply {
+    if matches!(*reply, Reply::Stall(..)) {
         drop(out.set_read_timeout(Some(Duration::from_secs(30))));
         drop(io::copy(&mut reader, &mut io::sink()));
     }

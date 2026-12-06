@@ -93,8 +93,8 @@ mod tests {
         move |name| {
             pairs
                 .iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|pair| pair.0 == name)
+                .map(|pair| pair.1.to_owned())
         }
     }
 

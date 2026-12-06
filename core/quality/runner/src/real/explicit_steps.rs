@@ -16,10 +16,13 @@ use std::path::{Component, Path, PathBuf};
 
 /// Rows for the tools that plan through `plan`; the row itself builds nothing.
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    row("capnp"),
     row("credo"),
     row("elvis"),
+    row("flatc"),
     row("markdown_check"),
     row("regal"),
+    row("thrift"),
     row("weeder"),
     row("zanuda"),
 ];
@@ -68,10 +71,21 @@ pub(super) fn staged_path(root: &Path, rel: &str) -> PathBuf {
 /// Whether the tool plans through `plan` for this capability.
 pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
     match capability {
-        "typecheck" => matches!(tool_id, "cue" | "pkl" | "taplo"),
+        "typecheck" => matches!(
+            tool_id,
+            "capnp" | "cue" | "flatc" | "pkl" | "taplo" | "thrift"
+        ),
         "lint" => matches!(
             tool_id,
-            "credo" | "elvis" | "markdown_check" | "regal" | "weeder" | "zanuda"
+            "capnp"
+                | "credo"
+                | "elvis"
+                | "flatc"
+                | "markdown_check"
+                | "regal"
+                | "thrift"
+                | "weeder"
+                | "zanuda"
         ),
         _ => false,
     }
@@ -112,6 +126,32 @@ pub(super) fn plan(
     let binary = &input.tool.binary;
     let mut made = Made::default();
     let invocations = match tool_id {
+        "capnp" => files
+            .iter()
+            .map(|name| commands::capnp_check(binary, Path::new(name), input.scratch_root))
+            .collect(),
+        "flatc" => {
+            let out = input.scratch_root.join(".dx-flatc-out");
+            files
+                .iter()
+                .map(|name| {
+                    let file = staged_path(input.scratch_root, name);
+                    commands::flatc_check(binary, &file, input.scratch_root, &out)
+                })
+                .collect()
+        }
+        "thrift" => {
+            let out = input.scratch_root.join(".dx-thrift-out");
+            made.dirs
+                .push(tokenized(tool_id, root, out.as_os_str())?);
+            files
+                .iter()
+                .map(|name| {
+                    let file = staged_path(input.scratch_root, name);
+                    commands::thrift_check(binary, &file, input.scratch_root, &out)
+                })
+                .collect()
+        }
         "cue" => cue_steps(input, files, around)?,
         "pkl" => pkl_steps(input, files, around.sources)?,
         "taplo" => {

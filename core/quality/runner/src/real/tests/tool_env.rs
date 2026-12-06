@@ -352,6 +352,14 @@ fn detekt_clean(argv: &[OsString]) -> (String, String) {
     (String::new(), String::new())
 }
 
+/// thrift lists every file it scanned on a clean run, and the full runner rejects a run that lists none.
+fn thrift_clean(argv: &[OsString]) -> (String, String) {
+    (
+        format!("Scanning {} for includes\n", last_arg(argv)),
+        String::new(),
+    )
+}
+
 fn kubeconform_clean(_argv: &[OsString]) -> (String, String) {
     (r#"{"resources":[]}"#.to_owned(), String::new())
 }
@@ -448,6 +456,36 @@ const CASES: &[Case] = &[
         file: "src/A.hs",
         key: "TMPDIR",
         tool_id: "weeder",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "schema/a.capnp",
+        key: "TMPDIR",
+        tool_id: "capnp",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "schema/a.fbs",
+        key: "TMPDIR",
+        tool_id: "flatc",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: thrift_clean,
+        config: None,
+        edition: None,
+        file: "schema/a.thrift",
+        key: "TMPDIR",
+        tool_id: "thrift",
         path_tools: &[],
     },
     Case {

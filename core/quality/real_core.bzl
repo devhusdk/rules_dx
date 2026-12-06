@@ -330,6 +330,10 @@ def _staged_line(f):
         return None
     return rel + "\t" + f.path
 
+def real_exec_line(f):
+    """A resolve line naming a staged file by its exec path on both sides, for use with strip_roots."""
+    return f.path + "\t" + f.path
+
 def _resolve_line(f):
     if ".." in f.short_path.split("/"):
         return None

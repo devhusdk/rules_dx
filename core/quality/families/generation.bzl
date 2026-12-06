@@ -2,7 +2,7 @@
 
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 load("//flatbuffers:defs.bzl", "FlatBuffersInfo")
 load("//thrift:defs.bzl", "ThriftInfo")
 
@@ -103,20 +103,17 @@ def _flatc_hook(target, _ctx, _resolved, _capability, _what, _shared):
         return real_context()
     return real_context(resolve_lists = [real_resolve_list(target[FlatBuffersInfo].transitive_srcs, map_each = _flatc_line)])
 
-def _exec_line(f):
-    return f.path + "\t" + f.path
-
 def _capnp_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if CapnprotoInfo not in target:
         return real_context()
     info = target[CapnprotoInfo]
-    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = _exec_line, strip_roots = info.stage_roots)])
+    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = real_exec_line, strip_roots = info.stage_roots)])
 
 def _thrift_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if ThriftInfo not in target:
         return real_context()
     info = target[ThriftInfo]
-    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = _exec_line, strip_roots = info.stage_roots)])
+    return real_context(resolve_lists = [real_resolve_list(info.staged, map_each = real_exec_line, strip_roots = info.stage_roots)])
 
 def _avro_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if AvroInfo not in target:

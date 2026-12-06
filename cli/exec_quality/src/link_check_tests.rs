@@ -1,6 +1,7 @@
 use super::*;
 use serde_json::json;
 use std::fs;
+use quality_runner::split;
 use std::path;
 
 fn roots() -> Roots {
@@ -172,7 +173,7 @@ fn online_replay_reports_a_broken_link_on_a_local_server() {
         scratch.path(),
         "e2e",
         &|request, output| {
-            quality_runner::split::run_request(request, output, Some("link-check"))
+            split::run_request(request, output, Some("link-check"))
                 .map_err(|error| error.to_string())
         },
     );

@@ -75,21 +75,59 @@ jobs:
     if: ${{ github.event.action != 'closed' }}
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Find the last commit a finished run on this branch checked
+        id: base
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/push_base.sh >> "$GITHUB_OUTPUT"
+      - name: Fetch that commit
+        if: ${{ steps.base.outputs.sha != '' }}
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE"
       - uses: ./.github/actions/setup-bazel
         with:
           free-disk: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
-      - name: List the lint tests, which dx leaves out of wildcards for the other hosts
-        run: bazel query --output=label 'attr(tags, "\bdx-clippy-lint\b", tests(//...)) except attr(tags, "\bmanual\b", //...)' > "$RUNNER_TEMP/lint_tests.txt"
-      - name: Lint every Rust target for every host
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && mapfile -t targets < "$RUNNER_TEMP/lint_tests.txt" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx test "${targets[@]}" -- "${options[@]}" --config=clippy_lint --config=clippy_all_hosts --keep_going < /dev/null
+      - name: List the targets the change affects, or none on the nightly and when no base is known
+        if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name != 'push' || steps.base.outputs.sha != '') }}
+        env:
+          SINCE: ${{ github.event_name == 'push' && format('--since={0}', steps.base.outputs.sha) || '--base=HEAD^1' }}
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx build --affected "$SINCE" --output=json //... -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+      - name: List the lint tests of the affected targets, or all of them without a change list; dx leaves them out of wildcards for the other hosts
+        run: |
+          read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"
+          events=()
+          if [[ -f $RUNNER_TEMP/affected.jsonl ]]; then
+            events=("$RUNNER_TEMP/affected.jsonl")
+          fi
+          bazel run "${options[@]}" //tools/ci/e2e_scope:lint_scope_bin -- ${events[@]+"${events[@]}"} > "$RUNNER_TEMP/lint_query.txt"
+          : > "$RUNNER_TEMP/lint_tests.txt"
+          if [[ -s $RUNNER_TEMP/lint_query.txt ]]; then
+            bazel query --keep_going --output=label --query_file="$RUNNER_TEMP/lint_query.txt" > "$RUNNER_TEMP/lint_tests.txt" || (($? == 3))
+          fi
+          wc -l < "$RUNNER_TEMP/lint_tests.txt"
+      - name: Lint the Rust targets for every host
+        run: |
+          if [[ ! -s $RUNNER_TEMP/lint_tests.txt ]]; then
+            echo "no lint test lints an affected target"
+            exit 0
+          fi
+          read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"
+          mapfile -t targets < "$RUNNER_TEMP/lint_tests.txt"
+          DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx test "${targets[@]}" -- "${options[@]}" --config=clippy_lint --config=clippy_all_hosts --keep_going < /dev/null
   e2e-scope:
     name: e2e scope
     if: ${{ github.event.action != 'closed' }}

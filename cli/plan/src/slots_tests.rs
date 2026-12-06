@@ -1926,19 +1926,19 @@ fn a_skipped_slot_warns_once() {
         assert_eq!(lines.len(), 1, "{text}");
         assert!(lines[0].starts_with("dx: skipped build slot "), "{text}");
         assert!(lines[0].contains("slot-0.lock"), "{text}");
-        let events = String::from_utf8(events).expect("utf8");
-        let events: Vec<&str> = events
+        let emitted = String::from_utf8(events).expect("utf8");
+        let notices = emitted
             .lines()
             .filter(|line| !line.contains(WAITING_FOR_BUILD_SLOT_CODE))
-            .collect();
-        let events = events.join("\n");
+            .collect::<Vec<&str>>()
+            .join("\n");
         if json {
-            assert_eq!(events.lines().count(), 1, "{events}");
-            assert!(events.contains("\"event\":\"notice\""));
-            assert!(events.contains("build_slot_skipped"));
-            assert!(events.contains("\"severity\":\"warning\""));
+            assert_eq!(notices.lines().count(), 1, "{notices}");
+            assert!(notices.contains("\"event\":\"notice\""));
+            assert!(notices.contains("build_slot_skipped"));
+            assert!(notices.contains("\"severity\":\"warning\""));
         } else {
-            assert!(events.is_empty(), "{events}");
+            assert!(notices.is_empty(), "{notices}");
         }
     }
 }

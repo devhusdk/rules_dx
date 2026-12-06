@@ -216,6 +216,7 @@ const SPAWNING_TYPECHECKERS: &[&str] = &[
     "pkl",
     "sorbet",
     "taplo",
+    "terraform",
     "thrift",
 ];
 
@@ -473,19 +474,23 @@ fn split_stage_in(
         staged: &staged,
         tool,
     };
-    let (invocations, made) = match check.invocation {
+    let (invocations, made, gates) = match check.invocation {
         Some(_)
             if spawns_check(check, tool) && explicit_steps::is_explicit(tool_id, capability) =>
         {
             let explicit = explicit_steps::plan(tool_id, &input, &files, around, root)?;
-            (explicit.invocations, explicit.made)
+            (explicit.invocations, explicit.made, explicit.gates)
         }
         Some(build) if spawns_check(check, tool) && read.spawns => {
             let mut invocations = vec![build(&input)?];
             invocations.extend(later_steps(tool_id, &input)?);
-            (invocations, made_by_check(tool_id, &input, root)?)
+            (
+                invocations,
+                made_by_check(tool_id, &input, root)?,
+                Vec::new(),
+            )
         }
-        _ => (Vec::new(), tool_env::Made::default()),
+        _ => (Vec::new(), tool_env::Made::default(), Vec::new()),
     };
     let rewritten = rewritten_configs(tool_id, tool)?;
     let made_configs: Vec<(String, String)> = rewritten
@@ -539,10 +544,12 @@ fn split_stage_in(
             .map(|program| u64::try_from(commands::argv_budget(program)).unwrap_or(u64::MAX)),
         (false, commands::ArgTransport::Batched | commands::ArgTransport::Single, _) => None,
     };
-    for found in &invocations {
+    for (at, found) in invocations.iter().enumerate() {
+        let gate = gates.get(at).copied().unwrap_or_default();
         let mut step = Step::default();
         step.command = planned_command(tool_id, tool, found, root)?;
-        step.optional = explicit_steps::may_skip_spawns(tool_id);
+        step.if_ok = gate.if_ok;
+        step.optional = gate.optional || explicit_steps::may_skip_spawns(tool_id);
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());
         step.command

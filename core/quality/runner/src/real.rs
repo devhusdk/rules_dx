@@ -34,12 +34,7 @@ fn config_lines(
             .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
         None => shipped.to_owned(),
     };
-    Ok(text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect())
+    Ok(lines_of(&text))
 }
 
 pub(crate) struct RealTool {
@@ -64,6 +59,15 @@ impl RealTool {
             .find(|entry| entry.0 == rel)
             .map(|entry| entry.1.as_slice())
     }
+}
+
+/// The trimmed, non-empty lines of a line-list config.
+fn lines_of(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Whether deadnix reports unused lambda arguments and unused lambda pattern names, read from the bound config or the shipped one.

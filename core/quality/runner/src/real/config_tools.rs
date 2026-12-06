@@ -33,7 +33,8 @@ use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines, deadnix_reports,
-    dependency_failure, execution, lychee_online, parsed, reanchor, yamlfmt_document_start,
+    Scratch, dependency_failure, execution, lines_of, lychee_online, parsed,
+    reanchor, yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -294,7 +295,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let cache = scratch.root().join("dx-trivy-cache");
-            let owned_severities = config_lines(tool_id, call.config, TRIVY_DEFAULT_SEVERITIES)?;
+            let owned_severities = trivy_severities(tool_id, tool, call.config)?;
             let severities: Vec<&str> = owned_severities.iter().map(String::as_str).collect();
             if let Some(chart_root) = helm_chart_root(tool) {
                 return scan_chart(backend, call, &cache, &severities, &chart_root);
@@ -305,7 +306,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let (_, names) = super::single_run::paths(call);
             let mut findings = Vec::new();
             for name in &names {
-                if let Some(problem) = terraform_module_problem(tool_id, scratch.root(), name)? {
+                if let Some(problem) = terraform_module_problem(backend, call, name)? {
                     findings.push(problem);
                     continue;
                 }
@@ -646,9 +647,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
-const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
-
 const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
+const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
 
 const ARM_DIR_REL: &str = "dx-bicep-arm";
 
@@ -675,6 +675,12 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
                 &context,
             ))
         }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "terraform",
+        invocation: Some(|input| Ok(commands::terraform_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,
     },
     SplitCheck {
@@ -808,7 +814,27 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
 ];
 
-fn helm_chart_root(tool: &RealTool) -> Option<String> {
+/// The severities `trivy config` reports, from the bound config or the shipped one.
+pub(super) fn trivy_severities(
+    tool_id: &str,
+    tool: &RealTool,
+    config: Option<&Path>,
+) -> Result<Vec<String>, RunnerError> {
+    let Some(path) = config else {
+        return Ok(lines_of(TRIVY_DEFAULT_SEVERITIES));
+    };
+    let bytes = tool.bound_config().ok_or_else(|| {
+        execution(
+            tool_id,
+            format!("read {}: it is not staged", path.display()),
+        )
+    })?;
+    let text = str::from_utf8(bytes)
+        .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?;
+    Ok(lines_of(text))
+}
+
+pub(super) fn helm_chart_root(tool: &RealTool) -> Option<String> {
     let bytes = &tool
         .tool_files
         .iter()
@@ -857,29 +883,106 @@ fn scan_chart(
     }
     Ok(findings)
 }
-fn terraform_module_problem(
+/// The `terraform_preflight` spawn over `paths` and what it reports. The scan runs as a spawn so the split engine plans it, and exec runs it on the files it staged.
+pub(super) fn terraform_preflight_problems(
+    backend: &RealBackend,
     tool_id: &str,
+    tool: &RealTool,
+    scratch: &Scratch,
+    mode: &str,
+    paths: &[&Path],
+) -> Result<Vec<(PathBuf, terraform_preflight::Problem)>, RunnerError> {
+    let binary = preflight_binary(tool_id, tool)?;
+    let invocation = preflight_invocation(binary, mode, scratch.root(), paths);
+    let out = backend.run(tool_id, tool, &invocation, scratch)?;
+    match out.code {
+        Some(0) => Ok(Vec::new()),
+        Some(terraform_preflight::EXIT_PROBLEMS) => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            terraform_preflight::parse_report(&text).map_err(|err| execution(tool_id, err))
+        }
+        code => Err(execution(
+            tool_id,
+            format!(
+                "{} exited {code:?}: {}",
+                terraform_preflight::SUBCOMMAND,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        )),
+    }
+}
+
+/// The dx the family put on the tool's path tools to run the preflight subcommand.
+pub(super) fn preflight_binary<'tool>(
+    tool_id: &str,
+    tool: &'tool RealTool,
+) -> Result<&'tool Path, RunnerError> {
+    tool.path_tools
+        .iter()
+        .find(|helper| helper.name == terraform_preflight::SUBCOMMAND)
+        .map(|helper| helper.binary.as_path())
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                format!(
+                    "{tool_id} needs the {} path tool",
+                    terraform_preflight::SUBCOMMAND
+                ),
+            )
+        })
+}
+
+/// `dx terraform_preflight MODE ROOT PATH...`, the one command line the full runner spawns and the split plan writes.
+pub(super) fn preflight_invocation(
+    binary: &Path,
+    mode: &str,
     root: &Path,
+    paths: &[&Path],
+) -> commands::Invocation {
+    let mut argv = vec![
+        binary.as_os_str().to_owned(),
+        terraform_preflight::SUBCOMMAND.into(),
+        mode.into(),
+        root.as_os_str().to_owned(),
+    ];
+    argv.extend(paths.iter().map(|path| path.as_os_str().to_owned()));
+    commands::Invocation {
+        argv,
+        cwd_rel: String::new(),
+    }
+}
+
+fn terraform_module_problem(
+    backend: &RealBackend,
+    call: &super::check::CheckCall<'_>,
     name: &str,
 ) -> Result<Option<FileFinding>, RunnerError> {
     let path = Path::new(name);
     if !terraform_preflight::is_terraform(path) {
         return Ok(None);
     }
-    let problem =
-        terraform_preflight::check_file(root, path).map_err(|err| execution(tool_id, err))?;
-    Ok(problem.map(|found| module_source_finding(tool_id, name, found)))
+    let scratch = &call.staged.scratch;
+    let mode = terraform_preflight::MODE_FILE;
+    let problems =
+        terraform_preflight_problems(backend, call.tool_id, call.tool, scratch, mode, &[path])?;
+    Ok(problems
+        .into_iter()
+        .next()
+        .map(|(_, found)| module_source_finding(call.tool_id, name, found)))
 }
 
 pub(super) fn terraform_init_problems(
+    backend: &RealBackend,
     tool_id: &str,
-    root: &Path,
+    tool: &RealTool,
+    scratch: &Scratch,
     dir: &Path,
     owned: &[String],
     fallback: &str,
 ) -> Result<Vec<FileFinding>, RunnerError> {
-    let problems =
-        terraform_preflight::check_init_dir(root, dir).map_err(|err| execution(tool_id, err))?;
+    let root = scratch.root();
+    let mode = terraform_preflight::MODE_INIT;
+    let problems = terraform_preflight_problems(backend, tool_id, tool, scratch, mode, &[dir])?;
     let mut findings = Vec::new();
     for (file, problem) in problems {
         let finding = if let Some(name) = owned.iter().find(|name| Path::new(name.as_str()) == file)

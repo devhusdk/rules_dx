@@ -8,7 +8,8 @@ use std::path::PathBuf;
 pub const PATH_TOOL_ALLOWLIST: &[(&str, &[&str])] = &[
     ("vale", &["rst2html", "asciidoctor"]),
     ("helm", &["kubeconform"]),
-    ("trivy_config", &["bicep"]),
+    ("trivy_config", &["bicep", "terraform_preflight"]),
+    ("terraform", &["terraform_preflight"]),
     ("pkl_lsp", &["java", "pkl-lsp.jar", "pkl-lsp-natives.jar"]),
     ("buf", &["diff"]),
     ("actionlint", &["shellcheck"]),

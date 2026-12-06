@@ -8,6 +8,7 @@ load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 TOOLS = {
     "terraform": {
         "attr": attr.label(default = "//config:tool_terraform", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"], ["TF_IN_AUTOMATION", "1"], ["TF_INPUT", "0"]],
         "kind": "file",
         "resources": "light",
@@ -23,10 +24,15 @@ TOOLS = {
     },
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "terraform",
     },
+}
+
+_PREFLIGHT_ATTRS = {
+    "_dx": attr.label(default = "@dx_prebuilt//dx:terraform_preflight", executable = True, cfg = "exec", doc = "The dx whose terraform_preflight subcommand rejects unsafe module sources before terraform or trivy reads them."),
 }
 
 SHARD_SPECS = {
@@ -37,15 +43,29 @@ SHARD_SPECS = {
     },
     "real_terraform_lint": {
         "capability": "lint",
-        "doc": "Additive Terraform lint family aspect (tflint).",
+        "doc": "Additive Terraform lint family aspect (tflint, trivy).",
+        "extra_attrs": _PREFLIGHT_ATTRS,
         "shard": "terraform",
     },
     "real_terraform_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Terraform typecheck family aspect (terraform init and validate, offline).",
+        "extra_attrs": _PREFLIGHT_ATTRS,
         "shard": "terraform",
     },
 }
+
+def _preflight_context(ctx):
+    """Returns the inputs and options that put `dx terraform_preflight` on the tool's path tools."""
+    return {
+        "inputs": [ctx.executable._dx],
+        "options": {"path_tools": [("terraform_preflight", ctx.executable._dx, ["terraform_preflight"])]},
+    }
+
+def _trivy_hook(target, ctx, resolved, capability, what, shared):
+    if capability != "lint":
+        return real_context()
+    return real_context(**_preflight_context(ctx))
 
 def _terraform_hook(target, ctx, resolved, capability, what, shared):
     if capability != "typecheck":
@@ -60,12 +80,13 @@ def _terraform_hook(target, ctx, resolved, capability, what, shared):
             provider_files.extend(provider.files.to_list())
 
     env = [real_request_tool_env("DX_TERRAFORM_PLUGIN_DIRS", "|".join(sorted(mirror_roots.keys())))]
-    return real_context(early_inputs = provider_files, resolve_lists = lists, env = env)
+    return real_context(early_inputs = provider_files, resolve_lists = lists, env = env, **_preflight_context(ctx))
 
-HOOK_ORDER = ["terraform"]
+HOOK_ORDER = ["terraform", "trivy_config"]
 
 HOOKS = {
     "terraform": _terraform_hook,
+    "trivy_config": _trivy_hook,
 }
 
 _CFG = real_config(

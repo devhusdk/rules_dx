@@ -21,12 +21,6 @@ const TAPLO: Tool = Tool {
     id: "taplo",
 };
 
-const TERRAFORM: Tool = Tool {
-    class: "terraform",
-    file: "infra/main.tf",
-    id: "terraform",
-};
-
 const RUFF: Tool = Tool {
     class: "python",
     file: "a/x.py",
@@ -410,11 +404,11 @@ fn parse_rejects_an_unparsed_run() {
 
 #[test]
 fn plan_refuses_a_typecheck_shard() {
-    let (_dir, root, request) = tool_request(&TERRAFORM, "typecheck", "a = 1\n");
+    let (_dir, root, request) = tool_request(&RUFF, "typecheck", "a = 1\n");
     let output = root.join("plan.json");
     let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
     assert!(
-        error.to_string().contains("terraform has no split plan"),
+        error.to_string().contains("ruff has no split plan"),
         "{error}"
     );
     assert!(!output.exists());
@@ -1389,8 +1383,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "pkl_lsp",
     "qmllint",
     "sqlfluff",
-    "terraform",
-    "trivy_config",
     "ty",
 ];
 

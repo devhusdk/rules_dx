@@ -22,3 +22,7 @@ path = "src/lint_main.rs"
 [[bin]]
 name = "e2e_expect_bin"
 path = "src/expect_main.rs"
+
+[[bin]]
+name = "lint_shard_bin"
+path = "src/shard_main.rs"

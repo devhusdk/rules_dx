@@ -529,6 +529,32 @@ rust_test(
 )
 
 rust_test(
+    name = "clippy_shard_test",
+    size = "small",
+    srcs = ["clippy_shard_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "clippy_shard_test",
+    crate_root = "clippy_shard_test.rs",
+    data = [
+        "clippy_shard.sh",
+        "//tools/ci/e2e_scope:lint_shard_bin",
+    ],
+    env = {
+        "DX_CLIPPY_SHARD_SCRIPT": "$(rootpath clippy_shard.sh)",
+        "DX_LINT_SHARD_BIN": "$(rootpath //tools/ci/e2e_scope:lint_shard_bin)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "check_flags_test",
     size = "small",
     srcs = ["check_flags_test.rs"],
@@ -572,6 +598,7 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "check.sh",
+        "clippy_shard.sh",
     ],
     tags = [
         "corpus",

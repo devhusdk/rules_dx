@@ -26,7 +26,12 @@ fn split_tool(
     parsing: bool,
 ) -> Result<RealTool, RunnerError> {
     let mut tool_files = Vec::new();
-    if parsing && !entry.upstream.is_empty() {
+    if real::reads_tool_files(tool_id) {
+        // These tools read the tool files themselves, so plan and parse load the ones the full runner does.
+        for (rel, exec) in tool_paths(tool_id, entry, sources)? {
+            entry::stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
+        }
+    } else if parsing && !entry.upstream.is_empty() {
         for pair in &entry.files {
             entry::stage_tool_file(tool_id, &pair.0, &pair.1, &mut tool_files)?;
         }
@@ -38,7 +43,9 @@ fn split_tool(
     if parsing {
         let mut staged: BTreeSet<String> = entry.files.iter().map(|pair| pair.0.clone()).collect();
         for (rel, _) in entry::dep_entries(tool_id, entry, sources, &mut staged)? {
-            tool_files.push((rel, Vec::new()));
+            if !tool_files.iter().any(|pair| pair.0 == rel) {
+                tool_files.push((rel, Vec::new()));
+            }
         }
         // These tools check the staged names before they spawn, so the replay stages every name as an empty file.
         if real::checks_staged_names(tool_id) {
@@ -126,6 +133,7 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     let backend = split_backend(&request, false)?;
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = entry::listed_resolves(&request)?;
+    let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
     let context = unique(context_pairs)?;
     let siblings: Vec<String> = request.siblings.iter().map(|pair| pair.0.clone()).collect();
@@ -165,6 +173,7 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                 files,
                 &real::Surroundings {
                     known: &known,
+                    resolves: &resolves,
                     siblings: &siblings,
                     sources: &read,
                 },
@@ -215,7 +224,9 @@ pub fn parse(
     })?;
     let capture = Capture::from_json(&bytes).map_err(|error| bad(error.to_string()))?;
     let files = entry::read_sources(&request.sources)?;
-    let siblings = entry::read_sources(&request.siblings)?;
+    let siblings = entry::read_siblings(&request.siblings)?;
+    // The full runner stages the resolves beside the sources, and cue picks its module roots from them.
+    let resolves = entry::read_resolves(&entry::listed_resolves(&request)?)?;
     let backend = split_backend(&request, true)?
         .with_shard(shard.unwrap_or_default())
         .with_replay(capture.runs);
@@ -223,8 +234,7 @@ pub fn parse(
         &request.producer,
         &request.capability,
         &request.stages,
-        &files,
-        &siblings,
+        (&files, &siblings, &resolves),
         &backend,
         (
             capture.changed,

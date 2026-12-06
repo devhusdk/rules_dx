@@ -186,8 +186,7 @@ pub(crate) fn run_replayed_pipeline(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
-    files: &[FileInput],
-    siblings: &[FileInput],
+    inputs: (&[FileInput], &[FileInput], &[FileInput]),
     backend: &RealBackend,
     capture: Converged,
 ) -> Result<QualityResult, RunnerError> {
@@ -196,7 +195,7 @@ pub(crate) fn run_replayed_pipeline(
         producer,
         capability,
         stages,
-        (files, siblings, &[]),
+        inputs,
         backend,
         |initial, _known| {
             let mut terminal = initial.clone();

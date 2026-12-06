@@ -375,6 +375,14 @@ pub(crate) fn read_request(request_path: &str) -> Result<RealRequest, RunnerErro
     })
 }
 
+pub(crate) fn read_siblings(siblings: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
+    read_inputs(siblings, unreadable_sibling)
+}
+
+pub(crate) fn read_resolves(resolves: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
+    read_inputs(resolves, unreadable_resolve)
+}
+
 pub(crate) fn read_sources(sources: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
     read_inputs(sources, unreadable_source)
 }

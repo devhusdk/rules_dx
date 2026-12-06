@@ -3,7 +3,7 @@
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
-load("//rust/private/toolchain:hub.bzl", "EXEC_TRIPLES", "crate_triples", "target_triples")
+load("//rust/private/toolchain:hub.bzl", "EXEC_TRIPLES", "crate_triples", "musl_build", "rustfmt_build", "target_triples")
 
 _AT = "@"
 
@@ -19,6 +19,18 @@ aspect_field field_count=6
 aspect_field has_subject=True
 aspect_field subject_label=//rust/tests:identity_under_test
 aspect_field transitive_count=0"""
+
+_REAL_TYPE_PREFIX = str(Label("//rust/toolchain:rust"))[:-4]
+
+_MUSL_FIXTURE = [struct(
+    full_name = "musl_fixture",
+    channel = "stable",
+    exec_compatible_with = [],
+    target_compatible_with = [],
+)]
+
+def _declared_types(build):
+    return sorted({line.split('"')[1]: True for line in build.split("\n") if line.strip().startswith("toolchain_type = ")}.keys())
 
 _LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 
@@ -42,6 +54,11 @@ def toolchain_identity_tests(name, size = "small"):
                 "rustfmt binds to the registered rustfmt toolchain type",
                 RUSTFMT_TOOLCHAIN_TYPE,
                 "@rules_rust//rust/rustfmt:toolchain_type",
+            ),
+            expect_equal(
+                "the hub declares each toolchain under its real type, which Bazel can filter, not an alias",
+                _declared_types(musl_build(_MUSL_FIXTURE, [])) + _declared_types(rustfmt_build(RUSTFMT_VERSION)),
+                [_REAL_TYPE_PREFIX + t for t in ["cargo", "clippy", "rust", "rustdoc"]] + [_REAL_TYPE_PREFIX + "rustfmt"],
             ),
             expect_equal(
                 "the rules_dx hub covers every rules_dx host, their musl variants, the Android tuples, the iOS environments and the wasm triples",

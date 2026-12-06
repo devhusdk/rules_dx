@@ -11,6 +11,7 @@ TOOLS = {
     "google_java_format": {
         "attr": attr.label(default = "//config:tool_google_java_format", cfg = "exec", executable = True),
         "capabilities": ["format"],
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "jvm",
@@ -26,6 +27,7 @@ TOOLS = {
     "pmd": {
         "attr": attr.label(default = "//config:tool_pmd", cfg = "exec", executable = True),
         "capabilities": ["lint"],
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "jvm",

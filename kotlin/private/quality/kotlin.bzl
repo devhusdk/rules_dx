@@ -23,6 +23,7 @@ TOOLS = {
     "ktfmt": {
         "attr": attr.label(default = "//config:tool_ktfmt", cfg = "exec", executable = True),
         "capabilities": ["format"],
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "kotlin",

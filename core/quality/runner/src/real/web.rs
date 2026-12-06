@@ -17,7 +17,7 @@ use quality_adapter::parsers::tombi::parse_tombi;
 use quality_adapter::parsers::vale::parse_vale;
 
 use super::check::{CheckCall, ToolDef};
-use super::split::{CheckInput, SplitCheck};
+use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, TOMBI_REPORT_REL, execution,
     missing_base, parsed, reanchor,
@@ -123,6 +123,21 @@ pub(super) fn taplo_check_invocation(
     } else {
         commands::taplo_lint(binary, refs, config, scratch_root)
     }
+}
+
+fn biome_check_invocation(
+    tool: &RealTool,
+    capability: &str,
+    refs: &[&Path],
+    config_dir: &Path,
+) -> commands::Invocation {
+    let mut invocation = if capability == "format" {
+        commands::biome_format_check(&tool.binary, refs, config_dir)
+    } else {
+        commands::biome_lint_check(&tool.binary, refs, config_dir)
+    };
+    invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
+    invocation
 }
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -312,12 +327,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let capability = call.capability;
             let config_dir = RealBackend::biome_config_dir(tool, scratch)?;
             let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
-            let mut invocation = if capability == "format" {
-                commands::biome_format_check(&tool.binary, &refs, &config_dir)
-            } else {
-                commands::biome_lint_check(&tool.binary, &refs, &config_dir)
-            };
-            invocation.cwd_rel.clone_from(&cwd_rel);
+            let invocation = biome_check_invocation(tool, capability, &refs, &config_dir);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let cwd = scratch.root().join(&cwd_rel);
             let spelled: Vec<(String, &Path)> = pairs
@@ -626,6 +636,21 @@ fn bound_config<'input>(
 }
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "biome",
+        invocation: Some(|input| {
+            let config = required_config(input, "biome")?;
+            let config_dir = config.parent().unwrap_or(input.scratch_root);
+            Ok(biome_check_invocation(
+                input.tool,
+                input.capability,
+                input.refs,
+                config_dir,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: true,
         id: "djlint",

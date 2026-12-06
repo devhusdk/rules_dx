@@ -26,6 +26,7 @@ TOOLS = {
     "scalafmt": {
         "attr": attr.label(default = "//config:tool_scalafmt", allow_single_file = True, cfg = "exec"),
         "capabilities": ["format"],
+        "engine": "split",
         "kind": "file",
         "resources": "heavy",
         "shard": "scala",

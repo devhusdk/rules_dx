@@ -7,6 +7,7 @@ visibility("public")
 TOOLS = {
     "tinymist": {
         "attr": attr.label(default = "//config:tool_tinymist", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "typst",

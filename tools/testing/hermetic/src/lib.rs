@@ -583,7 +583,7 @@ fn parse_failures(value: &Value) -> Result<Vec<(String, String)>, String> {
     failures.sort();
     let mut names: Vec<String> = failures
         .iter()
-        .map(|&(ref label, _)| failure_probe_name(label))
+        .map(|(label, _)| failure_probe_name(label))
         .collect();
     names.sort();
     if let Some(pair) = names
@@ -838,7 +838,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
                 let Some(real) = canonical(&dir.join(&file)) else {
                     continue;
                 };
-                if real.is_file() && !found.iter().any(|&(_, ref seen)| *seen == real) {
+                if real.is_file() && !found.iter().any(|(_, seen)| *seen == real) {
                     found.push((entry, real));
                 }
             }
@@ -1202,7 +1202,7 @@ impl AclGroup {
             for line in outcome.stdout.lines() {
                 timeline(out, line);
             }
-            if outcome.exit != 0 {
+            if outcome.exit != 0i32 {
                 return Err(format!(
                     "cannot set up the ACL group {group} (exit {}): {}",
                     outcome.exit,
@@ -1237,7 +1237,7 @@ impl Drop for AclGroup {
             &format!("acl teardown: {}s", started.elapsed().as_secs()),
         );
         match outcome {
-            Ok(outcome) if outcome.exit == 0 => {}
+            Ok(outcome) if outcome.exit == 0i32 => {}
             Ok(outcome) => eprintln!(
                 "cannot remove the ACL group {}: {}",
                 self.name,
@@ -1527,6 +1527,7 @@ impl Session {
 
     /// The cache and gc flags dx adds after `command` for this home and output root.
     fn dx_verb_options(&self, home: &Path, output_root: &Path, command: &str) -> Vec<String> {
+        use dx_process::rc;
         let cache = cache_home(output_root);
         let env_get = |key: &str| match key {
             "HOME" => Some(home.to_string_lossy().into_owned()),
@@ -1534,7 +1535,7 @@ impl Session {
             _ => None,
         };
         let read = |path: &Path| fs::read_to_string(path).ok();
-        dx_process::rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
+        rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
             command,
             None,
             &[],
@@ -2256,7 +2257,7 @@ fn verify_probes(evidence: &Value, manifest: &Manifest) -> Result<(), String> {
 }
 
 fn check_compiler(name: &str, producer: &str, artifacts: &[Value]) -> Result<(), String> {
-    let mut signed = 0_usize;
+    let mut signed = 0usize;
     for artifact in artifacts {
         let found: Vec<&str> = at(artifact, "/producers")
             .as_array()
@@ -2285,7 +2286,7 @@ fn git(source: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new(dx_test_scratch::git_program());
     let _unused25 = command.arg("-C").arg(source).args(args);
     let outcome = capture(command)?;
-    if outcome.exit != 0 {
+    if outcome.exit != 0i32 {
         return Err(format!("git {args:?} failed: {}", outcome.stderr));
     }
     Ok(outcome.stdout.trim().to_owned())
@@ -2419,7 +2420,7 @@ pub fn consumer_build(text: &str, repo_name: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut depth = 0i32;
     for line in text.lines() {
-        let drop = if depth > 0 {
+        let drop = if depth > 0i32 {
             true
         } else {
             (line.starts_with("package(") && line != "package(default_visibility = _PUBLIC)")
@@ -2802,7 +2803,7 @@ fn local_rule_repo(
 #[inline]
 pub fn declares_local_rule(source: &str, rule: &str) -> bool {
     let mut name = rule.to_owned();
-    for _ in 0_u8..8_u8 {
+    for _ in 0u8..8u8 {
         let Some(value) = top_level_value(source, &name) else {
             return false;
         };
@@ -3028,7 +3029,7 @@ fn isolation_check_script(
 /// Turns the output of the isolation check script into the first failure it reports.
 fn isolation_check_result(outcome: &Outcome, bash: Option<&Path>) -> Result<(), String> {
     let lines: Vec<&str> = outcome.stdout.lines().map(str::trim).collect();
-    if outcome.exit != 0 || !lines.contains(&"DONE") {
+    if outcome.exit != 0i32 || !lines.contains(&"DONE") {
         return Err(preflight_error(outcome));
     }
     if let Some(path) = lines.iter().find_map(|line| line.strip_prefix("READABLE ")) {
@@ -3037,7 +3038,7 @@ fn isolation_check_result(outcome: &Outcome, bash: Option<&Path>) -> Result<(), 
     let bash_exit = lines
         .iter()
         .find_map(|line| line.strip_prefix("BASH "))
-        .map(|exit| exit.parse::<i32>().unwrap_or(-1));
+        .map(|exit| exit.parse::<i32>().unwrap_or(-1i32));
     match (bash, bash_exit) {
         (Some(bash), Some(exit)) if exit != 0 => Err(format!(
             "the isolated account cannot run {} (exit {exit}): {}",
@@ -3073,7 +3074,7 @@ pub fn preflight(isolation: &Isolation) -> Result<(), String> {
     };
     let probe: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
     let outcome = capture(isolation.command(Net::Denied, &probe))?;
-    if outcome.exit != 0 {
+    if outcome.exit != 0i32 {
         return Err(preflight_error(&outcome));
     }
     Ok(())
@@ -3226,7 +3227,7 @@ fn run_all(
     );
     let ambient = ambient_tools(&host.tool_dirs, AMBIENT_TOOLS)
         .into_iter()
-        .find(|&(_, ref path)| {
+        .find(|(_, path)| {
             isolation.tools.contains(path)
                 || (cfg!(windows) && isolation.sdk_dirs.iter().any(|dir| covers(dir, path)))
         })
@@ -3360,7 +3361,7 @@ fn run_all(
                 .arg("--print_env");
             command
         })?;
-        if printed.exit != 0 {
+        if printed.exit != 0i32 {
             return Err(format!("bazelisk --print_env failed: {}", printed.stderr));
         }
         let bazel = bazel_real(&printed.stdout)?;
@@ -3688,7 +3689,7 @@ fn run_all(
             targets: &["//...".to_owned()],
         })?;
         let counts = lint_counts(&lint.stdout);
-        if lint.exit == 1 && counts.is_empty() {
+        if lint.exit == 1i32 && counts.is_empty() {
             return Err("dx lint exited 1 without reporting a finding".to_owned());
         }
         set(evidence, "lint", json!(counts));

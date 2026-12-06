@@ -164,7 +164,7 @@ fn bazel_env_sets_the_shell_and_orders_path() {
         get("BAZEL_SH"),
         Some(&EnvChange::Set(git.bash().into_os_string()))
     );
-    let Some(&EnvChange::Set(ref path)) = get("PATH") else {
+    let Some(EnvChange::Set(path)) = get("PATH") else {
         panic!("PATH must be set");
     };
     let dirs: Vec<PathBuf> = env::split_paths(path).collect();

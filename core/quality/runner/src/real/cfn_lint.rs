@@ -44,6 +44,7 @@ impl RealBackend {
         staged: &StagedScratch,
         config: Option<&Path>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        use std::fs;
         if !tool.upstream_diagnostics.is_empty() {
             return Err(execution(
                 tool_id,
@@ -52,7 +53,7 @@ impl RealBackend {
         }
         let scratch = &staged.scratch;
         let config_path = if let Some(path) = config {
-            let text = std::fs::read_to_string(path)
+            let text = fs::read_to_string(path)
                 .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
             cloudformation_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
             path.to_path_buf()
@@ -61,10 +62,10 @@ impl RealBackend {
                 .resolve(Path::new(EMPTY_CONFIG_REL))
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             if let Some(parent) = empty.parent() {
-                std::fs::create_dir_all(parent)
+                fs::create_dir_all(parent)
                     .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             }
-            std::fs::write(&empty, b"")
+            fs::write(&empty, b"")
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             empty
         };
@@ -73,7 +74,7 @@ impl RealBackend {
         for pair in &staged.pairs {
             let workspace = &pair.0;
             let absolute = &pair.1;
-            let bytes = std::fs::read(absolute)
+            let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             match cloudformation_preflight::check_template(workspace, &bytes) {
                 Some(problem) => findings.push(preflight_finding(absolute, problem)),

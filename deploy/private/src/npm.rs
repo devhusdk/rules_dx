@@ -1080,7 +1080,7 @@ mod tests {
         tar[100] ^= 1;
         let bad = scratch.path().join("bad.tgz");
         fs::write(&bad, dx_archive::gzip(&tar).expect("gz")).expect("write bad");
-        assert!(npm_tar_members(&bad).is_err());
+        npm_tar_members(&bad).unwrap_err();
     }
 
     fn nested_npm_package(root: &Path) -> Vec<PathBuf> {
@@ -1241,7 +1241,7 @@ mod tests {
             error_next.to_string().contains("ambiguous package root"),
             "{error_next}"
         );
-        assert!(npm_package_paths(&[]).is_err());
+        npm_package_paths(&[]).unwrap_err();
     }
 
     fn hermetic_node_npm() -> (PathBuf, PathBuf) {
@@ -1908,7 +1908,7 @@ mod tests {
         fs::write(&feed, format!(
                 r#"{{"access": "public", "files": [], "name": "n", "provenance": "none", "registry": "r", "sha256": "{sha}", "tag": "t", "tarball": "a.tgz"}}"#
             )).expect("feed");
-        assert!(npm_check_staged(&tgz, &feed).is_ok());
+        npm_check_staged(&tgz, &feed).unwrap();
         fs::write(&tgz, b"bad").expect("write");
         let error = npm_check_staged(&tgz, &feed).expect_err("mismatch");
         assert!(error.to_string().contains("checksum mismatch"), "{error}");

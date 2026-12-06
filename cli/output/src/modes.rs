@@ -17,7 +17,7 @@ impl OutputMode {
     #[inline]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Text { .. } => "text",
+            Self::Text { quiet: _quiet } => "text",
             Self::Diff => "diff",
             Self::Json => "json",
         }
@@ -91,7 +91,7 @@ pub const fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner
         return StdoutOwner::Report;
     }
     match *mode {
-        OutputMode::Text { .. } => StdoutOwner::DxText,
+        OutputMode::Text { quiet: _quiet } => StdoutOwner::DxText,
         OutputMode::Diff => StdoutOwner::Patch,
         OutputMode::Json => StdoutOwner::Ndjson,
     }
@@ -110,11 +110,14 @@ pub const fn dx_text_visible(mode: &OutputMode) -> bool {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn check_output_conflict(mode: &OutputMode, stdout_reports: usize) -> Result<(), OutputError> {
+pub const fn check_output_conflict(
+    mode: &OutputMode,
+    stdout_reports: usize,
+) -> Result<(), OutputError> {
     if stdout_reports > 1 {
         return Err(OutputError::SecondStdoutReport);
     }
-    if stdout_reports == 1 && !matches!(*mode, OutputMode::Text { .. }) {
+    if stdout_reports == 1 && !matches!(*mode, OutputMode::Text { quiet: _quiet }) {
         return Err(OutputError::ConflictingStdoutReport { mode: mode.name() });
     }
     Ok(())

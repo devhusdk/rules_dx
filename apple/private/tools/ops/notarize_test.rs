@@ -34,7 +34,7 @@ fn notary(status: &'static str, details: &'static str, submit_stderr: &'static s
                 _ => fail(1, ""),
             },
             CODESIGN => Output {
-                code: Some(0),
+                code: Some(0i32),
                 stderr: details.to_owned(),
                 stdout: String::new(),
             },

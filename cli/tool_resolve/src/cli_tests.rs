@@ -29,7 +29,7 @@ fn bad_variable_names_fail_before_bazel_runs() {
 #[test]
 fn bad_labels_fail_before_bazel_runs() {
     let cli = cli("not a label", "DX_GITLEAKS_BIN");
-    assert!(run(cli, None, None).is_err());
+    run(cli, None, None).unwrap_err();
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn an_explicit_env_file_wins_over_github_env() {
 
 #[test]
 fn help_exits_zero() {
-    assert_eq!(run_process(&args(&["--help"])), 0);
+    assert_eq!(run_process(&args(&["--help"])), 0i32);
 }
 
 #[test]
@@ -75,5 +75,5 @@ fn a_missing_var_is_a_usage_error() {
         run_process(&args(&["--label", "@dx_tools//:gitleaks", "--print"])),
         ErrorKind::Usage.exit_code()
     );
-    assert_eq!(ErrorKind::Usage.exit_code(), 2);
+    assert_eq!(ErrorKind::Usage.exit_code(), 2i32);
 }

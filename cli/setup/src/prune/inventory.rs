@@ -286,7 +286,7 @@ mod tests {
         fs::write(dx_dir.join("environments"), "not a directory").expect("file root");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(Failure::Install { .. })
+            Err(Failure::Install { reason: _reason })
         ));
     }
 
@@ -304,7 +304,7 @@ mod tests {
         symlink_dir(&foreign, &current);
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(Failure::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { reason: _reason })
         ));
     }
 

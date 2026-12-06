@@ -129,7 +129,7 @@ impl fmt::Display for NotebookError {
 impl Error for NotebookError {}
 
 impl Node {
-    fn span(&self) -> Span {
+    const fn span(&self) -> Span {
         match *self {
             Self::Object(span, _) | Self::Array(span, _) | Self::Str(span) | Self::Lit(span) => {
                 span
@@ -302,7 +302,7 @@ impl<'a> Notebook<'a> {
             }
             None => return Err(NotebookError::Format("missing nbformat".to_owned())),
         }
-        let Some(&Node::Array(_, ref raw_cells)) = member(root, "cells") else {
+        let Some(Node::Array(_, raw_cells)) = member(root, "cells") else {
             return Err(NotebookError::Format("missing cells array".to_owned()));
         };
         let mut cells = Vec::with_capacity(raw_cells.len());
@@ -584,7 +584,7 @@ fn encode_string(text: &str) -> String {
             ch if (ch as u32) < 0x20 => {
                 let code = ch as u32;
                 out.push_str("\\u00");
-                for nibble in [code >> 4, code & 0xf] {
+                for nibble in [code >> 4i32, code & 0xf] {
                     out.extend(char::from_digit(nibble, 16));
                 }
             }
@@ -621,7 +621,7 @@ pub fn locate(text: &str, cell: u64, row: u64, column: u64) -> Option<(u64, u64)
 }
 
 fn member<'n>(node: &'n Node, key: &str) -> Option<&'n Node> {
-    let &Node::Object(_, ref members) = node else {
+    let Node::Object(_, members) = node else {
         return None;
     };
     members
@@ -677,7 +677,7 @@ fn render_lines(original: &str, source: &Source, new_text: &str, eol: &str) -> S
     format!("[{eol}{}{eol}{close}]", body.join(&format!(",{eol}")))
 }
 
-fn source_span(source: &Source) -> Span {
+const fn source_span(source: &Source) -> Span {
     match *source {
         Source::Single(span) | Source::Lines(span, _) => span,
     }
@@ -772,7 +772,7 @@ fn strip_final_newline(text: &str) -> &str {
 
 fn take_hex4(iter: &mut Peekable<CharIndices<'_>>) -> Option<u32> {
     let mut value = 0u32;
-    for _ in 0..4 {
+    for _ in 0i32..4i32 {
         let (_, digit) = iter.next()?;
         value = value * 16 + digit.to_digit(16)?;
     }
@@ -897,8 +897,8 @@ mod tests {
             &code("[\"x\"]"),
             "{\"language_info\": {\"name\": \"python\"}}",
         );
-        assert!(preflight(&py).is_ok());
-        assert!(preflight(&nb(&code("[\"x\"]"), "{}")).is_ok());
+        preflight(&py).unwrap();
+        preflight(&nb(&code("[\"x\"]"), "{}")).unwrap();
     }
 
     #[test]
@@ -966,7 +966,7 @@ mod tests {
         let rewritten = ruff_style("[\n    \"x = 1\"\n   ]");
         let out = splice_sources(&original, &rewritten).unwrap();
         assert!(out.contains("\"x = 1\""));
-        assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok());
+        serde_json::from_str::<serde_json::Value>(&out).unwrap();
     }
 
     #[test]
@@ -1007,7 +1007,7 @@ mod tests {
         let rewritten = original.replace("x=1", "x = 1\\n\",\n    \"y = 2");
         let out = splice_sources(original, &rewritten).unwrap();
         assert!(out.contains("   \"source\": [\n    \"x = 1\\n\",\n    \"y = 2\"\n   ]"));
-        assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok());
+        serde_json::from_str::<serde_json::Value>(&out).unwrap();
     }
 
     #[test]

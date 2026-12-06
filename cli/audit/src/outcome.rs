@@ -35,7 +35,7 @@ pub struct AuditReport {
 }
 
 impl AuditFamily {
-    fn order(self) -> u8 {
+    const fn order(self) -> u8 {
         match self {
             Self::Security => 0,
             Self::License => 1,

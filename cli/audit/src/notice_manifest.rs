@@ -85,7 +85,7 @@ pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
         ))
     });
     for pair in entries.windows(2) {
-        let &[ref first, ref second] = pair else {
+        let [first, second] = pair else {
             continue;
         };
         if (&first.package, &first.set, &first.version, &first.license)

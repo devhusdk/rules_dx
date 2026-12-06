@@ -104,7 +104,7 @@ impl ProjectedManifest {
     /// Exit code.
     #[inline]
     pub fn exit_code(&self, bazel_code: i32) -> i32 {
-        if bazel_code != 0 {
+        if bazel_code != 0i32 {
             return bazel_code;
         }
         if !self.results_complete {
@@ -451,8 +451,8 @@ mod tests {
         assert_eq!(counts.diagnostics, None);
         assert_eq!(counts.changes, Some([0, 1]));
         assert_eq!(counts.effects, None);
-        assert_eq!(projected.exit_code(0), 1);
-        assert_eq!(projected.exit_code(3), 3);
+        assert_eq!(projected.exit_code(0), 1i32);
+        assert_eq!(projected.exit_code(3), 3i32);
         assert_eq!(text_lines(&projected), vec![
             "Modified pkg/BUILD.bazel".to_owned(),
             "Ignored import 'optional' in pkg/a.rs [rust]: Static import intentionally contributes no Bazel dependency".to_owned(),
@@ -536,7 +536,7 @@ mod tests {
         let counts = projected.finished_counts();
         assert_eq!(counts.changes, Some([1, 1]));
         assert_eq!(counts.effects, Some([1, 1]));
-        assert_eq!(projected.exit_code(0), 1);
+        assert_eq!(projected.exit_code(0), 1i32);
         assert_eq!(
             text_lines(&projected),
             vec![
@@ -608,7 +608,7 @@ mod tests {
                 path: "e/BUILD.bazel".to_owned()
             }
         );
-        assert_eq!(projected.exit_code(0), 0);
+        assert_eq!(projected.exit_code(0), 0i32);
     }
 
     #[test]
@@ -644,7 +644,7 @@ mod tests {
                 actions: None,
             }
         );
-        assert_eq!(projected.exit_code(0), 0);
+        assert_eq!(projected.exit_code(0), 0i32);
     }
 
     #[test]
@@ -653,8 +653,8 @@ mod tests {
         incomplete.scopes[0].results_complete = Some(false);
         let incomplete = project(&incomplete).unwrap();
         assert!(!incomplete.results_complete);
-        assert_eq!(incomplete.exit_code(0), 1);
-        assert_eq!(incomplete.exit_code(2), 2);
+        assert_eq!(incomplete.exit_code(0), 1i32);
+        assert_eq!(incomplete.exit_code(2), 2i32);
 
         let success_manifest = GenerationManifest {
             mode: i32::from(Mode::Default),
@@ -670,7 +670,7 @@ mod tests {
             ancestor_owned: vec![],
         };
         let success = project(&success_manifest).unwrap();
-        assert_eq!(success.exit_code(0), 0);
+        assert_eq!(success.exit_code(0), 0i32);
         assert_eq!(success.finished_counts().effects, Some([1, 0]));
 
         let check_empty_manifest = GenerationManifest {
@@ -682,7 +682,7 @@ mod tests {
             ancestor_owned: vec![],
         };
         let check_empty = project(&check_empty_manifest).unwrap();
-        assert_eq!(check_empty.exit_code(0), 0);
+        assert_eq!(check_empty.exit_code(0), 0i32);
         assert_eq!(check_empty.finished_counts().effects, None);
     }
 
@@ -869,7 +869,7 @@ mod tests {
         ));
 
         let mut bad_outcome = default_manifest();
-        bad_outcome.files[1].outcome = 99;
+        bad_outcome.files[1].outcome = 99i32;
         assert!(matches!(
             project(&bad_outcome),
             Err(Error::InvalidOutcome {

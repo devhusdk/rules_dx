@@ -180,7 +180,7 @@ mod tests {
     fn binds_a_document_to_its_artifact() {
         let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
         let doc = document("artifact.bin", digest);
-        assert!(document_error(&doc, "artifact.bin", digest).is_ok());
+        document_error(&doc, "artifact.bin", digest).unwrap();
         let err = document_error(&doc, "artifact.bin", "0").expect_err("wrong digest");
         assert!(matches!(err, SpdxError::FileDigest { .. }), "{err:?}");
         assert_eq!(
@@ -216,7 +216,7 @@ mod tests {
         let parsed: SpdxDocument = serde_json::from_str(&text).expect("read audit document");
         assert_eq!(parsed.packages[0].license_concluded, "MIT");
         assert_eq!(parsed.packages[0].version, "1.0.0");
-        assert!(document_error(&parsed, "artifact.bin", digest).is_ok());
+        document_error(&parsed, "artifact.bin", digest).unwrap();
     }
 
     #[test]
@@ -229,7 +229,7 @@ mod tests {
         assert!(err.to_string().contains("licenseConcluded"), "got {err}");
         doc.packages[0].license_concluded = "MIT".to_owned();
         doc.packages[0].license_declared = NOASSERTION.to_owned();
-        assert!(document_error(&doc, "artifact.bin", digest).is_ok());
+        document_error(&doc, "artifact.bin", digest).unwrap();
     }
 
     #[test]

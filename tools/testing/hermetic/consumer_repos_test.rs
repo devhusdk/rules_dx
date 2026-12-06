@@ -43,13 +43,13 @@ mod tests {
             .calls_named("use_extension")
             .chain(module.calls_named("use_repo_rule"))
         {
-            if let Some(&Value::Str(ref label)) = call.positional.first() {
+            if let Some(Value::Str(label)) = call.positional.first() {
                 names.extend(label_repo(&label.value).map(str::to_owned));
             }
         }
         for call in module.calls_named("use_repo") {
             for value in call.positional.iter().skip(1) {
-                if let &Value::Str(ref repo) = value {
+                if let Value::Str(repo) = value {
                     names.extend([repo.value.clone()]);
                 }
             }

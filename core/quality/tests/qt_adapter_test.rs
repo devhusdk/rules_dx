@@ -25,7 +25,7 @@ fn qmllint_output_parses_through_the_adapter() {
         &[],
         false,
     ));
-    assert_eq!(out.status.code(), Some(255), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
     let findings = parse_qmllint(
         out.stdout.as_bytes(),
         out.status.code(),
@@ -51,7 +51,7 @@ fn qmlformat_output_parses_through_the_adapter() {
         &[sample.as_path()],
         None,
     ));
-    assert_eq!(out.status.code(), Some(0), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     let findings =
         parse_qmlformat(out.stdout.as_bytes(), out.status.code(), &input, name).expect("parsed");
     assert_eq!(findings.len(), 1);
@@ -116,7 +116,7 @@ fn qmlformat_fix_then_check_round_trips_to_clean() {
         &[file.as_path()],
         None,
     ));
-    assert_eq!(fixed.status.code(), Some(0), "{}", fixed.combined());
+    assert_eq!(fixed.status.code(), Some(0i32), "{}", fixed.combined());
     assert_eq!(std::fs::read_to_string(&file).expect("source"), CLEAN);
     assert_eq!(findings(&file).expect("parsed"), 0);
 }
@@ -135,9 +135,9 @@ fn qmlformat_malformed_source_is_an_error_not_clean() {
         &[file.as_path()],
         None,
     ));
-    assert_eq!(out.status.code(), Some(1), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(1i32), "{}", out.combined());
     assert!(out.stdout.is_empty(), "{}", out.stdout);
-    assert!(findings(&file).is_err());
+    findings(&file).unwrap_err();
     assert_eq!(std::fs::read_to_string(&file).expect("source"), MALFORMED);
 }
 
@@ -194,7 +194,7 @@ fn view(
 fn qmllint_clean_source_exits_zero_with_no_findings() {
     let (_file_dir, file) = scratch_file("Clean.qml", CLEAN);
     let (out, parsed) = lint(&[file.as_path()], &[], false);
-    assert_eq!(out.status.code(), Some(0), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     assert_eq!(
         parsed.expect("parsed"),
         [] as [quality_adapter::parsers::common::FileFinding; 0]
@@ -208,7 +208,7 @@ fn qmllint_syntax_error_is_a_located_finding() {
         "import QtQuick\nItem {\n    property int x: 1 +\n}\n",
     );
     let (out, parsed) = lint(&[file.as_path()], &[], false);
-    assert_eq!(out.status.code(), Some(255), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
     let found = parsed.expect("parsed");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].finding.rule_id, "syntax");
@@ -221,7 +221,7 @@ fn qmllint_reports_every_file_of_a_batch() {
     let (_dirty_dir, dirty) =
         scratch_file("B.qml", "import QtQuick\nItem { property string s: foo }\n");
     let (out, parsed) = lint(&[clean.as_path(), dirty.as_path()], &[], false);
-    assert_eq!(out.status.code(), Some(255), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
     let found = parsed.expect("parsed");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].file, dirty.to_str().expect("utf-8 path"));
@@ -231,7 +231,7 @@ fn qmllint_reports_every_file_of_a_batch() {
 fn qmllint_unknown_import_is_reported_not_ignored() {
     let (_file_dir, file) = scratch_file("Import.qml", "import Nope.Missing\nItem {}\n");
     let (out, parsed) = view(&[file.as_path()], &[], false, QmllintView::Typecheck);
-    assert_eq!(out.status.code(), Some(255), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
     let found = parsed.expect("parsed");
     assert!(found.iter().all(|item| item.finding.rule_id == "import"));
     assert!(found.iter().any(|item| {
@@ -246,7 +246,7 @@ fn qmllint_missing_file_is_an_infrastructure_failure() {
     let dir_guard = dx_test_scratch::scratch("qt-adapter").unwrap();
     let dir = dir_guard.path();
     let (out, parsed) = lint(&[dir.join("Gone.qml").as_path()], &[], false);
-    assert_eq!(out.status.code(), Some(255), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
     let err = parsed.expect_err("no location");
     assert!(err.to_string().contains("Failed to open file"), "{err}");
 }
@@ -272,7 +272,7 @@ fn qmllint_declared_import_dir_resolves_a_module() {
     let roots = dir.join("mods");
 
     let (out, parsed) = view(&[user.as_path()], &[], false, QmllintView::Typecheck);
-    assert_eq!(out.status.code(), Some(255), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
     assert!(
         parsed
             .expect("parsed")
@@ -281,7 +281,7 @@ fn qmllint_declared_import_dir_resolves_a_module() {
     );
 
     let (out, parsed) = lint(&[user.as_path()], &[roots.as_path()], false);
-    assert_eq!(out.status.code(), Some(0), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     assert_eq!(
         parsed.expect("parsed"),
         [] as [quality_adapter::parsers::common::FileFinding; 0]
@@ -314,7 +314,7 @@ fn qmllint_ignores_the_host_import_path_variable() {
         ],
     )
     .expect("run tool");
-    assert_eq!(out.status.code(), Some(255), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(255i32), "{}", out.combined());
 }
 
 const UNQUALIFIED: &str = "import QtQuick\nItem {\n    property string s: foo\n}\n";
@@ -332,7 +332,7 @@ fn qmllint_settings_file_changes_results_only_when_declared() {
     assert_eq!(ignored.expect("parsed").len(), 1);
 
     let (out, honored) = lint(&[file.as_path()], &[], true);
-    assert_eq!(out.status.code(), Some(0), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     assert_eq!(
         honored.expect("parsed"),
         [] as [quality_adapter::parsers::common::FileFinding; 0]
@@ -369,7 +369,7 @@ fn qmllint_severity_flags_decide_the_exit_code() {
     argv.splice(at..at, ["--unqualified".to_owned(), "info".to_owned()]);
     let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
     let out = dx_testing::run(Path::new(&argv[0]), &args, &[]).expect("run tool");
-    assert_eq!(out.status.code(), Some(0), "{}", out.combined());
+    assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     let found = parse_qmllint(
         out.stdout.as_bytes(),
         out.status.code(),

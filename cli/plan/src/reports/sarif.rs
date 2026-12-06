@@ -49,7 +49,7 @@ pub fn byte_to_line(path: &str, text: &str, offset: u64) -> Result<(u64, u64), R
     Ok((u64::from(wide.line) + 1, u64::from(wide.col) + 1))
 }
 
-fn check_shape(finding: &DiagnosticEvent) -> Result<(), ReportError> {
+const fn check_shape(finding: &DiagnosticEvent) -> Result<(), ReportError> {
     if finding.tool.is_empty() {
         return Err(ReportError::InvalidFinding {
             detail: "empty tool",
@@ -71,7 +71,7 @@ fn check_shape(finding: &DiagnosticEvent) -> Result<(), ReportError> {
     Ok(())
 }
 
-fn sarif_level(severity: Severity) -> ResultLevel {
+const fn sarif_level(severity: Severity) -> ResultLevel {
     match severity {
         Severity::Error => ResultLevel::Error,
         Severity::Warning => ResultLevel::Warning,
@@ -437,7 +437,7 @@ mod tests {
                 "artifactLocation": {"uri": "src/a.py"},
                 "replacements": [{
                     "deletedRegion": {
-                        "startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 2
+                        "startLine": 1i32, "startColumn": 1i32, "endLine": 1i32, "endColumn": 2i32
                     },
                     "insertedContent": {"text": "y"}
                 }]
@@ -528,7 +528,7 @@ mod tests {
         assert_eq!(run["columnKind"], json!("unicodeCodePoints"));
         assert_eq!(
             run["results"][0]["locations"][0]["physicalLocation"]["region"]["startColumn"],
-            json!(2)
+            json!(2i32)
         );
     }
 
@@ -626,7 +626,7 @@ mod tests {
         );
         assert_eq!(
             lint_results[0]["locations"][0]["physicalLocation"]["region"],
-            json!({"startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 6})
+            json!({"startLine": 1i32, "startColumn": 1i32, "endLine": 1i32, "endColumn": 6i32})
         );
         assert_eq!(lint_results[1]["level"], json!("note"));
         assert!(lint_results[1].get("ruleId").is_none());
@@ -947,7 +947,7 @@ mod tests {
         assert_eq!(related[0]["message"]["text"], json!("label: defined here"));
         assert_eq!(
             related[0]["physicalLocation"]["region"]["startLine"],
-            json!(1)
+            json!(1i32)
         );
         assert!(related[1]["physicalLocation"]["region"].is_null());
         assert_eq!(
@@ -955,6 +955,6 @@ mod tests {
             json!("src/c.rs")
         );
         assert!(related[2]["physicalLocation"].is_null());
-        assert_eq!(related[2]["id"], json!(2));
+        assert_eq!(related[2]["id"], json!(2i32));
     }
 }

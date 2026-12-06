@@ -302,7 +302,7 @@ struct Want {
 }
 
 impl Want {
-    fn everything() -> Self {
+    const fn everything() -> Self {
         Self {
             base: 0..usize::MAX,
             reserve: 0..usize::MAX,
@@ -387,7 +387,7 @@ pub enum WaitReason {
 }
 
 impl WaitReason {
-    fn as_str(self) -> &'static str {
+    const fn as_str(self) -> &'static str {
         match self {
             Self::Held => "held",
             Self::Pressure => "pressure",
@@ -660,7 +660,7 @@ impl Gate {
         self.take(command, err, events)
     }
 
-    fn layout(&self) -> Layout {
+    const fn layout(&self) -> Layout {
         Layout {
             count: self.count,
             reserve: self.count..self.pool,
@@ -1026,7 +1026,7 @@ struct KeepWarm<W: Warm> {
 }
 
 impl<W: Warm> KeepWarm<W> {
-    fn new(warm: W) -> Self {
+    const fn new(warm: W) -> Self {
         Self {
             warm,
             state: Warming::Unknown,
@@ -1130,7 +1130,7 @@ impl Phase {
     #[must_use]
     /// Creates a new value.
     #[inline]
-    pub fn new(command: Command) -> Self {
+    pub const fn new(command: Command) -> Self {
         Self {
             command,
             asked: false,
@@ -1147,7 +1147,7 @@ impl Phase {
     #[must_use]
     /// Slot.
     #[inline]
-    pub fn slot(&self) -> Option<&Slot> {
+    pub const fn slot(&self) -> Option<&Slot> {
         self.slot.as_ref()
     }
 }
@@ -1161,7 +1161,7 @@ pub struct AfterFirstLine<W: Write> {
 impl<W: Write> AfterFirstLine<W> {
     /// Creates a new value.
     #[inline]
-    pub fn new(inner: W, pending: Vec<u8>) -> Self {
+    pub const fn new(inner: W, pending: Vec<u8>) -> Self {
         Self { inner, pending }
     }
 }
@@ -1202,11 +1202,11 @@ pub fn slot_idle_secs(workspace: &Path) -> Option<u64> {
 pub(crate) fn parse_slot_memory(value: &str) -> Option<u64> {
     let value = value.trim().to_ascii_lowercase();
     let (digits, unit) = if let Some(digits) = value.strip_suffix('g') {
-        (digits, 30)
+        (digits, 30i32)
     } else if let Some(digits) = value.strip_suffix('m') {
-        (digits, 20)
+        (digits, 20i32)
     } else {
-        (value.as_str(), 20)
+        (value.as_str(), 20i32)
     };
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -1251,7 +1251,7 @@ pub fn inherit_share(env_get: &dyn Fn(&str) -> Option<String>) {
 #[must_use]
 /// Needs slot.
 #[inline]
-pub fn needs_slot(command: Command) -> bool {
+pub const fn needs_slot(command: Command) -> bool {
     matches!(
         command,
         Command::Build

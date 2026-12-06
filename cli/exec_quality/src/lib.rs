@@ -408,7 +408,7 @@ fn run_quality_request(
     if let Err(exit) = report_bazel_failure(request, &mut env, &build_run) {
         return exit;
     }
-    collected.complete = collected.complete && bazel_code == 0;
+    collected.complete = collected.complete && bazel_code == 0i32;
     let apply = request.applies();
     let settled = settle_changes(request, &mut env, fs, &mut collected, effects);
     let (emit_counts, reports_ok) = match emit_results(
@@ -442,11 +442,11 @@ fn run_quality_request(
         return exit;
     }
     let exit_code = if collected.complete && !failed && reports_ok {
-        0
-    } else if bazel_code != 0 {
+        0i32
+    } else if bazel_code != 0i32 {
         bazel_code
     } else {
-        1
+        1i32
     };
     if request.common.output == OutputMode::Json {
         let counts = FinishedCounts {
@@ -484,7 +484,7 @@ fn run_quality_build(
     let mut action_counts = None;
     let bazel_code = run_build(request, env, kind, &build.argv, bep, &mut action_counts)?;
     let foreign = dx_bep::Foreign::default();
-    let (compile_only, build_stage) = if bazel_code == 0 {
+    let (compile_only, build_stage) = if bazel_code == 0i32 {
         (false, false)
     } else {
         match report_own_build_failures(bep, &foreign, request.common.output, env.out, env.err) {
@@ -553,7 +553,7 @@ fn shared_build_run(
     env: &mut Env<'_>,
     read: &SharedRead,
 ) -> Result<BuildRun, i32> {
-    let (compile_only, build_stage) = if read.code == 0 {
+    let (compile_only, build_stage) = if read.code == 0i32 {
         (false, false)
     } else {
         let reported = report_own_build_failures(
@@ -707,7 +707,7 @@ fn collect_run(
         let mut argv = dx_process::startup_argv(&request.bazel_startup_options);
         argv.extend(["mod", "dump_repo_mapping", ""].map(str::to_owned));
         let result = query_runner.run_query(&argv, workspace).ok()?;
-        (result.code == Some(0))
+        (result.code == Some(0i32))
             .then(|| invert_repo_mapping(&result.stdout))
             .flatten()
     };
@@ -792,7 +792,7 @@ fn report_bazel_failure(
         build_stage,
         actions: _,
     } = *run;
-    if bazel_code == 0 {
+    if bazel_code == 0i32 {
         return Ok(());
     }
     let out = &mut *env.out;
@@ -1090,7 +1090,7 @@ fn report_incomplete(
             )?;
         } else {
             dx_output::write_stderr(err, format_args!("dx: incomplete_results: {detail}\n"));
-            if bazel_code == 0 {
+            if bazel_code == 0i32 {
                 let action = "make sure every target reports results";
                 dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));
             }

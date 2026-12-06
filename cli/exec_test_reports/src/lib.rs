@@ -189,7 +189,7 @@ fn gather(
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
     let sources = if verb == WorkflowVerb::Coverage
         && read.is_ok()
-        && (bazel_code == 0 || bazel_code == BAZEL_TESTS_FAILED)
+        && (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED)
     {
         collect_sources(bep, workspace)
     } else {
@@ -237,7 +237,7 @@ fn gather(
     } else {
         collect_lcov(&events, &summaries, &reader, evidence, sources)
     };
-    let complete = (bazel_code == 0 || bazel_code == BAZEL_TESTS_FAILED) && gap.is_none();
+    let complete = (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED) && gap.is_none();
     let detail = gap.unwrap_or_default();
     let nothing_ran = failure_count > 0 && events.results.is_empty();
     if verb == WorkflowVerb::Test && !complete && !nothing_ran {
@@ -387,7 +387,7 @@ fn finish(
     } = *ctx;
     let reported = &gathered.reported;
     let counts = &emitted.counts;
-    let code = if bazel_code != 0 {
+    let code = if bazel_code != 0i32 {
         bazel_code
     } else {
         i32::from(!(gathered.complete && emitted.reports_ok && emitted.gates_ok))
@@ -432,7 +432,7 @@ fn failure_phase(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(usize, bool), i32> {
-    let failure_count = if bazel_code != 0 {
+    let failure_count = if bazel_code != 0i32 {
         match report_build_failures(bep, invocation.output, out, err) {
             Ok(reported) => reported.count,
             Err(exit) => return Err(kept_child(err, bazel_code, exit)),

@@ -145,8 +145,8 @@ fn path_with(bin: &Path) -> OsString {
 fn watch_run_builds_then_runs_the_app_again_after_each_change() {
     let mut watch = Watch::start();
     watch.until("the first app", |state| state.join("alive-2").exists());
-    for round in 1_i32..=2_i32 {
-        let next = 2 * round + 2;
+    for round in 1i32..=2i32 {
+        let next = 2i32 * round + 2i32;
         fs::write(watch.workspace.join("src/main.rs"), format!("edit {round}")).expect("edit");
         watch.until("the relaunched app", |state| {
             state.join(format!("alive-{next}")).exists()
@@ -167,7 +167,7 @@ fn watch_run_builds_then_runs_the_app_again_after_each_change() {
             "launch {count} should be {verb}: {launch}"
         );
     }
-    for old in [2_i32, 4_i32] {
+    for old in [2i32, 4i32] {
         dx_testing::assert_alive_lock_released(&watch.state.join(format!("alive-{old}")));
     }
     assert!(dx_testing::alive_lock_held(&watch.state.join("alive-6")));

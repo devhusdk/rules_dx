@@ -94,7 +94,7 @@ impl Error for ArgsError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -141,7 +141,7 @@ impl Error for ProtobufExtractError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -270,7 +270,7 @@ impl Builder<'_> {
             let mut field_segments = segments.clone();
             field_segments.push(field.name().to_owned());
             let ty = type_name(field);
-            let signature = if let Some(&(ref key, ref value)) = self.maps.get(&ty) {
+            let signature = if let Some((key, value)) = self.maps.get(&ty) {
                 format!("map<{key}, {value}> {} = {};", field.name(), field.number())
             } else {
                 let label = if field.label() == Label::Repeated {

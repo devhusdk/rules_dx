@@ -71,6 +71,6 @@ mod tests {
         let error = run(Some(dir.clone())).expect_err("directory is not a file");
         fs::remove_dir_all(&dir).expect("cleanup");
         assert_eq!(error.kind(), ErrorKind::Infra);
-        assert_eq!(error.kind().exit_code(), 3);
+        assert_eq!(error.kind().exit_code(), 3i32);
     }
 }

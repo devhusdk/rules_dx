@@ -44,7 +44,7 @@ fn fake(args: &[String]) -> Result<ExitCode, String> {
     let mut stderr = io::stderr();
     let log = args.first().ok_or("fake needs a log line")?;
     writeln!(stderr, "{log}").map_err(|error| format!("write stderr: {error}"))?;
-    if let Some(file) = args.get(2_usize).filter(|name| !name.is_empty()) {
+    if let Some(file) = args.get(2usize).filter(|name| !name.is_empty()) {
         match fs::read(file) {
             Ok(bytes) => stderr
                 .write_all(&bytes)
@@ -53,7 +53,7 @@ fn fake(args: &[String]) -> Result<ExitCode, String> {
                 .map_err(|write_error| format!("write stderr: {write_error}"))?,
         }
     }
-    let code_text = args.get(1_usize).ok_or("fake needs an exit code")?;
+    let code_text = args.get(1usize).ok_or("fake needs an exit code")?;
     let code: u8 = code_text
         .parse()
         .map_err(|error| format!("exit code: {error}"))?;
@@ -62,8 +62,8 @@ fn fake(args: &[String]) -> Result<ExitCode, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
-    let result = match args.get(1_usize).map(String::as_str) {
-        Some("--fake") => fake(args.get(2_usize..).unwrap_or_default()),
+    let result = match args.get(1usize).map(String::as_str) {
+        Some("--fake") => fake(args.get(2usize..).unwrap_or_default()),
         _ => replay().map(|()| ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {

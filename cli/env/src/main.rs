@@ -395,7 +395,7 @@ mod tests {
     #[test]
     fn usage_errors_report_two() {
         let error = usage_error("bad flag");
-        assert_eq!(error.exit_code(), 2);
+        assert_eq!(error.exit_code(), 2i32);
         assert!(error.message().contains(USAGE));
     }
 

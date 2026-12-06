@@ -832,7 +832,7 @@ mod tests {
     #[test]
     fn unknown_enum_values_are_rejected() {
         let mut result = sample();
-        result.capability = 6;
+        result.capability = 6i32;
         assert_eq!(validate(&result), Err(Error::InvalidCapability));
 
         result = sample();
@@ -840,11 +840,11 @@ mod tests {
         assert_eq!(validate(&result), Ok(()));
 
         result = sample();
-        result.convergence = 4;
+        result.convergence = 4i32;
         assert_eq!(validate(&result), Err(Error::InvalidConvergence));
 
         result = sample();
-        result.initial_diagnostics[0].severity = 7;
+        result.initial_diagnostics[0].severity = 7i32;
         assert_eq!(validate(&result), Err(Error::BadSeverity { index: 0 }));
 
         result = sample();
@@ -1068,7 +1068,11 @@ mod tests {
                 path: "/abs".to_owned(),
                 ..located
             }),
-            Err(Error::BadPath { .. })
+            Err(Error::BadPath {
+                at: _at,
+                path: _path,
+                reason: _reason
+            })
         ));
     }
 }

@@ -227,7 +227,7 @@ mod tests {
         let canonical = run(true, 1, "linux_x86_64", "", &["--update"], Some(&workspace));
         assert_eq!(
             canonical.status.code(),
-            Some(0),
+            Some(0i32),
             "stderr:\n{}",
             canonical.stderr
         );
@@ -246,7 +246,7 @@ mod tests {
             &["--update"],
             Some(&workspace),
         );
-        assert_eq!(host.status.code(), Some(0), "stderr:\n{}", host.stderr);
+        assert_eq!(host.status.code(), Some(0i32), "stderr:\n{}", host.stderr);
         let text = dx_testing::read(&file);
         assert!(
             text.contains("    \"windows_arm64\": {\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 2,\n            \"clippy::missing_const_for_fn\": 2,\n"),
@@ -261,7 +261,7 @@ mod tests {
             &["--update"],
             Some(&workspace),
         );
-        assert_eq!(clean.status.code(), Some(0), "stderr:\n{}", clean.stderr);
+        assert_eq!(clean.status.code(), Some(0i32), "stderr:\n{}", clean.stderr);
         let text = dx_testing::read(&file);
         assert!(
             text.ends_with("CLIPPY_DEBT = {\n    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n        },\n    },\n    \"windows_arm64\": {\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 2,\n            \"clippy::missing_const_for_fn\": 2,\n            \"clippy::missing_inline_in_public_items\": 2,\n            \"clippy::must_use_candidate\": 2,\n        },\n    },\n}\n"),
@@ -286,7 +286,7 @@ mod tests {
         ];
         let run = dx_testing::run(&lint.binary, &["--update"], &envs)
             .expect("the lint binary must start");
-        assert_eq!(run.status.code(), Some(0), "stderr:\n{}", run.stderr);
+        assert_eq!(run.status.code(), Some(0i32), "stderr:\n{}", run.stderr);
         let text = dx_testing::read(&file);
         assert!(
             text.contains("        \"cli/b:b\": {\n            \"clippy::len_zero\": 1,"),

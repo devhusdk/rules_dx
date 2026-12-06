@@ -14,7 +14,9 @@ fn shipped() -> LicensePolicy {
 
 fn tables() -> PolicyTables {
     PolicyTables {
-        allow: ["MIT"].iter().map(|item| (*item).to_owned()).collect(),
+        allow: std::iter::once(&"MIT")
+            .map(|item| (*item).to_owned())
+            .collect(),
         blocked: ["AGPL-3.0-only"]
             .iter()
             .map(|item| (*item).to_owned())
@@ -23,7 +25,9 @@ fn tables() -> PolicyTables {
             .iter()
             .map(|item| (*item).to_owned())
             .collect(),
-        review: ["MPL-2.0"].iter().map(|item| (*item).to_owned()).collect(),
+        review: std::iter::once(&"MPL-2.0")
+            .map(|item| (*item).to_owned())
+            .collect(),
     }
 }
 
@@ -85,7 +89,9 @@ fn set_adjustments_merge_additively_and_conflicts_fail() {
     };
     tables.validate_set(&additive).expect("additive merges");
     let conflicting = SetAdjustment {
-        review: ["MIT"].iter().map(|item| (*item).to_owned()).collect(),
+        review: std::iter::once(&"MIT")
+            .map(|item| (*item).to_owned())
+            .collect(),
         set: "npm-root".to_owned(),
     };
     assert_eq!(
@@ -120,7 +126,9 @@ fn unlisted_distributables_default_distributed() {
 fn internal_entries_match_as_label_patterns() {
     let tier = |entry: &str, root: &str| {
         Distribution {
-            internal: [entry].iter().map(|item| (*item).to_owned()).collect(),
+            internal: std::iter::once(&entry)
+                .map(|item| (*item).to_owned())
+                .collect(),
         }
         .tier_of(root)
     };
@@ -157,7 +165,9 @@ fn internal_entries_match_as_label_patterns() {
 #[test]
 fn promotion_to_distributed_requalifies_under_strict_table() {
     let internal = Distribution {
-        internal: ["//cli:dx"].iter().map(|item| (*item).to_owned()).collect(),
+        internal: std::iter::once(&"//cli:dx")
+            .map(|item| (*item).to_owned())
+            .collect(),
     };
     let promoted = Distribution::default();
     assert_eq!(internal.tier_of("//cli:dx"), Tier::Internal);
@@ -767,8 +777,8 @@ expires = \"2000-01-01\"
     assert_eq!(
         found,
         vec![
-            (2_usize, "MIT for alpha in cargo".to_owned(), true),
-            (10_usize, "ISC for beta in npm".to_owned(), true),
+            (2usize, "MIT for alpha in cargo".to_owned(), true),
+            (10usize, "ISC for beta in npm".to_owned(), true),
         ]
     );
 }

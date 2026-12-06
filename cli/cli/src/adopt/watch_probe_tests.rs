@@ -236,7 +236,7 @@ impl Probe {
 
 fn assert_interrupted(status: ExitStatus) {
     assert!(
-        status.code() == Some(130) || status.signal() == Some(SIGINT),
+        status.code() == Some(130i32) || status.signal() == Some(SIGINT),
         "not interrupted: {status:?}"
     );
 }
@@ -429,7 +429,7 @@ fn removing_the_workspace_is_an_observer_failure() {
     probe.idle(1);
     fs::remove_dir_all(&probe.workspace).expect("remove workspace");
     let status = probe.exit();
-    assert_eq!(status.code(), Some(3), "{}", probe.stderr());
+    assert_eq!(status.code(), Some(3i32), "{}", probe.stderr());
     assert!(
         probe
             .stderr()
@@ -447,7 +447,7 @@ fn idle_terminate_stops_the_watch() {
         probe.count("end ") >= 1 && probe.stdout().contains("watching (Ctrl-C")
     });
     probe.signal(SIGTERM, false);
-    assert_eq!(probe.exit().code(), Some(143));
+    assert_eq!(probe.exit().code(), Some(143i32));
     assert_eq!(probe.count("start "), 1);
 }
 
@@ -472,7 +472,7 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
         probe.signal(SIGINT, group);
         let status = probe.exit();
         assert!(
-            status.code() == Some(130) || status.signal() == Some(SIGINT),
+            status.code() == Some(130i32) || status.signal() == Some(SIGINT),
             "group={group}: {status:?} {}\n{}",
             probe.exit_time(),
             probe.stderr()
@@ -525,7 +525,7 @@ fn json_watch_keeps_every_stdout_line_an_event() {
         assert!(stderr.contains(needle), "{needle}: {stderr}");
     }
     assert!(
-        status.code() != Some(130) || stderr.contains("stopped"),
+        status.code() != Some(130i32) || stderr.contains("stopped"),
         "stopped: {stderr}"
     );
 }
@@ -608,7 +608,7 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
     assert!(stdout.contains("iteration=3"), "{stdout}");
     let status = probe.stop();
     assert!(
-        status.code() == Some(130) || status.signal() == Some(SIGINT),
+        status.code() == Some(130i32) || status.signal() == Some(SIGINT),
         "{status:?}\n{}",
         probe.stderr()
     );

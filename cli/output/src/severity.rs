@@ -105,7 +105,7 @@ impl Threshold {
 #[must_use]
 /// Implements meets threshold.
 #[inline]
-pub fn meets_threshold(severity: Severity, threshold: Threshold) -> bool {
+pub const fn meets_threshold(severity: Severity, threshold: Threshold) -> bool {
     severity.rank() >= threshold.rank()
 }
 

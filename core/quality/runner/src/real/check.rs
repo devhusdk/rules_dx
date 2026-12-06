@@ -62,6 +62,8 @@ impl RealBackend {
         tool: &RealTool,
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        use alloc::collections;
+        use std::fs;
         let scratch = &staged.scratch;
         let modules: Vec<String> = staged
             .pairs
@@ -76,7 +78,7 @@ impl RealBackend {
             })
             .collect();
         let mut groups: alloc::collections::BTreeSet<(String, String, String)> =
-            alloc::collections::BTreeSet::new();
+            collections::BTreeSet::new();
         for (ws, absolute) in &staged.pairs {
             if ws.starts_with("cue.mod/") || ws.contains("/cue.mod/") {
                 continue;
@@ -90,7 +92,7 @@ impl RealBackend {
                 .max_by_key(|root| root.len())
                 .cloned()
                 .unwrap_or_else(|| dir.clone());
-            let text = std::fs::read_to_string(absolute)
+            let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
             let package = cue_package_clause(&text);
             groups.insert((root, dir, package));
@@ -230,6 +232,7 @@ impl RealBackend {
         tool: &RealTool,
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        use std::fs;
         let scratch = &staged.scratch;
         let owned_paths: Vec<String> = staged
             .pairs
@@ -248,7 +251,7 @@ impl RealBackend {
         let mut findings: Vec<FileFinding> = Vec::new();
         let mut reported = Vec::new();
         for (ws, absolute) in &staged.pairs {
-            let text = std::fs::read_to_string(absolute)
+            let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
             let load_only = text
                 .lines()
@@ -286,9 +289,11 @@ impl RealBackend {
         tool: &RealTool,
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        use std::env;
+        use std::fs;
         let scratch = &staged.scratch;
-        let cwd = std::env::current_dir()
-            .map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
+        let cwd =
+            env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
         let mut mirrors: Vec<PathBuf> = tool
             .extra_env
             .iter()
@@ -299,7 +304,7 @@ impl RealBackend {
             .collect();
         if mirrors.is_empty() {
             let empty = scratch.root().join(TERRAFORM_EMPTY_MIRROR_REL);
-            std::fs::create_dir_all(&empty)
+            fs::create_dir_all(&empty)
                 .map_err(|err| execution(tool_id, format!("empty mirror: {err}")))?;
             mirrors.push(empty);
         }
@@ -392,6 +397,7 @@ impl RealBackend {
         pairs: &[(String, PathBuf)],
         config: Option<&Path>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
+        use std::fs;
         let enabled = config_lines(tool_id, config, ZANUDA_SHIPPED)?;
         let known = config_lines(tool_id, None, ZANUDA_SHIPPED)?;
         let disabled: Vec<&str> = known
@@ -427,15 +433,15 @@ impl RealBackend {
             return Ok(Vec::new());
         }
         let dir = scratch.root().join("dx-zanuda");
-        std::fs::create_dir_all(&dir)
+        fs::create_dir_all(&dir)
             .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
         let list = dir.join("list.tsv");
         let report = dir.join("out.jsonl");
-        std::fs::write(&list, format!("{}\n", lines.join("\n")))
+        fs::write(&list, format!("{}\n", lines.join("\n")))
             .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
         let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
-        if out.code != Some(0) {
+        if out.code != Some(0i32) {
             let tail = String::from_utf8_lossy(&out.stderr);
             return Err(execution(
                 tool_id,

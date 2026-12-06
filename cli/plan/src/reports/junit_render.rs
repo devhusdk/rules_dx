@@ -181,14 +181,14 @@ mod tests {
     #[test]
     fn huge_case_times_saturate() {
         let mut case = junit_case("a");
-        case.time = 1.0e19;
+        case.time = 1.0e19f64;
         let mut other = case.clone();
         other.name = "b".to_owned();
         let suites = [
             ("s".to_owned(), vec![case.clone(), other]),
             ("t".to_owned(), vec![case]),
         ];
-        assert!(render_junit(&suites).is_ok());
+        render_junit(&suites).unwrap();
     }
 
     #[test]

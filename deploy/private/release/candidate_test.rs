@@ -1139,7 +1139,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         let candidate = Candidate::new(VERSION, &"0".repeat(40)).expect("candidate");
         let out = fixture.path("unknown");
-        assert!(write_release_source(&fixture.repo, &candidate, &out, &[]).is_err());
+        write_release_source(&fixture.repo, &candidate, &out, &[]).unwrap_err();
         assert!(!out.join("source.json").exists());
     }
 

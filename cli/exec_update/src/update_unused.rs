@@ -120,7 +120,12 @@ fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
 }
 
 fn label_key(label: &str) -> Option<String> {
-    let Label { package, name, .. } = Label::parse(label).filter(|parsed| !parsed.relative)?;
+    let Label {
+        package,
+        name,
+        repo: _repo,
+        relative: _relative,
+    } = Label::parse(label).filter(|parsed| !parsed.relative)?;
     if package.is_empty() {
         return Some(format!(":{name}"));
     }

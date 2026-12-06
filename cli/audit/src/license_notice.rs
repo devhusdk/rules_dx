@@ -56,7 +56,7 @@ pub fn evaluate_notice(
 #[must_use]
 /// Notice fails.
 #[inline]
-pub fn notice_fails(outcome: TierOutcome, tier: Tier) -> bool {
+pub const fn notice_fails(outcome: TierOutcome, tier: Tier) -> bool {
     license_expr::fails_in_tier(outcome, tier)
 }
 

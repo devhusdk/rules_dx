@@ -26,7 +26,7 @@ fn diagnostic_envelope_rejected_by_validate_gate() {
     let files = vec![file("src/lib.rs", "BAD\n")];
     let valid = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
     assert_ne!(valid.initial_diagnostics, Vec::<Diagnostic>::new());
-    assert!(validate(&valid).is_ok());
+    validate(&valid).unwrap();
     let mut bad_severity = valid.clone();
     bad_severity.initial_diagnostics[0].severity = i32::from(Severity::Unspecified);
     assert!(validate(&bad_severity).is_err());
@@ -55,7 +55,7 @@ fn unstable_envelope_with_replacements_rejected_by_validate_gate() {
     let valid = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
     assert_eq!(valid.convergence, i32::from(Convergence::Stable));
     assert_ne!(valid.replacements, Vec::<FileEdits>::new());
-    assert!(validate(&valid).is_ok());
+    validate(&valid).unwrap();
     let mut limited = valid.clone();
     limited.convergence = i32::from(Convergence::IterationLimit);
     assert!(validate(&limited).is_err());
@@ -65,7 +65,7 @@ fn unstable_envelope_with_replacements_rejected_by_validate_gate() {
     let mut unstable_empty = valid;
     unstable_empty.convergence = i32::from(Convergence::IterationLimit);
     unstable_empty.replacements = Vec::new();
-    assert!(validate(&unstable_empty).is_ok());
+    validate(&unstable_empty).unwrap();
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn newline_variants_yield_distinct_manifests() {
         spliced.extend_from_slice(&edit.replacement);
         spliced.extend_from_slice(&body.as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
         assert_eq!(&spliced, terminals[index].as_bytes());
-        assert!(validate(&result).is_ok());
+        validate(&result).unwrap();
         manifests.push(encode_validated(&result).unwrap());
     }
     assert_ne!(manifests[0], manifests[1]);
@@ -127,13 +127,13 @@ fn quality_originated_file_creates_emit_no_replacements() {
     assert_eq!(result.replacements[0].edits[0].start_byte, 0);
     assert_eq!(result.replacements[0].edits[0].end_byte, 2);
     assert_eq!(result.replacements[0].edits[0].replacement, b"GOO".to_vec());
-    assert!(validate(&result).is_ok());
+    validate(&result).unwrap();
 }
 
 #[test]
 fn file_modes_do_not_alter_pipeline_outputs() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
-    let modes = [0o644, 0o755, 0o600];
+    let modes = [0o644i32, 0o755i32, 0o600i32];
     let mut manifests = Vec::with_capacity(modes.len());
     for mode in modes {
         let _: i32 = mode;
@@ -143,7 +143,7 @@ fn file_modes_do_not_alter_pipeline_outputs() {
         assert_eq!(result.convergence, i32::from(Convergence::Stable));
         assert_eq!(result.replacements.len(), 1);
         assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
-        assert!(validate(&result).is_ok());
+        validate(&result).unwrap();
         manifests.push(encode_validated(&result).unwrap());
     }
     assert_all_equal(&manifests);
@@ -160,7 +160,7 @@ fn invalid_utf8_replacement_rejected_by_validate_gate() {
     let files = vec![file("src/lib.rs", "BAD\n")];
     let valid = synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
     assert_eq!(valid.replacements.len(), 1);
-    assert!(validate(&valid).is_ok());
+    validate(&valid).unwrap();
     let mut corrupted = valid;
     corrupted.replacements[0].edits[0].replacement = vec![0xFF, 0xFE];
     assert!(validate(&corrupted).is_err());
@@ -168,7 +168,7 @@ fn invalid_utf8_replacement_rejected_by_validate_gate() {
         path: "src/lib.rs".to_owned(),
         bytes: vec![0xFF],
     }];
-    assert!(synthetic::run_pipeline("//core/quality:test", "lint", &stages, &bad_source).is_err());
+    synthetic::run_pipeline("//core/quality:test", "lint", &stages, &bad_source).unwrap_err();
 }
 
 #[test]
@@ -189,14 +189,14 @@ fn permutation_ranking_prefers_stable_fewer_rounds() {
     assert_eq!(first.completed_rounds, second.completed_rounds);
     assert_eq!(first.terminal_snapshot, second.terminal_snapshot);
     assert_eq!(first.replacements, second.replacements);
-    assert!(validate(&first).is_ok());
-    assert!(validate(&second).is_ok());
+    validate(&first).unwrap();
+    validate(&second).unwrap();
     let rank_key = |result: &QualityResult| {
         let non_converged = i32::from(result.convergence != i32::from(Convergence::Stable));
         (non_converged, result.completed_rounds)
     };
     assert_eq!(rank_key(&first), rank_key(&second));
-    assert_eq!(rank_key(&first), (0, 2));
+    assert_eq!(rank_key(&first), (0i32, 2));
 }
 
 #[test]
@@ -271,9 +271,9 @@ fn permutation_ranking_orders_convergence_outcomes() {
     )
     .unwrap();
     assert_eq!(grow_conv, Convergence::IterationLimit);
-    let stable_rank = (0_i32, fast_rounds);
-    let oscillation_rank = (1_i32, 2);
-    let limit_rank = (1_i32, 3);
+    let stable_rank = (0i32, fast_rounds);
+    let oscillation_rank = (1i32, 2);
+    let limit_rank = (1i32, 3);
     assert!(stable_rank < oscillation_rank);
     assert!(stable_rank < limit_rank);
     let fix_stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
@@ -362,7 +362,7 @@ fn interruption_leaves_no_partially_written_file() {
         drop(full.insert(edits.path.clone(), String::from_utf8(spliced).unwrap()));
     }
     assert_eq!(full, terminal);
-    assert!(validate(&result).is_ok());
+    validate(&result).unwrap();
 }
 
 #[test]
@@ -386,7 +386,7 @@ fn checkout_and_query_permutations_converge_identically() {
         assert_eq!(result.convergence, i32::from(Convergence::Stable));
         assert_eq!(result.completed_rounds, 2);
         assert_eq!(result.replacements.len(), 2);
-        assert!(validate(&result).is_ok());
+        validate(&result).unwrap();
         manifests.push(encode_validated(&result).unwrap());
         assert!(format!("{prefix}/src/a.rs").ends_with("src/a.rs"));
     }
@@ -487,7 +487,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
         fast_rank < slow_rank,
         "smaller wall time ranks first on full tie"
     );
-    assert_eq!(fast_rank, (0, 2, 2, 10));
+    assert_eq!(fast_rank, (0i32, 2, 2, 10));
 }
 
 #[test]
@@ -593,7 +593,7 @@ fn unchanged_terminal_reuses_initial_diagnostics() {
     assert_eq!(initial, result.terminal_diagnostics);
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    assert!(encode_validated(&result).is_ok());
+    encode_validated(&result).unwrap();
 }
 
 #[test]

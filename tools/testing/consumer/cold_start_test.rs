@@ -119,7 +119,7 @@ fn a_list_with_a_duplicate_a_label_or_no_main_repository_is_reported() {
 #[test]
 fn a_build_list_without_a_budget_and_a_budget_without_a_list_are_reported() {
     let stems: BTreeSet<&str> = ["go", "java", "java_check"].into_iter().collect();
-    let budget = dx_testing::serde_json::json!({"go": 1000_i32, "java": 0_i32, "rust": 7_i32, "java_check": 3_i32});
+    let budget = dx_testing::serde_json::json!({"go": 1000i32, "java": 0i32, "rust": 7i32, "java_check": 3i32});
     assert_eq!(
         budget_problems(&stems, &budget),
         [

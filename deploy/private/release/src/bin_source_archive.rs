@@ -82,13 +82,14 @@ fn write_with(
 
 // LCOV_EXCL_START - reason: process shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
+    use std::env;
     let Some(inputs) = parse_source_archive_args(argv) else {
         return dx_release_tools::bin_usage(
             "source_archive",
             "<tag> <commit> <out-dir> [--pins FILE] [--runtimes FILE]",
         );
     };
-    let repo = workspace_dir_of(std::env::var_os("BUILD_WORKSPACE_DIRECTORY"));
+    let repo = workspace_dir_of(env::var_os("BUILD_WORKSPACE_DIRECTORY"));
     match write_with(&inputs, repo) {
         Ok(text) => {
             print!("{text}");
@@ -99,7 +100,9 @@ fn run(argv: &[String]) -> i32 {
 }
 
 fn main() {
-    std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
+    use std::env;
+    use std::process;
+    process::exit(run(&env::args().collect::<Vec<_>>()));
 }
 // LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 
@@ -183,10 +186,11 @@ mod tests {
 
     #[test]
     fn workspace_dir_must_be_absolute_and_non_empty() {
+        use std::env;
         assert_eq!(workspace_dir_of(None), None);
         assert_eq!(workspace_dir_of(Some(OsString::new())), None);
         assert_eq!(workspace_dir_of(Some(OsString::from("rel"))), None);
-        let absolute = std::env::temp_dir();
+        let absolute = env::temp_dir();
         assert_eq!(
             workspace_dir_of(Some(absolute.clone().into_os_string())),
             Some(absolute)

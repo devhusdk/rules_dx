@@ -24,6 +24,7 @@ pub enum ExactScopeError {
 }
 
 impl Display for ExactScopeError {
+    #[inline]
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match *self {
             Self::MultipleTargets { count } => {
@@ -46,14 +47,17 @@ impl Display for ExactScopeError {
 }
 
 impl Error for ExactScopeError {
+    #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    #[inline]
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         None
     }

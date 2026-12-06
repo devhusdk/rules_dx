@@ -30,7 +30,7 @@ mod tests {
         )
         .expect("run scalafmt");
         assert!(
-            parse.status.code() == Some(2) && parse.stderr.contains("Broken.scala:5: error"),
+            parse.status.code() == Some(2i32) && parse.stderr.contains("Broken.scala:5: error"),
             "parse error exited {:?}, expected 2 naming Broken.scala\n{}",
             parse.status.code(),
             parse.stderr
@@ -43,7 +43,7 @@ mod tests {
         )
         .expect("run scalafmt");
         assert!(
-            config.status.code() == Some(8) && config.stderr.contains("noSuchOption"),
+            config.status.code() == Some(8i32) && config.stderr.contains("noSuchOption"),
             "config error exited {:?}, expected 8 naming noSuchOption\n{}",
             config.status.code(),
             config.stderr

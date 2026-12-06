@@ -60,7 +60,7 @@ pub(crate) fn go_assess(scope: &str, version: &str) -> VersionScope {
     }
 }
 
-fn go_op_is_known(comparator: &semver::Comparator) -> bool {
+const fn go_op_is_known(comparator: &semver::Comparator) -> bool {
     matches!(
         comparator.op,
         semver::Op::Exact

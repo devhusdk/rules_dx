@@ -108,7 +108,7 @@ impl Error for ArgsError {
 fn parse_rendered(args: &[String]) -> Result<(rendered::Rendered, Vec<String>), ArgsError> {
     let mut rendered = rendered::Rendered::default();
     let mut forbid: Vec<String> = Vec::new();
-    let mut index = 0_usize;
+    let mut index = 0usize;
     while let Some(flag) = args.get(index).cloned() {
         if flag == "--landing" {
             rendered.landing = true;
@@ -167,7 +167,7 @@ pub fn usage() -> String {
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
     let mut inputs = Inputs::default();
-    let mut index = 0_usize;
+    let mut index = 0usize;
     while let Some(flag) = args.get(index).map(String::as_str) {
         match flag {
             "--book" | "--api" | "--records" | "--shard" | "--prose" | "--data" => {

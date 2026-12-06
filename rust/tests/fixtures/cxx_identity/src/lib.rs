@@ -1,14 +1,14 @@
 /// Implements identity version.
 #[inline]
 #[must_use]
-pub fn identity_version() -> &'static str {
+pub const fn identity_version() -> &'static str {
     "1.0.200"
 }
 
 /// Implements add.
 #[inline]
 #[must_use]
-pub fn add(left: u64, right: u64) -> u64 {
+pub const fn add(left: u64, right: u64) -> u64 {
     left.wrapping_add(right)
 }
 

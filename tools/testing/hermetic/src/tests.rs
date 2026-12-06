@@ -478,7 +478,7 @@ fn ambient_tools_include_versioned_variants() {
         fs::write(dir.path().join(name), "").unwrap();
     }
     let found = ambient_tools(&[dir.path().to_path_buf()], &["gcc", "g++", "clang", "tar"]);
-    let names: Vec<&str> = found.iter().map(|&(ref name, _)| name.as_str()).collect();
+    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, vec!["gcc-12", "g++-12", "clang-16", "tar"]);
 }
 
@@ -618,7 +618,7 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     let dests: Vec<&str> = manifest
         .files
         .iter()
-        .map(|&(_, ref dest)| dest.as_str())
+        .map(|(_, dest)| dest.as_str())
         .collect();
     for dest in [
         ".bazelrc",
@@ -633,7 +633,7 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     ] {
         assert!(dests.contains(&dest), "missing consumer file {dest}");
     }
-    for &(ref src, ref dest) in &manifest.files {
+    for (src, dest) in &manifest.files {
         assert!(src.is_file(), "{src:?} for {dest} is not in the runfiles");
         if dest.ends_with("BUILD.bazel") {
             let original = fs::read_to_string(src).unwrap();
@@ -698,7 +698,7 @@ fn the_consumer_materializes_from_dx_init() {
         fs::read(workspace.join(".bazelversion")).unwrap(),
         fs::read(&manifest.bazelversion).unwrap()
     );
-    for &(ref src, ref dest) in &manifest.files {
+    for (src, dest) in &manifest.files {
         let original = fs::read(src).unwrap();
         let want_bytes = if dest.ends_with("BUILD.bazel") {
             consumer_build(&String::from_utf8(original).unwrap(), "my_dx").into_bytes()
@@ -895,7 +895,7 @@ fn capture_keeps_exit_and_both_streams() {
             outcome.stdout.as_str(),
             outcome.stderr.as_str()
         ),
-        (3, "out", "err")
+        (3i32, "out", "err")
     );
     let err = capture(Command::new("/no/such/program")).unwrap_err();
     assert!(err.starts_with("cannot start "), "{err}");
@@ -1619,7 +1619,7 @@ fn probe_evidence(manifest: &Manifest) -> Value {
     for name in DX_PROBES {
         probes.push(probe_record(name, "pass", "", "denied", &[]));
     }
-    for &(ref label, ref marker) in &manifest.failures {
+    for (label, marker) in &manifest.failures {
         probes.push(probe_record(
             &failure_probe_name(label),
             "fail",
@@ -2242,35 +2242,35 @@ fn isolation_check_result_reports_the_first_failure() {
         stderr: " why \n".to_owned(),
     };
     let bash = Path::new(r"C:\msys64\usr\bin\bash.exe");
-    let launch = isolation_check_result(&outcome(5, ""), Some(bash)).unwrap_err();
+    let launch = isolation_check_result(&outcome(5i32, ""), Some(bash)).unwrap_err();
     assert!(
         launch.starts_with("namespace isolation is unavailable on this host (exit 5): why;"),
         "{launch}"
     );
-    let unfinished = isolation_check_result(&outcome(0, "BASH 0\r\n"), Some(bash)).unwrap_err();
+    let unfinished = isolation_check_result(&outcome(0i32, "BASH 0\r\n"), Some(bash)).unwrap_err();
     assert!(
         unfinished.starts_with("namespace isolation is unavailable"),
         "{unfinished}"
     );
     let readable = isolation_check_result(
-        &outcome(0, "READABLE C:\\VS\r\nBASH 127\r\nDONE\r\n"),
+        &outcome(0i32, "READABLE C:\\VS\r\nBASH 127\r\nDONE\r\n"),
         Some(bash),
     );
     assert_eq!(
         readable.unwrap_err(),
         r"C:\VS is still readable inside the isolation"
     );
-    let no_bash = isolation_check_result(&outcome(0, "BASH 127\r\nDONE\r\n"), Some(bash));
+    let no_bash = isolation_check_result(&outcome(0i32, "BASH 127\r\nDONE\r\n"), Some(bash));
     assert_eq!(
         no_bash.unwrap_err(),
         r"the isolated account cannot run C:\msys64\usr\bin\bash.exe (exit 127): why"
     );
     assert_eq!(
-        isolation_check_result(&outcome(0, "BASH 0\r\nDONE\r\n"), Some(bash)),
+        isolation_check_result(&outcome(0i32, "BASH 0\r\nDONE\r\n"), Some(bash)),
         Ok(())
     );
     assert_eq!(
-        isolation_check_result(&outcome(0, "DONE\r\n"), None),
+        isolation_check_result(&outcome(0i32, "DONE\r\n"), None),
         Ok(())
     );
 }
@@ -2299,7 +2299,7 @@ fn fetch_fails_fixture() -> (Manifest, Value) {
     let probes: Vec<Value> = manifest
         .failures
         .iter()
-        .map(|&(ref label, ref marker)| {
+        .map(|(label, marker)| {
             probe_record(
                 &failure_probe_name(label),
                 "fail",

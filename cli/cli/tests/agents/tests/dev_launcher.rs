@@ -608,7 +608,7 @@ mod tests {
                         out.status.code(),
                         String::from_utf8_lossy(&out.stdout).into_owned()
                     ),
-                    (Some(0), "ran status\n".to_owned()),
+                    (Some(0i32), "ran status\n".to_owned()),
                     "{}",
                     String::from_utf8_lossy(&out.stderr)
                 );
@@ -698,7 +698,7 @@ mod tests {
             repo.break_build();
             repo.touch_build_file();
             let (code, out, err) = repo.run();
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert!(err.contains("dx: building //cli/cli:dx\n"), "{err}");
             assert!(
                 err.contains("dx: //cli/cli:dx does not build; running the previous dx\n"),
@@ -711,7 +711,7 @@ mod tests {
             let (retry_code, retry_out, retry_err) = repo.run();
             assert_eq!(
                 (retry_code, retry_out.as_str()),
-                (Some(0), "ran status\n"),
+                (Some(0i32), "ran status\n"),
                 "{retry_err}"
             );
             assert_eq!(repo.builds(), 3, "a failed build is tried again");
@@ -768,7 +768,7 @@ mod tests {
             shell_script(&repo.root().join("bazel-bin/cli/cli/dx"), old);
             repo.touch_build_file();
             let (code, out, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert!(
             err.contains("tools/bazel: tools/dx worktree hook bazel failed (exit 2); running Bazel without it"),
             "{err}"
@@ -793,11 +793,11 @@ mod tests {
 
         #[test]
         fn source_launcher_does_not_retry_a_build_that_exits_with_a_server_crash() {
-            for code in [33, 37] {
+            for code in [33i32, 37i32] {
                 let repo = source_repo("dx-launcher-crash-once-");
                 repo.crash_build(code, 1);
                 let (exit, out, err) = repo.run();
-                assert_eq!((exit, out.as_str()), (Some(1), ""), "{err}");
+                assert_eq!((exit, out.as_str()), (Some(1i32), ""), "{err}");
                 assert!(
                     err.contains("dx: bazel build //cli/cli:dx failed\n"),
                     "{err}"
@@ -826,7 +826,7 @@ mod tests {
                 let repo = source_repo("dx-launcher-repin-");
                 repo.repin_gated();
                 let (code, out, err) = repo.run_in(&repo.root(), args);
-                assert_eq!(code, Some(0), "{err}");
+                assert_eq!(code, Some(0i32), "{err}");
                 assert!(out.ends_with(" unset\n"), "{out}");
                 assert_eq!((repo.builds(), repo.repins()), (2, 1));
                 repo.assert_state(&["built", "dx", "inputs"], &[]);
@@ -847,7 +847,7 @@ mod tests {
                 let repo = source_repo("dx-launcher-norepin-");
                 repo.repin_gated();
                 let (code, _, err) = repo.run_in(&repo.root(), args);
-                assert_eq!(code, Some(1), "{args:?} {err}");
+                assert_eq!(code, Some(1i32), "{args:?} {err}");
                 assert_eq!((repo.builds(), repo.repins()), (1, 0), "{args:?}");
                 assert!(
                     err.contains("run tools/dx update --apply dx_crates to repin"),
@@ -860,7 +860,7 @@ mod tests {
         fn a_healthy_build_does_not_repin() {
             let repo = source_repo("dx-launcher-healthy-");
             let (code, _, err) = repo.run_in(&repo.root(), &["update", "--apply", "dx_crates"]);
-            assert_eq!(code, Some(0), "{err}");
+            assert_eq!(code, Some(0i32), "{err}");
             assert_eq!((repo.builds(), repo.repins()), (1, 0));
         }
 
@@ -869,7 +869,7 @@ mod tests {
             let repo = source_repo("dx-launcher-repin-fails-");
             repo.break_build();
             let (code, _, err) = repo.run_in(&repo.root(), &["update", "--apply", "dx_crates"]);
-            assert_eq!(code, Some(1), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert!(err.contains("dx: bazel build //cli/cli:dx failed"), "{err}");
             assert_eq!(repo.builds(), 2);
             repo.assert_state(&[], &["dx", "built", "inputs"]);
@@ -886,7 +886,7 @@ mod tests {
             repo.break_build();
             repo.touch_build_file();
             let (code, out, err) = repo.run();
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert!(
                 err.contains("dx: //cli/cli:dx does not build; running the previous dx\n"),
                 "{err}"
@@ -902,7 +902,7 @@ mod tests {
             let (code, out, err) = repo.run_in(&repo.root(), &["worktree", "hook", "guard"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(0), "ran worktree hook guard\n"),
+                (Some(0i32), "ran worktree hook guard\n"),
                 "{err}"
             );
             repo.assert_state(&["built", "inputs"], &["dx"]);
@@ -915,7 +915,7 @@ mod tests {
             repo.run_ok();
             let (code, out, err) =
                 repo.run_in(&repo.root(), &["worktree", "hook", "git", "committed"]);
-            assert_eq!((code, out.as_str()), (Some(0), ""), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), ""), "{err}");
             assert_eq!(repo.builds(), 1);
         }
 
@@ -930,7 +930,11 @@ mod tests {
                 "#!/bin/sh\necho outside \"$@\"\n# longer payload\n",
             );
             let (code, out, err) = repo.run();
-            assert_eq!((code, out.as_str()), (Some(0), "outside status\n"), "{err}");
+            assert_eq!(
+                (code, out.as_str()),
+                (Some(0i32), "outside status\n"),
+                "{err}"
+            );
             assert_eq!(repo.builds(), 1);
             repo.assert_state(&["built", "dx", "inputs"], &[]);
         }
@@ -958,7 +962,7 @@ mod tests {
                 let (code, out, err) = repo.run_in(&repo.root(), &args);
                 assert_eq!(
                     (code, out.as_str()),
-                    (Some(0), format!("ran {}\n", args.join(" ")).as_str()),
+                    (Some(0i32), format!("ran {}\n", args.join(" ")).as_str()),
                     "{err}"
                 );
                 assert!(!err.contains("dx: building"), "{err}");
@@ -980,7 +984,7 @@ mod tests {
             ] {
                 let repo = source_repo("dx-launcher-text-only-");
                 let (code, out, err) = repo.run_in(&repo.root(), args);
-                assert_eq!(code, Some(0), "{args:?}: {err}");
+                assert_eq!(code, Some(0i32), "{args:?}: {err}");
                 assert!(out.contains("tools/dx"), "{args:?}: {out}");
                 assert!(!err.contains("dx: building"), "{args:?}: {err}");
                 assert_eq!(repo.builds(), 0, "{args:?}");
@@ -997,7 +1001,7 @@ mod tests {
                 let (code, out, err) = repo.run_in(&repo.root(), args);
                 assert_eq!(
                     (code, out.as_str()),
-                    (Some(0), format!("ran {}\n", args.join(" ")).as_str()),
+                    (Some(0i32), format!("ran {}\n", args.join(" ")).as_str()),
                     "{err}"
                 );
             }
@@ -1072,7 +1076,7 @@ mod tests {
             let (code, out, err) = repo.run_in(&repo.root(), &["worktree", "--help"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(0), "ran worktree --help\n"),
+                (Some(0i32), "ran worktree --help\n"),
                 "{err}"
             );
             assert!(!err.contains("dx: building"), "{err}");
@@ -1092,7 +1096,7 @@ mod tests {
                 repo.touch_build_file();
                 let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
                 let case = format!("{entry} {text:?}: {err}");
-                assert_eq!(code, Some(0), "{case}");
+                assert_eq!(code, Some(0i32), "{case}");
                 assert_eq!(repo.builds(), 2, "{case}");
             }
         }
@@ -1116,7 +1120,7 @@ mod tests {
                 let (code, out, err) = repo.run_in(&repo.root(), &["worktree", sub, "x"]);
                 assert_eq!(
                     (code, out.as_str()),
-                    (Some(0), format!("ran worktree {sub} x\n").as_str()),
+                    (Some(0i32), format!("ran worktree {sub} x\n").as_str()),
                     "{err}"
                 );
                 assert!(err.contains("worktree sources are newer"), "{err}");
@@ -1145,7 +1149,7 @@ mod tests {
             let (code, out, err) = repo.run_in(&repo.root(), &["worktree", "add", "x"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(0), "ran worktree add x\n"),
+                (Some(0i32), "ran worktree add x\n"),
                 "{err}"
             );
             assert_eq!(repo.builds(), 1);
@@ -1166,7 +1170,7 @@ mod tests {
             let (code, out, err) = repo.run_in(&repo.root(), &["worktree", "add", "x"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(0), "ran worktree add x\n"),
+                (Some(0i32), "ran worktree add x\n"),
                 "{err}"
             );
             assert!(!hold.exists(), "the build is still held");
@@ -1185,7 +1189,7 @@ mod tests {
             {
                 repo.touch_build_file();
                 let (code, _, err) = repo.run_in(&repo.root(), args);
-                assert_eq!(code, Some(0), "{err}");
+                assert_eq!(code, Some(0i32), "{err}");
                 assert_eq!(repo.builds(), 2 + i, "{args:?}");
             }
         }
@@ -1201,7 +1205,7 @@ mod tests {
             let (code, out, err) = repo.run_in(&slot, &["worktree", "add", "x"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(0), "slot worktree add x\n"),
+                (Some(0i32), "slot worktree add x\n"),
                 "{err}"
             );
             assert_eq!(repo.builds(), 1);
@@ -1212,7 +1216,7 @@ mod tests {
             let repo = source_repo("dx-launcher-no-fallback-");
             repo.break_build();
             let (code, out, err) = repo.run();
-            assert_eq!((code, out.as_str()), (Some(1), ""), "{err}");
+            assert_eq!((code, out.as_str()), (Some(1i32), ""), "{err}");
             assert!(err.contains("dx: building //cli/cli:dx\n"), "{err}");
             assert!(
                 err.contains("dx: bazel build //cli/cli:dx failed\n"),
@@ -1331,7 +1335,7 @@ mod tests {
             }
             let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
             let stderr = String::from_utf8_lossy(&out.stderr);
-            assert_eq!(out.status.code(), Some(0), "{}: {stderr}", rc.name);
+            assert_eq!(out.status.code(), Some(0i32), "{}: {stderr}", rc.name);
             assert!(
                 stderr.contains("dx: building //cli/cli:dx"),
                 "{}: {stderr}",
@@ -1470,7 +1474,7 @@ mod tests {
             let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
             assert_eq!(
                 out.status.code(),
-                Some(0),
+                Some(0i32),
                 "{}",
                 String::from_utf8_lossy(&out.stderr)
             );
@@ -1489,7 +1493,7 @@ mod tests {
                 .expect("launcher runs");
             assert_eq!(
                 repin_out.status.code(),
-                Some(0),
+                Some(0i32),
                 "{}",
                 String::from_utf8_lossy(&repin_out.stderr)
             );
@@ -1511,7 +1515,7 @@ mod tests {
             let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
             assert_eq!(
                 out.status.code(),
-                Some(0),
+                Some(0i32),
                 "{}",
                 String::from_utf8_lossy(&out.stderr)
             );
@@ -1537,7 +1541,7 @@ mod tests {
                 let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
                 assert_eq!(
                     out.status.code(),
-                    Some(0),
+                    Some(0i32),
                     "{flags}: {}",
                     String::from_utf8_lossy(&out.stderr)
                 );
@@ -1572,7 +1576,7 @@ mod tests {
             checkout(&slot);
             fs::write(slot.join("payload"), "#!/bin/sh\necho slot \"$@\"\n").expect("slot payload");
             let (code, out, err) = repo.run_in(&slot.join("cli"), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "slot status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "slot status\n"), "{err}");
             assert!(state(&slot).join("built").exists());
             assert!(!state(&repo.root()).exists());
             assert_eq!(repo.builds(), 1, "only the slot dx is built");
@@ -1582,7 +1586,7 @@ mod tests {
                 repo.run_in(&slot, &["worktree", "hook", "guard"]);
             assert_eq!(
                 (hook_code, hook_out.as_str()),
-                (Some(0), "ran worktree hook guard\n"),
+                (Some(0i32), "ran worktree hook guard\n"),
                 "{hook_err}"
             );
             assert_eq!(repo.builds(), 2, "a hook never builds the slot dx");
@@ -1604,7 +1608,7 @@ mod tests {
             let (code, out, err) = repo.run_in(&slot, &["worktree", "release", "--force"]);
             assert_eq!(
                 (code, out.as_str()),
-                (Some(3), "slot worktree release --force\n"),
+                (Some(3i32), "slot worktree release --force\n"),
                 "{err}"
             );
             assert!(err.contains("running the fresh dx anyway"), "{err}");
@@ -1645,7 +1649,7 @@ mod tests {
             let marker = repo.root().display().to_string();
             let main = execroot(&repo.base, "ob", &repo.root(), Some(&marker));
             let (code, out, err) = repo.run_in(&repo.root().join("bazel-bin/cli"), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(repo.builds(), 1);
             assert_nothing_built_in(&main);
         }
@@ -1659,7 +1663,7 @@ mod tests {
             let marker = slot.display().to_string();
             let main = execroot(&repo.base, "ob", &slot, Some(&marker));
             let (code, out, err) = repo.run_in(&slot.join("bazel-bin/cli"), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "slot status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "slot status\n"), "{err}");
             assert!(state(&slot).join("built").exists());
             assert!(!state(&repo.root()).exists());
             assert_eq!(repo.builds(), 1, "only the slot dx is built");
@@ -1677,7 +1681,7 @@ mod tests {
                 let (code, out, err) = repo.run_in(&repo.root().join("bazel-bin/cli"), &["status"]);
                 assert_eq!(
                     (code, out.as_str()),
-                    (Some(0), "ran status\n"),
+                    (Some(0i32), "ran status\n"),
                     "{i}: {err}"
                 );
                 assert_nothing_built_in(&main);
@@ -1736,7 +1740,7 @@ mod tests {
             let marker = alias.display().to_string();
             let main = execroot(&repo.base, "ob", &repo.root(), Some(&marker));
             let (code, out, err) = repo.run_in(&repo.root().join("bazel-bin/cli"), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_eq!(repo.builds(), 1);
             assert_nothing_built_in(&main);
         }
@@ -1749,7 +1753,7 @@ mod tests {
             let main = execroot(&repo.base, "ob", &repo.root(), Some(&marker));
             let (code, out, err) =
                 repo.run_in(&main.join("bazel-out/k8-fastbuild/bin/cli"), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_nothing_built_in(&main);
             assert_nothing_built_in(&other);
         }
@@ -1765,14 +1769,14 @@ mod tests {
             let inner = execroot(&outer.join("_tmp"), "ob", &repo.root(), Some(""));
             let (code, out, err) =
                 repo.run_in(&inner.join("bazel-out/k8-fastbuild/bin/cli"), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert_nothing_built_in(&inner);
             assert_nothing_built_in(&outer);
         }
 
         #[test]
         fn a_signalled_rebuild_leaves_no_temp_files() {
-            for (sig, signo) in [("TERM", 15), ("INT", 2), ("HUP", 1)] {
+            for (sig, signo) in [("TERM", 15i32), ("INT", 2i32), ("HUP", 1i32)] {
                 signalled_rebuild(&format!("dx-launcher-sig-{sig}-"), sig, signo, true);
                 signalled_rebuild(&format!("dx-launcher-sig-fresh-{sig}-"), sig, signo, false);
             }
@@ -1783,7 +1787,7 @@ mod tests {
             let repo = source_repo("dx-launcher-concurrent-");
             let barrier = repo.base.join("barrier");
             fs::create_dir_all(&barrier).expect("barrier dir");
-            let children: Vec<_> = (0_i32..4_i32)
+            let children: Vec<_> = (0i32..4i32)
                 .map(|_| {
                     spawn(
                         repo.command()
@@ -1799,7 +1803,7 @@ mod tests {
                         out.status.code(),
                         String::from_utf8_lossy(&out.stdout).into_owned()
                     ),
-                    (Some(0), "ran status\n".to_owned()),
+                    (Some(0i32), "ran status\n".to_owned()),
                     "{}",
                     String::from_utf8_lossy(&out.stderr)
                 );
@@ -1829,7 +1833,7 @@ mod tests {
             let flag = repo.base.join("query-fails");
             fs::write(&flag, "").expect("flag");
             let (code, out, err) = repo.run();
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert!(
             err.contains(
                 "dx: bazel query for the inputs of //cli/cli:dx failed; running the fresh dx anyway\n"
@@ -1842,7 +1846,7 @@ mod tests {
             let (retry_code, retry_out, retry_err) = repo.run();
             assert_eq!(
                 (retry_code, retry_out.as_str()),
-                (Some(0), "ran status\n"),
+                (Some(0i32), "ran status\n"),
                 "{retry_err}"
             );
             assert_eq!(repo.builds(), 2, "still stale, so it rebuilds");
@@ -1873,7 +1877,7 @@ mod tests {
                     "--notrack_incremental_state --nokeep_state_after_build",
                 );
                 let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
-                assert_eq!(out.status.code(), Some(0));
+                assert_eq!(out.status.code(), Some(0i32));
                 String::from_utf8_lossy(&out.stderr).into_owned()
             };
             let err = run(&repo);
@@ -1898,7 +1902,7 @@ mod tests {
             let err = String::from_utf8_lossy(&out.stderr);
             assert_eq!(
                 (out.status.code(), String::from_utf8_lossy(&out.stdout)),
-                (Some(0), "ran status\n".into()),
+                (Some(0i32), "ran status\n".into()),
                 "{err}"
             );
             assert!(
@@ -1979,7 +1983,7 @@ mod tests {
             let repo = source_repo("dx-launcher-no-bazel-");
             fs::remove_file(repo.base.join("stub/bazel")).expect("remove stub");
             let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(code, Some(1), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert!(err.contains("bazel is not on PATH"), "{err}");
             assert!(!err.contains("bazel run @rules_dx"), "{err}");
         }
@@ -2012,7 +2016,7 @@ mod tests {
         fn a_tool_call_hook_without_a_dx_passes_without_building() {
             for hook in ["guard", "stop", "git"] {
                 let (code, err, builds) = hook_without_dx(hook, "tools/dx test //cli/path:all");
-                assert_eq!((code, builds), (Some(0), 0), "{hook}: {err}");
+                assert_eq!((code, builds), (Some(0i32), 0), "{hook}: {err}");
             }
         }
 
@@ -2020,10 +2024,10 @@ mod tests {
         fn the_guard_without_a_dx_holds_back_a_deploy_with_apply() {
             let (code, err, builds) =
                 hook_without_dx("guard", "tools/dx deploy --apply //app:push");
-            assert_eq!((code, builds), (Some(2), 0), "{err}");
+            assert_eq!((code, builds), (Some(2i32), 0), "{err}");
             assert!(err.contains("dx is not built yet"), "{err}");
             let (pass_code, pass_err, _) = hook_without_dx("guard", "tools/dx deploy //app:push");
-            assert_eq!(pass_code, Some(0), "{pass_err}");
+            assert_eq!(pass_code, Some(0i32), "{pass_err}");
         }
 
         fn bazelisk_host(name: &str, pinned: bool) -> SourceRepo {
@@ -2154,7 +2158,7 @@ mod tests {
         fn source_launcher_refuses_a_bazelisk_that_does_not_match_its_pin() {
             let repo = bazelisk_host("dx-launcher-bad-bazelisk-", false);
             let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(code, Some(1), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert!(err.contains("does not match its sha256"), "{err}");
             assert!(err.contains("bazel is not on PATH"), "{err}");
             assert_eq!(repo.builds(), 0);
@@ -2170,7 +2174,7 @@ mod tests {
             assert_eq!(
                 (code, out.as_str()),
                 (
-                    Some(0),
+                    Some(0i32),
                     "https://github.com/bazelbuild/bazel/releases/download\n"
                 ),
                 "{err}"
@@ -2190,7 +2194,7 @@ mod tests {
             .expect("launcher runs");
             assert_eq!(
                 (mirror_code, mirror_out.as_str()),
-                (Some(0), "https://mirror.example\n"),
+                (Some(0i32), "https://mirror.example\n"),
                 "{mirror_err}"
             );
         }
@@ -2200,7 +2204,7 @@ mod tests {
             let repo = bazelisk_host("dx-launcher-blocked-bazelisk-", true);
             repo.fake("curl", "exit 22");
             let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(code, Some(1), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert!(
                 err.contains("cannot download Bazelisk from github.com"),
                 "{err}"
@@ -2268,7 +2272,7 @@ mod tests {
         fn a_release_checkout_builds_dx_when_the_download_does_not_match_its_pin() {
             let repo = released("dx-launcher-prebuilt-bad-", false);
             let (code, out, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert!(
             err.contains(
                 "dx: the released dx download does not match its sha256 in cli/prebuilt/pins.bzl\n"
@@ -2296,7 +2300,7 @@ mod tests {
             let repo = released("dx-launcher-prebuilt-blocked-", true);
             repo.fake("curl", "exit 22");
             let (code, out, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
+            assert_eq!((code, out.as_str()), (Some(0i32), "ran status\n"), "{err}");
             assert!(
                 err.contains("dx: cannot fetch the released dx 1.2.3"),
                 "{err}"
@@ -2367,7 +2371,7 @@ mod tests {
                 ),
             );
             let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(code, Some(1), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert_eq!(
                 fs::read_to_string(&probes).expect("probe log"),
                 "https://github.com/devhusdk/bazel/releases/download/9.4.0-dx6/bazel-9.4.0-dx6-linux-x86_64.sha256\n"
@@ -2390,7 +2394,7 @@ mod tests {
                 ),
             );
             let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(code, Some(1), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert!(
                 err.contains("cannot download Bazel from github.com"),
                 "{err}"
@@ -2406,14 +2410,14 @@ mod tests {
             .wait_with_output()
             .expect("launcher runs");
             let stderr = String::from_utf8_lossy(&out.stderr);
-            assert_eq!(out.status.code(), Some(1), "{stderr}");
+            assert_eq!(out.status.code(), Some(1i32), "{stderr}");
             assert!(
                 stderr.contains("cannot download Bazel from mirror.example for Bazelisk"),
                 "{stderr}"
             );
             repo.fake("curl", "exit 0");
             let (retry_code, _, retry_err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(retry_code, Some(1), "{retry_err}");
+            assert_eq!(retry_code, Some(1i32), "{retry_err}");
             assert!(
                 retry_err.contains("bazel build //cli/cli:dx failed"),
                 "{retry_err}"
@@ -2434,7 +2438,7 @@ mod tests {
                 ),
             );
             let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(code, Some(1), "{err}");
+            assert_eq!(code, Some(1i32), "{err}");
             assert!(err.contains("cannot reach bcr.bazel.build"), "{err}");
             assert_eq!(
                 fs::read_to_string(&probes).expect("probe log"),
@@ -2442,7 +2446,7 @@ mod tests {
             );
             repo.fake("curl", "exit 0");
             let (retry_code, _, retry_err) = repo.run_in(&repo.root(), &["status"]);
-            assert_eq!(retry_code, Some(1), "{retry_err}");
+            assert_eq!(retry_code, Some(1i32), "{retry_err}");
             assert!(
                 retry_err.contains("bazel build //cli/cli:dx failed"),
                 "{retry_err}"
@@ -2467,7 +2471,7 @@ mod tests {
             )
             .expect("payload");
             let (code, out, err) = repo.run_in(&repo.root(), &["a&b", "c|d", "^e", "%PATH%"]);
-            assert_eq!(code, Some(0), "{out}{err}");
+            assert_eq!(code, Some(0i32), "{out}{err}");
             assert_eq!(out, "*\na&b\nc|d\n^e\n%PATH%\n");
             assert!(repo.root().join("bazel-bin/cli/cli/dx.exe").exists());
             assert!(

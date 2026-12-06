@@ -120,7 +120,7 @@ fn notarize_submit(
             });
         }
         let code = match submitted.code {
-            Some(0) | None => 1,
+            Some(0i32) | None => 1,
             code => exit_code(code),
         };
         return Err(Failure {

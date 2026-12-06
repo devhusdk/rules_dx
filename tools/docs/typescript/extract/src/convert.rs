@@ -26,9 +26,9 @@ const KIND_INTERFACE: u64 = 256;
 const KIND_CONSTRUCTOR: u64 = 512;
 const KIND_PROPERTY: u64 = 1024;
 const KIND_METHOD: u64 = 2048;
-const KIND_ACCESSOR: u64 = 262_144;
-const KIND_TYPE_ALIAS: u64 = 2_097_152;
-const KIND_REFERENCE: u64 = 4_194_304;
+const KIND_ACCESSOR: u64 = 0x0004_0000;
+const KIND_TYPE_ALIAS: u64 = 0x0020_0000;
+const KIND_REFERENCE: u64 = 0x0040_0000;
 
 /// The identity and location inputs of one extraction.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

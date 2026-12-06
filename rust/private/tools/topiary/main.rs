@@ -262,7 +262,10 @@ mod tests {
     #[test]
     fn syntax_error_reports_position() {
         match format_source(Lang::Ocaml, "let x = 1\nlet = = 2\n") {
-            Outcome::Syntax { line, .. } => assert_eq!(line, 2),
+            Outcome::Syntax {
+                line,
+                column: _column,
+            } => assert_eq!(line, 2),
             other @ (Outcome::Clean | Outcome::Changed(_) | Outcome::Error(_)) => {
                 panic!("unexpected {other:?}")
             }

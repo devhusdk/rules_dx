@@ -378,7 +378,7 @@ mod tests {
             .get_root_as_reader::<code_generator_request::Reader<'_>>()
             .unwrap();
         let own = BTreeSet::from(["a/mine.capnp".to_owned()]);
-        assert!(resolve_provides(reader, &own, &BTreeMap::new()).is_err());
+        resolve_provides(reader, &own, &BTreeMap::new()).unwrap_err();
     }
 
     #[test]
@@ -394,7 +394,7 @@ mod tests {
             generated_path("p/my-shape.capnp").unwrap(),
             "p/my_shape_capnp.rs"
         );
-        assert!(module_name("x.txt").is_err());
+        module_name("x.txt").unwrap_err();
     }
 
     #[test]
@@ -426,11 +426,11 @@ mod tests {
             parse_args(&roots).unwrap().import_paths,
             [PathBuf::from("i1"), PathBuf::from("i2")]
         );
-        assert!(parse_args(&["--bogus".to_owned()]).is_err());
+        parse_args(&["--bogus".to_owned()]).unwrap_err();
         let mut bad = ok;
         bad.push("--provide".into());
         bad.push("nocrate".into());
-        assert!(parse_args(&bad).is_err());
+        parse_args(&bad).unwrap_err();
     }
 
     #[test]

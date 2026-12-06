@@ -1284,7 +1284,7 @@ mod tests {
     fn manifest_unknown_keys_rejected() {
         for stages in [
             serde_json::json!(["rustfmt;rust;matrix/dirty.rs"]),
-            serde_json::json!([{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"], "bogus": 1}]),
+            serde_json::json!([{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"], "bogus": 1i32}]),
         ] {
             assert!(
                 parse_manifest(&skeleton(serde_json::json!({"stages": stages})), "skeleton")
@@ -1352,7 +1352,7 @@ mod tests {
 
     #[test]
     fn printed_counts_must_match_their_headers() {
-        assert!(check_printed(&printed(1), 1).is_ok());
+        check_printed(&printed(1), 1).unwrap();
         let bad_stages = printed(1).replace("stages 1", "stages 2");
         assert!(
             check_printed(&bad_stages, 1).is_err(),
@@ -1542,7 +1542,7 @@ mod tests {
     }
 
     #[test]
-    fn test_srcdir_substitution_replaces_only_the_token() {
+    fn srcdir_substitution_replaces_only_the_token() {
         assert_eq!(
             substitute_test_srcdir("RUNFILES_DIR=$TEST_SRCDIR", "/runfiles"),
             "RUNFILES_DIR=/runfiles"

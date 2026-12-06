@@ -254,7 +254,7 @@ impl Check<'_> {
         text: &mut String,
     ) -> Result<(), Failure> {
         let mut listed: Vec<String> = Vec::new();
-        let mut position = 0_usize;
+        let mut position = 0usize;
         while let Some(arch) = self.value(
             &format!("{}.SupportedArchitectures.{position}", lib.entry),
             &lib.index_plist,
@@ -361,7 +361,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
         resource_names.join(",")
     );
     let mut found: Vec<String> = Vec::new();
-    let mut index = 0_usize;
+    let mut index = 0usize;
     while let Some(identifier) = check.value(
         &format!("AvailableLibraries.{index}.LibraryIdentifier"),
         &index_plist,

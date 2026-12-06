@@ -1791,7 +1791,7 @@ pub(crate) struct AffectedPlan {
 }
 
 impl AffectedPlan {
-    fn empty(&self) -> bool {
+    const fn empty(&self) -> bool {
         self.targets.is_empty() && !self.unscoped
     }
 
@@ -1957,7 +1957,7 @@ fn resolving_line(base: &str) -> String {
     format!("dx: affected: resolving changes since {}", short_base(base))
 }
 
-fn tests_only(command: Command) -> bool {
+const fn tests_only(command: Command) -> bool {
     matches!(command, Command::Test | Command::Coverage)
 }
 
@@ -2442,8 +2442,8 @@ fn report(
     err: &mut dyn Write,
 ) -> i32 {
     match failure {
-        &PlanError::Git(ref message) => refusal(output, out, err, message),
-        &PlanError::Resolve(ref error) => resolve_failed(output, out, err, error),
+        PlanError::Git(message) => refusal(output, out, err, message),
+        PlanError::Resolve(error) => resolve_failed(output, out, err, error),
     }
 }
 
@@ -2622,7 +2622,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { .. });
+    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _quiet });
     let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
         Ok(plan) => plan,
         Err(failure) => return report(&failure, invocation.output, out, err),

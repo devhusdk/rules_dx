@@ -58,7 +58,7 @@ pub const CODE_DX_NOT_CACHED: &str = "dx_not_cached";
 /// Implements audit clean code.
 #[inline]
 #[must_use]
-pub fn audit_clean_code(family: dx_audit::AuditFamily) -> &'static str {
+pub const fn audit_clean_code(family: dx_audit::AuditFamily) -> &'static str {
     match family {
         dx_audit::AuditFamily::Security => CODE_AUDIT_SECURITY_CLEAN,
         dx_audit::AuditFamily::License => CODE_AUDIT_LICENSE_CLEAN,

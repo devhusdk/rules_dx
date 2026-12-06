@@ -294,7 +294,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let identity = read_identity(tools, work_dir, &cert, &password_file)?;
     let sha1 = identity.sha1.clone();
     let mut listed = false;
-    for index in 0.. {
+    for index in 0i32.. {
         let Some(encoded) = value(tools, &format!("DeveloperCertificates.{index}"), &decoded)
         else {
             break;

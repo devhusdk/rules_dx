@@ -1735,7 +1735,9 @@ mod tests {
         let error =
             fetch_demo(&registry, &files, &scratch.path().join("out")).expect_err("changed");
         let CratesError::ForeignMember {
-            ref member, reason, ..
+            ref member,
+            reason,
+            file_name: _file_name,
         } = error
         else {
             panic!("{error}");

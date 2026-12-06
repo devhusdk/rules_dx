@@ -589,18 +589,18 @@ mod tests {
             fs::write(path("base"), base()).unwrap();
             fs::write(path("ours"), &ours).unwrap();
             fs::write(path("theirs"), &theirs).unwrap();
-            assert_eq!(run_process(&args), 0);
+            assert_eq!(run_process(&args), 0i32);
             let got = fs::read_to_string(path("ours")).unwrap();
             assert_eq!(value(&got), value(&want));
         }
         fs::write(path("ours"), "[]").unwrap();
-        assert_eq!(run_process(&args), 1);
+        assert_eq!(run_process(&args), 1i32);
         assert_eq!(fs::read_to_string(path("ours")).unwrap(), "[]");
         let newer = base().replace("26", "27");
         fs::write(path("ours"), &newer).unwrap();
         fs::write(path("theirs"), base()).unwrap();
-        assert_eq!(run_process(&args), 1);
+        assert_eq!(run_process(&args), 1i32);
         assert_eq!(fs::read_to_string(path("ours")).unwrap(), newer);
-        assert_eq!(run_process(args.get(..2).unwrap()), 1);
+        assert_eq!(run_process(args.get(..2).unwrap()), 1i32);
     }
 }

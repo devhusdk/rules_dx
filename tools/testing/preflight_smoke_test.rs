@@ -13,7 +13,7 @@ use std::process::Command;
 
 const DX_USAGE: &str = "dx <command> [flags] [scope ...] [-- bazel-options ...]";
 
-fn binary_arch() -> &'static str {
+const fn binary_arch() -> &'static str {
     ARCH
 }
 
@@ -93,7 +93,7 @@ fn host_arch() -> String {
     )
 }
 
-fn translated() -> bool {
+const fn translated() -> bool {
     #[cfg(target_os = "macos")]
     {
         parse_sysctl_flag(sysctl("sysctl.proc_translated").as_deref()) == Some(true)

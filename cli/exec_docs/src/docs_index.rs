@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_refusal_names_its_tool() {
-        assert!(refused("site_build", Ok::<(), String>(())).is_ok());
+        refused("site_build", Ok::<(), String>(())).unwrap();
         let error = refused("site_build", Err("no pages")).err();
         assert!(
             error.is_some_and(|error| error.to_string().contains("site_build: no pages")),

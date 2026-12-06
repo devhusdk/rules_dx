@@ -11,7 +11,7 @@ use dx_lock::{
 use std::fs;
 use std::io::{self, Cursor};
 
-const MEMBER_LIMIT: u64 = 8 << 20_i32;
+const MEMBER_LIMIT: u64 = 8 << 20i32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Dependency {
@@ -74,6 +74,7 @@ impl<'download> Fpm<'download> {
 }
 
 impl fmt::Debug for Fpm<'_> {
+    #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Fpm")
@@ -83,6 +84,7 @@ impl fmt::Debug for Fpm<'_> {
 }
 
 impl Resolver for Fpm<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -129,6 +131,7 @@ impl Resolver for Fpm<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
@@ -202,9 +205,9 @@ fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Err
 #[inline]
 pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String), Error> {
     let limits = dx_archive::Limits {
-        max_entries: 1 << 16_i32,
+        max_entries: 1 << 16i32,
         max_entry_bytes: MEMBER_LIMIT,
-        max_total_bytes: 64 << 20_i32,
+        max_total_bytes: 64 << 20i32,
     };
     let mut top: Option<String> = None;
     let mut manifest = None;

@@ -18,12 +18,12 @@ use std::io::{self, Cursor};
 pub const BASE: &str = "https://rubygems.org";
 
 const GEM_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 16_u32,
+    max_entries: 1 << 16u32,
     max_entry_bytes: MEMBER_LIMIT,
-    max_total_bytes: 256 << 20_u32,
+    max_total_bytes: 256 << 20u32,
 };
 
-const MEMBER_LIMIT: u64 = 64 << 20_u32;
+const MEMBER_LIMIT: u64 = 64 << 20u32;
 
 const PINS: &str = include_str!("../../../../pins.json");
 
@@ -150,7 +150,7 @@ impl<'download> Ruby<'download> {
             lock.packages.iter().find(|package| {
                 package.name == name
                     && package.version == found.text
-                    && matches!(package.archives.as_slice(), &[ref archive] if archive.urls == [url.clone()] && archive.sha256 == found.sha256)
+                    && matches!(package.archives.as_slice(), [archive] if archive.urls == [url.clone()] && archive.sha256 == found.sha256)
             })
         }) {
             return Ok(Package {

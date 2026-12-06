@@ -109,6 +109,7 @@ pub struct Bicep<'registry> {
 }
 
 impl fmt::Debug for Bicep<'_> {
+    #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_struct("Bicep").finish_non_exhaustive()
     }
@@ -164,6 +165,7 @@ impl<'registry> Bicep<'registry> {
 }
 
 impl Resolver for Bicep<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let mut packages = Vec::new();
         for reference in read_references(scratch)? {
@@ -184,6 +186,7 @@ impl Resolver for Bicep<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
@@ -321,7 +324,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
         drop(writeln!(io::stderr(), "bicep has no registry entry"));
-        return 2_i32;
+        return 2i32;
     };
     let spec = Bicep::spec(hub);
     dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)

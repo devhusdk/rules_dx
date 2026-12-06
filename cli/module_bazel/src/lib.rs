@@ -94,7 +94,7 @@ impl Call {
     #[inline]
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.arg(key) {
-            Some(&Value::Str(ref literal)) => Some(&literal.value),
+            Some(Value::Str(literal)) => Some(&literal.value),
             _ => None,
         }
     }
@@ -107,7 +107,7 @@ impl Call {
     pub fn dep_repo_name(&self) -> Option<&str> {
         match self.arg("repo_name") {
             None => self.str("name"),
-            Some(&Value::Str(ref literal)) => Some(&literal.value),
+            Some(Value::Str(literal)) => Some(&literal.value),
             Some(_) => None,
         }
     }
@@ -120,7 +120,7 @@ impl Call {
             Some(Value::List(items)) => items
                 .iter()
                 .filter_map(|item| match item {
-                    &Value::Str(ref literal) => Some(literal.value.as_str()),
+                    Value::Str(literal) => Some(literal.value.as_str()),
                     &Value::List(_)
                     | &Value::Dict(_)
                     | &Value::Ident(_)
@@ -223,14 +223,14 @@ pub struct NewTag {
 impl NewTag {
     fn check(&self) -> Result<(), ModuleError> {
         check_safe(&self.name)?;
-        for &(ref key, ref arg) in &self.args {
+        for (key, arg) in &self.args {
             check_safe(key)?;
             match arg {
-                &Arg::Str(ref value) => check_safe(value)?,
-                &Arg::List(ref values) => values
+                Arg::Str(value) => check_safe(value)?,
+                Arg::List(values) => values
                     .iter()
                     .try_for_each(|value_value| check_safe(value_value))?,
-                &Arg::Dict(ref entries) => entries.iter().try_for_each(|entry| {
+                Arg::Dict(entries) => entries.iter().try_for_each(|entry| {
                     check_safe(&entry.0)?;
                     check_safe(&entry.1)
                 })?,
@@ -241,15 +241,15 @@ impl NewTag {
 
     fn render(&self, binding: &str) -> String {
         let mut out = format!("{binding}.{}(\n", self.name);
-        for &(ref key, ref arg) in &self.args {
+        for (key, arg) in &self.args {
             match arg {
-                &Arg::Str(ref value) => {
+                Arg::Str(value) => {
                     out.push_str(
                         &["    ", key.as_str(), " = \"", value.as_str(), "\",\n"].concat(),
                     );
                 }
-                &Arg::List(ref values) => {
-                    if let &[ref only] = values.as_slice() {
+                Arg::List(values) => {
+                    if let [only] = values.as_slice() {
                         out.push_str(
                             &["    ", key.as_str(), " = [\"", only.as_str(), "\"],\n"].concat(),
                         );
@@ -261,7 +261,7 @@ impl NewTag {
                     }
                     out.push_str("    ],\n");
                 }
-                &Arg::Dict(ref entries) => {
+                Arg::Dict(entries) => {
                     out.push_str(&["    ", key.as_str(), " = {\n"].concat());
                     for entry in entries {
                         out.push_str(
@@ -552,7 +552,7 @@ const DART_MODULE: &str = "rules_dart";
 const FLUTTER_MODULE: &str = "rules_flutter";
 const JULIA_MODULE: &str = "rules_julia";
 
-fn dialect() -> Dialect {
+const fn dialect() -> Dialect {
     Dialect {
         enable_def: false,
         enable_lambda: false,
@@ -596,7 +596,7 @@ impl ModuleFile {
         let mut found = Vec::new();
         for call in self.calls_named("bazel_dep") {
             match call.arg("name") {
-                Some(&Value::Str(ref literal)) => {
+                Some(Value::Str(literal)) => {
                     if literal.value == name {
                         found.push(call);
                     }
@@ -624,7 +624,7 @@ impl ModuleFile {
     pub fn bazel_dep_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.bazel_dep(name)?;
         match call.arg("version") {
-            Some(&Value::Str(ref literal)) => Ok(literal),
+            Some(Value::Str(literal)) => Ok(literal),
             Some(_) => Err(ModuleError::ComputedVersion {
                 line: call.line,
                 name: name.to_owned(),
@@ -683,19 +683,19 @@ impl ModuleFile {
     pub fn cargo_apparent(&self, hub: &CargoHub<'_>) -> Option<&str> {
         let proxies = self.crate_proxies();
         for call in self.calls_named("use_repo") {
-            if !matches!(call.positional.first(), Some(&Value::Ident(ref value_value)) if proxies.contains(&value_value.as_str()))
+            if !matches!(call.positional.first(), Some(Value::Ident(value_value)) if proxies.contains(&value_value.as_str()))
             {
                 continue;
             }
             for value in call.positional.iter().skip(1) {
-                if let &Value::Str(ref repo) = value
+                if let Value::Str(repo) = value
                     && repo.value == hub.name
                 {
                     return Some(repo.value.as_str());
                 }
             }
-            for &(ref alias, ref value) in &call.named {
-                if matches!(value, &Value::Str(ref repo) if repo.value == hub.name) {
+            for (alias, value) in &call.named {
+                if matches!(value, Value::Str(repo) if repo.value == hub.name) {
                     return Some(alias.as_str());
                 }
             }
@@ -722,26 +722,26 @@ impl ModuleFile {
             if call.unpacked {
                 return Err(computed);
             }
-            let Some(&Value::Str(ref name)) = call.arg("name") else {
+            let Some(Value::Str(name)) = call.arg("name") else {
                 return Err(computed);
             };
             let cargo_lockfile = match call.arg("cargo_lockfile") {
                 None => None,
-                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(Value::Str(literal)) => Some(literal.value.as_str()),
                 Some(_) => return Err(computed),
             };
             let lockfile = match call.arg("lockfile") {
                 None => None,
-                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(Value::Str(literal)) => Some(literal.value.as_str()),
                 Some(_) => return Err(computed),
             };
             let mut manifests = Vec::new();
             match call.arg("manifests") {
                 None => {}
-                Some(&Value::List(ref items)) => {
+                Some(Value::List(items)) => {
                     for item in items {
                         match item {
-                            &Value::Str(ref literal) => manifests.push(literal),
+                            Value::Str(literal) => manifests.push(literal),
                             &Value::List(_)
                             | &Value::Dict(_)
                             | &Value::Ident(_)
@@ -1096,7 +1096,7 @@ impl ModuleFile {
                     name: name.to_owned(),
                 });
             }
-            Err(ModuleError::NotFound { .. }) => {}
+            Err(ModuleError::NotFound { name: _name }) => {}
             Err(other) => return Err(other),
         }
         let eol = line_ending(&self.source);
@@ -1245,13 +1245,13 @@ impl ModuleFile {
     ) -> Result<String, ModuleError> {
         check_safe(coordinate)?;
         let call = self.maven_install_for(repository)?;
-        let Some(&Value::List(ref items)) = call.arg("artifacts") else {
+        let Some(Value::List(items)) = call.arg("artifacts") else {
             return Err(ModuleError::ComputedArtifacts { line: call.line });
         };
         let mut last = None;
         for item in items {
             match item {
-                &Value::Str(ref literal) => last = Some(literal),
+                Value::Str(literal) => last = Some(literal),
                 &Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. } => {
                     return Err(ModuleError::ComputedArtifacts { line: call.line });
                 }
@@ -1386,7 +1386,7 @@ impl ModuleFile {
                 }
                 let name = match call.arg("name") {
                     None => "maven",
-                    Some(&Value::Str(ref literal)) => literal.value.as_str(),
+                    Some(Value::Str(literal)) => literal.value.as_str(),
                     Some(_) => return Err(computed),
                 };
                 if name != wanted {
@@ -1395,10 +1395,10 @@ impl ModuleFile {
             }
             match call.arg("artifacts") {
                 None if !call.unpacked => {}
-                Some(&Value::List(ref items)) => {
+                Some(Value::List(items)) => {
                     for item in items {
                         match item {
-                            &Value::Str(ref literal) => artifacts.push(literal),
+                            Value::Str(literal) => artifacts.push(literal),
                             &Value::List(_)
                             | &Value::Dict(_)
                             | &Value::Ident(_)
@@ -1462,7 +1462,7 @@ impl ModuleFile {
                     });
                 }
                 None if repository == "maven" => installs.push(call),
-                Some(&Value::Str(ref literal)) if literal.value == repository => {
+                Some(Value::Str(literal)) if literal.value == repository => {
                     installs.push(call);
                 }
                 None | Some(&Value::Str(_)) => {}
@@ -1508,18 +1508,18 @@ impl ModuleFile {
             }
             let name = match call.arg("name") {
                 None => "maven",
-                Some(&Value::Str(ref literal)) => literal.value.as_str(),
+                Some(Value::Str(literal)) => literal.value.as_str(),
                 Some(_) => return Err(computed),
             };
             let lock_file = match call.arg("lock_file") {
                 None => None,
-                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
+                Some(Value::Str(literal)) => Some(literal.value.as_str()),
                 Some(_) => return Err(computed),
             };
             let fail_if_repin_required = match call.arg("fail_if_repin_required") {
                 None => RepinPolicy::Unset,
-                Some(&Value::Ident(ref word)) if word == "True" => RepinPolicy::True,
-                Some(&Value::Ident(ref word)) if word == "False" => RepinPolicy::False,
+                Some(Value::Ident(word)) if word == "True" => RepinPolicy::True,
+                Some(Value::Ident(word)) if word == "False" => RepinPolicy::False,
                 Some(_) => RepinPolicy::Computed,
             };
             installs.push(MavenInstall {
@@ -1636,7 +1636,7 @@ impl ModuleFile {
     pub fn override_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.single_version_override(name)?;
         match call.arg("version") {
-            Some(&Value::Str(ref literal)) => Ok(literal),
+            Some(Value::Str(literal)) => Ok(literal),
             Some(_) => Err(ModuleError::OverrideComputedVersion {
                 line: call.line,
                 name: name.to_owned(),
@@ -1815,7 +1815,7 @@ impl ModuleFile {
         let mut found = Vec::new();
         for call in self.calls_named("single_version_override") {
             match call.arg("module_name") {
-                Some(&Value::Str(ref literal)) => {
+                Some(Value::Str(literal)) => {
                     if literal.value == name {
                         found.push(call);
                     }
@@ -1896,12 +1896,12 @@ impl ModuleFile {
     pub fn use_repos(&self, binding: &str) -> Vec<(&str, usize)> {
         let mut out = Vec::new();
         for call in self.calls_named("use_repo") {
-            if !matches!(call.positional.first(), Some(&Value::Ident(ref value_value)) if value_value == binding)
+            if !matches!(call.positional.first(), Some(Value::Ident(value_value)) if value_value == binding)
             {
                 continue;
             }
             for value in call.positional.iter().skip(1) {
-                if let &Value::Str(ref repo) = value {
+                if let Value::Str(repo) = value {
                     out.push((repo.value.as_str(), call.line));
                 }
             }
@@ -1940,7 +1940,7 @@ impl ModuleFile {
     #[inline]
     pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
         let found = self.calls_named("exports_files").find_map(|call| {
-            let Some(&Value::List(ref items)) = call.positional.first() else {
+            let Some(Value::List(items)) = call.positional.first() else {
                 return None;
             };
             listed(items, file).map(|item| (call, items.len(), item))
@@ -1963,7 +1963,7 @@ impl ModuleFile {
     pub fn without_override_patch(&self, name: &str, label: &str) -> Result<String, ModuleError> {
         let call = self.single_version_override(name)?;
         let items = match call.arg("patches") {
-            Some(&Value::List(ref items)) => items.as_slice(),
+            Some(Value::List(items)) => items.as_slice(),
             Some(&Value::Str(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. })
             | None => &[],
         };
@@ -1978,7 +1978,7 @@ impl ModuleFile {
             .named
             .iter()
             .zip(&call.named_spans)
-            .filter(|&(&(ref key, _), _)| key == "patches" || key == "patch_strip")
+            .filter(|&((key, _), _)| key == "patches" || key == "patch_strip")
             .map(|(_, span)| span.clone())
             .collect();
         self.cut(&spans)
@@ -2105,7 +2105,7 @@ fn splice(source: &str, at: usize, text: &str) -> Result<String, ModuleError> {
 
 fn listed<'life_a>(items: &'life_a [Value], value: &str) -> Option<&'life_a Str> {
     items.iter().find_map(|item| match item {
-        &Value::Str(ref literal) if literal.value == value => Some(literal),
+        Value::Str(literal) if literal.value == value => Some(literal),
         &Value::Str(_)
         | &Value::List(_)
         | &Value::Dict(_)
@@ -2143,9 +2143,9 @@ fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
 #[inline]
 pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> {
     fn walk(expr: &AstExpr, bound: &HashMap<&str, (&str, &str)>, out: &mut Vec<(String, String)>) {
-        if let &ExprP::Call(ref callee, _) = &expr.node
-            && let &ExprP::Identifier(ref ident) = &callee.node
-            && let Some(&(ref module, ref their)) = bound.get(ident.node.ident.as_str())
+        if let ExprP::Call(callee, _) = &expr.node
+            && let ExprP::Identifier(ident) = &callee.node
+            && let Some((module, their)) = bound.get(ident.node.ident.as_str())
         {
             out.push(((*module).to_owned(), (*their).to_owned()));
         }
@@ -2193,7 +2193,7 @@ impl Globals {
         }
         seen.into_iter()
             .filter_map(|name| self.loads.get(name))
-            .map(|&(ref module, ref symbol)| (module.as_str(), symbol.as_str()))
+            .map(|(module, symbol)| (module.as_str(), symbol.as_str()))
             .collect()
     }
 
@@ -2229,7 +2229,7 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
         }
     }
     let statements = match &ast.statement().node {
-        &StmtP::Statements(ref statements) => statements.iter().collect(),
+        StmtP::Statements(statements) => statements.iter().collect(),
         _ => vec![ast.statement()],
     };
     let mut calling = Vec::new();
@@ -2238,14 +2238,14 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
         let mut calls = Calls::default();
         let defines = match &statement.node {
             &StmtP::Load(_) => continue,
-            &StmtP::Def(ref def) => {
+            StmtP::Def(def) => {
                 statement_names(statement, &mut reads, &mut Calls::default());
                 for param in &def.params {
                     param.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
                 }
                 BTreeSet::from([def.name.node.ident.clone()])
             }
-            &StmtP::Assign(ref assign) if plain_target(&assign.lhs) => {
+            StmtP::Assign(assign) if plain_target(&assign.lhs) => {
                 let mut defines = BTreeSet::new();
                 target_names(&assign.lhs, &mut defines, &mut calls);
                 statement.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
@@ -2270,7 +2270,7 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
     }
     let mutations: Vec<BTreeSet<String>> = calling
         .into_iter()
-        .filter(|&(_, ref calls)| {
+        .filter(|(_, calls)| {
             calls.other
                 || calls.builtins.iter().any(|name| {
                     globals.loads.contains_key(name) || globals.reads.contains_key(name)
@@ -2297,17 +2297,17 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
 fn plain_target(target: &AstAssignTarget) -> bool {
     match &target.node {
         &AssignTargetP::Identifier(_) => true,
-        &AssignTargetP::Tuple(ref targets) => targets.iter().all(plain_target),
+        AssignTargetP::Tuple(targets) => targets.iter().all(plain_target),
         &AssignTargetP::Index(_) | &AssignTargetP::Dot(..) => false,
     }
 }
 
 fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &target.node {
-        &AssignTargetP::Identifier(ref ident) => {
+        AssignTargetP::Identifier(ident) => {
             let _unused2 = names.insert(ident.node.ident.clone());
         }
-        &AssignTargetP::Tuple(ref targets) => {
+        AssignTargetP::Tuple(targets) => {
             for target in targets {
                 target_names(target, names, calls);
             }
@@ -2320,10 +2320,10 @@ fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &
 
 fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &statement.node {
-        &StmtP::Assign(ref assign) => target_names(&assign.lhs, names, calls),
-        &StmtP::AssignModify(ref target, _, _) => target_names(target, names, calls),
-        &StmtP::For(ref each) => target_names(&each.var, names, calls),
-        &StmtP::Def(ref def) => {
+        StmtP::Assign(assign) => target_names(&assign.lhs, names, calls),
+        StmtP::AssignModify(target, _, _) => target_names(target, names, calls),
+        StmtP::For(each) => target_names(&each.var, names, calls),
+        StmtP::Def(def) => {
             let _unused3 = names.insert(def.name.node.ident.clone());
         }
         &StmtP::Statements(_)
@@ -2365,9 +2365,9 @@ struct Calls {
 
 fn pure_builtin(callee: &AstExpr) -> Option<&str> {
     let (name, known) = match &callee.node {
-        &ExprP::Identifier(ref ident) => (ident.node.ident.as_str(), PURE_BUILTINS),
-        &ExprP::Dot(ref base, _) => match &base.node {
-            &ExprP::Identifier(ref ident) => (ident.node.ident.as_str(), PURE_MODULES),
+        ExprP::Identifier(ident) => (ident.node.ident.as_str(), PURE_BUILTINS),
+        ExprP::Dot(base, _) => match &base.node {
+            ExprP::Identifier(ident) => (ident.node.ident.as_str(), PURE_MODULES),
             _ => return None,
         },
         _ => return None,
@@ -2376,16 +2376,16 @@ fn pure_builtin(callee: &AstExpr) -> Option<&str> {
 }
 
 fn string_method(callee: &AstExpr) -> bool {
-    matches!(&callee.node, &ExprP::Dot(ref base, _) if matches!(base.node, ExprP::Literal(AstLiteral::String(_))))
+    matches!(&callee.node, ExprP::Dot(base, _) if matches!(base.node, ExprP::Literal(AstLiteral::String(_))))
 }
 
 fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &expr.node {
-        &ExprP::Identifier(ref ident) => {
+        ExprP::Identifier(ident) => {
             let _unused4 = names.insert(ident.node.ident.clone());
         }
-        &ExprP::Call(ref callee, _) if string_method(callee) => {}
-        &ExprP::Call(ref callee, _) => match pure_builtin(callee) {
+        ExprP::Call(callee, _) if string_method(callee) => {}
+        ExprP::Call(callee, _) => match pure_builtin(callee) {
             Some(name) => {
                 let _unused5 = calls.builtins.insert(name.to_owned());
             }
@@ -2435,7 +2435,7 @@ fn literal<'life_a>(
 ) -> Result<Option<&'life_a str>, ModuleError> {
     match call.arg(key) {
         None if !call.unpacked => Ok(None),
-        Some(&Value::Str(ref literal)) => Ok(Some(literal.value.as_str())),
+        Some(Value::Str(literal)) => Ok(Some(literal.value.as_str())),
         _ => Err(ModuleError::ComputedHub {
             line: call.line,
             tag,
@@ -2456,26 +2456,26 @@ fn required<'life_a>(
 
 fn extension_arg<'life_a>(call: &'life_a Call, index: usize, key: &str) -> Option<&'life_a str> {
     match call.positional.get(index).or_else(|| call.arg(key)) {
-        Some(&Value::Str(ref literal)) => Some(&literal.value),
+        Some(Value::Str(literal)) => Some(&literal.value),
         _ => None,
     }
 }
 
 fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
     match &stmt.node {
-        &StmtP::Statements(ref stmts) => {
+        StmtP::Statements(stmts) => {
             for stmt in stmts {
                 collect_calls(ast, stmt, calls);
             }
         }
-        &StmtP::Expression(ref expr) => {
+        StmtP::Expression(expr) => {
             if let Some(call) = read_call(ast, expr, None) {
                 calls.push(call);
             }
         }
-        &StmtP::Assign(ref assign) => {
+        StmtP::Assign(assign) => {
             let binding = match &assign.lhs.node {
-                &AssignTargetP::Identifier(ref ident) => Some(ident.node.ident.clone()),
+                AssignTargetP::Identifier(ident) => Some(ident.node.ident.clone()),
                 &AssignTargetP::Tuple(_) | &AssignTargetP::Index(_) | &AssignTargetP::Dot(..) => {
                     None
                 }
@@ -2498,7 +2498,7 @@ fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
 }
 
 fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option<Call> {
-    let &ExprP::Call(ref callee, ref args) = &expr.node else {
+    let ExprP::Call(callee, args) = &expr.node else {
         return None;
     };
     let name = callee_name(callee)?;
@@ -2514,8 +2514,8 @@ fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option
     };
     for arg in &args.args {
         match &arg.node {
-            &ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, value)),
-            &ArgumentP::Named(ref key, ref value) => {
+            ArgumentP::Positional(value) => call.positional.push(read_value(ast, value)),
+            ArgumentP::Named(key, value) => {
                 call.named.push((key.node.clone(), read_value(ast, value)));
                 call.named_spans
                     .push(offset(arg.span.begin().get())..offset(arg.span.end().get()));
@@ -2532,10 +2532,8 @@ fn offset<T: TryInto<usize>>(value: T) -> usize {
 
 fn callee_name(expr: &AstExpr) -> Option<String> {
     match &expr.node {
-        &ExprP::Identifier(ref ident) => Some(ident.node.ident.clone()),
-        &ExprP::Dot(ref object, ref attr) => {
-            Some(format!("{}.{}", callee_name(object)?, attr.node))
-        }
+        ExprP::Identifier(ident) => Some(ident.node.ident.clone()),
+        ExprP::Dot(object, attr) => Some(format!("{}.{}", callee_name(object)?, attr.node)),
         &ExprP::Tuple(_)
         | &ExprP::Call(..)
         | &ExprP::Index(_)
@@ -2563,16 +2561,14 @@ fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
             span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
             value: literal.node.clone(),
         }),
-        &ExprP::List(ref items) => {
-            Value::List(items.iter().map(|item| read_value(ast, item)).collect())
-        }
-        &ExprP::Dict(ref entries) => Value::Dict(
+        ExprP::List(items) => Value::List(items.iter().map(|item| read_value(ast, item)).collect()),
+        ExprP::Dict(entries) => Value::Dict(
             entries
                 .iter()
-                .map(|&(ref key, ref value)| (read_value(ast, key), read_value(ast, value)))
+                .map(|(key, value)| (read_value(ast, key), read_value(ast, value)))
                 .collect(),
         ),
-        &ExprP::Identifier(ref ident) => Value::Ident(ident.node.ident.clone()),
+        ExprP::Identifier(ident) => Value::Ident(ident.node.ident.clone()),
         &ExprP::Tuple(_)
         | &ExprP::Dot(..)
         | &ExprP::Call(..)
@@ -2624,8 +2620,8 @@ impl<E: Display> Display for LoadError<E> {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         match self {
-            &Self::Read(ref error) => error.fmt(f),
-            &Self::Parse(ref message) => f.write_str(message),
+            Self::Read(error) => error.fmt(f),
+            Self::Parse(message) => f.write_str(message),
         }
     }
 }
@@ -2750,7 +2746,7 @@ fn collect_module<E>(
     let mut labels = Vec::new();
     for call in module.calls_named("include") {
         match call.positional.first().or_else(|| call.arg("label")) {
-            Some(&Value::Str(ref include)) => {
+            Some(Value::Str(include)) => {
                 let _unused6 = include_parts(&include.value).map_err(|error| {
                     LoadError::Parse(format!("{error} at MODULE.bazel line {}", call.line))
                 })?;

@@ -313,8 +313,11 @@ fn collect_inventory_with(
     let dx_dir = state::local_dir(workspace_root);
     let (live, observation_unknown, kept_previous) = match scan_with(proc, proc_root, &dx_dir) {
         LiveObservation::Known(live) => (live, false, previous),
-        LiveObservation::Unavailable { .. } => (LiveHexes::default(), true, previous),
-        LiveObservation::Unknown { partial, .. } => (partial, true, None),
+        LiveObservation::Unavailable { reason: _reason } => (LiveHexes::default(), true, previous),
+        LiveObservation::Unknown {
+            partial,
+            reason: _reason,
+        } => (partial, true, None),
     };
     let mut inventory = collect_inventory(workspace_root, &[], &[])?;
     let leased = leased_generation_hexes(workspace_root, &inventory.generations)?;
@@ -644,7 +647,7 @@ mod tests {
         fs::write(proc_root.join("12").join("fd"), "not a dir").expect("fd file");
         match scan_live_observation(&proc_root, &dx_dir) {
             LiveObservation::Unknown { reason, .. } => {
-                assert!(reason.contains("12"), "{reason}")
+                assert!(reason.contains("12"), "{reason}");
             }
             other @ (LiveObservation::Known(_) | LiveObservation::Unavailable { .. }) => {
                 panic!("an unreadable fd dir is unknown: {other:?}")

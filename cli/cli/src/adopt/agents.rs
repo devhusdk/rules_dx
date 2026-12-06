@@ -40,7 +40,8 @@ pub(crate) enum State {
 pub(super) use dx_merge::block::eol;
 
 fn span(text: &str) -> Option<(usize, usize)> {
-    dx_merge::block::span(text, BEGIN, END)
+    use dx_merge::block;
+    block::span(text, BEGIN, END)
 }
 
 pub(crate) fn state(text: &str) -> State {
@@ -58,7 +59,8 @@ pub(crate) fn state(text: &str) -> State {
 }
 
 pub(crate) fn render(text: &str) -> io::Result<String> {
-    dx_merge::block::merge(text, BEGIN, END, &block())
+    use dx_merge::block;
+    block::merge(text, BEGIN, END, &block())
         .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))
 }
 
@@ -76,12 +78,13 @@ pub(crate) fn workspace_state(workspace: &Path) -> io::Result<State> {
 }
 
 pub(crate) fn planned(workspace: &Path, create: bool) -> io::Result<Option<String>> {
+    use dx_merge::block;
     let current = read(workspace)?;
     if current.is_none() && !create {
         return Ok(None);
     }
     let text = current.unwrap_or_default();
-    if dx_merge::block::orphaned(&text, BEGIN, END) {
+    if block::orphaned(&text, BEGIN, END) {
         return Err(io::Error::new(
             ErrorKind::InvalidData,
             format!(

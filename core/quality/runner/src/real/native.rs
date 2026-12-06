@@ -85,6 +85,8 @@ fn zig_ast_check(
     backend: &RealBackend,
     call: &CheckCall<'_>,
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    use core::str;
+    use std::fs;
     let mut findings = per_file(
         backend,
         call,
@@ -98,9 +100,9 @@ fn zig_ast_check(
     )?;
     let (refs, names) = paths(call);
     for (name, path) in names.iter().zip(refs) {
-        let bytes = std::fs::read(path)
-            .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
-        if let Ok(source) = core::str::from_utf8(&bytes) {
+        let bytes =
+            fs::read(path).map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
+        if let Ok(source) = str::from_utf8(&bytes) {
             findings.extend(zig_guard::zig_guard(name, source));
         }
     }
@@ -148,6 +150,7 @@ fn buildifier(
 }
 
 fn qmlformat(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+    use std::fs;
     let mut findings = Vec::new();
     for pair in &call.staged.pairs {
         let workspace = &pair.0;
@@ -155,7 +158,7 @@ fn qmlformat(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
         let invocation =
             commands::qmlformat_check(&call.tool.binary, &[absolute.as_path()], call.config);
         let out = run(backend, call, &invocation)?;
-        let input = std::fs::read(absolute)
+        let input = fs::read(absolute)
             .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
         let stdout = if input.contains(&b'\r') {
             out.stdout.clone()
@@ -215,6 +218,8 @@ const DART_OPTIONS_REL: &str = "analysis_options.yaml";
 const DART_CACHE_REL: &str = ".dx-dart-analysis";
 
 fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+    use std::fs;
+    use std::path;
     let tool_id = call.tool_id;
     let (refs, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -229,14 +234,14 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
             parse_dart_format(&out.stdout, &out.stderr, out.code, &strs),
         );
     }
-    let root = std::fs::canonicalize(call.staged.scratch.root())
+    let root = fs::canonicalize(call.staged.scratch.root())
         .map(|real| dx_path::without_verbatim(&real))
         .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?;
     let mut files: Vec<(String, PathBuf)> = Vec::with_capacity(call.staged.pairs.len());
     for pair in &call.staged.pairs {
         let workspace = &pair.0;
         let absolute = &pair.1;
-        let file = std::fs::canonicalize(absolute)
+        let file = fs::canonicalize(absolute)
             .map(|real| dx_path::without_verbatim(&real))
             .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
         files.push((workspace.clone(), file));
@@ -266,7 +271,7 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
             view,
         ),
     )?;
-    let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
+    let scratch_prefix = format!("{}{}", root.display(), path::MAIN_SEPARATOR);
     let mut owned = Vec::with_capacity(found.len());
     for mut item in found {
         if let Some(name) = file_names
@@ -577,7 +582,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 fn clamp_to_text(found: &mut FileFinding) {
-    let Ok(text) = std::fs::read_to_string(&found.file) else {
+    use std::fs;
+    let Ok(text) = fs::read_to_string(&found.file) else {
         return;
     };
     let start = found.finding.start;
@@ -829,9 +835,10 @@ mod clamp_tests {
     use super::{FileFinding, clamp_to_text};
 
     fn clamped(text: &str, encoding: ColumnEncoding) -> (TextPosition, Option<u64>) {
+        use std::fs;
         let dir = tempfile::tempdir().expect("scratch");
         let path = dir.path().join("BUILD.bazel");
-        std::fs::write(&path, text).expect("write");
+        fs::write(&path, text).expect("write");
         let mut found = FileFinding {
             file: path.to_string_lossy().into_owned(),
             finding: Finding {

@@ -35,7 +35,7 @@ impl StandardFormat {
     /// Name.
     #[must_use]
     #[inline]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Sarif => "sarif",
             Self::Junit => "junit",

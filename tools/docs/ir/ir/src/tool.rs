@@ -60,10 +60,12 @@ impl Error for FlagError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    #[inline]
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         None
     }
@@ -155,10 +157,12 @@ impl Error for SourcesError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    #[inline]
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         None
     }
@@ -197,7 +201,8 @@ impl Error for WriteShardError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    #[inline]
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

@@ -27,7 +27,7 @@ pub(crate) struct HostPressure {
 
 impl HostPressure {
     #[must_use]
-    pub(crate) fn new(low_available: u64) -> Self {
+    pub(crate) const fn new(low_available: u64) -> Self {
         Self { low_available }
     }
 }
@@ -61,7 +61,8 @@ fn macos_level() -> Option<i32> {
 }
 
 #[must_use]
-pub fn judge_level(level: i32) -> Option<bool> {
+#[inline]
+pub const fn judge_level(level: i32) -> Option<bool> {
     match level {
         1 => Some(false),
         2 | 4 => Some(true),
@@ -70,6 +71,7 @@ pub fn judge_level(level: i32) -> Option<bool> {
 }
 
 /// Judges memory pressure from PSI and meminfo readings.
+#[inline]
 pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Option<bool> {
     if let Some(avg10) = psi.and_then(parse_psi) {
         return Some(avg10 >= PSI_HIGH);
@@ -87,7 +89,7 @@ pub(crate) struct PressurePause {
 
 impl PressurePause {
     #[must_use]
-    pub(crate) fn new(cap: Duration) -> Self {
+    pub(crate) const fn new(cap: Duration) -> Self {
         Self {
             cap,
             since: None,
@@ -108,7 +110,7 @@ impl PressurePause {
     }
 
     #[must_use]
-    pub(crate) fn expired(&self) -> bool {
+    pub(crate) const fn expired(&self) -> bool {
         self.expired
     }
 }
@@ -139,7 +141,7 @@ mod tests {
 
     #[test]
     fn psi_text_parses() {
-        assert_eq!(parse_psi(PSI), Some(9.99));
+        assert_eq!(parse_psi(PSI), Some(9.99f64));
         assert_eq!(parse_psi("full avg10=3.00\n"), None);
         assert_eq!(parse_psi("some avg10=x\n"), None);
         assert_eq!(parse_psi("some avg10=NaN\n"), None);

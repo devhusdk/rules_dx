@@ -43,7 +43,7 @@ pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                 }
                 after_equals = *inner == Token::Word("=".to_owned());
                 index = index.saturating_add(1);
-                if depth == 0 {
+                if depth == 0i32 {
                     break;
                 }
             }
@@ -81,7 +81,7 @@ fn depends_start(tokens: &[Token]) -> Option<usize> {
         match *token {
             Token::Open(_) => depth = depth.saturating_add(1),
             Token::Close(_) => depth = depth.saturating_sub(1),
-            Token::Word(ref word) if depth == 0 && word == "depends:" => {
+            Token::Word(ref word) if depth == 0i32 && word == "depends:" => {
                 return (tokens.get(index.saturating_add(1)) == Some(&Token::Open('[')))
                     .then_some(index.saturating_add(2));
             }

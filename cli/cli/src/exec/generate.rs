@@ -1633,7 +1633,7 @@ struct Wiring {
 }
 
 impl Wiring {
-    fn dirty(&self, apply: bool) -> bool {
+    const fn dirty(&self, apply: bool) -> bool {
         self.failed || (!apply && self.pending)
     }
 
@@ -1902,14 +1902,14 @@ fn lock_sets(
                 );
                 continue;
             }
-            Some(&super::lock_tools::Resolver::Unbuilt(ref detail)) => {
+            Some(super::lock_tools::Resolver::Unbuilt(detail)) => {
                 wiring.failed(
                     env.err,
                     format!("lock of {} not {done}: {detail}", set.name),
                 );
                 continue;
             }
-            Some(&super::lock_tools::Resolver::Built(ref launcher)) => launcher.as_deref(),
+            Some(super::lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
             None => None,
         };
         let path = env.workspace.join(&set.dir);
@@ -2267,7 +2267,21 @@ pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.generate_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _workspace,
+                runner: _runner,
+                query_runner: _query_runner,
+                temp_dir: _temp_dir,
+                pid: _pid,
+                nonce: _nonce,
+                ci: _ci,
+                audit_today: _audit_today,
+                actions: _actions,
+                proc_root: _proc_root,
+                edit_commit_json: _edit_commit_json,
+            } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
@@ -2617,7 +2631,7 @@ fn emit_generate_report(
     Ok(())
 }
 
-fn failed_generate(kind: PhaseKind) -> PhaseKind {
+const fn failed_generate(kind: PhaseKind) -> PhaseKind {
     match kind {
         PhaseKind::Incomplete | PhaseKind::Tool => PhaseKind::GenerateFailed,
         other @ (PhaseKind::Clean

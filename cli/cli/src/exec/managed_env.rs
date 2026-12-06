@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn managed_env_keys_validate() {
-        assert!(validate_env_key("key.json").is_ok());
+        validate_env_key("key.json").unwrap();
         for bad in ["", "a/b", "a\\b", ".", ".."] {
             assert!(validate_env_key(bad).is_err(), "env key {bad:?} must fail");
         }

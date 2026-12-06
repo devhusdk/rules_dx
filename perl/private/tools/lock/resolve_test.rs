@@ -94,12 +94,12 @@ fn requirements_become_distribution_deps() {
 
 #[test]
 fn a_module_outside_the_snapshot_is_refused() {
-    assert!(packages("requires 'Moo';\n", SNAPSHOT).is_err());
+    packages("requires 'Moo';\n", SNAPSHOT).unwrap_err();
     assert_eq!(
         parse_requires("requires 'A::B', '1';\n# requires 'C'\n"),
         vec!["A::B"]
     );
-    assert!(parse_snapshot("DISTRIBUTIONS\n").is_err());
+    parse_snapshot("DISTRIBUTIONS\n").unwrap_err();
     assert!(
         parse_snapshot("# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n").is_err()
     );

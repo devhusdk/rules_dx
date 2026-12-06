@@ -33,7 +33,7 @@ pub fn run_process(args: &[String]) -> i32 {
 /// The usage line shown for a rejected invocation.
 #[must_use]
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: typescript_extract --typedoc FILE --out FILE --package NAME [--source-prefix DIR] [--config TEXT]"
 }
 

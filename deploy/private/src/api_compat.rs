@@ -301,7 +301,8 @@ pub(crate) fn fetch_with(
     match client.bytes(url, &[], limit) {
         Ok(body) => Ok(Some(body)),
         Err(dx_http::Error::Status {
-            code: 404 | 410, ..
+            code: 404 | 410,
+            url: _url,
         }) => Ok(None),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -324,7 +325,8 @@ pub(crate) fn fetch_to_with(
     match client.download_to(url, &[], dest, limit) {
         Ok(_) => Ok(true),
         Err(dx_http::Error::Status {
-            code: 404 | 410, ..
+            code: 404 | 410,
+            url: _url,
         }) => Ok(false),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),

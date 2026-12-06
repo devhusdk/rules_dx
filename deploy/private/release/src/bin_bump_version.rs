@@ -164,7 +164,11 @@ impl fmt::Display for BumpError {
             Self::DigestInput(source) => write!(f, "{DIGEST_RECORD}: {source}"),
             Self::Io(source) => write!(f, "{source}"),
             Self::Git { args, source } => write!(f, "git {args}: {source}"),
-            Self::MissingInput { commit, file, .. } => write!(f, "{commit} has no {file}"),
+            Self::MissingInput {
+                commit,
+                file,
+                source: _source,
+            } => write!(f, "{commit} has no {file}"),
             Self::NoAffectedOnPr { commit } => write!(
                 f,
                 "{commit} has no affected_on_pr input in {CONSUMER_WORKFLOW}"
@@ -187,7 +191,7 @@ impl core::error::Error for BumpError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -212,7 +216,7 @@ impl core::error::Error for BumpError {
 fn rewrite(text: &str, edit: &Edit, value: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut previous = "";
-    let mut hits = 0;
+    let mut hits = 0i32;
     for line in text.split_inclusive('\n') {
         let allowed = edit.after.is_none_or(|after| previous.contains(after));
         match line.find(edit.marker).filter(|_| allowed) {
@@ -226,7 +230,7 @@ fn rewrite(text: &str, edit: &Edit, value: &str) -> Option<String> {
                 out.push_str(head);
                 out.push_str(value);
                 out.push_str(rest);
-                hits += 1;
+                hits += 1i32;
             }
             None => out.push_str(line),
         }

@@ -782,7 +782,7 @@ fn missing_and_unused_deps_are_placed_and_apply_fixes_both() {
         })
         .map(|event| event["range"]["start_line"].as_i64().expect("line"))
         .collect();
-    assert_eq!(lines, vec![3_i64], "{out}");
+    assert_eq!(lines, vec![3i64], "{out}");
 
     let (code_2, out_2, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code_2, 0i32, "{out_2}");

@@ -82,7 +82,8 @@ impl Error for LuaExtractError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    #[inline]
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

@@ -39,7 +39,7 @@ mod tests {
     impl Run {
         fn expect_ok(&self) -> &Self {
             assert_eq!(
-                self.code, 0,
+                self.code, 0i32,
                 "expected the tree to pass, stderr {}",
                 self.stderr
             );
@@ -47,7 +47,7 @@ mod tests {
         }
 
         fn expect_refusal(&self, detail: &str) -> &Self {
-            assert_eq!(self.code, 1, "expected a refusal naming {detail:?}");
+            assert_eq!(self.code, 1i32, "expected a refusal naming {detail:?}");
             assert!(
                 self.stderr.contains(detail),
                 "stderr must name {detail:?}, got {}",
@@ -57,7 +57,7 @@ mod tests {
         }
 
         fn expect_rejection(&self, detail: &str) -> &Self {
-            assert_eq!(self.code, 2, "expected a usage rejection for {detail:?}");
+            assert_eq!(self.code, 2i32, "expected a usage rejection for {detail:?}");
             assert!(
                 self.stderr.contains(detail),
                 "stderr must name {detail:?}, got {}",

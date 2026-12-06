@@ -99,7 +99,10 @@ const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 fn run_detail(bin: &Path, error: &RunError) -> String {
     match error {
-        &RunError::Spawn { ref source, .. } => {
+        RunError::Spawn {
+            source,
+            command: _command,
+        } => {
             format!("could not run {}: {source}", bin.display())
         }
         other => other.to_string(),
@@ -201,7 +204,7 @@ pub fn first_line(stderr: &[u8]) -> Option<String> {
 #[must_use]
 #[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
-    let code = code.unwrap_or(-1);
+    let code = code.unwrap_or(-1i32);
     match first_line(stderr) {
         Some(line) => format!("exit {code}: {line}"),
         None => format!("exit {code}"),

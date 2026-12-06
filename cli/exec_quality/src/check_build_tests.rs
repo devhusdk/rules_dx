@@ -63,25 +63,25 @@ fn a_failure_goes_to_every_phase_that_passed_its_aspect() {
             build.phase_code(Command::Lint),
         )
     };
-    assert_eq!(codes(Some(&[Some("q:f.bzl%lint")])), (0, 1));
-    assert_eq!(codes(Some(&[Some("q:f.bzl%format")])), (1, 0));
+    assert_eq!(codes(Some(&[Some("q:f.bzl%lint")])), (0i32, 1i32));
+    assert_eq!(codes(Some(&[Some("q:f.bzl%format")])), (1i32, 0i32));
     assert_eq!(
         codes(Some(&[Some("q:f.bzl%both")])),
-        (1, 1),
+        (1i32, 1i32),
         "shared aspect"
     );
     assert_eq!(
         codes(Some(&[Some("q:f.bzl%lint"), Some("q:f.bzl%format")])),
-        (1, 1),
+        (1i32, 1i32),
         "a foreign failure masks no own failure"
     );
-    assert_eq!(codes(Some(&[None])), (1, 1), "target-level failure");
+    assert_eq!(codes(Some(&[None])), (1i32, 1i32), "target-level failure");
     assert_eq!(
         codes(Some(&[Some("q:f.bzl%other")])),
-        (1, 1),
+        (1i32, 1i32),
         "unknown aspect"
     );
-    assert_eq!(codes(None), (1, 1), "unreadable events");
+    assert_eq!(codes(None), (1i32, 1i32), "unreadable events");
 }
 
 #[test]
@@ -96,15 +96,36 @@ fn a_failure_goes_only_to_the_phases_that_own_its_target() {
             build.phase_code(Command::Lint),
         )
     };
-    assert_eq!(codes(&[(Some("//a:l"), Some("q:f.bzl%format"))]), (0, 0));
-    assert_eq!(codes(&[(Some("//a:l"), Some("q:f.bzl%both"))]), (0, 1));
-    assert_eq!(codes(&[(Some("@@//a:l"), None)]), (0, 1), "target-level");
-    assert_eq!(codes(&[(Some("//a:f"), None)]), (1, 1), "shared target");
-    assert_eq!(codes(&[(Some("//a:f"), Some("q:f.bzl%lint"))]), (0, 1));
-    assert_eq!(codes(&[(None, Some("q:f.bzl%format"))]), (1, 0), "no label");
+    assert_eq!(
+        codes(&[(Some("//a:l"), Some("q:f.bzl%format"))]),
+        (0i32, 0i32)
+    );
+    assert_eq!(
+        codes(&[(Some("//a:l"), Some("q:f.bzl%both"))]),
+        (0i32, 1i32)
+    );
+    assert_eq!(
+        codes(&[(Some("@@//a:l"), None)]),
+        (0i32, 1i32),
+        "target-level"
+    );
+    assert_eq!(
+        codes(&[(Some("//a:f"), None)]),
+        (1i32, 1i32),
+        "shared target"
+    );
+    assert_eq!(
+        codes(&[(Some("//a:f"), Some("q:f.bzl%lint"))]),
+        (0i32, 1i32)
+    );
+    assert_eq!(
+        codes(&[(None, Some("q:f.bzl%format"))]),
+        (1i32, 0i32),
+        "no label"
+    );
     assert_eq!(
         codes(&[(Some("//other:t"), None)]),
-        (1, 1),
+        (1i32, 1i32),
         "unlisted label"
     );
 }

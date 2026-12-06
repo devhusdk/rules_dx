@@ -48,11 +48,11 @@ mod tests {
     #[test]
     fn bad_configs_are_rejected() {
         let extra = BCR.replace("\"version\"", "\"extra\":1,\"version\"");
-        assert!(serde_json::from_str::<ReleaseDeployConfig>(&extra).is_err());
+        serde_json::from_str::<ReleaseDeployConfig>(&extra).unwrap_err();
         let kind = BCR.replace("\"bcr\"", "\"nope\"");
-        assert!(serde_json::from_str::<ReleaseDeployConfig>(&kind).is_err());
+        serde_json::from_str::<ReleaseDeployConfig>(&kind).unwrap_err();
         let missing = BCR.replace("\"version\":\"1.2.3\",", "");
-        assert!(serde_json::from_str::<ReleaseDeployConfig>(&missing).is_err());
+        serde_json::from_str::<ReleaseDeployConfig>(&missing).unwrap_err();
     }
 
     #[test]
@@ -80,7 +80,7 @@ mod tests {
             "{error}"
         );
         assert!(matches!(error, DeployError::SigningArgs));
-        assert!(signing_deploy(&signing_cfg(), &argv(2), true, &ok).is_ok());
+        signing_deploy(&signing_cfg(), &argv(2), true, &ok).unwrap();
     }
 
     #[test]
@@ -263,7 +263,7 @@ impl core::error::Error for DeployError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

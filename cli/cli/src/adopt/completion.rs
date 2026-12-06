@@ -49,7 +49,7 @@ mod tests {
             let scratch = dx_test_scratch::scratch("dx-adopt-completion-renders-").unwrap();
             let root = scratch.path().to_path_buf();
             let (code, out, _err) = run(&inv, &root);
-            assert_eq!(code, 0, "shell {shell}");
+            assert_eq!(code, 0i32, "shell {shell}");
             let text = out;
             assert!(
                 args::registers_callback(&text, shell),
@@ -93,7 +93,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-completion-unknown-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 2);
+        assert_eq!(code, 2i32);
         assert!(out.is_empty(), "{out}");
         assert!(err.contains("unknown shell"));
     }

@@ -790,7 +790,7 @@ fn qualify_rejects_unknown_driver_and_missing_identity() {
     for command in [unknown, exported(&args, None)] {
         match qualify(&graph, &[command], Path::new(".")) {
             Err(Error::Unqualified { reason, target: _ }) => {
-                assert_eq!(reason, "no compiler identity with a known driver")
+                assert_eq!(reason, "no compiler identity with a known driver");
             }
             other => panic!("expected an unqualified error, got {other:?}"),
         }

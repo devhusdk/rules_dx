@@ -434,10 +434,10 @@ fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
         &driver.dir,
         None,
     );
-    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(code, 0i32, "{stderr}");
     let out = driver.dir.join("out.ir.pb");
     let (code, stderr) = extract(&driver.out(), &out);
-    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(code, 0i32, "{stderr}");
     let shard = decode_shard(&bytes_of(&out)).expect("decode the shard");
     let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
     assert_eq!(ids, ["ruby:geometry:Bare.self.extra"]);
@@ -475,7 +475,7 @@ fn a_context_manifest_may_repeat_own_and_dep_files() {
             &driver.dir,
             None,
         );
-        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(code, 0i32, "{stderr}");
         outputs.push(bytes_of(&driver.out()));
     }
     assert_eq!(outputs[0], outputs[1]);
@@ -488,7 +488,7 @@ fn the_driver_fails_on_a_syntax_error_and_writes_nothing() {
     let before = bytes_of(&driver.root.join(rel));
     let own = driver.manifest("own.tsv", &[rel]);
     let (code, stderr) = driver.run(&yard_lib(), &own, &driver.dir, &driver.dir, None);
-    assert_eq!(code, 1, "{stderr}");
+    assert_eq!(code, 1i32, "{stderr}");
     assert!(stderr.contains("Syntax error"), "{stderr}");
     assert!(!driver.out().exists());
     assert_eq!(bytes_of(&driver.root.join(rel)), before);
@@ -499,11 +499,11 @@ fn the_driver_fails_on_a_missing_manifest_or_source() {
     let driver = Driver::new("ruby-missing");
     let missing = driver.dir.join("no-such.tsv");
     let (code, stderr) = driver.run(&yard_lib(), &missing, &driver.dir, &driver.dir, None);
-    assert_eq!(code, 1, "{stderr}");
+    assert_eq!(code, 1i32, "{stderr}");
     assert!(stderr.contains("cannot read manifest"), "{stderr}");
     let own = driver.manifest("own.tsv", &["tools/docs/ruby/fixture/lib/nope.rb"]);
     let (code, stderr) = driver.run(&yard_lib(), &own, &driver.dir, &driver.dir, None);
-    assert_eq!(code, 1, "{stderr}");
+    assert_eq!(code, 1i32, "{stderr}");
     assert!(stderr.contains("does not exist"), "{stderr}");
     assert!(!driver.out().exists());
 }
@@ -515,7 +515,7 @@ fn the_driver_fails_without_yard() {
     fs::create_dir_all(&empty).expect("mkdir");
     let own = driver.manifest("own.tsv", &[SHAPES]);
     let (code, stderr) = driver.run(&empty, &own, &driver.dir, &driver.dir, None);
-    assert_ne!(code, 0, "{stderr}");
+    assert_ne!(code, 0i32, "{stderr}");
     assert!(stderr.contains("yard"), "{stderr}");
     assert!(!driver.out().exists());
 }
@@ -528,10 +528,10 @@ fn a_private_only_library_fails_in_the_converter() {
         &["tools/docs/ruby/fixture/testdata/private_only.rb"],
     );
     let (code, stderr) = driver.run(&yard_lib(), &own, &driver.dir, &driver.dir, None);
-    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(code, 0i32, "{stderr}");
     let shard = driver.dir.join("out.ir.pb");
     let (code, stderr) = extract(&driver.out(), &shard);
-    assert_eq!(code, 1, "{stderr}");
+    assert_eq!(code, 1i32, "{stderr}");
     assert!(stderr.contains("no public Ruby API"), "{stderr}");
     assert!(!shard.exists());
 }
@@ -551,7 +551,7 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
         &plugin.join("home"),
         Some(&plugin.join("lib")),
     );
-    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(code, 0i32, "{stderr}");
     assert!(!stderr.contains("yard-evil"), "{stderr}");
     let mut written: Vec<String> = fs::read_dir(&driver.dir)
         .expect("list")
@@ -618,13 +618,13 @@ fn the_converter_rejects_a_new_format_and_truncated_json() {
     ] {
         fs::write(dir.join(name), text).expect("write");
         let (code, stderr) = extract(&dir.join(name), &out);
-        assert_eq!(code, 1, "{stderr}");
+        assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains(needle), "{stderr}");
         assert!(!out.exists());
     }
     fs::write(dir.join("ok.json"), &json).expect("write");
     let (code, stderr) = extract(&dir.join("ok.json"), &out);
-    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(code, 0i32, "{stderr}");
     assert_eq!(
         fs::read(&out).expect("shard"),
         fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")

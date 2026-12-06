@@ -43,7 +43,7 @@ fn parse_opam_vulnerabilities(text: &str) -> serde_json::Result<Vec<schema::Vuln
     clippy::wildcard_enum_match_arm,
     reason = "osv Ecosystem is non_exhaustive"
 )]
-fn ecosystem_to_set(ecosystem: &Ecosystem) -> Option<&'static str> {
+const fn ecosystem_to_set(ecosystem: &Ecosystem) -> Option<&'static str> {
     match *ecosystem {
         Ecosystem::CratesIO => Some("cargo"),
         Ecosystem::Npm => Some("npm"),
@@ -255,7 +255,7 @@ fn project_osv_affected(
                 continue;
             }
             for event in &range.events {
-                if let &Event::Fixed(ref version) = event {
+                if let Event::Fixed(version) = event {
                     let trimmed = version.trim();
                     if !trimmed.is_empty() && !fixed.iter().any(|seen| seen == trimmed) {
                         fixed.push(trimmed.to_owned());

@@ -103,6 +103,7 @@ pub enum Error {
 }
 
 #[must_use]
+#[inline]
 pub fn digest(bytes: &[u8]) -> [u8; DIGEST_LEN] {
     dx_digest::blake3(bytes)
 }
@@ -129,15 +130,17 @@ fn check_scope_index(at: &str, scope_index: u32, count: usize) -> Result<(), Err
 }
 
 fn validate_scopes(scopes: &[Scope]) -> Result<(), Error> {
+    use alloc::collections;
+    use dx_path::proto_validate;
     if scopes.is_empty() {
         return Err(Error::EmptyScopes);
     }
-    let mut seen = alloc::collections::BTreeSet::new();
+    let mut seen = collections::BTreeSet::new();
     for (index, scope) in scopes.iter().enumerate() {
         if scope.value.is_empty() {
             return Err(Error::EmptyScope { index });
         }
-        dx_path::proto_validate::check_unique_insert(&mut seen, &scope.value, |existing| {
+        proto_validate::check_unique_insert(&mut seen, &scope.value, |existing| {
             Error::DuplicateScope {
                 value: (*existing).clone(),
             }
@@ -278,6 +281,7 @@ fn modification_text<'a>(
 }
 
 /// Returns the UTF-8 text of a file result.
+#[inline]
 pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     let change = file.change.as_ref().ok_or_else(|| Error::MissingChange {
         path: file.path.clone(),
@@ -296,6 +300,7 @@ pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
 }
 
 /// Returns the candidate bytes of a file result.
+#[inline]
 pub fn candidate(file: &FileResult) -> Result<Vec<u8>, Error> {
     Ok(match file_text(file)? {
         FileText::Created { content } => content.as_bytes().to_vec(),
@@ -314,7 +319,7 @@ fn validate_file(file: &FileResult, mode: Mode, scope_count: usize) -> Result<()
     candidate(file)?;
 
     if mode == Mode::Check {
-        if file.outcome != 0 || !file.failure_code.is_empty() {
+        if file.outcome != 0i32 || !file.failure_code.is_empty() {
             return Err(Error::CheckOutcome {
                 path: file.path.clone(),
             });
@@ -341,6 +346,8 @@ fn validate_file(file: &FileResult, mode: Mode, scope_count: usize) -> Result<()
 }
 
 fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
     let mut previous: Option<(&str, &str, &str)> = None;
     for (index, item) in ignored.iter().enumerate() {
         check_path(&format!("ignored_imports[{index}]"), &item.path)?;
@@ -356,12 +363,12 @@ fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(),
             item.language.as_str(),
             item.import.as_str(),
         );
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
             Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
+            Err(OrderViolation::Duplicate) => {
                 return Err(Error::DuplicateIgnoredImport { index });
             }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
+            Err(OrderViolation::Unsorted) => {
                 return Err(Error::IgnoredOrder { index });
             }
         }
@@ -371,6 +378,8 @@ fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(),
 }
 
 fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
     if manifest.errors.is_empty() {
         return Ok(());
     }
@@ -398,12 +407,12 @@ fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
             item.package.as_deref(),
             item.message.as_str(),
         );
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
             Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
+            Err(OrderViolation::Duplicate) => {
                 return Err(Error::DuplicateError { index });
             }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
+            Err(OrderViolation::Unsorted) => {
                 return Err(Error::ErrorOrder { index });
             }
         }
@@ -413,6 +422,8 @@ fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
 }
 
 fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
     let mut previous: Option<(&str, &str)> = None;
     for (index, item) in items.iter().enumerate() {
         if item.package.is_empty() {
@@ -423,12 +434,12 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
             return Err(Error::EmptyAncestorRule { index });
         }
         let key = (item.package.as_str(), item.rule.as_str());
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
             Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
+            Err(OrderViolation::Duplicate) => {
                 return Err(Error::DuplicateAncestor { index });
             }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
+            Err(OrderViolation::Unsorted) => {
                 return Err(Error::AncestorOrder { index });
             }
         }
@@ -438,7 +449,10 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
 }
 
 /// Checks a generation manifest for internal consistency.
+#[inline]
 pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
+    use alloc::collections;
+    use dx_path::proto_validate;
     let mode = Mode::try_from(manifest.mode)
         .ok()
         .ok_or(Error::InvalidMode {
@@ -458,10 +472,10 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
             }
         }
     }
-    let mut files = alloc::collections::BTreeSet::new();
+    let mut files = collections::BTreeSet::new();
     for file in &manifest.files {
         validate_file(file, mode, manifest.scopes.len())?;
-        dx_path::proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
+        proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
             Error::DuplicateFile {
                 path: (*existing).clone(),
             }
@@ -472,13 +486,17 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
 }
 
 /// Validates a generation manifest and encodes it.
+#[inline]
 pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
-    dx_path::proto_validate::encode_with_validation(manifest, validate)
+    use dx_path::proto_validate;
+    proto_validate::encode_with_validation(manifest, validate)
 }
 
 /// Decodes a generation manifest and validates it.
+#[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
-    dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
+    use dx_path::proto_validate;
+    proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
 
 #[cfg(test)]
@@ -685,13 +703,13 @@ mod tests {
     fn header_and_scope_rules() {
         assert_error(
             sample(Mode::Check),
-            |m| m.mode = 99,
-            Error::InvalidMode { found: 99 },
+            |m| m.mode = 99i32,
+            Error::InvalidMode { found: 99i32 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.mode = 0,
-            Error::InvalidMode { found: 0 },
+            |m| m.mode = 0i32,
+            Error::InvalidMode { found: 0i32 },
         );
         assert_error(
             sample(Mode::Check),
@@ -717,7 +735,7 @@ mod tests {
         );
         let mut partial = sample(Mode::Default);
         partial.scopes[0].results_complete = Some(false);
-        assert!(validate(&partial).is_ok());
+        validate(&partial).unwrap();
     }
 
     #[test]
@@ -732,7 +750,14 @@ mod tests {
         ] {
             let mut manifest = sample(Mode::Check);
             manifest.files[0].path = path.into();
-            assert!(matches!(validate(&manifest), Err(Error::BadPath { .. })));
+            assert!(matches!(
+                validate(&manifest),
+                Err(Error::BadPath {
+                    at: _at,
+                    path: _path,
+                    reason: _reason
+                })
+            ));
         }
         assert_error(
             sample(Mode::Check),
@@ -816,12 +841,15 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             validate(&manifest),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             validate(&manifest),
-            Err(Error::MissingChange { .. })
+            Err(Error::MissingChange { path: _path })
         ));
     }
 
@@ -836,12 +864,15 @@ mod tests {
         manifest.files[0].change = Some(file_result::Change::CreateContent(vec![0xff]));
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
         manifest.files[0].change = None;
         assert!(matches!(
             file_text(&manifest.files[0]),
-            Err(Error::MissingChange { .. })
+            Err(Error::MissingChange { path: _path })
         ));
 
         let mut inner = modification(b"abc\n");
@@ -877,13 +908,20 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
         let mut invalid = modification(b"abc\n");
         invalid.edits[0].replacement = vec![0xff];
         assert!(matches!(
             file_text(&sample_with(Mode::Check, invalid).files[0]),
-            Err(Error::InvalidUtf8Replacement { .. })
+            Err(Error::InvalidUtf8Replacement {
+                path: _path,
+                index: _index,
+                reason: _reason
+            })
         ));
     }
 
@@ -895,7 +933,10 @@ mod tests {
         invalid.original_content = vec![0xff];
         assert!(matches!(
             validate(&sample_with(Mode::Check, invalid)),
-            Err(Error::InvalidUtf8 { .. })
+            Err(Error::InvalidUtf8 {
+                at: _at,
+                reason: _reason
+            })
         ));
 
         let cases: Vec<(Box<dyn Fn(&mut Modification)>, Error)> = vec![
@@ -974,7 +1015,10 @@ mod tests {
         split.edits[0].end_byte = 1;
         assert!(matches!(
             validate(&sample_with(Mode::Check, split)),
-            Err(Error::EditNotUtf8Boundary { .. })
+            Err(Error::EditNotUtf8Boundary {
+                path: _path,
+                index: _index
+            })
         ));
 
         let mut overlapping = modification(b"abc\n");
@@ -992,7 +1036,10 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, overlapping)),
-            Err(Error::EditOrder { index: 1, .. })
+            Err(Error::EditOrder {
+                index: 1,
+                path: _path
+            })
         ));
 
         let mut same_start = modification(b"abc\n");
@@ -1010,7 +1057,10 @@ mod tests {
         ];
         assert!(matches!(
             validate(&sample_with(Mode::Check, same_start)),
-            Err(Error::EditOrder { index: 1, .. })
+            Err(Error::EditOrder {
+                index: 1,
+                path: _path
+            })
         ));
 
         let mut compensated = modification(b"abc\n");
@@ -1045,17 +1095,17 @@ mod tests {
         );
         assert_error(
             sample(Mode::Default),
-            |m| m.files[0].outcome = 0,
+            |m| m.files[0].outcome = 0i32,
             Error::MissingOutcome {
                 path: "pkg/BUILD.bazel".into(),
             },
         );
         assert_error(
             sample(Mode::Default),
-            |m| m.files[0].outcome = 99,
+            |m| m.files[0].outcome = 99i32,
             Error::InvalidOutcome {
                 path: "pkg/BUILD.bazel".into(),
-                found: 99,
+                found: 99i32,
             },
         );
         assert_error(
@@ -1074,7 +1124,7 @@ mod tests {
             })
         );
         failed.files[0].failure_code = "write".into();
-        assert!(validate(&failed).is_ok());
+        validate(&failed).unwrap();
     }
 
     #[test]
@@ -1123,7 +1173,7 @@ mod tests {
             import: "optional".into(),
             scope_index: 0,
         });
-        assert!(validate(&ordered).is_ok());
+        validate(&ordered).unwrap();
     }
 
     #[test]

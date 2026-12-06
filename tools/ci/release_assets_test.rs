@@ -25,7 +25,7 @@ mod tests {
     fn pins_version() -> String {
         let table = bindings(&read_runfiles(PINS)).expect("pins.bzl parses");
         match table.get("DX_VERSION") {
-            Some(&Binding::Str(ref version)) => version.clone(),
+            Some(Binding::Str(version)) => version.clone(),
             other => panic!("{PINS} DX_VERSION is {other:?}, not a string"),
         }
     }

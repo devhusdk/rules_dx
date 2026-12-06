@@ -12,7 +12,7 @@ pub fn add(left: u64, right: u64, carry: u32) -> u64 {
         .wrapping_add(u64::from(carry))
 }
 
-fn private_offset(value: u64) -> u64 {
+const fn private_offset(value: u64) -> u64 {
     value
 }
 

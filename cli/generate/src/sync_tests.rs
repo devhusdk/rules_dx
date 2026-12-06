@@ -385,7 +385,7 @@ fn a_failing_sync_is_not_retried_until_an_input_changes() {
 fn concurrent_full_syncs_both_succeed() {
     let dir = workspace();
     thread::scope(|scope| {
-        let runs: Vec<_> = (0..2)
+        let runs: Vec<_> = (0i32..2i32)
             .map(|_| scope.spawn(|| try_run(dir.path(), Mode::Full, &mut 0)))
             .collect();
         for handle in runs {

@@ -192,7 +192,13 @@ fn module_file_grammar_matches_bazel() {
         "x = f\"{1}\"\n",
     ] {
         assert!(
-            matches!(ModuleFile::parse(source), Err(ModuleError::Syntax { .. })),
+            matches!(
+                ModuleFile::parse(source),
+                Err(ModuleError::Syntax {
+                    line: _line,
+                    message: _message
+                })
+            ),
             "{source}"
         );
     }
@@ -449,7 +455,10 @@ ext = module_extension(
 fn loaded_calls_reports_syntax_errors() {
     assert!(matches!(
         loaded_calls("load(\"//a:b.bzl\", \"x\")\nx(\n"),
-        Err(ModuleError::StarlarkSyntax { .. })
+        Err(ModuleError::StarlarkSyntax {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -457,7 +466,10 @@ fn loaded_calls_reports_syntax_errors() {
 fn load_labels_reports_syntax_errors() {
     assert!(matches!(
         load_labels("x = 1\nload(\"//a:b.bzl\"\n"),
-        Err(ModuleError::StarlarkSyntax { .. })
+        Err(ModuleError::StarlarkSyntax {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -467,22 +479,22 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let file = parse(source);
     let call = &file.calls()[0];
     let text = |value: &Value| match value {
-        &Value::Str(ref literal) => literal.value.clone(),
+        Value::Str(literal) => literal.value.clone(),
         other
         @ (&Value::List(_) | &Value::Dict(_) | &Value::Ident(_) | &Value::Computed { .. }) => {
             panic!("not a string: {other:?}")
         }
     };
-    let Some(&Value::Dict(ref settings)) = call.arg("target_settings") else {
+    let Some(Value::Dict(settings)) = call.arg("target_settings") else {
         panic!("target_settings is not a dict");
     };
     assert_eq!(settings.len(), 1);
     assert_eq!(text(&settings[0].0), "");
-    let &Value::List(ref items) = &settings[0].1 else {
+    let Value::List(items) = &settings[0].1 else {
         panic!("value is not a list");
     };
     assert_eq!(items.iter().map(text).collect::<Vec<_>>(), ["@@//a:b"]);
-    let Some(&Value::Dict(ref platforms)) = call.arg("requirements_by_platform") else {
+    let Some(Value::Dict(platforms)) = call.arg("requirements_by_platform") else {
         panic!("requirements_by_platform is not a dict");
     };
     assert_eq!(text(&platforms[0].0), "//:r.txt");
@@ -655,11 +667,11 @@ fn insert_bazel_dep_rejects_declared_and_unsafe_names() {
     );
     assert!(matches!(
         insert_dep("bazel_dep(name = NAME, version = \"1.0.0\")\n"),
-        Err(ModuleError::ComputedName { .. })
+        Err(ModuleError::ComputedName { line: _line })
     ));
     assert!(matches!(
         parse("").insert_bazel_dep("de\"mo", "1.0.0"),
-        Err(ModuleError::UnsafeString { .. })
+        Err(ModuleError::UnsafeString { value: _value })
     ));
 }
 
@@ -1106,7 +1118,7 @@ fn labeled_loader_pairs_files_with_include_labels() {
         load_with_includes_labeled("include(\"//:a.MODULE.bazel\")\n", &read).expect("loads");
     let labels: Vec<Option<&str>> = files
         .iter()
-        .map(|&(ref line_value, _)| line_value.as_deref())
+        .map(|(line_value, _)| line_value.as_deref())
         .collect();
     assert_eq!(
         labels,
@@ -1178,7 +1190,7 @@ fn uv_projects_follow_the_rules_py_extension() {
     let missing = parse(
         "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//a:pyproject.toml\")\n",
     );
-    assert!(missing.uv_projects().is_err());
+    missing.uv_projects().unwrap_err();
 }
 
 #[test]
@@ -1621,12 +1633,15 @@ fn insert_extension_block_refuses_unsafe_values() {
         let result =
             file.insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", bad)], &[]);
         assert!(
-            matches!(result, Err(ModuleError::UnsafeString { .. })),
+            matches!(result, Err(ModuleError::UnsafeString { value: _value })),
             "{bad:?}"
         );
         let list_result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
         assert!(
-            matches!(list_result, Err(ModuleError::UnsafeString { .. })),
+            matches!(
+                list_result,
+                Err(ModuleError::UnsafeString { value: _value })
+            ),
             "{bad:?}"
         );
     }
@@ -1635,7 +1650,7 @@ fn insert_extension_block_refuses_unsafe_values() {
 #[test]
 fn build_files_parse_with_load_statements() {
     let text = "load(\"@rules_perl//perl/cpan:cpan_compiler.bzl\", \"cpan_compiler\")\ncpan_compiler(name = \"compiler\", lockfile = \"l.json\")\n";
-    assert!(ModuleFile::parse(text).is_err());
+    ModuleFile::parse(text).unwrap_err();
     let file = ModuleFile::parse_build(text).expect("parses");
     let call = file.calls_named("cpan_compiler").next().expect("call");
     assert_eq!(call.str("name"), Some("compiler"));

@@ -28,6 +28,7 @@ pub struct Limits {
 
 impl Limits {
     #[must_use]
+    #[inline]
     pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Self> {
         let sizing = super::sizing(
             setting,
@@ -93,12 +94,14 @@ impl Machine for SystemMachine {
     }
 
     fn pause(&self) -> Option<i32> {
-        std::thread::sleep(POLL);
+        use std::thread;
+        thread::sleep(POLL);
         dx_process_core::interrupted()
     }
 
     fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
-        dx_atomic_fs::lease::try_lock_file(path, true)
+        use dx_atomic_fs::lease;
+        lease::try_lock_file(path, true)
     }
 }
 
@@ -195,6 +198,7 @@ pub struct Wait<'a> {
 }
 
 /// Admits a build slot, waiting up to the configured limit.
+#[inline]
 pub fn admit(
     machine: &dyn Machine,
     dir: &Path,
@@ -278,6 +282,7 @@ pub fn admit(
 }
 
 #[must_use]
+#[inline]
 pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Option<BuildSlots> {
     if is_ci {
         return None;
@@ -287,6 +292,7 @@ pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Opt
 }
 
 /// Admits a slot for the given workspace.
+#[inline]
 pub fn admit_here(
     workspace: &Path,
     setting: BuildSlots,
@@ -434,6 +440,7 @@ mod tests {
 
     #[test]
     fn limits_need_a_slot_the_nested_reserve_and_headroom_and_cap_servers() {
+        use core::num;
         let auto = Limits::new(BuildSlots::Auto, 32 * GIB, 6 * GIB, 3 * GIB).unwrap();
         assert_eq!(auto.free, 11 * GIB);
         let scaled = |bytes| super::super::per_slot_scaled(bytes, 3 * GIB);
@@ -441,7 +448,7 @@ mod tests {
             auto.servers,
             super::super::slot_count(scaled(32 * GIB), scaled(6 * GIB))
         );
-        let two = core::num::NonZeroUsize::new(2).unwrap();
+        let two = num::NonZeroUsize::new(2).unwrap();
         let capped = Limits::new(BuildSlots::Count(two), 32 * GIB, 0, 3 * GIB).unwrap();
         assert_eq!((capped.free, capped.servers), (5 * GIB, 2));
         assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, 3 * GIB), None);
@@ -539,7 +546,7 @@ mod tests {
         let dir = scratch.path().join("slots");
         let mut fake = Fake::new(vec![(Some(GIB), vec![old(1, "/w/b")])]);
         fake.stop_after = Some(3);
-        assert_eq!(run(&fake, &dir, "/w/a").0, Err(15));
+        assert_eq!(run(&fake, &dir, "/w/a").0, Err(15i32));
     }
 
     #[test]
@@ -549,7 +556,7 @@ mod tests {
         let mut fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
         fake.locked.set(true);
         fake.stop_after = Some(2);
-        assert_eq!(run(&fake, &dir, "/w/a"), (Err(15), String::new()));
+        assert_eq!(run(&fake, &dir, "/w/a"), (Err(15i32), String::new()));
         let fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
         fake.locked.set(true);
         let (result, err) = run_for(&fake, &dir, "/w/a", 3 * POLL, &mut || 0);
@@ -576,32 +583,32 @@ mod tests {
         let tight = || vec![(Some(4 * GIB), vec![old(1, "/w/b"), old(2, "/w/c")])];
         let fake = Fake::new(tight());
         fake.idle.borrow_mut().push(2);
-        let mut reaps = 0;
+        let mut reaps = 0i32;
         let mut reap = || {
-            reaps += 1;
+            reaps += 1i32;
             *fake.free.borrow_mut() = vec![Some(7 * GIB)];
             *fake.servers.borrow_mut() = vec![vec![old(1, "/w/b")]];
             1
         };
         let (result, err) = run_for(&fake, &dir("freed"), "/w/a", WAIT, &mut reap);
         assert_eq!((result, err.as_str()), (Ok(()), ""));
-        assert_eq!((reaps, fake.pauses.get()), (1, 0));
+        assert_eq!((reaps, fake.pauses.get()), (1i32, 0));
 
         let mut fake = Fake::new(tight());
         fake.idle.borrow_mut().push(2);
-        let mut reaps = 0;
+        let mut reaps = 0i32;
         let mut reap = || {
-            reaps += 1;
+            reaps += 1i32;
             0
         };
         fake.stop_after = Some(3);
         let (result, err) = run_for(&fake, &dir("full"), "/w/a", WAIT, &mut reap);
-        assert_eq!(result, Err(15));
+        assert_eq!(result, Err(15i32));
         assert_eq!(
             err,
             "dx: waiting for memory to start a Bazel server: 4.0 GiB free, 1/3 servers\n"
         );
-        assert_eq!(reaps, 1, "one reap per admission");
+        assert_eq!(reaps, 1i32, "one reap per admission");
     }
 
     #[test]

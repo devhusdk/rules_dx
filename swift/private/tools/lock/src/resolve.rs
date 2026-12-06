@@ -106,6 +106,7 @@ impl<'a> Swift<'a> {
 
     /// Creates a resolver that runs `swift` and fetches through `download`.
     #[must_use]
+    #[inline]
     pub fn new(swift: PathBuf, spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
             download,
@@ -182,6 +183,7 @@ impl<'a> Swift<'a> {
 
     /// The lock spec for a SwiftPM hub.
     #[must_use]
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -366,6 +368,7 @@ pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value
 /// # Errors
 ///
 /// Fails when a product has no name or a target is not described.
+#[inline]
 pub fn library_targets(
     described: &Value,
     unsupported: &BTreeSet<String>,
@@ -580,6 +583,7 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
 }
 
 impl Resolver for Swift<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let mut kept = Vec::new();
         let mut described = Vec::new();
@@ -602,6 +606,7 @@ impl Resolver for Swift<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
@@ -609,6 +614,7 @@ impl Resolver for Swift<'_> {
 
 /// Runs the SwiftPM lock resolver for the given arguments.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--swift"]) {
         Ok(split) => split,

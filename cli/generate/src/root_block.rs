@@ -199,7 +199,7 @@ fn call(tokens: &[Token]) -> Result<Export, dx_error::DxError> {
         files: Vec::new(),
         visibility: None,
     };
-    let mut positional = 0;
+    let mut positional = 0i32;
     let mut at = 0;
     loop {
         match tokens.get(at) {

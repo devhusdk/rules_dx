@@ -381,7 +381,7 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
     None
 }
 
-fn settings_status(error: &dependency_sets::DependencySetsError) -> SetStatus {
+const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetStatus {
     match *error {
         dependency_sets::DependencySetsError::UnsupportedSettings { .. }
         | dependency_sets::DependencySetsError::UnsupportedNpmLayout { .. }
@@ -446,7 +446,7 @@ fn closure_for(ecosystem: Ecosystem, tools: &mut UvTools<'_>, rejected: bool) ->
     }
 }
 
-fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
+const fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
     match ecosystem {
         Ecosystem::Cargo => {
             "; declare `lockfile` in crate.from_cargo and list it in the set's locks"

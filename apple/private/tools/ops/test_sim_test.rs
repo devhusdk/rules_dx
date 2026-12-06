@@ -59,7 +59,7 @@ fn simulator() -> Fake {
 
 #[test]
 fn owners_are_read_from_dx_names_only() {
-    assert_eq!(owner("dx iPhone 16 iOS 18.5 pgid 4242"), Some(4242));
+    assert_eq!(owner("dx iPhone 16 iOS 18.5 pgid 4242"), Some(4_242i32));
     assert_eq!(owner("iPhone 16"), None);
     assert_eq!(owner("dx iPhone iOS 18.5 pgid x"), None);
     assert_eq!(owner("dx iPhone iOS abc pgid 1"), None);
@@ -145,18 +145,18 @@ fn a_test_simulator_that_cannot_boot_is_deleted() {
 #[test]
 fn a_simulator_left_by_a_dead_run_is_swept() {
     let fake = simulator();
-    let asked = Rc::new(Cell::new(0));
+    let asked = Rc::new(Cell::new(0i32));
     let seen = asked.clone();
     let alive = move |group: i32| {
-        seen.set(seen.get() + 1);
-        group != 4242
+        seen.set(seen.get() + 1i32);
+        group != 4_242i32
     };
     create(&tools(&fake), &request(), 9, &alive).unwrap();
     let log = fake.log();
     assert!(log.contains(&format!("simctl shutdown {OLD}")));
     assert!(log.contains(&format!("simctl delete {OLD}")));
     assert!(!log.iter().any(|line| line.contains(KEEP)));
-    assert!(asked.get() > 0);
+    assert!(asked.get() > 0i32);
 }
 
 #[test]

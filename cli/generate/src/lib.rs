@@ -226,7 +226,7 @@ pub fn base_path(config: &ToolConfig) -> Option<String> {
 /// The `config_dir` function.
 #[must_use]
 #[inline]
-pub fn config_dir(config: &ToolConfig) -> &str {
+pub const fn config_dir(config: &ToolConfig) -> &str {
     if config.config_dir.is_empty() {
         config.id
     } else {

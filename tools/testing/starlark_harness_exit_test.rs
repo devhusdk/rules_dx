@@ -32,7 +32,7 @@ fn run_case(name: &str, expected: &str, actual: &str) -> Output {
     let dir = scratch.path();
     let exe = dir.join(format!("probe_test{EXE_SUFFIX}"));
     let manifest = serde_json::json!({
-        "version": 2,
+        "version": 2i32,
         "name": "//pkg:probe",
         "checks": [
             {"kind": "equal", "name": name, "expected": expected, "actual": actual},
@@ -67,7 +67,7 @@ mod tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(
             output.status.code(),
-            Some(1),
+            Some(1i32),
             "stdout:\n{stdout}\nstderr:\n{stderr}"
         );
         assert!(stdout.contains("FAIL: off"), "{stdout}");
@@ -84,7 +84,7 @@ mod tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(
             output.status.code(),
-            Some(0),
+            Some(0i32),
             "stdout:\n{stdout}\nstderr:\n{stderr}"
         );
         assert!(stdout.contains("PASS: sum"), "{stdout}");
@@ -106,7 +106,7 @@ mod tests {
             .wait_with_output()
             .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()));
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert_eq!(output.status.code(), Some(1i32), "{stderr}");
         assert_eq!(output.stdout, [] as [u8; 0]);
         assert!(
             stderr.starts_with("starlark_harness: missing environment"),

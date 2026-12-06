@@ -147,7 +147,7 @@ impl PhaseCollector {
         let mut version = json!(SARIF_VERSION);
         let mut first = true;
         for phase in &self.phases {
-            let Some(&CaptureState::Collected(ref document)) =
+            let Some(CaptureState::Collected(document)) =
                 phase.capture.as_ref().map(|capture| &capture.state)
             else {
                 continue;
@@ -163,7 +163,7 @@ impl PhaseCollector {
                     .unwrap_or_else(|| json!(SARIF_VERSION));
                 first = false;
             }
-            if let Some(&Value::Array(ref phase_runs)) = document.get("runs") {
+            if let Some(Value::Array(phase_runs)) = document.get("runs") {
                 runs.extend(phase_runs.iter().cloned());
             }
         }
@@ -452,12 +452,12 @@ impl Run {
         self.collector.plan(Command::Generate, RERUN_GENERATE);
     }
 
-    fn rerun_due(&self, fix_apply: bool) -> bool {
+    const fn rerun_due(&self, fix_apply: bool) -> bool {
         fix_apply && self.generate_clean && self.quality_applied && !self.rerun_planned
     }
 }
 
-fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
+const fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
     match capture.state {
         CaptureState::Absent => Some("wrote no sarif capture"),
         CaptureState::Unreadable => Some("sarif capture is unreadable"),
@@ -977,7 +977,7 @@ fn announce_report(
     };
     if output == OutputMode::Json {
         emit_built(out, report_event(format, destination, complete))?;
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _quiet }) {
         check_stdout_write(writeln!(out, "{note}"))?;
     } else if output == OutputMode::Diff {
         check_stdout_write(writeln!(err, "{note}"))?;
@@ -989,7 +989,21 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut request = match invocation.umbrella_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env { out, err, .. } = env;
+            let Env {
+                out,
+                err,
+                workspace: _workspace,
+                runner: _runner,
+                query_runner: _query_runner,
+                temp_dir: _temp_dir,
+                pid: _pid,
+                nonce: _nonce,
+                ci: _ci,
+                audit_today: _audit_today,
+                actions: _actions,
+                proc_root: _proc_root,
+                edit_commit_json: _edit_commit_json,
+            } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
@@ -1592,7 +1606,7 @@ fn flag_released_patches(
             return Ok(false);
         }
     };
-    for &(ref patch, ref version) in &flagged {
+    for (patch, version) in &flagged {
         let message = format!(
             "{}: the upstream fix is in {} {version}; delete the patch",
             patch.path, patch.module
@@ -1639,7 +1653,7 @@ pub(super) fn lint_commits(
     };
     let bad = conventional::lint(&log);
     let command_2 = command.name();
-    for &(ref hash, ref subject) in &bad {
+    for (hash, subject) in &bad {
         let sha = hash.get(..12).unwrap_or(hash);
         let message = format!("{sha} {subject}: not a conventional commit");
         if output == OutputMode::Json {

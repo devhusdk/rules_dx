@@ -41,6 +41,7 @@ pub enum DartDocError {
 }
 
 impl fmt::Display for DartDocError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Io(ref error) => error.fmt(f),
@@ -79,6 +80,7 @@ impl fmt::Display for DartDocError {
 }
 
 impl core::error::Error for DartDocError {
+    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::Io(ref error) => Some(error),
@@ -111,15 +113,18 @@ pub struct Plan {
 }
 
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("dart_doc", usage(), parse, run, args)
 }
 
 #[must_use]
-pub fn usage() -> &'static str {
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: dart_doc --dart FILE --packages FILE --srcs FILE --own NAME --label LABEL --scratch DIR --html DIR"
 }
 
+#[inline]
 pub fn parse(args: &[String]) -> Result<DocOptions, FlagError> {
     let mut flags = documentation_ir::tool::flags(
         args,
@@ -151,6 +156,7 @@ pub fn parse(args: &[String]) -> Result<DocOptions, FlagError> {
     })
 }
 
+#[inline]
 pub fn run(options: &DocOptions) -> Result<(), DartDocError> {
     let packages = rows(&options.packages)?;
     let srcs = rows(&options.srcs)?;
@@ -209,27 +215,29 @@ fn within<'a>(path: &'a str, root: &str) -> Option<&'a str> {
     path.strip_prefix(root)?.strip_prefix('/')
 }
 
+#[inline]
 pub fn plan(
     packages: &[(String, String)],
     srcs: &[(String, String)],
     own: &str,
     label: &str,
 ) -> Result<Plan, DartDocError> {
+    use core::cmp;
     let mut ordered: Vec<(String, String)> = Vec::new();
-    for &(ref name, ref root) in packages {
+    for (name, root) in packages {
         match ordered.iter_mut().find(|entry| entry.0 == *name) {
             Some(entry) => entry.1.clone_from(root),
             None => ordered.push((name.clone(), root.clone())),
         }
     }
     let mut roots = ordered.clone();
-    roots.sort_by_key(|pair| core::cmp::Reverse(pair.1.len()));
+    roots.sort_by_key(|pair| cmp::Reverse(pair.1.len()));
     let mut files: Vec<&(String, String)> = srcs.iter().collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut links: Vec<(String, String)> = Vec::new();
-    for &(ref path, ref short_path) in files {
+    for (path, short_path) in files {
         let rel = repo_relative(short_path);
-        for &(ref name, ref root) in &roots {
+        for (name, root) in &roots {
             let Some(inner) = within(short_path, root).or_else(|| within(rel, root)) else {
                 continue;
             };
@@ -237,7 +245,7 @@ pub fn plan(
                 continue;
             }
             let staged = format!("{name}/{inner}");
-            if let Some(&(_, ref first)) = links.iter().find(|&&(ref seen, _)| *seen == staged) {
+            if let Some((_, first)) = links.iter().find(|&(seen, _)| *seen == staged) {
                 return Err(DartDocError::StageClash {
                     label: label.to_owned(),
                     first: first.clone(),
@@ -249,7 +257,7 @@ pub fn plan(
             break;
         }
     }
-    let mut names: Vec<&str> = ordered.iter().map(|&(ref name, _)| name.as_str()).collect();
+    let mut names: Vec<&str> = ordered.iter().map(|(name, _)| name.as_str()).collect();
     names.sort_unstable();
     let mut staged_files: Vec<(String, String)> = names
         .iter()
@@ -287,8 +295,9 @@ pub fn plan(
 }
 
 fn stage_tree(plan: &Plan, stage: &Path) -> Result<(), DartDocError> {
-    let cwd = std::env::current_dir().map_err(DartDocError::Cwd)?;
-    for &(ref staged, ref source_path) in &plan.links {
+    use std::env;
+    let cwd = env::current_dir().map_err(DartDocError::Cwd)?;
+    for (staged, source_path) in &plan.links {
         let at = parent_made(&stage.join(staged))?;
         if let Err(source) = link(&cwd.join(source_path), &at) {
             return Err(DartDocError::Stage {
@@ -298,7 +307,7 @@ fn stage_tree(plan: &Plan, stage: &Path) -> Result<(), DartDocError> {
             });
         }
     }
-    for &(ref staged, ref text) in &plan.files {
+    for (staged, text) in &plan.files {
         let at = parent_made(&stage.join(staged))?;
         fs::write(&at, text)
             .map_err(|source| DartDocError::Io(PathIoError::Write { path: at, source }))?;

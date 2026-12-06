@@ -308,7 +308,7 @@ pub(crate) fn build(
 
 #[expect(clippy::cast_precision_loss, reason = "display only")]
 fn seconds(micros: u64) -> String {
-    format!("{:.1}s", micros as f64 / 1_000_000.0_f64)
+    format!("{:.1}s", micros as f64 / 1_000_000.0f64)
 }
 
 const fn percent(part: u64, total: u64) -> u64 {
@@ -320,7 +320,7 @@ const fn percent(part: u64, total: u64) -> u64 {
 
 #[expect(clippy::cast_precision_loss, reason = "display only")]
 fn megabytes(bytes: u64) -> String {
-    format!("{:.1} MB", bytes as f64 / 1_000_000.0_f64)
+    format!("{:.1} MB", bytes as f64 / 1_000_000.0f64)
 }
 
 #[cfg(test)]

@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn findings_exit_one_and_print_json_lines() {
         let (code, out, _, _) = run(&["outputs", "a.ipynb"], &[("a.ipynb", DIRTY)]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert_eq!(out.len(), 2);
         assert!(out[0].contains("\"rule\":\"execution-count\""));
     }
@@ -143,9 +143,9 @@ mod tests {
     #[test]
     fn clean_exits_zero_and_fix_rewrites() {
         let (code, _, _, files) = run(&["outputs", "--fix", "a.ipynb"], &[("a.ipynb", DIRTY)]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         let (code, out, _, _) = run(&["outputs", "a.ipynb"], &[("a.ipynb", &files["a.ipynb"])]);
-        assert_eq!((code, out.len()), (0, 0));
+        assert_eq!((code, out.len()), (0i32, 0));
     }
 
     #[test]
@@ -160,7 +160,7 @@ mod tests {
             vec!["outputs", "bad.ipynb"],
         ] {
             let (code, _, err, _) = run(&args, &[("bad.ipynb", "{")]);
-            assert_eq!(code, 2, "{args:?}");
+            assert_eq!(code, 2i32, "{args:?}");
             assert!(!err.is_empty(), "{args:?}");
         }
     }

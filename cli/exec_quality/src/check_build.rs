@@ -217,7 +217,7 @@ impl SharedBuild {
     }
 
     fn phase_code(&self, command: Command) -> i32 {
-        if self.code == 0 {
+        if self.code == 0i32 {
             return 0;
         }
         let foreign = self.foreign(command);
@@ -313,7 +313,7 @@ fn failing_targets(
     code: i32,
     env: &Env<'_>,
 ) -> Option<BTreeSet<Failing>> {
-    if code == 0 {
+    if code == 0i32 {
         return Some(BTreeSet::new());
     }
     if server_died(code) || code == BAZEL_INTERRUPTED {

@@ -313,7 +313,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
     let probe = |_: &Path| "--stdout-bytes=4194304".to_owned();
     let mut text = Run::start("dx-stream-text-", &["build", "//..."], &probe);
     assert_eq!(text.exit().code(), Some(0i32), "{}", text.context());
-    assert_eq!(zeros(&text.stdout()), 4_194_304);
+    assert_eq!(zeros(&text.stdout()), 0x0040_0000);
     assert_eq!(zeros(&text.stderr()), 0);
     assert_eq!(run_dirs(&text), Vec::<PathBuf>::new());
 
@@ -323,7 +323,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
         &probe,
     );
     assert_eq!(json.exit().code(), Some(0i32), "{}", json.context());
-    assert_eq!(zeros(&json.stderr()), 4_194_304);
+    assert_eq!(zeros(&json.stderr()), 0x0040_0000);
     assert_eq!(finished_exit(&json_events(&json.stdout())), Some(0));
     assert_eq!(run_dirs(&json), Vec::<PathBuf>::new());
 }
@@ -556,7 +556,7 @@ fn a_terminal_child_gets_sigint_once(sender: Sender) {
         )
         .expect("group SIGINT"),
         Sender::BuildGroup => {
-            signal(build_pgid.saturating_neg(), SIGINT).expect("build group SIGINT")
+            signal(build_pgid.saturating_neg(), SIGINT).expect("build group SIGINT");
         }
         Sender::Unattributed => {
             queue_unattributed(i32::try_from(run.child.id()).expect("pid fits i32"), SIGINT)

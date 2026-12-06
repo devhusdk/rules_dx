@@ -110,7 +110,7 @@ impl ForkState {
         waiting_holding: 0,
     };
 
-    fn active(&self) -> bool {
+    const fn active(&self) -> bool {
         self.forking > 0 || self.holding > 0 || self.exclusive
     }
 
@@ -130,7 +130,7 @@ impl ForkState {
         compatible && (idle || others_waiting == 0)
     }
 
-    fn enter(&mut self, side: ForkSide) {
+    const fn enter(&mut self, side: ForkSide) {
         match side {
             ForkSide::Forking => self.forking += 1,
             ForkSide::Holding => self.holding += 1,
@@ -138,7 +138,7 @@ impl ForkState {
         }
     }
 
-    fn leave(&mut self, side: ForkSide) {
+    const fn leave(&mut self, side: ForkSide) {
         match side {
             ForkSide::Forking => self.forking = self.forking.saturating_sub(1),
             ForkSide::Holding => self.holding = self.holding.saturating_sub(1),
@@ -146,7 +146,7 @@ impl ForkState {
         }
     }
 
-    fn waiting(&mut self, side: ForkSide) -> &mut usize {
+    const fn waiting(&mut self, side: ForkSide) -> &mut usize {
         match side {
             ForkSide::Forking => &mut self.waiting_forking,
             ForkSide::Holding => &mut self.waiting_holding,
@@ -1071,7 +1071,7 @@ fn suffixed(key: &str) -> Vec<String> {
         .collect()
 }
 
-fn suffixes() -> &'static [&'static str] {
+const fn suffixes() -> &'static [&'static str] {
     if cfg!(windows) {
         &POWERSHELL_SUFFIXES
     } else {
@@ -1457,7 +1457,7 @@ mod tests {
                 read(&resolve_runfiles("../dep+1.0.0+/pkg/data.txt")),
                 "dep\n"
             );
-            assert!(rlocation("other/pkg/data.txt").is_err());
+            rlocation("other/pkg/data.txt").unwrap_err();
             return;
         }
         let dir = scratch("dx-testing-mapping-");
@@ -1516,7 +1516,7 @@ mod tests {
     fn assert_valid_json_checks_the_file_parses() {
         let dir = scratch("dx-testing-");
         let expected = write(dir.path(), "e.json", "{\"b\": 1, \"a\": 2}\n");
-        assert!(assert_valid_json(&expected).is_ok());
+        assert_valid_json(&expected).unwrap();
         let invalid = write(dir.path(), "bad.json", "not json\n");
         assert!(assert_valid_json(&invalid).is_err());
     }
@@ -1532,7 +1532,7 @@ mod tests {
         let logs = dir.path().join("bazel-testlogs");
         let case = logs.join("javascript/cli/exit_codes_test");
         fs::create_dir_all(&case).unwrap();
-        let body: String = (1..=50).fold(String::new(), |mut body, n| {
+        let body: String = (1i32..=50i32).fold(String::new(), |mut body, n| {
             body.push_str(&format!("line {n}\n"));
             body
         });
@@ -1558,9 +1558,9 @@ mod tests {
     fn expect_helpers_report_missing_and_present() {
         let dir = scratch("dx-testing-");
         let path = write(dir.path(), "f.txt", "alpha\nbeta\n");
-        assert!(expect_contains(&path, &["alpha", "beta"]).is_ok());
+        expect_contains(&path, &["alpha", "beta"]).unwrap();
         assert!(expect_contains(&path, &["alpha", "nope"]).is_err());
-        assert!(expect_absent(&path, &["forbidden"]).is_ok());
+        expect_absent(&path, &["forbidden"]).unwrap();
         assert!(expect_absent(&path, &["alpha"]).is_err());
     }
 
@@ -1703,7 +1703,7 @@ mod tests {
             Duration::from_secs(60),
         )
         .expect("fast child");
-        assert_eq!(run.status.code(), Some(3));
+        assert_eq!(run.status.code(), Some(3i32));
         assert_eq!(run.stdout, "hi");
     }
 
@@ -1733,7 +1733,7 @@ mod tests {
         write_json(&path, &value).expect("write");
         let back = read_json(&path).expect("read");
         assert_eq!(back["tools"][0]["bin_name"], "dx");
-        assert!(read_json(&first.join("missing.json")).is_err());
+        read_json(&first.join("missing.json")).unwrap_err();
         let echo = run(
             &process_probe(),
             &["--stdout-text=hello"],
@@ -1759,7 +1759,7 @@ mod tests {
         let dir = scratch("dx-testing-");
         let expected = write(dir.path(), "expected.txt", "same\n");
         let actual = write(dir.path(), "actual.txt", "same\n");
-        assert!(snapshot_diff(&expected, &actual, None).is_ok());
+        snapshot_diff(&expected, &actual, None).unwrap();
         let drifted = write(dir.path(), "drifted.txt", "other\n");
         assert!(snapshot_diff(&expected, &drifted, None).is_err());
     }

@@ -217,10 +217,10 @@ pub fn keys(plist: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for line in plist.lines() {
         if line.contains("<dict>") {
-            depth += 1;
+            depth += 1i32;
         } else if line.contains("</dict>") {
-            depth -= 1;
-        } else if depth == 1 && line.contains("<key>") {
+            depth -= 1i32;
+        } else if depth == 1i32 && line.contains("<key>") {
             let after = line.rsplit_once("<key>").map_or("", |(_, after)| after);
             let _unused3 = found.insert(
                 after
@@ -271,7 +271,7 @@ pub fn hardened(details: &str) -> bool {
 #[inline]
 pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    let (mut bits, mut count) = (0_u32, 0_u32);
+    let (mut bits, mut count) = (0u32, 0u32);
     for ch in encoded.chars().filter(|c| !c.is_whitespace() && *c != '=') {
         let digit = match ch {
             'A'..='Z' => ch as u32 - 'A' as u32,
@@ -281,7 +281,7 @@ pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
             '/' => 63,
             _ => return None,
         };
-        bits = (bits << 6) | digit;
+        bits = (bits << 6i32) | digit;
         count += 6;
         if count >= 8 {
             count -= 8;

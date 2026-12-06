@@ -2056,7 +2056,7 @@ mod tests {
         assert_eq!(text.matches("        \"@l//:on\",\n").count(), 4);
         let missing =
             serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
-        assert!(toolchains_build("x", &missing, &table).is_err());
+        toolchains_build("x", &missing, &table).unwrap_err();
     }
 
     #[test]
@@ -2067,7 +2067,7 @@ mod tests {
 
     #[test]
     fn splice_fails_without_markers() {
-        assert!(splice("no markers", LOADS_BEGIN, LOADS_END, "").is_err());
+        splice("no markers", LOADS_BEGIN, LOADS_END, "").unwrap_err();
     }
 
     #[test]
@@ -2094,7 +2094,7 @@ mod tests {
     #[test]
     fn parse_rejects_unknown_kinds() {
         let args: Vec<OsString> = ["nope=x", "--", "a/lang.json"].map(OsString::from).to_vec();
-        assert!(parse(&args).is_err());
+        parse(&args).unwrap_err();
         let args: Vec<OsString> = ["langs.bzl=out", "--", "a/lang.json"]
             .map(OsString::from)
             .to_vec();
@@ -2158,7 +2158,7 @@ mod tests {
             "linux_arm64 is emulated_by web_wasm32, which is not another host platform"
         );
         let mut table = sample_platforms();
-        table["platforms"]["linux_arm64"]["names"]["gnu"] = serde_json::json!(3);
+        table["platforms"]["linux_arm64"]["names"]["gnu"] = serde_json::json!(3i32);
         let error = platform_table(&table).err().unwrap();
         assert_eq!(error, "linux_arm64 names gnu is not a string");
         let manifest = serde_json::json!({"toolchains": {

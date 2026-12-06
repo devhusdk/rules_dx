@@ -135,7 +135,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
             Ok(Record::LineData {
                 line: lineno,
                 count: hits,
-                ..
+                checksum: _checksum,
             }) => {
                 let path = current.clone().ok_or_else(|| LcovError::DaOutsideSf {
                     line: line.to_owned(),
@@ -184,7 +184,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 files.entry(path).or_default().branch_data = true;
                 branch_declared = Some(found);
             }
-            Ok(Record::BranchesHit { .. }) => {
+            Ok(Record::BranchesHit { hit: _hit }) => {
                 let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
                     line: line.to_owned(),
                 })?;
@@ -292,7 +292,11 @@ fn validate_record(
     branch_declared: &mut Option<u32>,
 ) -> Result<(), LcovError> {
     match parsed {
-        Ok(Record::LineData { line: lineno, .. }) => {
+        Ok(Record::LineData {
+            line: lineno,
+            count: _count,
+            checksum: _checksum,
+        }) => {
             if !open {
                 return Err(LcovError::DaOutsideSf {
                     line: line.to_owned(),
@@ -306,7 +310,12 @@ fn validate_record(
             }
             Ok(())
         }
-        Ok(Record::BranchData { line: lineno, .. }) => {
+        Ok(Record::BranchData {
+            line: lineno,
+            block: _block,
+            branch: _branch,
+            taken: _taken,
+        }) => {
             if !open {
                 return Err(LcovError::BranchOutsideSf {
                     line: line.to_owned(),
@@ -330,7 +339,7 @@ fn validate_record(
             *branch_declared = Some(found);
             Ok(())
         }
-        Ok(Record::BranchesHit { .. }) => {
+        Ok(Record::BranchesHit { hit: _hit }) => {
             if !open {
                 return Err(LcovError::BranchOutsideSf {
                     line: line.to_owned(),

@@ -32,7 +32,7 @@ mod tests {
 
     #[test]
     fn managed_logical_paths_validate() {
-        assert!(logical_path("gen/out.rs").is_ok());
+        logical_path("gen/out.rs").unwrap();
         assert_eq!(
             logical_path("a//b").expect("canonical").as_str(),
             "a/b",

@@ -70,10 +70,12 @@ impl Error for JsonError {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    #[inline]
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         None
     }

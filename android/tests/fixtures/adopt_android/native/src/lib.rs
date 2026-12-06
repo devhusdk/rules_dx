@@ -1,6 +1,6 @@
-const MOD: u32 = 65521;
+const MOD: u32 = 0xFFF1;
 
-fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+const fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if ptr.is_null() || len == 0 {
         return &[];
     }
@@ -8,6 +8,7 @@ fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
 }
 
 #[must_use]
+#[inline]
 pub fn word_count(data: &[u8]) -> usize {
     data.split(|byte| byte.is_ascii_whitespace())
         .filter(|word| !word.is_empty())
@@ -15,6 +16,7 @@ pub fn word_count(data: &[u8]) -> usize {
 }
 
 #[must_use]
+#[inline]
 pub fn adler32(data: &[u8]) -> u32 {
     let (mut a, mut b) = (1u32, 0u32);
     for byte in data {

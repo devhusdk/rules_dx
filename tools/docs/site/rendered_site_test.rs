@@ -43,7 +43,7 @@ mod tests {
     impl Run {
         fn expect_ok(&self) -> &Self {
             assert_eq!(
-                self.code, 0,
+                self.code, 0i32,
                 "expected the rendered site to pass; stdout {} stderr {}",
                 self.stdout, self.stderr
             );
@@ -51,7 +51,7 @@ mod tests {
         }
 
         fn expect_refusal(&self, detail: &str) -> &Self {
-            assert_eq!(self.code, 1, "expected a refusal naming {detail:?}");
+            assert_eq!(self.code, 1i32, "expected a refusal naming {detail:?}");
             assert!(
                 self.stderr.contains(detail),
                 "stderr must name {detail:?}, got {}",

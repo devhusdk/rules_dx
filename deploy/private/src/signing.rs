@@ -101,6 +101,7 @@ pub enum CosignError {
 }
 
 impl fmt::Display for CosignError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::NoIdentity => f.write_str(
@@ -145,6 +146,7 @@ impl fmt::Display for CosignError {
 }
 
 impl error::Error for CosignError {
+    #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::Run { ref source, .. } => Some(source),
@@ -302,6 +304,7 @@ pub(crate) fn identity_regexp(repository: &str) -> String {
 }
 
 #[must_use]
+#[inline]
 pub fn sign_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<String> {
     vec![
         cosign.to_owned(),
@@ -322,6 +325,7 @@ pub(crate) fn sign_key_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<Stri
 }
 
 #[must_use]
+#[inline]
 pub fn verify_argv(
     cosign: &str,
     asset: &str,
@@ -378,6 +382,7 @@ pub(crate) fn verify_regexp_argv(
     )
 }
 
+#[inline]
 pub fn cosign_git_version(version_output: &str) -> Option<&str> {
     version_output
         .lines()
@@ -386,6 +391,7 @@ pub fn cosign_git_version(version_output: &str) -> Option<&str> {
 }
 
 #[must_use]
+#[inline]
 pub fn signing_version_ok(version_output: &str, want: &str) -> bool {
     cosign_git_version(version_output) == Some(want)
 }
@@ -406,6 +412,7 @@ fn inherited_command(binary: &str) -> Command {
     command
 }
 
+#[inline]
 pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     let actual =
         dx_digest::sha256_file_hex(Path::new(pin.path)).map_err(|source| CosignError::Hash {
@@ -432,6 +439,7 @@ pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     Ok(())
 }
 
+#[inline]
 pub fn sign_one(
     pin: &CosignPin<'_>,
     asset: &str,

@@ -315,8 +315,8 @@ fn trailing_comments_document_an_item_without_a_leading_one() {
     let mut trailing = file();
     let info = trailing.source_code_info.as_mut().unwrap();
     info.location.push(Location {
-        path: vec![4i32, 0, 2, 3],
-        span: vec![9i32, 0, 1],
+        path: vec![4i32, 0i32, 2i32, 3i32],
+        span: vec![9i32, 0i32, 1i32],
         trailing_comments: Some(" The status.\n".to_owned()),
         ..Location::default()
     });

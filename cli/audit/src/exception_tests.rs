@@ -78,7 +78,7 @@ fn malformed_dates_fail_validation() {
         assert!(
             matches!(
                 validate_exception(&exception, "2026-09-14"),
-                Err(ExceptionProblem::InvalidDate { .. })
+                Err(ExceptionProblem::InvalidDate { value: _value })
             ),
             "{bad} must fail"
         );
@@ -393,12 +393,12 @@ fn security_toml_rejects_missing_and_unknown_keys() {
     let text = "schema_version = 1\n[[exception]]\npackage = \"p\"\n";
     assert!(matches!(
         load(text),
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _message })
     ));
     let text_2 = format!("{}\nextra = 1\n", security_toml(&[sample()]));
     assert!(matches!(
         load(&text_2),
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _message })
     ));
 }
 
@@ -428,7 +428,7 @@ fn security_toml_loads_uncovered_acceptances() {
     let text_3 = format!("{text}extra = 1\n");
     assert!(matches!(
         load(&text_3),
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _message })
     ));
 }
 
@@ -562,6 +562,6 @@ fn unknown_kinds_are_rejected() {
     let withdrawn = load("schema_version = 1\nfail_on = [\"withdrawn\"]\n");
     assert!(matches!(
         withdrawn,
-        Err(SecurityProblem::InvalidToml { .. })
+        Err(SecurityProblem::InvalidToml { message: _message })
     ));
 }

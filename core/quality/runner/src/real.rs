@@ -444,7 +444,7 @@ impl RealBackend {
     }
 
     #[must_use]
-    pub(crate) fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
+    pub(crate) const fn with_unsafe_fixes(mut self, unsafe_fixes: bool) -> Self {
         self.unsafe_fixes = unsafe_fixes;
         self
     }
@@ -685,7 +685,7 @@ mod tests {
             tool_id: "fsharplint".to_owned(),
             detail: "exit 1 (want 0)".to_owned(),
         };
-        let stderr = (1_i32..=25_i32).fold(String::new(), |mut text, n| {
+        let stderr = (1i32..=25i32).fold(String::new(), |mut text, n| {
             writeln!(text, "line {n}").unwrap();
             text
         });

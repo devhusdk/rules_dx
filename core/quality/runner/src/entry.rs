@@ -160,7 +160,7 @@ fn read_inputs(
     unreadable: fn(String, String) -> RunnerError,
 ) -> Result<Vec<FileInput>, RunnerError> {
     let mut inputs = Vec::with_capacity(mappings.len());
-    for &(ref workspace, ref exec) in mappings {
+    for (workspace, exec) in mappings {
         let bytes =
             fs::read(exec).map_err(|error| unreadable(workspace.clone(), error.to_string()))?;
         inputs.push(FileInput {
@@ -259,7 +259,7 @@ fn real_tool(
         .unwrap_or_default();
     let mut tool_files = Vec::with_capacity(entry.files.len());
     let mut staged: BTreeSet<String> = BTreeSet::new();
-    for &(ref rel, ref exec) in &entry.files {
+    for (rel, exec) in &entry.files {
         stage_tool_file(tool_id, rel, exec, &mut tool_files)?;
         let _unused = staged.insert(rel.clone());
     }

@@ -105,7 +105,10 @@ fn execute_checked(
         out,
         err,
         actions,
-        ..
+        ci: _ci,
+        audit_today: _audit_today,
+        proc_root: _proc_root,
+        edit_commit_json: _edit_commit_json,
     } = env;
     let run_id = run_id(pid, nonce, temp_dir);
     let reports = match plan_report_set(invocation, workspace) {
@@ -568,13 +571,13 @@ fn finish_build(
         actions,
         failure_reports,
     } = *tail;
-    if bazel_code != 0
+    if bazel_code != 0i32
         && let Err(exit) = report_build_failures(bep, invocation.output, out, err)
     {
         super::remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
-    let cached = if bazel_code == 0 && invocation.command == Command::Fetch {
+    let cached = if bazel_code == 0i32 && invocation.command == Command::Fetch {
         match dx_asset::cache_running_dx(workspace, invocation.output, out, err) {
             Ok(cached) => cached,
             Err(exit) => {
@@ -604,8 +607,8 @@ fn finish_build(
         Ok(landed) => landed,
         Err(exit) => return kept_child(err, bazel_code, exit),
     };
-    let code = if bazel_code == 0 && !(reports_ok && cached) {
-        1
+    let code = if bazel_code == 0i32 && !(reports_ok && cached) {
+        1i32
     } else {
         bazel_code
     };
@@ -719,7 +722,7 @@ fn emit_build_completion(
     code: i32,
     actions: Option<ActionCounts>,
 ) -> Result<(), i32> {
-    if bazel_code != 0 {
+    if bazel_code != 0i32 {
         emit_bazel_exit(
             out,
             bazel_failure_code(bazel_code),
@@ -788,7 +791,7 @@ mod tests {
         let runner = harness.runner();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let phase = super::execute_workflow_phase(&inv, harness.env(&runner, &mut out, &mut err));
-        assert_eq!(phase, (0, false, false));
+        assert_eq!(phase, (0i32, false, false));
 
         let fresh = Harness::new("workflow-phase-test");
         let uri = write_bep_artifact(
@@ -815,7 +818,7 @@ mod tests {
             &test_inv,
             test_harness.env(&test_runner, &mut test_out, &mut test_err),
         );
-        assert_eq!(test_phase, (0, true, false));
+        assert_eq!(test_phase, (0i32, true, false));
     }
 
     #[test]
@@ -825,7 +828,7 @@ mod tests {
             ..Harness::new("build-crash")
         };
         let (code, out, _) = harness.run(&["build", "--output=json"]);
-        assert_eq!(code, 37, "{out}");
+        assert_eq!(code, 37i32, "{out}");
         assert!(out.contains("\"code\":\"server_crashed\""), "{out}");
         assert!(out.contains("\"cause\":\"host\""), "{out}");
         assert!(!out.contains("bazel_failed"), "{out}");
@@ -835,14 +838,14 @@ mod tests {
     fn build_preserves_bazel_status_verbatim() {
         let harness = Harness::new("build-ok");
         let (code, out, _) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(out.contains("Running build for //..."), "{out}");
         let failing = Harness {
             bazel_code: 3,
             ..Harness::new("build-fails")
         };
         let (exit, _, _) = failing.run(&["build", "--output=text"]);
-        assert_eq!(exit, 3);
+        assert_eq!(exit, 3i32);
     }
 
     #[test]
@@ -850,7 +853,7 @@ mod tests {
         let harness = Harness::new("agent-quiet");
         let mut inv = invocation(&["test", "--output=json", "--", "--jobs=2"]);
         inv.agent = true;
-        let run = harness.probe_with(&inv, &[Some(0)]);
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
         let argv = &run.argv[0];
         let quiet = argv
             .iter()
@@ -863,11 +866,11 @@ mod tests {
         }
         let plain = Harness::new("agent-off");
         let json_inv = invocation(&["test", "--output=json"]);
-        let json_run = plain.probe_with(&json_inv, &[Some(0)]);
+        let json_run = plain.probe_with(&json_inv, &[Some(0i32)]);
         assert!(!json_run.argv[0].contains(&"--noshow_progress".to_owned()));
         let mut text_inv = invocation(&["test", "--output=text"]);
         text_inv.agent = true;
-        let text_run = plain.probe_with(&text_inv, &[Some(0)]);
+        let text_run = plain.probe_with(&text_inv, &[Some(0i32)]);
         assert!(!text_run.argv[0].contains(&"--noshow_progress".to_owned()));
     }
 
@@ -876,7 +879,7 @@ mod tests {
         let env = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
         let inv = args::parse_with(&cli::strings(&["test", "//..."]), &env).expect("parse");
         let harness = Harness::new("agent-done");
-        let run = harness.probe_with(&inv, &[Some(0)]);
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
         for flag in AGENT_QUIET_FLAGS {
             assert!(
                 run.argv[0].contains(&flag.to_owned()),
@@ -890,7 +893,7 @@ mod tests {
             br#"<testsuites><testsuite name="s"><testcase name="ok"/></testsuite></testsuites>"#,
         );
         let mut lines = Vec::new();
-        for index in 0..200_i32 {
+        for index in 0i32..200i32 {
             lines.push(test_result_line(
                 &format!("//pkg:pass{index}"),
                 &[(String::from("test.xml"), ok_uri.clone())],
@@ -938,7 +941,7 @@ mod tests {
         Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
         fs::write(&trace, gz.finish().expect("finish")).expect("trace");
         let inv = invocation(&["build", "--timings", "--output=json"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
         let flag = format!("--profile={}", trace.display());
         assert!(run.argv[0].contains(&flag), "{:?}", run.argv);
         assert!(
@@ -965,9 +968,9 @@ mod tests {
         );
         assert!(dir.join("report.json").is_file());
         let (code, _, err) = harness.run(&["build", "--timings"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(err.contains("dx: timings, wall time 2.0s"), "{err}");
-        let untimed = harness.probe_with(&invocation(&["build"]), &[Some(0)]);
+        let untimed = harness.probe_with(&invocation(&["build"]), &[Some(0i32)]);
         assert!(
             !untimed.argv[0]
                 .iter()
@@ -1038,8 +1041,8 @@ mod tests {
         let harness = Harness::new("build-own-exec-log");
         let flag = "--execution_log_compact_file=/tmp/l";
         let inv = invocation(&["build", "--", flag]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0, "{run:?}");
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
+        assert_eq!(run.code, 0i32, "{run:?}");
         assert!(run.argv[0].contains(&flag.to_owned()), "{:?}", run.argv);
         assert!(!harness.workspace.join(".dx/local/explain").exists());
     }
@@ -1053,8 +1056,8 @@ mod tests {
         ] {
             let harness = Harness::new("build-profile");
             let inv = invocation(&words);
-            let run = harness.probe_with(&inv, &[Some(0)]);
-            assert_eq!(run.code, 0, "{words:?}");
+            let run = harness.probe_with(&inv, &[Some(0i32)]);
+            assert_eq!(run.code, 0i32, "{words:?}");
             assert_eq!(run.argv.len(), 1, "{words:?}");
             assert!(
                 run.argv[0].contains(&flag.to_owned()),
@@ -1068,8 +1071,8 @@ mod tests {
     fn build_forwards_consumer_configs_and_rejects_conflicting_dx_build_mode() {
         let harness = Harness::new("build-consumer-config");
         let inv = invocation(&["build", "--", "--config=ci", "--config=sanitizer"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0, "{run:?}");
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
+        assert_eq!(run.code, 0i32, "{run:?}");
         assert_eq!(run.argv.len(), 1, "{run:?}");
         let argv = &run.argv[0];
         let dev = argv
@@ -1087,7 +1090,7 @@ mod tests {
         assert!(dev < ci && ci < sanitizer, "{argv:?}");
         let conflicting = Harness::new("build-conflicting-config");
         let (code, _, err) = conflicting.run(&["build", "--", "--config=dx_build_release"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("config"), "{err}");
     }
 
@@ -1110,14 +1113,14 @@ mod tests {
     }
 
     #[test]
-    fn test_and_coverage_forward_test_binary_args_to_bazel() {
+    fn and_coverage_forward_test_binary_args_to_bazel() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-test-args");
             harness
                 .query
                 .script_stdout(&queried_rules(&[("//pkg:unit", "py_test", None, None)]));
             let inv = invocation(&[command, "--", "--test_arg=--exact", "--test_filter=unit"]);
-            let run = harness.probe_with(&inv, &[Some(0)]);
+            let run = harness.probe_with(&inv, &[Some(0i32)]);
             assert_eq!(run.argv.len(), 1, "{command}: {run:?}");
             let argv = &run.argv[0];
             let position = argv
@@ -1136,7 +1139,7 @@ mod tests {
     }
 
     #[test]
-    fn test_args_with_spaces_and_unicode_reach_bazel_as_single_arguments() {
+    fn args_with_spaces_and_unicode_reach_bazel_as_single_arguments() {
         let unicode = "--test_arg=--name=h\u{e9}llo w\u{f6}rld \u{65e5}\u{672c}";
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-test-args-verbatim");
@@ -1150,7 +1153,7 @@ mod tests {
                 "--test_arg=--sentinel",
                 "--test_arg=--ignored",
             ]);
-            let run = harness.probe_with(&inv, &[Some(0)]);
+            let run = harness.probe_with(&inv, &[Some(0i32)]);
             assert_eq!(run.argv.len(), 1, "{command}: {run:?}");
             let argv = &run.argv[0];
             let position = argv
@@ -1177,7 +1180,7 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_reaches_rust_test_binaries_as_a_libtest_filter() {
+    fn filter_reaches_rust_test_binaries_as_a_libtest_filter() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-rust-filter");
             harness.query.script_stdout(&queried_rules(&[
@@ -1191,7 +1194,7 @@ mod tests {
                 ("//cli:raw_test", "rust_test", None, None),
             ]));
             let inv = invocation(&[command, "--", "--test_filter=slots"]);
-            let run = harness.probe_with(&inv, &[Some(0)]);
+            let run = harness.probe_with(&inv, &[Some(0i32)]);
             let queries = harness.query.calls.borrow();
             assert_eq!(queries.len(), 1, "{command}: {queries:?}");
             assert!(harness.query.info_calls.borrow().is_empty(), "{command}");
@@ -1220,7 +1223,7 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_skips_the_libtest_filter_for_tests_without_the_harness() {
+    fn filter_skips_the_libtest_filter_for_tests_without_the_harness() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-rust-no-harness");
             harness.query.script_stdout(&queried_rules(&[
@@ -1233,7 +1236,7 @@ mod tests {
                 ("//cli:raw_test_upstream", "rust_test", None, Some(false)),
             ]));
             let inv = invocation(&[command, "--", "--test_filter=slots"]);
-            let run = harness.probe_with(&inv, &[Some(0)]);
+            let run = harness.probe_with(&inv, &[Some(0i32)]);
             assert_eq!(harness.query.calls.borrow().len(), 1, "{command}");
             let argv = &run.argv[0];
             assert!(
@@ -1245,22 +1248,23 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_kind_query_failure_stops_before_bazel() {
+    fn filter_kind_query_failure_stops_before_bazel() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-rust-filter-fails");
             harness.query.script_failure(7, "ERROR: no such package\n");
             let inv = invocation(&[command, "--", "--test_filter=slots"]);
             let mut stderr_bytes = Vec::new();
-            let run = harness.probe_streams(&inv, &[Some(0)], &mut Vec::new(), &mut stderr_bytes);
+            let run =
+                harness.probe_streams(&inv, &[Some(0i32)], &mut Vec::new(), &mut stderr_bytes);
             let err = String::from_utf8(stderr_bytes).expect("stderr");
-            assert_ne!(run.code, 0, "{command}: {err}");
+            assert_ne!(run.code, 0i32, "{command}: {err}");
             assert!(run.argv.is_empty(), "{command}: {run:?}");
             assert!(err.contains("query"), "{command}: {err}");
         }
     }
 
     #[test]
-    fn test_filter_kind_query_forwards_only_repository_options() {
+    fn filter_kind_query_forwards_only_repository_options() {
         for command in ["test", "coverage"] {
             let harness = Harness::new("wf-rust-filter-options");
             harness.query.script_stdout(&queried_rules(&[(
@@ -1279,7 +1283,7 @@ mod tests {
                 "--test_tag_filters=unit",
                 "--platforms=//:x",
             ]);
-            let run = harness.probe_with(&inv, &[Some(0)]);
+            let run = harness.probe_with(&inv, &[Some(0i32)]);
             let queries = harness.query.calls.borrow();
             assert_eq!(queries.len(), 1, "{command}: {queries:?}");
             for query in queries.iter() {
@@ -1306,18 +1310,18 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_with_a_conflicting_build_mode_still_exits_usage() {
+    fn filter_with_a_conflicting_build_mode_still_exits_usage() {
         let harness = Harness::new("wf-rust-filter-conflict");
         let inv = invocation(&["test", "--", "--test_filter=x", "--config=dx_build_release"]);
         let mut stderr_bytes = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(0)], &mut Vec::new(), &mut stderr_bytes);
+        let run = harness.probe_streams(&inv, &[Some(0i32)], &mut Vec::new(), &mut stderr_bytes);
         let err = String::from_utf8(stderr_bytes).expect("stderr");
-        assert_eq!(run.code, 2, "{err}");
+        assert_eq!(run.code, 2i32, "{err}");
         assert!(run.argv.is_empty(), "{run:?}");
     }
 
     #[test]
-    fn test_filter_stays_a_bazel_option_for_mixed_or_empty_selections() {
+    fn filter_stays_a_bazel_option_for_mixed_or_empty_selections() {
         for kinds in [
             queried_rules(&[
                 ("//cli:unit", "_rust_forward_test", None, None),
@@ -1329,7 +1333,7 @@ mod tests {
             let harness = Harness::new("wf-mixed-filter");
             harness.query.script_stdout(&kinds);
             let inv = invocation(&["test", "--", "--test_filter", "unit"]);
-            let run = harness.probe_with(&inv, &[Some(0)]);
+            let run = harness.probe_with(&inv, &[Some(0i32)]);
             let argv = &run.argv[0];
             assert!(
                 !argv.iter().any(|arg| arg.starts_with("--test_arg")),
@@ -1339,7 +1343,7 @@ mod tests {
         }
         let harness = Harness::new("wf-no-filter");
         let inv = invocation(&["test", "--", "--jobs=2"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
         assert!(harness.query.calls.borrow().is_empty());
         assert!(!run.argv[0].iter().any(|arg| arg.starts_with("--test_arg")));
     }
@@ -1348,7 +1352,7 @@ mod tests {
     fn build_still_rejects_test_binary_args() {
         let harness = Harness::new("wf-build-test-args");
         let (code, _, err) = harness.run(&["build", "--", "--test_arg=--exact"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("test_arg"), "{err}");
     }
 
@@ -1356,21 +1360,21 @@ mod tests {
     fn workflow_bad_report_is_pre_exec() {
         let harness = Harness::new("wf-bad-report");
         let (code, _, err) = harness.run(&["build", "--report=junit=a.xml"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2i32, "{err}");
     }
 
     #[test]
     fn workflow_bad_scope_is_pre_exec() {
         let harness = Harness::new("wf-bad-scope");
         let (code, _, err) = harness.run(&["build", "nope.py"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2i32, "{err}");
     }
 
     #[test]
     fn workflow_conflicting_option_is_pre_exec() {
         let harness = Harness::new("wf-conflict");
         let (code, _, err) = harness.run(&["build", "--", "--home_rc"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2i32, "{err}");
     }
 
     #[test]
@@ -1382,7 +1386,7 @@ mod tests {
         let mut harness = Harness::new("wf-nonutf8");
         harness.temp = PathBuf::from(OsString::from_vec(vec![0xff]));
         let (code, _, err) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("unreadable_bep"), "{err}");
     }
 
@@ -1390,21 +1394,21 @@ mod tests {
     fn build_json_reports_action_counts() {
         let mut harness = Harness::new("wf-build-actions");
         let (code, out, _) = harness.run(&["build", "--output=json"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert_eq!(finished_actions(&out), None, "{out}");
         harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
         let (second_code, second_out, _) = harness.run(&["build", "--output=json"]);
-        assert_eq!(second_code, 0, "{second_out}");
+        assert_eq!(second_code, 0i32, "{second_out}");
         assert_eq!(
             finished_actions(&second_out),
             Some(
-                serde_json::json!({"created": 10, "executed": 4, "cache_hits": {"disk": 2, "remote": 3, "local": 5}})
+                serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}})
             )
         );
     }
 
     #[test]
-    fn test_json_reports_action_counts() {
+    fn json_reports_action_counts() {
         let harness = Harness::new("wf-test-actions");
         let uri = write_bep_artifact(
             &harness,
@@ -1419,15 +1423,15 @@ mod tests {
             ..harness
         };
         let (code, out, _) = counted.run(&["test", "--output=json"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert_eq!(finished_actions(&out), None, "{out}");
         counted.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
         let (second_code, second_out, _) = counted.run(&["test", "--output=json"]);
-        assert_eq!(second_code, 0, "{second_out}");
+        assert_eq!(second_code, 0i32, "{second_out}");
         assert_eq!(
             finished_actions(&second_out),
             Some(
-                serde_json::json!({"created": 10, "executed": 4, "cache_hits": {"disk": 2, "remote": 3, "local": 5}})
+                serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}})
             )
         );
     }
@@ -1436,7 +1440,7 @@ mod tests {
     fn workflow_json_lifecycle_and_build_status() {
         let harness = Harness::new("wf-json");
         let (code, out, _) = harness.run(&["build", "--output=json"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert!(out.contains("command_started"), "{out}");
         assert!(out.contains("command_finished"), "{out}");
     }
@@ -1449,7 +1453,7 @@ mod tests {
         fs::write(&stale, "stale").expect("stale results");
         harness.io_error = true;
         let (code, out, _) = harness.run(&["test", "--output=json"]);
-        assert_eq!(code, 1, "{out}");
+        assert_eq!(code, 1i32, "{out}");
         assert!(out.contains("launch_failed"), "{out}");
         assert!(!stale.exists(), "stale results must not survive: {out}");
     }
@@ -1470,7 +1474,7 @@ mod tests {
             let mut args = vec!["test", "--output=json"];
             args.extend_from_slice(report_args);
             let (code, out, _) = harness.run(&args);
-            assert_eq!(code, 2, "{name}: {out}");
+            assert_eq!(code, 2i32, "{name}: {out}");
             assert!(
                 !stale.exists(),
                 "{name}: stale results must not survive: {out}"
@@ -1486,14 +1490,14 @@ mod tests {
         fs::write(&stale, "stale").expect("stale results");
         harness.io_error = true;
         let (code, out, _) = harness.run(&["test", "--output=json", "--report=results=r.json"]);
-        assert_eq!(code, 1, "{out}");
+        assert_eq!(code, 1i32, "{out}");
         assert!(
             stale.exists(),
             "results report run must keep the file: {out}"
         );
         let (second_code, second_out, _) =
             harness.run(&["test", "--output=json", "--report=results=-"]);
-        assert_eq!(second_code, 2, "{second_out}");
+        assert_eq!(second_code, 2i32, "{second_out}");
         assert!(
             stale.exists(),
             "stdout results report must keep the file: {second_out}"
@@ -1507,7 +1511,7 @@ mod tests {
         fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
         fs::write(&stale, "stale").expect("stale results");
         let (code, out, _) = harness.run(&["build", "--output=json", "--report=bogus=x"]);
-        assert_eq!(code, 2, "{out}");
+        assert_eq!(code, 2i32, "{out}");
         assert!(stale.exists(), "build must keep the file: {out}");
     }
 
@@ -1516,7 +1520,7 @@ mod tests {
         let mut harness = Harness::new("wf-launch");
         harness.io_error = true;
         let (code, _, err) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("launch_failed"), "{err}");
     }
 
@@ -1525,7 +1529,7 @@ mod tests {
         let mut harness = Harness::new("wf-signal");
         harness.signalled = true;
         let (code, _, err) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("bazel_signalled"), "{err}");
     }
 
@@ -1543,8 +1547,8 @@ mod tests {
             "--bazel-startup-option=--output_user_root=/tmp/b",
             "pkg/a.py",
         ]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0, "{run:?}");
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
+        assert_eq!(run.code, 0i32, "{run:?}");
         let queries = harness.query.calls.borrow();
         assert_eq!(queries.len(), 1, "one rule graph query");
         assert_eq!(
@@ -1589,13 +1593,13 @@ mod tests {
         let harness = Harness::new("wf-startup-bad");
         let (code, _, err) =
             harness.run(&["build", "--bazel-startup-option=--jobs=4", "//app:bin"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("\"jobs\""), "{err}");
         assert!(harness.query.calls.borrow().is_empty());
     }
 
     #[test]
-    fn test_file_scope_selection_reads_tests_from_the_graph() {
+    fn file_scope_selection_reads_tests_from_the_graph() {
         let harness = Harness::new("wf-test-selection");
         harness.write_source("pkg/BUILD.bazel", "");
         harness.write_source("pkg/a.py", "x = 1\n");
@@ -1604,7 +1608,7 @@ mod tests {
             graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
         ]);
         let inv = invocation(&["test", "pkg/a.py", "--", "--platforms=//:x"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
+        let run = harness.probe_with(&inv, &[Some(0i32)]);
         let queries = harness.query.calls.borrow();
         assert_eq!(queries.len(), 1, "only the rule graph: {queries:?}");
         assert_eq!(queries[0][3], "query", "ownership stays unconfigured");
@@ -1625,7 +1629,7 @@ mod tests {
     }
 
     #[test]
-    fn test_file_scope_conflicting_build_mode_is_pre_exec() {
+    fn file_scope_conflicting_build_mode_is_pre_exec() {
         let harness = Harness::new("wf-test-conflict");
         harness.write_source("pkg/BUILD.bazel", "");
         harness.write_source("pkg/a.py", "x = 1\n");
@@ -1634,7 +1638,7 @@ mod tests {
             graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
         ]);
         let (code, _, err) = harness.run(&["test", "pkg/a.py", "--", "--config=dx_build_release"]);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("config"), "{err}");
     }
 }

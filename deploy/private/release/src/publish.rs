@@ -397,7 +397,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     what: "release artifacts list",
-                    ..
+                    needle: _needle
                 }
             ),
             "got {error:?}"
@@ -418,7 +418,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     what: "BCR dry-run log",
-                    ..
+                    needle: _needle
                 }
             ),
             "got {error:?}"
@@ -475,7 +475,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     what: "draft dry-run log",
-                    ..
+                    needle: _needle
                 }
             ),
             "got {error:?}"
@@ -503,7 +503,7 @@ mod tests {
                 error,
                 PublishError::Missing {
                     needle: "publishing nothing",
-                    ..
+                    what: _what
                 }
             ),
             "got {error:?}"
@@ -788,7 +788,7 @@ impl core::error::Error for PublishError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 

@@ -82,11 +82,13 @@ impl fmt::Display for FortranExtractError {
 }
 
 impl Error for FortranExtractError {
+    #[inline]
     fn cause(&self) -> Option<&dyn Error> {
         self.source()
     }
 
-    fn description(&self) -> &str {
+    #[inline]
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -138,7 +140,7 @@ pub fn run_process(args: &[String]) -> i32 {
 /// Usage.
 #[must_use]
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: fortran_extract --json FILE --package NAME --out FILE"
 }
 

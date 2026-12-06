@@ -100,7 +100,7 @@ impl<R: BufRead> Read for ZstdFrames<R> {
                 }
                 Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
                     length,
-                    ..
+                    magic_number: _magic_number,
                 })) => {
                     let skipped = io::copy(
                         &mut (&mut self.source).take(u64::from(length)),

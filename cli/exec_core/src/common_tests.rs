@@ -1,17 +1,17 @@
 #[test]
 fn from_bazel_exit_classifies_every_code() {
     let table = [
-        (0, false, PhaseKind::Clean),
-        (0, true, PhaseKind::Clean),
-        (1, false, PhaseKind::Incomplete),
-        (2, false, PhaseKind::Selection),
-        (3, false, PhaseKind::Incomplete),
-        (3, true, PhaseKind::Findings),
-        (4, false, PhaseKind::Selection),
-        (8, false, PhaseKind::Cancelled),
-        (33, false, PhaseKind::Host),
-        (36, false, PhaseKind::Tool),
-        (37, false, PhaseKind::Host),
+        (0i32, false, PhaseKind::Clean),
+        (0i32, true, PhaseKind::Clean),
+        (1i32, false, PhaseKind::Incomplete),
+        (2i32, false, PhaseKind::Selection),
+        (3i32, false, PhaseKind::Incomplete),
+        (3i32, true, PhaseKind::Findings),
+        (4i32, false, PhaseKind::Selection),
+        (8i32, false, PhaseKind::Cancelled),
+        (33i32, false, PhaseKind::Host),
+        (36i32, false, PhaseKind::Tool),
+        (37i32, false, PhaseKind::Host),
     ];
     for (code, findings, kind) in table {
         assert_eq!(PhaseKind::from_bazel_exit(code, findings), kind, "{code}");
@@ -116,7 +116,7 @@ fn latched_out_refuses_every_write_after_a_broken_pipe() {
     assert!(latched.write_all(b"second\n").is_err());
     assert!(latched.write_all(b"third\n").is_err());
     assert!(latched.flush().is_err());
-    assert_eq!(latched.exit_code(0), 141);
+    assert_eq!(latched.exit_code(0), 141i32);
     assert_eq!(inner.written, b"first\n");
     assert_eq!(inner.calls, 2, "nothing reaches stdout after the failure");
 }
@@ -126,7 +126,7 @@ fn latched_out_maps_other_failures_to_operational() {
     let mut inner = flaky(1, io::ErrorKind::Other);
     let mut latched = LatchedOut::new(&mut inner);
     assert!(latched.write_all(b"first\n").is_err());
-    assert_eq!(latched.exit_code(0), 1);
+    assert_eq!(latched.exit_code(0), 1i32);
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn latched_out_retries_interrupted_writes_and_keeps_the_code() {
     latched
         .write_all(b"first\n")
         .expect("interrupted writes retry");
-    assert_eq!(latched.exit_code(3), 3);
+    assert_eq!(latched.exit_code(3), 3i32);
     assert_eq!(inner.written, b"first\n");
 }
 
@@ -183,7 +183,7 @@ fn bazel_invocation() -> Invocation {
 fn run_bazel_forwards_argv_and_env_and_returns_the_exit_code() {
     let seen = Rc::new(RefCell::new((Vec::new(), Vec::new())));
     let runner = ProbeRunner {
-        code: Some(7),
+        code: Some(7i32),
         signal: None,
         spawn_error: false,
         seen: Rc::clone(&seen),
@@ -203,7 +203,7 @@ fn run_bazel_forwards_argv_and_env_and_returns_the_exit_code() {
         &argv,
         &[("DX_BUILD_MODE", "release")],
     );
-    assert_eq!(code, Ok(7));
+    assert_eq!(code, Ok(7i32));
     let seen = seen.borrow();
     assert_eq!(seen.0, argv);
     assert_eq!(
@@ -271,7 +271,7 @@ fn a_withdrawable_build_keeps_its_stderr_and_holds_nothing() {
             withdraw,
         )
     };
-    assert_eq!(build(&|| false), Ok(Some(7)));
+    assert_eq!(build(&|| false), Ok(Some(7i32)));
     assert_eq!(build(&|| true), Ok(None));
     assert_eq!(*runner.calls.borrow(), ["run_withdrawable"; 2]);
 }
@@ -295,7 +295,7 @@ fn a_withdrawable_app_keeps_its_tty_and_goes_through_run_app() {
         )
         .map(|exit| exit.map(|exit| exit.code))
     };
-    assert_eq!(app(&|| false), Ok(Some(7)));
+    assert_eq!(app(&|| false), Ok(Some(7i32)));
     assert_eq!(app(&|| true), Ok(None));
     assert_eq!(*runner.calls.borrow(), ["run_app"; 2]);
 }
@@ -303,7 +303,7 @@ fn a_withdrawable_app_keeps_its_tty_and_goes_through_run_app() {
 #[test]
 fn run_bazel_reports_a_spawn_failure_and_asks_the_caller_to_stop() {
     let runner = ProbeRunner {
-        code: Some(0),
+        code: Some(0i32),
         signal: None,
         spawn_error: true,
         seen: Rc::new(RefCell::new((Vec::new(), Vec::new()))),
@@ -392,7 +392,7 @@ fn run_on_disk(runner: &ProbeRunner, output: OutputMode) -> (Result<i32, i32>, S
 #[test]
 fn run_bazel_app_keeps_exit_36_on_a_nearly_full_disk() {
     for output in [OutputMode::Text { quiet: false }, OutputMode::Json] {
-        let runner = disk_runner(36, Some(1 << 20));
+        let runner = disk_runner(36, Some(1 << 20i32));
         let mut invocation = bazel_invocation();
         invocation.output = output;
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -422,7 +422,7 @@ fn run_bazel_app_keeps_exit_36_on_a_nearly_full_disk() {
 #[test]
 fn run_bazel_app_still_reports_spawn_failures_and_signals() {
     for (spawn_error, code, expected) in [
-        (true, Some(0), "launch_failed"),
+        (true, Some(0i32), "launch_failed"),
         (false, None, "bazel_signalled"),
     ] {
         let runner = ProbeRunner {
@@ -430,7 +430,7 @@ fn run_bazel_app_still_reports_spawn_failures_and_signals() {
             signal: None,
             spawn_error,
             seen: Rc::new(RefCell::new((Vec::new(), Vec::new()))),
-            free: Some(1 << 20),
+            free: Some(1 << 20i32),
             probed: RefCell::new(Vec::new()),
         };
         let invocation = bazel_invocation();
@@ -465,7 +465,7 @@ fn signal_runner(signal: Option<i32>) -> ProbeRunner {
 #[test]
 fn run_bazel_app_maps_a_signalled_app_to_128_plus_the_signal() {
     for output in [OutputMode::Text { quiet: false }, OutputMode::Json] {
-        let runner = signal_runner(Some(11));
+        let runner = signal_runner(Some(11i32));
         let mut invocation = bazel_invocation();
         invocation.output = output;
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -482,7 +482,7 @@ fn run_bazel_app_maps_a_signalled_app_to_128_plus_the_signal() {
             exit,
             Ok(AppExit {
                 code: 139,
-                signal: Some(11)
+                signal: Some(11i32)
             })
         );
         assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
@@ -492,7 +492,7 @@ fn run_bazel_app_maps_a_signalled_app_to_128_plus_the_signal() {
 
 #[test]
 fn run_bazel_keeps_bazel_signalled_when_the_signal_is_known() {
-    let runner = signal_runner(Some(11));
+    let runner = signal_runner(Some(11i32));
     let invocation = bazel_invocation();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = run_bazel(
@@ -511,9 +511,9 @@ fn run_bazel_keeps_bazel_signalled_when_the_signal_is_known() {
 
 #[test]
 fn disk_full_names_exit_36_on_a_nearly_full_disk() {
-    let runner = disk_runner(36, Some(1 << 20));
+    let runner = disk_runner(36, Some(1 << 20i32));
     let (code, _, err) = run_on_disk(&runner, OutputMode::Text { quiet: false });
-    assert_eq!(code, Err(36));
+    assert_eq!(code, Err(36i32));
     assert!(
         err.contains(
             "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n"
@@ -532,9 +532,9 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     );
     assert!(runner.probed.borrow().contains(&PathBuf::from("/ob")));
 
-    let runner = disk_runner(36, Some(1 << 20));
+    let runner = disk_runner(36, Some(1 << 20i32));
     let (code, out, _) = run_on_disk(&runner, OutputMode::Json);
-    assert_eq!(code, Err(36));
+    assert_eq!(code, Err(36i32));
     let events: Vec<serde_json::Value> = out
         .lines()
         .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -554,23 +554,23 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
         .filter(|e| e["event"] == "command_finished")
         .collect();
     assert_eq!(finished.len(), 1, "{out}");
-    assert_eq!(finished[0]["exit_code"], 36);
+    assert_eq!(finished[0]["exit_code"], 36i32);
 }
 
 #[test]
 fn exit_36_with_room_on_disk_keeps_the_bazel_exit() {
-    let runner = disk_runner(36, Some(100 << 30));
+    let runner = disk_runner(36, Some(100 << 30i32));
     let (code, out, err) = run_on_disk(&runner, OutputMode::Json);
-    assert_eq!(code, Ok(36));
+    assert_eq!(code, Ok(36i32));
     assert_eq!(out, "");
     assert_eq!(err, "");
 }
 
 #[test]
 fn other_exits_on_a_nearly_full_disk_only_warn() {
-    let runner = disk_runner(1, Some(1 << 20));
+    let runner = disk_runner(1, Some(1 << 20i32));
     let (code, _, err) = run_on_disk(&runner, OutputMode::Text { quiet: false });
-    assert_eq!(code, Ok(1));
+    assert_eq!(code, Ok(1i32));
     assert!(err.starts_with("dx: disk_low: "), "{err}");
     assert!(!err.contains("disk_full"), "{err}");
     assert_eq!(
@@ -583,7 +583,7 @@ fn other_exits_on_a_nearly_full_disk_only_warn() {
 fn exit_36_without_a_disk_reading_keeps_the_bazel_exit() {
     let runner = disk_runner(36, None);
     let (code, out, err) = run_on_disk(&runner, OutputMode::Json);
-    assert_eq!(code, Ok(36));
+    assert_eq!(code, Ok(36i32));
     assert_eq!(out, "");
     assert_eq!(err, "");
 }
@@ -803,14 +803,14 @@ impl Write for FailingWriter {
 
 #[test]
 fn stdout_helpers_map_broken_pipe_to_141() {
-    assert_eq!(broken_pipe_code(), 128 + 13);
+    assert_eq!(broken_pipe_code(), 128i32 + 13i32);
     let broken = io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe");
-    assert_eq!(stdout_io_code(&broken), 128 + 13);
+    assert_eq!(stdout_io_code(&broken), 128i32 + 13i32);
     let other = io::Error::other("boom");
     assert_eq!(stdout_io_code(&other), operational_code());
     let broken_out = dx_output::OutputError::from(io::Error::from(io::ErrorKind::BrokenPipe));
     assert!(broken_out.is_broken_pipe());
-    assert_eq!(stdout_output_code(&broken_out), 128 + 13);
+    assert_eq!(stdout_output_code(&broken_out), 128i32 + 13i32);
     let other_out = dx_output::OutputError::from(io::Error::other("boom"));
     assert!(!other_out.is_broken_pipe());
     assert_eq!(stdout_output_code(&other_out), operational_code());
@@ -819,10 +819,13 @@ fn stdout_helpers_map_broken_pipe_to_141() {
 #[test]
 fn emit_event_and_flush_fail_with_broken_pipe_code() {
     let event = command_finished(0, &FinishedCounts::default());
-    assert_eq!(emit_event(&mut BrokenPipeWriter, &event), Err(128 + 13));
-    assert_eq!(emit_event(&mut FailingWriter, &event), Err(1));
-    assert_eq!(flush_out(&mut BrokenPipeWriter), Err(128 + 13));
-    assert_eq!(flush_out(&mut FailingWriter), Err(1));
+    assert_eq!(
+        emit_event(&mut BrokenPipeWriter, &event),
+        Err(128i32 + 13i32)
+    );
+    assert_eq!(emit_event(&mut FailingWriter, &event), Err(1i32));
+    assert_eq!(flush_out(&mut BrokenPipeWriter), Err(128i32 + 13i32));
+    assert_eq!(flush_out(&mut FailingWriter), Err(1i32));
     assert!(
         check_stdout_write(Err(io::Error::new(
             io::ErrorKind::BrokenPipe,
@@ -898,7 +901,7 @@ fn report_failed_returns_the_stdout_code_when_its_event_cannot_land() {
     let mut err = Vec::new();
     assert_eq!(
         report_failed(&mut BrokenPipeWriter, &mut err, OutputMode::Json, "boom"),
-        Err(128 + 13)
+        Err(128i32 + 13i32)
     );
 }
 
@@ -913,14 +916,17 @@ fn emit_built_writes_a_built_event_like_emit_event() {
         emit_built(&mut BrokenPipeWriter, Ok(event.clone())),
         emit_event(&mut BrokenPipeWriter, &event)
     );
-    assert_eq!(emit_built(&mut BrokenPipeWriter, Ok(event)), Err(128 + 13));
+    assert_eq!(
+        emit_built(&mut BrokenPipeWriter, Ok(event)),
+        Err(128i32 + 13i32)
+    );
 }
 
 #[test]
 fn emit_built_returns_the_write_code_when_the_invalid_result_cannot_land() {
     assert_eq!(
         emit_built(&mut BrokenPipeWriter, command_started("", "default")),
-        Err(128 + 13)
+        Err(128i32 + 13i32)
     );
     assert_eq!(
         emit_built(&mut FailingWriter, command_started("", "default")),
@@ -968,7 +974,7 @@ fn a_later_flush_failure_keeps_the_earlier_write_failure() {
 fn a_flush_failure_alone_fails_a_clean_run() {
     let mut inner = BrokenPipeWriter;
     let mut latched = LatchedOut::new(&mut inner);
-    assert_eq!(latched.exit_code(0), 128 + 13);
+    assert_eq!(latched.exit_code(0), 128i32 + 13i32);
 }
 
 #[test]
@@ -1066,20 +1072,20 @@ fn collect_targets_names_the_failure_by_stage() {
     let bep = dir.path().join("missing.json");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("absent");
     let message = error.message();
-    assert_eq!(error.exit_code(), 1);
+    assert_eq!(error.exit_code(), 1i32);
     assert_eq!(bep_error_code(&error), CODE_UNREADABLE_BEP);
     assert!(message.contains("failed to read build events"), "{message}");
 
     fs::write(&bep, "").expect("bep");
     let error = collect_targets(&bep, "", dir.path()).expect_err("empty group");
     let message = error.message();
-    assert_eq!(error.exit_code(), 1);
+    assert_eq!(error.exit_code(), 1i32);
     assert!(message.contains("invalid BEP config"), "{message}");
 
     fs::write(&bep, "{not json").expect("bep");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("bad");
     let message = error.message();
-    assert_eq!(error.exit_code(), 1);
+    assert_eq!(error.exit_code(), 1i32);
     assert!(message.contains("invalid build events"), "{message}");
 }
 
@@ -1094,7 +1100,7 @@ fn collect_targets_rejects_a_cut_off_last_line() {
     .expect("bep");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("cut");
     let message = error.message();
-    assert_eq!(error.exit_code(), 1);
+    assert_eq!(error.exit_code(), 1i32);
     assert!(
         message.starts_with("invalid build events: line 2: invalid JSON"),
         "{message}"
@@ -1146,7 +1152,7 @@ fn startup_outcome_emits_error_then_finished_with_incomplete_results() {
     let second: serde_json::Value =
         serde_json::from_str(lines.next().expect("finished")).expect("json");
     assert_eq!(second["event"], "command_finished");
-    assert_eq!(second["exit_code"], 2);
+    assert_eq!(second["exit_code"], 2i32);
     assert_eq!(second["results_complete"], false);
     assert!(lines.next().is_none(), "nothing follows the terminal event");
 }
@@ -1164,18 +1170,18 @@ fn startup_outcome_still_finishes_when_the_code_is_empty() {
     assert_eq!(lines[0]["event"], "error");
     assert_eq!(lines[0]["code"], CODE_INVALID_RESULT);
     assert_eq!(lines[1]["event"], "command_finished");
-    assert_eq!(lines[1]["exit_code"], 2);
+    assert_eq!(lines[1]["exit_code"], 2i32);
 }
 
 #[test]
 fn startup_outcome_reports_a_broken_stdout() {
     assert_eq!(
         emit_startup_outcome(&mut BrokenPipeWriter, "invalid_arguments", "boom", 2),
-        Err(128 + 13)
+        Err(128i32 + 13i32)
     );
     assert_eq!(
         emit_startup_outcome(&mut FailingWriter, "invalid_arguments", "boom", 2),
-        Err(1)
+        Err(1i32)
     );
 }
 
@@ -1191,15 +1197,15 @@ fn operational_returns_broken_pipe_on_truncated_stdout() {
         "launch_failed",
         "boom",
     );
-    assert_eq!(code, 128 + 13);
+    assert_eq!(code, 128i32 + 13i32);
 }
 
 #[test]
 fn report_dx_error_exits_by_kind_and_keeps_the_code() {
     let table = [
-        (dx_error::DxError::usage("bad flag"), 2),
-        (dx_error::DxError::failure("refused"), 1),
-        (dx_error::DxError::infra("disk gone"), 3),
+        (dx_error::DxError::usage("bad flag"), 2i32),
+        (dx_error::DxError::failure("refused"), 1i32),
+        (dx_error::DxError::infra("disk gone"), 3i32),
     ];
     for (error, exit) in table {
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -1237,7 +1243,7 @@ fn git_failure(code: Option<i32>, stderr: &'static [u8]) -> String {
 #[test]
 fn a_git_failure_names_the_fatal_line_not_a_leading_warning() {
     let message = git_failure(
-        Some(128),
+        Some(128i32),
         b"warning: LF will be replaced by CRLF in a.txt.\r\nfatal: bad revision 'x'\r\n",
     );
     assert!(message.contains("fatal: bad revision 'x'"), "{message}");
@@ -1247,7 +1253,7 @@ fn a_git_failure_names_the_fatal_line_not_a_leading_warning() {
 #[test]
 fn a_git_failure_without_output_keeps_its_exit_status() {
     assert_eq!(
-        git_failure(Some(128), b""),
+        git_failure(Some(128i32), b""),
         "git diff failed: no Git diagnostic (exit 128)"
     );
     assert_eq!(
@@ -1258,7 +1264,7 @@ fn a_git_failure_without_output_keeps_its_exit_status() {
 
 #[test]
 fn a_git_failure_with_a_line_keeps_its_exit_status() {
-    let message = git_failure(Some(1), b"error: pathspec 'x' did not match\n");
+    let message = git_failure(Some(1i32), b"error: pathspec 'x' did not match\n");
     assert_eq!(
         message,
         "git diff failed: error: pathspec 'x' did not match (exit 1)"

@@ -753,7 +753,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(init_check(root).status, "ok");
         fs::write(
             root.join("AGENTS.md"),
@@ -807,7 +807,7 @@ mod tests {
         fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert!(out.contains("pin: ok"));
     }
 
@@ -821,7 +821,7 @@ mod tests {
         write_module(&root);
         dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         assert!(!out.contains("init: error"), "{out}");
         fs::write(
             root.join("tools/dx"),
@@ -829,7 +829,7 @@ mod tests {
         )
         .expect("stale");
         let (stale_code, stale_out, stale_err) = run(&inv, &root);
-        assert_eq!(stale_code, 1, "{stale_out}");
+        assert_eq!(stale_code, 1i32, "{stale_out}");
         assert!(
             stale_out.contains("init: error (") && stale_out.contains("stale tools/dx"),
             "{stale_out}"
@@ -847,7 +847,7 @@ mod tests {
         fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         let text = out;
         let events = json_events(&text);
         assert!(!events.is_empty(), "expected non-empty");
@@ -862,7 +862,7 @@ mod tests {
         assert!(!kinds.contains(&"error"), "{kinds:?}");
         assert_eq!(
             events.last().expect("finished")["exit_code"],
-            serde_json::json!(0)
+            serde_json::json!(0i32)
         );
         let status = events
             .iter()
@@ -959,7 +959,7 @@ mod tests {
     fn assert_pin_warns(words: &[&str], root: &Path) {
         let inv = invocation(words);
         let (code, out, err) = run(&inv, root);
-        assert_eq!(code, 0, "words: {words:?}: {err}");
+        assert_eq!(code, 0i32, "words: {words:?}: {err}");
         assert!(err.is_empty(), "{err}");
         if words.contains(&"--output=json") {
             let events = json_events(&out);
@@ -1015,7 +1015,7 @@ mod tests {
         fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         for command in Command::value_variants() {
             assert!(
                 out.contains(&format!("capability {}:", command.name())),
@@ -1044,9 +1044,9 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-files-").unwrap();
         let root = scratch.path().to_path_buf();
         let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(init_code, 0, "{init_err}");
+        assert_eq!(init_code, 0i32, "{init_err}");
         let (code, out, err) = run(&invocation(&["status", "--files"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let planned = init_files::plan(&root, "refresh", false, &[]).expect("plan");
         for file in &planned {
             let state = state_of(&out, &file.path);
@@ -1086,7 +1086,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-status-nofiles-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let (_code, out, _err) = run(&invocation(&["status"]), &root);
         assert!(!out.contains("\nfile "), "{out}");
     }
@@ -1100,7 +1100,7 @@ mod tests {
         write_module(&root);
         let json = invocation(&["status", "--output=json"]);
         let (code, out, err) = run(&json, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let events = json_events(&out);
         let kinds = event_kinds(&events);
         assert!(!kinds.contains(&"capability"), "{kinds:?}");
@@ -1109,7 +1109,7 @@ mod tests {
         assert_eq!(kinds[kinds.len() - 1], "command_finished");
         let text = invocation(&["status"]);
         let (plain_code, plain_out, plain_err) = run(&text, &root);
-        assert_eq!(plain_code, 0, "{plain_err}");
+        assert_eq!(plain_code, 0i32, "{plain_err}");
         assert!(!plain_out.contains("capability "), "{plain_out}");
     }
 
@@ -1122,7 +1122,7 @@ mod tests {
         fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let events = json_events(&out);
         let capabilities = test_support::events_of_kind(&events, "capability");
         assert!(capabilities.is_empty(), "{capabilities:?}");
@@ -1137,7 +1137,7 @@ mod tests {
         fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         write_module(&root);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let events = json_events(&out);
         let capabilities = test_support::events_of_kind(&events, "capability");
         assert_eq!(capabilities.len(), Command::value_variants().len() + 1);
@@ -1181,7 +1181,7 @@ mod tests {
         .expect("module");
         let before = fs::read_dir(&root).expect("dir").count();
         let (code, out, _) = run(&inv, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         let events = json_events(&out);
         let module = events
             .iter()
@@ -1219,7 +1219,7 @@ mod tests {
             fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
             fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
             let (code, out, err) = run(&inv, &root);
-            assert_eq!(code, 1, "words: {words:?}");
+            assert_eq!(code, 1i32, "words: {words:?}");
             assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
             assert!(out.contains("dx init"), "{out}");
         }
@@ -1233,7 +1233,7 @@ mod tests {
         fs::create_dir_all(root.join(".dx")).expect("dx");
         fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
         assert!(out.contains("pin: warn"), "{out}");
     }
@@ -1248,7 +1248,7 @@ mod tests {
         write_module(&root);
         fs::write(root.join(".dx/local/setups/current"), "foreign").expect("foreign");
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(err.contains(CODE_STATUS_CHECK_FAILED), "{err}");
         let events = json_events(&out);
         let tools = events
@@ -1275,7 +1275,7 @@ mod tests {
         fs::write(root.join(".dx/pins"), "9.9.9\n").expect("pin");
         write_module(&root);
         let (code, out, _) = run(&inv, &root);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         let events = json_events(&out);
         let kinds = event_kinds(&events);
         assert!(kinds.contains(&"capability"), "{kinds:?}");
@@ -1298,7 +1298,7 @@ mod tests {
                 &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
                 &mut err,
             );
-            assert_eq!(code, 128 + 13, "words: {words:?}");
+            assert_eq!(code, 128i32 + 13i32, "words: {words:?}");
         }
     }
 }

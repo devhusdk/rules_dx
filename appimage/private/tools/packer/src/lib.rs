@@ -499,9 +499,9 @@ mod tests {
             parse_entry("notice:/x/NOTICE"),
             Ok(Entry::Notice("/x/NOTICE".into()))
         );
-        assert!(parse_entry("other:x").is_err());
-        assert!(parse_entry("data:nocolon").is_err());
-        assert!(parse(&[]).is_err());
+        parse_entry("other:x").unwrap_err();
+        parse_entry("data:nocolon").unwrap_err();
+        parse(&[]).unwrap_err();
     }
 
     #[test]
@@ -509,7 +509,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("app.desktop");
         fs::write(&file, "[Desktop Entry]\nExec=app %U\n").unwrap();
-        assert!(check_desktop(&file, "app").is_ok());
+        check_desktop(&file, "app").unwrap();
         assert!(check_desktop(&file, "ap").is_err());
         fs::write(&file, "[Desktop Entry]\nExec=application\n").unwrap();
         assert!(check_desktop(&file, "app").is_err());
@@ -778,8 +778,8 @@ mod tests {
     #[test]
     fn hash_file_reports_unreadable_paths() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(hash_file(&dir.path().join("none")).is_err());
-        assert!(hash_file(dir.path()).is_err());
+        hash_file(&dir.path().join("none")).unwrap_err();
+        hash_file(dir.path()).unwrap_err();
         let file = dir.path().join("big");
         fs::write(&file, vec![7u8; (1 << 16) + 5]).unwrap();
         assert_eq!(

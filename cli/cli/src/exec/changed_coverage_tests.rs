@@ -416,7 +416,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     let added = changed_lines(&workspace, &RealGit, &base).expect("changed lines");
     let keys: Vec<&str> = added.keys().map(String::as_str).collect();
     assert_eq!(keys, vec!["src/my file.py", "src/new.py"], "{added:?}");
-    assert_eq!(added["src/new.py"], [3].into_iter().collect());
+    assert_eq!(added["src/new.py"], std::iter::once(3).collect());
     assert_eq!(added["src/my file.py"], [1, 2].into_iter().collect());
 }
 
@@ -436,7 +436,7 @@ fn real_git_keys_modified_files_under_diff_prefix_config() {
         drop(dx_test_scratch::git(root, root, &["config", key, "true"]).unwrap());
         fs::write(root.join("pkg/A.rs"), "a\nb\nc\n").expect("write");
         let added = changed_lines(root, &RealGit, "HEAD").expect("changed lines");
-        assert_eq!(added["pkg/A.rs"], [3].into_iter().collect(), "{key}");
+        assert_eq!(added["pkg/A.rs"], std::iter::once(3).collect(), "{key}");
     }
 }
 

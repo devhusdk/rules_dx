@@ -212,6 +212,7 @@ pub struct Entry {
 }
 
 impl AqueryGraph {
+    #[inline]
     pub fn compile_commands(
         &self,
         execroot: &Path,
@@ -311,10 +312,12 @@ impl AqueryGraph {
         Ok(commands)
     }
 
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, Error> {
         serde_json::from_str(text).map_err(|err| Error::Malformed(err.to_string()))
     }
 
+    #[inline]
     pub fn retain_owned(&mut self, labels: &[String]) {
         let targets: BTreeMap<i64, &str> = self
             .targets
@@ -332,6 +335,7 @@ impl AqueryGraph {
 }
 
 #[must_use]
+#[inline]
 pub fn owns_label(action_target: &str, label: &str) -> bool {
     action_target == label || action_target == format!("{label}_upstream")
 }
@@ -368,6 +372,7 @@ pub enum Quoting {
 }
 
 #[must_use]
+#[inline]
 pub fn rsp_quoting(arguments: &[String], driver: Driver) -> Option<Quoting> {
     for argument in arguments {
         match argument.strip_prefix("--rsp-quoting=") {
@@ -386,6 +391,7 @@ pub fn rsp_quoting(arguments: &[String], driver: Driver) -> Option<Quoting> {
     }
 }
 
+#[inline]
 pub fn read_identities(paths: &[PathBuf]) -> Result<Vec<CompilerIdentity>, Error> {
     let mut identities: Vec<CompilerIdentity> = Vec::new();
     for path in paths {
@@ -415,6 +421,7 @@ pub fn read_identities(paths: &[PathBuf]) -> Result<Vec<CompilerIdentity>, Error
 const MSVC_ARGV_INCLUDE_FLAGS: [&str; 4] = ["/imsvc", "-imsvc", "/winsysroot", "-winsysroot"];
 
 #[must_use]
+#[inline]
 pub fn version_probe(execroot: &Path, output_base: &Path, argv0: &str) -> (PathBuf, Vec<String>) {
     let in_output_base = output_base.join(argv0);
     let path = if argv0.starts_with("external/") && in_output_base.exists() {
@@ -485,6 +492,7 @@ fn msvc_context_arguments(
 }
 
 /// Fails when clang-tidy would run on an action whose driver Bazel did not identify.
+#[inline]
 pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
     for command in commands {
         if !matches!(command.identity.as_ref(), Some(i) if i.driver != Driver::Unknown) {
@@ -513,6 +521,7 @@ pub struct Qualified {
     pub exported: Vec<String>,
 }
 
+#[inline]
 pub fn qualify(
     graph: &AqueryGraph,
     commands: &[CompileCommand],
@@ -544,7 +553,7 @@ pub fn qualify(
                         .iter()
                         .find(|file| file.exec_path.replace('\\', "/") == path.replace('\\', "/"));
                     if let Some(file) = listed {
-                        expected.extend(file.arguments.iter().cloned())
+                        expected.extend(file.arguments.iter().cloned());
                     } else {
                         let text = read_response_file(execroot, path)
                             .map_err(|err| fail(format!("param file '{path}': {err}")))?;
@@ -615,6 +624,7 @@ fn unquote_line(line: &str) -> String {
     inner.replace("\\\"", "\"")
 }
 
+#[inline]
 pub fn expand_response_files(
     arguments: &[String],
     execroot: &Path,
@@ -682,6 +692,7 @@ fn read_response_file(execroot: &Path, path: &str) -> Result<String, Error> {
     String::from_utf8(text_bytes.to_vec()).map_err(|err| encoding(err.to_string()))
 }
 
+#[inline]
 pub fn tokenize_response(path: &str, text: &str, quoting: Quoting) -> Result<Vec<String>, Error> {
     match quoting {
         Quoting::Gnu => tokenize_gnu(path, text),
@@ -690,6 +701,7 @@ pub fn tokenize_response(path: &str, text: &str, quoting: Quoting) -> Result<Vec
 }
 
 fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
+    use core::mem;
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut in_token = false;
@@ -713,7 +725,7 @@ fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
             in_token = true;
         } else if ch.is_whitespace() {
             if in_token {
-                tokens.push(core::mem::take(&mut current));
+                tokens.push(mem::take(&mut current));
                 in_token = false;
             }
         } else {
@@ -733,6 +745,8 @@ fn tokenize_gnu(path: &str, text: &str) -> Result<Vec<String>, Error> {
 }
 
 fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
+    use core::iter;
+    use core::mem;
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
     let mut current = String::new();
@@ -748,13 +762,13 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
             }
             in_token = true;
             if chars.get(index) == Some(&'"') {
-                current.extend(core::iter::repeat_n('\\', slashes / 2));
+                current.extend(iter::repeat_n('\\', slashes / 2));
                 if slashes % 2 == 1 {
                     current.push('"');
                     index += 1;
                 }
             } else {
-                current.extend(core::iter::repeat_n('\\', slashes));
+                current.extend(iter::repeat_n('\\', slashes));
             }
             continue;
         }
@@ -768,7 +782,7 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
             }
         } else if ch.is_whitespace() && !quoted {
             if in_token {
-                tokens.push(core::mem::take(&mut current));
+                tokens.push(mem::take(&mut current));
                 in_token = false;
             }
         } else {
@@ -789,6 +803,7 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
 }
 
 #[must_use]
+#[inline]
 pub fn fragment_path(fragments: &BTreeMap<i64, &PathFragment>, id: i64) -> String {
     let mut parts: Vec<&str> = Vec::new();
     let mut current = id;
@@ -847,6 +862,7 @@ fn sorted_paths(ids: &[i64], artifacts: &BTreeMap<i64, &str>) -> Vec<String> {
     paths.into_iter().map(str::to_owned).collect()
 }
 
+#[inline]
 pub fn database(
     commands: &[CompileCommand],
     execroot: &Path,
@@ -920,6 +936,7 @@ fn same_source(file: &str, source: &str, execroot: &Path) -> bool {
 }
 
 /// Reads and validates a checked-in clang-tidy policy.
+#[inline]
 pub fn read_policy(path: &Path) -> Result<String, Error> {
     let text = path.to_string_lossy().into_owned();
     if !text.ends_with(POLICY_EXTENSION) {
@@ -938,6 +955,7 @@ pub fn read_policy(path: &Path) -> Result<String, Error> {
     Ok(body)
 }
 
+#[inline]
 pub fn write_bundle(directory: &Path, entries: &[Entry], policy: &str) -> Result<(), Error> {
     fs::create_dir_all(directory).map_err(|err| Error::UnwritableOutput {
         path: directory.to_string_lossy().into_owned(),
@@ -960,10 +978,13 @@ pub fn write_bundle(directory: &Path, entries: &[Entry], policy: &str) -> Result
     Ok(())
 }
 
+#[inline]
 pub fn read_input(path: &str) -> Result<String, Error> {
+    use std::io;
+    use std::io::Read;
     if path == "-" {
         let mut text = String::new();
-        std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(|err| {
+        Read::read_to_string(&mut io::stdin(), &mut text).map_err(|err| {
             Error::UnreadablePolicy {
                 path: "stdin".to_owned(),
                 reason: err.to_string(),

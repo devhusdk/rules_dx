@@ -243,7 +243,7 @@ impl<'ext> Extraction<'ext> {
     fn resolve(&self, name: &str, target: &str) -> Option<String> {
         let mut parts: Vec<&str> = name.split('/').collect();
         let _parent = parts.pop();
-        let mut hops = 0_usize;
+        let mut hops = 0usize;
         self.follow(&mut parts, target, &mut hops)?;
         Some(parts.join("/"))
     }
@@ -932,7 +932,7 @@ where
 }
 
 fn read_head(file: &mut impl Read, head: &mut [u8]) -> io::Result<usize> {
-    let mut filled = 0_usize;
+    let mut filled = 0usize;
     while let Some(rest) = head.get_mut(filled..).filter(|rest| !rest.is_empty()) {
         let count = file.read(rest)?;
         if count == 0 {

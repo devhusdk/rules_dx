@@ -80,7 +80,7 @@ impl core::error::Error for Error {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -94,7 +94,7 @@ impl Format {
     /// Name.
     #[must_use]
     #[inline]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Elf => "elf",
             Self::MachO => "macho",
@@ -135,7 +135,7 @@ fn apple_platform(raw: u32) -> String {
 }
 
 fn apple_version(raw: u32) -> String {
-    let (major, minor, patch) = (raw >> 16_i32, (raw >> 8_i32) & 0xff, raw & 0xff);
+    let (major, minor, patch) = (raw >> 16i32, (raw >> 8i32) & 0xff, raw & 0xff);
     if patch == 0 {
         format!("{major}.{minor}")
     } else {
@@ -598,7 +598,7 @@ fn rich_entries(bytes: &[u8]) -> Option<Vec<String>> {
         if count ^ key == 0 {
             continue;
         }
-        let producer = format!("msvc {}.{}", id >> 16_i32, id & 0xffff);
+        let producer = format!("msvc {}.{}", id >> 16i32, id & 0xffff);
         if !found.contains(&producer) {
             found.push(producer);
         }

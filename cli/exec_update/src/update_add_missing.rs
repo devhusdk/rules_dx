@@ -18,7 +18,7 @@ pub(super) struct Added {
     pub version: String,
 }
 
-fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
+const fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
     match ecosystem {
         Ecosystem::Cargo => Some(ConfiguredKind::Cargo),
         Ecosystem::Npm => Some(ConfiguredKind::Npm),
@@ -96,7 +96,10 @@ fn plan(
 ) -> Result<Option<Added>, DxError> {
     let set = &target.set;
     let near = match item.via {
-        Via::Import { ref file, .. } => file.as_str(),
+        Via::Import {
+            ref file,
+            line: _line,
+        } => file.as_str(),
         Via::Label(ref label) => label
             .trim_start_matches('/')
             .split(':')
@@ -124,7 +127,10 @@ fn plan(
         .map_err(|error| DxError::failure(error.to_string()))
     };
     match request_for("0.0.0")?.plan_insert(&texts[&manifest]) {
-        Err(AddError::Declared { .. }) => return Ok(None),
+        Err(AddError::Declared {
+            manifest: _manifest,
+            selector: _selector,
+        }) => return Ok(None),
         Err(_) if named => return Ok(None),
         Err(error) => return Err(DxError::failure(error.to_string())),
         Ok(_) => {}

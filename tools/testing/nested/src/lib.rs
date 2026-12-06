@@ -2008,7 +2008,7 @@ fn windows_root(tmpdir: &Path) -> PathBuf {
     for component in tmpdir.components().take(2) {
         root.push(component);
     }
-    root.join(format!("n{:06x}", hash >> 40_i32))
+    root.join(format!("n{:06x}", hash >> 40i32))
 }
 
 fn windows_output_base(home: &Path, root: &Path) -> String {
@@ -2016,7 +2016,7 @@ fn windows_output_base(home: &Path, root: &Path) -> String {
     format!(
         "--output_base={}",
         home.join(USER_ROOT)
-            .join(format!("{:02x}", hash >> 56_i32))
+            .join(format!("{:02x}", hash >> 56i32))
             .display()
     )
 }
@@ -2780,9 +2780,9 @@ fn exit_status(exit: Exit) -> ExitStatus {
     use dx_process_core::lifecycle::Exit;
     use std::os::unix::process::ExitStatusExt as _;
     match exit {
-        Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8_i32),
+        Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8i32),
         Exit::Signal(signal) => ExitStatus::from_raw(signal),
-        _ => ExitStatus::from_raw(1_i32 << 8_i32),
+        _ => ExitStatus::from_raw(1i32 << 8i32),
     }
 }
 

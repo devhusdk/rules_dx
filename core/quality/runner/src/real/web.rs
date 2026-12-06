@@ -502,7 +502,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             }
             .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            if !matches!(out.code, Some(0 | 1)) {
+            if !matches!(out.code, Some(0i32 | 1i32)) {
                 let code = out
                     .code
                     .map_or_else(|| "signal".to_owned(), |code| code.to_string());

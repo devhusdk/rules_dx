@@ -46,6 +46,6 @@ pub fn run_dune(args: &[String]) -> i32 {
 fn exit_code(result: Result<i32, String>) -> i32 {
     result.unwrap_or_else(|error| {
         eprintln!("ocaml_cc_driver: {error}");
-        1
+        1i32
     })
 }

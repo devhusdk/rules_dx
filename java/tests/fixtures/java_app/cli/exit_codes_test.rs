@@ -42,14 +42,14 @@ mod tests {
     #[test]
     fn bundled_invoices_are_found_from_any_directory() {
         let run = invoice().run(&["total"], None);
-        assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "total 68.00\n");
     }
 
     #[test]
     fn relative_file_resolves_against_the_invoking_directory() {
         let run = invoice().run_beside("INVOICE_JSON", &["--file", "invoices.json", "customers"]);
-        assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+        assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
         assert_eq!(stdout(&run), "acme 57.00\nglobex 11.00\n");
     }
 }

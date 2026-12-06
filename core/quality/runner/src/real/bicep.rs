@@ -96,7 +96,7 @@ impl RealBackend {
                 .into_iter()
                 .filter(|found| found.file == own)
                 .collect();
-            if mine.is_empty() && had_results && out.code != Some(0) {
+            if mine.is_empty() && had_results && out.code != Some(0i32) {
                 return Err(execution(
                     tool_id,
                     format!("bicep lint failed in a module that {workspace} references"),

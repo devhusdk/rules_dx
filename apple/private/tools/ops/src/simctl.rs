@@ -115,7 +115,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let udid = udid(tools, env)?;
     match (op.as_str(), rest) {
         ("boot", &[]) => done(tools.xcrun_inherit(&["simctl", "bootstatus", &udid, "-b"])),
-        ("install", &[ref app]) => install(tools, env, &udid, app),
+        ("install", [app]) => install(tools, env, &udid, app),
         ("launch", &[]) => {
             let bundle_id = env("DX_SIMCTL_BUNDLE_ID")
                 .ok_or_else(|| usage("DX_SIMCTL_BUNDLE_ID names the installed app"))?;

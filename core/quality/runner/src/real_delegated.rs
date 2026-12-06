@@ -301,13 +301,14 @@ fn erlfmt_rewrites(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
+    use std::fs;
     assert_hermetic(env);
     let file = last_file(argv);
-    let broken = std::fs::read_to_string(&file)
+    let broken = fs::read_to_string(&file)
         .expect("read staged file")
         .contains("broken");
     assert_eq!(argv[1], OsString::from("--write"));
-    std::fs::write(&file, "-module(a).\n").expect("fix writes back");
+    fs::write(&file, "-module(a).\n").expect("fix writes back");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -338,18 +339,19 @@ fn jsonnet_lint_behavior(
     _cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
+    use std::fs;
     assert_hermetic(env);
     let file = last_file(argv);
-    let text = std::fs::read_to_string(&file).expect("read staged file");
+    let text = fs::read_to_string(&file).expect("read staged file");
     let (code, stderr) = if text.contains("crash") {
-        (1, "ERROR: boom\n".to_owned())
+        (1i32, "ERROR: boom\n".to_owned())
     } else if text.contains("unused") {
         (
-            2,
+            2i32,
             format!("{file}:1:7-17 Unused variable: x\n\nlocal x = 1;\n\n\nProblems found!\n"),
         )
     } else {
-        (0, String::new())
+        (0i32, String::new())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -369,7 +371,7 @@ pub(super) fn jsonnet_lint_reports_problems_and_never_trusts_a_failed_run() {
     let warned = lint("local x = 1; unused\n").expect("check");
     assert_eq!(warned.len(), 1);
     assert_eq!(warned[0].message, "Unused variable: x");
-    assert!(lint("crash\n").is_err());
+    lint("crash\n").unwrap_err();
 }
 
 fn fortitude_behavior(
@@ -381,17 +383,17 @@ fn fortitude_behavior(
     let file = last_file(argv);
     let text = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stdout) = if text.contains("crash") {
-        (2, "error: boom\n".to_owned())
+        (2i32, "error: boom\n".to_owned())
     } else if text.contains("implicit") {
         (
-            1,
+            1i32,
             format!(
                 r#"[{{"code":"C001","severity":"error","filename":"{file}","location":{{"column":1,"row":1}},"end_location":{{"column":1,"row":2}},"message":"program uses implicit typing"}}]"#,
                 file = json_escape(&file)
             ),
         )
     } else {
-        (0, "[]".to_owned())
+        (0i32, "[]".to_owned())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -415,7 +417,7 @@ pub(super) fn fortitude_reports_findings_skips_fixed_form_and_never_trusts_a_fai
         lint("a.f", "crash\n").expect("check"),
         [] as [quality_result::proto::Diagnostic; 0]
     );
-    assert!(lint("a.f90", "crash\n").is_err());
+    lint("a.f90", "crash\n").unwrap_err();
 }
 
 fn zanuda_behavior(
@@ -546,17 +548,17 @@ fn hlint_behavior(
     let file = last_file(argv);
     let text = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stdout) = if text.contains("crash") {
-        (1, String::new())
+        (1i32, String::new())
     } else if text.contains("redundant") {
         (
-            1,
+            1i32,
             format!(
                 r#"[{{"module":[],"decl":[],"severity":"Warning","hint":"Use id","file":"{file}","startLine":1,"startColumn":5,"endLine":1,"endColumn":12,"from":"x","to":"id","note":[],"refactorings":"[]"}}]"#,
                 file = json_escape(&file)
             ),
         )
     } else {
-        (0, "[]".to_owned())
+        (0i32, "[]".to_owned())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -576,7 +578,7 @@ pub(super) fn hlint_reports_findings_with_the_staged_default_and_never_trusts_a_
     let warned = lint("f = redundant\n").expect("check");
     assert_eq!(warned.len(), 1);
     assert_eq!(warned[0].rule_id, "Use id");
-    assert!(lint("crash\n").is_err());
+    lint("crash\n").unwrap_err();
 }
 
 fn zig_ast_check_behavior(
@@ -591,16 +593,16 @@ fn zig_ast_check_behavior(
     let text = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stderr) = if text.contains("crash") {
         (
-            1,
+            1i32,
             "error: unable to open file 'x' for ast-check: FileNotFound\n".to_owned(),
         )
     } else if text.contains("unused") {
         (
-            1,
+            1i32,
             format!("{file}:1:1: error: unused local variable\nunused\n^\n"),
         )
     } else {
-        (0, String::new())
+        (0i32, String::new())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -620,7 +622,7 @@ pub(super) fn zig_ast_check_runs_one_process_per_file_and_never_trusts_a_failed_
     let warned = lint("unused\n").expect("check");
     assert_eq!(warned.len(), 1);
     assert_eq!(warned[0].rule_id, "ast_check");
-    assert!(lint("crash\n").is_err());
+    lint("crash\n").unwrap_err();
     let mut two = single("a.zig", "unused\n");
     two.extend(single("b.zig", "unused\n"));
     let both = backend
@@ -672,20 +674,20 @@ fn julialint_behavior(
     let file = last_file(argv);
     let source = std::fs::read_to_string(&file).expect("read staged file");
     let (code, body) = if source.contains("crash") {
-        (2, String::new())
+        (2i32, String::new())
     } else if source.contains("stray") {
         let line = r#"{"v":1,"file":"/elsewhere/b.jl","line":1,"col":1,"severity":"error","rule":"r","message":"m"}"#;
-        (0, format!("{line}\n"))
+        (0i32, format!("{line}\n"))
     } else if source.contains("missing") {
         let line = format!(
             r#"{{"v":1,"file":"{file}","line":1,"col":3,"severity":"error","rule":"missing-reference","message":"Missing reference: x"}}"#,
             file = json_escape(&file)
         );
-        (0, format!("{line}\n"))
+        (0i32, format!("{line}\n"))
     } else {
-        (0, String::new())
+        (0i32, String::new())
     };
-    if code == 0 {
+    if code == 0i32 {
         std::fs::write(&report, body)?;
     }
     Ok(ChildOutput {
@@ -707,8 +709,8 @@ pub(super) fn julialint_maps_findings_and_never_trusts_a_failed_run() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].path, "a.jl");
     assert_eq!(found[0].rule_id, "julialint/missing-reference");
-    assert!(lint("crash\n").is_err());
-    assert!(lint("stray\n").is_err());
+    lint("crash\n").unwrap_err();
+    lint("stray\n").unwrap_err();
     assert_eq!(
         backend
             .apply_fix("julialint", "a.jl", "x = 1\n", "lint")
@@ -770,15 +772,15 @@ fn pkl_lsp_behavior(
     let file = last_file(argv);
     let source = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stdout) = if source.contains("crash") {
-        (2, String::new())
+        (2i32, String::new())
     } else if source.contains("unused") {
         let line = format!(
             r#"{{"file":"{file}","line":1,"col":7,"severity":2,"code":"unused","message":"Unused local"}}"#,
             file = json_escape(&file)
         );
-        (1, format!("{line}\n"))
+        (1i32, format!("{line}\n"))
     } else {
-        (0, String::new())
+        (0i32, String::new())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -815,7 +817,7 @@ pub(super) fn pkl_lsp_maps_findings_and_needs_every_companion() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].path, "a.pkl");
     assert_eq!(found[0].rule_id, "unused");
-    assert!(lint("crash\n").is_err());
+    lint("crash\n").unwrap_err();
     for companion in &companions {
         let partial = RealTool {
             path_tools: vec![companion.clone()],
@@ -859,7 +861,7 @@ fn dart_behavior(
     let text = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stdout, stderr) = if text.contains("broken") {
         (
-            65,
+            65i32,
             "Formatted no files in 0.00 seconds.\n".to_owned(),
             format!(
                 "Could not format because the source could not be parsed:\n\nline 2, column 1 of {file}: Expected an identifier.\n"
@@ -867,26 +869,26 @@ fn dart_behavior(
         )
     } else if text.contains("silent") {
         (
-            1,
+            1i32,
             "Formatted 1 file (0 changed) in 0.00 seconds.\n".to_owned(),
             String::new(),
         )
     } else if text.contains("{ }") && writing {
         std::fs::write(&file, text.replace("{ }", "{}")).expect("rewrite staged file");
         (
-            0,
+            0i32,
             "Formatted 1 file (1 changed) in 0.00 seconds.\n".to_owned(),
             String::new(),
         )
     } else if text.contains("{ }") {
         (
-            1,
+            1i32,
             format!("Changed {file}\nFormatted 1 file (1 changed) in 0.00 seconds.\n"),
             String::new(),
         )
     } else {
         (
-            0,
+            0i32,
             "Formatted 1 file (0 changed) in 0.00 seconds.\n".to_owned(),
             String::new(),
         )
@@ -912,7 +914,7 @@ pub(super) fn dart_formats_without_a_home_and_never_trusts_a_silent_exit() {
     let broken = check("broken\n").expect("check");
     assert_eq!(broken.len(), 1);
     assert_eq!(broken[0].rule_id, "syntax");
-    assert!(check("silent\n").is_err());
+    check("silent\n").unwrap_err();
     let fixed = backend
         .apply_fix("dart", "a.dart", "void main() { }\n", "format")
         .expect("fix round");
@@ -944,7 +946,7 @@ fn dart_analyze_behavior(
     };
     let (code, diagnostics) = if text.contains("badoptions") {
         (
-            3,
+            3i32,
             vec![diagnostic(
                 &options,
                 "undefined_lint",
@@ -954,19 +956,19 @@ fn dart_analyze_behavior(
         )
     } else if text.contains("mismatch") {
         (
-            0,
+            0i32,
             vec![diagnostic(&file, "unused_import", "WARNING", "HINT")],
         )
     } else if text.contains("both") {
         (
-            3,
+            3i32,
             vec![
                 diagnostic(&file, "unused_import", "WARNING", "HINT"),
                 diagnostic(&file, "invalid_assignment", "ERROR", "COMPILE_TIME_ERROR"),
             ],
         )
     } else {
-        (0, Vec::new())
+        (0i32, Vec::new())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -995,8 +997,8 @@ pub(super) fn dart_analyze_splits_lint_from_typecheck_and_never_trusts_a_bad_run
     assert_eq!(lint[0].rule_id, "unused_import");
     assert_eq!(types.len(), 1);
     assert_eq!(types[0].rule_id, "invalid_assignment");
-    assert!(run("lint", "badoptions\n").is_err());
-    assert!(run("typecheck", "mismatch\n").is_err());
+    run("lint", "badoptions\n").unwrap_err();
+    run("typecheck", "mismatch\n").unwrap_err();
     let kept = backend
         .apply_fix("dart", "a.dart", "both\n", "lint")
         .expect("fix round");
@@ -1052,7 +1054,7 @@ pub(super) fn xml_check_reports_parse_errors_and_never_trusts_a_failed_run() {
     let broken = lint("<a/><b/>\n").expect("check");
     assert_eq!(broken.len(), 1);
     assert_eq!(broken[0].rule_id, "syntax");
-    assert!(lint("crash\n").is_err());
+    lint("crash\n").unwrap_err();
 }
 
 fn tinymist_behavior(
@@ -1064,11 +1066,14 @@ fn tinymist_behavior(
     let file = last_file(argv);
     let text = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stderr) = if text.contains("crash") {
-        (2, "error: boom\n".to_owned())
+        (2i32, "error: boom\n".to_owned())
     } else if text.contains("broken") {
-        (1, format!("{file}:1:1: error: unknown variable: broken\n"))
+        (
+            1i32,
+            format!("{file}:1:1: error: unknown variable: broken\n"),
+        )
     } else {
-        (0, String::new())
+        (0i32, String::new())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -1088,7 +1093,7 @@ pub(super) fn tinymist_lints_each_file_and_never_trusts_a_failed_run() {
     let found = lint("#broken\n").expect("check");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].rule_id, "tinymist/lint");
-    assert!(lint("crash\n").is_err());
+    lint("crash\n").unwrap_err();
 }
 
 fn perltidy_behavior(
@@ -1176,20 +1181,20 @@ fn perlcritic_behavior(
     let file = last_file(argv);
     let text = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stdout) = if text.contains("silent") {
-        (2, String::new())
+        (2i32, String::new())
     } else if text.contains("phantom") {
-        (0, format!("dx\t{file}\t1\t1\t5\tP::Q\tm\n"))
+        (0i32, format!("dx\t{file}\t1\t1\t5\tP::Q\tm\n"))
     } else if text.contains("unreadable") {
-        (3, String::new())
+        (3i32, String::new())
     } else if text.contains("no strict") {
         (
-            2,
+            2i32,
             format!(
                 "dx\t{file}\t1\t1\t5\tTestingAndDebugging::RequireUseStrict\tCode before strictures are enabled\n"
             ),
         )
     } else {
-        (0, String::new())
+        (0i32, String::new())
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -1210,9 +1215,9 @@ pub(super) fn perlcritic_lints_and_never_trusts_an_exit_that_disagrees_with_its_
     let found = lint("# no strict\n").expect("check");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].rule_id, "TestingAndDebugging::RequireUseStrict");
-    assert!(lint("silent\n").is_err());
-    assert!(lint("phantom\n").is_err());
-    assert!(lint("unreadable\n").is_err());
+    lint("silent\n").unwrap_err();
+    lint("phantom\n").unwrap_err();
+    lint("unreadable\n").unwrap_err();
 }
 
 #[test]
@@ -1469,9 +1474,9 @@ fn opa_dependency_behavior(
         }
     }
     let (code, stderr) = if errors.is_empty() {
-        (0, String::new())
+        (0i32, String::new())
     } else {
-        (1, format!("{{\"errors\":[{}]}}", errors.join(",")))
+        (1i32, format!("{{\"errors\":[{}]}}", errors.join(",")))
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -2270,7 +2275,7 @@ fn delegated_tsc_fails_closed_without_its_inputs() {
 const JAVAC_SOURCE: &str = "class A {\n  int f() { return \"s\"; }\n}\n";
 
 fn javac_log(exit: i32, file: &str) -> String {
-    let diagnostics = if exit == 0 {
+    let diagnostics = if exit == 0i32 {
         String::new()
     } else {
         format!(
@@ -2330,7 +2335,7 @@ fn delegated_javac_fails_closed_without_its_log() {
 const KOTLINC_SOURCE: &str = "fun f(): Int {\n  return \"s\"\n}\n";
 
 fn kotlinc_log(exit: i32, file: &str) -> String {
-    let diagnostics = if exit == 0 {
+    let diagnostics = if exit == 0i32 {
         String::new()
     } else {
         format!(
@@ -2390,7 +2395,7 @@ fn delegated_kotlinc_fails_closed_without_its_log() {
 const SCALAC_SOURCE: &str = "object A { val n: Int = \"s\" }\n";
 
 fn scalac_log(exit: i32, file: &str) -> String {
-    let diagnostics = if exit == 0 {
+    let diagnostics = if exit == 0i32 {
         String::new()
     } else {
         format!(

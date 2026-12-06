@@ -330,12 +330,12 @@ pub(crate) fn child_env(
     env: &dyn Fn(&str) -> Option<OsString>,
 ) -> io::Result<Vec<(String, String)>> {
     let mut out = descriptor.env.clone();
-    for &(ref name, ref key) in &descriptor.env_dir {
+    for (name, key) in &descriptor.env_dir {
         let file = locate(resolver, key)?;
         let dir = file.parent().unwrap_or(&file);
         out.push((name.clone(), dir.to_string_lossy().into_owned()));
     }
-    for &(ref name, ref value) in &descriptor.env_default {
+    for (name, value) in &descriptor.env_default {
         if env(name).is_none_or(|current| current.is_empty()) {
             out.push((name.clone(), value.clone()));
         }
@@ -374,7 +374,7 @@ pub(crate) fn copy_into(
     copy: &[(String, String)],
     workspace: &Path,
 ) -> io::Result<()> {
-    for &(ref key, ref path) in copy {
+    for (key, path) in copy {
         let source = locate(resolver, key)?;
         let dest = workspace.join(path);
         let describe =
@@ -391,6 +391,7 @@ pub(crate) fn copy_into(
 }
 
 pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
+    use dx_error::stdio;
     let resolver = Resolver::for_executable(exe);
     let path = resolver
         .as_ref()
@@ -406,7 +407,7 @@ pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
     };
     let descriptor = parse(&text)?;
     if let Some(ref message) = descriptor.fail {
-        dx_error::stdio::eprint_line(format_args!("{message}"));
+        stdio::eprint_line(format_args!("{message}"));
         return Ok(2);
     }
     let found = resolver?;

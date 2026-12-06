@@ -1070,7 +1070,11 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
         nonce,
         out,
         err,
-        ..
+        ci: _ci,
+        audit_today: _audit_today,
+        actions: _actions,
+        proc_root: _proc_root,
+        edit_commit_json: _edit_commit_json,
     } = env;
     let planned_reports = match plan_reports(
         workspace,

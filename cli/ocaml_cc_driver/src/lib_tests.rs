@@ -11,10 +11,10 @@ fn driver_names_are_the_conda_ocaml_programs() {
 
 #[test]
 fn other_program_names_fail() {
-    assert_eq!(run_tool(OsStr::new("ocaml_cc_driver"), Vec::new()), 1);
+    assert_eq!(run_tool(OsStr::new("ocaml_cc_driver"), Vec::new()), 1i32);
 }
 
 #[test]
 fn dune_without_a_mode_fails() {
-    assert_eq!(run_dune(&[]), 1);
+    assert_eq!(run_dune(&[]), 1i32);
 }

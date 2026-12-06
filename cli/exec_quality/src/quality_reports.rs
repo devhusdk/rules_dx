@@ -292,7 +292,7 @@ mod tests {
         let status = [finding(Snapshot::Initial, 9)];
         let (snapshots, result) =
             load_snapshots(workspace.path(), &collected(), &sources(), &status);
-        assert!(result.is_ok());
+        result.unwrap();
         assert_eq!(
             snapshots
                 .get(&(Snapshot::Initial, "a.py".to_owned()))
@@ -311,7 +311,7 @@ mod tests {
         ];
         let (snapshots, result) =
             load_snapshots(workspace.path(), &collected(), &sources(), &status);
-        assert!(result.is_ok());
+        result.unwrap();
         assert_eq!(snapshots.len(), 2);
         assert_eq!(
             snapshots[&(Snapshot::Initial, "a.py".to_owned())].as_bytes(),

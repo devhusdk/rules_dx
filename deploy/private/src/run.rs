@@ -127,7 +127,7 @@ impl DeployRun {
     /// Creates a run for `tool` that writes to `outdir`.
     #[inline]
     #[must_use]
-    pub fn new(tool: &'static str, outdir: PathBuf) -> Self {
+    pub const fn new(tool: &'static str, outdir: PathBuf) -> Self {
         Self { outdir, tool }
     }
 
@@ -200,7 +200,7 @@ impl DeployRun {
     /// Returns the tool name.
     #[inline]
     #[must_use]
-    pub fn tool(&self) -> &'static str {
+    pub const fn tool(&self) -> &'static str {
         self.tool
     }
 }

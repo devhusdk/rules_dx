@@ -43,13 +43,13 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
     let eol = crate::block::eol(ours);
 
     let mut out = String::with_capacity(ours.len().max(theirs.len()));
-    let mut hunks = 0_usize;
-    let (mut i, mut o, mut t) = (0_usize, 0_usize, 0_usize);
+    let mut hunks = 0usize;
+    let (mut i, mut o, mut t) = (0usize, 0usize, 0usize);
     loop {
         let synced = to_ours.get(i) == Some(&Some(o)) && to_theirs.get(i) == Some(&Some(t));
         if let (true, Some(line)) = (synced, base.get(i)) {
             out.push_str(line);
-            (i, o, t) = (i + 1_usize, o + 1_usize, t + 1_usize);
+            (i, o, t) = (i + 1usize, o + 1usize, t + 1usize);
             continue;
         }
         if i >= base.len() && o >= our.len() && t >= their.len() {
@@ -66,7 +66,7 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
         } else if y == b || x == y {
             x.iter().for_each(|l| out.push_str(l));
         } else {
-            hunks += 1_usize;
+            hunks += 1usize;
             marker(&mut out, "<<<<<<<", labels.ours, eol);
             side(&mut out, x, eol);
             marker(&mut out, "|||||||", labels.base, eol);
@@ -106,7 +106,7 @@ fn matches(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
             len,
         } = op
         {
-            for n in 0_usize..len {
+            for n in 0usize..len {
                 if let Some(slot) = map.get_mut(old_index + n) {
                     *slot = Some(new_index + n);
                 }
@@ -208,7 +208,11 @@ mod tests {
             ours: "your file",
             theirs: "new base",
         };
-        let Merge3::Conflicts { text, .. } = merge3("a\n", "b\n", "c\n", labels) else {
+        let Merge3::Conflicts {
+            text,
+            hunks: _hunks,
+        } = merge3("a\n", "b\n", "c\n", labels)
+        else {
             panic!("expected a conflict");
         };
         assert_eq!(
@@ -263,7 +267,7 @@ mod tests {
         let a = "a\nb\nc\nd\ne\n";
         let o = "A1\nb\nc\nd\nE1\n";
         let t = "A2\nb\nc\nd\nE2\n";
-        let Merge3::Conflicts { hunks, .. } = run(a, o, t) else {
+        let Merge3::Conflicts { hunks, text: _text } = run(a, o, t) else {
             panic!("expected conflicts");
         };
         assert_eq!(hunks, 2);

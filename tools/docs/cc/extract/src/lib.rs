@@ -135,8 +135,8 @@ impl Node {
     fn attr(&self, key: &str) -> &str {
         self.attrs
             .iter()
-            .find(|&&(ref k, _)| k == key)
-            .map_or("", |&(_, ref v)| v.as_str())
+            .find(|&(k, _)| k == key)
+            .map_or("", |(_, v)| v.as_str())
     }
 
     fn first(&self, name: &str) -> Option<&Self> {
@@ -145,7 +145,7 @@ impl Node {
 
     fn nodes(&self) -> impl Iterator<Item = &Self> {
         self.children.iter().filter_map(|child| match child {
-            &Child::Node(ref node) => Some(node),
+            Child::Node(node) => Some(node),
             &Child::Text(_) => None,
         })
     }
@@ -154,8 +154,8 @@ impl Node {
         let mut out = String::new();
         for child in &self.children {
             match child {
-                &Child::Text(ref text) => out.push_str(text),
-                &Child::Node(ref node) => out.push_str(&node.text()),
+                Child::Text(text) => out.push_str(text),
+                Child::Node(node) => out.push_str(&node.text()),
             }
         }
         out
@@ -262,8 +262,8 @@ struct Described {
 fn inline(node: &Node, out: &mut String) {
     for child in &node.children {
         match child {
-            &Child::Text(ref text) => out.push_str(text),
-            &Child::Node(ref inner) => match inner.name.as_str() {
+            Child::Text(text) => out.push_str(text),
+            Child::Node(inner) => match inner.name.as_str() {
                 "computeroutput" => {
                     let mut code = String::new();
                     inline(inner, &mut code);
@@ -302,9 +302,9 @@ fn listing(node: &Node) -> String {
         for highlight in line.all("highlight") {
             for child in &highlight.children {
                 match child {
-                    &Child::Text(ref t) => text.push_str(t),
-                    &Child::Node(ref n) if n.name == "sp" => text.push(' '),
-                    &Child::Node(ref n) => text.push_str(&n.text()),
+                    Child::Text(t) => text.push_str(t),
+                    Child::Node(n) if n.name == "sp" => text.push(' '),
+                    Child::Node(n) => text.push_str(&n.text()),
                 }
             }
         }

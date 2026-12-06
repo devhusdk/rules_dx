@@ -102,7 +102,10 @@ impl Git<'_> {
         (self.configure)(&mut cmd);
         match run_captured(&mut cmd, DEFAULT_TIMEOUT) {
             Ok(output) => Ok(Some(output)),
-            Err(RunError::Spawn { .. }) => Ok(None),
+            Err(RunError::Spawn {
+                command: _command,
+                source: _source,
+            }) => Ok(None),
             Err(error) => Err(DxError::infra(error.to_string())),
         }
     }

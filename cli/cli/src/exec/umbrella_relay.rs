@@ -109,11 +109,12 @@ impl<'input> Relay<'input> {
     }
 
     fn line(&mut self, line: &[u8]) -> Result<(), i32> {
+        use core::str;
         if line.is_empty() {
             return Ok(());
         }
         let nested = self.nest(
-            core::str::from_utf8(line)
+            str::from_utf8(line)
                 .map_err(|error| {
                     tracing::info!(%error, "phase stdout line is not UTF-8");
                     dx_output::OutputError::NotAnEvent

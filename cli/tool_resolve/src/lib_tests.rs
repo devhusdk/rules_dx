@@ -75,10 +75,10 @@ fn context_dir_falls_back_to_the_invocation_root_then_cwd() {
 
 #[test]
 fn failure_summaries_stay_on_one_line() {
-    assert_eq!(exit_detail(Some(1), b""), "exit 1");
+    assert_eq!(exit_detail(Some(1i32), b""), "exit 1");
     assert_eq!(exit_detail(None, b""), "exit -1");
     assert_eq!(
-        exit_detail(Some(1), b"  \nsecond\nthird\n"),
+        exit_detail(Some(1i32), b"  \nsecond\nthird\n"),
         "exit 1: second"
     );
     assert_eq!(first_line(b""), None);
@@ -147,7 +147,7 @@ fn env_lines_render_name_equals_value() {
 
 #[test]
 fn env_lines_reject_bad_variable_names() {
-    assert!(env_line("DX-BIN", Path::new("/base/tool")).is_err());
+    env_line("DX-BIN", Path::new("/base/tool")).unwrap_err();
 }
 
 #[test]
@@ -252,7 +252,7 @@ fn resolve_rejects_bad_labels_before_touching_bazel() {
             panic!("output_base must not run for a bad label")
         }
     }
-    assert!(resolve(&PanicBazel, "not a label", &[]).is_err());
+    resolve(&PanicBazel, "not a label", &[]).unwrap_err();
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn labels_reject_a_leading_dash_and_control_characters() {
     assert!(validate_label("-k").is_err());
     assert!(validate_label("//pkg:tool\0").is_err());
     assert!(validate_label("//pkg:to\u{7}ol").is_err());
-    assert!(validate_label("@repo//pkg:tool").is_ok());
+    validate_label("@repo//pkg:tool").unwrap();
 }
 
 #[test]
@@ -368,7 +368,7 @@ fn env_file_appends_reject_lines_that_are_not_exactly_one_line() {
 
 #[test]
 fn env_lines_reject_nul_in_the_path() {
-    assert!(env_line("TOOL", Path::new("/base/to\0ol")).is_err());
+    env_line("TOOL", Path::new("/base/to\0ol")).unwrap_err();
 }
 
 #[cfg(unix)]
@@ -376,11 +376,11 @@ fn env_lines_reject_nul_in_the_path() {
 fn env_lines_reject_paths_that_are_not_utf8() {
     use std::os::unix::ffi::OsStrExt as _;
     let path = Path::new(OsStr::from_bytes(b"/base/\xff/tool"));
-    assert!(env_line("TOOL", path).is_err());
+    env_line("TOOL", path).unwrap_err();
 }
 
 #[test]
 fn failure_summaries_are_capped() {
     let long = "x".repeat(100_000);
-    assert!(exit_detail(Some(1), long.as_bytes()).len() < 1_000);
+    assert!(exit_detail(Some(1i32), long.as_bytes()).len() < 1_000);
 }

@@ -135,7 +135,7 @@ pub fn run_process(args: &[String]) -> i32 {
 /// Usage.
 #[must_use]
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: avro_extract --package NAME --out FILE (--schema FILE=SRC | --schema-dir DIR=SRC)... [--generated SRC]..."
 }
 
@@ -202,11 +202,11 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
 #[inline]
 pub fn run(options: &Options) -> Result<(), AvroExtractError> {
     let mut inputs: Vec<(String, String, String)> = Vec::new();
-    for &(ref file, ref source) in &options.schemas {
+    for (file, source) in &options.schemas {
         let text = path_io::read_to_string(Path::new(file)).map_err(AvroExtractError::Read)?;
         inputs.push((text, source.clone(), file.clone()));
     }
-    for &(ref dir, ref source) in &options.schema_dirs {
+    for (dir, source) in &options.schema_dirs {
         let files = path_io::read_dir(Path::new(dir)).map_err(AvroExtractError::Read)?;
         for path in files.iter().filter(|path| {
             path.extension()
@@ -611,7 +611,7 @@ pub fn convert(
         });
     }
     let mut symbols: BTreeMap<String, Symbol> = BTreeMap::new();
-    for &(ref text, ref source, ref file) in inputs {
+    for (text, source, file) in inputs {
         let value: Value =
             serde_json::from_str(text).map_err(|error| AvroExtractError::InvalidJson {
                 file: file.clone(),

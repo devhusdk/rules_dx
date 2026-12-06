@@ -11,7 +11,7 @@ pub fn add(left: u64, right: u64) -> u64 {
     left + private_offset(right)
 }
 
-fn private_offset(value: u64) -> u64 {
+const fn private_offset(value: u64) -> u64 {
     value
 }
 

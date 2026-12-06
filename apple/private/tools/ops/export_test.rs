@@ -115,7 +115,7 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
                 }
             }
             CODESIGN if arg(0) == "-dvv" => Output {
-                code: Some(0),
+                code: Some(0i32),
                 stderr: DETAILS.to_owned(),
                 stdout: String::new(),
             },

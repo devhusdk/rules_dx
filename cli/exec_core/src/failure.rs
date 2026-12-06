@@ -96,7 +96,7 @@ impl Cause {
     /// Implements name.
     #[inline]
     #[must_use]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Input => "input",
             Self::Defaults => "defaults",
@@ -189,7 +189,7 @@ impl Failure {
     /// Implements without usage.
     #[inline]
     #[must_use]
-    pub fn without_usage(mut self) -> Self {
+    pub const fn without_usage(mut self) -> Self {
         self.usage = false;
         self
     }
@@ -559,7 +559,7 @@ mod tests {
             String::from_utf8(err).unwrap(),
             "dx: cancelled: stopped by signal 15\n"
         );
-        assert_eq!(code, 128 + 15);
+        assert_eq!(code, 128i32 + 15i32);
         let events = String::from_utf8(out).unwrap();
         let kinds: Vec<_> = events
             .lines()
@@ -568,7 +568,7 @@ mod tests {
         assert_eq!(kinds[0]["event"], "error");
         assert_eq!(kinds[0]["code"], "cancelled");
         assert_eq!(kinds[1]["event"], "command_finished");
-        assert_eq!(kinds[1]["exit_code"], 143);
+        assert_eq!(kinds[1]["exit_code"], 143i32);
     }
 
     #[test]
@@ -576,7 +576,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let stop = Stop::Busy("pid 7".to_owned());
         let code = slot_stop(OutputMode::Json, &mut out, &mut err, stop);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         let events: Vec<serde_json::Value> = String::from_utf8(out)
             .unwrap()
             .lines()
@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(events[0]["code"], "slots_busy");
         assert!(events[0]["message"].as_str().unwrap().contains("pid 7"));
         assert_eq!(events[1]["event"], "command_finished");
-        assert_eq!(events[1]["exit_code"], 1);
+        assert_eq!(events[1]["exit_code"], 1i32);
     }
 
     #[test]
@@ -594,7 +594,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(
             cancel(OutputMode::Text { quiet: false }, &mut out, &mut err, 2),
-            130
+            130i32
         );
         assert!(out.is_empty(), "{out:?}");
     }
@@ -611,7 +611,7 @@ mod tests {
         assert_eq!(lines[0]["event"], "error");
         assert_eq!(lines[0]["code"], "internal_error");
         assert_eq!(lines[1]["event"], "command_finished");
-        assert_eq!(lines[1]["exit_code"], 101);
+        assert_eq!(lines[1]["exit_code"], 101i32);
     }
 
     use super::*;
@@ -713,15 +713,15 @@ mod tests {
     #[test]
     fn disk_full_from_a_query_has_host_cause_and_exit_36() {
         let error = query_error(QueryFailure::DiskFull {
-            status: 36,
+            status: 36i32,
             path: PathBuf::from("/ob"),
-            free: 1 << 20,
+            free: 1 << 20i32,
             excerpt: None,
         });
         let failure = Failure::resolve(&error);
         assert_eq!(failure.code, CODE_DISK_FULL);
-        assert_eq!(failure.exit, 36);
-        assert_eq!(failure.status, Some(36));
+        assert_eq!(failure.exit, 36i32);
+        assert_eq!(failure.status, Some(36i32));
         assert_eq!(failure.phase, Some("resolve"));
         assert_eq!(failure.cause().name(), "host");
     }
@@ -733,11 +733,11 @@ mod tests {
             truncated: true,
         };
         let failure = Failure::resolve(&query_error(QueryFailure::Exit {
-            status: Some(7),
+            status: Some(7i32),
             excerpt: Some(excerpt.clone()),
         }));
         assert_eq!(failure.code, "query_failed");
-        assert_eq!(failure.status, Some(7));
+        assert_eq!(failure.status, Some(7i32));
         assert_eq!(failure.excerpt, Some(excerpt));
         assert_eq!(failure.exit, pre_exec_code());
         let launch = Failure::resolve(&query_error(QueryFailure::Launch {
@@ -806,7 +806,7 @@ mod tests {
             ),
             (
                 query_error(QueryFailure::Exit {
-                    status: Some(1),
+                    status: Some(1i32),
                     excerpt: None,
                 }),
                 "query_failed",
@@ -825,7 +825,7 @@ mod tests {
     #[test]
     fn json_failures_emit_the_error_then_the_terminal_event() {
         let failure = Failure::resolve(&query_error(QueryFailure::Exit {
-            status: Some(7),
+            status: Some(7i32),
             excerpt: Some(Excerpt {
                 text: "Loading: 1 package\nERROR: boom".to_owned(),
                 truncated: false,
@@ -834,7 +834,7 @@ mod tests {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let code = report_failure(OutputMode::Json, &mut out, &mut err, &failure);
-        assert_eq!(code, 2);
+        assert_eq!(code, 2i32);
         let events = events(&out);
         assert_eq!(events.len(), 2);
         assert_eq!(events[0]["event"], "error");
@@ -845,7 +845,7 @@ mod tests {
         assert_eq!(events[0]["excerpt"], "Loading: 1 package\nERROR: boom");
         assert_eq!(events[0]["truncated"], false);
         assert_eq!(events[1]["event"], "command_finished");
-        assert_eq!(events[1]["exit_code"], 2);
+        assert_eq!(events[1]["exit_code"], 2i32);
         assert_eq!(events[1]["results_complete"], false);
         let err = String::from_utf8(err).expect("utf8");
         assert!(
@@ -866,7 +866,7 @@ mod tests {
             &mut err,
             &failure,
         );
-        assert_eq!(code, 2);
+        assert_eq!(code, 2i32);
         assert!(out.is_empty(), "{out:?}");
         let err = String::from_utf8(err).expect("utf8");
         assert!(

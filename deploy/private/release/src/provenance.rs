@@ -81,7 +81,7 @@ impl core::error::Error for ProvenanceError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -171,7 +171,7 @@ mod tests {
     fn accepts_extra_subjects() {
         let mut statement = good(PROVENANCE_BUILDER_RELEASE);
         statement.subject.insert(0, Subject::default());
-        assert!(check(&statement, PROVENANCE_BUILDER_RELEASE).is_ok());
+        check(&statement, PROVENANCE_BUILDER_RELEASE).unwrap();
     }
 
     #[test]

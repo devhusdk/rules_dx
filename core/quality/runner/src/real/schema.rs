@@ -34,7 +34,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     commands::capnp_check(&call.tool.binary, Path::new(workspace), &root);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                if !matches!(out.code, Some(0 | 1)) {
+                if !matches!(out.code, Some(0i32 | 1i32)) {
                     let code = out
                         .code
                         .map_or_else(|| "signal".to_owned(), |code| code.to_string());
@@ -82,7 +82,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let invocation = commands::flatc_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                if !matches!(out.code, Some(0 | 1)) {
+                if !matches!(out.code, Some(0i32 | 1i32)) {
                     let code = out
                         .code
                         .map_or_else(|| "signal".to_owned(), |code| code.to_string());
@@ -135,7 +135,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let invocation = commands::thrift_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                if !matches!(out.code, Some(0 | 1)) {
+                if !matches!(out.code, Some(0i32 | 1i32)) {
                     let code = out
                         .code
                         .map_or_else(|| "signal".to_owned(), |code| code.to_string());

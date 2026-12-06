@@ -126,7 +126,7 @@ pub(crate) enum OctopusError {
 }
 
 impl OctopusError {
-    pub(crate) fn step(&self) -> OctopusStep {
+    pub(crate) const fn step(&self) -> OctopusStep {
         match *self {
             Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
             Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {

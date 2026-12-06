@@ -1190,7 +1190,8 @@ mod tests {
                 run,
                 shard,
                 attempt,
-                ..
+                name: _name,
+                reason: _reason,
             } = err
             else {
                 panic!("want MissingTestOutput, got {err:?}");

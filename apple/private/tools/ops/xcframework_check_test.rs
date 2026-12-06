@@ -95,19 +95,21 @@ impl Tree {
     }
 
     fn write(&self, path: &Path) {
+        use std::fs;
         let mut writer = dx_archive_testing::RawZip::new();
         for (name, text) in &self.0 {
             writer.add_file(name, text.as_bytes()).unwrap();
         }
-        for &(ref name, ref target) in &self.1 {
+        for (name, target) in &self.1 {
             writer.add_symlink(name, target).unwrap();
         }
-        std::fs::write(path, writer.finish().unwrap()).unwrap();
+        fs::write(path, writer.finish().unwrap()).unwrap();
     }
 }
 
 fn read(path: &str) -> Option<String> {
-    std::fs::read_to_string(path).ok()
+    use std::fs;
+    fs::read_to_string(path).ok()
 }
 
 fn tool(cmd: &Cmd) -> Output {
@@ -144,9 +146,10 @@ struct Checked {
 }
 
 fn check_with(tree: &Tree, slices: &str, resources: &str) -> Checked {
+    use std::fs;
     let root = scratch("xcframework-check").unwrap();
     let out_dir = root.path().join("out");
-    std::fs::create_dir_all(&out_dir).unwrap();
+    fs::create_dir_all(&out_dir).unwrap();
     let archive = root.path().join("Share_bundle.xcframework.zip");
     tree.write(&archive);
     let report = out_dir.join("Share_xcframework.txt");
@@ -174,7 +177,7 @@ fn check_with(tree: &Tree, slices: &str, resources: &str) -> Checked {
     ]);
     let outcome = run(&tools, &argv).map_err(|failure| failure.message);
     Checked {
-        archive: std::fs::read(&archive).unwrap(),
+        archive: fs::read(&archive).unwrap(),
         out,
         outcome,
         report,
@@ -187,11 +190,12 @@ fn check(tree: &Tree) -> Checked {
 }
 
 fn rejects(checked: &Checked, want: &str) {
+    use std::fs;
     assert_eq!(
         checked.outcome.as_ref().err().map(String::as_str),
         Some(want)
     );
-    let left: Vec<_> = std::fs::read_dir(checked.root.path().join("out"))
+    let left: Vec<_> = fs::read_dir(checked.root.path().join("out"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
@@ -200,10 +204,11 @@ fn rejects(checked: &Checked, want: &str) {
 
 #[test]
 fn a_truthful_xcframework_records_every_slice_and_is_published() {
+    use std::fs;
     let checked = check(&Tree::new());
     assert_eq!(checked.outcome, Ok(0));
     assert_eq!(
-        std::fs::read_to_string(&checked.report).unwrap(),
+        fs::read_to_string(&checked.report).unwrap(),
         "xcframework=Share
 bundle_id=com.example.share
 version=1.4
@@ -215,8 +220,8 @@ slice=simulator/arm64 library=ios-arm64_x86_64-simulator platform=iphonesimulato
 slice=simulator/x86_64 library=ios-arm64_x86_64-simulator platform=iphonesimulator minos=17.0 install_name=@rpath/Share.framework/Share
 "
     );
-    assert_eq!(std::fs::read(&checked.out).unwrap(), checked.archive);
-    let left: Vec<_> = std::fs::read_dir(checked.root.path().join("out"))
+    assert_eq!(fs::read(&checked.out).unwrap(), checked.archive);
+    let left: Vec<_> = fs::read_dir(checked.root.path().join("out"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect::<BTreeSet<_>>()
@@ -341,6 +346,7 @@ fn a_missing_module_map_or_public_header_fails() {
 
 #[test]
 fn resource_names_with_spaces_and_commas_are_checked_whole() {
+    use std::fs;
     let mut tree = Tree::new();
     for framework in [DEVICE, SIMULATOR] {
         tree.set(&format!("{framework}/Rate Card.txt"), "tea 450\n");
@@ -349,7 +355,7 @@ fn resource_names_with_spaces_and_commas_are_checked_whole() {
     let checked = check_with(&tree, SLICES, "Rate Card.txt\nfees, 2.txt");
     assert_eq!(checked.outcome, Ok(0));
     assert!(
-        std::fs::read_to_string(&checked.report)
+        fs::read_to_string(&checked.report)
             .unwrap()
             .contains("\nresources=Rate Card.txt,fees, 2.txt\n")
     );
@@ -444,6 +450,7 @@ fn a_wrong_library_index_fails() {
 
 #[test]
 fn a_broken_archive_fails() {
+    use std::fs;
     let mut tree = Tree::new();
     tree.remove(INDEX);
     rejects(&check(&tree), "Share.xcframework has no Info.plist");
@@ -471,9 +478,9 @@ fn a_broken_archive_fails() {
 
     let root = scratch("xcframework-not-zip").unwrap();
     let out_dir = root.path().join("out");
-    std::fs::create_dir_all(&out_dir).unwrap();
+    fs::create_dir_all(&out_dir).unwrap();
     let archive = root.path().join("Share_bundle.xcframework.zip");
-    std::fs::write(&archive, "PK\u{3}\u{4}share").unwrap();
+    fs::write(&archive, "PK\u{3}\u{4}share").unwrap();
     let fake = Fake::new(tool);
     let tools = Tools {
         developer_dir: None,
@@ -503,13 +510,14 @@ fn a_broken_archive_fails() {
         message.starts_with("Share_bundle.xcframework.zip does not unpack: "),
         "{message}"
     );
-    let left: Vec<_> = std::fs::read_dir(&out_dir).unwrap().collect();
+    let left: Vec<_> = fs::read_dir(&out_dir).unwrap().collect();
     assert!(left.is_empty(), "left {left:?}");
     assert_eq!(fake.log(), [] as [String; 0]);
 }
 
 #[test]
 fn an_escaping_symlink_fails_without_publishing() {
+    use std::fs;
     let mut tree = Tree::new();
     tree.link("Share.xcframework/escape", "../../outside");
     let checked = check(&tree);
@@ -519,7 +527,7 @@ fn an_escaping_symlink_fails_without_publishing() {
         "{message}"
     );
     assert!(!checked.report.exists());
-    let left: Vec<_> = std::fs::read_dir(checked.root.path().join("out"))
+    let left: Vec<_> = fs::read_dir(checked.root.path().join("out"))
         .unwrap()
         .collect();
     assert!(left.is_empty(), "left {left:?}");

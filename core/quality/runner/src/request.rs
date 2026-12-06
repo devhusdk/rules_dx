@@ -573,7 +573,7 @@ mod tests {
     #[test]
     fn delegated_tools_carry_upstream_diagnostics_without_a_binary() {
         let bytes = serde_json::to_vec(&json!({
-            "schema_version": 1,
+            "schema_version": 1i32,
             "producer": "//pkg:target",
             "capability": "lint",
             "stages": [{"tool": "clippy", "classes": ["rust"], "sources": ["src/lib.rs"]}],
@@ -608,7 +608,7 @@ mod tests {
             }
         );
         let bytes = serde_json::to_vec(&json!({
-            "schema_version": 1,
+            "schema_version": 1i32,
             "producer": "//pkg:target",
             "capability": "lint",
             "stages": stages,
@@ -845,7 +845,7 @@ mod tests {
         let mut raw: serde_json::Value =
             serde_json::from_slice(&skeleton(stages.clone(), sources.clone(), tools.clone()))
                 .expect("skeleton decodes");
-        raw["schema_version"] = json!(2);
+        raw["schema_version"] = json!(2i32);
         assert_eq!(
             parse_real_request(&serde_json::to_vec(&raw).expect("encodes")).expect_err("v2"),
             RequestError::UnsupportedSchema { found: 2 }
@@ -883,7 +883,7 @@ mod tests {
         tools: serde_json::Value,
     ) -> Vec<u8> {
         let mut document = json!({
-            "schema_version": 1,
+            "schema_version": 1i32,
             "producer": "//pkg:target",
             "capability": "lint",
             "siblings": [],
@@ -962,7 +962,7 @@ mod tests {
     fn tools_carry_a_dialect_and_reject_an_empty_one() {
         let doc = |dialect: &str| {
             serde_json::to_vec(&json!({
-                "schema_version": 1,
+                "schema_version": 1i32,
                 "producer": "//pkg:target",
                 "capability": "format",
                 "stages": [{"tool": "prettier", "classes": ["sql"], "sources": ["a.sql"]}],
@@ -978,14 +978,14 @@ mod tests {
             request.tools["prettier"].dialect.as_deref(),
             Some("postgresql")
         );
-        assert!(parse_real_request(&doc("")).is_err());
+        parse_real_request(&doc("")).unwrap_err();
     }
 
     #[test]
     fn tools_carry_allowlisted_path_helpers_only() {
         let doc = |tool: &str, helpers: serde_json::Value| {
             serde_json::to_vec(&json!({
-                "schema_version": 1,
+                "schema_version": 1i32,
                 "producer": "//pkg:target",
                 "capability": "lint",
                 "stages": [{"tool": tool, "classes": ["rst"], "sources": ["a.rst"]}],
@@ -1013,8 +1013,8 @@ mod tests {
         assert!(
             parse_real_request(&doc("vale", json!([{"name": "rst2html", "binary": ""}]))).is_err()
         );
-        assert!(parse_real_request(&doc("vale", json!([ok[0].clone(), ok[0].clone()]))).is_err());
-        assert!(parse_real_request(&doc("chktex", ok.clone())).is_err());
+        parse_real_request(&doc("vale", json!([ok[0].clone(), ok[0].clone()]))).unwrap_err();
+        parse_real_request(&doc("chktex", ok.clone())).unwrap_err();
         let diff = json!([{"name": "diff", "binary": "bin/dx", "args": ["buf_diff"]}]);
         assert_eq!(
             parse_real_request(&doc("buf", diff.clone()))
@@ -1023,8 +1023,8 @@ mod tests {
                 .path_tools,
             [helper("diff", "bin/dx", &["buf_diff"])]
         );
-        assert!(parse_real_request(&doc("buf", ok)).is_err());
-        assert!(parse_real_request(&doc("vale", diff)).is_err());
+        parse_real_request(&doc("buf", ok)).unwrap_err();
+        parse_real_request(&doc("vale", diff)).unwrap_err();
         let shellcheck = json!([{"name": "shellcheck", "binary": "bin/shellcheck"}]);
         assert_eq!(
             parse_real_request(&doc("actionlint", shellcheck.clone()))
@@ -1040,14 +1040,14 @@ mod tests {
             ))
             .is_err()
         );
-        assert!(parse_real_request(&doc("vale", shellcheck)).is_err());
+        parse_real_request(&doc("vale", shellcheck)).unwrap_err();
     }
 
     #[test]
     fn tools_carry_args() {
         let doc = |tool: serde_json::Value| {
             serde_json::to_vec(&json!({
-                "schema_version": 1,
+                "schema_version": 1i32,
                 "producer": "//pkg:target",
                 "capability": "lint",
                 "stages": [{"tool": "clang_tidy", "classes": ["c"], "sources": ["a.c"]}],
@@ -1076,7 +1076,7 @@ mod tests {
     #[test]
     fn tools_carry_search_paths() {
         let bytes = serde_json::to_vec(&json!({
-            "schema_version": 1,
+            "schema_version": 1i32,
             "producer": "//pkg:target",
             "capability": "typecheck",
             "stages": [{"tool": "ty", "classes": ["python"], "sources": ["a.py"]}],

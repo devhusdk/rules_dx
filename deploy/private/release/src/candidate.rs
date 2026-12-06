@@ -186,7 +186,7 @@ impl Error for GitError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -695,7 +695,7 @@ impl Error for CandidateError {
     }
 
     #[inline]
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "description() is deprecated; use Display"
     }
 
@@ -2124,7 +2124,10 @@ mod tests {
         assert!(
             matches!(
                 &error_3,
-                CandidateError::SourceJsonWrite(BcrError::Hash { .. })
+                CandidateError::SourceJsonWrite(BcrError::Hash {
+                    path: _path,
+                    source: _source
+                })
             ),
             "{error_3}"
         );

@@ -129,8 +129,8 @@ fn write_module(
     let mut argv = head.argv("mod");
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     let (kind, detail) = match runner.run(&argv, workspace, &[]) {
-        Ok(status) if status.code == Some(0) && lock_before.is_none() => return Ok(()),
-        Ok(status) if status.code == Some(0) => match module_lock::check_general_only(&lock) {
+        Ok(status) if status.code == Some(0i32) && lock_before.is_none() => return Ok(()),
+        Ok(status) if status.code == Some(0i32) => match module_lock::check_general_only(&lock) {
             Ok(()) => return Ok(()),
             Err(LockCheckError::Unreadable(message)) => (ErrorKind::Infra, message),
             Err(LockCheckError::Invalid(message)) => (ErrorKind::Failure, message),
@@ -331,7 +331,8 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
     let (lines, counted) = preview_lines(preview, &files);
     if rerun && !edits_module && counted == 0 {
         if is_json {
-            return json_pin(invocation, out, "check", to, None).map_or_else(|exit| exit, |()| 0);
+            return json_pin(invocation, out, "check", to, None)
+                .map_or_else(|exit| exit, |()| 0i32);
         }
         if !summaries_suppressed(invocation) {
             if let Err(exit) = check_stdout_write(writeln!(out, "upgrade current: {to}")) {
@@ -569,7 +570,7 @@ fn finish_upgrade(
             return conflicted(invocation, to, conflicts, out, err);
         }
         return json_pin(invocation, out, "default", to, ide_warning)
-            .map_or_else(|exit| exit, |()| 0);
+            .map_or_else(|exit| exit, |()| 0i32);
     }
     if let Some(message) = &ide_warning {
         write_stderr(
@@ -809,7 +810,7 @@ mod tests {
         sh_launcher(&root, OLD);
         let inv = invocation(&["upgrade", "--to", module(), "--apply"]);
         let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(
             out,
             format!(
@@ -835,7 +836,7 @@ mod tests {
     fn upgrade_creates_no_launcher_or_agents_md() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-absent-", OLD);
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(!root.join("tools").exists());
         assert!(!root.join("AGENTS.md").exists());
         assert!(!root.join(".vscode").exists());
@@ -871,13 +872,13 @@ mod tests {
             fs::write(root.join(path), text).expect("stale");
         }
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         for (path, text) in &stale {
             assert_ne!(&fs::read_to_string(root.join(path)).expect("read"), text);
             assert!(out.contains(&format!("wrote {path}\n")), "{path}: {out}");
         }
         let (code, out, err) = run(&upgrade(&[]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.starts_with("upgrade current"), "{out}");
     }
 
@@ -902,7 +903,7 @@ mod tests {
         let ruff = "extend = \".dx/config/ruff/base.toml\"\n\n[lint]\nignore = [\"E501\"]\n";
         fs::write(root.join("ruff.toml"), ruff).expect("ruff.toml");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(
             fs::read_to_string(root.join("ruff.toml")).expect("ruff.toml"),
             ruff
@@ -941,7 +942,7 @@ mod tests {
         let text = format!("# dx: override of base {old}\n{mine}{stale}");
         fs::write(root.join("typos.toml"), text).expect("root");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let new = blob(&root, TYPOS_BASE);
         assert_eq!(
             fs::read_to_string(root.join("typos.toml")).expect("root"),
@@ -958,7 +959,7 @@ mod tests {
         let text = format!("# dx: override of base {old}\n{edited}");
         fs::write(root.join("typos.toml"), text).expect("root");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0i32, "{out}{err}");
         let merged = fs::read_to_string(root.join("typos.toml")).expect("root");
         assert!(merged.contains("<<<<<<< your file\n"), "{merged}");
         assert!(
@@ -975,7 +976,7 @@ mod tests {
         let text = format!("# dx: override of base {sha}\n{stale}");
         fs::write(root.join("typos.toml"), &text).expect("root");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(
             err.contains(&format!(
                 "typos.toml: base {sha} not in history; compare with dx config diff typos\n"
@@ -997,7 +998,7 @@ mod tests {
         let stale = fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1");
         fs::write(&ci, &stale).expect("stale");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("wrote .github/workflows/ci.yml"), "{out}");
         assert_eq!(fs::read_to_string(&ci).expect("read"), fresh);
     }
@@ -1009,7 +1010,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             &root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let plan =
             init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
         fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
@@ -1035,7 +1036,7 @@ mod tests {
             .filter(|path| root.join(path).exists())
             .collect();
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let known: Vec<&str> = plan.iter().map(|file| file.path.as_str()).collect();
         for line in out.lines().filter_map(|line| line.strip_prefix("wrote ")) {
             assert!(known.contains(&line), "{line} is not in the plan");
@@ -1054,14 +1055,14 @@ mod tests {
         fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("agents");
         let before = snapshot(&root);
         let (code, _out, err) = run(&upgrade(&[]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains(CODE_UPGRADE_PENDING), "{err}");
         assert!(err.contains(&format!("can move to {}", module())), "{err}");
         assert!(err.contains("--apply`"), "{err}");
         assert_eq!(snapshot(&root), before, "check must not write");
         let (_scratch, root) = pinned("dx-adopt-upgrade-current-", module());
         let (code, out, err) = run(&upgrade(&[]), &root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(out, format!("upgrade current: {}\n", module()));
     }
 
@@ -1071,7 +1072,7 @@ mod tests {
         set_module_version(&root, OLD);
         sh_launcher(&root, OLD);
         let (code, out, err) = run(&upgrade(&[]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(out.contains("MODULE.bazel: rules_dx"), "{out}");
         assert!(out.contains("tools/dx: refresh\n"), "{out}");
     }
@@ -1081,7 +1082,7 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-half-", module());
         sh_launcher(&root, OLD);
         let (code, out, err) = run(&upgrade(&[]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert_eq!(out, "tools/dx: refresh\n");
         assert!(err.contains(CODE_UPGRADE_PENDING), "{err}");
     }
@@ -1092,7 +1093,7 @@ mod tests {
         sh_launcher(&root, OLD);
         let before = snapshot(&root);
         let (code, out, err) = run(&upgrade(&["--to=9.9.9"]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(out.contains(".dx/pins: "), "{out}");
         assert!(
             out.contains("tools/dx: refreshed by rules_dx 9.9.9\n"),
@@ -1107,7 +1108,7 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-ignore-", module());
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
         let (code, out, err) = run(&upgrade(&[]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("note: .bazelignore: fix by hand"), "{out}");
         assert!(out.contains("upgrade current"), "{out}");
     }
@@ -1118,7 +1119,7 @@ mod tests {
         set_module_version(&root, "9.9.9");
         dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(
             out.starts_with(&format!("pinned {} (upgrade from 9.9.9)\n", module())),
             "{out}"
@@ -1133,7 +1134,7 @@ mod tests {
         write_patches(&root);
         let before = snapshot(&root);
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(!out.contains("wrote tools/dx"), "{out}");
         let changed: Vec<PathBuf> = snapshot(&root)
             .into_iter()
@@ -1146,11 +1147,11 @@ mod tests {
     #[test]
     fn upgrade_moves_forward_and_back() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-round-", OLD);
-        assert_eq!(run(&upgrade(&["--apply"]), &root).0, 0);
+        assert_eq!(run(&upgrade(&["--apply"]), &root).0, 0i32);
         assert_eq!(read_pin(&root), module());
         dx_adopt::write_version_pin(&root, "9.9.9").expect("newer pin");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(read_pin(&root), module());
     }
 
@@ -1159,7 +1160,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-upgrade-nopin-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("dx init --apply"), "{err}");
         assert!(!root.join(".dx").exists());
     }
@@ -1170,7 +1171,7 @@ mod tests {
         let runner = Recorder::default();
         let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
         let (code, out, err) = run_with(&inv, &root, &runner);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(module_text(&root), dep("2.0.0"));
         assert_eq!(out, "wrote MODULE.bazel\nwrote MODULE.bazel.lock\n");
         assert_eq!(read_pin(&root), "1.2.3");
@@ -1207,11 +1208,11 @@ mod tests {
         let runner = Recorder::default();
         let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
         let (code, out, err) = run_with(&inv, &root, &runner);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(module_text(&root), dep("2.0.0"));
         set_module_version(&root, module());
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(
             module_text(&root).contains(include),
             "{}",
@@ -1226,10 +1227,10 @@ mod tests {
     #[test]
     fn a_json_handoff_writes_nothing_first_and_returns_its_code() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-hand-json-", "1.2.3");
-        let runner = Recorder::scripted(&[0, 7]);
+        let runner = Recorder::scripted(&[0i32, 7i32]);
         let inv = invocation(&["upgrade", "--apply", "--to=2.0.0", "--output=json"]);
         let (code, out, _err) = run_with(&inv, &root, &runner);
-        assert_eq!(code, 7);
+        assert_eq!(code, 7i32);
         assert_eq!(out, "");
         let calls = runner.calls.borrow();
         assert_eq!(calls[1].last().map(String::as_str), Some("--output=json"));
@@ -1241,7 +1242,7 @@ mod tests {
         fs::write(root.join("MODULE.bazel"), dep("0.0.0")).expect("module");
         let runner = Recorder::default();
         let (code, out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(
             user_patches::without_include(&module_text(&root)),
             dep(module())
@@ -1256,9 +1257,9 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-refresh-fails-", OLD);
         fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let before = snapshot(&root);
-        let runner = Recorder::scripted(&[1]);
+        let runner = Recorder::scripted(&[1i32]);
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains(CODE_UPGRADE_FAILED), "{err}");
         assert!(
             err.contains("refreshing MODULE.bazel.lock failed (exit 1)"),
@@ -1280,7 +1281,7 @@ mod tests {
         let before = snapshot(&root);
         let runner = Recorder::default();
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(
             err.contains("@@rules_go+//go:extensions.bzl%go_sdk (os:linux,arch:amd64)"),
             "{err}"
@@ -1298,7 +1299,7 @@ mod tests {
         .expect("module");
         fs::write(root.join("deps.MODULE.bazel"), dep(OLD)).expect("include");
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &Recorder::default());
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("MODULE.bazel itself"), "{err}");
     }
 
@@ -1309,7 +1310,7 @@ mod tests {
         let before = snapshot(&root);
         let runner = Recorder::default();
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains(CODE_UPGRADE_FAILED), "{err}");
         assert!(err.contains("bazel_dep"), "{err}");
         assert_eq!(snapshot(&root), before);
@@ -1324,7 +1325,7 @@ mod tests {
         fs::create_dir_all(root.join("MODULE.bazel.lock")).expect("lock dir");
         let runner = Recorder::default();
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 3, "{err}");
+        assert_eq!(code, 3i32, "{err}");
         assert!(err.contains("cannot read MODULE.bazel.lock"), "{err}");
         assert_eq!(module_text(&root), dep(OLD));
         assert!(runner.calls.borrow().is_empty());
@@ -1350,7 +1351,7 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-restore-fails-", OLD);
         fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &BlockRestore);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("restoring MODULE.bazel failed"), "{err}");
         assert!(!err.contains("restored"), "{err}");
     }
@@ -1362,7 +1363,7 @@ mod tests {
         let before = snapshot(&root);
         let runner = Recorder::default();
         let (code, out, err) = run_with(&upgrade(&[]), &root, &runner);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert_eq!(
             out,
             format!(
@@ -1382,7 +1383,7 @@ mod tests {
         fs::remove_file(root.join("MODULE.bazel.lock")).expect("lock");
         let runner = Recorder::default();
         let (code, out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(
             user_patches::without_include(&module_text(&root)),
             dep(module())
@@ -1397,10 +1398,10 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-no-lock-fails-", "1.2.3");
         fs::remove_file(root.join("MODULE.bazel.lock")).expect("lock");
         let before = snapshot(&root);
-        let runner = Recorder::scripted(&[1]);
+        let runner = Recorder::scripted(&[1i32]);
         let inv = invocation(&["upgrade", "--apply", "--to=9.9.9"]);
         let (code, _out, err) = run_with(&inv, &root, &runner);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert_eq!(snapshot(&root), before);
         assert_eq!(runner.calls.borrow().len(), 1);
     }
@@ -1411,7 +1412,7 @@ mod tests {
         fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
         let runner = Recorder::default();
         let (code, out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(runner.calls.borrow().is_empty());
     }
 
@@ -1419,9 +1420,9 @@ mod tests {
     fn a_rerun_after_apply_succeeds() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-rerun-", OLD);
         let apply = upgrade(&["--apply"]);
-        assert_eq!(run(&apply, &root).0, 0);
+        assert_eq!(run(&apply, &root).0, 0i32);
         let (code, out, err) = run(&apply, &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(out, format!("pinned {} (upgrade current)\n", module()));
     }
 
@@ -1430,14 +1431,14 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-regen-", module());
         fs::remove_file(root.join(".dx/pins")).expect("remove");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         let expected = dx_adopt::release_pins(module())
             .expect("pins")
             .to_lines(module());
         let pin_file = root.join(".dx/pins");
         assert_eq!(fs::read_to_string(&pin_file).expect("pin"), expected);
         fs::write(&pin_file, "0.0.0\n").expect("stale");
-        assert_eq!(run(&upgrade(&["--apply"]), &root).0, 0);
+        assert_eq!(run(&upgrade(&["--apply"]), &root).0, 0i32);
         assert_eq!(fs::read_to_string(&pin_file).expect("pin"), expected);
     }
 
@@ -1446,7 +1447,7 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-nodep-", module());
         fs::write(root.join("MODULE.bazel"), "module(name = \"x\")\n").expect("module");
         let (code, _out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("no rules_dx bazel_dep"), "{err}");
     }
 
@@ -1454,7 +1455,7 @@ mod tests {
     fn upgrade_json_streams_the_status_envelope() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-json-", OLD);
         let (code, out, _err) = run(&upgrade(&["--apply", "--output=json"]), &root);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0i32, "{out}");
         let events = json_events(&out);
         assert_eq!(
             event_kinds(&events),
@@ -1465,7 +1466,7 @@ mod tests {
         fs::remove_file(root.join("MODULE.bazel")).expect("module");
         let inv = upgrade(&["--apply", "--output=json"]);
         let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         let events = json_events(&out);
         assert_eq!(
             event_kinds(&events),
@@ -1480,7 +1481,7 @@ mod tests {
         fs::write(root.join("AGENTS.md"), "# Mine\n<!-- dx:begin -->\n").expect("agents");
         let apply = upgrade(&["--apply"]);
         let (code, _out, err) = run(&apply, &root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains(CODE_UPGRADE_FAILED), "{err}");
         assert!(
             err.contains(&format!("pinned {} but AGENTS.md not refreshed", module())),
@@ -1490,7 +1491,7 @@ mod tests {
         assert_eq!(read_pin(&root), module());
         fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("fix");
         let (code, out, err) = run(&apply, &root);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0i32, "{out}{err}");
         assert!(out.contains("wrote AGENTS.md"), "{out}");
     }
 
@@ -1525,7 +1526,7 @@ mod tests {
         let (_scratch, root) = pinned("dx-adopt-upgrade-latest-", OLD);
         let before = snapshot(&root);
         let (code, out, err) = run_latest(&|| Ok("9.9.9".to_owned()), &root);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains(" -> 9.9.9"), "{out}");
         assert!(
             err.contains("can move to 9.9.9 (run `dx upgrade --to 9.9.9 --apply`)"),
@@ -1538,7 +1539,7 @@ mod tests {
     fn upgrade_without_to_keeps_the_old_error_offline() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-offline-", OLD);
         let (code, out, err) = run_latest(&|| Err(DxError::infra("offline")), &root);
-        assert_eq!(code, 2, "{out}{err}");
+        assert_eq!(code, 2i32, "{out}{err}");
         assert!(err.contains("upgrade needs --to <version>"), "{err}");
     }
 

@@ -35,12 +35,15 @@ pub fn parse_test_xml(
                 return Err(junit_error("testcase without name"));
             }
             let (failure, error, skipped) = match &case.status {
-                quick_junit::TestCaseStatus::Success { .. } => (None, None, None),
+                quick_junit::TestCaseStatus::Success {
+                    flaky_runs: _flaky_runs,
+                } => (None, None, None),
                 quick_junit::TestCaseStatus::NonSuccess {
                     kind,
                     message,
                     description,
-                    ..
+                    ty: _ty,
+                    reruns: _reruns,
                 } => {
                     let note = JunitMessage {
                         message: message.as_ref().map(|item| item.as_str().to_owned()),
@@ -57,7 +60,7 @@ pub fn parse_test_xml(
                 quick_junit::TestCaseStatus::Skipped {
                     message,
                     description,
-                    ..
+                    ty: _ty,
                 } => (
                     None,
                     None,
@@ -93,7 +96,7 @@ pub fn parse_test_xml(
                     .system_out
                     .as_ref()
                     .map(|text_value| text_value.as_str().to_owned()),
-                time: case.time.map_or(0.0, |item| item.as_secs_f64()),
+                time: case.time.map_or(0.0f64, |item| item.as_secs_f64()),
             });
         }
     }
@@ -409,11 +412,11 @@ mod tests {
                 .text
                 .contains("text")
         );
-        assert!(parse_test_xml(&[0xff], 0, 0).is_err());
-        assert!(parse_test_xml(b"hello", 0, 0).is_err());
-        assert!(parse_test_xml(b"<testcase", 0, 0).is_err());
-        assert!(parse_test_xml(b"<testsuite><testcase/></testsuite>", 0, 0).is_err());
-        assert!(parse_test_xml(b"<testsuite><testcase name=\"\"/></testsuite>", 0, 0).is_err());
+        parse_test_xml(&[0xff], 0, 0).unwrap_err();
+        parse_test_xml(b"hello", 0, 0).unwrap_err();
+        parse_test_xml(b"<testcase", 0, 0).unwrap_err();
+        parse_test_xml(b"<testsuite><testcase/></testsuite>", 0, 0).unwrap_err();
+        parse_test_xml(b"<testsuite><testcase name=\"\"/></testsuite>", 0, 0).unwrap_err();
         assert!(
             parse_test_xml(
                 b"<testsuite><testcase name=\"a\" time=\"bogus\"/></testsuite>",
@@ -429,7 +432,7 @@ mod tests {
         )
         .expect("negative time clamps");
         assert_eq!(negative.len(), 1);
-        assert_eq!(negative[0].time, 0.0);
+        assert_eq!(negative[0].time, 0.0f64);
         assert!(
             parse_test_xml(
                 b"<testsuite><testcase name=\"a\" time=\"inf\"/></testsuite>",
@@ -454,7 +457,7 @@ mod tests {
             )
             .is_err()
         );
-        assert!(parse_test_xml(b"<testsuite><testcase name=\"a\">", 0, 0).is_err());
+        parse_test_xml(b"<testsuite><testcase name=\"a\">", 0, 0).unwrap_err();
         assert!(parse_test_xml(
             b"<testsuite><testcase name=\"a\"><failure message=\"\xff\"/></testcase></testsuite>",
             0,
@@ -473,7 +476,7 @@ mod tests {
     #[test]
     fn junit_parse_rejects_multiple_main_statuses() {
         let xml = b"<testsuite><testcase name=\"a\"><error/><skipped/></testcase></testsuite>";
-        assert!(parse_test_xml(xml, 0, 0).is_err());
+        parse_test_xml(xml, 0, 0).unwrap_err();
     }
 
     #[test]
@@ -494,7 +497,7 @@ mod tests {
         let xml = "<testsuite><testcase name=\"a\" time=\"-1\"></testcase></testsuite>";
         let clamped = parse_test_xml(xml.as_bytes(), 0, 0).expect("negative time clamps");
         assert_eq!(clamped.len(), 1);
-        assert_eq!(clamped[0].time, 0.0);
+        assert_eq!(clamped[0].time, 0.0f64);
         for child in [
             "<failure></failure>",
             "<error></error>",
@@ -508,7 +511,7 @@ mod tests {
             assert!(parse_test_xml(xml.as_bytes(), 0, 0).is_ok(), "{child}");
         }
         let xml = "<testsuite><testcase name=\"a\"><skipped/><skipped/></testcase></testsuite>";
-        assert!(parse_test_xml(xml.as_bytes(), 0, 0).is_err());
+        parse_test_xml(xml.as_bytes(), 0, 0).unwrap_err();
         for dup in ["<system-out/><system-out/>", "<system-err/><system-err/>"] {
             let xml = format!("<testsuite><testcase name=\"a\">{dup}</testcase></testsuite>");
             assert!(parse_test_xml(xml.as_bytes(), 0, 0).is_ok(), "{dup}");
@@ -566,7 +569,7 @@ mod tests {
             )
             .is_ok()
         );
-        assert!(parse_test_xml(b"<testsuite><testcase name=\"a\"></testsuite>", 0, 0).is_err());
+        parse_test_xml(b"<testsuite><testcase name=\"a\"></testsuite>", 0, 0).unwrap_err();
     }
 
     #[test]
@@ -600,19 +603,19 @@ mod tests {
         let stripped = normalize_document(single);
         assert!(!stripped.contains("2026-09-19T21:10:02"));
         assert!(stripped.contains(r#"name="a""#));
-        assert!(parse_test_xml(single.as_bytes(), 0, 0).is_ok());
+        parse_test_xml(single.as_bytes(), 0, 0).unwrap();
 
         let gt = r#"<testsuite name="a>b" timestamp="2026-09-19T21:10:02"><testcase name="a"/></testsuite>"#;
         let stripped = normalize_document(gt);
         assert!(!stripped.contains("2026-09-19T21:10:02"));
         assert!(stripped.contains(r#"name="a>b""#));
-        assert!(parse_test_xml(gt.as_bytes(), 0, 0).is_ok());
+        parse_test_xml(gt.as_bytes(), 0, 0).unwrap();
 
         let value_lookalike = r#"<testsuite name='a timestamp="kept" b' timestamp="2026-09-19T21:10:02"><testcase name="a"/></testsuite>"#;
         let stripped = normalize_document(value_lookalike);
         assert!(!stripped.contains("2026-09-19T21:10:02"));
         assert!(stripped.contains("&quot;kept&quot;"));
-        assert!(parse_test_xml(value_lookalike.as_bytes(), 0, 0).is_ok());
+        parse_test_xml(value_lookalike.as_bytes(), 0, 0).unwrap();
 
         let lookalike_name = r#"<testsuite><testcase name='a timestamp="kept" b' timestamp="2026-09-19T21:10:02"/></testsuite>"#;
         let cases = parse_test_xml(lookalike_name.as_bytes(), 0, 0).expect("lookalike name");
@@ -638,13 +641,13 @@ mod tests {
         );
         let stripped = normalize_document(&with_comment);
         assert!(stripped.contains(comment));
-        assert!(parse_test_xml(with_comment.as_bytes(), 0, 0).is_ok());
+        parse_test_xml(with_comment.as_bytes(), 0, 0).unwrap();
 
         let roots = r#"<testsuites timestamp="2026-09-19T21:10:02"><testsuite><testcase name="a"/></testsuite></testsuites>"#;
-        assert!(parse_test_xml(roots.as_bytes(), 0, 0).is_ok());
+        parse_test_xml(roots.as_bytes(), 0, 0).unwrap();
         let case_ts =
             r#"<testsuite><testcase name="a" timestamp="2026-09-19T21:10:02"/></testsuite>"#;
-        assert!(parse_test_xml(case_ts.as_bytes(), 0, 0).is_ok());
+        parse_test_xml(case_ts.as_bytes(), 0, 0).unwrap();
     }
 
     #[test]

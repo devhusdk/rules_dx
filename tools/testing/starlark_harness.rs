@@ -31,7 +31,7 @@ impl Report {
     /// Ok.
     #[must_use]
     #[inline]
-    pub fn ok(&self) -> bool {
+    pub const fn ok(&self) -> bool {
         self.failed == 0
     }
 
@@ -502,7 +502,7 @@ mod tests {
 
     fn manifest(checks: serde_json::Value, files: serde_json::Value) -> serde_json::Value {
         let mut manifest = serde_json::json!({
-            "version": 2,
+            "version": 2i32,
             "name": "//pkg:probe",
             "observations": [],
         });
@@ -672,7 +672,7 @@ mod tests {
     #[test]
     fn a_wrong_manifest_version_is_an_error() {
         let mut value = bare();
-        value["version"] = serde_json::json!(3);
+        value["version"] = serde_json::json!(3i32);
         let error = evaluate(&value).expect_err("version");
         assert!(error.to_string().contains("version 3"), "{error}");
     }
@@ -680,7 +680,7 @@ mod tests {
     #[test]
     fn a_version_one_manifest_is_rejected() {
         let mut value = bare();
-        value["version"] = serde_json::json!(1);
+        value["version"] = serde_json::json!(1i32);
         let error = evaluate(&value).expect_err("version");
         assert!(error.to_string().contains("version 1"), "{error}");
     }
@@ -1037,7 +1037,7 @@ mod tests {
         let result = files_on_tree(&[], &value);
         let expected = result.as_ref().expect("run with tree").text();
         let (code, out, err) = finish_text(&result);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0i32);
         assert_eq!(out, expected);
         assert_eq!(out, "PASS: sum\nstarlark_test: 1 passed, 0 failed\n");
         assert!(err.is_empty(), "{err}");
@@ -1055,7 +1055,7 @@ mod tests {
         );
         let result = files_on_tree(&[("_main/pkg/answer.txt", b"answer=42\n")], &value);
         let (code, out, err) = finish_text(&result);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(out.contains("FAIL: off"), "{out}");
         assert!(out.contains("starlark_test: 0 passed, 2 failed"), "{out}");
         assert!(err.is_empty(), "{err}");
@@ -1065,7 +1065,7 @@ mod tests {
     fn finish_exits_one_on_an_evaluation_error() {
         let result = Err(bad("missing environment STARLARK_HARNESS_MANIFEST"));
         let (code, out, err) = finish_text(&result);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
         assert!(
             err.starts_with("starlark_harness: missing environment"),
@@ -1093,7 +1093,7 @@ mod tests {
             passed: 0,
         };
         let mut err = Vec::new();
-        assert!(finish(&Ok(report), &mut Broken, &mut err).is_err());
+        finish(&Ok(report), &mut Broken, &mut err).unwrap_err();
     }
 
     #[test]

@@ -100,7 +100,7 @@ impl InitFile {
     }
 }
 
-fn provider(ci: Ci) -> CiProvider {
+const fn provider(ci: Ci) -> CiProvider {
     match ci {
         Ci::Github => CiProvider::Github,
         Ci::Gitlab => CiProvider::Gitlab,
@@ -108,7 +108,7 @@ fn provider(ci: Ci) -> CiProvider {
     }
 }
 
-fn agent_paths(agent: Agent) -> &'static [&'static str] {
+const fn agent_paths(agent: Agent) -> &'static [&'static str] {
     match agent {
         Agent::Claude => &[setup::SETTINGS, claude_md::FILE],
         Agent::Codex => &[setup::CODEX.path],
@@ -633,7 +633,7 @@ mod tests {
         )
         .expect("module");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("MODULE.bazel pins rules_dx 9.9.9"), "{err}");
         assert!(!root.join(".dx/pins").exists());
     }
@@ -647,7 +647,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         files.extend(plan(root, "my_project", true, &Agent::ALL).expect("plan"));
         for path in out.lines().filter_map(|line| line.strip_prefix("wrote ")) {
             assert!(files.iter().any(|file| file.path == path), "{path}");
@@ -673,7 +673,7 @@ mod tests {
             ".vscode/settings.json",
             ".vscode/extensions.json",
         ];
-        let mut headed = 0;
+        let mut headed = 0i32;
         for file in &files {
             let owned_by_scaffold = matches!(file.kind, super::Kind::Scaffold(_))
                 || file.path == ".bazelrc"
@@ -692,9 +692,9 @@ mod tests {
                 "{}",
                 file.path
             );
-            headed += 1;
+            headed += 1i32;
         }
-        assert!(headed >= 10, "{headed}");
+        assert!(headed >= 10i32, "{headed}");
         assert!(files.iter().any(|file| file.path == "MODULE.bazel"));
         scratch.close().expect("cleanup");
     }
@@ -716,7 +716,7 @@ mod tests {
         let root = scratch.path();
         fs::write(root.join("license.toml"), "[policy]\nblocked = []\n").expect("licenses");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(!root.join("dx.toml").exists());
         assert!(!root.join("security.toml").exists());
         assert!(!root.join(".dx/config/licenses").exists());
@@ -732,7 +732,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-init-headers-keep-").unwrap();
         let root = scratch.path();
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci");
         assert!(ci.starts_with("# dx: yours, except the rules_dx pin\n"));
 
@@ -746,7 +746,7 @@ mod tests {
         hand.push('\n');
         fs::write(root.join(".github/workflows/ci.yml"), &hand).expect("ci");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let read = |path: &str| fs::read_to_string(root.join(path)).expect(path);
         assert_eq!(read(".editorconfig"), "root = true\n");
         assert!(read(".gitignore").starts_with("target/\n"));
@@ -883,7 +883,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         owned_paths.extend(owned());
         owned_paths.sort();
         owned_paths.dedup();
@@ -897,7 +897,7 @@ mod tests {
         assert_eq!(wrote, owned_paths);
         assert_eq!(drift_of(root), super::Drift::default());
         let (code, out, err) = run(&invocation(&["init"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("init current"), "{out}");
         scratch.close().expect("cleanup");
     }
@@ -916,14 +916,14 @@ mod tests {
         )
         .expect("write");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
         assert!(
             module.contains(&format!("pnpm_lock = \"//:{lock}\"")),
             "{module}"
         );
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let again = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
         assert_eq!(again, module);
         scratch.close().expect("cleanup");
@@ -940,7 +940,7 @@ mod tests {
         fs::write(root.join("MODULE.bazel"), module).expect("write");
         fs::write(root.join("app.sh"), "").expect("write");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let after = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
         assert!(!after.contains("rules_dx_"), "{after}");
         scratch.close().expect("cleanup");
@@ -965,7 +965,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
         for file in &files {
             let full = root.join(&file.path);
@@ -992,7 +992,7 @@ mod tests {
                     &invocation(&["init", "--agents=claude,codex,gemini,copilot"]),
                     root,
                 );
-                assert_eq!(code == 0, !file.essential, "{}", file.path);
+                assert_eq!(code == 0i32, !file.essential, "{}", file.path);
             }
             fs::write(&full, kept).expect("restore");
             fs::set_permissions(&full, mode).expect("mode");
@@ -1008,7 +1008,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let mut paths = vec![
             dx_adopt::LAUNCHER_SH_REL.to_owned(),
             dx_adopt::LAUNCHER_CMD_REL.to_owned(),
@@ -1034,7 +1034,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert!(!out.contains("third_party/rules_dx"), "{out}");
         assert!(!root.join("third_party/rules_dx").exists());
         if let Ok(module) = fs::read_to_string(root.join("MODULE.bazel")) {
@@ -1051,7 +1051,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(drift_of(root), super::Drift::default());
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
         fs::write(
@@ -1086,12 +1086,12 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         let path = root.join(".vscode/settings.json");
         let text = fs::read_to_string(&path).expect("read");
         let key = "rust-analyzer.check.overrideCommand";
         assert!(text.contains(key), "{text}");
-        let old = serde_json::json!({key: 1, "x": 1});
+        let old = serde_json::json!({key: 1i32, "x": 1i32});
         fs::write(&path, format!("{old}\n")).expect("write");
         assert!(
             drift_of(root)
@@ -1102,7 +1102,7 @@ mod tests {
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0, "{err}");
+        assert_eq!(code, 0i32, "{err}");
         assert_eq!(drift_of(root), super::Drift::default());
         scratch.close().expect("cleanup");
     }

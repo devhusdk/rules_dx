@@ -77,31 +77,13 @@
     }
   },
   "windows_arm64": {
-    "dx_adopt": {
-      "clippy::missing_const_for_fn": 1
-    },
     "dx_adopt_test": {
-      "clippy::absolute_paths": 23,
-      "clippy::map_with_unused_argument_over_ranges": 1,
-      "clippy::missing_const_for_fn": 1,
-      "clippy::separated_literal_suffix": 16,
-      "unfulfilled_lint_expectations": 1,
-      "unused_qualifications": 21,
-      "unused_results": 2
+      "unfulfilled_lint_expectations": 1
     }
   },
   "windows_x86_64": {
-    "dx_adopt": {
-      "clippy::missing_const_for_fn": 1
-    },
     "dx_adopt_test": {
-      "clippy::absolute_paths": 23,
-      "clippy::map_with_unused_argument_over_ranges": 1,
-      "clippy::missing_const_for_fn": 1,
-      "clippy::separated_literal_suffix": 16,
-      "unfulfilled_lint_expectations": 1,
-      "unused_qualifications": 21,
-      "unused_results": 2
+      "unfulfilled_lint_expectations": 1
     }
   }
 }

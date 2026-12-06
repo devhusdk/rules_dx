@@ -1560,7 +1560,7 @@ fn literal_constant(source: &str, tail: &str) -> bool {
     let closes = trimmed
         .strip_prefix(name.as_str())
         .is_some_and(|rest| rest.trim_start().starts_with(')'));
-    if name.is_empty() || !closes {
+    if name.is_empty() || !closes || is_parameter(source, &name) {
         return false;
     }
     let mut bound = source.lines().filter(|line| {
@@ -1575,6 +1575,23 @@ fn literal_constant(source: &str, tail: &str) -> bool {
             value.starts_with('"') && value.ends_with('"') && value.matches('"').count() == 2
         });
     literal && bound.next().is_none()
+}
+
+fn is_parameter(source: &str, name: &str) -> bool {
+    source.lines().any(|line| {
+        let Some(params) = line.trim_start().strip_prefix("def ") else {
+            return false;
+        };
+        let (_, list) = params.split_once('(').unwrap_or_default();
+        list.split(')')
+            .next()
+            .unwrap_or_default()
+            .split(',')
+            .any(|param| {
+                let bare = param.trim_start().trim_start_matches('*');
+                bare.split('=').next().unwrap_or_default().trim() == name
+            })
+    })
 }
 
 fn computed_prefixes(text: &str) -> BTreeSet<String> {
@@ -3203,6 +3220,8 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
         for (load, widens) in [
             ("@rules_dx//q:helper.bzl", true),
             ("@dx_py_linux//:helper.bzl", true),
+            ("@@+nobody+repo//q:helper.bzl", true),
+            ("@@~nobody~repo//q:helper.bzl", true),
             ("@third_party//q:helper.bzl", false),
         ] {
             let scratch = dx_test_scratch::scratch("dx-ext-prefix-load-").unwrap();
@@ -3233,6 +3252,58 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
         assert_eq!(
             impact(root, &["e/go.bzl"], &[]),
             [extension("e/go.bzl", &["go"], &[])]
+        );
+    }
+
+    #[test]
+    fn bazelrc_aspects_loading_our_repos_make_every_extension_global() {
+        let scratch = dx_test_scratch::scratch("dx-ext-bazelrc-ours-").unwrap();
+        let root = scratch.path();
+        prefix_workspace(
+            root,
+            "load(\"@rules_dx//q:helper.bzl\", \"t\")\nlint = aspect(attrs = {})\n",
+        );
+        write(root, ".bazelrc", "build --aspects=//q:aspect.bzl%lint\n").unwrap();
+        for name in ["go", "gold", "py"] {
+            let changed = format!("e/{name}.bzl");
+            assert_eq!(
+                impact(root, &[&changed], &[]),
+                [global(&changed, "module extension input")]
+            );
+        }
+        write(
+            root,
+            "q/aspect.bzl",
+            "load(\"@third_party//q:helper.bzl\", \"t\")\nlint = aspect(attrs = {})\n",
+        )
+        .unwrap();
+        assert_eq!(
+            impact(root, &["e/go.bzl"], &[]),
+            [extension("e/go.bzl", &["go"], &[])]
+        );
+    }
+
+    #[test]
+    fn comments_and_unterminated_single_quotes_hide_no_literals() {
+        assert_eq!(string_literals("# \"@dx_%s\"\nx = 1\n"), Vec::<&str>::new());
+        assert_eq!(computed_prefixes("# \"@dx_%s\"\nx = 1\n"), BTreeSet::new());
+        assert_eq!(
+            string_literals("x = 'abc\ny = \"@dx_%s//:t\"\nz = 'q'\n"),
+            ["@dx_%s//:t", "q"]
+        );
+    }
+
+    #[test]
+    fn a_parameter_shadowing_a_constant_is_not_a_literal() {
+        let constant = "X = \"//a:b\"\n";
+        assert_eq!(
+            computed_prefixes(&format!("{constant}Label(X)\n")),
+            BTreeSet::new()
+        );
+        let shadowed = format!("{constant}def f(a, X = None, *rest):\n    return Label(X)\n");
+        assert_eq!(
+            computed_prefixes(&shadowed).into_iter().collect::<Vec<_>>(),
+            [""]
         );
     }
 

@@ -484,7 +484,7 @@ impl Harness {
         }
     }
 
-    fn parse_words(&self, words: &[&str], ci: bool) -> Result<Invocation, String> {
+    pub(crate) fn parse_words(&self, words: &[&str], ci: bool) -> Result<Invocation, String> {
         let inv = args::parse_with_ci(&cli::strings(words), &|_| None, ci)
             .map_err(|error| format!("dx: {error}\n{}\n", help::usage_banner()))?;
         args::apply_here(&inv, &self.workspace, &self.cwd)

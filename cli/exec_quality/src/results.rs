@@ -9,6 +9,7 @@ use dx_plan::plan::OUTPUT_GROUP;
 use dx_plan::resolve::path_in_filter;
 use std::path::{Path, PathBuf};
 
+use crate::quality_emit::equivalent;
 use crate::quality_reconcile::{Conflict, Producer, reconcile};
 use quality_result::{build_deps, decode_validated, proto};
 
@@ -26,6 +27,8 @@ struct Staged {
     unstable: Vec<Unstable>,
 }
 
+pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
+
 type BuildDepKey = (String, u64, u64, String, Option<String>, String);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,8 +40,8 @@ struct Insert {
 impl Staged {
     fn absorb(&mut self, other: Self) {
         self.tools.extend(other.tools);
-        self.initial.extend(other.initial);
-        self.terminal.extend(other.terminal);
+        fold_diagnostics(&mut self.initial, other.initial);
+        fold_diagnostics(&mut self.terminal, other.terminal);
         self.changes.extend(other.changes);
         self.digests.extend(other.digests);
         self.originals.extend(other.originals);
@@ -83,7 +86,7 @@ pub(crate) struct Collected {
     pub initial: Vec<DiagnosticEvent>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
-    pub targets: usize,
+    pub targets: BTreeSet<String>,
     pub terminal: Vec<DiagnosticEvent>,
     pub terminal_digests: BTreeMap<String, [u8; 32]>,
     pub tools: Vec<String>,
@@ -103,13 +106,17 @@ impl Collected {
         }
         self.complete = self.complete && other.complete;
         self.conflicts.extend(other.conflicts);
-        self.initial.extend(other.initial);
+        fold_diagnostics(&mut self.initial, other.initial);
         for (path, digest) in other.original_digests {
             let _unused12 = self.original_digests.entry(path).or_insert(digest);
         }
-        self.problems.extend(other.problems);
-        self.targets = self.targets.saturating_add(other.targets);
-        self.terminal.extend(other.terminal);
+        for problem in other.problems {
+            if !self.problems.contains(&problem) {
+                self.problems.push(problem);
+            }
+        }
+        self.targets.extend(other.targets);
+        fold_diagnostics(&mut self.terminal, other.terminal);
         for (path, digest) in other.terminal_digests {
             let _unused13 = self.terminal_digests.entry(path).or_insert(digest);
         }
@@ -170,7 +177,31 @@ impl Collected {
     }
 }
 
-pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
+fn fold_diagnostics(held: &mut Vec<DiagnosticEvent>, more: Vec<DiagnosticEvent>) {
+    // Each held finding absorbs at most one incoming twin, so two equal findings on one host
+    // stay two findings while the same finding on two hosts becomes one with both origins.
+    let before = held.len();
+    let mut matched = BTreeSet::new();
+    for diagnostic in more {
+        let twin = held
+            .iter()
+            .take(before)
+            .enumerate()
+            .position(|(index, kept)| !matched.contains(&index) && equivalent(kept, &diagnostic));
+        match twin.and_then(|index| held.get_mut(index).map(|kept| (index, kept))) {
+            Some((index, kept)) => {
+                let _unused = matched.insert(index);
+                for origin in diagnostic.origins {
+                    if !kept.origins.contains(&origin) {
+                        kept.origins.push(origin);
+                    }
+                }
+                kept.origins.sort();
+            }
+            None => held.push(diagnostic),
+        }
+    }
+}
 
 #[expect(
     clippy::option_option,
@@ -724,7 +755,7 @@ pub(crate) fn collect_results_in(
     );
     Ok(Collected {
         tools: tools.into_iter().collect(),
-        targets: reported.len(),
+        targets: reported,
         initial,
         terminal: reconciled.terminal,
         changes: reconciled.changes,

@@ -264,7 +264,7 @@ mod tests {
     fn collected() -> Collected {
         Collected {
             tools: vec!["lint".to_owned()],
-            targets: 0,
+            targets: BTreeSet::new(),
             initial: Vec::new(),
             terminal: Vec::new(),
             changes: vec![FileChange {

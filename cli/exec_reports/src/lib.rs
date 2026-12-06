@@ -1,5 +1,7 @@
 //! Exec reports crate.
 
+extern crate alloc;
+
 /// The build failures module.
 pub mod build_failures;
 /// The compiler stderr module.

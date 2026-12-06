@@ -27,6 +27,7 @@ use crate::quality_reports::{
 };
 use crate::results::{Collected, collect_results, invert_repo_mapping};
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::RefCell;
 use dx_adopt::build_output;
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_exec_core::bazel_hint::{recorded, refine};
@@ -41,7 +42,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_core::notice_codes::{CODE_CHANGES_PROPOSED, CODE_TOOL_SKIPPED};
-use dx_exec_reports::build_failures::report_own_build_failures;
+use dx_exec_reports::build_failures::report_unseen;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
     ActionCounts, DiagnosticEvent, FindingCounts, FinishedCounts, NoticeEvent, OutputMode,
@@ -85,33 +86,70 @@ impl BepRead {
     }
 }
 
-struct BuildRun {
-    actions: Option<ActionCounts>,
+struct BuildFailure {
     build_stage: bool,
     code: i32,
     compile_only: bool,
+    host: Option<String>,
+}
+
+impl BuildFailure {
+    const fn severity(&self) -> u8 {
+        if server_died(self.code) {
+            3
+        } else if self.compile_only {
+            0
+        } else if self.build_stage {
+            1
+        } else {
+            2
+        }
+    }
+}
+
+struct BuildRun {
+    actions: Option<ActionCounts>,
+    failures: Vec<BuildFailure>,
 }
 
 struct Round<'round> {
     bep: &'round Path,
     bep_text: &'round str,
     consumer: Option<Consumer<'round>>,
+    printed: RefCell<BTreeSet<String>>,
     resolved: &'round ResolvedScope,
     stdout_report: bool,
 }
 
+struct Slot<'slot> {
+    announce: bool,
+    host: Option<&'slot str>,
+    shared: Option<&'slot mut SharedChecks>,
+}
+
 impl BuildRun {
-    fn absorb(&self, other: &Self) -> Self {
-        Self {
-            actions: add_actions(self.actions, other.actions),
-            build_stage: self.build_stage || other.build_stage,
-            code: if self.code == 0i32 {
-                other.code
+    fn absorb(mut self, other: Self) -> Self {
+        self.actions = add_actions(self.actions, other.actions);
+        self.failures.extend(other.failures);
+        self
+    }
+
+    fn code(&self) -> i32 {
+        self.worst().map_or(0i32, |failure| failure.code)
+    }
+
+    fn compile_only(&self) -> bool {
+        self.worst().is_some_and(|failure| failure.compile_only)
+    }
+
+    fn worst(&self) -> Option<&BuildFailure> {
+        self.failures.iter().reduce(|worst, next| {
+            if next.severity() > worst.severity() {
+                next
             } else {
-                self.code
-            },
-            compile_only: self.compile_only || other.compile_only,
-        }
+                worst
+            }
+        })
     }
 }
 
@@ -395,6 +433,7 @@ fn run_quality_request(
     let round = Round {
         resolved: &resolved,
         consumer,
+        printed: RefCell::new(BTreeSet::new()),
         bep: &bep,
         bep_text,
         stdout_report,
@@ -407,8 +446,8 @@ fn run_quality_request(
     if let Err(exit) = report_bazel_failure(request, &mut env, &build_run) {
         return exit;
     }
-    let bazel_code = build_run.code;
-    let compile_only = build_run.compile_only;
+    let bazel_code = build_run.code();
+    let compile_only = build_run.compile_only();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
     let apply = request.applies();
@@ -437,7 +476,7 @@ fn run_quality_request(
     {
         dx_output::write_stderr(
             env.err,
-            format_args!("{}\n", findings_summary(status, collected.targets)),
+            format_args!("{}\n", findings_summary(status, collected.targets.len())),
         );
     }
     if let Err(exit) = report_incomplete(request, &mut env, &collected, bazel_code) {
@@ -485,18 +524,33 @@ fn run_rounds(
     shared: Option<&mut SharedChecks>,
 ) -> Result<(Collected, BuildRun), i32> {
     let Some((head, tail)) = request.platforms.split_first() else {
-        return run_round(request, raw, env, kind, round, (shared, true));
+        let slot = Slot {
+            shared,
+            announce: true,
+            host: None,
+        };
+        return run_round(request, raw, env, kind, round, slot);
     };
     let hosted = |key: &String| {
         let mut hosted = request.clone();
         hosted.bazel_options.push(platform_option(key));
         hosted
     };
-    let (mut collected, mut run) = run_round(&hosted(head), raw, env, kind, round, (None, true))?;
+    let first = Slot {
+        shared: None,
+        announce: true,
+        host: Some(head.as_str()),
+    };
+    let (mut collected, mut run) = run_round(&hosted(head), raw, env, kind, round, first)?;
     for key in tail {
-        let (next, next_run) = run_round(&hosted(key), raw, env, kind, round, (None, false))?;
+        let slot = Slot {
+            shared: None,
+            announce: false,
+            host: Some(key.as_str()),
+        };
+        let (next, next_run) = run_round(&hosted(key), raw, env, kind, round, slot)?;
         collected.absorb(next);
-        run = run.absorb(&next_run);
+        run = run.absorb(next_run);
     }
     Ok((collected, run))
 }
@@ -507,7 +561,7 @@ fn run_round(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     round: &Round<'_>,
-    (mut shared, announce): (Option<&mut SharedChecks>, bool),
+    slot: Slot<'_>,
 ) -> Result<(Collected, BuildRun), i32> {
     let build = plan_quality_build(
         request,
@@ -516,6 +570,11 @@ fn run_round(
         (round.resolved, round.consumer),
         round.bep_text,
     )?;
+    let Slot {
+        shared: mut shared_checks,
+        announce,
+        host,
+    } = slot;
     if announce {
         announce_quality_start(
             request,
@@ -525,13 +584,13 @@ fn run_round(
             round.stdout_report,
         )?;
     }
-    let shared_read = match shared.as_mut() {
+    let shared_read = match shared_checks.as_mut() {
         Some(checks) => checks.read(raw, request, round.resolved, env, kind)?,
         None => None,
     };
     let (build_run, events) = if let Some(read) = shared_read {
         (
-            shared_build_run(request, env, &read)?,
+            shared_build_run(request, env, &read, (host, &round.printed))?,
             BepRead {
                 path: read.bep,
                 foreign: read.foreign,
@@ -540,7 +599,13 @@ fn run_round(
             },
         )
     } else {
-        let (run, foreign, events) = run_quality_build(request, env, kind, &build, round.bep)?;
+        let (run, foreign, events) = run_quality_build(
+            request,
+            env,
+            kind,
+            &build,
+            (round.bep, host, &round.printed),
+        )?;
         (
             run,
             BepRead {
@@ -552,7 +617,7 @@ fn run_round(
         )
     };
     let collected = collect_run(request, env, kind, &events);
-    if let Some(checks) = shared {
+    if let Some(checks) = shared_checks {
         checks.finish_read();
     }
     Ok((collected?, build_run))
@@ -563,16 +628,27 @@ fn run_quality_build(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     build: &BuildPlan,
-    bep: &Path,
+    (bep, host, printed): (&Path, Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
     let mut action_counts = None;
     let bazel_code = run_build(request, env, kind, &build.argv, bep, &mut action_counts)?;
     let foreign = dx_bep::Foreign::default();
-    let (compile_only, build_stage) = if bazel_code == 0i32 {
-        (false, false)
+    let failures = if bazel_code == 0i32 {
+        Vec::new()
     } else {
-        match report_own_build_failures(bep, &foreign, request.common.output, env.out, env.err) {
-            Ok(reported) => (reported.compile_only, reported.build_stage),
+        match report_unseen(
+            bep,
+            &foreign,
+            request.common.output,
+            (&mut *env.out, &mut *env.err),
+            &mut printed.borrow_mut(),
+        ) {
+            Ok(reported) => vec![BuildFailure {
+                build_stage: reported.build_stage,
+                code: bazel_code,
+                compile_only: reported.compile_only,
+                host: host.map(str::to_owned),
+            }],
             Err(exit) => {
                 remove_scratch(bep);
                 return Err(exit);
@@ -580,10 +656,8 @@ fn run_quality_build(
         }
     };
     let run = BuildRun {
-        code: bazel_code,
-        compile_only,
-        build_stage,
         actions: action_counts,
+        failures,
     };
     Ok((run, foreign, None))
 }
@@ -633,24 +707,28 @@ fn shared_build_run(
     request: &QualityRequest,
     env: &mut Env<'_>,
     read: &SharedRead,
+    (host, printed): (Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<BuildRun, i32> {
-    let (compile_only, build_stage) = if read.code == 0i32 {
-        (false, false)
+    let failures = if read.code == 0i32 {
+        Vec::new()
     } else {
-        let reported = report_own_build_failures(
+        let reported = report_unseen(
             &read.bep,
             &read.foreign,
             request.common.output,
-            env.out,
-            env.err,
+            (&mut *env.out, &mut *env.err),
+            &mut printed.borrow_mut(),
         )?;
-        (reported.compile_only, reported.build_stage)
+        vec![BuildFailure {
+            build_stage: reported.build_stage,
+            code: read.code,
+            compile_only: reported.compile_only,
+            host: host.map(str::to_owned),
+        }]
     };
     Ok(BuildRun {
-        code: read.code,
-        compile_only,
-        build_stage,
         actions: read.actions,
+        failures,
     })
 }
 
@@ -865,15 +943,20 @@ fn report_bazel_failure(
     env: &mut Env<'_>,
     run: &BuildRun,
 ) -> Result<(), i32> {
-    let BuildRun {
-        code: bazel_code,
-        compile_only,
-        build_stage,
-        actions: _,
-    } = *run;
-    if bazel_code == 0i32 {
-        return Ok(());
+    for failure in &run.failures {
+        report_host_failure(request, env, failure)?;
     }
+    Ok(())
+}
+
+fn report_host_failure(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    failure: &BuildFailure,
+) -> Result<(), i32> {
+    let (bazel_code, compile_only, build_stage) =
+        (failure.code, failure.compile_only, failure.build_stage);
+    let host = &failure.host;
     let out = &mut *env.out;
     let err = &mut *env.err;
     let crashed = server_died(bazel_code);
@@ -902,8 +985,11 @@ fn report_bazel_failure(
             "fix the Bazel error above",
         )
     };
+    let on_host = host
+        .as_deref()
+        .map_or_else(String::new, |key| format!(" for {key}"));
     let detail = format!(
-        "{} {failed} failed with Bazel exit {bazel_code}; results are incomplete",
+        "{} {failed} failed{on_host} with Bazel exit {bazel_code}; results are incomplete",
         request.command.name()
     );
     if request.common.output == OutputMode::Json {

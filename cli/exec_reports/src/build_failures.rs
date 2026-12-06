@@ -1,6 +1,7 @@
 use crate::compiler_stderr;
 use crate::rustc_stderr::{self, ActionDiagnostic};
 use crate::skipped_targets::language_in_message;
+use alloc::collections::BTreeSet;
 use core::fmt;
 use dx_bep::Foreign;
 use dx_bep::{BuildFailure, FailureStage, StderrRef, collect_build_failures};
@@ -360,6 +361,25 @@ pub fn report_own_build_failures(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ReportedFailures, i32> {
+    report_unseen(bep, foreign, output, (out, err), &mut BTreeSet::new())
+}
+
+/// Report the build failures that `printed` has not seen yet and record them there.
+///
+/// One command that builds several times, once per host, shares one `printed` set so a failure
+/// every build hits is reported once.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn report_unseen(
+    bep: &Path,
+    foreign: &Foreign,
+    output: OutputMode,
+    (out, err): (&mut dyn Write, &mut dyn Write),
+    printed: &mut BTreeSet<String>,
+) -> Result<ReportedFailures, i32> {
     let file = match File::open(bep) {
         Ok(file) => file,
         Err(error) => {
@@ -384,6 +404,9 @@ pub fn report_own_build_failures(
     }
     let deduped = dedupe(events);
     for event in &deduped {
+        if !printed.insert(format!("{event:?}")) {
+            continue;
+        }
         match output {
             OutputMode::Json => {
                 emit_built(out, build_failure_event(event))?;

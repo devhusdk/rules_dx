@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "lint_dirty": {
+      "clippy::len_zero": 1,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_inline_in_public_items": 1,
+      "clippy::must_use_candidate": 1
+    }
+  }
+}

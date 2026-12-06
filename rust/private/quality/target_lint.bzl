@@ -21,6 +21,8 @@ _ORPHANS = "clippy_debt_orphans_test"
 
 _ORPHANS_TAG = "dx-clippy-debt-orphans"
 
+_LISTED = "_lint_listed"
+
 _PACKAGE_LINTS = "clippy_debt_lint_tests"
 
 def clippy_debt_file():
@@ -144,6 +146,15 @@ def rust_target_lint(name, tags = None):
     )
     manual = [tag for tag in tags or [] if tag == "manual"]
     lint_test(name = name + "_lint_test", tags = [CLIPPY_LINT_TAG] + manual, **common)
+    if manual and ledger:
+        native_test(
+            name = name + _LISTED,
+            src = _CHECKER,
+            args = ["--listed"],
+            size = "small",
+            tags = [CLIPPY_LINT_TAG],
+            testonly = True,
+        )
     for lint_host in CLIPPY_HOSTS:
         cross_lint_test(
             name = _cross_name(name, lint_host),

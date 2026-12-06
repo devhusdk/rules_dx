@@ -1,0 +1,10 @@
+{
+  "linux_x86_64": {
+    "clippy_findings": {
+      "clippy::verbose_file_reads": 1
+    },
+    "clippy_findings_test": {
+      "clippy::verbose_file_reads": 1
+    }
+  }
+}

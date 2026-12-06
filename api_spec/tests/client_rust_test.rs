@@ -1,9 +1,5 @@
 //! Tests the Rust client generated from the API spec.
 
-#[expect(dead_code, reason = "the test uses a subset of the generated client")]
-#[path = "petstore.rs"]
-mod petstore;
-
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 
@@ -40,7 +36,7 @@ fn get_pet_decodes_fixture_response() {
         .build()
         .expect("runtime");
     let pet = runtime
-        .block_on(petstore::Client::new(&base).get_pet("7"))
+        .block_on(petstore_client::Client::new(&base).get_pet("7"))
         .expect("get_pet")
         .into_inner();
     assert_eq!(pet.id, 7);

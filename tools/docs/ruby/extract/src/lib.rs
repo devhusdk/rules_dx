@@ -94,31 +94,31 @@ pub enum RubyExtractError {
 impl fmt::Display for RubyExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "YARD JSON is malformed: {error}"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::NotList { ref at, ref key } => write!(f, "{at} '{key}' is not a list"),
-            Self::BadAttribute { ref at } => {
+        match self {
+            Self::Read(error) => error.fmt(f),
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(error) => write!(f, "YARD JSON is malformed: {error}"),
+            Self::NotObject { at } => write!(f, "{at} is not an object"),
+            Self::NotList { at, key } => write!(f, "{at} '{key}' is not a list"),
+            Self::BadAttribute { at } => {
                 write!(f, "{at} 'attribute' is neither null nor an object")
             }
-            Self::Json(ref error) => error.fmt(f),
-            Self::UnsupportedFormat { ref found } => write!(
+            Self::Json(error) => error.fmt(f),
+            Self::UnsupportedFormat { found } => write!(
                 f,
                 "YARD JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownType { ref at, ref kind } => write!(f, "{at} has unknown type '{kind}'"),
-            Self::UnknownScope { ref at, ref scope } => {
+            Self::UnknownType { at, kind } => write!(f, "{at} has unknown type '{kind}'"),
+            Self::UnknownScope { at, scope } => {
                 write!(f, "{at} has unknown scope '{scope}'")
             }
-            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
-            Self::NoPublicApi { ref package } => write!(
+            Self::EmptyPathOrName { at } => write!(f, "{at} has an empty path or name"),
+            Self::NoPublicApi { package } => write!(
                 f,
                 "YARD JSON lists no public Ruby API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -136,11 +136,11 @@ impl Error for RubyExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Json(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::InvalidPackage { .. }
             | Self::NotObject { .. }
             | Self::NotList { .. }
@@ -297,9 +297,9 @@ fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, RubyExtractEr
 }
 
 fn attribute(object: &Map<String, Value>, at: &str) -> Result<Option<Attribute>, RubyExtractError> {
-    match *field(object, "attribute", at)? {
+    match field(object, "attribute", at)? {
         Value::Null => Ok(None),
-        Value::Object(ref attribute) => {
+        Value::Object(attribute) => {
             let attribute_at = format!("{at} attribute");
             Ok(Some(Attribute {
                 name: string(attribute, "name", &attribute_at)?,

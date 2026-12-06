@@ -34,18 +34,18 @@ pub(crate) enum PackagistError {
 
 impl fmt::Display for PackagistError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref source) => write!(f, "{source}"),
+        match self {
+            Self::Read(source) => write!(f, "{source}"),
             Self::Json {
-                ref path,
-                ref source,
+                path,
+                source,
             } => {
                 write!(f, "{} is not valid JSON: {source}", path.display())
             }
-            Self::NoName { ref path } => write!(f, "{} declares no name", path.display()),
+            Self::NoName { path } => write!(f, "{} declares no name", path.display()),
             Self::Mismatch {
-                ref actual,
-                ref expected,
+                actual,
+                expected,
             } => write!(
                 f,
                 "package mismatch: {} declares {actual}, BUILD declares {expected}",
@@ -61,16 +61,16 @@ impl Error for PackagistError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref source) => Some(source),
+        match self {
+            Self::Read(source) => Some(source),
             Self::Json {
-                ref source,
-                path: ref _path,
+                source,
+                path: _path,
             } => Some(source),
-            Self::NoName { path: ref _path } => None,
+            Self::NoName { path: _path } => None,
             Self::Mismatch {
-                actual: ref _actual,
-                expected: ref _expected,
+                actual: _actual,
+                expected: _expected,
             } => None,
         }
     }

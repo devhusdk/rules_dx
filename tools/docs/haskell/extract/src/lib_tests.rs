@@ -108,7 +108,7 @@ fn docs_signatures_and_positions() {
 fn unknown_module_file_is_rejected() {
     let error = convert(HOOGLE, &[], &BTreeMap::new(), "geometry", "").expect_err("rejected");
     assert!(
-        matches!(error, HaskellExtractError::ModuleNotInManifest { ref module } if module == "Geometry")
+        matches!(&error, HaskellExtractError::ModuleNotInManifest { module } if module == "Geometry")
     );
     assert_eq!(
         error.to_string(),

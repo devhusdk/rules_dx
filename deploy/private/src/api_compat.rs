@@ -88,25 +88,25 @@ pub(crate) enum ApiCheckError {
 
 impl fmt::Display for ApiCheckError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Breaking {
-                ref rule,
-                ref reason,
-                ref previous,
-                ref next,
+                rule,
+                reason,
+                previous,
+                next,
             } => write!(
                 formatter,
                 "{rule}: api compat: {reason} ({previous} -> {next})"
             ),
-            Self::Client { ref source } => write!(formatter, "{source}"),
+            Self::Client { source } => write!(formatter, "{source}"),
             Self::Query {
-                ref url,
-                ref source,
+                url,
+                source,
             } => {
                 write!(formatter, "cannot query {url}: {source}")
             }
-            Self::Git { ref source } => write!(formatter, "{source}"),
-            Self::Export { ref source } => write!(formatter, "{source}"),
+            Self::Git { source } => write!(formatter, "{source}"),
+            Self::Export { source } => write!(formatter, "{source}"),
         }
     }
 }
@@ -117,11 +117,11 @@ impl Error for ApiCheckError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
+        match self {
             Self::Breaking { .. } => None,
-            Self::Client { ref source } | Self::Query { ref source, .. } => Some(source),
-            Self::Git { ref source } => Some(source),
-            Self::Export { ref source } => Some(source),
+            Self::Client { source } | Self::Query { source, .. } => Some(source),
+            Self::Git { source } => Some(source),
+            Self::Export { source } => Some(source),
         }
     }
 }

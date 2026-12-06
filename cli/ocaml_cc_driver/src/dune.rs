@@ -359,9 +359,9 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;
     let jobs = request.jobs.as_str();
     match &request.step {
-        &Step::Bootstrap {
-            ref source,
-            ref output,
+        Step::Bootstrap {
+            source,
+            output,
         } => {
             let dir = scratch.path().join("dune");
             copy_tree(&root.join(source), &dir)?;
@@ -373,11 +373,11 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             )?;
             copy_tree(&dir.join("_boot/dune.exe"), &root.join(output))
         }
-        &Step::Build {
-            ref workspace,
-            ref dune,
-            ref target,
-            ref output,
+        Step::Build {
+            workspace,
+            dune,
+            target,
+            output,
         } => {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
@@ -390,14 +390,14 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             )?;
             copy_tree(&dir.join("_build/default").join(target), &root.join(output))
         }
-        &Step::Library {
-            ref archives,
-            ref dune,
-            ref package,
-            ref stubs,
-            ref stubs_name,
-            ref tree,
-            ref workspace,
+        Step::Library {
+            archives,
+            dune,
+            package,
+            stubs,
+            stubs_name,
+            tree,
+            workspace,
         } => {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;

@@ -117,15 +117,15 @@ impl Abi {
     #[must_use]
     #[inline]
     pub fn name(&self) -> String {
-        match *self {
+        match self {
             Self::Gnu => "gnu".to_owned(),
             Self::Musl => "musl".to_owned(),
             Self::Static => "static".to_owned(),
             Self::Apple {
-                ref platform,
-                ref minos,
+                platform,
+                minos,
             } => format!("{platform} {minos}"),
-            Self::Msvc { ref subsystem } => format!("msvc {subsystem}"),
+            Self::Msvc { subsystem } => format!("msvc {subsystem}"),
         }
     }
 }

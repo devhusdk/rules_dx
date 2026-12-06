@@ -81,7 +81,7 @@ impl Context {
             Ok(binary) => binary,
             Err(_) => required("TEST_BINARY")?,
         };
-        Ok(if let Some(ref runfiles) = self.runfiles_dir {
+        Ok(if let Some(runfiles) = &self.runfiles_dir {
             let in_runfiles = runfiles.join(required("TEST_WORKSPACE")?).join(&binary);
             if in_runfiles.exists() {
                 return Ok(in_runfiles);
@@ -105,8 +105,8 @@ impl Context {
 
     fn tool(&self, path: &str) -> PathBuf {
         let in_execroot = self.execroot.join(path);
-        match self.runfiles_dir {
-            Some(ref runfiles) if !in_execroot.exists() => {
+        match &self.runfiles_dir {
+            Some(runfiles) if !in_execroot.exists() => {
                 debug_log!("Tool not in execroot, falling back to runfiles: {path}");
                 runfiles.join(path)
             }

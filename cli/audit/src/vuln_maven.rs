@@ -142,14 +142,14 @@ fn maven_intervals(scope: &str) -> Option<Vec<Option<MavenInterval>>> {
 }
 
 fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bool {
-    if let Some(ref lower) = interval.lower {
+    if let Some(lower) = &interval.lower {
         match version.cmp(&comparable_maven(lower)) {
             Ordering::Less => return false,
             Ordering::Equal if !interval.lower_inclusive => return false,
             Ordering::Equal | Ordering::Greater => {}
         }
     }
-    if let Some(ref upper) = interval.upper {
+    if let Some(upper) = &interval.upper {
         match version.cmp(&comparable_maven(upper)) {
             Ordering::Greater => return false,
             Ordering::Equal if !interval.upper_inclusive => return false,
@@ -193,9 +193,9 @@ pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
         return VersionScope::Incomplete;
     };
     let comparable = comparable_maven(version_trimmed);
-    any_scope(intervals.iter().map(|interval| match *interval {
+    any_scope(intervals.iter().map(|interval| match interval {
         None => VersionScope::Incomplete,
-        Some(ref candidate) if interval_matches(candidate, &comparable) => VersionScope::Affected,
+        Some(candidate) if interval_matches(candidate, &comparable) => VersionScope::Affected,
         Some(_) => VersionScope::Unaffected,
     }))
 }

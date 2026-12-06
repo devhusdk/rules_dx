@@ -36,7 +36,7 @@ pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                 "invalid lock: empty package name or version",
             ));
         }
-        let Some(ref source) = package.source else {
+        let Some(source) = &package.source else {
             continue;
         };
         if source.is_git() {

@@ -172,7 +172,7 @@ mod tests {
         let err =
             parse_swift_lint(b"", line, Some(1i32), &["C:/s/a.swift"]).expect_err("unchecked");
         assert!(
-            matches!(err, ParseError::UnknownFile { ref path, .. } if path == "C:/s/c.swift"),
+            matches!(&err, ParseError::UnknownFile { path, .. } if path == "C:/s/c.swift"),
             "{err:?}"
         );
     }

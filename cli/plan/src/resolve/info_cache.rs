@@ -109,8 +109,8 @@ fn answer(keys: &[String], roots: &[String; 2]) -> QueryResult {
         let index = ROOT_KEYS.iter().position(|root| *root == key).unwrap_or(0);
         roots.get(index).map_or("", String::as_str)
     };
-    let stdout = match *keys {
-        [ref key] => format!("{}\n", value(key)),
+    let stdout = match keys {
+        [key] => format!("{}\n", value(key)),
         _ => keys
             .iter()
             .map(|key| format!("{key}: {}\n", value(key)))

@@ -119,7 +119,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
     let Some(frame) = parent else {
         return (Role::Root, false, None);
     };
-    match frame.shape {
+    match &frame.shape {
         Shape::Seq => (
             if frame.role == Role::Steps {
                 Role::Step
@@ -130,7 +130,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
             None,
         ),
         Shape::Map { key: None } => (Role::Other, true, None),
-        Shape::Map { key: Some(ref key) } => {
+        Shape::Map { key: Some(key) } => {
             let name = Some(key.as_str());
             let role = match (frame.role, name) {
                 (Role::Root, Some("jobs")) => Role::Jobs,
@@ -145,7 +145,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
 
 fn advance(stack: &mut [Frame]) {
     if let Some(frame) = stack.last_mut()
-        && let Shape::Map { ref mut key } = frame.shape
+        && let Shape::Map { key } = &mut frame.shape
     {
         *key = match *key {
             None => Some(String::new()),
@@ -190,7 +190,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                         found.indirect = true;
                     }
                     if let Some(frame) = stack.last_mut()
-                        && let Shape::Map { key: ref mut slot } = frame.shape
+                        && let Shape::Map { key: slot } = &mut frame.shape
                     {
                         *slot = Some(value.to_string());
                     }

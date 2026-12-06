@@ -49,10 +49,10 @@ impl fmt::Display for JsonError {
     #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
-            ref at,
-            ref key,
-            ref problem,
-        } = *self;
+            at,
+            key,
+            problem,
+        } = self;
         match *problem {
             JsonProblem::Missing => write!(formatter, "{at} has no '{key}'"),
             JsonProblem::NotString => write!(formatter, "{at} '{key}' is not a string"),

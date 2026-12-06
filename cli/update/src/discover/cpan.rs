@@ -57,9 +57,9 @@ fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
     let Some(raw) = json.get("version") else {
         return Err(DxError::failure("no version"));
     };
-    let version = match *raw {
-        Value::String(ref text) => text.clone(),
-        Value::Number(ref number) => number.to_string(),
+    let version = match raw {
+        Value::String(text) => text.clone(),
+        Value::Number(number) => number.to_string(),
         _ => return Err(DxError::failure("no version")),
     };
     Ok((

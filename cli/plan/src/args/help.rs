@@ -405,7 +405,7 @@ mod tests {
                 let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
                 let outcome = parse(&words);
                 assert!(
-                    !matches!(outcome, Err(ArgsError::Usage { text: ref _text })),
+                    !matches!(&outcome, Err(ArgsError::Usage { text: _text })),
                     "stale example `dx {line}`: {outcome:?}"
                 );
             }

@@ -24,15 +24,15 @@ enum Term {
 
 impl Term {
     fn items(&self) -> Option<&[Self]> {
-        match *self {
-            Self::Tuple(ref items) | Self::List(ref items) => Some(items),
+        match self {
+            Self::Tuple(items) | Self::List(items) => Some(items),
             Self::Text(_) | Self::Atom(_) | Self::Map(_) => None,
         }
     }
 
     fn text(&self) -> Option<&str> {
-        match *self {
-            Self::Text(ref text) | Self::Atom(ref text) => Some(text),
+        match self {
+            Self::Text(text) | Self::Atom(text) => Some(text),
             Self::Tuple(_) | Self::List(_) | Self::Map(_) => None,
         }
     }

@@ -193,7 +193,7 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
     let mut entries: Vec<(SystemTime, PathBuf)> = entries(root)
         .into_iter()
         .map(|path| (last_used(&path, path.parent() == Some(&install)), path))
-        .filter(|&(used, ref path)| !held.iter().any(|lease| lease.holds(path, used)))
+        .filter(|(used, path)| !held.iter().any(|lease| lease.holds(path, *used)))
         .collect();
     entries.sort();
     if let Err(error) = fs::create_dir_all(&trash) {

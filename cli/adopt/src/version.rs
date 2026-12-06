@@ -441,8 +441,8 @@ pub(crate) mod consumer_setup {
     }
 
     fn literal(value: &Value) -> Option<String> {
-        match *value {
-            Value::Str(ref literal) => Some(literal.value.clone()),
+        match value {
+            Value::Str(literal) => Some(literal.value.clone()),
             Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => None,
         }
     }
@@ -477,7 +477,7 @@ pub(crate) mod consumer_setup {
                     }
                 }
                 "use_repo" => {
-                    if let &[Value::Ident(ref var), ref repos @ ..] = call.positional.as_slice() {
+                    if let [Value::Ident(var), repos @ ..] = call.positional.as_slice() {
                         for repo in repos.iter().filter_map(literal) {
                             setup.repos.push((var.clone(), repo));
                         }

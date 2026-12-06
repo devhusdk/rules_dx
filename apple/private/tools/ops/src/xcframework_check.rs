@@ -312,19 +312,19 @@ fn write(path: &Path, result: io::Result<()>) -> Result<(), Failure> {
 }
 
 fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure> {
-    let &[
-        ref report,
-        ref out,
-        ref archive,
-        ref name,
-        ref bundle_id,
-        ref version,
-        ref deployment,
-        ref xcode,
-        ref slices,
-        ref resources,
-        ref headers @ ..,
-    ] = args
+    let [
+        report,
+        out,
+        archive,
+        name,
+        bundle_id,
+        version,
+        deployment,
+        xcode,
+        slices,
+        resources,
+        headers @ ..,
+    ] = &args
     else {
         return Err(usage(
             "usage: apple_ops xcframework-check <report> <out> <archive> <name> <bundle-id> <version> <deployment> <xcode> <slices> <resources> <header>...",

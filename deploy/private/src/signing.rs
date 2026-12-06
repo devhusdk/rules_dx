@@ -103,42 +103,42 @@ pub enum CosignError {
 impl fmt::Display for CosignError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::NoIdentity => f.write_str(
                 "sign = \"required\" needs a signing identity (COSIGN_KEY or ACTIONS_ID_TOKEN_REQUEST_URL); publishing nothing",
             ),
             Self::EmptyArgv => f.write_str("signing: invocation needs a binary"),
-            Self::Run { ref argv, ref source } => {
+            Self::Run { argv, source } => {
                 write!(f, "signing: cannot run '{argv}': {source}")
             }
-            Self::Hash { ref path, ref source } => {
+            Self::Hash { path, source } => {
                 write!(f, "signing: cannot hash cosign at {path}: {source}")
             }
-            Self::Digest { ref path, ref actual, ref want } => write!(
+            Self::Digest { path, actual, want } => write!(
                 f,
                 "signing: cosign at {path} has sha256 {actual}, want {want} (pinned per deploy/private/release/pins.json); refusing to sign"
             ),
-            Self::Version { ref want, ref got } => write!(
+            Self::Version { want, got } => write!(
                 f,
                 "signing: cosign GitVersion must be {want} (pinned per deploy/private/release/pins.json); got: {got}"
             ),
-            Self::SignFailed { ref argv, ref asset } => {
+            Self::SignFailed { argv, asset } => {
                 write!(f, "signing: '{argv}' failed for {asset}; publishing nothing")
             }
-            Self::VerifyFailed { ref argv, ref asset } => write!(
+            Self::VerifyFailed { argv, asset } => write!(
                 f,
                 "signing: '{argv}' failed for {asset}; bundle rejected, publishing nothing"
             ),
             Self::ImageStepFailed {
-                ref argv,
-                ref reference,
-                ref stderr,
+                argv,
+                reference,
+                stderr,
             } => write!(f, "signing: '{argv}' failed for {reference}: {stderr}"),
-            Self::NoFileName { ref path } => {
+            Self::NoFileName { path } => {
                 write!(f, "signing: {} has no file name", path.display())
             }
-            Self::CreateDir(ref source) => write!(f, "signing: {source}"),
-            Self::WriteDockerConfig { ref path, ref source } => {
+            Self::CreateDir(source) => write!(f, "signing: {source}"),
+            Self::WriteDockerConfig { path, source } => {
                 write!(f, "signing: cannot write {}: {source}", path.display())
             }
         }
@@ -148,12 +148,12 @@ impl fmt::Display for CosignError {
 impl error::Error for CosignError {
     #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Run { ref source, .. } => Some(source),
-            Self::Hash { ref source, .. } | Self::WriteDockerConfig { ref source, .. } => {
+        match self {
+            Self::Run { source, .. } => Some(source),
+            Self::Hash { source, .. } | Self::WriteDockerConfig { source, .. } => {
                 Some(source)
             }
-            Self::CreateDir(ref source) => Some(source),
+            Self::CreateDir(source) => Some(source),
             Self::NoIdentity
             | Self::EmptyArgv
             | Self::Digest { .. }
@@ -218,11 +218,11 @@ pub(crate) enum SignIdentity {
 impl SignIdentity {
     #[must_use]
     pub(crate) fn describe(&self) -> String {
-        match *self {
-            Self::Oidc { ref repository } if repository.is_empty() => {
+        match self {
+            Self::Oidc { repository } if repository.is_empty() => {
                 format!("keyless OIDC (issuer {GITHUB_OIDC_ISSUER})")
             }
-            Self::Oidc { ref repository } => {
+            Self::Oidc { repository } => {
                 format!("keyless OIDC (issuer {GITHUB_OIDC_ISSUER}, repository {repository})")
             }
             Self::Key => "key from COSIGN_KEY".to_owned(),
@@ -498,9 +498,9 @@ pub(crate) fn sign_assets(
             asset.to_string_lossy().into_owned(),
             bundle.to_string_lossy().into_owned(),
         );
-        let (keyed, verify) = match *identity {
+        let (keyed, verify) = match identity {
             SignIdentity::Key => (true, None),
-            SignIdentity::Oidc { ref repository } => (
+            SignIdentity::Oidc { repository } => (
                 false,
                 Some(verify_regexp_argv(
                     pin.path,
@@ -598,7 +598,7 @@ pub(crate) fn image_steps(
     if let Some(sbom_path) = sbom {
         steps.push(image_attest_argv(cosign, reference, sbom_path, keyed));
     }
-    if let SignIdentity::Oidc { ref repository } = *identity {
+    if let SignIdentity::Oidc { repository } = identity {
         let regexp = identity_regexp(repository);
         steps.push(image_verify_argv(
             cosign,

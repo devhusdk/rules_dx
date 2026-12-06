@@ -94,7 +94,7 @@ mod tests {
         .unwrap();
         let result = check_general_only(&path);
         assert!(
-            matches!(&result, &Err(LockCheckError::Invalid(ref message)) if message.contains("@@g+//:g.bzl%go_sdk (os:windows,arch:amd64)")),
+            matches!(&result, Err(LockCheckError::Invalid(message)) if message.contains("@@g+//:g.bzl%go_sdk (os:windows,arch:amd64)")),
             "{result:?}"
         );
         write(

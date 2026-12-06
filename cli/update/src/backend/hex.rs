@@ -19,9 +19,9 @@ pub(super) fn plan(
                 set: set.name.clone(),
             });
         }
-        let args = match *request {
+        let args = match request {
             Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],
-            Selection::Packages(ref packages) => {
+            Selection::Packages(packages) => {
                 vec!["upgrade".to_owned(), packages.join(",")]
             }
         };
@@ -34,9 +34,9 @@ pub(super) fn plan(
                 set: set.name.clone(),
             });
         }
-        let packages = match *request {
+        let packages = match request {
             Selection::Full => vec!["--all".to_owned()],
-            Selection::Packages(ref packages) => packages.clone(),
+            Selection::Packages(packages) => packages.clone(),
         };
         Ok(BackendPlan::Staged(hex_staged(
             set,

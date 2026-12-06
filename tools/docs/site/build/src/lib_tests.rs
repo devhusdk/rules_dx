@@ -220,7 +220,7 @@ fn run_rejects_an_unreadable_manifest() {
     };
     let error = run(&options).expect_err("an unreadable manifest");
     assert!(
-        matches!(error, BuildError::Io(PathIoError::Read { ref path, .. }) if path == Path::new("no-such-manifest")),
+        matches!(&error, BuildError::Io(PathIoError::Read { path, .. }) if path == Path::new("no-such-manifest")),
         "{error:?}"
     );
     assert!(
@@ -272,7 +272,7 @@ fn run_names_a_missing_summary() {
     };
     let error = run(&options).expect_err("a missing summary");
     assert!(
-        matches!(error, BuildError::Io(PathIoError::Read { ref path, .. }) if *path == summary),
+        matches!(&error, BuildError::Io(PathIoError::Read { path, .. }) if *path == summary),
         "{error:?}"
     );
     assert!(

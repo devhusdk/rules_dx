@@ -135,50 +135,50 @@ struct Frame {
 impl fmt::Display for BrowserError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Profile(ref error) => write!(f, "browser: {error}"),
-            Self::OpenLog(ref error) => {
+        match self {
+            Self::Profile(error) => write!(f, "browser: {error}"),
+            Self::OpenLog(error) => {
                 write!(f, "browser: cannot open the browser log: {error}")
             }
             Self::Spawn {
-                ref firefox,
-                ref source,
+                firefox,
+                source,
             } => {
                 write!(f, "browser: cannot run '{}': {source}", firefox.display())
             }
             Self::Exited {
-                ref report,
-                ref status,
+                report,
+                status,
             } => write!(
                 f,
                 "browser: Firefox exited with {status} before opening its control port\n{report}"
             ),
-            Self::NoControlPort { ref last, ref tail } => write!(
+            Self::NoControlPort { last, tail } => write!(
                 f,
                 "browser: Firefox opened no control port ({last})\n{tail}"
             ),
-            Self::ArmSocket(ref error) => {
+            Self::ArmSocket(error) => {
                 write!(f, "browser: cannot arm the control socket: {error}")
             }
             Self::Send {
-                ref command,
-                ref source,
+                command,
+                source,
             } => write!(f, "browser: cannot send {command}: {source}"),
-            Self::NoReply { ref command } => write!(f, "browser: {command} got no reply"),
+            Self::NoReply { command } => write!(f, "browser: {command} got no reply"),
             Self::ParseReply {
-                ref command,
-                ref source,
+                command,
+                source,
             } => {
                 write!(f, "browser: cannot parse a reply to {command}: {source}")
             }
             Self::Failed {
-                ref command,
-                ref error,
+                command,
+                error,
             } => write!(f, "browser: {command} failed: {error}"),
-            Self::ReadReply(ref error) => write!(f, "browser: cannot read a reply: {error}"),
+            Self::ReadReply(error) => write!(f, "browser: cannot read a reply: {error}"),
             Self::FrameLength {
-                ref digits,
-                ref source,
+                digits,
+                source,
             } => {
                 write!(
                     f,
@@ -188,9 +188,9 @@ impl fmt::Display for BrowserError {
             Self::FrameByte { byte } => write!(
                 f,
                 "browser: frame length holds the byte '{}'",
-                char::from(byte).escape_default()
+                char::from(*byte).escape_default()
             ),
-            Self::NeverLoaded { ref url } => {
+            Self::NeverLoaded { url } => {
                 write!(f, "browser: '{url}' never finished loading")
             }
             Self::NeverResized { height, width } => {
@@ -213,16 +213,16 @@ impl Error for BrowserError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::ArmSocket(ref source)
-            | Self::OpenLog(ref source)
-            | Self::ReadReply(ref source) => Some(source),
-            Self::Profile(ref source) => Some(source),
-            Self::Spawn { ref source, .. } => Some(source),
-            Self::Send { ref source, .. } => Some(source),
-            Self::ParseReply { ref source, .. } => Some(source),
-            Self::FrameLength { ref source, .. } => Some(source),
-            Self::NoControlPort { ref last, .. } => Some(last),
+        match self {
+            Self::ArmSocket(source)
+            | Self::OpenLog(source)
+            | Self::ReadReply(source) => Some(source),
+            Self::Profile(source) => Some(source),
+            Self::Spawn { source, .. } => Some(source),
+            Self::Send { source, .. } => Some(source),
+            Self::ParseReply { source, .. } => Some(source),
+            Self::FrameLength { source, .. } => Some(source),
+            Self::NoControlPort { last, .. } => Some(last),
             Self::Exited { .. }
             | Self::Failed { .. }
             | Self::FrameByte { .. }

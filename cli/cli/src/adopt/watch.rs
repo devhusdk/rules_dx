@@ -518,10 +518,10 @@ fn verdict_line(round: u32, code: i32, elapsed: Duration, first: bool) -> String
 }
 
 fn changed_line(paths: &[PathBuf]) -> String {
-    match paths {
+    match &paths {
         &[] => "changed".to_owned(),
         [only] => format!("changed {}", only.display()),
-        &[ref first, ref rest @ ..] => {
+        [first, rest @ ..] => {
             format!("changed {} (+{} more)", first.display(), rest.len())
         }
     }

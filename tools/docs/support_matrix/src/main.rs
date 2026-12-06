@@ -30,15 +30,15 @@ enum UpdateError {
 
 impl fmt::Display for UpdateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Matrix(ref source) => source.fmt(f),
-            Self::Io(ref source) => source.fmt(f),
+        match self {
+            Self::Matrix(source) => source.fmt(f),
+            Self::Io(source) => source.fmt(f),
             Self::NoWorkspace => write!(f, "--write needs `{UPDATE_COMMAND}`"),
-            Self::Unlisted(ref dirs) => write!(
+            Self::Unlisted(dirs) => write!(
                 f,
                 "top-level dirs {dirs:?} are neither rows nor NOT_LANGUAGES in tools/docs/support_matrix/languages.bzl"
             ),
-            Self::Usage(ref got) => write!(
+            Self::Usage(got) => write!(
                 f,
                 "usage: support_matrix --write | --matrix OUT (got {got:?})"
             ),
@@ -48,9 +48,9 @@ impl fmt::Display for UpdateError {
 
 impl error::Error for UpdateError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Matrix(ref source) => Some(source),
-            Self::Io(ref source) => Some(source),
+        match self {
+            Self::Matrix(source) => Some(source),
+            Self::Io(source) => Some(source),
             Self::NoWorkspace | Self::Unlisted(_) | Self::Usage(_) => None,
         }
     }

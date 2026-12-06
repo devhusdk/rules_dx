@@ -287,7 +287,7 @@ fn override_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
                 continue;
             }
             let before = match call.arg("version") {
-                Some(&Value::Str(ref version)) => format!("{} {}", call.name, version.value),
+                Some(Value::Str(version)) => format!("{} {}", call.name, version.value),
                 _ => call.name.clone(),
             };
             let after = format!("rules_dx floor {min}");
@@ -309,7 +309,7 @@ fn override_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
 }
 
 fn eco_of(call: &Call) -> Option<Eco> {
-    let [Value::Str(ref first), Value::Str(ref second), ..] = *call.positional.as_slice() else {
+    let [Value::Str(first), Value::Str(second), ..] = call.positional.as_slice() else {
         return None;
     };
     let (label, name) = (first.value.as_str(), second.value.as_str());
@@ -345,7 +345,7 @@ fn registered_labels(module: &ModuleFile) -> Vec<(&str, usize)> {
     let mut out = Vec::new();
     for call in module.calls_named("register_toolchains") {
         for value in &call.positional {
-            if let Value::Str(ref label) = *value {
+            if let Value::Str(label) = value {
                 out.push((label.value.as_str(), call.line));
             }
         }
@@ -408,8 +408,8 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
                 let (repos, bindings) = eco_repos(source.module);
                 let mut hits: Vec<(usize, String)> = Vec::new();
                 if eco == Eco::Rust {
-                    for &(ref binding, kind) in &bindings {
-                        if kind == Eco::Rust {
+                    for (binding, kind) in &bindings {
+                        if *kind == Eco::Rust {
                             for call in source.module.calls_named(&format!("{binding}.toolchain")) {
                                 hits.push((call.line, format!("{binding}.toolchain")));
                             }
@@ -556,7 +556,7 @@ mod tests {
         let module = ModuleFile::parse(&text).expect("MODULE.bazel parses");
         let mut expected: Vec<(String, String)> = Vec::new();
         for call in module.calls_named("bazel_dep") {
-            if matches!(call.arg("dev_dependency"), Some(&Value::Ident(ref ident)) if ident == "True")
+            if matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True")
             {
                 continue;
             }

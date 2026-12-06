@@ -71,29 +71,29 @@ pub(crate) enum CpanError {
 
 impl fmt::Display for CpanError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NotTarGz { ref file_name } => {
+        match self {
+            Self::NotTarGz { file_name } => {
                 write!(formatter, "{file_name} is not a .tar.gz dist")
             }
-            Self::BadFileName { ref file_name } => {
+            Self::BadFileName { file_name } => {
                 write!(
                     formatter,
                     "{file_name} is not named <Dist>-<version>.tar.gz"
                 )
             }
             Self::Open {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(formatter, "cannot open {}: {source}", path.display()),
             Self::InvalidDist {
-                ref file_name,
-                ref source,
+                file_name,
+                source,
             } => {
                 write!(formatter, "{file_name} is not a valid dist: {source}")
             }
             Self::NoMeta {
-                ref file_name,
-                ref stem,
+                file_name,
+                stem,
             } => {
                 write!(
                     formatter,
@@ -101,41 +101,41 @@ impl fmt::Display for CpanError {
                 )
             }
             Self::PackageMismatch {
-                ref actual,
-                ref expected,
+                actual,
+                expected,
             } => write!(
                 formatter,
                 "package mismatch: dist is {actual}, BUILD declares {expected}"
             ),
             Self::VersionMismatch {
-                ref actual,
-                ref expected,
+                actual,
+                expected,
             } => write!(
                 formatter,
                 "version mismatch: dist is {actual}, BUILD declares {expected}"
             ),
-            Self::NoFileName { ref path } => {
+            Self::NoFileName { path } => {
                 write!(
                     formatter,
                     "cpan_deploy: {} has no file name",
                     path.display()
                 )
             }
-            Self::Read(ref source) => write!(formatter, "cpan_deploy: {source}"),
+            Self::Read(source) => write!(formatter, "cpan_deploy: {source}"),
             Self::Transport {
-                ref url,
-                ref message,
+                url,
+                message,
             } => {
                 write!(formatter, "cpan_deploy: upload to {url} failed: {message}")
             }
-            Self::Rejected { ref status } => write!(
+            Self::Rejected { status } => write!(
                 formatter,
                 "cpan_deploy: PAUSE rejected CPAN_API_USER and CPAN_API_TOKEN (HTTP {status})"
             ),
             Self::Status {
-                ref url,
-                ref status,
-                ref body,
+                url,
+                status,
+                body,
             } => write!(
                 formatter,
                 "cpan_deploy: upload to {url} failed with HTTP {status}: {body}"
@@ -150,9 +150,9 @@ impl error::Error for CpanError {
     }
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Open { ref source, .. } | Self::InvalidDist { ref source, .. } => Some(source),
-            Self::Read(ref source) => Some(source),
+        match self {
+            Self::Open { source, .. } | Self::InvalidDist { source, .. } => Some(source),
+            Self::Read(source) => Some(source),
             Self::NotTarGz { .. }
             | Self::BadFileName { .. }
             | Self::NoMeta { .. }

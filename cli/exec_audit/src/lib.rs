@@ -244,8 +244,8 @@ impl From<&AuditError> for DxError {
     #[inline]
     fn from(audit_error: &AuditError) -> Self {
         let message = audit_error.to_string();
-        match *audit_error {
-            AuditError::Read { ref error, rel: _ } => Self::from_io(message, error),
+        match audit_error {
+            AuditError::Read { error, rel: _ } => Self::from_io(message, error),
             AuditError::AdvisoryFetch {
                 set: _,
                 family: _,

@@ -321,7 +321,7 @@ pub(crate) fn write_and_refresh(
     let verb = edit.verb;
     let request = edit.target;
     for manifest_row in planned {
-        let (ref manifest, ref text) = *manifest_row;
+        let (manifest, text) = manifest_row;
         let written = workspace::resolve_target_in_workspace(workspace, manifest)
             .and_then(|target| dx_atomic_fs::write_atomic(&target, text.as_bytes()));
         if written.is_err() {
@@ -354,7 +354,7 @@ pub(crate) fn write_and_refresh(
     let manifest = planned
         .iter()
         .map(|manifest_row| {
-            let (ref manifest, _) = *manifest_row;
+            let (manifest, _) = manifest_row;
             manifest.as_str()
         })
         .collect::<Vec<_>>()
@@ -673,7 +673,7 @@ fn refresh_staged(
         let env_refs: Vec<(&str, &str)> = env
             .iter()
             .map(|key_row| {
-                let (ref key, ref value) = *key_row;
+                let (key, value) = key_row;
                 (key.as_str(), value.as_str())
             })
             .collect();
@@ -712,7 +712,7 @@ fn launch_refresh(
     let env_refs: Vec<(&str, &str)> = env
         .iter()
         .map(|key_row| {
-            let (ref key, ref value) = *key_row;
+            let (key, value) = key_row;
             (key.as_str(), value.as_str())
         })
         .collect();

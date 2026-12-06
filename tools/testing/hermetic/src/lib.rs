@@ -1676,14 +1676,14 @@ pub fn leaks_build_host(tool: &str) -> String {
 /// Returns `Err` when the operation fails.
 #[inline]
 pub fn verdict(expect: &Expect, exit: i32, log: &str) -> Result<(), String> {
-    match *expect {
+    match expect {
         Expect::Pass if exit == 0 => Ok(()),
         Expect::Pass => Err(format!("exited {exit}, want 0")),
         Expect::Findings if exit == 0 || exit == 1 => Ok(()),
         Expect::Findings => Err(format!("exited {exit}, want 0 or 1")),
         Expect::Fail(_) if exit == 0 => Err("succeeded, want a failure".to_owned()),
-        Expect::Fail(ref marker) if log.contains(marker.as_str()) => Ok(()),
-        Expect::Fail(ref marker) => Err(format!("exited {exit} without {marker:?}")),
+        Expect::Fail(marker) if log.contains(marker.as_str()) => Ok(()),
+        Expect::Fail(marker) => Err(format!("exited {exit} without {marker:?}")),
     }
 }
 

@@ -78,7 +78,7 @@ pub(crate) fn plan_pyproject_toml(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(ref parsed) = *version else {
+    let WidenVersion::Semver(parsed) = version else {
         return Err(unsupported("expected exact semver"));
     };
     let exact = parsed.to_string();

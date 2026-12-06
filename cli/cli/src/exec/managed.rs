@@ -159,8 +159,8 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
             &crate::startup::temp_path_not_utf8(),
         ));
     };
-    let expanded: Option<Vec<String>> = match scope {
-        dx_setup::SetupScope::Exact(ref label) => match expand_codegen_roots(
+    let expanded: Option<Vec<String>> = match &scope {
+        dx_setup::SetupScope::Exact(label) => match expand_codegen_roots(
             label,
             env.workspace,
             env.query_runner,
@@ -174,8 +174,8 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
         dx_setup::SetupScope::Repository => None,
     };
     let bazel_options = invocation.quiet_bazel_options();
-    let plan = match expanded {
-        Some(ref roots) => plan_managed_with_roots(
+    let plan = match &expanded {
+        Some(roots) => plan_managed_with_roots(
             invocation.command,
             roots,
             &bazel_options,

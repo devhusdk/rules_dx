@@ -657,7 +657,7 @@ fn startup_options_accept_a_separate_dashed_token() {
         ]))
         .expect_err("a separate non-startup word is taken as the token");
         assert!(
-            matches!(err, ArgsError::BadStartupOption { value: ref _value }),
+            matches!(&err, ArgsError::BadStartupOption { value: _value }),
             "{swallowed} produced {err:?}"
         );
         assert!(
@@ -699,7 +699,7 @@ fn startup_options_reject_missing_and_unqualified_tokens() {
     ] {
         let err = parse(&strings(&words)).expect_err("unqualified must fail");
         assert!(
-            matches!(err, ArgsError::BadStartupOption { value: ref _value }),
+            matches!(&err, ArgsError::BadStartupOption { value: _value }),
             "{words:?} produced {err:?}"
         );
         assert!(

@@ -222,7 +222,7 @@ fn a_dangling_same_page_anchor_fails_like_a_cross_page_one() {
     assert!(
         matches!(
             findings.as_slice(),
-            &[RenderedFinding::MissingAnchor { ref route, ref link }]
+            [RenderedFinding::MissingAnchor { route, link }]
                 if route == "page.html" && link == "#missing-heading"
         ),
         "{findings:?}"
@@ -485,7 +485,7 @@ fn several_search_indexes_fail() {
     assert!(
         matches!(
             findings.as_slice(),
-            &[RenderedFinding::Asset(AssetError::Several { ref logical })] if logical == "searchindex.js"
+            [RenderedFinding::Asset(AssetError::Several { logical })] if logical == "searchindex.js"
         ),
         "{findings:?}"
     );
@@ -497,8 +497,8 @@ fn several_search_indexes_fail() {
 }
 
 fn read_path(findings: &[RenderedFinding]) -> Option<&Path> {
-    match findings {
-        &[RenderedFinding::Read(ref error)] => Some(error.path()),
+    match &findings {
+        [RenderedFinding::Read(error)] => Some(error.path()),
         _ => None,
     }
 }
@@ -544,7 +544,7 @@ fn a_missing_root_is_reported_as_unlisted() {
     assert!(
         matches!(
             findings.as_slice(),
-            &[RenderedFinding::Read(PathIoError::List { ref path, .. })] if *path == root
+            [RenderedFinding::Read(PathIoError::List { path, .. })] if *path == root
         ),
         "{findings:?}"
     );
@@ -597,7 +597,7 @@ fn an_asset_that_is_missing_or_repeated_is_refused() {
     assert_eq!(missing.to_string(), "rendered site has no css/print.css");
     let unlisted = asset(dir, "fonts/fonts.css").expect_err("no directory");
     assert!(
-        matches!(unlisted, AssetError::List { ref source, .. } if source.path() == dir.join("fonts")),
+        matches!(&unlisted, AssetError::List { source, .. } if source.path() == dir.join("fonts")),
         "{unlisted:?}"
     );
     assert!(

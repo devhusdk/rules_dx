@@ -53,8 +53,8 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 fn parse(args: &[String]) -> Result<Replay, String> {
-    let (log, status, tail_args) = match *args {
-        [ref log, ref status, ref tail @ ..] if !tail.is_empty() => (log, status, tail),
+    let (log, status, tail_args) = match args {
+        [log, status, tail @ ..] if !tail.is_empty() => (log, status, tail),
         _ => return Err(USAGE.to_owned()),
     };
     let mut rest = tail_args;
@@ -66,27 +66,27 @@ fn parse(args: &[String]) -> Result<Replay, String> {
     let mut lines = Vec::new();
     let mut append: Option<(usize, String)> = None;
     loop {
-        match *rest {
-            [ref flag, ref idx, ref dest, ref tail @ ..] if flag == "--append" => {
+        match rest {
+            [flag, idx, dest, tail @ ..] if flag == "--append" => {
                 let index = idx
                     .parse()
                     .map_err(|err| format!("--append index {idx:?} is not a number: {err}"))?;
                 append = Some((index, dest.clone()));
                 rest = tail;
             }
-            [ref flag, ref line, ref tail @ ..] if flag == "--line" => {
+            [flag, line, tail @ ..] if flag == "--line" => {
                 lines.push(line.clone());
                 rest = tail;
             }
-            [ref flag, ref from, ref to, ref tail @ ..] if flag == "--alias" => {
+            [flag, from, to, tail @ ..] if flag == "--alias" => {
                 replay.aliases.push((from.clone(), to.clone()));
                 rest = tail;
             }
-            [ref flag, ref tail @ ..] if flag == "--" => {
+            [flag, tail @ ..] if flag == "--" => {
                 rest = tail;
                 break;
             }
-            [ref flag, ..] => return Err(format!("unknown option {flag}")),
+            [flag, ..] => return Err(format!("unknown option {flag}")),
             [] => return Err(USAGE.to_owned()),
         }
     }

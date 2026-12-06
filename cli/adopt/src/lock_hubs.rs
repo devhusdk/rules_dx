@@ -562,7 +562,7 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
                 || call
                     .positional
                     .iter()
-                    .any(|arg| matches!(*arg, Value::Str(ref text) if text.value == eco.hub)))
+                    .any(|arg| matches!(arg, Value::Str(text) if text.value == eco.hub)))
     })
 }
 

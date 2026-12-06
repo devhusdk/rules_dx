@@ -101,35 +101,35 @@ pub(crate) struct NpmApiSettings<'input> {
 
 impl fmt::Display for NpmError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::TempDir(ref source) | Self::Extract(ref source) => {
+        match self {
+            Self::TempDir(source) | Self::Extract(source) => {
                 write!(f, "npm_deploy: {source}")
             }
-            Self::ManifestRead(ref source) => {
+            Self::ManifestRead(source) => {
                 write!(f, "npm_deploy: {}: {source}", manifest_name())
             }
-            Self::ManifestJson(ref source) => {
+            Self::ManifestJson(source) => {
                 write!(f, "npm_deploy: {}: {source}", manifest_name())
             }
-            Self::WriteConfig(ref source) | Self::ReadReport(ref source) => {
+            Self::WriteConfig(source) | Self::ReadReport(source) => {
                 write!(f, "npm_deploy: api compat: {source}")
             }
-            Self::ApiExtractorRun(ref source) => {
+            Self::ApiExtractorRun(source) => {
                 write!(f, "npm_deploy: api compat: api-extractor: {source}")
             }
             Self::ApiExtractorFailed {
-                ref exit,
-                ref stdout,
+                exit,
+                stdout,
             } => write!(
                 f,
                 "npm_deploy: api compat: api-extractor failed with {exit}: {stdout}"
             ),
-            Self::ReportDir(ref source) => write!(
+            Self::ReportDir(source) => write!(
                 f,
                 "npm_deploy: api compat: api-extractor wrote no report: {source}"
             ),
             Self::NoReport => f.write_str("npm_deploy: api compat: api-extractor wrote no report"),
-            Self::ApiCheck(ref source) => write!(f, "{source}"),
+            Self::ApiCheck(source) => write!(f, "{source}"),
         }
     }
 }
@@ -140,19 +140,19 @@ impl Error for NpmError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::TempDir(ref source)
-            | Self::Extract(ref source)
-            | Self::ManifestRead(ref source)
-            | Self::WriteConfig(ref source)
-            | Self::ReportDir(ref source)
-            | Self::ReadReport(ref source) => Some(source),
-            Self::ManifestJson(ref source) => Some(source),
-            Self::ApiExtractorRun(ref source) => Some(source),
-            Self::ApiCheck(ref source) => Some(source),
+        match self {
+            Self::TempDir(source)
+            | Self::Extract(source)
+            | Self::ManifestRead(source)
+            | Self::WriteConfig(source)
+            | Self::ReportDir(source)
+            | Self::ReadReport(source) => Some(source),
+            Self::ManifestJson(source) => Some(source),
+            Self::ApiExtractorRun(source) => Some(source),
+            Self::ApiCheck(source) => Some(source),
             Self::ApiExtractorFailed {
-                exit: ref _exit,
-                stdout: ref _stdout,
+                exit: _exit,
+                stdout: _stdout,
             } => None,
             Self::NoReport => None,
         }
@@ -380,15 +380,15 @@ pub(crate) fn npm_find_pack_inputs(
 pub fn npm_pack_main(argv: &[String]) -> i32 {
     let [
         _,
-        ref package,
-        ref tag,
-        ref registry,
-        ref access,
-        ref provenance,
-        ref tgz_out,
-        ref feed_out,
-        ref srcs @ ..,
-    ] = *argv
+        package,
+        tag,
+        registry,
+        access,
+        provenance,
+        tgz_out,
+        feed_out,
+        srcs @ ..,
+    ] = argv
     else {
         stderr_line(format_args!(
             "usage: npm_pack <package> <tag> <registry> <access> <provenance> <tgz_out> <feed_out> <src...>"
@@ -868,7 +868,7 @@ pub(crate) fn npm_create_pack(
         drop(members.insert(member, (data, mode)));
     }
     let tar = tar_archive(members.iter().map(|(member, entry)| {
-        let (ref data, ref mode) = *entry;
+        let (data, mode) = entry;
         (member.as_str(), data.as_slice(), *mode)
     }))?;
     let gz = dx_archive::gzip(&tar)?;
@@ -964,7 +964,7 @@ mod tests {
             npm_api_check(&staged, "pkg", &check)
         });
         assert!(
-            matches!(outcome, Ok((ref ver, Outcome::Skipped(_))) if ver == "1.0.0"),
+            matches!(&outcome, Ok((ver, Outcome::Skipped(_))) if ver == "1.0.0"),
             "an unreachable registry skips: {outcome:?}"
         );
     }

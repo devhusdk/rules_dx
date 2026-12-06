@@ -517,8 +517,8 @@ fn json_test_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
 
 fn json_bodies(modules: &serde_json::Value) -> Vec<&serde_json::Map<String, serde_json::Value>> {
     let mut out = Vec::new();
-    let tops: Vec<&serde_json::Value> = match *modules {
-        serde_json::Value::Array(ref items) => items.iter().collect(),
+    let tops: Vec<&serde_json::Value> = match modules {
+        serde_json::Value::Array(items) => items.iter().collect(),
         serde_json::Value::Null
         | serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)
@@ -530,9 +530,9 @@ fn json_bodies(modules: &serde_json::Value) -> Vec<&serde_json::Map<String, serd
             continue;
         };
         for body in named.values() {
-            match *body {
-                serde_json::Value::Object(ref map) => out.push(map),
-                serde_json::Value::Array(ref items) => {
+            match body {
+                serde_json::Value::Object(map) => out.push(map),
+                serde_json::Value::Array(items) => {
                     out.extend(items.iter().filter_map(serde_json::Value::as_object));
                 }
                 serde_json::Value::Null
@@ -558,10 +558,10 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
     let mut header: Option<(&str, usize)> = None;
     let mut statement_start = true;
     let mut index = 0;
-    while let Some(&(ref token, line, column)) = tokens.get(index) {
+    while let Some((token, line, column)) = tokens.get(index) {
         let at_start = statement_start;
         statement_start = matches!(*token, Token::Newline | Token::Open | Token::Close);
-        match *token {
+        match token {
             Token::Open => {
                 let kind = header
                     .take()
@@ -574,7 +574,7 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
                     return Err(format!("unbalanced braces at line {line}"));
                 }
             }
-            Token::Ident(ref word)
+            Token::Ident(word)
                 if at_start
                     && word == "source"
                     && matches!(tokens.get(index + 1), Some(&(Token::Equals, _, _))) =>
@@ -587,19 +587,19 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
                 if inside {
                     let value = match (tokens.get(index + 2), tokens.get(index + 3)) {
                         (
-                            Some(&(Token::Str(ref value), _, _)),
+                            Some((Token::Str(value), _, _)),
                             None | Some(&(Token::Newline | Token::Close, _, _)),
                         ) => value.clone(),
                         _ => None,
                     };
                     out.push(ModuleSource {
-                        column,
-                        line,
+                        column: *column,
+                        line: *line,
                         value,
                     });
                 }
             }
-            Token::Ident(ref word) if at_start => {
+            Token::Ident(word) if at_start => {
                 let mut ahead = index + 1;
                 while matches!(
                     tokens.get(ahead),

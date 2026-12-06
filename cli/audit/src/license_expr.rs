@@ -102,8 +102,8 @@ pub(crate) fn parse_license(text: &str) -> LicenseExpr {
 }
 
 fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
-    match req.req.addition {
-        Some(ref addition) => {
+    match &req.req.addition {
+        Some(addition) => {
             let base = req.req.license.to_string();
             let exception = addition.to_string();
             let text = format!("{base} WITH {exception}");
@@ -205,13 +205,13 @@ pub fn evaluate(
     lookup: &dyn Fn(&str) -> IdClass,
     approved: &dyn Fn(&str) -> bool,
 ) -> TierOutcome {
-    match *expr {
-        LicenseExpr::Ident(ref id) => evaluate_ident(id, tier, lookup, approved),
+    match expr {
+        LicenseExpr::Ident(id) => evaluate_ident(id, tier, lookup, approved),
         LicenseExpr::Unknown => match tier {
             Tier::Distributed => TierOutcome::Deny,
             Tier::Internal => TierOutcome::Allow,
         },
-        LicenseExpr::Or(ref disjuncts) => {
+        LicenseExpr::Or(disjuncts) => {
             let mut outcome = TierOutcome::Deny;
             for disjunct in disjuncts {
                 let next = evaluate(disjunct, tier, lookup, approved);
@@ -224,7 +224,7 @@ pub fn evaluate(
             }
             outcome
         }
-        LicenseExpr::And(ref conjuncts) => {
+        LicenseExpr::And(conjuncts) => {
             let mut outcome = TierOutcome::Allow;
             for conjunct in conjuncts {
                 let next = evaluate(conjunct, tier, lookup, approved);
@@ -238,7 +238,7 @@ pub fn evaluate(
             outcome
         }
         LicenseExpr::With {
-            ref base, ref text, ..
+            base, text, ..
         } => {
             if approved(text) {
                 return TierOutcome::Allow;

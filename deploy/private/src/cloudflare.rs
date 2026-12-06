@@ -147,56 +147,56 @@ pub(crate) enum PagesError {
 
 impl fmt::Display for PagesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Identity(ref message) => f.write_str(message),
+        match self {
+            Self::Identity(message) => f.write_str(message),
             Self::AccountMismatch => f.write_str(
                 "CLOUDFLARE_ACCOUNT_ID does not match the account_id of this target; publishing nothing",
             ),
-            Self::NotUtf8 { ref dir, ref name } => write!(
+            Self::NotUtf8 { dir, name } => write!(
                 f,
                 "unsafe path under {}: {name} is not UTF-8",
                 dir.display()
             ),
-            Self::UnsafePath { ref rel, control: true } => {
+            Self::UnsafePath { rel, control: true } => {
                 write!(f, "unsafe path '{rel}': control characters")
             }
-            Self::UnsafePath { ref rel, control: false } => write!(f, "unsafe path '{rel}'"),
-            Self::List(ref source) => write!(f, "{source}"),
-            Self::Stat { ref rel, ref source } => write!(f, "cannot stat {rel}: {source}"),
-            Self::Executable { ref rel, what } => write!(
+            Self::UnsafePath { rel, control: false } => write!(f, "unsafe path '{rel}'"),
+            Self::List(source) => write!(f, "{source}"),
+            Self::Stat { rel, source } => write!(f, "cannot stat {rel}: {source}"),
+            Self::Executable { rel, what } => write!(
                 f,
                 "site contains '{rel}', {what}; cloudflare_pages_deploy publishes static files only"
             ),
-            Self::Skipped { ref rel } => write!(
+            Self::Skipped { rel } => write!(
                 f,
                 "site contains '{rel}', which Wrangler would silently skip; remove it from the bundle"
             ),
-            Self::BrokenSymlink { ref rel, ref source } => {
+            Self::BrokenSymlink { rel, source } => {
                 write!(f, "site contains broken symlink '{rel}': {source}")
             }
-            Self::SymlinkNotFile { ref rel } => write!(
+            Self::SymlinkNotFile { rel } => write!(
                 f,
                 "site contains symlink '{rel}' to something other than a regular file"
             ),
-            Self::TooLarge { ref rel, ref bytes } => write!(
+            Self::TooLarge { rel, bytes } => write!(
                 f,
                 "'{rel}' is {bytes} bytes; Cloudflare Pages allows at most {MAX_FILE_BYTES} bytes per file"
             ),
-            Self::Special { ref rel } => write!(f, "site contains special file '{rel}'"),
+            Self::Special { rel } => write!(f, "site contains special file '{rel}'"),
             Self::TooManyFiles => write!(
                 f,
                 "site holds more than {MAX_FILES} files; Cloudflare Pages allows at most {MAX_FILES}"
             ),
-            Self::SiteMissing { ref root, ref source } => {
+            Self::SiteMissing { root, source } => {
                 write!(f, "site {} is missing: {source}", root.display())
             }
-            Self::SiteNotDir { ref root } => write!(f, "site {} is not a directory", root.display()),
-            Self::SiteEmpty { ref root } => write!(f, "site {} holds no files", root.display()),
-            Self::NoIndex { ref root } => {
+            Self::SiteNotDir { root } => write!(f, "site {} is not a directory", root.display()),
+            Self::SiteEmpty { root } => write!(f, "site {} holds no files", root.display()),
+            Self::NoIndex { root } => {
                 write!(f, "site {} has no index.html at its root", root.display())
             }
-            Self::Stage { ref rel, ref source } => write!(f, "cannot stage {rel}: {source}"),
-            Self::MalformedOutput(ref source) => write!(
+            Self::Stage { rel, source } => write!(f, "cannot stage {rel}: {source}"),
+            Self::MalformedOutput(source) => write!(
                 f,
                 "wrangler wrote malformed output; the deployment is unconfirmed: {source}"
             ),
@@ -205,14 +205,14 @@ impl fmt::Display for PagesError {
             ),
             Self::BadId => f.write_str("wrangler output has no valid deployment_id"),
             Self::BadUrl => f.write_str("wrangler output has no valid https url"),
-            Self::WrongProject { ref reported, ref project } => write!(
+            Self::WrongProject { reported, project } => write!(
                 f,
                 "wrangler deployed to project '{reported}', expected '{project}'"
             ),
             Self::WrongEnvironment {
-                ref id,
-                ref reported,
-                ref expected,
+                id,
+                reported,
+                expected,
             } => write!(
                 f,
                 "deployment {id} landed in {reported}, expected {expected}; check the project's production branch"
@@ -227,13 +227,13 @@ impl error::Error for PagesError {
     }
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::List(ref source) => Some(source),
-            Self::Stat { ref source, .. }
-            | Self::BrokenSymlink { ref source, .. }
-            | Self::SiteMissing { ref source, .. }
-            | Self::Stage { ref source, .. } => Some(source),
-            Self::MalformedOutput(ref source) => Some(source),
+        match self {
+            Self::List(source) => Some(source),
+            Self::Stat { source, .. }
+            | Self::BrokenSymlink { source, .. }
+            | Self::SiteMissing { source, .. }
+            | Self::Stage { source, .. } => Some(source),
+            Self::MalformedOutput(source) => Some(source),
             Self::Identity(_)
             | Self::AccountMismatch
             | Self::NotUtf8 { .. }
@@ -711,7 +711,7 @@ fn pages_deploy_staged(
         .current_dir(work)
         .stdin(Stdio::null());
     for key_row in &env.passthrough {
-        let (ref key, ref value) = *key_row;
+        let (key, value) = key_row;
         command.env(key, value);
     }
     command
@@ -840,7 +840,7 @@ fn pages_main_with(
             wrangler_next = inside;
         }
         passthrough.retain(|key_row| {
-            let (ref key, _) = *key_row;
+            let (key, _) = key_row;
             key != "RUNFILES_DIR"
         });
         passthrough.push(("RUNFILES_DIR".to_owned(), root));
@@ -872,13 +872,13 @@ fn pages_runfiles_root(dir: Option<String>, exe: Option<PathBuf>) -> Option<Stri
 pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
     let [
         _,
-        ref account,
-        ref project,
-        ref branch,
-        ref production,
-        ref site,
-        ref out,
-    ] = *argv
+        account,
+        project,
+        branch,
+        production,
+        site,
+        out,
+    ] = argv
     else {
         return super::bin_usage(
             "cloudflare_verify",
@@ -985,7 +985,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     fn site(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::TempDir::new().expect("site");
         for rel_row in files {
-            let (ref rel, ref body) = *rel_row;
+            let (rel, body) = rel_row;
             let path = dir.path().join(rel);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, body).expect("write");
@@ -1377,11 +1377,11 @@ exit 7
             vars_next
                 .iter()
                 .find(|name_row| {
-                    let (ref name, _) = **name_row;
+                    let (name, _) = *name_row;
                     name == key
                 })
                 .map(|value_row| {
-                    let (_, ref value) = *value_row;
+                    let (_, value) = value_row;
                     OsString::from(value)
                 })
         };

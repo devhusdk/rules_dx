@@ -20,12 +20,12 @@ fn requires_notice_text(identity: &str) -> bool {
 
 fn expression_requires_notice(expr: &license_expr::LicenseExpr) -> bool {
     use crate::license_expr::LicenseExpr;
-    match *expr {
-        LicenseExpr::Ident(ref id) => requires_notice_text(id),
-        LicenseExpr::Or(ref items) | LicenseExpr::And(ref items) => {
+    match expr {
+        LicenseExpr::Ident(id) => requires_notice_text(id),
+        LicenseExpr::Or(items) | LicenseExpr::And(items) => {
             items.iter().any(expression_requires_notice)
         }
-        LicenseExpr::With { ref base, .. } => expression_requires_notice(base),
+        LicenseExpr::With { base, .. } => expression_requires_notice(base),
         LicenseExpr::Unknown => false,
     }
 }

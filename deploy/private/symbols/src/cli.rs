@@ -27,25 +27,25 @@ pub(crate) enum CliError {
 
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Encode(ref error) => write!(f, "cannot encode manifest: {error}"),
-            Self::Io(ref error) => error.fmt(f),
+        match self {
+            Self::Encode(error) => write!(f, "cannot encode manifest: {error}"),
+            Self::Io(error) => error.fmt(f),
             Self::MissingFlag(flag) => write!(f, "{flag} is required"),
-            Self::MissingValue(ref flag) => write!(f, "{flag} needs a value"),
-            Self::NoInput(ref path) => write!(f, "{}: no such file", path.display()),
-            Self::NotUtf8(ref path) => write!(f, "{} is not UTF-8", path.display()),
+            Self::MissingValue(flag) => write!(f, "{flag} needs a value"),
+            Self::NoInput(path) => write!(f, "{}: no such file", path.display()),
+            Self::NotUtf8(path) => write!(f, "{} is not UTF-8", path.display()),
             Self::Run {
-                ref source,
-                ref tool,
+                source,
+                tool,
             } => write!(f, "cannot run {}: {source}", tool.display()),
-            Self::Symbols(ref error) => error.fmt(f),
+            Self::Symbols(error) => error.fmt(f),
             Self::ToolFailed {
-                ref stderr,
-                ref tool,
+                stderr,
+                tool,
             } => {
                 write!(f, "{} failed: {stderr}", tool.display())
             }
-            Self::UnknownFlag(ref flag) => write!(f, "unknown flag {flag}"),
+            Self::UnknownFlag(flag) => write!(f, "unknown flag {flag}"),
         }
     }
 }
@@ -56,11 +56,11 @@ impl Error for CliError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Encode(ref error) => Some(error),
-            Self::Io(ref error) => Some(error),
-            Self::Run { ref source, .. } => Some(source),
-            Self::Symbols(ref error) => Some(error),
+        match self {
+            Self::Encode(error) => Some(error),
+            Self::Io(error) => Some(error),
+            Self::Run { source, .. } => Some(source),
+            Self::Symbols(error) => Some(error),
             Self::MissingFlag(_)
             | Self::MissingValue(_)
             | Self::NoInput(_)

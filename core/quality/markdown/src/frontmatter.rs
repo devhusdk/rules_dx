@@ -86,12 +86,12 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
                 ));
             }
             Event::Text(content) | Event::Code(content) => {
-                if let Some(&mut (_, _, _, ref mut buf)) = open.as_mut() {
+                if let Some((_, _, _, buf)) = open.as_mut() {
                     buf.push_str(&content);
                 }
             }
             Event::SoftBreak | Event::HardBreak => {
-                if let Some(&mut (_, _, _, ref mut buf)) = open.as_mut() {
+                if let Some((_, _, _, buf)) = open.as_mut() {
                     buf.push(' ');
                 }
             }

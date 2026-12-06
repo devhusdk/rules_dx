@@ -92,8 +92,8 @@ impl AddRequest {
     }
 
     fn exact_version(&self) -> Result<String, AddError> {
-        match self.version {
-            WidenVersion::Semver(ref version) => Ok(version.to_string()),
+        match &self.version {
+            WidenVersion::Semver(version) => Ok(version.to_string()),
             WidenVersion::GitTag(_)
             | WidenVersion::GitCommit(_)
             | WidenVersion::Gem(_)

@@ -241,7 +241,7 @@ mod tests {
     fn splits_documents_with_identity_and_ranges() {
         let checked = check_file("m.yaml", TWO.as_bytes());
         assert!(checked.problems.is_empty(), "{:?}", checked.problems);
-        let [ref first, ref second] = *checked.documents.as_slice() else {
+        let [first, second] = checked.documents.as_slice() else {
             panic!("two documents: {:?}", checked.documents);
         };
         assert_eq!(first.kind.as_deref(), Some("Pod"));
@@ -327,7 +327,7 @@ mod tests {
             "{\n  \"apiVersion\": \"v1\",\n  \"kind\": \"Pod\",\n  \"spec\": {\"x\": 1}\n}\n";
         let checked = check_file("p.json", text.as_bytes());
         assert!(checked.problems.is_empty(), "{:?}", checked.problems);
-        let [ref document] = *checked.documents.as_slice() else {
+        let [document] = checked.documents.as_slice() else {
             panic!("one document");
         };
         assert_eq!(document.kind.as_deref(), Some("Pod"));

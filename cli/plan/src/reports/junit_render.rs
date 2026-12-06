@@ -102,16 +102,16 @@ pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super
         for case in cases {
             let display = junit_display_name(case, show_run, show_configuration);
             let mut test_case = quick_junit::TestCase::new(display, junit_status(case));
-            if let Some(ref classname) = case.classname {
+            if let Some(classname) = &case.classname {
                 test_case.set_classname(classname.as_str());
             }
             let duration = junit_duration(case.time);
             test_case.set_time(duration);
             suite_time = suite_time.saturating_add(duration);
-            if let Some(ref out) = case.system_out {
+            if let Some(out) = &case.system_out {
                 test_case.set_system_out(out.as_str());
             }
-            if let Some(ref err_text) = case.system_err {
+            if let Some(err_text) = &case.system_err {
                 test_case.set_system_err(err_text.as_str());
             }
             suite.add_test_case(test_case);

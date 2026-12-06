@@ -181,11 +181,11 @@ fn name_error(name: &str, allow_equals: bool) -> Option<String> {
 pub(crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)>, String> {
     let mut executables: Vec<&str> = Vec::new();
     let mut rest = args;
-    while let [ref flag, ref tail @ ..] = *rest {
+    while let [flag, tail @ ..] = rest {
         if flag != "--executable" {
             break;
         }
-        let [ref name, ref after @ ..] = *tail else {
+        let [name, after @ ..] = tail else {
             return Err("--executable needs a member name".to_owned());
         };
         executables.push(name);
@@ -223,7 +223,7 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
     }
     let mut staged: Vec<(&str, Vec<u8>, u32)> = Vec::with_capacity(members.len());
     for name_row in members {
-        let (name, ref src, ref executable) = *name_row;
+        let (name, src, executable) = name_row;
         if let Some(reason) = member_name_error(name) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
         }
@@ -253,7 +253,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
     let mut ordered: Vec<(&str, &[u8], u32)> = members.to_vec();
     ordered.sort_by(|left, right| left.0.cmp(right.0));
     for pair in ordered.windows(2) {
-        if let [ref first, ref second] = *pair
+        if let [first, second] = pair
             && first.0 == second.0
         {
             return Err(io::Error::new(
@@ -280,7 +280,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
 pub(crate) fn zip_archive(members: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
     let mut writer = dx_archive::ZipWriter::new();
     for name_row in members {
-        let (name, data, ref mode) = *name_row;
+        let (name, data, mode) = name_row;
         writer.add_file(name, data, *mode)?;
     }
     writer.finish()
@@ -500,7 +500,7 @@ pub(crate) fn archive_image(
         };
         let name = format!("blobs/sha256/{digest}");
         if !blobs.iter().any(|seen_row| {
-            let (ref seen, _) = *seen_row;
+            let (seen, _) = seen_row;
             *seen == name
         }) {
             blobs.push((name.clone(), bytes));
@@ -528,7 +528,7 @@ pub(crate) fn archive_image(
     ]
     .into_iter()
     .chain(blobs.iter().map(|name_row| {
-        let (ref name, ref bytes) = *name_row;
+        let (name, bytes) = name_row;
         (name.as_str(), bytes.as_slice(), 0o644)
     }));
     fs::write(dst, tar_archive(members)?)?;

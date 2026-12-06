@@ -69,12 +69,12 @@ fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)
     if command.get_program() != OsStr::new(launcher_argv0()) {
         return;
     }
-    for &(key, ref change) in changes {
+    for (key, change) in changes {
         if command.get_envs().any(|(name, _)| name == OsStr::new(key)) {
             continue;
         }
-        match *change {
-            EnvChange::Set(ref value) => {
+        match change {
+            EnvChange::Set(value) => {
                 let _: &mut Command = command.env(key, value);
             }
             EnvChange::Remove => {

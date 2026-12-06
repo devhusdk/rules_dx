@@ -71,7 +71,7 @@ mod tests {
         ]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
         assert!(
-            matches!(err, ResolveError::NoRunnable { scopes: ref _scopes }),
+            matches!(&err, ResolveError::NoRunnable { scopes: _scopes }),
             "{err}"
         );
     }
@@ -260,9 +260,9 @@ mod tests {
         let err =
             resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
         assert!(
-            matches!(err, ResolveError::QueryFailed {
-                label: ref _label,
-                failure: ref _failure,
+            matches!(&err, ResolveError::QueryFailed {
+                label: _label,
+                failure: _failure,
             }),
             "{err:?}"
         );
@@ -413,9 +413,9 @@ mod tests {
         ]);
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
         assert!(
-            matches!(err, ResolveError::QueryFailed {
-                label: ref _label,
-                failure: ref _failure,
+            matches!(&err, ResolveError::QueryFailed {
+                label: _label,
+                failure: _failure,
             }),
             "{err:?}"
         );
@@ -438,9 +438,9 @@ mod tests {
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
         assert!(
-            matches!(err, ResolveError::QueryFailed {
-                label: ref _label,
-                failure: ref _failure,
+            matches!(&err, ResolveError::QueryFailed {
+                label: _label,
+                failure: _failure,
             }),
             "{err:?}"
         );
@@ -773,7 +773,7 @@ pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
 ///
 /// Returns an error when the operation fails.
 pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
-    let [ref scope] = *scopes else {
+    let [scope] = scopes else {
         return Err(ResolveError::DeployCount {
             count: scopes.len(),
         });

@@ -76,22 +76,22 @@ pub(crate) enum OciError {
 
 impl Display for OciError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Layout(ref source) => write!(f, "{source}"),
-            Self::Read(ref source) => write!(f, "oci layout: {source}"),
+        match self {
+            Self::Layout(source) => write!(f, "{source}"),
+            Self::Read(source) => write!(f, "oci layout: {source}"),
             Self::Parse {
-                ref path,
-                ref source,
+                path,
+                source,
             } => {
                 write!(f, "oci layout: malformed {}: {source}", path.display())
             }
             Self::NoManifestDigest => f.write_str("oci layout: index.json has no manifest digest"),
             Self::NoConfigDigest => f.write_str("oci layout: manifest has no config digest"),
-            Self::Push(ref source) => write!(f, "{source}"),
-            Self::DockerConfigDir(ref source) => {
+            Self::Push(source) => write!(f, "{source}"),
+            Self::DockerConfigDir(source) => {
                 write!(f, "signing: cannot create a DOCKER_CONFIG dir: {source}")
             }
-            Self::Sign(ref source) => write!(f, "{source}"),
+            Self::Sign(source) => write!(f, "{source}"),
         }
     }
 }
@@ -102,12 +102,12 @@ impl error::Error for OciError {
     }
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::DockerConfigDir(ref source) | Self::Layout(ref source) => Some(source),
-            Self::Parse { ref source, .. } => Some(source),
-            Self::Push(ref source) => Some(source),
-            Self::Read(ref source) => Some(source),
-            Self::Sign(ref source) => Some(source),
+        match self {
+            Self::DockerConfigDir(source) | Self::Layout(source) => Some(source),
+            Self::Parse { source, .. } => Some(source),
+            Self::Push(source) => Some(source),
+            Self::Read(source) => Some(source),
+            Self::Sign(source) => Some(source),
             Self::NoConfigDigest | Self::NoManifestDigest => None,
         }
     }

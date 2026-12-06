@@ -170,7 +170,7 @@ pub fn released_in_bumps(
     let paths: Vec<String> = bumped
         .iter()
         .map(|patch_row| {
-            let (ref patch, _) = *patch_row;
+            let (patch, _) = patch_row;
             patch.path.clone()
         })
         .collect();
@@ -178,7 +178,7 @@ pub fn released_in_bumps(
     Ok(bumped
         .into_iter()
         .filter(|patch_row| {
-            let (ref patch, ref version) = *patch_row;
+            let (patch, version) = patch_row;
             released
                 .get(&patch.path)
                 .is_some_and(|tags| patch_fix::fixed_in(tags, version))

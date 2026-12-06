@@ -1412,8 +1412,8 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
         row.name = format!("r{:02}_{}", 99usize.saturating_sub(depth(row)), row.name);
     }
     rows.sort_by(|left, right| left.name.cmp(&right.name));
-    if let Some(name) = rows.windows(2).find_map(|pair| match *pair {
-        [ref left, ref right] if left.name == right.name => Some(&left.name),
+    if let Some(name) = rows.windows(2).find_map(|pair| match pair {
+        [left, right] if left.name == right.name => Some(&left.name),
         _ => None,
     }) {
         return Err(format!("{lang}: two toolchains are named {name}"));

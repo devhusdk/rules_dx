@@ -67,7 +67,7 @@ fn backend_and_runner_failures_pick_status_and_lead() {
         ),
     ];
     for error_row in &errors {
-        let (ref error, ref failed) = *error_row;
+        let (error, failed) = error_row;
         for verb in ["update", "check"] {
             let (status, message) = super::backend_error_status(error, verb, "go");
             let (want_status, lead) = if *failed {

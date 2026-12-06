@@ -195,8 +195,8 @@ fn verdict(recorded: &Recorded, now: &Observed) -> Verdict {
     if now.own.contains(&recorded.pgid) {
         return Verdict::Drop;
     }
-    match now.leader {
-        Leader::Present(ref start) if *start == recorded.start => Verdict::Stop,
+    match &now.leader {
+        Leader::Present(start) if *start == recorded.start => Verdict::Stop,
         Leader::Present(_) => Verdict::Drop,
         Leader::Unknown => Verdict::Keep,
         Leader::Absent => Verdict::Stop,
@@ -304,8 +304,8 @@ fn still_recorded(recorded: &Recorded) -> bool {
 
 #[cfg(unix)]
 fn leader_matches(leader: &Leader, start: &str) -> bool {
-    match *leader {
-        Leader::Present(ref now) => now == start,
+    match leader {
+        Leader::Present(now) => now == start,
         Leader::Absent => true,
         Leader::Unknown => false,
     }

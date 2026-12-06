@@ -60,33 +60,33 @@ pub(crate) enum LuarocksError {
 
 impl fmt::Display for LuarocksError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NotRockspec { ref file_name } => write!(f, "{file_name} is not a .rockspec file"),
-            Self::Read(ref source) => write!(f, "{source}"),
-            Self::NoPackage { ref file_name } => {
+        match self {
+            Self::NotRockspec { file_name } => write!(f, "{file_name} is not a .rockspec file"),
+            Self::Read(source) => write!(f, "{source}"),
+            Self::NoPackage { file_name } => {
                 write!(f, "{file_name} has no top-level package string")
             }
-            Self::NoVersion { ref file_name } => {
+            Self::NoVersion { file_name } => {
                 write!(f, "{file_name} has no top-level version string")
             }
             Self::FileName {
-                ref file_name,
-                ref package,
-                ref version,
+                file_name,
+                package,
+                version,
             } => write!(
                 f,
                 "{file_name} declares {package} {version}; the file must be named {package}-{version}.rockspec"
             ),
             Self::PackageMismatch {
-                ref actual,
-                ref expected,
+                actual,
+                expected,
             } => write!(
                 f,
                 "package mismatch: rockspec declares {actual}, BUILD declares {expected}"
             ),
             Self::VersionMismatch {
-                ref actual,
-                ref expected,
+                actual,
+                expected,
             } => write!(
                 f,
                 "version mismatch: rockspec declares {actual}, BUILD declares {expected}"
@@ -103,8 +103,8 @@ impl Error for LuarocksError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref source) => Some(source),
+        match self {
+            Self::Read(source) => Some(source),
             Self::NotRockspec { .. }
             | Self::NoPackage { .. }
             | Self::NoVersion { .. }

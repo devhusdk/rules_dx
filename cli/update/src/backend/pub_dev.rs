@@ -23,7 +23,7 @@ pub(super) fn plan(
         });
     }
     let mut command = vec!["pub", "upgrade"];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(packages) = request {
         command.extend(packages.iter().map(String::as_str));
     }
     Ok(BackendPlan::Run {

@@ -101,24 +101,24 @@ struct Tracer<'a> {
 
 impl Node {
     fn files(&self) -> Vec<(String, String)> {
-        match *self {
-            Self::File { ref path, ref hash } => vec![(path.clone(), hash.clone())],
+        match self {
+            Self::File { path, hash } => vec![(path.clone(), hash.clone())],
             Self::Directory {
-                ref files,
-                ref path,
+                files,
+                path,
             } if files.is_empty() => {
                 vec![(path.clone(), String::new())]
             }
             Self::Directory {
-                ref files,
-                ref path,
+                files,
+                path,
             } => files
                 .iter()
                 .map(|entry| (child_path(path, &entry.0), entry.1.clone()))
                 .collect(),
             Self::Symlink {
-                ref path,
-                ref target,
+                path,
+                target,
             } => {
                 vec![(path.clone(), format!("-> {target}"))]
             }
@@ -127,19 +127,19 @@ impl Node {
     }
 
     fn output(&self) -> Option<(&str, String)> {
-        match *self {
-            Self::File { ref path, ref hash } => Some((path.as_str(), hash.clone())),
+        match self {
+            Self::File { path, hash } => Some((path.as_str(), hash.clone())),
             Self::Directory {
-                ref files,
-                ref path,
+                files,
+                path,
             } => {
                 let mut hashes: Vec<&str> = files.iter().map(|entry| entry.1.as_str()).collect();
                 hashes.sort_unstable();
                 Some((path.as_str(), hashes.join(" ")))
             }
             Self::Symlink {
-                ref path,
-                ref target,
+                path,
+                target,
             } => Some((path.as_str(), target.clone())),
             Self::Set { .. } | Self::Runfiles { .. } => None,
         }
@@ -210,12 +210,12 @@ impl ExecLog {
                 Some(
                     node @ &(Node::File { .. } | Node::Directory { .. } | Node::Symlink { .. }),
                 ) => found.extend(node.files()),
-                Some(&Node::Runfiles {
-                    ref path,
+                Some(Node::Runfiles {
+                    path,
                     set,
-                    ref repo_mapping,
+                    repo_mapping,
                 }) => {
-                    pending.push(set);
+                    pending.push(*set);
                     if let Some(hash) = repo_mapping.as_ref() {
                         let _unused = found.insert(format!("{path}/_repo_mapping"), hash.clone());
                     }

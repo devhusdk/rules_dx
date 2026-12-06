@@ -168,10 +168,10 @@ impl RunError {
     #[must_use]
     pub fn stderr(&self) -> &str {
         if let Self::Failed {
-            ref stderr,
-            code: ref _code,
-            command: ref _command,
-        } = *self
+            stderr,
+            code: _code,
+            command: _command,
+        } = self
         {
             stderr
         } else {
@@ -183,27 +183,27 @@ impl RunError {
 impl fmt::Display for RunError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Spawn {
-                ref command,
-                ref source,
+                command,
+                source,
             } => write!(f, "cannot run {command}: {source}"),
             Self::TimedOut {
-                ref command,
-                ref timeout,
+                command,
+                timeout,
             } => {
                 write!(f, "{command} timed out after {}", format_duration(timeout))
             }
             Self::OutputTooLarge {
-                ref command,
-                ref limit,
+                command,
+                limit,
             } => {
                 write!(f, "{command} wrote more than {limit} bytes")
             }
             Self::Failed {
-                ref command,
-                ref code,
-                ref stderr,
+                command,
+                code,
+                stderr,
             } => {
                 let status = code.map_or_else(
                     || "a signal".to_owned(),
@@ -227,23 +227,23 @@ impl Error for RunError {
 
     #[inline]
     fn description(&self) -> &str {
-        match *self {
+        match self {
             Self::Failed {
-                code: ref _code,
-                command: ref _command,
-                stderr: ref _stderr,
+                code: _code,
+                command: _command,
+                stderr: _stderr,
             } => "command failed",
             Self::OutputTooLarge {
-                command: ref _command,
-                limit: ref _limit,
+                command: _command,
+                limit: _limit,
             } => "command wrote too much",
             Self::Spawn {
-                command: ref _command,
-                source: ref _source,
+                command: _command,
+                source: _source,
             } => "command could not start",
             Self::TimedOut {
-                command: ref _command,
-                timeout: ref _timeout,
+                command: _command,
+                timeout: _timeout,
             } => "command timed out",
         }
     }
@@ -251,9 +251,9 @@ impl Error for RunError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         if let Self::Spawn {
-            ref source,
-            command: ref _command,
-        } = *self
+            source,
+            command: _command,
+        } = self
         {
             Some(source)
         } else {

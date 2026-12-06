@@ -22,7 +22,7 @@ pub fn plan_managed(
         return Err(unsupported());
     }
     let repo = super::rules_dx_repo();
-    let roots = match *scope {
+    let roots = match scope {
         dx_setup::SetupScope::Repository => {
             let mut roots = dx_env_plan::scope_targets(&dx_env_plan::EnvScope::Repository, repo);
             for root in dx_codegen::scope_targets(&dx_codegen::CodegenScope::Repository, repo) {
@@ -32,12 +32,12 @@ pub fn plan_managed(
             }
             roots
         }
-        dx_setup::SetupScope::Exact(ref label) => vec![label.clone()],
+        dx_setup::SetupScope::Exact(label) => vec![label.clone()],
     };
     let argv = managed_argv(command, &roots, bazel_options, bep_path, startup_options)?;
-    let display = match *scope {
+    let display = match scope {
         dx_setup::SetupScope::Repository => "//...",
-        dx_setup::SetupScope::Exact(ref label) => label,
+        dx_setup::SetupScope::Exact(label) => label,
     };
     let summary = format!("Running {} for {}", command.name(), display);
     Ok(BuildPlan { argv, summary })

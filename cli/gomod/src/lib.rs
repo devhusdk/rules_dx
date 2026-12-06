@@ -198,7 +198,7 @@ fn direct_require_block(text: &str) -> Option<RequireBlock> {
             }
             continue;
         }
-        if let Some(&mut (ref mut block, ref mut direct)) = current.as_mut() {
+        if let Some((block, direct)) = current.as_mut() {
             if first.value == ")" {
                 block.close = start;
                 if *direct {

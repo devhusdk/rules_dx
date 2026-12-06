@@ -13,7 +13,7 @@ pub(super) fn plan(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match *request {
+    match request {
         Selection::Full => {
             if offline {
                 return Err(BackendError::OfflineRequired {
@@ -33,7 +33,7 @@ pub(super) fn plan(
                 env: cargo_env("workspace", repository),
             })
         }
-        Selection::Packages(ref packages) => {
+        Selection::Packages(packages) => {
             if offline {
                 return Err(BackendError::OfflineRequired {
                     set: set.name.clone(),
@@ -47,7 +47,7 @@ pub(super) fn plan(
             let repository = cargo_repository(set)?;
             let visible = dependency_sets::cargo_fetch_repository(workspace, set)
                 .unwrap_or_else(|| repository.to_owned());
-            let [ref package] = *packages.as_slice() else {
+            let [package] = packages.as_slice() else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),
                     reason: CARGO_ONE_PACKAGE,

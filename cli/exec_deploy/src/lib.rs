@@ -24,8 +24,8 @@ fn deploy_label(
 ) -> Result<String, Failure> {
     resolve_deploy(&invocation.targets).map_err(|error| {
         let mut failure = Failure::resolve(&error);
-        if matches!(error, ResolveError::DeployCount { count: ref _count })
-            || matches!(error, ResolveError::DeployScope { scope: ref _scope })
+        if matches!(&error, ResolveError::DeployCount { count: _count })
+            || matches!(&error, ResolveError::DeployScope { scope: _scope })
         {
             failure.message.push_str(&deploy_label_hint(
                 workspace,

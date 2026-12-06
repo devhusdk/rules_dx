@@ -694,11 +694,11 @@ pub fn run_command_with_input(
 }
 
 fn apply_env(command: &mut Command, env: &EnvPolicy) {
-    match *env {
-        EnvPolicy::Inherited { ref extra } => {
+    match env {
+        EnvPolicy::Inherited { extra } => {
             let _: &mut Command = command.envs(extra.iter().map(|pair| (&pair.0, &pair.1)));
         }
-        EnvPolicy::Controlled { ref vars } => {
+        EnvPolicy::Controlled { vars } => {
             let _: &mut Command = command
                 .env_clear()
                 .envs(vars.iter().map(|pair| (&pair.0, &pair.1)));

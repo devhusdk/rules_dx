@@ -404,11 +404,11 @@ fn hub_labels_txt(hubs: &[dx_families::Hub]) -> String {
 }
 
 fn lists_public(visibility: &Arg) -> bool {
-    match *visibility {
-        Arg::Ident(ref name) => name == PUBLIC_CONSTANT,
-        Arg::List(ref items) => items
+    match visibility {
+        Arg::Ident(name) => name == PUBLIC_CONSTANT,
+        Arg::List(items) => items
             .iter()
-            .any(|item| matches!(*item, Arg::Str(ref text) if text.value == PUBLIC)),
+            .any(|item| matches!(item, Arg::Str(text) if text.value == PUBLIC)),
         Arg::Str(_) | Arg::Dict(_) | Arg::Computed { .. } => false,
     }
 }
@@ -448,14 +448,14 @@ fn flag_row(package: &str, name: &str, call: &Call) -> String {
 }
 
 fn literal(value: &Arg) -> String {
-    match *value {
-        Arg::Str(ref text) => format!("{:?}", text.value),
-        Arg::Ident(ref name) => name.clone(),
-        Arg::List(ref items) => format!(
+    match value {
+        Arg::Str(text) => format!("{:?}", text.value),
+        Arg::Ident(name) => name.clone(),
+        Arg::List(items) => format!(
             "[{}]",
             items.iter().map(literal).collect::<Vec<_>>().join(", ")
         ),
-        Arg::Dict(ref entries) => format!(
+        Arg::Dict(entries) => format!(
             "{{{}}}",
             entries
                 .iter()

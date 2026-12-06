@@ -91,7 +91,7 @@ impl BazelInput {
     #[inline]
     pub fn provenance(&self) -> String {
         let mut text = format!("{} {}", self.source.as_str(), self.origin);
-        if let Some(ref digest) = self.digest {
+        if let Some(digest) = &self.digest {
             text.push(' ');
             text.push_str(digest);
         }
@@ -272,9 +272,9 @@ fn unrecorded_extensions(modules: &[ModuleFile], lock: &serde_json::Value) -> Ve
                 if key_tail != tail && !key_tail.starts_with(&format!("{tail}%")) {
                     return false;
                 }
-                match want {
+                match &want {
                     None => key_repo.is_empty(),
-                    Some(ref wanted) => {
+                    Some(wanted) => {
                         key_repo == wanted
                             || key_repo
                                 .strip_prefix(wanted.as_str())
@@ -475,8 +475,8 @@ fn urls_of(call: &Call) -> Result<Vec<String>, DxError> {
                         call.name, call.line
                     ))
                 };
-                match *item {
-                    Value::Str(ref text) => urls.push(text.value.clone()),
+                match item {
+                    Value::Str(text) => urls.push(text.value.clone()),
                     Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
                         return Err(computed());
                     }

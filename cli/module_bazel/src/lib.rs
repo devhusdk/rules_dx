@@ -108,8 +108,8 @@ impl Value {
     #[must_use]
     #[inline]
     pub fn as_dict(&self) -> Option<&[(Self, Self)]> {
-        match *self {
-            Self::Dict(ref entries) => Some(entries),
+        match self {
+            Self::Dict(entries) => Some(entries),
             _ => None,
         }
     }
@@ -118,8 +118,8 @@ impl Value {
     #[must_use]
     #[inline]
     pub fn as_ident(&self) -> Option<&str> {
-        match *self {
-            Self::Ident(ref word) => Some(word),
+        match self {
+            Self::Ident(word) => Some(word),
             _ => None,
         }
     }
@@ -128,8 +128,8 @@ impl Value {
     #[must_use]
     #[inline]
     pub fn as_list(&self) -> Option<&[Self]> {
-        match *self {
-            Self::List(ref items) => Some(items),
+        match self {
+            Self::List(items) => Some(items),
             _ => None,
         }
     }
@@ -138,8 +138,8 @@ impl Value {
     #[must_use]
     #[inline]
     pub const fn as_str_literal(&self) -> Option<&Str> {
-        match *self {
-            Self::Str(ref literal) => Some(literal),
+        match self {
+            Self::Str(literal) => Some(literal),
             _ => None,
         }
     }
@@ -386,12 +386,12 @@ impl NewTag {
         for pair in &self.args {
             let (key, arg) = (&pair.0, &pair.1);
             check_safe(key)?;
-            match *arg {
-                Arg::Str(ref value) => check_safe(value)?,
-                Arg::List(ref values) => values
+            match arg {
+                Arg::Str(value) => check_safe(value)?,
+                Arg::List(values) => values
                     .iter()
                     .try_for_each(|value_value| check_safe(value_value))?,
-                Arg::Dict(ref entries) => entries.iter().try_for_each(|entry| {
+                Arg::Dict(entries) => entries.iter().try_for_each(|entry| {
                     check_safe(&entry.0)?;
                     check_safe(&entry.1)
                 })?,
@@ -404,14 +404,14 @@ impl NewTag {
         let mut out = format!("{binding}.{}(\n", self.name);
         for pair in &self.args {
             let (key, arg) = (&pair.0, &pair.1);
-            match *arg {
-                Arg::Str(ref value) => {
+            match arg {
+                Arg::Str(value) => {
                     out.push_str(
                         &["    ", key.as_str(), " = \"", value.as_str(), "\",\n"].concat(),
                     );
                 }
-                Arg::List(ref values) => {
-                    if let [ref only] = *values.as_slice() {
+                Arg::List(values) => {
+                    if let [only] = values.as_slice() {
                         out.push_str(
                             &["    ", key.as_str(), " = [\"", only.as_str(), "\"],\n"].concat(),
                         );
@@ -423,7 +423,7 @@ impl NewTag {
                     }
                     out.push_str("    ],\n");
                 }
-                Arg::Dict(ref entries) => {
+                Arg::Dict(entries) => {
                     out.push_str(&["    ", key.as_str(), " = {\n"].concat());
                     for entry in entries {
                         out.push_str(
@@ -2210,9 +2210,9 @@ impl<E> LoadError<E> {
 impl<E: Display> Display for LoadError<E> {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::Parse(ref message) => f.write_str(message),
+        match self {
+            Self::Read(error) => error.fmt(f),
+            Self::Parse(message) => f.write_str(message),
         }
     }
 }
@@ -2367,8 +2367,8 @@ fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
 #[inline]
 pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> {
     fn walk(expr: &AstExpr, bound: &HashMap<&str, (&str, &str)>, out: &mut Vec<(String, String)>) {
-        if let ExprP::Call(ref callee, _) = expr.node
-            && let ExprP::Identifier(ref ident) = callee.node
+        if let ExprP::Call(callee, _) = &expr.node
+            && let ExprP::Identifier(ident) = &callee.node
             && let Some(&(module, their)) = bound.get(ident.node.ident.as_str())
         {
             out.push((module.to_owned(), their.to_owned()));
@@ -2407,24 +2407,24 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
             );
         }
     }
-    let statements = match ast.statement().node {
-        StmtP::Statements(ref statements) => statements.iter().collect(),
+    let statements = match &ast.statement().node {
+        StmtP::Statements(statements) => statements.iter().collect(),
         _ => vec![ast.statement()],
     };
     let mut calling = Vec::new();
     for statement in statements {
         let mut reads = BTreeSet::new();
         let mut calls = Calls::default();
-        let defines = match statement.node {
+        let defines = match &statement.node {
             StmtP::Load(_) => continue,
-            StmtP::Def(ref def) => {
+            StmtP::Def(def) => {
                 statement_names(statement, &mut reads, &mut Calls::default());
                 for param in &def.params {
                     param.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
                 }
                 BTreeSet::from([def.name.node.ident.clone()])
             }
-            StmtP::Assign(ref assign) if plain_target(&assign.lhs) => {
+            StmtP::Assign(assign) if plain_target(&assign.lhs) => {
                 let mut defines = BTreeSet::new();
                 target_names(&assign.lhs, &mut defines, &mut calls);
                 statement.visit_expr(|expr| expr_names(expr, &mut reads, &mut calls));
@@ -2475,19 +2475,19 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
 }
 
 fn plain_target(target: &AstAssignTarget) -> bool {
-    match target.node {
+    match &target.node {
         AssignTargetP::Identifier(_) => true,
-        AssignTargetP::Tuple(ref targets) => targets.iter().all(plain_target),
+        AssignTargetP::Tuple(targets) => targets.iter().all(plain_target),
         AssignTargetP::Index(_) | AssignTargetP::Dot(..) => false,
     }
 }
 
 fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &mut Calls) {
-    match target.node {
-        AssignTargetP::Identifier(ref ident) => {
+    match &target.node {
+        AssignTargetP::Identifier(ident) => {
             let _unused2 = names.insert(ident.node.ident.clone());
         }
-        AssignTargetP::Tuple(ref targets) => {
+        AssignTargetP::Tuple(targets) => {
             for target in targets {
                 target_names(target, names, calls);
             }
@@ -2499,11 +2499,11 @@ fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &
 }
 
 fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mut Calls) {
-    match statement.node {
-        StmtP::Assign(ref assign) => target_names(&assign.lhs, names, calls),
-        StmtP::AssignModify(ref target, _, _) => target_names(target, names, calls),
-        StmtP::For(ref each) => target_names(&each.var, names, calls),
-        StmtP::Def(ref def) => {
+    match &statement.node {
+        StmtP::Assign(assign) => target_names(&assign.lhs, names, calls),
+        StmtP::AssignModify(target, _, _) => target_names(target, names, calls),
+        StmtP::For(each) => target_names(&each.var, names, calls),
+        StmtP::Def(def) => {
             let _unused3 = names.insert(def.name.node.ident.clone());
         }
         StmtP::Statements(_)
@@ -2523,10 +2523,10 @@ fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mu
 }
 
 fn pure_builtin(callee: &AstExpr) -> Option<&str> {
-    let (name, known) = match callee.node {
-        ExprP::Identifier(ref ident) => (ident.node.ident.as_str(), PURE_BUILTINS),
-        ExprP::Dot(ref base, _) => match base.node {
-            ExprP::Identifier(ref ident) => (ident.node.ident.as_str(), PURE_MODULES),
+    let (name, known) = match &callee.node {
+        ExprP::Identifier(ident) => (ident.node.ident.as_str(), PURE_BUILTINS),
+        ExprP::Dot(base, _) => match &base.node {
+            ExprP::Identifier(ident) => (ident.node.ident.as_str(), PURE_MODULES),
             _ => return None,
         },
         _ => return None,
@@ -2539,12 +2539,12 @@ fn string_method(callee: &AstExpr) -> bool {
 }
 
 fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
-    match expr.node {
-        ExprP::Identifier(ref ident) => {
+    match &expr.node {
+        ExprP::Identifier(ident) => {
             let _unused4 = names.insert(ident.node.ident.clone());
         }
-        ExprP::Call(ref callee, _) if string_method(callee) => {}
-        ExprP::Call(ref callee, _) => match pure_builtin(callee) {
+        ExprP::Call(callee, _) if string_method(callee) => {}
+        ExprP::Call(callee, _) => match pure_builtin(callee) {
             Some(name) => {
                 let _unused5 = calls.builtins.insert(name.to_owned());
             }
@@ -2562,7 +2562,7 @@ fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
 #[inline]
 pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
     fn walk(expr: &AstExpr, out: &mut Vec<String>) {
-        if let &ExprP::Literal(AstLiteral::String(ref literal)) = &expr.node {
+        if let ExprP::Literal(AstLiteral::String(literal)) = &expr.node {
             out.push(literal.node.clone());
         }
         expr.visit_expr(|child| walk(child, out));
@@ -2622,20 +2622,20 @@ fn extension_arg<'life_a>(call: &'life_a Call, index: usize, key: &str) -> Optio
 }
 
 fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
-    match stmt.node {
-        StmtP::Statements(ref stmts) => {
+    match &stmt.node {
+        StmtP::Statements(stmts) => {
             for stmt in stmts {
                 collect_calls(ast, stmt, calls);
             }
         }
-        StmtP::Expression(ref expr) => {
+        StmtP::Expression(expr) => {
             if let Some(call) = read_call(ast, expr, None) {
                 calls.push(call);
             }
         }
-        StmtP::Assign(ref assign) => {
-            let binding = match assign.lhs.node {
-                AssignTargetP::Identifier(ref ident) => Some(ident.node.ident.clone()),
+        StmtP::Assign(assign) => {
+            let binding = match &assign.lhs.node {
+                AssignTargetP::Identifier(ident) => Some(ident.node.ident.clone()),
                 AssignTargetP::Tuple(_) | AssignTargetP::Index(_) | AssignTargetP::Dot(..) => None,
             };
             if let Some(call) = read_call(ast, &assign.rhs, binding) {
@@ -2656,7 +2656,7 @@ fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
 }
 
 fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option<Call> {
-    let ExprP::Call(ref callee, ref args) = expr.node else {
+    let ExprP::Call(callee, args) = &expr.node else {
         return None;
     };
     let name = callee_name(callee)?;
@@ -2671,9 +2671,9 @@ fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option
         unpacked: false,
     };
     for arg in &args.args {
-        match arg.node {
-            ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, value)),
-            ArgumentP::Named(ref key, ref value) => {
+        match &arg.node {
+            ArgumentP::Positional(value) => call.positional.push(read_value(ast, value)),
+            ArgumentP::Named(key, value) => {
                 call.named.push((key.node.clone(), read_value(ast, value)));
                 call.named_spans
                     .push(offset(arg.span.begin().get())..offset(arg.span.end().get()));
@@ -2689,9 +2689,9 @@ fn offset<T: TryInto<usize>>(value: T) -> usize {
 }
 
 fn callee_name(expr: &AstExpr) -> Option<String> {
-    match expr.node {
-        ExprP::Identifier(ref ident) => Some(ident.node.ident.clone()),
-        ExprP::Dot(ref object, ref attr) => Some(format!("{}.{}", callee_name(object)?, attr.node)),
+    match &expr.node {
+        ExprP::Identifier(ident) => Some(ident.node.ident.clone()),
+        ExprP::Dot(object, attr) => Some(format!("{}.{}", callee_name(object)?, attr.node)),
         ExprP::Tuple(_)
         | ExprP::Call(..)
         | ExprP::Index(_)
@@ -2714,15 +2714,15 @@ fn callee_name(expr: &AstExpr) -> Option<String> {
 }
 
 fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
-    match expr.node {
-        ExprP::Literal(AstLiteral::String(ref literal)) => Value::Str(Str {
+    match &expr.node {
+        ExprP::Literal(AstLiteral::String(literal)) => Value::Str(Str {
             span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
             value: literal.node.clone(),
         }),
-        ExprP::List(ref items) => {
+        ExprP::List(items) => {
             Value::List(items.iter().map(|item| read_value(ast, item)).collect())
         }
-        ExprP::Dict(ref entries) => Value::Dict(
+        ExprP::Dict(entries) => Value::Dict(
             entries
                 .iter()
                 .map(|entry| {
@@ -2731,7 +2731,7 @@ fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
                 })
                 .collect(),
         ),
-        ExprP::Identifier(ref ident) => Value::Ident(ident.node.ident.clone()),
+        ExprP::Identifier(ident) => Value::Ident(ident.node.ident.clone()),
         ExprP::Tuple(_)
         | ExprP::Dot(..)
         | ExprP::Call(..)

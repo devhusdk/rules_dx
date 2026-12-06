@@ -299,21 +299,21 @@ pub(crate) fn plan(
     }
     let mut args: Vec<OsString> = Vec::new();
     for item in &descriptor.items {
-        match *item {
-            Item::Arg(ref value) => args.push(value.into()),
-            Item::Path(ref key) => args.push(locate(resolver, key)?.into_os_string()),
-            Item::Prefixed(ref prefix, ref key) => {
+        match item {
+            Item::Arg(value) => args.push(value.into()),
+            Item::Path(key) => args.push(locate(resolver, key)?.into_os_string()),
+            Item::Prefixed(prefix, key) => {
                 let mut value = OsString::from(prefix);
                 value.push(locate(resolver, key)?);
                 args.push(value);
             }
-            Item::Cwd(ref before, ref after) => {
+            Item::Cwd(before, after) => {
                 let mut value = OsString::from(before);
                 value.push(current_dir()?);
                 value.push(after);
                 args.push(value);
             }
-            Item::EnvFlag(ref flag, ref var) => {
+            Item::EnvFlag(flag, var) => {
                 if let Some(value) = env(var).filter(|value| !value.is_empty()) {
                     args.push(flag.into());
                     args.push(value);
@@ -406,7 +406,7 @@ pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
         }
     };
     let descriptor = parse(&text)?;
-    if let Some(ref message) = descriptor.fail {
+    if let Some(message) = &descriptor.fail {
         stdio::eprint_line(format_args!("{message}"));
         return Ok(2);
     }

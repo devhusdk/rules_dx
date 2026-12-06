@@ -75,7 +75,7 @@ fn kinds_map_onto_symbol_kinds() {
 fn unknown_kind_is_rejected() {
     let json = api(&[item("T:A.X", "weird", "X", None)]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::UnknownKind { ref kind } if kind == "weird"));
+    assert!(matches!(&error, DotnetExtractError::UnknownKind { kind } if kind == "weird"));
     assert_eq!(error.to_string(), "unknown item kind 'weird'");
 }
 

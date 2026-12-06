@@ -53,7 +53,7 @@ fn consumer_cargo_check_env_sets_no_repin_variable() {
 fn consumer_cargo_check_env_checks_the_lock_digest_but_apply_does_not() {
     let has = |env: Vec<(String, String)>| {
         env.iter().any(|key_row| {
-            let (ref key, _) = *key_row;
+            let (key, _) = key_row;
             key == "CARGO_BAZEL_DIGEST_CHECK"
         })
     };

@@ -70,28 +70,28 @@ pub enum OcamlExtractError {
 impl fmt::Display for OcamlExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
+        match self {
+            Self::Io(error) => error.fmt(f),
             Self::Stat {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(f, "cannot stat {}: {source}", path.display()),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
             Self::Malformed {
-                ref key,
-                ref source,
+                key,
+                source,
             } => {
                 write!(f, "odoc page '{key}' is malformed: {source}")
             }
-            Self::NotBelowPackage { ref key } => {
+            Self::NotBelowPackage { key } => {
                 write!(f, "odoc page '{key}' is not below a package directory")
             }
-            Self::NoPublicApi { ref package } => write!(
+            Self::NoPublicApi { package } => write!(
                 f,
                 "odoc output lists no public OCaml API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -109,11 +109,11 @@ impl error::Error for OcamlExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Stat { ref source, .. } => Some(source),
-            Self::Malformed { ref source, .. } => Some(source),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Stat { source, .. } => Some(source),
+            Self::Malformed { source, .. } => Some(source),
+            Self::Write(error) => Some(error),
             Self::InvalidPackage { .. }
             | Self::NotBelowPackage { .. }
             | Self::NoPublicApi { .. }

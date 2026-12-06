@@ -27,12 +27,12 @@ fn upgrade_flags<'input>(
     set: &ResolvedSet,
     request: &'input Selection,
 ) -> Result<Vec<&'input str>, BackendError> {
-    match *request {
+    match request {
         Selection::Full => match set.ecosystem {
             Ecosystem::Pub => Ok(vec!["--upgrade-all"]),
             _ => Ok(Vec::new()),
         },
-        Selection::Packages(ref names) => match set.ecosystem {
+        Selection::Packages(names) => match set.ecosystem {
             Ecosystem::Pub => Ok(names
                 .iter()
                 .flat_map(|name| ["--upgrade", name.as_str()])

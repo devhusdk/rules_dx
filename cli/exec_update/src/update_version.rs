@@ -68,7 +68,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         Ok(_) => {}
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     }
-    let [ref selector, ref version] = *invocation.targets.as_slice() else {
+    let [selector, version] = invocation.targets.as_slice() else {
         return pre_exec(
             invocation.output,
             out,
@@ -167,7 +167,7 @@ fn widen_or_add(
         }
     };
     if planned.iter().all(|changed_row| {
-        let (_, _, ref changed) = *changed_row;
+        let (_, _, changed) = changed_row;
         !changed
     }) {
         return emit_update_no_change(invocation, out, request, &planned, verbose);
@@ -216,7 +216,7 @@ fn apply_widen(
     let changed: Vec<(String, String)> = planned
         .into_iter()
         .filter(|changed_row| {
-            let (_, _, ref changed) = *changed_row;
+            let (_, _, changed) = changed_row;
             *changed
         })
         .map(|(manifest, text, _)| (manifest, text))
@@ -224,7 +224,7 @@ fn apply_widen(
     let manifest = changed
         .iter()
         .map(|manifest_row| {
-            let (ref manifest, _) = *manifest_row;
+            let (manifest, _) = manifest_row;
             manifest.as_str()
         })
         .collect::<Vec<_>>()
@@ -312,7 +312,7 @@ fn configured_request(
     else {
         return Ok(None);
     };
-    let [ref selector, ref version] = *invocation.targets.as_slice() else {
+    let [selector, version] = invocation.targets.as_slice() else {
         return Ok(None);
     };
     UpdateRequest::parse_configured_set(
@@ -371,7 +371,7 @@ fn check_edit(
     let manifest = joined_manifests(&planned);
     if drifted.is_empty() {
         if planned.iter().all(|changed_row| {
-            let (_, _, ref changed) = *changed_row;
+            let (_, _, changed) = changed_row;
             !changed
         }) {
             return emit_update_no_change(invocation, out, request, &planned, verbose);
@@ -424,7 +424,7 @@ fn check_edit(
 fn drifted_manifests(planned: &[(String, String, bool)], workspace: &Path) -> Vec<String> {
     let mut drifted: Vec<String> = Vec::new();
     for manifest_row in planned {
-        let (ref manifest, ref widened, _) = *manifest_row;
+        let (manifest, widened, _) = manifest_row;
         let current = workspace::resolve_in_workspace(workspace, manifest)
             .and_then(fs::read)
             .ok()
@@ -440,7 +440,7 @@ fn joined_manifests(planned: &[(String, String, bool)]) -> String {
     planned
         .iter()
         .map(|manifest_row| {
-            let (ref manifest, _, _) = *manifest_row;
+            let (manifest, _, _) = manifest_row;
             manifest.as_str()
         })
         .collect::<Vec<_>>()
@@ -546,7 +546,7 @@ fn resolve_pins_request(
     workspace: &Path,
     offline: bool,
 ) -> Result<UpdateRequest, (&'static str, DxError)> {
-    let WidenVersion::Release(ref version) = request.version else {
+    let WidenVersion::Release(version) = &request.version else {
         return Ok(request.clone());
     };
     if request.set != UpdateSet::Pins {
@@ -587,7 +587,7 @@ fn resolve_gha_tag_request(
     offline: bool,
     fetch: &dyn Fetch,
 ) -> Result<UpdateRequest, (&'static str, DxError)> {
-    let WidenVersion::GitTag(ref tag) = request.version else {
+    let WidenVersion::GitTag(tag) = &request.version else {
         return Ok(request.clone());
     };
     if request.set != UpdateSet::GithubActions {
@@ -638,7 +638,7 @@ fn emit_update_no_change(
     let manifest = planned
         .iter()
         .map(|manifest_row| {
-            let (ref manifest, _, _) = *manifest_row;
+            let (manifest, _, _) = manifest_row;
             manifest.as_str()
         })
         .collect::<Vec<_>>()

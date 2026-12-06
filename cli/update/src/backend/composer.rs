@@ -26,7 +26,7 @@ pub(super) fn plan(
     let dir = workspace.join(&set.dir);
     let dir_text = dir.to_string_lossy();
     let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(packages) = request {
         for package in packages {
             args.extend(["--upgrade", package]);
         }

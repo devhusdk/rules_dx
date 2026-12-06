@@ -38,7 +38,7 @@ impl CommandError {
     #[inline]
     #[must_use]
     pub const fn kind(&self) -> &'static str {
-        match *self {
+        match self {
             Self::Empty => "empty_command",
             Self::Unknown(_) => "unknown_command",
             Self::MissingArgument(_) => "missing_argument",
@@ -46,7 +46,7 @@ impl CommandError {
             Self::NoSuchTask(_) => "no_such_task",
             Self::AlreadyDone(_) => "already_done",
             Self::NotDone(_) => "not_done",
-            Self::Title(ref error) => error.kind(),
+            Self::Title(error) => error.kind(),
             Self::BadAsset(_) => "bad_asset",
             Self::Full => "board_full",
         }
@@ -56,16 +56,16 @@ impl CommandError {
 impl fmt::Display for CommandError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Empty => write!(f, "command is empty"),
-            Self::Unknown(ref verb) => write!(f, "unknown command {verb:?}"),
+            Self::Unknown(verb) => write!(f, "unknown command {verb:?}"),
             Self::MissingArgument(what) => write!(f, "missing {what}"),
-            Self::BadId(ref raw, ref error) => write!(f, "{raw:?} is not a task id: {error}"),
+            Self::BadId(raw, error) => write!(f, "{raw:?} is not a task id: {error}"),
             Self::NoSuchTask(id) => write!(f, "no task {id}"),
             Self::AlreadyDone(id) => write!(f, "task {id} is already done"),
             Self::NotDone(id) => write!(f, "task {id} is not done"),
-            Self::Title(ref error) => write!(f, "invalid title: {}", error.kind()),
-            Self::BadAsset(ref name) => write!(f, "{name:?} is not a flat asset name"),
+            Self::Title(error) => write!(f, "invalid title: {}", error.kind()),
+            Self::BadAsset(name) => write!(f, "{name:?} is not a flat asset name"),
             Self::Full => {
                 write!(f, "board holds {} tasks", shared_tasks_model::MAX_TASKS)
             }
@@ -99,11 +99,11 @@ pub enum Event {
 impl fmt::Display for Event {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Added(id) => write!(f, "added {id}"),
             Self::Done(id) => write!(f, "done {id}"),
             Self::Reopened(id) => write!(f, "reopened {id}"),
-            Self::Attached(id, ref asset) => write!(f, "attached {asset} to {id}"),
+            Self::Attached(id, asset) => write!(f, "attached {asset} to {id}"),
             Self::Removed(id) => write!(f, "removed {id}"),
         }
     }

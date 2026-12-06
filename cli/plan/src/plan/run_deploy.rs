@@ -393,12 +393,12 @@ mod tests {
         let user = strings(&["--@rules_rust//rust/settings:rustc_output_diagnostics=false"]);
         let run = plan_run("//app:bin", &user, &[], BuildMode::Dev, &[]);
         assert!(
-            matches!(run, Err(ref error) if error.message().starts_with("conflicting_option: --")),
+            matches!(&run, Err(error) if error.message().starts_with("conflicting_option: --")),
             "{run:?}"
         );
         let build = plan_run_build(&strings(&["//app:bin"]), &user, BuildMode::Dev, &[]);
         assert!(
-            matches!(build, Err(ref error) if error.message().starts_with("conflicting_option: --")),
+            matches!(&build, Err(error) if error.message().starts_with("conflicting_option: --")),
             "{build:?}"
         );
     }

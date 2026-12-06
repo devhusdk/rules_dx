@@ -75,10 +75,10 @@ pub enum ArgsError {
 impl fmt::Display for ArgsError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::MissingValue { ref flag } => write!(f, "{flag} needs a value"),
-            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
-            Self::Required { ref flag } => write!(f, "{flag} is required"),
+        match self {
+            Self::MissingValue { flag } => write!(f, "{flag} needs a value"),
+            Self::Unknown { flag } => write!(f, "unknown argument '{flag}'"),
+            Self::Required { flag } => write!(f, "{flag} is required"),
             Self::ApiPair => f.write_str("--api-tree and --api-summary go together"),
         }
     }
@@ -194,52 +194,52 @@ pub enum BuildError {
 impl fmt::Display for BuildError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::EmptyRoute => f.write_str("docs_site: a source route is empty"),
-            Self::NotMarkdown { ref route } => {
+            Self::NotMarkdown { route } => {
                 write!(f, "docs_site: route '{route}' is not a Markdown page")
             }
-            Self::NotClean { ref route } => {
+            Self::NotClean { route } => {
                 write!(f, "docs_site: route '{route}' is not a relative clean path")
             }
-            Self::BadSegment { ref route } => write!(
+            Self::BadSegment { route } => write!(
                 f,
                 "docs_site: route '{route}' has an empty or relative segment"
             ),
-            Self::NoSource { ref route } => {
+            Self::NoSource { route } => {
                 write!(f, "docs_site: route '{route}' names no source page")
             }
-            Self::DuplicateRoute { ref route } => {
+            Self::DuplicateRoute { route } => {
                 write!(f, "docs_site: route '{route}' is declared twice")
             }
-            Self::ManifestLine { ref line } => {
+            Self::ManifestLine { line } => {
                 write!(f, "docs_site: page line needs a route and a path: {line}")
             }
-            Self::ManifestPath { ref route } => {
+            Self::ManifestPath { route } => {
                 write!(f, "docs_site: page line for route '{route}' names no path")
             }
-            Self::EmptyManifest { ref path } => {
+            Self::EmptyManifest { path } => {
                 write!(f, "docs_site: page manifest '{path}' holds no page")
             }
-            Self::Io(ref error) => write!(f, "docs_site: {error}"),
+            Self::Io(error) => write!(f, "docs_site: {error}"),
             Self::OutsideApiTree {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(
                 f,
                 "docs_site: '{}' is outside the API tree: {source}",
                 path.display()
             ),
-            Self::EmptyApiTree { ref tree } => {
+            Self::EmptyApiTree { tree } => {
                 write!(f, "docs_site: API tree '{}' holds no page", tree.display())
             }
-            Self::Staging(ref error) => {
+            Self::Staging(error) => {
                 write!(f, "docs_site: cannot create a staging directory: {error}")
             }
             Self::Stage {
-                ref from,
-                ref to,
-                ref source,
+                from,
+                to,
+                source,
             } => write!(
                 f,
                 "docs_site: cannot stage '{}' as '{}': {source}",
@@ -247,29 +247,29 @@ impl fmt::Display for BuildError {
                 to.display()
             ),
             Self::RunMdbook {
-                ref mdbook,
-                ref source,
+                mdbook,
+                source,
             } => {
                 write!(f, "cannot run mdbook '{mdbook}': {source}")
             }
-            Self::MdbookReported { ref line } => write!(f, "mdbook reported {line}"),
+            Self::MdbookReported { line } => write!(f, "mdbook reported {line}"),
             Self::MdbookExit {
-                ref mdbook,
-                ref status,
+                mdbook,
+                status,
             } => {
                 write!(f, "mdbook {mdbook} exited with {status}")
             }
             Self::NoRenderedIndex {
-                ref index,
-                ref route,
+                index,
+                route,
             } => write!(
                 f,
                 "docs_site: mdbook rendered no '{}' for route '{route}'",
                 index.display()
             ),
             Self::Alias {
-                ref target,
-                ref source,
+                target,
+                source,
             } => {
                 write!(
                     f,
@@ -284,13 +284,13 @@ impl fmt::Display for BuildError {
 impl Error for BuildError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::OutsideApiTree { ref source, .. } => Some(source),
-            Self::Staging(ref source)
-            | Self::Stage { ref source, .. }
-            | Self::RunMdbook { ref source, .. }
-            | Self::Alias { ref source, .. } => Some(source),
+        match self {
+            Self::Io(error) => Some(error),
+            Self::OutsideApiTree { source, .. } => Some(source),
+            Self::Staging(source)
+            | Self::Stage { source, .. }
+            | Self::RunMdbook { source, .. }
+            | Self::Alias { source, .. } => Some(source),
             Self::EmptyRoute
             | Self::NotMarkdown { .. }
             | Self::NotClean { .. }

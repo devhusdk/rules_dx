@@ -469,9 +469,9 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
         Err(err) if err.kind() == ErrorKind::NotFound => None,
         Err(_) => return (WriteOutcome::NotApplied, FAILURE_UNREADABLE_FILE),
     };
-    let unchanged = match file.change {
+    let unchanged = match &file.change {
         Some(file_result::Change::CreateContent(_)) => current.is_none(),
-        Some(file_result::Change::Modification(ref modification)) => current
+        Some(file_result::Change::Modification(modification)) => current
             .as_ref()
             .is_some_and(|bytes| *bytes == modification.original_content),
         None => false,
@@ -728,7 +728,7 @@ mod tests {
             file.change,
             Some(file_result::Change::Modification(_))
         ));
-        let &Some(file_result::Change::Modification(ref modification)) = &file.change else {
+        let Some(file_result::Change::Modification(modification)) = &file.change else {
             panic!("expected modification change"); // LCOV_EXCL_LINE - reason: unreachable arm, issue: 1055
         };
         assert_eq!(modification.original_content, b"abc\n");
@@ -1005,8 +1005,8 @@ mod tests {
         let modified: Vec<_> = manifest
             .files
             .iter()
-            .filter_map(|file| match file.change {
-                Some(file_result::Change::Modification(ref modification)) => {
+            .filter_map(|file| match &file.change {
+                Some(file_result::Change::Modification(modification)) => {
                     Some((file, modification))
                 }
                 _ => None,

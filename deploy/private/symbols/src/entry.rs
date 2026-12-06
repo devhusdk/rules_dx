@@ -28,7 +28,7 @@ pub fn split(argv: &[String]) -> i32 {
     match split_paths(&paths) {
         Ok(()) => 0,
         Err(error) => {
-            let [_, _, ref stripped, ref debug, ref manifest] = paths;
+            let [_, _, stripped, debug, manifest] = &paths;
             for path in [stripped, debug, manifest] {
                 dx_atomic_fs::discard_file(path);
             }

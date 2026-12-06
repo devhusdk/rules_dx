@@ -70,9 +70,9 @@ fn root_problem(message: &str) -> Problem {
 fn value_done(stack: &mut [Frame]) {
     if let Some(last) = stack.last_mut()
         && let Frame::Map {
-            ref mut expecting_key,
+            expecting_key,
             ..
-        } = *last
+        } = last
     {
         *expecting_key = true;
     }
@@ -101,9 +101,9 @@ fn scan_scalar(out: &mut Scanned, stack: &mut [Frame], value: &str, start: saphy
         }
         if let Some(last) = stack.last_mut()
             && let Frame::Map {
-                ref mut expecting_key,
-                ref mut key,
-            } = *last
+                expecting_key,
+                key,
+            } = last
         {
             *expecting_key = false;
             *key = Some(value.to_owned());
@@ -222,8 +222,8 @@ fn in_metadata_config(stack: &[Frame]) -> bool {
 }
 
 fn is_resource_type(stack: &[Frame]) -> bool {
-    let key_of = |frame: &Frame| match *frame {
-        Frame::Map { ref key, .. } => key.clone(),
+    let key_of = |frame: &Frame| match frame {
+        Frame::Map { key, .. } => key.clone(),
         Frame::Seq => None,
     };
     matches!(
@@ -238,7 +238,7 @@ fn scan_json(text: &str) -> Result<Scanned, Problem> {
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|err| syntax(err.line(), err.column().saturating_sub(1), &err.to_string()))?;
     let mut out = Scanned::default();
-    if let serde_json::Value::Object(ref root) = value {
+    if let serde_json::Value::Object(root) = &value {
         out.root_is_map = true;
         out.root_keys = root.keys().cloned().collect();
         if let Some(resources) = root.get("Resources").and_then(serde_json::Value::as_object) {

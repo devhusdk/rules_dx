@@ -44,36 +44,36 @@ enum PowershellExtractError {
 
 impl fmt::Display for PowershellExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
-            Self::MalformedApi(ref error) => write!(f, "API JSON is malformed: {error}"),
-            Self::UnsupportedSchema { ref schema } => write!(
+        match self {
+            Self::Io(error) => error.fmt(f),
+            Self::MalformedApi(error) => write!(f, "API JSON is malformed: {error}"),
+            Self::UnsupportedSchema { schema } => write!(
                 f,
                 "API JSON schema '{schema}' is not supported, expected '{SCHEMA}'"
             ),
             Self::NoSchema => f.write_str("API JSON has no schema"),
-            Self::ApiShape(ref error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
-            Self::BinaryRootModule { ref rel, ref root } => write!(
+            Self::ApiShape(error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
+            Self::BinaryRootModule { rel, root } => write!(
                 f,
                 "{rel}: RootModule '{root}' is a binary module, which is not supported"
             ),
-            Self::BadFunctionsToExport { ref rel, ref value } => write!(
+            Self::BadFunctionsToExport { rel, value } => write!(
                 f,
                 "{rel}: FunctionsToExport '{value}' must be '*' or a list"
             ),
-            Self::DynamicExport { ref rel } => write!(
+            Self::DynamicExport { rel } => write!(
                 f,
                 "{rel}: Export-ModuleMember -Function is not a literal list"
             ),
             Self::UndefinedExport {
-                ref pattern,
-                ref rel,
+                pattern,
+                rel,
             } => write!(
                 f,
                 "{rel}: exports '{pattern}' but no source file defines it"
             ),
             Self::NoExports => f.write_str("the module exports no functions"),
-            Self::DuplicateFunction(ref duplicate) => {
+            Self::DuplicateFunction(duplicate) => {
                 let Duplicate {
                     first,
                     first_line,
@@ -88,8 +88,8 @@ impl fmt::Display for PowershellExtractError {
                     "{rel}:{line}: function '{name}' {reason} '{first}' at {first_rel}:{first_line}"
                 )
             }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -104,10 +104,10 @@ impl Error for PowershellExtractError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::MalformedApi(ref error) | Self::ApiShape(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Io(error) => Some(error),
+            Self::MalformedApi(error) | Self::ApiShape(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::UnsupportedSchema { .. }
             | Self::NoSchema
             | Self::BinaryRootModule { .. }

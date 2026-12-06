@@ -109,13 +109,13 @@ fn package_index(
             Kind::Str | Kind::Op | Kind::Other(_) => {}
         }
     }
-    match *hits.as_slice() {
+    match hits.as_slice() {
         [] => Err(EditError::NotFound {
             manifest: manifest.to_owned(),
             package: package.to_owned(),
         }),
-        [ref index] => Ok(*index),
-        ref many => Err(EditError::Ambiguous {
+        [index] => Ok(*index),
+        many => Err(EditError::Ambiguous {
             manifest: manifest.to_owned(),
             package: package.to_owned(),
             count: many.len(),
@@ -150,7 +150,7 @@ pub(super) fn plan_opam(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Opam(ref new) = *version else {
+    let WidenVersion::Opam(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected an opam version".to_owned(),

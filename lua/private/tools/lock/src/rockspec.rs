@@ -20,16 +20,16 @@ pub(crate) struct Table {
 impl Value {
     #[must_use]
     pub(crate) const fn table(&self) -> Option<&Table> {
-        match *self {
-            Self::Table(ref table) => Some(table),
+        match self {
+            Self::Table(table) => Some(table),
             Self::Text(_) | Self::Flag(_) | Self::Nil => None,
         }
     }
 
     #[must_use]
     pub(crate) fn text(&self) -> Option<&str> {
-        match *self {
-            Self::Text(ref text) => Some(text),
+        match self {
+            Self::Text(text) => Some(text),
             Self::Flag(_) | Self::Nil | Self::Table(_) => None,
         }
     }

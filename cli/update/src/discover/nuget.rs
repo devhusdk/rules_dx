@@ -38,7 +38,7 @@ pub fn outdated(
 
 fn declaration(line: &str) -> Option<(String, String)> {
     let tokens = paket_tokens(line);
-    let [(_, _, kind), (_, _, id), ref rest @ ..] = *tokens.as_slice() else {
+    let [(_, _, kind), (_, _, id), rest @ ..] = tokens.as_slice() else {
         return None;
     };
     if !kind.eq_ignore_ascii_case("nuget") {

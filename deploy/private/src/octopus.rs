@@ -127,58 +127,58 @@ pub(crate) enum OctopusError {
 
 impl OctopusError {
     pub(crate) const fn step(&self) -> OctopusStep {
-        match *self {
+        match self {
             Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
             Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
                 OctopusStep::Space
             }
-            Self::Transport { ref step, .. }
-            | Self::Rejected { ref step, .. }
-            | Self::Status { ref step, .. } => *step,
+            Self::Transport { step, .. }
+            | Self::Rejected { step, .. }
+            | Self::Status { step, .. } => *step,
         }
     }
 }
 
 impl fmt::Display for OctopusError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NoFileName { ref path } => {
+        match self {
+            Self::NoFileName { path } => {
                 write!(f, "octopus_deploy: {} has no file name", path.display())
             }
-            Self::Read(ref source) => write!(f, "octopus_deploy: {source}"),
+            Self::Read(source) => write!(f, "octopus_deploy: {source}"),
             Self::Transport {
-                ref step,
-                ref url,
-                ref message,
+                step,
+                url,
+                message,
             } => {
                 write!(f, "octopus_deploy: {step} at {url} failed: {message}")
             }
             Self::Rejected {
-                ref step,
-                ref status,
+                step,
+                status,
             } => write!(
                 f,
                 "octopus_deploy: {step}: Octopus rejected OCTOPUS_API_TOKEN (HTTP {status})"
             ),
             Self::Status {
-                ref step,
-                ref url,
-                ref status,
-                ref detail,
+                step,
+                url,
+                status,
+                detail,
             } => write!(
                 f,
                 "octopus_deploy: {step} at {url} failed with HTTP {status}: {detail}"
             ),
             Self::BadSpaces {
-                ref url,
-                ref message,
+                url,
+                message,
             } => {
                 write!(
                     f,
                     "octopus_deploy: cannot read the spaces from {url}: {message}"
                 )
             }
-            Self::NoSpace { ref space } => write!(
+            Self::NoSpace { space } => write!(
                 f,
                 "octopus_deploy: no Octopus space has the name or id '{}'",
                 space.escape_debug()
@@ -198,8 +198,8 @@ impl Error for OctopusError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref source) => Some(source),
+        match self {
+            Self::Read(source) => Some(source),
             Self::NoFileName { .. }
             | Self::Transport { .. }
             | Self::Rejected { .. }
@@ -690,11 +690,11 @@ mod tests {
             self.headers
                 .iter()
                 .find(|key_row| {
-                    let (ref key, _) = **key_row;
+                    let (key, _) = *key_row;
                     key == name
                 })
                 .map(|value_row| {
-                    let (_, ref value) = *value_row;
+                    let (_, value) = value_row;
                     value.as_str()
                 })
         }
@@ -723,7 +723,7 @@ mod tests {
             let routes_next: Vec<(String, u16, String)> = routes
                 .iter()
                 .map(|route_row| {
-                    let (route, ref status, body) = *route_row;
+                    let (route, status, body) = route_row;
                     (route.to_owned(), *status, body.to_owned())
                 })
                 .collect();
@@ -740,11 +740,11 @@ mod tests {
                     let (status, reply) = routes_next
                         .iter()
                         .find(|want_row| {
-                            let (ref want, _, _) = **want_row;
+                            let (want, _, _) = *want_row;
                             want == route
                         })
                         .map_or((404, "{}".to_owned()), |status_row| {
-                            let (_, ref status, ref body_owned) = *status_row;
+                            let (_, status, body_owned) = status_row;
                             (*status, body_owned.clone())
                         });
                     record.lock().expect("seen").push(SeenRequest {

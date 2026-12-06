@@ -1393,9 +1393,9 @@ pub(super) fn roundtrip_redocly(
 }
 
 fn notebook_cell_text(cell: &serde_json::Value) -> String {
-    match cell["source"] {
-        serde_json::Value::String(ref text) => text.clone(),
-        serde_json::Value::Array(ref lines) => {
+    match &cell["source"] {
+        serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Array(lines) => {
             lines.iter().filter_map(serde_json::Value::as_str).collect()
         }
         serde_json::Value::Null

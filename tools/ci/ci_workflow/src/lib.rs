@@ -128,8 +128,8 @@ pub fn matrix_keys(job: &Value) -> Vec<String> {
 /// Implements matrix refs.
 #[inline]
 pub fn matrix_refs(value: &Value, found: &mut Vec<String>) {
-    match *value {
-        Value::String(ref text) => {
+    match value {
+        Value::String(text) => {
             for expression in text.split("${{").skip(1) {
                 let body = expression.split("}}").next().unwrap_or_default();
                 for (at, _) in body.match_indices("matrix.") {
@@ -155,8 +155,8 @@ pub fn matrix_refs(value: &Value, found: &mut Vec<String>) {
                 }
             }
         }
-        Value::Array(ref items) => items.iter().for_each(|item| matrix_refs(item, found)),
-        Value::Object(ref map) => map.values().for_each(|item| matrix_refs(item, found)),
+        Value::Array(items) => items.iter().for_each(|item| matrix_refs(item, found)),
+        Value::Object(map) => map.values().for_each(|item| matrix_refs(item, found)),
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
@@ -298,10 +298,10 @@ pub fn reusable_calls(path: &str) -> Result<Vec<(String, String, Value)>, String
 #[inline]
 pub fn strings(path: &str) -> Result<Vec<String>, String> {
     fn walk(value: &Value, out: &mut Vec<String>) {
-        match *value {
-            Value::String(ref text) => out.push(text.clone()),
-            Value::Array(ref items) => items.iter().for_each(|item| walk(item, out)),
-            Value::Object(ref map) => map.values().for_each(|item| walk(item, out)),
+        match value {
+            Value::String(text) => out.push(text.clone()),
+            Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
+            Value::Object(map) => map.values().for_each(|item| walk(item, out)),
             Value::Null | Value::Bool(_) | Value::Number(_) => {}
         }
     }

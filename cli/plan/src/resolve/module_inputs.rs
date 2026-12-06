@@ -834,7 +834,7 @@ fn registered_scopes(module: &ModuleFile, name: &str) -> BTreeSet<Scope> {
             call.positional
                 .iter()
                 .map(|value| {
-                    if let Value::Str(ref label) = *value {
+                    if let Value::Str(label) = value {
                         Some(label.value.as_str())
                     } else {
                         None
@@ -1068,7 +1068,7 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
                     continue;
                 };
                 for value in call.positional.iter().skip(1) {
-                    if let Value::Str(ref literal) = *value {
+                    if let Value::Str(literal) = value {
                         drop(owners.insert(literal.value.clone(), module.clone()));
                     }
                 }

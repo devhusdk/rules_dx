@@ -306,7 +306,7 @@ fn check_invocations(tool: &'static str, invocations: &[Invocation]) -> Result<(
         } else {
             "invocation was not successful".to_owned()
         };
-        if let Some(ref message) = invocation.process_start_failure_message {
+        if let Some(message) = &invocation.process_start_failure_message {
             detail.push_str(": ");
             detail.push_str(message);
         }

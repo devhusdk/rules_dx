@@ -106,20 +106,20 @@ pub fn allowlist(text: &str) -> Result<Allowlist, String> {
         if reason.trim().is_empty() {
             return Err(format!("line {}: no `# reason`: {line}", number + 1));
         }
-        match entry.split_whitespace().collect::<Vec<_>>()[..] {
-            ["label", label, ref langs @ ..] => {
+        match entry.split_whitespace().collect::<Vec<_>>().as_slice() {
+            ["label", label, langs @ ..] => {
                 let _unused = list.labels.insert(
-                    label.to_owned(),
+                    (*label).to_owned(),
                     langs.iter().map(|lang| (*lang).to_owned()).collect(),
                 );
             }
-            ["repo", repo, ref langs @ ..]
+            ["repo", repo, langs @ ..]
                 if repo.starts_with(RULE_SET_REPO)
                     && repo.len() > RULE_SET_REPO.len()
                     && !langs.is_empty() =>
             {
                 let _unused = list.repos.insert(
-                    repo.to_owned(),
+                    (*repo).to_owned(),
                     langs.iter().map(|lang| (*lang).to_owned()).collect(),
                 );
             }

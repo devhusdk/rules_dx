@@ -40,8 +40,8 @@ pub struct AdoptEnv<'input> {
 
 pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
     use dx_adopt::AdoptError as AdoptFailure;
-    let message = match *error {
-        AdoptFailure::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
+    let message = match error {
+        AdoptFailure::NotADirectory { path } => format!("{prefix}{path} is not a directory"),
         _ => error.to_string(),
     };
     match *error {

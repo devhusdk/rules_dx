@@ -35,7 +35,7 @@ pub(super) fn plan(
         "--",
         dir.as_str(),
     ];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(packages) = request {
         update.extend(packages.iter().map(String::as_str));
     }
     Ok(BackendPlan::Sequence(vec![

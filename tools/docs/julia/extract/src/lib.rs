@@ -40,27 +40,27 @@ enum JuliaExtractError {
 
 impl fmt::Display for JuliaExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => fmt::Display::fmt(error, f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "Documenter JSON is malformed: {error}"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
+        match self {
+            Self::Read(error) => fmt::Display::fmt(error, f),
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(error) => write!(f, "Documenter JSON is malformed: {error}"),
+            Self::NotObject { at } => write!(f, "{at} is not an object"),
             Self::ObjectsNotList => f.write_str("Documenter JSON 'objects' is not a list"),
-            Self::Json(ref error) => fmt::Display::fmt(error, f),
+            Self::Json(error) => fmt::Display::fmt(error, f),
             Self::UnsupportedFormat { found } => write!(
                 f,
                 "Documenter JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownKind { ref at, ref kind } => {
+            Self::UnknownKind { at, kind } => {
                 write!(f, "{at} has unknown kind '{kind}'")
             }
-            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
-            Self::NoPublicApi { ref package } => write!(
+            Self::EmptyPathOrName { at } => write!(f, "{at} has an empty path or name"),
+            Self::NoPublicApi { package } => write!(
                 f,
                 "Documenter JSON lists no public Julia API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => fmt::Display::fmt(error, f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => fmt::Display::fmt(error, f),
         }
     }
 }
@@ -75,11 +75,11 @@ impl Error for JuliaExtractError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Json(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::InvalidPackage { .. }
             | Self::NotObject { .. }
             | Self::ObjectsNotList

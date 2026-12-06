@@ -32,18 +32,18 @@ mod tests {
     }
 
     fn collect<'val>(value: &'val Value, path: &mut Vec<&'val str>, found: &mut BTreeSet<String>) {
-        match *value {
-            Value::Object(ref map) if DOWNLOAD_KEYS.iter().any(|key| map.contains_key(*key)) => {
+        match value {
+            Value::Object(map) if DOWNLOAD_KEYS.iter().any(|key| map.contains_key(*key)) => {
                 let _unused = found.insert(entry_name(path));
             }
-            Value::Object(ref map) => {
+            Value::Object(map) => {
                 for (key, child) in map {
                     path.push(key);
                     collect(child, path, found);
                     let _unused = path.pop();
                 }
             }
-            Value::Array(ref items) => {
+            Value::Array(items) => {
                 for item in items {
                     collect(item, path, found);
                 }

@@ -137,9 +137,9 @@ pub struct WorkspaceLocks<'a> {
 impl From<DepcheckError> for dx_error::DxError {
     #[inline]
     fn from(error: DepcheckError) -> Self {
-        match error {
+        match &error {
             DepcheckError::UnknownEcosystem(_) => Self::usage(error.to_string()),
-            DepcheckError::ManifestIo(ref source) | DepcheckError::LockIo(ref source) => {
+            DepcheckError::ManifestIo(source) | DepcheckError::LockIo(source) => {
                 Self::from_io(error.to_string(), source)
             }
             DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),

@@ -203,49 +203,49 @@ struct Elf {
 impl fmt::Display for SymbolsError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::AgeMismatch { binary, pdb } => {
                 write!(f, "age mismatch: binary {binary} pdb {pdb} (stale PDB?)")
             }
             Self::ArchMismatch {
-                ref binary,
-                ref debug,
+                binary,
+                debug,
                 other,
             } => write!(f, "arch mismatch: binary {binary} {other} {debug}"),
             Self::BadHeader { what } => write!(f, "{what} is corrupt"),
             Self::BuildIdMismatch {
-                ref binary,
-                ref debug,
+                binary,
+                debug,
             } => {
                 write!(f, "build-id mismatch: binary {binary} debug file {debug}")
             }
-            Self::Corrupt { ref source, what } => write!(f, "{what} is corrupt: {source}"),
+            Self::Corrupt { source, what } => write!(f, "{what} is corrupt: {source}"),
             Self::DsymUnreadable {
-                ref bundle,
-                ref source,
+                bundle,
+                source,
             } => {
                 write!(f, "{}: cannot read dSYM: {source}", bundle.display())
             }
-            Self::DwarfCount { ref bundle, found } => write!(
+            Self::DwarfCount { bundle, found } => write!(
                 f,
                 "{}: want one DWARF file, found {found}",
                 bundle.display()
             ),
             Self::DwarfOutsideBundle {
-                ref bundle,
-                ref dwarf,
+                bundle,
+                dwarf,
                 ..
             } => {
                 write!(f, "{} is not inside {}", dwarf.display(), bundle.display())
             }
             Self::GuidMismatch {
-                ref binary,
-                ref pdb,
+                binary,
+                pdb,
             } => write!(
                 f,
                 "guid mismatch: binary {binary} pdb {pdb} (stale or wrong PDB?)"
             ),
-            Self::Io(ref error) => error.fmt(f),
+            Self::Io(error) => error.fmt(f),
             Self::MachineMismatch { binary, pdb } => write!(
                 f,
                 "arch mismatch: binary machine {binary:#x} pdb machine {pdb:#x}"
@@ -260,12 +260,12 @@ impl fmt::Display for SymbolsError {
             Self::Truncated { what } => write!(f, "{what} is truncated"),
             Self::Unreadable {
                 format,
-                ref source,
+                source,
                 what,
             } => write!(f, "{what} is not a readable {format} file: {source}"),
             Self::UuidMismatch {
-                ref binary,
-                ref dsym,
+                binary,
+                dsym,
             } => {
                 write!(
                     f,
@@ -287,11 +287,11 @@ impl Error for SymbolsError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Corrupt { ref source, .. } | Self::Unreadable { ref source, .. } => Some(source),
-            Self::DsymUnreadable { ref source, .. } => Some(source),
-            Self::Io(ref source) => Some(source),
-            Self::DwarfOutsideBundle { ref source, .. } => Some(source),
+        match self {
+            Self::Corrupt { source, .. } | Self::Unreadable { source, .. } => Some(source),
+            Self::DsymUnreadable { source, .. } => Some(source),
+            Self::Io(source) => Some(source),
+            Self::DwarfOutsideBundle { source, .. } => Some(source),
             Self::AgeMismatch { .. }
             | Self::ArchMismatch { .. }
             | Self::BadHeader { .. }

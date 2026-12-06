@@ -116,7 +116,7 @@ fn legacy_markers_report_migration() {
         let err =
             discover(Path::new(start), override_dir.map(Path::new), &fs).expect_err("must fail");
         assert!(
-            matches!(err, DiscoverError::UnsupportedLegacy { dir: ref _dir }),
+            matches!(&err, DiscoverError::UnsupportedLegacy { dir: _dir }),
             "{marker}: {err:?}"
         );
         assert!(err.to_string().contains("add MODULE.bazel"), "{marker}");
@@ -128,10 +128,10 @@ fn missing_module_lists_searched_and_suggests_override() {
     let fs = FakeFs::with_files(&[]);
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("must fail");
     assert!(
-        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo/sub")))
+        matches!(&err, DiscoverError::NotFound { searched } if searched.contains(&PathBuf::from("/repo/sub")))
     );
     assert!(
-        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo")))
+        matches!(&err, DiscoverError::NotFound { searched } if searched.contains(&PathBuf::from("/repo")))
     );
     assert!(err.to_string().contains("--workspace"));
     assert!(err.to_string().contains("or run dx init here to start one"));
@@ -981,10 +981,10 @@ fn override_broken_marker_reports_unreadable() {
         "No such file or directory".to_owned(),
     ));
     let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("broken");
-    assert!(matches!(err,
+    assert!(matches!(&err,
         DiscoverError::UnreadableOverride {
-            path: ref _path,
-            reason: ref _reason
+            path: _path,
+            reason: _reason
         }
     ));
     assert!(err.to_string().contains("workspace_unreadable"));
@@ -1000,10 +1000,10 @@ fn ancestor_broken_marker_reports_unreadable() {
         "No such file or directory".to_owned(),
     ));
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("broken ancestor");
-    assert!(matches!(err,
+    assert!(matches!(&err,
         DiscoverError::UnreadableMarker {
-            path: ref _path,
-            reason: ref _reason
+            path: _path,
+            reason: _reason
         }
     ));
     assert!(err.to_string().contains("workspace_unreadable"));
@@ -1148,10 +1148,10 @@ fn real_fs_broken_marker_carries_io_hint() {
     link(&missing, &marker).expect("broken link");
     let err = discover_real(&root, Some(root.as_path())).expect_err("broken override");
     assert!(
-        matches!(err,
+        matches!(&err,
             DiscoverError::UnreadableOverride {
-                path: ref _path,
-                reason: ref _reason
+                path: _path,
+                reason: _reason
             }
         ),
         "got {err:?}"
@@ -1159,10 +1159,10 @@ fn real_fs_broken_marker_carries_io_hint() {
     assert!(err.to_string().contains("workspace_unreadable"));
     let ancestor_err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
     assert!(
-        matches!(ancestor_err,
+        matches!(&ancestor_err,
             DiscoverError::UnreadableMarker {
-                path: ref _path,
-                reason: ref _reason
+                path: _path,
+                reason: _reason
             }
         ),
         "got {ancestor_err:?}"
@@ -1179,7 +1179,7 @@ fn real_fs_override_keeps_display_path() {
     let err = discover_real(&root, Some(display.as_path())).expect_err("missing");
     let expected = resolve_override_display(display.as_path(), &root);
     assert!(
-        matches!(err, DiscoverError::InvalidOverride { ref path } if *path == expected),
+        matches!(&err, DiscoverError::InvalidOverride { path } if *path == expected),
         "got {err:?}"
     );
     scratch.close().expect("cleanup");

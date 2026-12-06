@@ -49,21 +49,21 @@ pub(crate) enum HelmError {
 
 impl fmt::Display for HelmError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BadName { ref name } => write!(
+        match self {
+            Self::BadName { name } => write!(
                 formatter,
                 "helm_chart_deploy: Chart.yaml name \"{}\" must be lowercase letters, digits, '-' or '.'",
                 name.escape_debug()
             ),
             Self::NoVersion => formatter.write_str("helm_chart_deploy: Chart.yaml has no version"),
-            Self::OutsideChart { ref path } => write!(
+            Self::OutsideChart { path } => write!(
                 formatter,
                 "helm_chart_deploy: chart file path \"{}\" must stay inside the chart",
                 path.escape_debug()
             ),
-            Self::Unresolved { ref rloc } => write!(formatter, "cannot resolve {rloc}"),
-            Self::Stage { ref source } => write!(formatter, "helm_chart_deploy: {source}"),
-            Self::ReadChart { ref source } => {
+            Self::Unresolved { rloc } => write!(formatter, "cannot resolve {rloc}"),
+            Self::Stage { source } => write!(formatter, "helm_chart_deploy: {source}"),
+            Self::ReadChart { source } => {
                 write!(
                     formatter,
                     "helm_chart_deploy: cannot read Chart.yaml: {source}"
@@ -79,8 +79,8 @@ impl error::Error for HelmError {
     }
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Stage { ref source } | Self::ReadChart { ref source } => Some(source),
+        match self {
+            Self::Stage { source } | Self::ReadChart { source } => Some(source),
             Self::BadName { .. }
             | Self::NoVersion
             | Self::OutsideChart { .. }
@@ -400,7 +400,7 @@ mod tests {
         );
         assert!(matches!(
             helm_chart_identity("name: Demo\nversion: 1\n"),
-            Err(HelmError::BadName { ref name }) if name == "Demo"
+            Err(HelmError::BadName { name }) if name == "Demo"
         ));
         assert!(matches!(
             helm_chart_identity("name: demo\n"),

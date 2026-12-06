@@ -160,8 +160,8 @@ pub(super) fn plan_bazelversion(
     content: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
+    let new = match version {
+        WidenVersion::Semver(semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -195,8 +195,8 @@ pub(super) fn plan_module_bazel(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
+    let new = match version {
+        WidenVersion::Semver(semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -228,7 +228,7 @@ pub(super) fn plan_oci_pull(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Digest(ref digest) = *version else {
+    let WidenVersion::Digest(digest) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: "expected a sha256 digest".to_owned(),
@@ -239,15 +239,15 @@ pub(super) fn plan_oci_pull(
         .calls_named("oci.pull")
         .filter(|call| call.str("name") == Some(package))
         .collect();
-    let call = match *pulls.as_slice() {
+    let call = match pulls.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: "MODULE.bazel".to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref call] => call,
-        ref many => {
+        [call] => call,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: "MODULE.bazel".to_owned(),
                 package: package.to_owned(),
@@ -255,8 +255,8 @@ pub(super) fn plan_oci_pull(
             });
         }
     };
-    let Some(literal) = call.arg("digest").and_then(|arg| match *arg {
-        Value::Str(ref literal) => Some(literal),
+    let Some(literal) = call.arg("digest").and_then(|arg| match arg {
+        Value::Str(literal) => Some(literal),
         _ => None,
     }) else {
         return Err(EditError::UnsupportedManifest {
@@ -309,8 +309,8 @@ pub(super) fn plan_package_json(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
+    let new = match version {
+        WidenVersion::Semver(semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -391,8 +391,8 @@ pub(super) fn plan_go_mod(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => format!("v{semver}"),
+    let new = match version {
+        WidenVersion::Semver(semver) => format!("v{semver}"),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -430,7 +430,7 @@ pub(super) fn plan_gemfile(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Gem(ref new) = *version else {
+    let WidenVersion::Gem(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a gem version".to_owned(),
@@ -451,15 +451,15 @@ pub(super) fn plan_gemfile(
         })
         .map(|(idx, _)| idx)
         .collect();
-    let index = match *hits.as_slice() {
+    let index = match hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref index] => *index,
-        ref many => {
+        [index] => *index,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -478,7 +478,7 @@ pub(super) fn plan_gemfile(
                 || left.text.starts_with(|ch: char| ch.is_ascii_digit())
         })
         .collect();
-    let [ref requirement] = *requirements.as_slice() else {
+    let [requirement] = requirements.as_slice() else {
         return Err(unsupported(
             "the gem line needs exactly one literal version requirement",
         ));
@@ -505,7 +505,7 @@ pub(super) fn plan_composer_json(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Gem(ref new) = *version else {
+    let WidenVersion::Gem(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a composer version".to_owned(),
@@ -525,7 +525,7 @@ pub(super) fn plan_composer_json(
                 .is_some()
         })
         .collect();
-    let section = match *sections.as_slice() {
+    let section = match sections.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
@@ -533,7 +533,7 @@ pub(super) fn plan_composer_json(
             });
         }
         [section] => section,
-        ref many => {
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -635,7 +635,7 @@ pub(super) fn plan_cpanfile(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Cpan(ref new) = *version else {
+    let WidenVersion::Cpan(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a cpan version".to_owned(),
@@ -652,15 +652,15 @@ pub(super) fn plan_cpanfile(
         })
         .map(|(idx, _)| idx)
         .collect();
-    let index = match *hits.as_slice() {
+    let index = match hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref index] => *index,
-        ref many => {
+        [index] => *index,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -672,8 +672,8 @@ pub(super) fn plan_cpanfile(
         .get(index)
         .map(|line| literals(line, "requires "))
         .unwrap_or_default();
-    let requirement = match *found.as_slice() {
-        [_, ref requirement] if requirement.text.contains(|ch: char| ch.is_ascii_digit()) => {
+    let requirement = match found.as_slice() {
+        [_, requirement] if requirement.text.contains(|ch: char| ch.is_ascii_digit()) => {
             requirement
         }
         _ => {
@@ -710,7 +710,7 @@ pub(super) fn plan_cabal(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Gem(ref new) = *version else {
+    let WidenVersion::Gem(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected a cabal version".to_owned(),
@@ -724,15 +724,15 @@ pub(super) fn plan_cabal(
         .into_iter()
         .filter(|depend| depend.name == package)
         .collect();
-    let depend = match *hits.as_slice() {
+    let depend = match hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref depend] => depend,
-        ref many => {
+        [depend] => depend,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -744,9 +744,9 @@ pub(super) fn plan_cabal(
         .get(depend.bound.clone())
         .ok_or_else(|| unsupported("the bound is out of range"))?;
     let parts: Vec<&str> = bound.split("&&").map(str::trim).collect();
-    let replaced = match *parts.as_slice() {
+    let replaced = match parts.as_slice() {
         [single] => single_bound(single, new),
-        [ref lower, upper]
+        [lower, upper]
             if lower.starts_with(">=") && upper.starts_with('<') && !upper.starts_with("<=") =>
         {
             let major = next_major(new)
@@ -799,7 +799,7 @@ pub(super) fn plan_pubspec(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(ref new) = *version else {
+    let WidenVersion::Semver(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
@@ -834,15 +834,15 @@ pub(super) fn plan_pubspec(
         }
         offset = offset.saturating_add(line.len());
     }
-    let (at, value) = match *hits.as_slice() {
+    let (at, value) = match hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref hit] => *hit,
-        ref many => {
+        [hit] => *hit,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -907,7 +907,7 @@ pub(super) fn plan_package_swift(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(ref new) = *version else {
+    let WidenVersion::Semver(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
@@ -944,15 +944,15 @@ pub(super) fn plan_package_swift(
             hits.push((start, call));
         }
     }
-    let (start, call) = match *hits.as_slice() {
+    let (start, call) = match hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref hit] => *hit,
-        ref many => {
+        [hit] => *hit,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -1004,7 +1004,7 @@ pub(super) fn plan_mix_exs(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(ref new) = *version else {
+    let WidenVersion::Semver(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
@@ -1028,15 +1028,15 @@ pub(super) fn plan_mix_exs(
         }
         offset = offset.saturating_add(line.len());
     }
-    let at = match *hits.as_slice() {
+    let at = match hits.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref at] => *at,
-        ref many => {
+        [at] => *at,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest.to_owned(),
                 package: package.to_owned(),
@@ -1076,7 +1076,7 @@ pub(super) fn plan_julia_project(
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(ref new) = *version else {
+    let WidenVersion::Semver(new) = version else {
         return Err(EditError::UnsupportedManifest {
             manifest: manifest.to_owned(),
             reason: "expected exact semver".to_owned(),
@@ -1153,8 +1153,8 @@ pub(super) fn plan_maven_module_bazel(
     version: &WidenVersion,
     install: Option<&str>,
 ) -> Result<String, EditError> {
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
+    let new = match version {
+        WidenVersion::Semver(semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -1192,12 +1192,12 @@ pub(super) fn plan_maven_module_bazel(
         }
         selected.push((literal, parts));
     }
-    match *selected.as_slice() {
+    match selected.as_slice() {
         [] => Err(EditError::NotFound {
             manifest: manifest.to_owned(),
             package: package.to_owned(),
         }),
-        [(literal, ref parts)] => {
+        [(literal, parts)] => {
             let Some((_, kept)) = parts.split_last() else {
                 return Err(EditError::UnsupportedManifest {
                     manifest: manifest.to_owned(),
@@ -1211,7 +1211,7 @@ pub(super) fn plan_maven_module_bazel(
                 .replace(literal, &next)
                 .map_err(module_error(package))
         }
-        ref many => Err(EditError::Ambiguous {
+        many => Err(EditError::Ambiguous {
             manifest: manifest.to_owned(),
             package: package.to_owned(),
             count: many.len(),
@@ -1226,8 +1226,8 @@ pub(super) fn plan_paket_dependencies(
     version: &WidenVersion,
 ) -> Result<String, EditError> {
     let manifest_path = manifest;
-    let new = match *version {
-        WidenVersion::Semver(ref semver) => semver.to_string(),
+    let new = match version {
+        WidenVersion::Semver(semver) => semver.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -1249,15 +1249,15 @@ pub(super) fn plan_paket_dependencies(
         }
         offset = offset.saturating_add(line.len());
     }
-    let (at, line) = match *targets.as_slice() {
+    let (at, line) = match targets.as_slice() {
         [] => {
             return Err(EditError::NotFound {
                 manifest: manifest_path.to_owned(),
                 package: package.to_owned(),
             });
         }
-        [ref one] => *one,
-        ref many => {
+        [one] => *one,
+        many => {
             return Err(EditError::Ambiguous {
                 manifest: manifest_path.to_owned(),
                 package: package.to_owned(),
@@ -1357,8 +1357,8 @@ fn is_paket_version(token: &str) -> bool {
 
 fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> {
     let tokens = paket_tokens(line);
-    let (id, rest) = match *tokens.as_slice() {
-        [(_, _, kind), (_, _, id), ref rest @ ..] if kind.eq_ignore_ascii_case("nuget") => {
+    let (id, rest) = match tokens.as_slice() {
+        [(_, _, kind), (_, _, id), rest @ ..] if kind.eq_ignore_ascii_case("nuget") => {
             (id, rest)
         }
         _ => return Err(DxError::failure("not a nuget declaration")),
@@ -1428,12 +1428,12 @@ pub(super) fn plan_github_workflow(
     version: &WidenVersion,
     tag: Option<&str>,
 ) -> Result<String, EditError> {
-    match *version {
-        WidenVersion::GitTag(ref git_tag) => Err(EditError::NeedsSha {
+    match version {
+        WidenVersion::GitTag(git_tag) => Err(EditError::NeedsSha {
             package: package.to_owned(),
             tag: git_tag.clone(),
         }),
-        WidenVersion::GitCommit(ref sha) => {
+        WidenVersion::GitCommit(sha) => {
             let unsupported = |reason: String| EditError::UnsupportedManifest {
                 manifest: WORKFLOW_DIR.to_owned(),
                 reason,
@@ -1459,12 +1459,12 @@ pub(super) fn plan_github_workflow(
                 .filter(|entry| targets_package(entry.1.kind, &entry.1.value))
                 .map(|(index, _)| index)
                 .collect();
-            match *matched.as_slice() {
+            match matched.as_slice() {
                 [] => Err(EditError::NotFound {
                     manifest: WORKFLOW_DIR.to_owned(),
                     package: package.to_owned(),
                 }),
-                [ref index] => {
+                [index] => {
                     let Some(pin) = parsed.pins.get(*index) else {
                         return Err(unsupported(format!(
                             "{package:?} has no replaceable @SHA pin"
@@ -1501,7 +1501,7 @@ pub(super) fn plan_github_workflow(
                     }
                     Ok(out)
                 }
-                ref many => Err(EditError::Ambiguous {
+                many => Err(EditError::Ambiguous {
                     manifest: WORKFLOW_DIR.to_owned(),
                     package: package.to_owned(),
                     count: many.len(),

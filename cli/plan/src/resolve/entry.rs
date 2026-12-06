@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(got_third.targets, strings(&["//fresh/...", "//other/..."]));
         let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
         assert!(
-            matches!(err, ResolveError::PathNotFound { scope: ref _scope }),
+            matches!(&err, ResolveError::PathNotFound { scope: _scope }),
             "{err:?}"
         );
     }

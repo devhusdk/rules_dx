@@ -94,8 +94,8 @@ pub fn apply(
         })
         .cloned()
         .collect();
-    if let dx_process::Scope::Labels(ref mut labels)
-    | dx_process::Scope::ResolvedOwners(ref mut labels) = resolved.scope
+    if let dx_process::Scope::Labels(labels)
+    | dx_process::Scope::ResolvedOwners(labels) = &mut resolved.scope
     {
         labels.clone_from(&targets);
     }

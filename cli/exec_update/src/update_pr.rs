@@ -581,13 +581,13 @@ fn publish(
     let heads: Vec<String> = open
         .iter()
         .map(|head_row| {
-            let (_, ref head) = *head_row;
+            let (_, head) = head_row;
             head.clone()
         })
         .collect();
     let plans_next = leave_out(plans, &heads);
     let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|head_row| {
-        let (_, ref head) = *head_row;
+        let (_, head) = head_row;
         scope.covers(head)
             && !plans_next
                 .iter()
@@ -599,11 +599,11 @@ fn publish(
         let existing = open
             .iter()
             .find(|head_row| {
-                let (_, ref head) = **head_row;
+                let (_, head) = *head_row;
                 *head == group.branch
             })
             .map(|number_row| {
-                let (ref number, _) = *number_row;
+                let (number, _) = number_row;
                 *number
             });
         if existing.is_none() && open.len() >= rules.max_prs {
@@ -848,8 +848,8 @@ mod tests {
                 .open(&self.log)
                 .expect("log");
             writeln!(log, "{line}").expect("log line");
-            match self.fail {
-                Some((ref failing, ref message)) if failing == sub => {
+            match &self.fail {
+                Some((failing, message)) if failing == sub => {
                     Err(DxError::failure(message))
                 }
                 Some(_) | None => Ok(()),
@@ -1663,14 +1663,14 @@ mod tests {
         let harness = TestEnv::new("update-pr-all");
         let root = &harness.workspace;
         for name_row in files {
-            let (ref name, ref text) = *name_row;
+            let (name, text) = name_row;
             let path = root.join(name);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");
         }
         let registry = harness.temp.join("registry");
         for name_row in mirror {
-            let (ref name, ref text) = *name_row;
+            let (name, text) = name_row;
             let path = registry.join(name);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");

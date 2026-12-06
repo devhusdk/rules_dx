@@ -193,7 +193,7 @@ fn check_aab(bundletool: &Path, package: &Path, wants: &Wants) -> Outcome {
 /// Returns a failure when the arguments or the package are rejected.
 #[inline]
 pub fn run(args: &[String]) -> Outcome {
-    let &[ref bundletool_arg, ref package_arg, ref rest @ ..] = args else {
+    let [bundletool_arg, package_arg, rest @ ..] = &args else {
         return Err(usage(USAGE));
     };
     let wants = parse(rest).map_err(usage)?;

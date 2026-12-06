@@ -667,14 +667,14 @@ where
 }
 
 pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
-    match *config {
-        DeployConfig::Archive(ref archive) => crate::archive_main(
+    match config {
+        DeployConfig::Archive(archive) => crate::archive_main(
             &archive.app_rloc,
             &archive.tarball_rloc,
             &archive.checksum_rloc,
             argv,
         ),
-        DeployConfig::Github(ref github) => github::github_main_checked(
+        DeployConfig::Github(github) => github::github_main_checked(
             &github.asset_rlocs,
             &github.deploy_name,
             &github.tag,
@@ -698,7 +698,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::HomebrewTap(ref tap) => crate::homebrew_tap_main(
+        DeployConfig::HomebrewTap(tap) => crate::homebrew_tap_main(
             &crate::HomebrewLaunch {
                 release_rloc: &tap.release_rloc,
                 deploy_name: &tap.deploy_name,
@@ -713,7 +713,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::CloudflarePages(ref pages) => crate::cloudflare_pages_main(
+        DeployConfig::CloudflarePages(pages) => crate::cloudflare_pages_main(
             &crate::PagesLaunch {
                 deploy_name: &pages.deploy_name,
                 account_id: &pages.account_id,
@@ -725,7 +725,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::Pypi(ref pypi) => crate::pypi_main_checked(
+        DeployConfig::Pypi(pypi) => crate::pypi_main_checked(
             &pypi.wheel_rloc,
             pypi.sdist_rloc.as_deref().unwrap_or(""),
             &pypi.dist_name,
@@ -740,7 +740,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::HelmChart(ref helm) => crate::helm_main(
+        DeployConfig::HelmChart(helm) => crate::helm_main(
             &crate::HelmLaunch {
                 deploy_name: &helm.deploy_name,
                 version: &helm.version,
@@ -751,7 +751,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::Npm(ref npm) => crate::npm_deploy_main_checked(
+        DeployConfig::Npm(npm) => crate::npm_deploy_main_checked(
             argv,
             &npm.feed_rloc,
             &npm.tarball_rloc,
@@ -763,7 +763,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 npm_cli_rloc: &npm.npm_cli_rloc,
             },
         ),
-        DeployConfig::Nuget(ref nuget) => crate::nuget_main_checked(
+        DeployConfig::Nuget(nuget) => crate::nuget_main_checked(
             &nuget.nupkg_rloc,
             &nuget.deploy_name,
             &nuget.package_id,
@@ -777,14 +777,14 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::Cpan(ref cpan) => crate::cpan_main(
+        DeployConfig::Cpan(cpan) => crate::cpan_main(
             &cpan.dist_rloc,
             &cpan.deploy_name,
             &cpan.package,
             &cpan.version,
             argv,
         ),
-        DeployConfig::Conan(ref conan) => crate::conan_main(
+        DeployConfig::Conan(conan) => crate::conan_main(
             &crate::ConanLaunch {
                 recipe_rlocs: &conan.recipe_rlocs,
                 deploy_name: &conan.deploy_name,
@@ -796,14 +796,14 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::Hackage(ref hackage) => crate::hackage_main(
+        DeployConfig::Hackage(hackage) => crate::hackage_main(
             &hackage.sdist_rloc,
             &hackage.deploy_name,
             &hackage.package,
             &hackage.version,
             argv,
         ),
-        DeployConfig::Opam(ref opam) => crate::opam_main(
+        DeployConfig::Opam(opam) => crate::opam_main(
             &opam.opam_rloc,
             &opam.opam_file_rloc,
             &opam.deploy_name,
@@ -811,21 +811,21 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             &opam.version,
             argv,
         ),
-        DeployConfig::Packagist(ref packagist) => crate::packagist_main(
+        DeployConfig::Packagist(packagist) => crate::packagist_main(
             &packagist.composer_rloc,
             &packagist.deploy_name,
             &packagist.package,
             &packagist.repository_url,
             argv,
         ),
-        DeployConfig::Luarocks(ref luarocks) => crate::luarocks_main(
+        DeployConfig::Luarocks(luarocks) => crate::luarocks_main(
             &luarocks.rockspec_rloc,
             &luarocks.deploy_name,
             &luarocks.package,
             &luarocks.version,
             argv,
         ),
-        DeployConfig::Crates(ref crates) => crate::crates_main_checked(
+        DeployConfig::Crates(crates) => crate::crates_main_checked(
             &crates.crate_rlocs,
             &crates.crate_name,
             &crates.version,
@@ -840,7 +840,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::Pub(ref pub_config) => crate::pub_main_checked(
+        DeployConfig::Pub(pub_config) => crate::pub_main_checked(
             &pub_config.package_rlocs,
             &pub_config.package_name,
             &pub_config.version,
@@ -856,21 +856,21 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::Hex(ref hex) => crate::hex_main(
+        DeployConfig::Hex(hex) => crate::hex_main(
             &hex.package_rlocs,
             &hex.package_name,
             &hex.version,
             &hex.tool,
             argv,
         ),
-        DeployConfig::Rubygems(ref rubygems) => crate::rubygems_main(
+        DeployConfig::Rubygems(rubygems) => crate::rubygems_main(
             &rubygems.gem_rlocs,
             &rubygems.gem_name,
             &rubygems.version,
             &rubygems.ruby_rloc,
             argv,
         ),
-        DeployConfig::Maven(ref maven) => crate::maven_main(
+        DeployConfig::Maven(maven) => crate::maven_main(
             &crate::MavenLaunch {
                 jar_rloc: &maven.jar_rloc,
                 pom_rloc: &maven.pom_rloc,
@@ -886,7 +886,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
             argv,
         ),
-        DeployConfig::Oci(ref oci) => {
+        DeployConfig::Oci(oci) => {
             let Some(scan) = crate::ScanMode::parse(&oci.scan) else {
                 stderr_line(format_args!(
                     "oci_deploy: scan '{}': want off, warn or fail",
@@ -919,7 +919,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             }
             code
         }
-        DeployConfig::Octopus(ref octopus) => crate::octopus_main(
+        DeployConfig::Octopus(octopus) => crate::octopus_main(
             &crate::OctopusLaunch {
                 package_rloc: &octopus.package_rloc,
                 package: &octopus.package,

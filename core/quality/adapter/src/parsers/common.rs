@@ -99,8 +99,8 @@ pub(super) enum Spelling<'input> {
 
 pub(super) fn same_drive_path(first_path: &str, second_path: &str) -> bool {
     fn drive(path: &str) -> Option<(u8, &str)> {
-        match *path.as_bytes() {
-            [ref letter, b':', ..] if letter.is_ascii_alphabetic() => path
+        match path.as_bytes() {
+            [letter, b':', ..] if letter.is_ascii_alphabetic() => path
                 .get(2..)
                 .map(|rest| (letter.to_ascii_uppercase(), rest)),
             _ => None,

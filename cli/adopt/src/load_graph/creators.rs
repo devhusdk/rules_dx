@@ -98,8 +98,8 @@ impl<'g, 'a> Creators<'g, 'a> {
         let Some(callee) = self.graph.function_of(rel, def)? else {
             return Ok(BTreeMap::new());
         };
-        let unpacked = match call.unpacked {
-            Some(ref reads) => Some(self.files(frame, reads)?),
+        let unpacked = match &call.unpacked {
+            Some(reads) => Some(self.files(frame, reads)?),
             None => None,
         };
         let mut params = BTreeMap::new();
@@ -124,8 +124,8 @@ impl<'g, 'a> Creators<'g, 'a> {
                             self.files(frame, &found.reads)?,
                             self.known(frame, &found.value, 0)?,
                         ),
-                        None => match param.default {
-                            Some(ref default) => {
+                        None => match &param.default {
+                            Some(default) => {
                                 let default_frame = Frame {
                                     rel: rel.to_owned(),
                                     package: package.to_owned(),
@@ -190,14 +190,14 @@ impl<'g, 'a> Creators<'g, 'a> {
         if let Some(unpacked) = call.unpacked.as_ref() {
             args.extend(self.files(frame, unpacked)?);
         }
-        let (target, callee) = match call.callee {
-            Callee::Global(ref name) => {
+        let (target, callee) = match &call.callee {
+            Callee::Global(name) => {
                 let mut via = BTreeSet::new();
                 let target = self.target(&frame.rel, &frame.package, name, &mut via, 0)?;
                 base.extend(via);
                 (target, name)
             }
-            Callee::Member(ref receiver, _) => {
+            Callee::Member(receiver, _) => {
                 if self.quiet_receiver(frame, receiver)? {
                     return Ok(());
                 }
@@ -375,15 +375,15 @@ impl<'g, 'a> Creators<'g, 'a> {
     }
 
     fn known(&mut self, frame: &Frame, value: &Value, depth: usize) -> Result<Known, DxError> {
-        Ok(match *value {
-            Value::Str(ref values) => Known::Str(values.clone()),
-            Value::Tag(ref class) => Known::Tag(class.clone()),
-            Value::Param(ref param) => frame
+        Ok(match value {
+            Value::Str(values) => Known::Str(values.clone()),
+            Value::Tag(class) => Known::Tag(class.clone()),
+            Value::Param(param) => frame
                 .params
                 .get(param)
                 .map_or(Known::Unknown, |entry| entry.1.clone()),
-            Value::Global(ref name) => self.constant(&frame.rel, &frame.package, name, depth)?,
-            Value::Attr(ref base, ref attr) => match self.known(frame, base, depth)? {
+            Value::Global(name) => self.constant(&frame.rel, &frame.package, name, depth)?,
+            Value::Attr(base, attr) => match self.known(frame, base, depth)? {
                 Known::Tag(class) => self.tag_values(&class, attr),
                 Known::Str(_) | Known::Unknown => Known::Unknown,
             },

@@ -36,9 +36,9 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
     ] {
         if let Some(tbl) = data.get(key).and_then(Value::as_table) {
             for (name, val) in tbl {
-                let (spec, optional, package) = match *val {
-                    Value::String(ref text) => (text.clone(), false, String::new()),
-                    Value::Table(ref entry) => {
+                let (spec, optional, package) = match val {
+                    Value::String(text) => (text.clone(), false, String::new()),
+                    Value::Table(entry) => {
                         let spec = entry
                             .get("version")
                             .and_then(toml_string)
@@ -86,9 +86,9 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
                     "build"
                 };
                 for (name, val) in tbl {
-                    let (spec, package) = match *val {
-                        Value::String(ref text) => (text.clone(), String::new()),
-                        Value::Table(ref entry) => (
+                    let (spec, package) = match val {
+                        Value::String(text) => (text.clone(), String::new()),
+                        Value::Table(entry) => (
                             entry
                                 .get("version")
                                 .and_then(toml_string)

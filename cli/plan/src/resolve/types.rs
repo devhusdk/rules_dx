@@ -520,9 +520,9 @@ impl ResolveError {
             return failure;
         };
         let QueryFailure::Exit {
-            ref excerpt,
-            status: ref _status,
-        } = failure
+            excerpt,
+            status: _status,
+        } = &failure
         else {
             return failure;
         };

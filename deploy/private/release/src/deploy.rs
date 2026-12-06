@@ -240,18 +240,18 @@ pub enum DeployError {
 impl fmt::Display for DeployError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::BcrArgs => f.write_str(
                 "bcr: this deploy target takes no extra args; the submission is exactly the pinned inputs",
             ),
             Self::SigningArgs => f.write_str(
                 "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time",
             ),
-            Self::Runfile { ref prefix, ref rloc, .. } => {
+            Self::Runfile { prefix, rloc, .. } => {
                 write!(f, "{prefix}: runfile not found for '{rloc}'")
             }
-            Self::Bcr(ref source) => source.fmt(f),
-            Self::Signing(ref source) => source.fmt(f),
+            Self::Bcr(source) => source.fmt(f),
+            Self::Signing(source) => source.fmt(f),
         }
     }
 }
@@ -269,10 +269,10 @@ impl core::error::Error for DeployError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Runfile { ref source, .. } => Some(source),
-            Self::Bcr(ref source) => Some(source),
-            Self::Signing(ref source) => Some(source),
+        match self {
+            Self::Runfile { source, .. } => Some(source),
+            Self::Bcr(source) => Some(source),
+            Self::Signing(source) => Some(source),
             Self::BcrArgs | Self::SigningArgs => None,
         }
     }

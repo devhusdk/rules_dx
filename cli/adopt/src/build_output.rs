@@ -225,11 +225,11 @@ fn classify_kinds(
     let allow = allowed(root)?;
     let mut findings = Vec::new();
     let mut seen_dirs = BTreeSet::new();
-    for &(ref path, added) in paths {
+    for (path, added) in paths {
         if is_allowed(&allow, path) {
             continue;
         }
-        if added && let Some(dir) = output_dir(root, path)? {
+        if *added && let Some(dir) = output_dir(root, path)? {
             if seen_dirs.insert(dir.clone()) {
                 findings.push((
                     BuildOutputFinding {
@@ -241,7 +241,7 @@ fn classify_kinds(
             }
             continue;
         }
-        if added && is_convenience_link(root, path) {
+        if *added && is_convenience_link(root, path) {
             findings.push((
                 BuildOutputFinding {
                     path: path.clone(),

@@ -48,17 +48,17 @@ pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
         .parent()
         .ok_or_else(|| format!("{} has no parent", wrapper_dir.display()))?;
     let parts: Vec<Component<'_>> = package.components().collect();
-    if let &[
-        ref prefix @ ..,
+    if let [
+        prefix @ ..,
         Component::Normal(out),
         _,
         Component::Normal(bin),
         Component::Normal(external),
         repo,
     ] = parts.as_slice()
-        && out == "bazel-out"
-        && bin == "bin"
-        && external == "external"
+        && *out == "bazel-out"
+        && *bin == "bin"
+        && *external == "external"
     {
         let mut root: PathBuf = prefix.iter().collect();
         root.push("external");

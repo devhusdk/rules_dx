@@ -59,7 +59,7 @@ fn a_sleeping_child_times_out_and_is_stopped() {
     )
     .expect_err("a sleeping child must time out");
     assert!(
-        matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
+        matches!(&error, RunError::TimedOut { command: _command, timeout: _timeout }),
         "{error}"
     );
     assert!(
@@ -77,7 +77,7 @@ fn a_missing_program_is_a_spawn_error() {
     )
     .expect_err("cannot spawn");
     assert!(
-        matches!(error, RunError::Spawn { command: ref _command, source: ref _source }),
+        matches!(&error, RunError::Spawn { command: _command, source: _source }),
         "{error}"
     );
     assert!(
@@ -156,7 +156,7 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
     )
     .expect_err("a sleeping child must time out");
     assert!(
-        matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
+        matches!(&error, RunError::TimedOut { command: _command, timeout: _timeout }),
         "{error}"
     );
 }
@@ -181,7 +181,7 @@ fn output_is_unbounded_unless_a_cap_is_set() {
     )
     .expect_err("the cap rejects the output");
     assert!(
-        matches!(error, RunError::OutputTooLarge { command: ref _command, limit: ref _limit }),
+        matches!(&error, RunError::OutputTooLarge { command: _command, limit: _limit }),
         "{error}"
     );
     assert!(error.to_string().contains("wrote more than"), "{error}");

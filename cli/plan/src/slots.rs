@@ -275,7 +275,7 @@ impl Drop for Ticket {
 
 impl Ticket {
     fn ahead(&self, dir: &Path) -> (usize, Vec<Range<usize>>) {
-        if let Some(ref file) = self.file {
+        if let Some(file) = &self.file {
             drop(file.set_modified(SystemTime::now()));
         }
         let mut count = 0;
@@ -812,7 +812,7 @@ impl Gate {
             &self.label,
             &mut |holder: &str, reason: WaitReason| {
                 let reaped = self.reap(&layout);
-                let &mut (ref mut err, ref mut events) = &mut *out.borrow_mut();
+                let (err, events) = &mut *out.borrow_mut();
                 let message = format!(
                     "{}{}",
                     wait_message(holder),
@@ -846,7 +846,7 @@ impl Gate {
                 if !first {
                     return;
                 }
-                let &mut (ref mut err, ref mut events) = &mut *out.borrow_mut();
+                let (err, events) = &mut *out.borrow_mut();
                 let message = format!("skipped build slot {}: {error}", path.display());
                 dx_output::write_stderr(&mut **err, format_args!("dx: {message}\n"));
                 if json {
@@ -1051,11 +1051,11 @@ impl<W: Warm> KeepWarm<W> {
                 None => Warming::Off,
             };
         }
-        let &mut Warming::On {
-            ref pid,
-            ref every,
-            ref mut due,
-            ref mut ping,
+        let Warming::On {
+            pid,
+            every,
+            due,
+            ping,
         } = &mut self.state
         else {
             return;
@@ -1085,8 +1085,8 @@ impl<W: Warm> KeepWarm<W> {
 
 impl<W: Warm> Drop for KeepWarm<W> {
     fn drop(&mut self) {
-        if let &mut Warming::On {
-            ref mut ping,
+        if let Warming::On {
+            ping,
             pid: _pid,
             every: _every,
             due: _due,

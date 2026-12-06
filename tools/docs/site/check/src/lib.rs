@@ -61,15 +61,15 @@ pub enum ArgsError {
 impl Display for ArgsError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::MissingValue {
-                ref flag,
-                ref operand,
+                flag,
+                operand,
             } => write!(f, "{flag} needs a {operand}"),
-            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
+            Self::Unknown { flag } => write!(f, "unknown argument '{flag}'"),
             Self::Required {
-                ref flag,
-                ref operand,
+                flag,
+                operand,
             } => write!(f, "{flag} {operand} is required"),
         }
     }
@@ -135,25 +135,25 @@ pub enum CheckError {
 impl Display for CheckError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
+        match self {
+            Self::Read(error) => error.fmt(f),
             Self::NoBookTitle => f.write_str("book has no title"),
-            Self::ProseTitle { ref path } => write!(f, "prose missing title '{path}'"),
+            Self::ProseTitle { path } => write!(f, "prose missing title '{path}'"),
             Self::InvalidShard {
-                ref path,
-                ref error,
+                path,
+                error,
             } => {
                 write!(f, "shard '{path}' is not a valid DocIr shard: {error:?}")
             }
             Self::NoSymbols => f.write_str("shard names no symbols"),
-            Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),
-            Self::RecordUrl { ref url } => {
+            Self::MissingApiPage { id } => write!(f, "missing API page for {id}"),
+            Self::RecordUrl { url } => {
                 write!(f, "search record url '{url}' has no rendered page")
             }
             Self::EmptyLinkTarget => f.write_str("empty link target"),
-            Self::DanglingAnchor { ref target } => write!(f, "dangling anchor '{target}'"),
-            Self::DanglingLink { ref target } => write!(f, "dangling link '{target}'"),
-            Self::DanglingFragment { ref target } => write!(f, "dangling fragment '{target}'"),
+            Self::DanglingAnchor { target } => write!(f, "dangling anchor '{target}'"),
+            Self::DanglingLink { target } => write!(f, "dangling link '{target}'"),
+            Self::DanglingFragment { target } => write!(f, "dangling fragment '{target}'"),
         }
     }
 }
@@ -161,8 +161,8 @@ impl Display for CheckError {
 impl Error for CheckError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
+        match self {
+            Self::Read(error) => Some(error),
             Self::NoBookTitle
             | Self::ProseTitle { .. }
             | Self::InvalidShard { .. }
@@ -400,9 +400,9 @@ pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
         .iter()
         .map(|id| (id, format!("api/{}.md", id.replace(':', "/"))))
         .collect();
-    for &(id, ref path) in &id_paths {
+    for (id, path) in &id_paths {
         if !api_text.contains(&format!("({path})")) {
-            return Err(CheckError::MissingApiPage { id: id.clone() });
+            return Err(CheckError::MissingApiPage { id: (*id).clone() });
         }
     }
     let api_paths: BTreeSet<String> = id_paths.into_iter().map(|(_, path)| path).collect();

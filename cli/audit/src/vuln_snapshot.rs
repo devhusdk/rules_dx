@@ -129,8 +129,8 @@ pub(crate) fn range_events_to_intervals(
     let mut out: Vec<(Option<String>, Option<String>, bool)> = Vec::new();
     let mut open: Option<Option<String>> = None;
     for event in events {
-        match *event {
-            Event::Introduced(ref version) => {
+        match event {
+            Event::Introduced(version) => {
                 if let Some(prev) = open.take() {
                     out.push((prev, None, false));
                 }
@@ -141,7 +141,7 @@ pub(crate) fn range_events_to_intervals(
                     open = Some(Some(trimmed.to_owned()));
                 }
             }
-            Event::Fixed(ref version) | Event::Limit(ref version) => {
+            Event::Fixed(version) | Event::Limit(version) => {
                 let upper = version.trim().to_owned();
                 if let Some(lower) = open.take() {
                     out.push((lower, Some(upper), false));
@@ -149,7 +149,7 @@ pub(crate) fn range_events_to_intervals(
                     out.push((None, Some(upper), false));
                 }
             }
-            Event::LastAffected(ref version) => {
+            Event::LastAffected(version) => {
                 let upper = version.trim().to_owned();
                 if let Some(lower) = open.take() {
                     out.push((lower, Some(upper), true));

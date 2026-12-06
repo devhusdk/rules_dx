@@ -72,9 +72,9 @@ fn parse(text: &str) -> Result<Leaves, String> {
 fn render(leaves: &Leaves) -> String {
     let mut sections: BTreeMap<String, Vec<(String, &String)>> = BTreeMap::new();
     for (path, value) in leaves {
-        let (section, key) = match *path.as_slice() {
-            [ref first, ref rest @ ..] if first == "core" => ("sqlfluff".to_owned(), rest.join(".")),
-            [ref head @ .., ref last] => (format!("sqlfluff:{}", head.join(":")), last.clone()),
+        let (section, key) = match path.as_slice() {
+            [first, rest @ ..] if first == "core" => ("sqlfluff".to_owned(), rest.join(".")),
+            [head @ .., last] => (format!("sqlfluff:{}", head.join(":")), last.clone()),
             [] => continue,
         };
         sections.entry(section).or_default().push((key, value));

@@ -82,15 +82,15 @@ pub(crate) enum RegistryError {
 
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BadHost { ref registry } => {
+        match self {
+            Self::BadHost { registry } => {
                 write!(f, "oci registry: want a registry host, got '{registry}'")
             }
-            Self::BadRepository { ref name } => {
+            Self::BadRepository { name } => {
                 write!(f, "oci registry: want a lowercase repository path, got '{name}'")
             }
-            Self::BadTag { ref tag } => write!(f, "oci registry: want a valid tag, got '{tag}'"),
-            Self::BadDigest { ref digest } => {
+            Self::BadTag { tag } => write!(f, "oci registry: want a valid tag, got '{tag}'"),
+            Self::BadDigest { digest } => {
                 write!(f, "oci layout: want a sha256 digest, got '{digest}'")
             }
             Self::UnsupportedChallenge => f.write_str("registry auth: unsupported challenge scheme"),
@@ -102,9 +102,9 @@ impl fmt::Display for RegistryError {
             Self::RefusedRealm => f.write_str(
                 "registry auth: refusing a token realm that is neither https nor the registry origin",
             ),
-            Self::Transport { what, ref source } => write!(f, "registry: {what} failed: {source}"),
+            Self::Transport { what, source } => write!(f, "registry: {what} failed: {source}"),
             Self::BadCredentials => f.write_str(OCI_BAD_CREDENTIALS),
-            Self::Status { ref what, ref status } => write!(f, "registry: {what} returned HTTP {status}"),
+            Self::Status { what, status } => write!(f, "registry: {what} returned HTTP {status}"),
             Self::MalformedToken { .. } => f.write_str("registry auth: malformed token response"),
             Self::NoToken => f.write_str("registry auth: token response has no token"),
             Self::NoLocation => f.write_str("registry: blob upload start returned no Location"),
@@ -115,28 +115,28 @@ impl fmt::Display for RegistryError {
             Self::WeakerScheme => {
                 f.write_str("registry: refusing an upload location on a weaker scheme")
             }
-            Self::BlobOpen { ref digest, ref source } => {
+            Self::BlobOpen { digest, source } => {
                 write!(f, "oci layout: cannot open blob {digest}: {source}")
             }
-            Self::BlobStat { ref digest, ref source } => {
+            Self::BlobStat { digest, source } => {
                 write!(f, "oci layout: cannot stat blob {digest}: {source}")
             }
-            Self::DigestMismatch { ref pushed, ref staged } => write!(
+            Self::DigestMismatch { pushed, staged } => write!(
                 f,
                 "registry: pushed manifest digest {pushed} differs from the staged {staged}"
             ),
-            Self::ReadLayout { ref source } => write!(f, "oci layout: {source}"),
-            Self::MalformedLayout { what, ref source } => {
+            Self::ReadLayout { source } => write!(f, "oci layout: {source}"),
+            Self::MalformedLayout { what, source } => {
                 write!(f, "oci layout: malformed {what}: {source}")
             }
-            Self::ManifestMismatch { ref digest } => {
+            Self::ManifestMismatch { digest } => {
                 write!(f, "oci layout: manifest blob does not match {digest}")
             }
-            Self::MediaType { ref media_type } => write!(
+            Self::MediaType { media_type } => write!(
                 f,
                 "oci layout: want an image manifest, got media type '{media_type}'"
             ),
-            Self::ManifestCount { ref count } => write!(
+            Self::ManifestCount { count } => write!(
                 f,
                 "oci layout: want exactly one manifest in index.json, got {count}"
             ),
@@ -146,13 +146,13 @@ impl fmt::Display for RegistryError {
 
 impl error::Error for RegistryError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Transport { ref source, .. } => Some(source),
-            Self::MalformedToken { ref source } | Self::MalformedLayout { ref source, .. } => {
+        match self {
+            Self::Transport { source, .. } => Some(source),
+            Self::MalformedToken { source } | Self::MalformedLayout { source, .. } => {
                 Some(source)
             }
-            Self::BlobOpen { ref source, .. } | Self::BlobStat { ref source, .. } => Some(source),
-            Self::ReadLayout { ref source } => Some(source),
+            Self::BlobOpen { source, .. } | Self::BlobStat { source, .. } => Some(source),
+            Self::ReadLayout { source } => Some(source),
             Self::BadHost { .. }
             | Self::BadRepository { .. }
             | Self::BadTag { .. }
@@ -343,11 +343,11 @@ impl<'src> Session<'src> {
             })
             .or_else(|| parsed.first())
             .ok_or(last_error)?;
-        let authorization = match *challenge {
+        let authorization = match challenge {
             Challenge::Basic => basic_auth(creds.user, creds.secret),
             Challenge::Bearer {
-                ref realm,
-                ref service,
+                realm,
+                service,
             } => bearer_authorization(client, target, creds, realm, service.as_deref())?,
         };
         Ok(Self {
@@ -552,11 +552,11 @@ pub(crate) fn parse_challenge(header: &str) -> Result<Challenge, RegistryError> 
         params
             .iter()
             .find(|name_row| {
-                let (ref name, _) = **name_row;
+                let (name, _) = *name_row;
                 name.eq_ignore_ascii_case(key)
             })
             .map(|value_row| {
-                let (_, ref value) = *value_row;
+                let (_, value) = value_row;
                 value.clone()
             })
     };
@@ -778,7 +778,7 @@ pub(crate) fn push_layout(
         .iter()
         .map(|descriptor| staged_manifest(layout, descriptor))
         .collect::<Result<Vec<_>, _>>()?;
-    let [ref manifest] = *manifests.as_slice() else {
+    let [manifest] = manifests.as_slice() else {
         return Err(RegistryError::ManifestCount {
             count: manifests.len(),
         });

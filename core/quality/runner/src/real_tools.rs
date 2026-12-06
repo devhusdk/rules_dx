@@ -428,8 +428,8 @@ fn root_editorconfig_bytes(tool_id: &str, tool: &RealTool, staged: &[MirrorFile]
         .filter(|mirror| mirror.mirror_rel == Path::new(".editorconfig"))
         .collect();
     assert_eq!(found.len(), 1, "one .editorconfig");
-    match found[0].contents {
-        MirrorContents::Bytes(ref bytes) => bytes.clone(),
+    match &found[0].contents {
+        MirrorContents::Bytes(bytes) => bytes.clone(),
         MirrorContents::Link(_) => panic!("bytes"),
     }
 }

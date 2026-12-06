@@ -64,38 +64,38 @@ pub enum DartDocError {
 impl fmt::Display for DartDocError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
+        match self {
+            Self::Io(error) => error.fmt(f),
             Self::Remove {
-                ref path,
-                ref source,
+                path,
+                source,
             } => {
                 write!(f, "cannot remove {}: {source}", path.display())
             }
-            Self::Cwd(ref error) => write!(f, "cannot read the cwd: {error}"),
+            Self::Cwd(error) => write!(f, "cannot read the cwd: {error}"),
             Self::Stage {
-                ref source_path,
-                ref at,
-                ref source,
+                source_path,
+                at,
+                source,
             } => write!(
                 f,
                 "cannot stage {source_path} at {}: {source}",
                 at.display()
             ),
-            Self::MalformedRow { ref line, ref path } => {
+            Self::MalformedRow { line, path } => {
                 write!(f, "malformed line '{line}' in {path}")
             }
             Self::StageClash {
-                ref label,
-                ref first,
-                ref path,
-                ref staged,
+                label,
+                first,
+                path,
+                staged,
             } => write!(
                 f,
                 "dart_doc_shard {label}: {first} and {path} both stage as {staged}"
             ),
-            Self::Run(ref error) => error.fmt(f),
-            Self::DartDocFailed { ref output } => write!(f, "dart doc failed:\n{output}"),
+            Self::Run(error) => error.fmt(f),
+            Self::DartDocFailed { output } => write!(f, "dart doc failed:\n{output}"),
         }
     }
 }
@@ -103,12 +103,12 @@ impl fmt::Display for DartDocError {
 impl core::error::Error for DartDocError {
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Remove { ref source, .. }
-            | Self::Cwd(ref source)
-            | Self::Stage { ref source, .. } => Some(source),
-            Self::Run(ref error) => Some(error),
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Remove { source, .. }
+            | Self::Cwd(source)
+            | Self::Stage { source, .. } => Some(source),
+            Self::Run(error) => Some(error),
             Self::MalformedRow { .. } | Self::StageClash { .. } | Self::DartDocFailed { .. } => {
                 None
             }

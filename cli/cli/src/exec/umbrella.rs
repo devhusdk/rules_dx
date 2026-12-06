@@ -669,7 +669,7 @@ fn announce_outcome(
     for phase in collector.skipped() {
         announce_skip(out, output, command, phase, &collector.skip_cause)?;
     }
-    for &(phase, ref message) in collection_failures {
+    for (phase, message) in collection_failures {
         announce_collection_failure(out, output, command, phase, message)?;
     }
     Ok(())

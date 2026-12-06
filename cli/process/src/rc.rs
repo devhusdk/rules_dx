@@ -557,9 +557,9 @@ pub fn clear_share_source(token: ShareToken) {
 #[inline]
 pub fn share() -> Option<LocalShare> {
     let source = SHARE.read().ok().and_then(|current| current.clone())?;
-    Some(match source {
-        ShareSource::Fixed(share) => share,
-        ShareSource::Live(_, ref callback) => callback(),
+    Some(match &source {
+        ShareSource::Fixed(share) => *share,
+        ShareSource::Live(_, callback) => callback(),
     })
 }
 

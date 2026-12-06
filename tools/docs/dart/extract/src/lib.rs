@@ -71,22 +71,22 @@ pub enum DartExtractError {
 impl fmt::Display for DartExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Io(ref error) => error.fmt(f),
-            Self::Json(ref error) => error.fmt(f),
-            Self::MalformedIndex(ref error) => write!(f, "dartdoc index is malformed: {error}"),
-            Self::NoPublicApi { ref package } => write!(
+        match self {
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
+            Self::Io(error) => error.fmt(f),
+            Self::Json(error) => error.fmt(f),
+            Self::MalformedIndex(error) => write!(f, "dartdoc index is malformed: {error}"),
+            Self::NoPublicApi { package } => write!(
                 f,
                 "dartdoc index lists no public Dart API of package '{package}'"
             ),
             Self::NotAList => f.write_str("dartdoc index is not a list"),
-            Self::NotAnObject { ref at } => write!(f, "{at} is not an object"),
-            Self::UnknownParent { ref name, ref href } => {
+            Self::NotAnObject { at } => write!(f, "{at} is not an object"),
+            Self::UnknownParent { name, href } => {
                 write!(f, "'{name}' is enclosed by unknown '{href}'")
             }
-            Self::Write(ref error) => error.fmt(f),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -94,11 +94,11 @@ impl fmt::Display for DartExtractError {
 impl core::error::Error for DartExtractError {
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::MalformedIndex(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Io(error) => Some(error),
+            Self::MalformedIndex(error) => Some(error),
+            Self::Json(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::InvalidPackage { .. }
             | Self::NotAList
             | Self::NotAnObject { .. }

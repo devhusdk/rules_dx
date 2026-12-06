@@ -416,20 +416,20 @@ fn check_tool(
             tool: tool_id.to_owned(),
         });
     }
-    let binary = match doc.binary {
-        Some(ref path) if path.is_empty() => {
+    let binary = match &doc.binary {
+        Some(path) if path.is_empty() => {
             return Err(RequestError::EmptyExec {
                 role: "tool binary".to_owned(),
                 workspace: tool_id.to_owned(),
             });
         }
-        Some(ref path) => Some(PathBuf::from(path)),
+        Some(path) => Some(PathBuf::from(path)),
         None => None,
     };
-    if let Some(ref config) = doc.config {
+    if let Some(config) = &doc.config {
         check_workspace("tool config", config)?;
     }
-    if let Some(ref edition) = doc.edition
+    if let Some(edition) = &doc.edition
         && edition.is_empty()
     {
         return Err(RequestError::EmptyExec {

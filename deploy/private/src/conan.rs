@@ -49,16 +49,16 @@ pub(crate) struct ConanLaunch<'input> {
 
 impl fmt::Display for ConanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Export(ref source) => {
+        match self {
+            Self::Paths(source) | Self::TempDir(source) | Self::Export(source) => {
                 write!(f, "conan_deploy: {source}")
             }
-            Self::Stage(ref source) => write!(f, "conan_deploy: {source}"),
-            Self::Io(ref source) => write!(f, "conan_deploy: {source}"),
-            Self::Run(ref source) => write!(f, "conan_deploy: {source}"),
+            Self::Stage(source) => write!(f, "conan_deploy: {source}"),
+            Self::Io(source) => write!(f, "conan_deploy: {source}"),
+            Self::Run(source) => write!(f, "conan_deploy: {source}"),
             Self::NameMismatch {
-                ref declared,
-                ref target,
+                declared,
+                target,
             } => write!(
                 f,
                 "conan_deploy: conanfile.py declares name {declared}, target is {target}; refusing"
@@ -66,10 +66,10 @@ impl fmt::Display for ConanError {
             Self::NoVersion => f.write_str(
                 "conan_deploy: conanfile.py declares no plain version and BUILD sets none",
             ),
-            Self::Refused(ref message) => f.write_str(message),
+            Self::Refused(message) => f.write_str(message),
             Self::ConanFailed {
-                ref step,
-                ref status,
+                step,
+                status,
             } => {
                 write!(f, "conan_deploy: conan {step} failed with {status}")
             }
@@ -84,20 +84,20 @@ impl Error for ConanError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Export(ref source) => {
+        match self {
+            Self::Paths(source) | Self::TempDir(source) | Self::Export(source) => {
                 Some(source)
             }
-            Self::Stage(ref source) => Some(source),
-            Self::Io(ref source) => Some(source),
-            Self::Run(ref source) => Some(source),
+            Self::Stage(source) => Some(source),
+            Self::Io(source) => Some(source),
+            Self::Run(source) => Some(source),
             Self::NameMismatch {
-                declared: ref _declared,
-                target: ref _target,
+                declared: _declared,
+                target: _target,
             } => None,
             Self::ConanFailed {
-                step: ref _step,
-                status: ref _status,
+                step: _step,
+                status: _status,
             } => None,
             Self::NoVersion | Self::Refused(_) | Self::NoConan => None,
         }
@@ -297,10 +297,10 @@ mod tests {
         let error = recipe_version(RECIPE, "other", "").expect_err("name");
         assert!(
             matches!(
-                error,
+                &error,
                 ConanError::NameMismatch {
-                    declared: ref _declared,
-                    target: ref _target
+                    declared: _declared,
+                    target: _target
                 }
             ),
             "{error:?}"

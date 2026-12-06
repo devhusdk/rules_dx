@@ -290,12 +290,12 @@ pub enum LedgerError {
 impl fmt::Display for LedgerError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::ReleaseJson(ref source) => {
+        match self {
+            Self::ReleaseJson(source) => {
                 write!(f, "release: cannot parse release JSON: {source}")
             }
-            Self::GhRun(ref source) => write!(f, "cannot run gh: {source}"),
-            Self::GhFailed { ref stderr } => f.write_str(stderr),
+            Self::GhRun(source) => write!(f, "cannot run gh: {source}"),
+            Self::GhFailed { stderr } => f.write_str(stderr),
         }
     }
 }
@@ -308,9 +308,9 @@ impl core::error::Error for LedgerError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::ReleaseJson(ref source) => Some(source),
-            Self::GhRun(ref source) => Some(source),
+        match self {
+            Self::ReleaseJson(source) => Some(source),
+            Self::GhRun(source) => Some(source),
             Self::GhFailed { stderr: _ } => None,
         }
     }

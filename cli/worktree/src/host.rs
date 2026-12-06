@@ -1004,18 +1004,18 @@ fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option
     let root = resolved(dir);
     let mut unknown = false;
     for found in seen {
-        match *found {
-            Seen::Paths(ref paths) if paths.iter().any(|path| path.starts_with(&root)) => {
+        match found {
+            Seen::Paths(paths) if paths.iter().any(|path| path.starts_with(&root)) => {
                 return Some(true);
             }
-            Seen::Foreign(ref other) => {
+            Seen::Foreign(other) => {
                 if other.mounts.iter().any(|mounted| mounted.reaches(&root)) {
                     return Some(true);
                 }
                 if other
                     .ids
                     .as_ref()
-                    .is_some_and(|&(uid, ref groups)| may_enter(uid, groups, &root))
+                    .is_some_and(|(uid, groups)| may_enter(*uid, groups, &root))
                 {
                     unknown = true;
                 }

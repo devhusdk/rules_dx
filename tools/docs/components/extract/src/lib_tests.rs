@@ -177,7 +177,7 @@ fn rejects_malformed_or_mismatched_metadata() {
         &json!({"schema": "x/2", "framework": "vue", "components": [{"name": "A"}]}).to_string(),
     );
     assert!(
-        matches!(unsupported, ComponentExtractError::UnsupportedSchema { ref found } if found == "x/2")
+        matches!(&unsupported, ComponentExtractError::UnsupportedSchema { found } if found == "x/2")
     );
     assert_eq!(
         unsupported.to_string(),
@@ -210,7 +210,7 @@ fn rejects_malformed_or_mismatched_metadata() {
 fn rejects_duplicates_and_unusable_names() {
     let duplicate = failure(&doc(json!([{"name": "A"}, {"name": "A"}])));
     assert!(
-        matches!(duplicate, ComponentExtractError::DuplicateComponent { ref name } if name == "A")
+        matches!(&duplicate, ComponentExtractError::DuplicateComponent { name } if name == "A")
     );
     assert_eq!(duplicate.to_string(), "duplicate component 'A'");
     let empty_name = failure(&doc(json!([{"name": ""}])));

@@ -35,8 +35,8 @@ pub enum ChecksumSource {
 
 impl ChecksumSource {
     const fn pinned(&self) -> Option<&String> {
-        match *self {
-            Self::Pinned(ref hash) => Some(hash),
+        match self {
+            Self::Pinned(hash) => Some(hash),
             Self::Sidecar => None,
         }
     }
@@ -190,9 +190,9 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     };
     fs::create_dir_all(dir).map_err(|error| not_writable(&error))?;
     let client = client(request.url)?;
-    let want = match *request.checksum {
+    let want = match request.checksum {
         ChecksumSource::Sidecar => sidecar(&client, request)?,
-        ChecksumSource::Pinned(ref hash) => parse_hash(hash).ok_or_else(|| {
+        ChecksumSource::Pinned(hash) => parse_hash(hash).ok_or_else(|| {
             LaunchError::failure(format!("bad pinned sha256 for {}: '{hash}'", request.url))
         })?,
     };

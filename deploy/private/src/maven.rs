@@ -152,7 +152,7 @@ pub(crate) struct MavenLaunch<'input> {
 
 impl MavenError {
     fn tool_message(&self) -> String {
-        match *self {
+        match self {
             Self::PomVersion(_) | Self::Refused(_) | Self::ApiCheck(_) => self.to_string(),
             Self::PomUtf8(_)
             | Self::PomXml(_)
@@ -174,13 +174,13 @@ impl MavenError {
             | Self::TempDir(_)
             | Self::Japicmp(_) => format!("maven_deploy: {self}"),
             Self::Upload {
-                url: ref _url,
-                source: ref _source,
+                url: _url,
+                source: _source,
             } => format!("maven_deploy: {self}"),
             Self::UploadFailed {
-                url: ref _url,
-                status: ref _status,
-                text: ref _text,
+                url: _url,
+                status: _status,
+                text: _text,
             } => format!("maven_deploy: {self}"),
         }
     }
@@ -188,24 +188,24 @@ impl MavenError {
 
 impl fmt::Display for MavenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::PomUtf8(ref source) => write!(f, "pom is not UTF-8: {source}"),
-            Self::PomXml(ref source) => write!(f, "pom is not valid XML: {source}"),
-            Self::PomText(ref source) => write!(f, "pom text is not valid: {source}"),
-            Self::PomEntity(ref name) => write!(f, "pom uses unknown entity &{name};"),
-            Self::PomRoot(ref root) => write!(f, "pom root is <{root}>, want <project>"),
+        match self {
+            Self::PomUtf8(source) => write!(f, "pom is not UTF-8: {source}"),
+            Self::PomXml(source) => write!(f, "pom is not valid XML: {source}"),
+            Self::PomText(source) => write!(f, "pom text is not valid: {source}"),
+            Self::PomEntity(name) => write!(f, "pom uses unknown entity &{name};"),
+            Self::PomRoot(root) => write!(f, "pom root is <{root}>, want <project>"),
             Self::PomNoProject => f.write_str("pom has no <project> element"),
-            Self::ReadPom(ref source) => write!(f, "{source}"),
-            Self::PomVersion(ref message) | Self::Refused(ref message) => f.write_str(message),
-            Self::SigningKey(ref source) => write!(
+            Self::ReadPom(source) => write!(f, "{source}"),
+            Self::PomVersion(message) | Self::Refused(message) => f.write_str(message),
+            Self::SigningKey(source) => write!(
                 f,
                 "MAVEN_GPG_KEY is not an armored OpenPGP secret key ({source}); refusing"
             ),
-            Self::Passphrase(ref source) => write!(
+            Self::Passphrase(source) => write!(
                 f,
                 "MAVEN_GPG_PASSPHRASE does not unlock MAVEN_GPG_KEY ({source}); refusing"
             ),
-            Self::Signature(ref source) => write!(f, "signature is not valid: {source}"),
+            Self::Signature(source) => write!(f, "signature is not valid: {source}"),
             Self::SignatureMismatch => f.write_str("signature does not match the data and key"),
             Self::Snapshot => f.write_str(
                 "live staging refuses -SNAPSHOT versions; set a release version",
@@ -216,20 +216,20 @@ impl fmt::Display for MavenError {
             Self::Unsigned => f.write_str(
                 "no MAVEN_GPG_KEY; refusing unsigned publish (set MAVEN_GPG_KEY and MAVEN_GPG_PASSPHRASE, or record unsigned staging explicitly with MAVEN_ALLOW_UNSIGNED=1 plus owner approval)",
             ),
-            Self::HttpClient(ref source) => write!(f, "{source}"),
-            Self::Upload { ref url, ref source } => write!(f, "upload to {url} failed: {source}"),
-            Self::NoDeploymentId(ref url) => {
+            Self::HttpClient(source) => write!(f, "{source}"),
+            Self::Upload { url, source } => write!(f, "upload to {url} failed: {source}"),
+            Self::NoDeploymentId(url) => {
                 write!(f, "upload to {url} returned 201 without a deployment id")
             }
             Self::BadCredentials => f.write_str(
                 "the Central Portal rejected MAVEN_USERNAME/MAVEN_PASSWORD; refusing (set them to a Portal user token from https://central.sonatype.com/usertoken)",
             ),
-            Self::UploadFailed { ref url, ref status, ref text } => {
+            Self::UploadFailed { url, status, text } => {
                 write!(f, "upload to {url} failed with HTTP {status}: {text}")
             }
-            Self::TempDir(ref source) => write!(f, "{source}"),
-            Self::Japicmp(ref source) => write!(f, "japicmp: {source}"),
-            Self::ApiCheck(ref source) => write!(f, "{source}"),
+            Self::TempDir(source) => write!(f, "{source}"),
+            Self::Japicmp(source) => write!(f, "japicmp: {source}"),
+            Self::ApiCheck(source) => write!(f, "{source}"),
         }
     }
 }
@@ -240,21 +240,21 @@ impl Error for MavenError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::PomUtf8(ref source) => Some(source),
-            Self::PomXml(ref source) | Self::PomText(ref source) => Some(source),
-            Self::ReadPom(ref source) => Some(source),
-            Self::SigningKey(ref source)
-            | Self::Passphrase(ref source)
-            | Self::Signature(ref source) => Some(source),
-            Self::HttpClient(ref source) => Some(source),
+        match self {
+            Self::PomUtf8(source) => Some(source),
+            Self::PomXml(source) | Self::PomText(source) => Some(source),
+            Self::ReadPom(source) => Some(source),
+            Self::SigningKey(source)
+            | Self::Passphrase(source)
+            | Self::Signature(source) => Some(source),
+            Self::HttpClient(source) => Some(source),
             Self::Upload {
-                ref source,
-                url: ref _url,
+                source,
+                url: _url,
             } => Some(source),
-            Self::TempDir(ref source) => Some(source),
-            Self::Japicmp(ref source) => Some(source),
-            Self::ApiCheck(ref source) => Some(source),
+            Self::TempDir(source) => Some(source),
+            Self::Japicmp(source) => Some(source),
+            Self::ApiCheck(source) => Some(source),
             Self::PomEntity(_)
             | Self::PomRoot(_)
             | Self::PomNoProject
@@ -267,9 +267,9 @@ impl Error for MavenError {
             | Self::NoDeploymentId(_)
             | Self::BadCredentials => None,
             Self::UploadFailed {
-                url: ref _url,
-                status: ref _status,
-                text: ref _text,
+                url: _url,
+                status: _status,
+                text: _text,
             } => None,
         }
     }
@@ -288,9 +288,9 @@ impl MavenSigner {
             Some(sub) => MavenSigningKey::Subkey(sub.key),
             None => MavenSigningKey::Primary(secret.primary_key),
         };
-        let unlocked = match key_next {
-            MavenSigningKey::Primary(ref mut primary) => primary.remove_password(&password),
-            MavenSigningKey::Subkey(ref mut sub) => sub.remove_password(&password),
+        let unlocked = match &mut key_next {
+            MavenSigningKey::Primary(primary) => primary.remove_password(&password),
+            MavenSigningKey::Subkey(sub) => sub.remove_password(&password),
         };
         unlocked.map_err(MavenError::Passphrase)?;
         Ok(Self { key: key_next })
@@ -299,9 +299,9 @@ impl MavenSigner {
     fn verify(&self, data: &[u8], asc: &str) -> Result<(), MavenError> {
         let (signature, _) =
             DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
-        let ok = match self.key {
-            MavenSigningKey::Primary(ref key) => signature.verify(&key.public_key(), data).is_ok(),
-            MavenSigningKey::Subkey(ref key) => signature.verify(&key.public_key(), data).is_ok(),
+        let ok = match &self.key {
+            MavenSigningKey::Primary(key) => signature.verify(&key.public_key(), data).is_ok(),
+            MavenSigningKey::Subkey(key) => signature.verify(&key.public_key(), data).is_ok(),
         };
         if ok {
             Ok(())
@@ -503,7 +503,7 @@ pub(crate) fn maven_build_file_repo(
     }
     let mut staged = vec![(jar_src, jar_base), (pom_src, pom_base)];
     for classifier_row in files.classified {
-        let (ref classifier, src) = *classifier_row;
+        let (classifier, src) = classifier_row;
         staged.push((src, format!("{artifact}-{version}-{classifier}.jar")));
     }
     for (src, base) in staged {
@@ -681,15 +681,15 @@ pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Resu
     let fail = |_| io::Error::other(format!("maven signing: cannot sign {}", path.display()));
     let rng = rand::thread_rng();
     let empty = Password::empty();
-    let signature = match signer.key {
-        MavenSigningKey::Primary(ref key) => DetachedSignature::sign_binary_data(
+    let signature = match &signer.key {
+        MavenSigningKey::Primary(key) => DetachedSignature::sign_binary_data(
             rng,
             key,
             &empty,
             HashAlgorithm::Sha256,
             data.as_slice(),
         ),
-        MavenSigningKey::Subkey(ref key) => DetachedSignature::sign_binary_data(
+        MavenSigningKey::Subkey(key) => DetachedSignature::sign_binary_data(
             rng,
             key,
             &empty,
@@ -730,7 +730,7 @@ pub(crate) fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
     let members: Vec<(&str, &[u8], u32)> = files
         .iter()
         .map(|name_row| {
-            let (ref name, ref bytes) = *name_row;
+            let (name, bytes) = name_row;
             (name.as_str(), bytes.as_slice(), 0o644)
         })
         .collect();
@@ -1212,11 +1212,11 @@ pub(crate) mod tests {
         move |key: &str| {
             vars.iter()
                 .find(|name_row| {
-                    let (ref name, _) = **name_row;
+                    let (name, _) = *name_row;
                     *name == key
                 })
                 .map(|value_row| {
-                    let (_, ref value) = *value_row;
+                    let (_, value) = value_row;
                     (*value).to_owned()
                 })
                 .unwrap_or_default()

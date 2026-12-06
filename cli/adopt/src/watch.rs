@@ -71,9 +71,9 @@ struct Watches {
 impl notify::Watcher for ChangeWatcher {
     #[inline]
     fn configure(&mut self, option: Config) -> notify::Result<bool> {
-        match self.0 {
-            Backend::Native(ref mut watcher) => watcher.configure(option),
-            Backend::Poll(ref mut watcher) => watcher.configure(option),
+        match &mut self.0 {
+            Backend::Native(watcher) => watcher.configure(option),
+            Backend::Poll(watcher) => watcher.configure(option),
         }
     }
 
@@ -91,7 +91,7 @@ impl notify::Watcher for ChangeWatcher {
         let mut live = polled || !REPLAYS_EARLIER_CHANGES;
         let created = Instant::now();
         let filtered = move |event: notify::Result<notify::Event>| {
-            if let Ok(ref found) = event
+            if let Ok(found) = &event
                 && !live
             {
                 let marker = is_start_marker(found);
@@ -100,8 +100,8 @@ impl notify::Watcher for ChangeWatcher {
                     return;
                 }
             }
-            let relevant = match event {
-                Ok(ref changed) => {
+            let relevant = match &event {
+                Ok(changed) => {
                     is_change(&changed.kind) && !(cfg!(windows) && is_directory_touch(changed))
                 }
                 Err(_) => true,
@@ -119,17 +119,17 @@ impl notify::Watcher for ChangeWatcher {
 
     #[inline]
     fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
-        match self.0 {
-            Backend::Native(ref mut watcher) => watcher.unwatch(path),
-            Backend::Poll(ref mut watcher) => watcher.unwatch(path),
+        match &mut self.0 {
+            Backend::Native(watcher) => watcher.unwatch(path),
+            Backend::Poll(watcher) => watcher.unwatch(path),
         }
     }
 
     #[inline]
     fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> notify::Result<()> {
-        match self.0 {
-            Backend::Native(ref mut watcher) => watcher.watch(path, recursive_mode),
-            Backend::Poll(ref mut watcher) => watcher.watch(path, recursive_mode),
+        match &mut self.0 {
+            Backend::Native(watcher) => watcher.watch(path, recursive_mode),
+            Backend::Poll(watcher) => watcher.watch(path, recursive_mode),
         }
     }
 }

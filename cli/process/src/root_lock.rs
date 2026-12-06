@@ -272,7 +272,7 @@ pub fn tidy(
     ]);
     let joined = argv.join(" ");
     let ran = runner.run(&argv, workspace, &[]);
-    let keep = apply && matches!(ran, Ok(ref status) if status.code == Some(0i32));
+    let keep = apply && matches!(&ran, Ok(status) if status.code == Some(0i32));
     let mut changed = false;
     for entry in &before {
         let (path, bytes) = (&entry.0, &entry.1);

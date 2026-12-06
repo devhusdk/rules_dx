@@ -121,62 +121,62 @@ pub enum SupportMatrixError {
 impl fmt::Display for SupportMatrixError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Runfiles(ref source) => write!(f, "cannot open runfiles: {source}"),
-            Self::NotInRunfiles { ref path } => write!(f, "{path} is not in the runfiles"),
+        match self {
+            Self::Runfiles(source) => write!(f, "cannot open runfiles: {source}"),
+            Self::NotInRunfiles { path } => write!(f, "{path} is not in the runfiles"),
             Self::Read {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(
                 f,
                 "{source}; add {path} to the support_matrix data and export it"
             ),
-            Self::Facts(ref source) => write!(f, "facts JSON is invalid: {source}"),
+            Self::Facts(source) => write!(f, "facts JSON is invalid: {source}"),
             Self::Json {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(f, "{path} is invalid: {source}"),
-            Self::Workflow(ref source) => source.fmt(f),
-            Self::UnknownPlatform { ref platform } => write!(
+            Self::Workflow(source) => source.fmt(f),
+            Self::UnknownPlatform { platform } => write!(
                 f,
                 "languages.bzl or {CI_WORKFLOW} names platform {platform}, which {} does not list",
                 workflows::HOSTS_TABLE
             ),
             Self::UnknownRow {
-                ref labels_path,
-                ref tag,
-                ref row,
+                labels_path,
+                tag,
+                row,
             } => write!(
                 f,
                 "{labels_path} lists {tag}{row}, which names no row in languages.bzl; run `{ROW_TESTS_COMMAND}`"
             ),
             Self::UnknownWorkflow {
-                ref row,
-                ref workflow,
+                row,
+                workflow,
             } => {
                 write!(f, "row {row} names unknown workflow {workflow}")
             }
-            Self::UnqueriedLabel { ref row, ref label } => write!(
+            Self::UnqueriedLabel { row, label } => write!(
                 f,
                 "{label} of row {row} is in no row_tests/<platform>.json; run `{ROW_TESTS_COMMAND}` on each platform"
             ),
-            Self::FilteredConsumer { ref label } => write!(
+            Self::FilteredConsumer { label } => write!(
                 f,
                 "{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test"
             ),
             Self::UndeclaredSuiteTest {
-                ref row,
-                ref test,
-                ref platform,
+                row,
+                test,
+                platform,
             } => write!(
                 f,
                 "{row} {test} on {platform} runs but its suite declares no test; add a pending.bzl line or a not_applicable entry"
             ),
             Self::ManifestEntries {
-                ref row,
-                ref test,
-                ref platform,
-                ref count,
+                row,
+                test,
+                platform,
+                count,
             } => write!(
                 f,
                 "{row} {test} on {platform} has {count} conformance manifest entries, want 1; add a pending.bzl line or a not_applicable entry"
@@ -187,11 +187,11 @@ impl fmt::Display for SupportMatrixError {
 impl error::Error for SupportMatrixError {
     #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Runfiles(ref source) => Some(source),
-            Self::Read { ref source, .. } => Some(source),
-            Self::Facts(ref source) | Self::Json { ref source, .. } => Some(source),
-            Self::Workflow(ref source) => Some(source),
+        match self {
+            Self::Runfiles(source) => Some(source),
+            Self::Read { source, .. } => Some(source),
+            Self::Facts(source) | Self::Json { source, .. } => Some(source),
+            Self::Workflow(source) => Some(source),
             Self::NotInRunfiles { .. }
             | Self::UnknownPlatform { .. }
             | Self::UnknownRow { .. }

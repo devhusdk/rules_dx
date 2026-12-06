@@ -28,19 +28,19 @@ enum HaskellExtractError {
 
 impl fmt::Display for HaskellExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::NoHoogleFile { ref dir } => write!(f, "no *.txt Hoogle file in {dir}"),
-            Self::SeveralHoogleFiles { ref dir } => write!(f, "several *.txt files in {dir}"),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::ModuleNotInManifest { ref module } => {
+        match self {
+            Self::Read(error) => error.fmt(f),
+            Self::NoHoogleFile { dir } => write!(f, "no *.txt Hoogle file in {dir}"),
+            Self::SeveralHoogleFiles { dir } => write!(f, "several *.txt files in {dir}"),
+            Self::Sources(error) => error.fmt(f),
+            Self::ModuleNotInManifest { module } => {
                 write!(f, "module '{module}' is not in the srcs manifest")
             }
-            Self::InvalidIr(ref error) => {
+            Self::InvalidIr(error) => {
                 f.write_str("invalid IR: ")?;
                 fmt::Debug::fmt(error, f)
             }
-            Self::Write(ref error) => error.fmt(f),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -55,13 +55,13 @@ impl Error for HaskellExtractError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        if let Self::Read(ref error) = *self {
+        if let Self::Read(error) = self {
             return Some(error);
         }
-        if let Self::Sources(ref error) = *self {
+        if let Self::Sources(error) = self {
             return Some(error);
         }
-        if let Self::Write(ref error) = *self {
+        if let Self::Write(error) = self {
             return Some(error);
         }
         None
@@ -132,8 +132,8 @@ fn run(options: &Options) -> Result<(), HaskellExtractError> {
         .into_iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "txt"))
         .collect();
-    let hoogle = match *files.as_slice() {
-        [ref one] => read(one)?,
+    let hoogle = match files.as_slice() {
+        [one] => read(one)?,
         [] => {
             return Err(HaskellExtractError::NoHoogleFile {
                 dir: options.hoogle.clone(),

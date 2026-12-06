@@ -343,7 +343,7 @@ fn rust_toolchain_versions(module: &ModuleFile) -> (bool, Vec<&str>) {
         module
             .calls_named("use_extension")
             .find_map(|call| match call.positional.as_slice() {
-                &[Value::Str(ref label), Value::Str(ref name), ..]
+                [Value::Str(label), Value::Str(name), ..]
                     if label.value == "@rules_rust//rust:extensions.bzl"
                         && name.value == "rust" =>
                 {

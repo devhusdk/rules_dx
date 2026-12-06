@@ -65,9 +65,9 @@ fn main() -> ExitCode {
 }
 
 fn outcome(args: &[String]) -> Result<(bool, String), String> {
-    let update = match *args {
+    let update = match args {
         [] => false,
-        [ref flag] if flag == UPDATE => true,
+        [flag] if flag == UPDATE => true,
         _ => return Err(format!("usage: clippy_findings [{UPDATE}]")),
     };
     let lint = Lint {
@@ -242,7 +242,7 @@ fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
         .map_err(|error| format!("{}: {error}", path.display()))?;
     let mut table = table::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut hosts = BTreeMap::<&str, usize>::new();
-    for &(target, ref counts) in &measured {
+    for (target, counts) in &measured {
         let entry = if target.host == lint.canonical_host {
             counts.clone()
         } else {

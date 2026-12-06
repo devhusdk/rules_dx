@@ -257,7 +257,7 @@ fn parse_xml(text: &str) -> Result<Node, String> {
     let push_text = |stack: &mut Vec<Node>, text: &str| {
         if let Some(top) = stack.last_mut() {
             match top.children.last_mut() {
-                Some(&mut Child::Text(ref mut last)) => last.push_str(text),
+                Some(Child::Text(last)) => last.push_str(text),
                 _ => top.children.push(Child::Text(text.to_owned())),
             }
         }
@@ -561,8 +561,8 @@ fn location(node: &Node, context: &Context<'_>) -> Option<(String, u64, bool)> {
     } else {
         at.attr("declline")
     };
-    let &(ref rel, generated) = context.sources.find(file)?;
-    Some((rel.clone(), line.parse().unwrap_or(0), generated))
+    let (rel, generated) = context.sources.find(file)?;
+    Some((rel.clone(), line.parse().unwrap_or(0), *generated))
 }
 
 fn incomplete_extensions(context: &Context<'_>, undocumented: &[String]) -> Vec<Extension> {

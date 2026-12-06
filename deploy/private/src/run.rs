@@ -71,7 +71,7 @@ impl Secrets {
                 name == key
             })
             .map_or("", |value_row| {
-                let (_, ref value) = *value_row;
+                let (_, value) = value_row;
                 value.as_str()
             })
     }

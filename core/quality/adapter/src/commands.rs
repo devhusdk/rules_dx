@@ -1513,8 +1513,8 @@ pub fn luals_luarc(
     library: Option<&Path>,
     ignore_dirs: &[&str],
 ) -> String {
-    let mut object = match *consumer {
-        serde_json::Value::Object(ref map) => map.clone(),
+    let mut object = match consumer {
+        serde_json::Value::Object(map) => map.clone(),
         serde_json::Value::Null
         | serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)

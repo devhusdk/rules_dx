@@ -55,8 +55,8 @@ fn coordinates(
     value: &toml::Value,
     versions: &toml::Table,
 ) -> Result<(String, Value), String> {
-    let table = match *value {
-        toml::Value::String(ref coords) => {
+    let table = match value {
+        toml::Value::String(coords) => {
             let mut parts = coords.split(':');
             let (Some(group), Some(artifact), Some(version), None) =
                 (parts.next(), parts.next(), parts.next(), parts.next())
@@ -70,7 +70,7 @@ fn coordinates(
                 json!({"group": group, "artifact": artifact, "version": version}),
             ));
         }
-        toml::Value::Table(ref table) => table,
+        toml::Value::Table(table) => table,
         toml::Value::Integer(_)
         | toml::Value::Float(_)
         | toml::Value::Boolean(_)
@@ -94,9 +94,9 @@ fn coordinates(
     let Some(entry) = table.get("version") else {
         return Err(no_version());
     };
-    let version = match *entry {
-        toml::Value::String(ref version) => version.as_str(),
-        toml::Value::Table(ref version) => {
+    let version = match entry {
+        toml::Value::String(version) => version.as_str(),
+        toml::Value::Table(version) => {
             let reference = text(version, "ref")
                 .ok_or_else(|| format!("library {alias}: version has no ref"))?;
             versions

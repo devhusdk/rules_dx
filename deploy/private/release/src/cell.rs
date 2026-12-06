@@ -529,17 +529,17 @@ pub enum CellError {
 impl fmt::Display for CellError {
     #[inline]
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Clear {
-                ref path,
-                ref source,
+                path,
+                source,
             } => {
                 write!(out, "cannot clear {}: {source}", path.display())
             }
             Self::Command {
-                ref command,
-                ref stderr,
-                ref stdout,
+                command,
+                stderr,
+                stdout,
             } => {
                 write!(out, "{command} failed: {stderr}")?;
                 if !stdout.is_empty() {
@@ -548,58 +548,58 @@ impl fmt::Display for CellError {
                 Ok(())
             }
             Self::Copy {
-                ref from,
-                ref source,
+                from,
+                source,
             } => {
                 write!(out, "cannot copy {}: {source}", from.display())
             }
-            Self::EmptyLicenseId { ref list } => {
+            Self::EmptyLicenseId { list } => {
                 write!(out, "--accept-licenses {} has an empty id", quoted(list))
             }
             Self::FlagRequires { flag, requires } => write!(out, "--{flag} needs --{requires}"),
-            Self::GivenTwice { ref flag } => write!(out, "{flag} given twice"),
-            Self::InitWroteNoModule(ref source) => {
+            Self::GivenTwice { flag } => write!(out, "{flag} given twice"),
+            Self::InitWroteNoModule(source) => {
                 write!(out, "dx init wrote no MODULE.bazel: {source}")
             }
             Self::InsideCheckout {
-                ref checkout,
-                ref dir,
+                checkout,
+                dir,
             } => write!(
                 out,
                 "{} is inside the checkout {}",
                 dir.display(),
                 checkout.display()
             ),
-            Self::Io(ref source) => write!(out, "{source}"),
+            Self::Io(source) => write!(out, "{source}"),
             Self::MatrixCell {
-                ref cell,
-                ref reason,
+                cell,
+                reason,
             } => {
                 write!(out, "release matrix: cell {}: {reason}", quoted(cell))
             }
-            Self::MatrixDuplicate { ref cell } => {
+            Self::MatrixDuplicate { cell } => {
                 write!(out, "release matrix: duplicate cell {}", quoted(cell))
             }
             Self::MatrixEmpty => out.write_str("release matrix: no cells"),
-            Self::MatrixJson(ref source) => write!(out, "release matrix: {source}"),
-            Self::MatrixSchema { ref schema } => write!(
+            Self::MatrixJson(source) => write!(out, "release matrix: {source}"),
+            Self::MatrixSchema { schema } => write!(
                 out,
                 "release matrix: schema {}, want {}",
                 quoted(schema),
                 quoted(MATRIX_SCHEMA)
             ),
-            Self::MissingFlag { ref name } => write!(out, "missing --{name}"),
-            Self::NeedsValue { ref flag } => write!(out, "{flag} needs a value"),
-            Self::NoVersionLine { ref stdout } => {
+            Self::MissingFlag { name } => write!(out, "missing --{name}"),
+            Self::NeedsValue { flag } => write!(out, "{flag} needs a value"),
+            Self::NoVersionLine { stdout } => {
                 write!(out, "no `dx <version>` line in {}", quoted(stdout))
             }
             Self::RecordJson {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(out, "record {}: {source}", path.display()),
             Self::RecordSchema {
-                ref path,
-                ref schema,
+                path,
+                schema,
             } => write!(
                 out,
                 "record {}: schema {}, want {}",
@@ -607,19 +607,19 @@ impl fmt::Display for CellError {
                 quoted(schema),
                 quoted(RECORD_SCHEMA)
             ),
-            Self::Render(ref source) => write!(out, "cannot render JSON: {source}"),
+            Self::Render(source) => write!(out, "cannot render JSON: {source}"),
             Self::SnippetOverride => {
                 out.write_str("dx init snippet already carries a local_path_override")
             }
-            Self::SnippetRulesDx { ref snippet } => write!(
+            Self::SnippetRulesDx { snippet } => write!(
                 out,
                 "dx init snippet must declare rules_dx exactly once: {snippet}"
             ),
-            Self::Stage(ref source) => write!(out, "stage: {source}"),
-            Self::UnknownArgument { ref flag } => {
+            Self::Stage(source) => write!(out, "stage: {source}"),
+            Self::UnknownArgument { flag } => {
                 write!(out, "unknown argument {}", quoted(flag))
             }
-            Self::UnknownCell { ref name } => write!(out, "unknown cell {}", quoted(name)),
+            Self::UnknownCell { name } => write!(out, "unknown cell {}", quoted(name)),
         }
     }
 }
@@ -637,12 +637,12 @@ impl StdError for CellError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
-        match *self {
-            Self::Clear { ref source, .. } | Self::Copy { ref source, .. } => Some(source),
-            Self::InitWroteNoModule(ref source) | Self::Io(ref source) => Some(source),
-            Self::MatrixJson(ref source) | Self::RecordJson { ref source, .. } => Some(source),
-            Self::Render(ref source) => Some(source),
-            Self::Stage(ref source) => Some(source.as_ref()),
+        match self {
+            Self::Clear { source, .. } | Self::Copy { source, .. } => Some(source),
+            Self::InitWroteNoModule(source) | Self::Io(source) => Some(source),
+            Self::MatrixJson(source) | Self::RecordJson { source, .. } => Some(source),
+            Self::Render(source) => Some(source),
+            Self::Stage(source) => Some(source.as_ref()),
             Self::Command { .. }
             | Self::EmptyLicenseId { .. }
             | Self::FlagRequires { .. }
@@ -1032,8 +1032,8 @@ fn note_layout(
     );
     let mut wrong: Vec<String> = listing
         .iter()
-        .filter(|&&(ref name, mode, _)| mode != if *name == cell.exe { 0o755 } else { 0o644 })
-        .map(|&(ref name, mode, _)| format!("{name} has mode {mode:o}"))
+        .filter(|&(name, mode, _)| *mode != if *name == cell.exe { 0o755 } else { 0o644 })
+        .map(|(name, mode, _)| format!("{name} has mode {mode:o}"))
         .collect();
     if have.contains(cell.exe.as_str()) && installed_mode(exe) != Some(0o755) {
         wrong.push(format!("extracted {} is not mode 755", cell.exe));
@@ -1092,7 +1092,7 @@ fn note_binary(
             Ok([only]) => Ok(only),
             Err(rest) => Err(format!("want one image, found {}", rest.len())),
         });
-    if let Ok(ref parsed) = inspected {
+    if let Ok(parsed) = &inspected {
         parsed.format.name().clone_into(&mut binary.format);
         binary.machine.clone_from(&parsed.machine);
         binary.abi = parsed.abi.name();
@@ -1207,7 +1207,7 @@ fn installed_checks(
         "relocate",
         renamed.and_then(|()| version_check(runner, &moved_exe, &home, &inputs.version)),
     );
-    let Some(ref consumer) = inputs.consumer else {
+    let Some(consumer) = &inputs.consumer else {
         verdicts.0.push(Check {
             detail: "no --consumer".to_owned(),
             name: "consumer".to_owned(),
@@ -1274,10 +1274,10 @@ fn differing_members(inputs: &QualifyInputs) -> String {
         (Err(error), _) | (_, Err(error)) => return error,
     };
     let mut names = Vec::new();
-    for &(ref member, mode, ref digest) in &first {
+    for (member, mode, digest) in &first {
         match second.iter().find(|&(other, _, _)| other == member) {
             None => names.push(format!("{member} (missing from rebuild)")),
-            Some(&(_, other_mode, ref other)) if other != digest || other_mode != mode => {
+            Some((_, other_mode, other)) if other != digest || other_mode != mode => {
                 names.push(member.clone());
             }
             Some(_) => {}
@@ -1354,12 +1354,12 @@ fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
         extracted.as_ref().map(drop).map_err(String::clone),
     );
     let mut binary = BinaryFacts::default();
-    let members = if let Ok(ref listing) = extracted {
+    let members = if let Ok(listing) = &extracted {
         installed_checks(inputs, listing, runner, &mut verdicts, &mut binary);
         listing
             .iter()
-            .map(|&(ref member, mode, ref digest)| Member {
-                mode,
+            .map(|(member, mode, digest)| Member {
+                mode: *mode,
                 name: member.clone(),
                 sha256: digest.clone(),
             })
@@ -1585,14 +1585,14 @@ fn parse_flags<'args>(
 ) -> Result<BTreeMap<&'args str, &'args str>, CellError> {
     let mut flags = BTreeMap::new();
     let mut rest = args;
-    while let &[ref head, ref tail @ ..] = rest {
+    while let [head, tail @ ..] = &rest {
         let Some(name) = head
             .strip_prefix("--")
             .filter(|name| required.contains(name) || optional.contains(name))
         else {
             return Err(CellError::UnknownArgument { flag: head.clone() });
         };
-        let &[ref value, ref after @ ..] = tail else {
+        let [value, after @ ..] = &tail else {
             return Err(CellError::NeedsValue { flag: head.clone() });
         };
         if flags.insert(name, value.as_str()).is_some() {

@@ -44,12 +44,12 @@ pub enum FlagError {
 impl Display for FlagError {
     #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Unknown { ref flag } => write!(formatter, "unknown argument '{flag}'"),
-            Self::MissingValue { ref flag } => write!(formatter, "{flag} needs a value"),
-            Self::Empty { ref flag } => write!(formatter, "{flag} must not be empty"),
-            Self::Required { ref flag } => write!(formatter, "{flag} is required"),
-            Self::Repeated { ref flag } => write!(formatter, "{flag} given more than once"),
+        match self {
+            Self::Unknown { flag } => write!(formatter, "unknown argument '{flag}'"),
+            Self::MissingValue { flag } => write!(formatter, "{flag} needs a value"),
+            Self::Empty { flag } => write!(formatter, "{flag} must not be empty"),
+            Self::Required { flag } => write!(formatter, "{flag} is required"),
+            Self::Repeated { flag } => write!(formatter, "{flag} given more than once"),
         }
     }
 }
@@ -189,9 +189,9 @@ pub enum WriteShardError {
 impl Display for WriteShardError {
     #[inline]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Encode(ref error) => write!(formatter, "cannot encode IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(formatter),
+        match self {
+            Self::Encode(error) => write!(formatter, "cannot encode IR: {error:?}"),
+            Self::Write(error) => error.fmt(formatter),
         }
     }
 }
@@ -209,9 +209,9 @@ impl Error for WriteShardError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
+        match self {
             Self::Encode(_) => None,
-            Self::Write(ref error) => Some(error),
+            Self::Write(error) => Some(error),
         }
     }
 }
@@ -561,7 +561,7 @@ mod tests {
         };
         let error = write_shard(&out, &shard).expect_err("unwritable");
         assert!(
-            matches!(error, WriteShardError::Write(PathIoError::Write { ref path, .. }) if path == Path::new(&out)),
+            matches!(&error, WriteShardError::Write(PathIoError::Write { path, .. }) if path == Path::new(&out)),
             "{error:?}"
         );
         let detail = error.to_string();

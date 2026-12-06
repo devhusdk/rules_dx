@@ -520,12 +520,12 @@ enum Invocation {
 
 impl Invocation {
     fn dst(&self) -> &Path {
-        match *self {
-            Self::Spdx { ref dst, .. }
-            | Self::Provenance { ref dst, .. }
-            | Self::BcrSource { ref dst, .. }
-            | Self::Notice { ref dst, .. }
-            | Self::Inventory { ref dst, .. } => dst,
+        match self {
+            Self::Spdx { dst, .. }
+            | Self::Provenance { dst, .. }
+            | Self::BcrSource { dst, .. }
+            | Self::Notice { dst, .. }
+            | Self::Inventory { dst, .. } => dst,
         }
     }
 }
@@ -551,12 +551,12 @@ enum ToolError {
 
 impl fmt::Display for ToolError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Bcr(ref source) => write!(f, "{source}"),
-            Self::TextList(ref source) => write!(f, "{source}"),
-            Self::Inventory(ref source) => write!(f, "{source}"),
-            Self::Sbom(ref source) => write!(f, "{source}"),
-            Self::Notice(ref source) => write!(f, "{source}"),
+        match self {
+            Self::Bcr(source) => write!(f, "{source}"),
+            Self::TextList(source) => write!(f, "{source}"),
+            Self::Inventory(source) => write!(f, "{source}"),
+            Self::Sbom(source) => write!(f, "{source}"),
+            Self::Notice(source) => write!(f, "{source}"),
         }
     }
 }
@@ -568,12 +568,12 @@ impl core::error::Error for ToolError {
     }
 
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Bcr(ref source) => Some(source),
-            Self::TextList(ref source) => Some(source),
-            Self::Inventory(ref source) => Some(source),
-            Self::Sbom(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
+        match self {
+            Self::Bcr(source) => Some(source),
+            Self::TextList(source) => Some(source),
+            Self::Inventory(source) => Some(source),
+            Self::Sbom(source) => Some(source),
+            Self::Notice(source) => Some(source),
         }
     }
 }

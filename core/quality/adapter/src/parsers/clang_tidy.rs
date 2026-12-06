@@ -66,9 +66,9 @@ fn outside_user_sources(path: &str) -> bool {
     } else {
         &*components
     };
-    match *exec {
+    match exec {
         ["external" | "..", ..] => true,
-        ["bazel-out", ref rest @ ..] => !rest.contains(&"_virtual_includes"),
+        ["bazel-out", rest @ ..] => !rest.contains(&"_virtual_includes"),
         _ => false,
     }
 }

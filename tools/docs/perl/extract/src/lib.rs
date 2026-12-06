@@ -90,28 +90,28 @@ pub struct Options {
 impl fmt::Display for PerlExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::EmptyPath { ref at } => write!(f, "{at} has an empty path"),
-            Self::InvalidIr(ref error) => {
+        match self {
+            Self::EmptyPath { at } => write!(f, "{at} has an empty path"),
+            Self::InvalidIr(error) => {
                 f.write_str("invalid IR: ")?;
                 fmt::Debug::fmt(error, f)
             }
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "POD JSON is malformed: {error}"),
-            Self::NoPublicApi { ref package } => write!(
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
+            Self::Json(error) => error.fmt(f),
+            Self::Malformed(error) => write!(f, "POD JSON is malformed: {error}"),
+            Self::NoPublicApi { package } => write!(
                 f,
                 "POD JSON lists no public Perl API of package '{package}'"
             ),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
+            Self::NotObject { at } => write!(f, "{at} is not an object"),
             Self::ObjectsNotList => f.write_str("POD JSON 'objects' is not a list"),
-            Self::Read(ref error) => error.fmt(f),
-            Self::UnknownType { ref at, ref kind } => {
+            Self::Read(error) => error.fmt(f),
+            Self::UnknownType { at, kind } => {
                 write!(f, "{at} has unknown type '{kind}'")
             }
             Self::UnknownVisibility {
-                ref at,
-                ref visibility,
+                at,
+                visibility,
             } => {
                 write!(f, "{at} has unknown visibility '{visibility}'")
             }
@@ -119,7 +119,7 @@ impl fmt::Display for PerlExtractError {
                 f,
                 "POD JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::Write(ref error) => error.fmt(f),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -137,11 +137,11 @@ impl Error for PerlExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Json(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Json(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Read(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::EmptyPath { .. }
             | Self::InvalidIr(_)
             | Self::InvalidPackage { .. }

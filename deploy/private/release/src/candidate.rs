@@ -165,15 +165,15 @@ pub enum GitError {
 impl fmt::Display for GitError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Exit {
-                ref command,
-                ref detail,
+                command,
+                detail,
             } => write!(f, "{command} failed: {detail}"),
-            Self::NotUtf8 { ref command, .. } => write!(f, "{command} printed non-UTF-8 output"),
+            Self::NotUtf8 { command, .. } => write!(f, "{command} printed non-UTF-8 output"),
             Self::Run {
-                ref command,
-                ref source,
+                command,
+                source,
             } => write!(f, "{command} failed: {source}"),
         }
     }
@@ -192,9 +192,9 @@ impl Error for GitError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Run { ref source, .. } => Some(source),
-            Self::NotUtf8 { ref source, .. } => Some(source),
+        match self {
+            Self::Run { source, .. } => Some(source),
+            Self::NotUtf8 { source, .. } => Some(source),
             Self::Exit { .. } => None,
         }
     }
@@ -465,96 +465,96 @@ pub enum CandidateError {
 impl fmt::Display for CandidateError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref source) => write!(f, "candidate: {source}"),
-            Self::Git(ref source) => write!(f, "candidate: {source}"),
-            Self::GitState(ref source) => write!(f, "release: cannot read git state: {source}"),
+        match self {
+            Self::Io(source) => write!(f, "candidate: {source}"),
+            Self::Git(source) => write!(f, "candidate: {source}"),
+            Self::GitState(source) => write!(f, "release: cannot read git state: {source}"),
             Self::Hash {
-                ref path,
-                ref source,
+                path,
+                source,
             } => {
                 write!(f, "candidate: cannot hash {}: {source}", path.display())
             }
-            Self::Bcr(ref source) => source.fmt(f),
-            Self::Module(ref source) => source.fmt(f),
-            Self::Render(ref source) => write!(f, "cannot render JSON: {source}"),
-            Self::InvalidCommit { ref commit } => write!(
+            Self::Bcr(source) => source.fmt(f),
+            Self::Module(source) => source.fmt(f),
+            Self::Render(source) => write!(f, "cannot render JSON: {source}"),
+            Self::InvalidCommit { commit } => write!(
                 f,
                 "candidate: invalid commit \"{commit}\": want a full 40-char lowercase SHA"
             ),
             Self::CommitMissing {
-                ref commit,
-                ref repo,
-                ref source,
+                commit,
+                repo,
+                source,
             } => write!(
                 f,
                 "candidate: commit {commit} is not in {}: {source}",
                 repo.display()
             ),
             Self::CommitResolves {
-                ref commit,
-                ref resolved,
-                ref repo,
+                commit,
+                resolved,
+                repo,
             } => write!(
                 f,
                 "candidate: commit {commit} resolves to \"{resolved}\" in {}",
                 repo.display()
             ),
-            Self::MalformedTreeRecord { ref record } => {
+            Self::MalformedTreeRecord { record } => {
                 write!(f, "candidate: malformed git ls-tree record \"{record}\"")
             }
             Self::NotRegularFile {
-                ref path,
-                ref kind,
-                ref mode,
+                path,
+                kind,
+                mode,
             } => write!(
                 f,
                 "candidate: {path} is a {kind} with mode {mode}; only regular files are archived"
             ),
-            Self::NewlineInPath { ref path } => {
+            Self::NewlineInPath { path } => {
                 write!(f, "candidate: path \"{path}\" contains a newline")
             }
-            Self::EmptyTree { ref commit } => {
+            Self::EmptyTree { commit } => {
                 write!(f, "candidate: commit {commit} has an empty tree")
             }
-            Self::CommittedGenerated { ref path } => write!(
+            Self::CommittedGenerated { path } => write!(
                 f,
                 "candidate: {path} is committed, but the candidate generates it; remove it from the commit"
             ),
-            Self::ConsumerNotWired { ref detail } => write!(
+            Self::ConsumerNotWired { detail } => write!(
                 f,
                 "candidate: cannot generate the {E2E_DIR} dx files: {detail}"
             ),
-            Self::ScratchDir(ref source) => write!(f, "candidate: create scratch dir: {source}"),
-            ref other => other.fmt_archive(f),
+            Self::ScratchDir(source) => write!(f, "candidate: create scratch dir: {source}"),
+            other => other.fmt_archive(f),
         }
     }
 }
 
 impl CandidateError {
     fn fmt_archive(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BatchRead(ref source) => {
+        match self {
+            Self::BatchRead(source) => {
                 write!(formatter, "candidate: git cat-file output: {source}")
             }
             Self::BlobMissing {
-                ref commit,
-                ref path,
+                commit,
+                path,
             } => {
                 write!(
                     formatter,
                     "candidate: git cat-file: {commit}:{path} is missing"
                 )
             }
-            Self::BadSize { ref header, .. } => {
+            Self::BadSize { header, .. } => {
                 write!(
                     formatter,
                     "candidate: git cat-file bad size line \"{header}\""
                 )
             }
             Self::BadHeader {
-                ref header,
-                ref path,
+                header,
+                path,
             } => {
                 write!(
                     formatter,
@@ -562,75 +562,75 @@ impl CandidateError {
                 )
             }
             Self::ShortRead {
-                ref path,
-                ref source,
+                path,
+                source,
             } => {
                 write!(
                     formatter,
                     "candidate: git cat-file short read for {path}: {source}"
                 )
             }
-            Self::SizeMismatch { ref path } => {
+            Self::SizeMismatch { path } => {
                 write!(
                     formatter,
                     "candidate: git cat-file size mismatch for {path}"
                 )
             }
-            Self::NoOverride { ref path } => write!(formatter, "candidate: commit has no {path}"),
+            Self::NoOverride { path } => write!(formatter, "candidate: commit has no {path}"),
             Self::OutsidePrefix {
-                ref name,
-                ref prefix,
+                name,
+                prefix,
             } => write!(
                 formatter,
                 "candidate: archive member {name} is outside strip prefix {prefix}"
             ),
-            Self::ExtraMember { ref name } => {
+            Self::ExtraMember { name } => {
                 write!(formatter, "candidate: archive has extra member {name}")
             }
             Self::MemberMode {
-                ref name,
-                ref mode,
-                ref want,
+                name,
+                mode,
+                want,
             } => write!(
                 formatter,
                 "candidate: archive member {name} has mode {mode:o}, want {want:o}"
             ),
             Self::MemberDiffers {
-                ref name,
-                ref commit,
+                name,
+                commit,
             } => write!(
                 formatter,
                 "candidate: archive member {name} differs from commit {commit}"
             ),
-            Self::DroppedMember { ref name } => {
+            Self::DroppedMember { name } => {
                 write!(formatter, "candidate: archive drops member {name}")
             }
-            Self::Immutable { ref path } => write!(
+            Self::Immutable { path } => write!(
                 formatter,
                 "candidate: {} already exists with different bytes (release assets are immutable)",
                 path.display()
             ),
-            Self::OutputDirRelative { ref path } => write!(
+            Self::OutputDirRelative { path } => write!(
                 formatter,
                 "candidate: output directory {} must be absolute",
                 path.display()
             ),
-            Self::SourceJsonWrite(ref source) => {
+            Self::SourceJsonWrite(source) => {
                 write!(formatter, "candidate: cannot write source.json: {source}")
             }
             Self::IntegrityDiffers => {
                 formatter.write_str("candidate: source.json integrity differs from the archive")
             }
-            Self::SourceJsonNotUtf8(ref source) => {
+            Self::SourceJsonNotUtf8(source) => {
                 write!(formatter, "candidate: source.json is not UTF-8: {source}")
             }
-            ref other => other.fmt_registry(formatter),
+            other => other.fmt_registry(formatter),
         }
     }
 
     fn fmt_registry(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::ModuleCalls { ref count } => write!(
+        match self {
+            Self::ModuleCalls { count } => write!(
                 formatter,
                 "candidate: MODULE.bazel has {count} module() calls, want exactly one"
             ),
@@ -638,8 +638,8 @@ impl CandidateError {
                 formatter.write_str("candidate: MODULE.bazel module() call is not closed")
             }
             Self::ModuleName {
-                ref named,
-                ref want,
+                named,
+                want,
             } => {
                 let listed = named
                     .iter()
@@ -651,67 +651,67 @@ impl CandidateError {
                     "candidate: MODULE.bazel module() name is [{listed}], want [\"{want}\"]"
                 )
             }
-            Self::VersionFields { ref count } => write!(
+            Self::VersionFields { count } => write!(
                 formatter,
                 "candidate: MODULE.bazel module() has {count} version fields, want exactly one"
             ),
             Self::VersionOutOfRange => formatter
                 .write_str("candidate: MODULE.bazel module() version field is out of range"),
-            Self::RegistryDirRelative { ref path } => write!(
+            Self::RegistryDirRelative { path } => write!(
                 formatter,
                 "candidate: registry dir {} must be absolute",
                 path.display()
             ),
-            Self::MemberMissing { ref member } => {
+            Self::MemberMissing { member } => {
                 write!(formatter, "candidate: cannot read {member}")
             }
             Self::MemberRead {
-                ref member,
-                ref source,
+                member,
+                source,
             } => {
                 write!(formatter, "candidate: cannot read {member}: {source}")
             }
-            Self::MemberNotUtf8 { ref member, .. } => {
+            Self::MemberNotUtf8 { member, .. } => {
                 write!(formatter, "candidate: {member} is not UTF-8")
             }
-            Self::NotHttps { ref url } => write!(formatter, "candidate: url {url} is not https"),
+            Self::NotHttps { url } => write!(formatter, "candidate: url {url} is not https"),
             Self::MirrorDigest {
-                ref path,
-                ref have,
-                ref want,
+                path,
+                have,
+                want,
             } => write!(
                 formatter,
                 "candidate: mirrored archive {} has sha256 {have}, want {want}",
                 path.display()
             ),
-            Self::MalformedLsRemote { ref line } => {
+            Self::MalformedLsRemote { line } => {
                 write!(
                     formatter,
                     "release: malformed git ls-remote line \"{line}\""
                 )
             }
-            Self::AmbiguousLsRemote { ref reference } => write!(
+            Self::AmbiguousLsRemote { reference } => write!(
                 formatter,
                 "release: ambiguous git ls-remote output: {reference} listed twice"
             ),
-            Self::NoRemoteTag { ref tag } => write!(formatter, "release: remote has no tag {tag}"),
-            Self::MalformedForEachRef { ref line } => {
+            Self::NoRemoteTag { tag } => write!(formatter, "release: remote has no tag {tag}"),
+            Self::MalformedForEachRef { line } => {
                 write!(
                     formatter,
                     "release: malformed git for-each-ref line \"{line}\""
                 )
             }
-            Self::AmbiguousForEachRef { ref reference } => write!(
+            Self::AmbiguousForEachRef { reference } => write!(
                 formatter,
                 "release: ambiguous git for-each-ref output: {reference} listed twice"
             ),
-            Self::BadHead { ref head } => {
+            Self::BadHead { head } => {
                 write!(
                     formatter,
                     "release: cannot read git state: HEAD is \"{head}\""
                 )
             }
-            ref other => other.fmt_archive(formatter),
+            other => other.fmt_archive(formatter),
         }
     }
 }
@@ -729,22 +729,22 @@ impl Error for CandidateError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref source) => Some(source),
-            Self::Git(ref source) | Self::GitState(ref source) => Some(source),
-            Self::CommitMissing { ref source, .. } => Some(source.as_ref()),
-            Self::Hash { ref source, .. }
-            | Self::ShortRead { ref source, .. }
-            | Self::MemberRead { ref source, .. }
-            | Self::ScratchDir(ref source)
-            | Self::BatchRead(ref source) => Some(source),
-            Self::BadSize { ref source, .. } => Some(source),
-            Self::SourceJsonNotUtf8(ref source) | Self::MemberNotUtf8 { ref source, .. } => {
+        match self {
+            Self::Io(source) => Some(source),
+            Self::Git(source) | Self::GitState(source) => Some(source),
+            Self::CommitMissing { source, .. } => Some(source.as_ref()),
+            Self::Hash { source, .. }
+            | Self::ShortRead { source, .. }
+            | Self::MemberRead { source, .. }
+            | Self::ScratchDir(source)
+            | Self::BatchRead(source) => Some(source),
+            Self::BadSize { source, .. } => Some(source),
+            Self::SourceJsonNotUtf8(source) | Self::MemberNotUtf8 { source, .. } => {
                 Some(source)
             }
-            Self::Bcr(ref source) | Self::SourceJsonWrite(ref source) => Some(source),
-            Self::Module(ref source) => Some(source),
-            Self::Render(ref source) => Some(source),
+            Self::Bcr(source) | Self::SourceJsonWrite(source) => Some(source),
+            Self::Module(source) => Some(source),
+            Self::Render(source) => Some(source),
             Self::InvalidCommit { .. }
             | Self::CommitResolves { .. }
             | Self::MalformedTreeRecord { .. }

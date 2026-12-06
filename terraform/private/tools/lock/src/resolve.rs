@@ -402,10 +402,10 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
                 let mut depth = 1i32;
                 cursor += 3;
                 while let Some(token) = block.get(cursor) {
-                    match *token {
+                    match token {
                         Token::Open => depth += 1i32,
                         Token::Close => depth -= 1i32,
-                        Token::Word(ref key) if depth == 1i32 => {
+                        Token::Word(key) if depth == 1i32 => {
                             if let (Some(&Token::Equals), Some(Token::Text(value))) =
                                 (block.get(cursor + 1), block.get(cursor + 2))
                             {

@@ -172,7 +172,7 @@ fn a_shard_that_does_not_decode_is_refused() {
     write(dir, "guide.md", "# Guide\n");
     let error = check(&inputs(dir)).unwrap_err();
     assert!(
-        matches!(error, CheckError::InvalidShard { ref path, .. } if path.ends_with("shard.ir.pb")),
+        matches!(&error, CheckError::InvalidShard { path, .. } if path.ends_with("shard.ir.pb")),
         "{error:?}"
     );
     assert!(
@@ -284,7 +284,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
         let mut inputs = inputs(dir);
         inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
         let error = check(&inputs).unwrap_err();
-        let CheckError::Read(ref read) = error else {
+        let CheckError::Read(read) = &error else {
             panic!("{missing}: {error:?}");
         };
         assert_eq!(read.path(), dir.join(missing), "{error}");
@@ -317,7 +317,7 @@ fn a_search_record_url_must_resolve_to_a_rendered_page() {
     let bad = "[{\"title\": \"x\", \"url\": \"api/rust/demo/Gone.html\"}]";
     let error = records_site("records-bad", bad).unwrap_err();
     assert!(
-        matches!(error, CheckError::RecordUrl { ref url } if url == "api/rust/demo/Gone.html"),
+        matches!(&error, CheckError::RecordUrl { url } if url == "api/rust/demo/Gone.html"),
         "{error:?}"
     );
     assert_eq!(

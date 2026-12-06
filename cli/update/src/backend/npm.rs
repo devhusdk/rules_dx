@@ -24,7 +24,7 @@ pub(super) fn plan(
         });
     }
     let backend = dependency_sets::npm_backend(set)?;
-    let command = match *request {
+    let command = match request {
         Selection::Full => match backend {
             Some(NpmBackend::Yarn) => strings(&["install", "--mode=update-lockfile"]),
             Some(NpmBackend::Npm) => {
@@ -32,7 +32,7 @@ pub(super) fn plan(
             }
             _ => strings(&["install", "--lockfile-only"]),
         },
-        Selection::Packages(ref packages) => {
+        Selection::Packages(packages) => {
             let (lead, trail) = match backend {
                 Some(NpmBackend::Yarn) => (&["up"][..], &["--mode=update-lockfile"][..]),
                 Some(NpmBackend::Npm) => (

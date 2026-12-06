@@ -51,8 +51,8 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
                 .filter(|entry| !old_keys.contains(&entry.key)),
         );
     for entry in changed {
-        match entry.kind {
-            Kind::Target(ref name) => {
+        match &entry.kind {
+            Kind::Target(name) => {
                 targets.insert(name.clone());
             }
             Kind::Bind(_) => {}
@@ -72,11 +72,11 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
             .iter()
             .filter(|entry| !entry.reads.is_disjoint(&dirty))
         {
-            match entry.kind {
-                Kind::Target(ref name) => {
+            match &entry.kind {
+                Kind::Target(name) => {
                     targets.insert(name.clone());
                 }
-                Kind::Bind(ref defined) => {
+                Kind::Bind(defined) => {
                     next.extend(defined.iter().map(|pair| pair.0.clone()));
                 }
                 Kind::Other => return None,
@@ -93,8 +93,8 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
 fn declared(entries: &[Entry]) -> Vec<&str> {
     entries
         .iter()
-        .filter_map(|entry| match entry.kind {
-            Kind::Target(ref name) => Some(name.as_str()),
+        .filter_map(|entry| match &entry.kind {
+            Kind::Target(name) => Some(name.as_str()),
             _ => None,
         })
         .collect()
@@ -102,7 +102,7 @@ fn declared(entries: &[Entry]) -> Vec<&str> {
 
 /// The `only_glob_and_select_calls` function.
 fn only_glob_and_select_calls(expr: &AstExpr) -> bool {
-    if let ExprP::Call(ref callee, _) = expr.node {
+    if let ExprP::Call(callee, _) = &expr.node {
         let known = matches!(
             &callee.node,
             ExprP::Identifier(ident) if matches!(ident.node.ident.as_str(), "glob" | "select")
@@ -120,7 +120,7 @@ fn only_glob_and_select_calls(expr: &AstExpr) -> bool {
 fn bindings(entries: &[Entry]) -> BTreeMap<&str, Vec<&str>> {
     let mut out: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for entry in entries {
-        if let Kind::Bind(ref defined) = entry.kind {
+        if let Kind::Bind(defined) = &entry.kind {
             for pair in defined {
                 let (name, value) = (&pair.0, &pair.1);
                 out.entry(name.as_str()).or_default().push(value.as_str());
@@ -140,19 +140,19 @@ fn entries(source: &str) -> Option<Vec<Entry>> {
 
 /// The `flatten` function.
 fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
-    if let StmtP::Statements(ref statements) = statement.node {
+    if let StmtP::Statements(statements) = &statement.node {
         for inner in statements {
             flatten(inner, out);
         }
         return;
     }
     let mut reads = BTreeSet::new();
-    let kind = match statement.node {
-        StmtP::Expression(ref expr) => {
+    let kind = match &statement.node {
+        StmtP::Expression(expr) => {
             names(expr, &mut reads);
             target_name(expr).map_or(Kind::Other, Kind::Target)
         }
-        StmtP::Load(ref load) => Kind::Bind(
+        StmtP::Load(load) => Kind::Bind(
             load.args
                 .iter()
                 .map(|arg| {
@@ -161,8 +161,8 @@ fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
                 })
                 .collect(),
         ),
-        StmtP::Assign(ref assign) => match assign.lhs.node {
-            AssignTargetP::Identifier(ref ident)
+        StmtP::Assign(assign) => match &assign.lhs.node {
+            AssignTargetP::Identifier(ident)
                 if assign.ty.is_none() && only_glob_and_select_calls(&assign.rhs) =>
             {
                 names(&assign.rhs, &mut reads);
@@ -181,14 +181,14 @@ fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
 
 /// The `target_name` function.
 fn target_name(expr: &AstExpr) -> Option<String> {
-    let ExprP::Call(_, ref args) = expr.node else {
+    let ExprP::Call(_, args) = &expr.node else {
         return None;
     };
     let mut name = None;
     for arg in &args.args {
-        match arg.node {
-            ArgumentP::Named(ref key, ref value) if key.node == "name" => match &value.node {
-                &ExprP::Literal(AstLiteral::String(ref literal)) => {
+        match &arg.node {
+            ArgumentP::Named(key, value) if key.node == "name" => match &value.node {
+                ExprP::Literal(AstLiteral::String(literal)) => {
                     name = Some(literal.node.clone());
                 }
                 _ => return None,

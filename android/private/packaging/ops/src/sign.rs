@@ -81,8 +81,8 @@ fn key_files(key: &Key) -> Result<(), Failure> {
             key.store_pass.display()
         )));
     }
-    match key.entry_pass {
-        Some(ref file) if !file.is_file() => {
+    match &key.entry_pass {
+        Some(file) if !file.is_file() => {
             Err(usage(format!("no key password file at {}", file.display())))
         }
         _ => Ok(()),
@@ -228,7 +228,7 @@ pub(crate) fn run_apk(args: &[String]) -> Outcome {
     if !key.alias.is_empty() {
         discard(sign.arg("--ks-key-alias").arg(&key.alias));
     }
-    if let Some(ref file) = key.entry_pass {
+    if let Some(file) = &key.entry_pass {
         discard(sign.arg("--key-pass").arg(file_arg("file:", file)));
     }
     if !min_sdk.is_empty() {
@@ -421,7 +421,7 @@ pub(crate) fn run_aab(args: &[String]) -> Outcome {
             .arg("-storepass:file")
             .arg(&key.store_pass),
     );
-    if let Some(ref file) = key.entry_pass {
+    if let Some(file) = &key.entry_pass {
         discard(sign.arg("-keypass:file").arg(file));
     }
     discard(

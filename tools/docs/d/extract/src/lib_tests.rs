@@ -67,7 +67,7 @@ fn signature_params_and_sections() {
 #[test]
 fn unknown_module_file_is_rejected() {
     let error = convert(JSON, &[], &BTreeMap::new(), "geometry", "").expect_err("rejected");
-    assert!(matches!(error, DExtractError::NotInManifest { ref file } if file == "src/geometry.d"));
+    assert!(matches!(&error, DExtractError::NotInManifest { file } if file == "src/geometry.d"));
     assert_eq!(
         error.to_string(),
         "module file 'src/geometry.d' is not in the srcs manifest"

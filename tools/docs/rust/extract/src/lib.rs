@@ -143,9 +143,9 @@ impl<'a> Walker<'a> {
         let Some(kind) = kind_of(&item.inner) else {
             return Ok(());
         };
-        let segment = match item.inner {
+        let segment = match &item.inner {
             ItemEnum::Macro(_) => format!("{name}!"),
-            ItemEnum::ProcMacro(ref proc_macro) if proc_macro.kind == MacroKind::Bang => {
+            ItemEnum::ProcMacro(proc_macro) if proc_macro.kind == MacroKind::Bang => {
                 format!("{name}!")
             }
             ItemEnum::Module(_)
@@ -176,19 +176,19 @@ impl<'a> Walker<'a> {
         let signature = signature(item, name);
         let idx = self.push(item, base, (rank, tag), kind, signature, None)?;
         self.canonical.insert(item.id, idx);
-        match item.inner {
+        match &item.inner {
             ItemEnum::Module(_) => self.module(item.id, &qualified)?,
-            ItemEnum::Struct(ref data) => {
+            ItemEnum::Struct(data) => {
                 if let StructKind::Plain { fields, .. } = &data.kind {
                     self.fields(fields, &qualified, item.id)?;
                 }
                 self.impls(&data.impls, &qualified, item.id)?;
             }
-            ItemEnum::Union(ref data) => {
+            ItemEnum::Union(data) => {
                 self.fields(&data.fields, &qualified, item.id)?;
                 self.impls(&data.impls, &qualified, item.id)?;
             }
-            ItemEnum::Enum(ref data) => {
+            ItemEnum::Enum(data) => {
                 for variant in &data.variants {
                     if let Some(variant) = self.item(*variant) {
                         self.member(variant, &qualified, Some(item.id), SymbolKind::EnumVariant)?;
@@ -196,7 +196,7 @@ impl<'a> Walker<'a> {
                 }
                 self.impls(&data.impls, &qualified, item.id)?;
             }
-            ItemEnum::Trait(ref data) => {
+            ItemEnum::Trait(data) => {
                 for child in &data.items {
                     if let Some(child) = self.item(*child)
                         && let Some(kind) = member_kind(&child.inner)
@@ -911,8 +911,8 @@ fn item_label(item: &Item) -> String {
 }
 
 const fn kind_of(inner: &ItemEnum) -> Option<SymbolKind> {
-    Some(match *inner {
-        ItemEnum::Module(ref module) if module.is_stripped => return None,
+    Some(match inner {
+        ItemEnum::Module(module) if module.is_stripped => return None,
         ItemEnum::Module(_) => SymbolKind::Module,
         ItemEnum::Struct(_) | ItemEnum::Union(_) | ItemEnum::ExternType => SymbolKind::Class,
         ItemEnum::Enum(_) => SymbolKind::Enum,
@@ -959,7 +959,7 @@ const fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
 }
 
 const fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
-    match *inner {
+    match inner {
         ItemEnum::Module(_) => (0, "mod"),
         ItemEnum::Struct(_) => (0, "struct"),
         ItemEnum::Union(_) => (0, "union"),
@@ -970,7 +970,7 @@ const fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
         ItemEnum::Constant { .. } => (1, "const"),
         ItemEnum::Static(_) => (1, "static"),
         ItemEnum::Macro(_) => (2, "macro"),
-        ItemEnum::ProcMacro(ref proc_macro) => match proc_macro.kind {
+        ItemEnum::ProcMacro(proc_macro) => match proc_macro.kind {
             MacroKind::Bang => (2, "macro"),
             MacroKind::Attr => (2, "attr"),
             MacroKind::Derive => (2, "derive"),
@@ -1063,34 +1063,34 @@ const fn summary_kind(kind: rustdoc_types::ItemKind) -> SymbolKind {
 #[inline]
 pub fn signature(item: &Item, name: &str) -> String {
     let vis = if is_public(item) { "pub " } else { "" };
-    match item.inner {
+    match &item.inner {
         ItemEnum::Module(_) => format!("{vis}mod {name}"),
-        ItemEnum::Function(ref function) => function_signature(vis, name, function),
-        ItemEnum::Struct(ref data) => {
+        ItemEnum::Function(function) => function_signature(vis, name, function),
+        ItemEnum::Struct(data) => {
             let head = format!("{vis}struct {name}{}", params(&data.generics.params));
             let clause = where_clause(&data.generics);
-            match data.kind {
+            match &data.kind {
                 StructKind::Unit => format!("{head}{clause};"),
-                StructKind::Tuple(ref fields) => {
+                StructKind::Tuple(fields) => {
                     format!("{head}({}){clause};", tuple_fields(item_fields(fields)))
                 }
                 StructKind::Plain { .. } => format!("{head}{clause} {{ .. }}"),
             }
         }
-        ItemEnum::Union(ref data) => format!(
+        ItemEnum::Union(data) => format!(
             "{vis}union {name}{}{} {{ .. }}",
             params(&data.generics.params),
             where_clause(&data.generics)
         ),
-        ItemEnum::Enum(ref data) => format!(
+        ItemEnum::Enum(data) => format!(
             "{vis}enum {name}{}{} {{ .. }}",
             params(&data.generics.params),
             where_clause(&data.generics)
         ),
-        ItemEnum::Variant(ref variant) => {
-            let body = match variant.kind {
+        ItemEnum::Variant(variant) => {
+            let body = match &variant.kind {
                 VariantKind::Plain => String::new(),
-                VariantKind::Tuple(ref fields) => {
+                VariantKind::Tuple(fields) => {
                     format!("({})", tuple_fields(item_fields(fields)))
                 }
                 VariantKind::Struct { .. } => " { .. }".to_owned(),
@@ -1102,51 +1102,51 @@ pub fn signature(item: &Item, name: &str) -> String {
                 .unwrap_or_default();
             format!("{name}{body}{discriminant}")
         }
-        ItemEnum::StructField(ref field) => format!("{vis}{name}: {}", ty(field)),
-        ItemEnum::Trait(ref data) => trait_signature(vis, name, data),
-        ItemEnum::TraitAlias(ref data) => format!(
+        ItemEnum::StructField(field) => format!("{vis}{name}: {}", ty(field)),
+        ItemEnum::Trait(data) => trait_signature(vis, name, data),
+        ItemEnum::TraitAlias(data) => format!(
             "{vis}trait {name}{} = {}{};",
             params(&data.generics.params),
             bounds(&data.params),
             where_clause(&data.generics)
         ),
-        ItemEnum::TypeAlias(ref alias) => format!(
+        ItemEnum::TypeAlias(alias) => format!(
             "{vis}type {name}{}{} = {};",
             params(&alias.generics.params),
             where_clause(&alias.generics),
             ty(&alias.type_)
         ),
         ItemEnum::Constant {
-            ref type_,
-            ref const_,
+            type_,
+            const_,
         } => {
             format!("{vis}const {name}: {} = {};", ty(type_), const_.expr)
         }
-        ItemEnum::Static(ref data) => format!(
+        ItemEnum::Static(data) => format!(
             "{vis}{}static {}{name}: {};",
             if data.is_unsafe { "unsafe " } else { "" },
             if data.is_mutable { "mut " } else { "" },
             ty(&data.type_)
         ),
-        ItemEnum::Macro(ref text) => text.clone(),
-        ItemEnum::ProcMacro(ref proc_macro) => match proc_macro.kind {
+        ItemEnum::Macro(text) => text.clone(),
+        ItemEnum::ProcMacro(proc_macro) => match proc_macro.kind {
             MacroKind::Bang => format!("#[proc_macro] {name}!"),
             MacroKind::Attr => format!("#[proc_macro_attribute] {name}"),
             MacroKind::Derive => format!("#[proc_macro_derive({name})]"),
         },
         ItemEnum::ExternType => format!("{vis}type {name};"),
         ItemEnum::AssocConst {
-            ref type_,
-            ref value,
+            type_,
+            value,
             ..
-        } => match *value {
-            Some(ref value) => format!("{vis}const {name}: {} = {value};", ty(type_)),
+        } => match value {
+            Some(value) => format!("{vis}const {name}: {} = {value};", ty(type_)),
             None => format!("{vis}const {name}: {};", ty(type_)),
         },
         ItemEnum::AssocType {
-            ref generics,
-            bounds: ref list,
-            ref type_,
+            generics,
+            bounds: list,
+            type_,
             ..
         } => assoc_type_signature(vis, name, generics, list, type_.as_ref()),
         ItemEnum::ExternCrate { .. }
@@ -1244,7 +1244,7 @@ fn tuple_fields(visible: Vec<bool>) -> String {
 
 fn abi(abi: &rustdoc_types::Abi) -> Option<String> {
     use rustdoc_types::Abi as AbiKind;
-    let (name, unwind) = match *abi {
+    let (name, unwind) = match abi {
         AbiKind::Rust => return None,
         AbiKind::C { unwind } => ("C", unwind),
         AbiKind::Cdecl { unwind } => ("cdecl", unwind),
@@ -1254,9 +1254,9 @@ fn abi(abi: &rustdoc_types::Abi) -> Option<String> {
         AbiKind::Win64 { unwind } => ("win64", unwind),
         AbiKind::SysV64 { unwind } => ("sysv64", unwind),
         AbiKind::System { unwind } => ("system", unwind),
-        AbiKind::Other(ref name) => return Some(name.clone()),
+        AbiKind::Other(name) => return Some(name.clone()),
     };
-    Some(if unwind {
+    Some(if *unwind {
         format!("{name}-unwind")
     } else {
         name.to_owned()
@@ -1265,12 +1265,12 @@ fn abi(abi: &rustdoc_types::Abi) -> Option<String> {
 
 fn input(name: &str, type_: &Type) -> String {
     if name == "self" {
-        match *type_ {
-            Type::Generic(ref generic) if generic == "Self" => return "self".to_owned(),
+        match type_ {
+            Type::Generic(generic) if generic == "Self" => return "self".to_owned(),
             Type::BorrowedRef {
-                ref lifetime,
-                ref is_mutable,
-                type_: ref inner,
+                lifetime,
+                is_mutable,
+                type_: inner,
             } if matches!(inner.as_ref(), Type::Generic(generic) if generic == "Self") => {
                 let lifetime_text = lifetime
                     .as_ref()
@@ -1320,14 +1320,14 @@ fn params(list: &[GenericParamDef]) -> String {
 }
 
 fn param(param: &GenericParamDef) -> String {
-    match param.kind {
-        GenericParamDefKind::Lifetime { ref outlives } if outlives.is_empty() => param.name.clone(),
-        GenericParamDefKind::Lifetime { ref outlives } => {
+    match &param.kind {
+        GenericParamDefKind::Lifetime { outlives } if outlives.is_empty() => param.name.clone(),
+        GenericParamDefKind::Lifetime { outlives } => {
             format!("{}: {}", param.name, outlives.join(" + "))
         }
         GenericParamDefKind::Type {
-            bounds: ref list,
-            ref default,
+            bounds: list,
+            default,
             is_synthetic: _is_synthetic,
         } => {
             let mut text = param.name.clone();
@@ -1340,8 +1340,8 @@ fn param(param: &GenericParamDef) -> String {
             text
         }
         GenericParamDefKind::Const {
-            ref type_,
-            ref default,
+            type_,
+            default,
         } => {
             let mut text = format!("const {}: {}", param.name, ty(type_));
             if let Some(default) = default.as_ref() {
@@ -1359,19 +1359,19 @@ fn where_clause(generics: &Generics) -> String {
     let predicates: Vec<String> = generics
         .where_predicates
         .iter()
-        .map(|predicate| match *predicate {
+        .map(|predicate| match predicate {
             WherePredicate::BoundPredicate {
-                ref type_,
-                bounds: ref list,
-                ref generic_params,
+                type_,
+                bounds: list,
+                generic_params,
             } => format!("{}{}: {}", hrtb(generic_params), ty(type_), bounds(list)),
             WherePredicate::LifetimePredicate {
-                ref lifetime,
-                ref outlives,
+                lifetime,
+                outlives,
             } => {
                 format!("{lifetime}: {}", outlives.join(" + "))
             }
-            WherePredicate::EqPredicate { ref lhs, ref rhs } => {
+            WherePredicate::EqPredicate { lhs, rhs } => {
                 format!("{} = {}", ty(lhs), term(rhs))
             }
         })
@@ -1390,11 +1390,11 @@ fn hrtb(list: &[GenericParamDef]) -> String {
 
 fn bounds(list: &[GenericBound]) -> String {
     list.iter()
-        .map(|bound| match *bound {
+        .map(|bound| match bound {
             GenericBound::TraitBound {
-                ref trait_,
-                ref generic_params,
-                ref modifier,
+                trait_,
+                generic_params,
+                modifier,
             } => {
                 let marker = match *modifier {
                     TraitBoundModifier::None => "",
@@ -1403,13 +1403,13 @@ fn bounds(list: &[GenericBound]) -> String {
                 };
                 format!("{}{marker}{}", hrtb(generic_params), path(trait_))
             }
-            GenericBound::Outlives(ref lifetime) => lifetime.clone(),
-            GenericBound::Use(ref args) => {
+            GenericBound::Outlives(lifetime) => lifetime.clone(),
+            GenericBound::Use(args) => {
                 let names: Vec<String> = args
                     .iter()
-                    .map(|arg| match *arg {
-                        rustdoc_types::PreciseCapturingArg::Lifetime(ref name)
-                        | rustdoc_types::PreciseCapturingArg::Param(ref name) => name.clone(),
+                    .map(|arg| match arg {
+                        rustdoc_types::PreciseCapturingArg::Lifetime(name)
+                        | rustdoc_types::PreciseCapturingArg::Param(name) => name.clone(),
                     })
                     .collect();
                 format!("use<{}>", names.join(", "))
@@ -1427,17 +1427,17 @@ fn path(path: &Path) -> String {
 }
 
 fn generic_args(args: &GenericArgs) -> String {
-    match *args {
+    match args {
         GenericArgs::AngleBracketed {
-            ref args,
-            ref constraints,
+            args,
+            constraints,
         } => {
             let mut parts: Vec<String> = args
                 .iter()
-                .map(|arg| match *arg {
-                    GenericArg::Lifetime(ref lifetime) => lifetime.clone(),
-                    GenericArg::Type(ref type_) => ty(type_),
-                    GenericArg::Const(ref constant) => constant.expr.clone(),
+                .map(|arg| match arg {
+                    GenericArg::Lifetime(lifetime) => lifetime.clone(),
+                    GenericArg::Type(type_) => ty(type_),
+                    GenericArg::Const(constant) => constant.expr.clone(),
                     GenericArg::Infer => "_".to_owned(),
                 })
                 .collect();
@@ -1447,11 +1447,11 @@ fn generic_args(args: &GenericArgs) -> String {
                     .as_deref()
                     .map(generic_args)
                     .unwrap_or_default();
-                parts.push(match constraint.binding {
-                    rustdoc_types::AssocItemConstraintKind::Equality(ref value) => {
+                parts.push(match &constraint.binding {
+                    rustdoc_types::AssocItemConstraintKind::Equality(value) => {
                         format!("{}{args} = {}", constraint.name, term(value))
                     }
-                    rustdoc_types::AssocItemConstraintKind::Constraint(ref list) => {
+                    rustdoc_types::AssocItemConstraintKind::Constraint(list) => {
                         format!("{}{args}: {}", constraint.name, bounds(list))
                     }
                 });
@@ -1463,8 +1463,8 @@ fn generic_args(args: &GenericArgs) -> String {
             }
         }
         GenericArgs::Parenthesized {
-            ref inputs,
-            ref output,
+            inputs,
+            output,
         } => {
             let input_text: Vec<String> = inputs.iter().map(ty).collect();
             match output.as_ref() {
@@ -1477,18 +1477,18 @@ fn generic_args(args: &GenericArgs) -> String {
 }
 
 fn term(value: &Term) -> String {
-    match *value {
-        Term::Type(ref type_) => ty(type_),
-        Term::Constant(ref constant) => constant.expr.clone(),
+    match value {
+        Term::Type(type_) => ty(type_),
+        Term::Constant(constant) => constant.expr.clone(),
     }
 }
 
 /// Returns the source text of one type.
 #[inline]
 pub fn ty(type_: &Type) -> String {
-    match *type_ {
-        Type::ResolvedPath(ref resolved) => path(resolved),
-        Type::DynTrait(ref dyn_trait) => {
+    match type_ {
+        Type::ResolvedPath(resolved) => path(resolved),
+        Type::DynTrait(dyn_trait) => {
             let mut parts: Vec<String> = dyn_trait
                 .traits
                 .iter()
@@ -1499,8 +1499,8 @@ pub fn ty(type_: &Type) -> String {
             }
             format!("dyn {}", parts.join(" + "))
         }
-        Type::Generic(ref name) | Type::Primitive(ref name) => name.clone(),
-        Type::FunctionPointer(ref pointer) => {
+        Type::Generic(name) | Type::Primitive(name) => name.clone(),
+        Type::FunctionPointer(pointer) => {
             let mut text = hrtb(&pointer.generic_params);
             if pointer.header.is_unsafe {
                 text.push_str("unsafe ");
@@ -1527,18 +1527,18 @@ pub fn ty(type_: &Type) -> String {
             }
             text
         }
-        Type::Tuple(ref items) => match items.as_slice() {
+        Type::Tuple(items) => match items.as_slice() {
             [only] => format!("({},)", ty(only)),
             _ => format!("({})", items.iter().map(ty).collect::<Vec<_>>().join(", ")),
         },
-        Type::Slice(ref inner) => format!("[{}]", ty(inner)),
-        Type::Array { ref type_, ref len } => format!("[{}; {len}]", ty(type_)),
-        Type::Pat { ref type_, .. } => ty(type_),
-        Type::ImplTrait(ref list) => format!("impl {}", bounds(list)),
+        Type::Slice(inner) => format!("[{}]", ty(inner)),
+        Type::Array { type_, len } => format!("[{}; {len}]", ty(type_)),
+        Type::Pat { type_, .. } => ty(type_),
+        Type::ImplTrait(list) => format!("impl {}", bounds(list)),
         Type::Infer => "_".to_owned(),
         Type::RawPointer {
-            ref is_mutable,
-            ref type_,
+            is_mutable,
+            type_,
             ..
         } => {
             format!(
@@ -1548,9 +1548,9 @@ pub fn ty(type_: &Type) -> String {
             )
         }
         Type::BorrowedRef {
-            ref lifetime,
-            ref is_mutable,
-            ref type_,
+            lifetime,
+            is_mutable,
+            type_,
         } => {
             let lifetime_text = lifetime
                 .as_ref()
@@ -1560,10 +1560,10 @@ pub fn ty(type_: &Type) -> String {
             format!("&{lifetime_text}{mutable}{}", ty(type_))
         }
         Type::QualifiedPath {
-            ref name,
-            ref args,
-            ref self_type,
-            ref trait_,
+            name,
+            args,
+            self_type,
+            trait_,
         } => {
             let suffix = args.as_deref().map(generic_args).unwrap_or_default();
             match trait_.as_ref() {

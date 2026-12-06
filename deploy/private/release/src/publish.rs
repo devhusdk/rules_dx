@@ -726,25 +726,25 @@ pub enum PublishError {
 impl fmt::Display for PublishError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Read {
-                ref what,
+                what,
                 source:
                     PathIoError::Read {
-                        ref path,
-                        ref source,
+                        path,
+                        source,
                     }
                     | PathIoError::Write {
-                        ref path,
-                        ref source,
+                        path,
+                        source,
                     }
                     | PathIoError::List {
-                        ref path,
-                        ref source,
+                        path,
+                        source,
                     }
                     | PathIoError::Create {
-                        ref path,
-                        ref source,
+                        path,
+                        source,
                     },
             } => write!(
                 f,
@@ -752,31 +752,31 @@ impl fmt::Display for PublishError {
                 path.display()
             ),
             Self::Missing {
-                ref what,
-                ref needle,
+                what,
+                needle,
             } => {
                 write!(f, "publish dry-run: {what} missing {needle:?}")
             }
-            Self::SpdxJson(ref source) => {
+            Self::SpdxJson(source) => {
                 write!(f, "publish dry-run: SBOM SPDX is not JSON: {source}")
             }
             Self::SpdxNoDigest => f.write_str(
                 "publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing",
             ),
             Self::SpdxEmptyDigest => f.write_str("publish dry-run: SBOM subject digest is empty"),
-            Self::Matrix(ref source) => write!(f, "publish dry-run: {source}"),
-            Self::Sbom(ref source) => {
+            Self::Matrix(source) => write!(f, "publish dry-run: {source}"),
+            Self::Sbom(source) => {
                 write!(f, "publish dry-run: SBOM validation failed: {source}")
             }
-            Self::Notice(ref source) => {
+            Self::Notice(source) => {
                 write!(f, "publish dry-run: NOTICE validation failed: {source}")
             }
             Self::NoBcrLog => f.write_str("publish dry-run: no BCR dry-run log"),
-            Self::ModuleVersion(ref version) => write!(
+            Self::ModuleVersion(version) => write!(
                 f,
                 "publish dry-run: MODULE.bazel module() does not declare version {version:?}, the version dx prints"
             ),
-            Self::Render(ref source) => write!(f, "publish dry-run: cannot render JSON: {source}"),
+            Self::Render(source) => write!(f, "publish dry-run: cannot render JSON: {source}"),
         }
     }
 }
@@ -794,13 +794,13 @@ impl core::error::Error for PublishError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Read { ref source, .. } => Some(source),
-            Self::SpdxJson(ref source) => Some(source),
-            Self::Matrix(ref source) => Some(source),
-            Self::Sbom(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
-            Self::Render(ref source) => Some(source),
+        match self {
+            Self::Read { source, .. } => Some(source),
+            Self::SpdxJson(source) => Some(source),
+            Self::Matrix(source) => Some(source),
+            Self::Sbom(source) => Some(source),
+            Self::Notice(source) => Some(source),
+            Self::Render(source) => Some(source),
             Self::Missing { .. }
             | Self::SpdxNoDigest
             | Self::SpdxEmptyDigest

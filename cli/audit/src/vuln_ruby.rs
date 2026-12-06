@@ -22,7 +22,7 @@ impl GemVersion {
             let _last = segments.pop();
         }
         match segments.last_mut()? {
-            &mut Segment::Num(ref mut value) => *value = value.checked_add(1)?,
+            Segment::Num(value) => *value = value.checked_add(1)?,
             &mut Segment::Text(_) => return None,
         }
         Some(Self { segments })

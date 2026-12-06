@@ -66,49 +66,49 @@ pub(crate) enum HackageError {
 
 impl fmt::Display for HackageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NotTarGz { ref file_name } => write!(f, "{file_name} is not a .tar.gz sdist"),
-            Self::BadFileName { ref file_name } => {
+        match self {
+            Self::NotTarGz { file_name } => write!(f, "{file_name} is not a .tar.gz sdist"),
+            Self::BadFileName { file_name } => {
                 write!(f, "{file_name} is not named <package>-<version>.tar.gz")
             }
             Self::Open {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(f, "cannot open {}: {source}", path.display()),
             Self::ReadCabal {
-                ref member,
-                ref source,
+                member,
+                source,
             } => write!(f, "cannot read {member}: {source}"),
             Self::InvalidSdist {
-                ref file_name,
-                ref source,
+                file_name,
+                source,
             } => {
                 write!(f, "{file_name} is not a valid sdist: {source}")
             }
             Self::CabalMismatch {
-                ref member,
-                ref name,
-                ref declared,
-                ref package,
-                ref version,
+                member,
+                name,
+                declared,
+                package,
+                version,
             } => write!(
                 f,
                 "{member} declares {name} {declared}, but the sdist is named {package} {version}"
             ),
             Self::NoCabal {
-                ref file_name,
-                ref member,
+                file_name,
+                member,
             } => write!(f, "{file_name} has no {member}"),
             Self::PackageMismatch {
-                ref actual,
-                ref expected,
+                actual,
+                expected,
             } => write!(
                 f,
                 "package mismatch: sdist declares {actual}, BUILD declares {expected}"
             ),
             Self::VersionMismatch {
-                ref actual,
-                ref expected,
+                actual,
+                expected,
             } => write!(
                 f,
                 "version mismatch: .cabal declares {actual}, BUILD declares {expected}"
@@ -123,43 +123,43 @@ impl Error for HackageError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
+        match self {
             Self::Open {
-                ref source,
-                path: ref _path,
+                source,
+                path: _path,
             } => Some(source),
             Self::ReadCabal {
-                ref source,
-                member: ref _member,
+                source,
+                member: _member,
             } => Some(source),
             Self::InvalidSdist {
-                ref source,
-                file_name: ref _file_name,
+                source,
+                file_name: _file_name,
             } => Some(source),
             Self::NotTarGz {
-                file_name: ref _file_name,
+                file_name: _file_name,
             }
             | Self::BadFileName {
-                file_name: ref _file_name,
+                file_name: _file_name,
             } => None,
             Self::CabalMismatch {
-                member: ref _member,
-                name: ref _name,
-                declared: ref _declared,
-                package: ref _package,
-                version: ref _version,
+                member: _member,
+                name: _name,
+                declared: _declared,
+                package: _package,
+                version: _version,
             } => None,
             Self::NoCabal {
-                file_name: ref _file_name,
-                member: ref _member,
+                file_name: _file_name,
+                member: _member,
             } => None,
             Self::PackageMismatch {
-                actual: ref _actual,
-                expected: ref _expected,
+                actual: _actual,
+                expected: _expected,
             }
             | Self::VersionMismatch {
-                actual: ref _actual,
-                expected: ref _expected,
+                actual: _actual,
+                expected: _expected,
             } => None,
         }
     }

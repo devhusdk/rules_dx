@@ -163,11 +163,11 @@ pub(crate) fn rust_filter_args(
 }
 
 fn has_false_branch(value: &Value) -> bool {
-    match *value {
-        Value::Object(ref fields) => fields.iter().any(|(key, inner)| {
+    match value {
+        Value::Object(fields) => fields.iter().any(|(key, inner)| {
             (key == "booleanValue" && inner.as_bool() == Some(false)) || has_false_branch(inner)
         }),
-        Value::Array(ref items) => items.iter().any(has_false_branch),
+        Value::Array(items) => items.iter().any(has_false_branch),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
     }
 }

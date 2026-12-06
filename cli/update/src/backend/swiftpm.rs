@@ -24,7 +24,7 @@ pub(super) fn plan(
         });
     }
     let mut command = vec!["package".to_owned(), "update".to_owned()];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(packages) = request {
         command.extend(packages.iter().map(|name| swift_identity(name)));
     }
     let dir = set_dir(workspace, set)?;

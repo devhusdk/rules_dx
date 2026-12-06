@@ -104,12 +104,12 @@ impl Scratch {
             }
             std::fs::create_dir_all(parent)?;
             ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
-            let contents = match file.contents {
-                MirrorContents::Bytes(ref bytes) => {
+            let contents = match &file.contents {
+                MirrorContents::Bytes(bytes) => {
                     write_scratch(&absolute, bytes)?;
                     StagedContents::Bytes
                 }
-                MirrorContents::Link(ref source) => {
+                MirrorContents::Link(source) => {
                     match materialize_file(source, &absolute, LinkPolicy::LinkOrCopy)? {
                         Mechanism::Linked => StagedContents::Linked,
                         Mechanism::Copied => StagedContents::Copied,
@@ -226,8 +226,8 @@ fn held(err: &io::Error) -> bool {
 fn remove_scratch(path: &Path) -> io::Result<()> {
     let mut outcome = std::fs::remove_dir_all(path);
     for delay in SCRATCH_REMOVE_BACKOFF_MS {
-        match outcome {
-            Err(ref err) if held(err) => {}
+        match &outcome {
+            Err(err) if held(err) => {}
             _ => return outcome,
         }
         dx_process_core::make_writable(path);

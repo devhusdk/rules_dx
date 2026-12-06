@@ -231,7 +231,7 @@ enum Binding {
 
 impl Binding {
     const fn extension(&self) -> Option<&Scope> {
-        if let Self::Extension(ref scope) = *self {
+        if let Self::Extension(scope) = self {
             Some(scope)
         } else {
             None
@@ -239,7 +239,7 @@ impl Binding {
     }
 
     const fn rule(&self) -> Option<&String> {
-        if let Self::Rule(ref rule) = *self {
+        if let Self::Rule(rule) = self {
             Some(rule)
         } else {
             None
@@ -258,14 +258,14 @@ fn changes(what: &str) -> dx_error::DxError {
 }
 
 fn render_value(value: &Value, out: &mut String) -> bool {
-    match *value {
-        Value::Str(ref literal) => {
+    match value {
+        Value::Str(literal) => {
             if write!(out, "\"{}\"", literal.value.escape_debug()).is_err() {
                 return false;
             }
         }
-        Value::Ident(ref name) => out.push_str(name),
-        Value::List(ref items) => {
+        Value::Ident(name) => out.push_str(name),
+        Value::List(items) => {
             out.push('[');
             for item in items {
                 if !render_value(item, out) {
@@ -275,7 +275,7 @@ fn render_value(value: &Value, out: &mut String) -> bool {
             }
             out.push(']');
         }
-        Value::Dict(ref entries) => {
+        Value::Dict(entries) => {
             out.push('{');
             for entry in entries {
                 let (key, item) = (&entry.0, &entry.1);
@@ -397,7 +397,7 @@ fn residual(file: &ModuleFile) -> String {
     for call in file.calls() {
         let stripped = strip_comments(source.get(at..call.span.start).unwrap_or_default());
         let mut gap = stripped.trim_end();
-        if let Some(ref binding) = call.binding {
+        if let Some(binding) = &call.binding {
             gap = gap
                 .strip_suffix('=')
                 .map(str::trim_end)
@@ -413,7 +413,7 @@ fn residual(file: &ModuleFile) -> String {
 }
 
 fn string_literal(value: &Value) -> Option<&str> {
-    if let Value::Str(ref literal) = *value {
+    if let Value::Str(literal) = value {
         Some(&literal.value)
     } else {
         None
@@ -421,7 +421,7 @@ fn string_literal(value: &Value) -> Option<&str> {
 }
 
 fn identifier(value: &Value) -> Option<&str> {
-    if let Value::Ident(ref name) = *value {
+    if let Value::Ident(name) = value {
         Some(name)
     } else {
         None
@@ -566,7 +566,7 @@ fn scan(files: &[ModuleFile]) -> Side {
                             2,
                             &["extension_bzl_file", "extension_name"],
                         ));
-                    if let Some(ref binding) = call.binding {
+                    if let Some(binding) = &call.binding {
                         drop(bindings.insert(binding, Binding::Extension(scope)));
                     }
                 }
@@ -582,7 +582,7 @@ fn scan(files: &[ModuleFile]) -> Side {
                         .entry(String::new())
                         .or_default()
                         .push(text("use_repo_rule", 0, &[]));
-                    if let Some(ref binding) = call.binding {
+                    if let Some(binding) = &call.binding {
                         drop(bindings.insert(binding, Binding::Rule(rule)));
                     }
                 }
@@ -603,9 +603,9 @@ fn repo_name(entry: &str) -> String {
 
 fn repo_scope(scope: &Scope, name: String) -> Scope {
     if let Scope::Extension {
-        ref base,
-        name: ref extension,
-    } = *scope
+        base,
+        name: extension,
+    } = scope
     {
         Scope::Repo {
             base: base.clone(),
@@ -739,7 +739,7 @@ pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, S
                         continue;
                     };
                     for value in call.positional.iter().skip(1) {
-                        if let Value::Str(ref name) = *value {
+                        if let Value::Str(name) = value {
                             drop(
                                 repos.insert(
                                     name.value.clone(),
@@ -750,7 +750,7 @@ pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, S
                     }
                     for entry in &call.named {
                         let (alias, value) = (&entry.0, &entry.1);
-                        if let Value::Str(ref name) = *value {
+                        if let Value::Str(name) = value {
                             drop(
                                 repos.insert(alias.clone(), repo_scope(scope, name.value.clone())),
                             );
@@ -789,10 +789,10 @@ fn main_path(label: &str, package: &str, own: &[String]) -> Option<String> {
 }
 
 fn string_values<'value>(value: &'value Value, out: &mut Vec<&'value str>) {
-    match *value {
-        Value::Str(ref literal) => out.push(&literal.value),
-        Value::List(ref items) => items.iter().for_each(|item| string_values(item, out)),
-        Value::Dict(ref entries) => entries.iter().for_each(|entry| {
+    match value {
+        Value::Str(literal) => out.push(&literal.value),
+        Value::List(items) => items.iter().for_each(|item| string_values(item, out)),
+        Value::Dict(entries) => entries.iter().for_each(|entry| {
             string_values(&entry.0, out);
             string_values(&entry.1, out);
         }),
@@ -883,10 +883,10 @@ pub(crate) fn named_files(
 
 pub(crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
     if let Scope::Repo {
-        ref base,
-        ref extension,
-        ref name,
-    } = *repo
+        base,
+        extension,
+        name,
+    } = repo
     {
         changed.matches(&format!("{base}+{extension}+{name}"))
     } else {

@@ -49,22 +49,22 @@ pub(crate) enum HexError {
 
 impl fmt::Display for HexError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::UnknownTool { ref tool } => {
+        match self {
+            Self::UnknownTool { tool } => {
                 write!(f, "hex_deploy: unknown tool \"{tool}\": want mix or rebar3")
             }
-            Self::Paths(ref source) | Self::TempDir(ref source) => {
+            Self::Paths(source) | Self::TempDir(source) => {
                 write!(f, "hex_deploy: {source}")
             }
-            Self::Stage(ref source) => write!(f, "hex_deploy: {source}"),
+            Self::Stage(source) => write!(f, "hex_deploy: {source}"),
             Self::NoAppSrc => f.write_str("hex_deploy: package has no .app.src file; refusing"),
-            Self::Refused(ref message) => f.write_str(message),
-            Self::Io(ref source) => write!(f, "hex_deploy: {source}"),
-            Self::Run(ref source) => write!(f, "hex_deploy: {source}"),
+            Self::Refused(message) => f.write_str(message),
+            Self::Io(source) => write!(f, "hex_deploy: {source}"),
+            Self::Run(source) => write!(f, "hex_deploy: {source}"),
             Self::ToolFailed {
-                ref command,
-                ref status,
-                ref lines,
+                command,
+                status,
+                lines,
             } => {
                 write!(f, "hex_deploy: {command} failed with {status}")?;
                 for line in lines {
@@ -82,17 +82,17 @@ impl Error for HexError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Paths(ref source) | Self::TempDir(ref source) => Some(source),
-            Self::Stage(ref source) => Some(source),
-            Self::Io(ref source) => Some(source),
-            Self::Run(ref source) => Some(source),
-            Self::UnknownTool { tool: ref _tool } => None,
+        match self {
+            Self::Paths(source) | Self::TempDir(source) => Some(source),
+            Self::Stage(source) => Some(source),
+            Self::Io(source) => Some(source),
+            Self::Run(source) => Some(source),
+            Self::UnknownTool { tool: _tool } => None,
             Self::NoAppSrc | Self::Refused(_) => None,
             Self::ToolFailed {
-                command: ref _command,
-                status: ref _status,
-                lines: ref _lines,
+                command: _command,
+                status: _status,
+                lines: _lines,
             } => None,
         }
     }
@@ -454,7 +454,7 @@ mod tests {
         let error = hex_run(&fake, &["hex.publish", "--yes"], scratch.path(), "s3cret")
             .expect_err("publish fails");
         assert!(
-            matches!(error, HexError::ToolFailed { command: ref _command, status: ref _status, lines: ref _lines }),
+            matches!(&error, HexError::ToolFailed { command: _command, status: _status, lines: _lines }),
             "{error:?}"
         );
         let message = error.to_string();

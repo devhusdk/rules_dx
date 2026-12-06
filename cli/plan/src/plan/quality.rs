@@ -1564,7 +1564,7 @@ mod tests {
         );
         let words = ["lint", "--report=sarif"];
         let error = parse(&strings(&words)).unwrap_err();
-        let ArgsError::Usage { ref text } = error else {
+        let ArgsError::Usage { text } = &error else {
             panic!("--report=sarif: want Usage, got {error:?}");
         };
         assert!(text.contains("report"), "{text}");

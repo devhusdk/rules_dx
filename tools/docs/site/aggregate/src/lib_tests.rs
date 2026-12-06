@@ -100,13 +100,13 @@ fn parse_needs_a_shard_and_every_output() {
         }
     );
     let no_shard = parse(&full[4..]).unwrap_err();
-    assert!(matches!(no_shard, ArgsError::Required { ref flag } if flag == "--shard"));
+    assert!(matches!(&no_shard, ArgsError::Required { flag } if flag == "--shard"));
     assert_eq!(no_shard.to_string(), "--shard is required");
     let no_records = parse(&full[..12]).unwrap_err();
-    assert!(matches!(no_records, ArgsError::Required { ref flag } if flag == "--records"));
+    assert!(matches!(&no_records, ArgsError::Required { flag } if flag == "--records"));
     assert_eq!(no_records.to_string(), "--records is required");
     let unknown = parse(&args(&["--x", "y"])).unwrap_err();
-    assert!(matches!(unknown, ArgsError::Unknown { ref flag } if flag == "--x"));
+    assert!(matches!(&unknown, ArgsError::Unknown { flag } if flag == "--x"));
     assert_eq!(unknown.to_string(), "unknown argument '--x'");
     let no_value = parse(&args(&["--shard"])).unwrap_err();
     assert!(matches!(no_value, ArgsError::MissingValue { .. }));
@@ -268,7 +268,7 @@ fn without_a_source_url_the_source_is_plain_text() {
 #[test]
 fn duplicate_pages_and_empty_shards_fail() {
     let error = render(&[shard(), shard()], "").unwrap_err();
-    assert!(matches!(error, AggregateError::DuplicatePage { ref id } if id == "rust:demo:VERSION"));
+    assert!(matches!(&error, AggregateError::DuplicatePage { id } if id == "rust:demo:VERSION"));
     assert_eq!(
         error.to_string(),
         "two shards define the API page for 'rust:demo:VERSION'"

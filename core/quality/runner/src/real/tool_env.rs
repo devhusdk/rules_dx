@@ -369,14 +369,14 @@ pub(super) fn apply(
         std::env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
     let roots = (utf8(tool_id, scratch.root())?, utf8(tool_id, &exec_root)?);
     for change in &changes {
-        let (key, value, planned) = match *change {
+        let (key, value, planned) = match change {
             Change::MakeDir(rel) => {
                 let dir = scratch.root().join(rel);
                 std::fs::create_dir_all(&dir)
                     .map_err(|err| execution(tool_id, format!("{}: {err}", dir.display())))?;
                 continue;
             }
-            Change::Set(key, value, ref planned) => (key, value, planned),
+            Change::Set(key, value, planned) => (key, value, planned),
             Change::Absolute(_) | Change::Unset(_) | Change::UnsetPrefix(_) => {
                 edit(env, change, &exec_root);
                 continue;
@@ -384,12 +384,12 @@ pub(super) fn apply(
         };
         let resolved = match planned.as_deref() {
             Some(text) => PathBuf::from(quality_exec::expanded(text, roots.0, roots.1)),
-            None => match host_value(value) {
+            None => match host_value(*value) {
                 Some(found) => found,
                 None => continue,
             },
         };
-        prepare(tool_id, value, &resolved)?;
+        prepare(tool_id, *value, &resolved)?;
         set(env, key, resolved.into_os_string());
     }
     Ok(())

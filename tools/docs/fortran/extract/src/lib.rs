@@ -81,32 +81,32 @@ pub enum FortranExtractError {
 impl fmt::Display for FortranExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "FORD JSON is malformed: {error}"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::Json(ref error) => error.fmt(f),
+        match self {
+            Self::Read(error) => error.fmt(f),
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(error) => write!(f, "FORD JSON is malformed: {error}"),
+            Self::NotObject { at } => write!(f, "{at} is not an object"),
+            Self::Json(error) => error.fmt(f),
             Self::UnsupportedFormat { found } => write!(
                 f,
                 "FORD JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownKind { ref at, ref kind } => {
+            Self::UnknownKind { at, kind } => {
                 write!(f, "{at} has unknown kind '{kind}'")
             }
-            Self::ReturnsNotObject { ref at } => {
+            Self::ReturnsNotObject { at } => {
                 write!(f, "{at} 'returns' is neither null nor an object")
             }
-            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
-            Self::RepeatedPath { ref at, ref path } => {
+            Self::EmptyPathOrName { at } => write!(f, "{at} has an empty path or name"),
+            Self::RepeatedPath { at, path } => {
                 write!(f, "{at} repeats the path '{path}'")
             }
-            Self::NoPublicApi { ref package } => write!(
+            Self::NoPublicApi { package } => write!(
                 f,
                 "FORD JSON lists no public Fortran API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -124,11 +124,11 @@ impl Error for FortranExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Json(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::InvalidPackage { .. }
             | Self::NotObject { .. }
             | Self::UnsupportedFormat { .. }
@@ -276,9 +276,9 @@ fn returns(
     at: &str,
     incomplete: &mut Vec<String>,
 ) -> Result<Option<Returns>, FortranExtractError> {
-    match *field(object, "returns", at)? {
+    match field(object, "returns", at)? {
         Value::Null => Ok(None),
-        Value::Object(ref returns) => {
+        Value::Object(returns) => {
             let returns_at = format!("{at} returns");
             let doc = normalize(&string(returns, "doc", &returns_at)?);
             if doc.is_empty() {

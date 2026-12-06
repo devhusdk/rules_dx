@@ -997,11 +997,11 @@ fn module_change(
             .get(path)
             .ok_or_else(|| dx_error::DxError::failure(format!("workspace input {path}")))?;
         for target in targets {
-            match *target {
-                Named::Scope(ref scope) => {
+            match target {
+                Named::Scope(scope) => {
                     scopes.insert(scope.clone());
                 }
-                Named::Module(ref module) => {
+                Named::Module(module) => {
                     modules.insert(module.clone());
                 }
             }
@@ -1125,7 +1125,7 @@ fn module_change(
                 )));
             }
             for value in &call.positional {
-                let dx_module_bazel::Value::Str(ref label) = *value else {
+                let dx_module_bazel::Value::Str(label) = value else {
                     return Err(dx_error::DxError::failure(format!(
                         "{ROOT_MODULE} {} has no literal target pattern",
                         call.name
@@ -1289,13 +1289,13 @@ fn unowned(
     path: &str,
     fallback: &Fallback,
 ) -> Option<(String, String)> {
-    let (scope, reason) = match *fallback {
+    let (scope, reason) = match fallback {
         Fallback::Keep => return None,
         Fallback::Nearest => (
             dx_adopt::nearest_package_pattern(workspace, path),
             format!("unowned {path}"),
         ),
-        Fallback::Package { ref scope, ref reason } => (scope.clone(), reason.clone()),
+        Fallback::Package { scope, reason } => (scope.clone(), reason.clone()),
     };
     if scope == "//..." || graph.selects_any_rule(&scope) {
         Some((scope, reason))
@@ -1419,18 +1419,18 @@ fn widen_impact(
     };
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (path, effect) in &impact {
-        let (names, packages) = match *effect {
-            dx_adopt::BzlImpact::Global(ref reason) => {
+        let (names, packages) = match effect {
+            dx_adopt::BzlImpact::Global(reason) => {
                 push_widened(widened, "//...".to_owned(), reason.clone());
                 continue;
             }
-            dx_adopt::BzlImpact::Packages(ref packages) => (None, packages),
-            dx_adopt::BzlImpact::Extensions { ref names, ref packages } => (Some(names), packages),
+            dx_adopt::BzlImpact::Packages(packages) => (None, packages),
+            dx_adopt::BzlImpact::Extensions { names, packages } => (Some(names), packages),
             dx_adopt::BzlImpact::Aspect {
-                ref reason,
-                ref aspects,
-                ref names,
-                ref packages,
+                reason,
+                aspects,
+                names,
+                packages,
             } => {
                 push_aspect_widened(aspect_widened, reason.clone(), aspects.iter().cloned());
                 (Some(names), packages)
@@ -1483,7 +1483,7 @@ pub fn resolve_affected(
     let rc_files = workspace_rc_files(workspace, startup_options);
     for change in changes {
         let mut paths = vec![change.path.clone()];
-        if let Some(ref from) = change.from {
+        if let Some(from) = &change.from {
             paths.push(from.clone());
         }
         for path in paths {
@@ -1732,7 +1732,7 @@ pub fn resolve_affected(
                 repos,
             });
         }
-        if let Some(ref update) = update {
+        if let Some(update) = &update {
             let mut seeds = if update.modules.is_empty() {
                 Vec::new()
             } else {
@@ -1775,13 +1775,13 @@ pub fn resolve_affected(
             for entry in locks {
                 let (hub, change) = (&entry.0, &entry.1);
                 let LockChange {
-                    ref crates,
-                    ref aliases,
-                    ref pip,
-                    ref maven,
-                    ref go,
-                    ref npm,
-                } = *change;
+                    crates,
+                    aliases,
+                    pip,
+                    maven,
+                    go,
+                    npm,
+                } = change;
                 if gem_hubs.contains(hub) {
                     seeds.extend(lock_inputs::gem_seeds(loaded.external_inputs(), hub));
                     repos.extend(crates.keys().map(|name| format!("@{hub}//:{name}")));

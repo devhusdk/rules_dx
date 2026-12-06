@@ -517,7 +517,7 @@ mod tests {
 
     fn host_drift(workflows: &[(&str, String)], consumer: &str, actionlint: &str) -> Vec<String> {
         let mut problems = Vec::new();
-        for &(path, ref text) in workflows {
+        for (path, text) in workflows {
             let document = ci_workflow::parse(path, text).unwrap();
             if document["jobs"]["hosts"]["uses"].as_str()
                 != Some(format!("./{HOSTS_WORKFLOW}").as_str())
@@ -575,7 +575,7 @@ mod tests {
         let edit = |from: &str, to: &str| -> Vec<(&'static str, String)> {
             workflows
                 .iter()
-                .map(|&(path, ref text)| (path, text.replacen(from, to, 1)))
+                .map(|(path, text)| (*path, text.replacen(from, to, 1)))
                 .collect()
         };
         let listed = edit(

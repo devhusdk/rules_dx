@@ -11,7 +11,7 @@ fn quote(text: &str) -> String {
 
 fn unix_wrapper(binary: &str, args: &[String], env: &[(String, String)]) -> String {
     let mut out = String::from("#!/bin/sh\n");
-    for &(ref key, ref value) in env {
+    for (key, value) in env {
         out.push_str(&format!("{key}={}\nexport {key}\n", quote(value)));
     }
     out.push_str("unset PATH\n");
@@ -33,7 +33,7 @@ fn windows_wrapper(
             .any(|ch| matches!(ch, '%' | '"' | '^' | '!' | '\n' | '\r'))
     };
     let mut out = String::from("@echo off\r\n");
-    for &(ref key, ref value) in env {
+    for (key, value) in env {
         if bad(key) || bad(value) {
             return Err(format!("unsafe character in {key} value"));
         }

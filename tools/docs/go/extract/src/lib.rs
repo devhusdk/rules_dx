@@ -78,27 +78,27 @@ pub enum GoExtractError {
 impl fmt::Display for GoExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::EmptyName { ref at } => write!(f, "{at} has an empty name"),
-            Self::InvalidImportpath { ref importpath } => {
+        match self {
+            Self::EmptyName { at } => write!(f, "{at} has an empty name"),
+            Self::InvalidImportpath { importpath } => {
                 write!(f, "Go doc JSON has an invalid importpath '{importpath}'")
             }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "Go doc JSON is malformed: {error}"),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Json(error) => error.fmt(f),
+            Self::Malformed(error) => write!(f, "Go doc JSON is malformed: {error}"),
             Self::NoSymbols => f.write_str("Go doc JSON lists no exported symbols"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::Read(ref error) => error.fmt(f),
-            Self::ReceiverMismatch { ref at, ref name } => write!(
+            Self::NotObject { at } => write!(f, "{at} is not an object"),
+            Self::Read(error) => error.fmt(f),
+            Self::ReceiverMismatch { at, name } => write!(
                 f,
                 "{at} '{name}' has a receiver that does not match its kind"
             ),
-            Self::UnknownKind { ref at, ref kind } => {
+            Self::UnknownKind { at, kind } => {
                 write!(f, "{at} has unknown kind '{kind}'")
             }
             Self::UnknownTypeKind {
-                ref at,
-                ref type_kind,
+                at,
+                type_kind,
             } => {
                 write!(f, "{at} has unknown type_kind '{type_kind}'")
             }
@@ -106,7 +106,7 @@ impl fmt::Display for GoExtractError {
                 f,
                 "Go doc JSON schema {found} is not supported, expected {SCHEMA}"
             ),
-            Self::Write(ref error) => error.fmt(f),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -124,11 +124,11 @@ impl Error for GoExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Json(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::NotObject { .. }
             | Self::UnsupportedSchema { .. }
             | Self::InvalidImportpath { .. }

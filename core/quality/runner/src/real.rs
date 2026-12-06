@@ -121,13 +121,13 @@ impl RealBackend {
     }
 
     pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
-        let (&RunnerError::ToolExecution {
-            ref tool_id,
-            ref detail,
+        let (RunnerError::ToolExecution {
+            tool_id,
+            detail,
         }
-        | &RunnerError::ToolOutput {
-            ref tool_id,
-            ref detail,
+        | RunnerError::ToolOutput {
+            tool_id,
+            detail,
         }) = &err
         else {
             return err;
@@ -205,7 +205,7 @@ impl RealBackend {
         let socket_dir = if cfg!(unix) && tool_env::short_tmp(tool_id) {
             let short = quality_exec::scratch::ShortTmp::create()
                 .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
-            for &mut (ref key, ref mut value) in &mut env {
+            for (key, value) in &mut env {
                 if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
                     short.path().as_os_str().clone_into(value);
                 }
@@ -368,12 +368,12 @@ fn dependency_failure(
 ) -> RunnerError {
     let mut names: Vec<String> = resolve_pairs
         .iter()
-        .filter(|&&(_, ref absolute)| {
+        .filter(|&(_, absolute)| {
             reported
                 .iter()
                 .any(|reported_name| reported_name.as_str() == absolute.to_string_lossy())
         })
-        .map(|&(ref workspace, _)| workspace.clone())
+        .map(|(workspace, _)| workspace.clone())
         .collect();
     names.sort();
     names.dedup();
@@ -410,7 +410,7 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
         .unwrap_or_default()
         .join("\n");
     let already = matches!(&err,
-        &RunnerError::ToolOutput { ref detail, .. } | &RunnerError::ToolExecution { ref detail, .. }
+        RunnerError::ToolOutput { detail, .. } | RunnerError::ToolExecution { detail, .. }
         if detail.contains(&tail));
     if tail.is_empty() || already {
         return err;
@@ -445,8 +445,8 @@ fn reanchor(
 ) -> Result<PathBuf, RunnerError> {
     pairs
         .iter()
-        .find(|&&(ref known, _)| known == workspace)
-        .map(|&(_, ref absolute)| absolute.clone())
+        .find(|&(known, _)| known == workspace)
+        .map(|(_, absolute)| absolute.clone())
         .ok_or_else(|| RunnerError::UnplaceableFinding {
             tool_id: tool_id.to_owned(),
             detail: format!("finding names unstaged file: {workspace}"),
@@ -497,7 +497,7 @@ fn base_env(
     let extra: Vec<(OsString, OsString)> = tool
         .extra_env
         .iter()
-        .map(|&(ref key, ref value)| (OsString::from(key), OsString::from(value)))
+        .map(|(key, value)| (OsString::from(key), OsString::from(value)))
         .collect();
     let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     let mut env = exec::hermetic_env(scratch.root(), &extra, &ambient);
@@ -510,7 +510,7 @@ fn base_env(
             let wrapper_env = launcher_env(&helper.name, &helper.binary);
             let vars: Vec<(String, String)> = wrapper_env
                 .iter()
-                .map(|&(ref key, ref value)| {
+                .map(|(key, value)| {
                     (
                         key.to_string_lossy().into_owned(),
                         value.to_string_lossy().into_owned(),
@@ -526,7 +526,7 @@ fn base_env(
             )
             .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
         }
-        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+        env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
         env.push((OsString::from("PATH"), dir.into_os_string()));
     }
     Ok(env)

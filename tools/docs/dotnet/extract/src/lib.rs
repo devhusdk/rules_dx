@@ -67,58 +67,58 @@ enum DotnetExtractError {
 
 impl fmt::Display for DotnetExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Flag(ref error) => error.fmt(f),
-            Self::UnknownLanguage { ref language } => {
+        match self {
+            Self::Flag(error) => error.fmt(f),
+            Self::UnknownLanguage { language } => {
                 write!(f, "--language must be csharp or fsharp, got '{language}'")
             }
-            Self::Io(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::MalformedApi(ref error) => write!(f, "API JSON is malformed: {error}"),
-            Self::UnsupportedSchema { ref schema } => write!(
+            Self::Io(error) => error.fmt(f),
+            Self::Sources(error) => error.fmt(f),
+            Self::MalformedApi(error) => write!(f, "API JSON is malformed: {error}"),
+            Self::UnsupportedSchema { schema } => write!(
                 f,
                 "API JSON schema '{schema}' is not supported, expected '{SCHEMA}'"
             ),
             Self::NoSchema => f.write_str("API JSON has no schema"),
-            Self::ApiShape(ref error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
+            Self::ApiShape(error) => write!(f, "API JSON does not match {SCHEMA}: {error}"),
             Self::LanguageMismatch {
-                ref found,
-                ref expected,
+                found,
+                expected,
             } => {
                 write!(f, "API JSON language '{found}' does not match '{expected}'")
             }
             Self::NoItems => f.write_str("API JSON has no public items"),
-            Self::DuplicateDocId { ref doc_id } => write!(f, "duplicate doc id '{doc_id}'"),
+            Self::DuplicateDocId { doc_id } => write!(f, "duplicate doc id '{doc_id}'"),
             Self::UnknownParent {
-                ref doc_id,
-                ref parent,
+                doc_id,
+                parent,
             } => {
                 write!(f, "'{doc_id}' has unknown parent '{parent}'")
             }
-            Self::ParentCycle { ref doc_id } => write!(f, "parent cycle at '{doc_id}'"),
+            Self::ParentCycle { doc_id } => write!(f, "parent cycle at '{doc_id}'"),
             Self::IdCollision {
-                ref other,
-                ref doc_id,
-                ref id,
+                other,
+                doc_id,
+                id,
             } => write!(
                 f,
                 "id collision after case folding between '{other}' and '{doc_id}': {id}"
             ),
-            Self::EmptyName { ref doc_id } => write!(f, "'{doc_id}' has an empty name"),
-            Self::UnknownKind { ref kind } => write!(f, "unknown item kind '{kind}'"),
+            Self::EmptyName { doc_id } => write!(f, "'{doc_id}' has an empty name"),
+            Self::UnknownKind { kind } => write!(f, "unknown item kind '{kind}'"),
             Self::UndeclaredSource {
-                ref doc_id,
-                ref file,
+                doc_id,
+                file,
             } => write!(
                 f,
                 "'{doc_id}' is declared in '{file}', which is not a declared source"
             ),
-            Self::NoId { ref doc_id } => write!(f, "no id for '{doc_id}'"),
-            Self::InvalidIr(ref error) => {
+            Self::NoId { doc_id } => write!(f, "no id for '{doc_id}'"),
+            Self::InvalidIr(error) => {
                 f.write_str("invalid IR: ")?;
                 fmt::Debug::fmt(error, f)
             }
-            Self::Write(ref error) => error.fmt(f),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -133,19 +133,19 @@ impl Error for DotnetExtractError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        if let Self::Flag(ref error) = *self {
+        if let Self::Flag(error) = self {
             return Some(error);
         }
-        if let Self::Io(ref error) = *self {
+        if let Self::Io(error) = self {
             return Some(error);
         }
-        if let Self::Sources(ref error) = *self {
+        if let Self::Sources(error) = self {
             return Some(error);
         }
-        if let Self::MalformedApi(ref error) | Self::ApiShape(ref error) = *self {
+        if let Self::MalformedApi(error) | Self::ApiShape(error) = self {
             return Some(error);
         }
-        if let Self::Write(ref error) = *self {
+        if let Self::Write(error) = self {
             return Some(error);
         }
         None

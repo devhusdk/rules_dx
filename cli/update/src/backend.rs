@@ -424,8 +424,8 @@ fn node_tool(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match *path {
-        Some(ref absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
+    match path {
+        Some(absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: set.name.clone(),
             tool,
@@ -831,10 +831,10 @@ fn with_env(env: &mut Vec<(String, String)>, extra: &[(String, String)]) {
 }
 
 fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPlan {
-    match plan {
-        BackendPlan::Run { ref mut env, .. } => with_env(env, extra),
-        BackendPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
-        BackendPlan::Sequence(ref mut runs) => runs
+    match &mut plan {
+        BackendPlan::Run { env, .. } => with_env(env, extra),
+        BackendPlan::Staged(run) => with_env(&mut run.env, extra),
+        BackendPlan::Sequence(runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         BackendPlan::Noop => {}
@@ -843,10 +843,10 @@ fn plan_with_env(mut plan: BackendPlan, extra: &[(String, String)]) -> BackendPl
 }
 
 fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan {
-    match plan {
-        CheckPlan::Run { ref mut env, .. } => with_env(env, extra),
-        CheckPlan::Staged(ref mut run) => with_env(&mut run.env, extra),
-        CheckPlan::Sequence(ref mut runs) => runs
+    match &mut plan {
+        CheckPlan::Run { env, .. } => with_env(env, extra),
+        CheckPlan::Staged(run) => with_env(&mut run.env, extra),
+        CheckPlan::Sequence(runs) => runs
             .iter_mut()
             .for_each(|run| with_env(&mut run.env, extra)),
         CheckPlan::Pinned | CheckPlan::Unavailable => {}
@@ -1136,8 +1136,8 @@ fn closure_path(
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match *path {
-        Some(ref absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
+    match path {
+        Some(absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: name.to_owned(),
             tool: "uv",

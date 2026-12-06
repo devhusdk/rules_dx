@@ -85,39 +85,39 @@ pub enum Problem {
 impl fmt::Display for Problem {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Yaml(ref source) => write!(f, "not valid workflow YAML: {source}"),
+        match self {
+            Self::Yaml(source) => write!(f, "not valid workflow YAML: {source}"),
             Self::NotString(field) => write!(f, "{field} is not a string"),
             Self::NotList(field) => write!(f, "{field} is not a list"),
-            Self::CheckList(ref source) => {
+            Self::CheckList(source) => {
                 write!(f, "a check platform list is not a JSON list: {source}")
             }
-            Self::HostLine(ref line) => write!(f, "host line {line:?} is not `platform runner`"),
-            Self::MatrixPlatform { ref job } => write!(
+            Self::HostLine(line) => write!(f, "host line {line:?} is not `platform runner`"),
+            Self::MatrixPlatform { job } => write!(
                 f,
                 "job {job} runs on matrix.platform, but its matrix.platform is neither {HOSTS_PLATFORMS} nor a list of hosts"
             ),
             Self::NoJobs => f.write_str("declares no jobs"),
-            Self::NoRunsOn { ref job } => write!(f, "job {job} has no string runs-on"),
-            Self::UnknownRunner { ref job, ref label } => write!(
+            Self::NoRunsOn { job } => write!(f, "job {job} has no string runs-on"),
+            Self::UnknownRunner { job, label } => write!(
                 f,
                 "job {job} runs on {label}, which no host in {HOSTS_TABLE} uses"
             ),
-            Self::UnterminatedTag { ref job } => {
+            Self::UnterminatedTag { job } => {
                 write!(f, "job {job} has an unterminated attr(tags,")
             }
-            Self::TagPattern { ref job, ref tag } => write!(
+            Self::TagPattern { job, tag } => write!(
                 f,
                 "job {job} selects tests by tag pattern {tag:?}, which the support matrix reader does not understand"
             ),
-            Self::NoMatrixInclude { ref job } => write!(f, "job {job} has no matrix.include"),
-            Self::MatrixExclude { ref job } => write!(
+            Self::NoMatrixInclude { job } => write!(f, "job {job} has no matrix.include"),
+            Self::MatrixExclude { job } => write!(
                 f,
                 "job {job} has matrix.exclude, so the reader cannot tell which cells run"
             ),
             Self::PlatformWithoutRunner {
-                ref job,
-                ref platform,
+                job,
+                platform,
             } => write!(
                 f,
                 "job {job} has platform {platform} with no matrix.include runner"
@@ -146,9 +146,9 @@ impl core::error::Error for WorkflowError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self.problem {
-            Problem::Yaml(ref source) => Some(source),
-            Problem::CheckList(ref source) => Some(source),
+        match &self.problem {
+            Problem::Yaml(source) => Some(source),
+            Problem::CheckList(source) => Some(source),
             Problem::NotString(_)
             | Problem::NotList(_)
             | Problem::HostLine(_)

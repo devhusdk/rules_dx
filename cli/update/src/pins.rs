@@ -102,9 +102,9 @@ pub fn outdated(
             github::latest_tag(&followed.repo, &followed.tag_prefix, github_base, fetch)
                 .map_err(|error| error.to_string())
         });
-        match *newest {
-            Ok(ref fresh) => push_newer(&mut found, &package, followed.version, fresh.clone()),
-            Err(ref reason) => found.errors.push(problem(&package, reason.clone())),
+        match newest {
+            Ok(fresh) => push_newer(&mut found, &package, followed.version, fresh.clone()),
+            Err(reason) => found.errors.push(problem(&package, reason.clone())),
         }
     }
     found
@@ -299,8 +299,8 @@ pub fn render(pins: &Value) -> Result<String, DxError> {
 }
 
 fn sorted(value: &Value) -> Value {
-    match *value {
-        Value::Object(ref map) => {
+    match value {
+        Value::Object(map) => {
             let ordered: BTreeMap<&String, Value> = map
                 .iter()
                 .map(|(name, child)| (name, sorted(child)))
@@ -311,8 +311,8 @@ fn sorted(value: &Value) -> Value {
             }
             Value::Object(out)
         }
-        Value::Array(ref items) => Value::Array(items.iter().map(sorted).collect()),
-        ref other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+        other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
             other.clone()
         }
     }

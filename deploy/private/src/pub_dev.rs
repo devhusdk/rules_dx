@@ -88,14 +88,14 @@ pub(crate) struct PubApiCheck<'api> {
 
 impl fmt::Display for PubError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Stage(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::Io(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::TempDir(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::Refused(ref message) => formatter.write_str(message),
+        match self {
+            Self::Stage(source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Io(source) => write!(formatter, "pub_deploy: {source}"),
+            Self::TempDir(source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Refused(message) => formatter.write_str(message),
             Self::NameMismatch {
-                ref found,
-                ref target,
+                found,
+                target,
             } => write!(
                 formatter,
                 "pub_deploy: {} is {}, target is {target}; refusing",
@@ -105,15 +105,15 @@ impl fmt::Display for PubError {
             Self::NoChangelog => {
                 formatter.write_str("pub_deploy: package has no CHANGELOG.md; pub.dev wants one")
             }
-            Self::NoChangelogHeading { ref version } => write!(
+            Self::NoChangelogHeading { version } => write!(
                 formatter,
                 "pub_deploy: CHANGELOG.md has no heading for version {version}"
             ),
-            Self::Run(ref source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Run(source) => write!(formatter, "pub_deploy: {source}"),
             Self::ToolFailed {
                 step,
-                ref status,
-                ref lines,
+                status,
+                lines,
             } => {
                 write!(formatter, "pub_deploy: {step} failed with {status}")?;
                 for line in lines {
@@ -124,25 +124,25 @@ impl fmt::Display for PubError {
             Self::ToolNotFound { tool } => {
                 write!(formatter, "pub_deploy: '{tool}' CLI not found on PATH")
             }
-            Self::InvalidBaseline { ref baseline } => {
+            Self::InvalidBaseline { baseline } => {
                 write!(formatter, "pub_deploy: invalid api_baseline '{baseline}'")
             }
             #[cfg(unix)]
-            Self::FlutterSdk(ref source) => write!(formatter, "pub_deploy: flutter SDK: {source}"),
+            Self::FlutterSdk(source) => write!(formatter, "pub_deploy: flutter SDK: {source}"),
             #[cfg(unix)]
-            Self::BadFlutterDart { ref path } => {
+            Self::BadFlutterDart { path } => {
                 write!(formatter, "pub_deploy: bad flutter dart {}", path.display())
             }
             #[cfg(not(unix))]
             Self::FlutterUnsupported => {
                 formatter.write_str("pub_deploy: flutter SDK trees are not supported here")
             }
-            Self::BaselineExport(ref source) => {
+            Self::BaselineExport(source) => {
                 write!(formatter, "pub_deploy: api compat: {source}")
             }
-            Self::JoinPaths(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::Apitool(ref source) => write!(formatter, "pub_deploy: dart_apitool: {source}"),
-            Self::ApiCheck(ref source) => write!(formatter, "{source}"),
+            Self::JoinPaths(source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Apitool(source) => write!(formatter, "pub_deploy: dart_apitool: {source}"),
+            Self::ApiCheck(source) => write!(formatter, "{source}"),
         }
     }
 }
@@ -153,15 +153,15 @@ impl error::Error for PubError {
     }
 
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::ApiCheck(ref source) | Self::BaselineExport(ref source) => Some(source),
-            Self::Apitool(ref source) | Self::Run(ref source) => Some(source),
+        match self {
+            Self::ApiCheck(source) | Self::BaselineExport(source) => Some(source),
+            Self::Apitool(source) | Self::Run(source) => Some(source),
             #[cfg(unix)]
-            Self::FlutterSdk(ref source) => Some(source),
-            Self::TempDir(ref source) => Some(source),
-            Self::Io(ref source) => Some(source),
-            Self::JoinPaths(ref source) => Some(source),
-            Self::Stage(ref source) => Some(source),
+            Self::FlutterSdk(source) => Some(source),
+            Self::TempDir(source) => Some(source),
+            Self::Io(source) => Some(source),
+            Self::JoinPaths(source) => Some(source),
+            Self::Stage(source) => Some(source),
             #[cfg(not(unix))]
             Self::FlutterUnsupported => None,
             #[cfg(unix)]

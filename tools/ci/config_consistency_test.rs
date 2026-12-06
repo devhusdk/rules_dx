@@ -482,8 +482,8 @@ mod tests {
     /// Extension results and facts in `lock` that differ by host: CRLF text and absolute inputs.
     fn host_dependent_values(lock: &serde_json::Value) -> Vec<String> {
         fn walk(at: &str, value: &serde_json::Value, found: &mut Vec<String>) {
-            match *value {
-                serde_json::Value::String(ref text) => {
+            match value {
+                serde_json::Value::String(text) => {
                     let file = text.strip_prefix("FILE:").unwrap_or_default();
                     let drive =
                         file.as_bytes().get(1..3) == Some(b":/") || file.get(1..3) == Some(":\\");
@@ -491,12 +491,12 @@ mod tests {
                         found.push(at.to_owned());
                     }
                 }
-                serde_json::Value::Array(ref items) => {
+                serde_json::Value::Array(items) => {
                     for item in items {
                         walk(at, item, found);
                     }
                 }
-                serde_json::Value::Object(ref fields) => {
+                serde_json::Value::Object(fields) => {
                     for (key, item) in fields {
                         walk(&format!("{at}/{key}"), item, found);
                     }
@@ -672,18 +672,18 @@ mod tests {
     }
 
     fn bazel_config_values(value: &serde_json::Value, found: &mut Vec<String>) {
-        match *value {
-            serde_json::Value::String(ref text) => {
+        match value {
+            serde_json::Value::String(text) => {
                 for line in text.lines().filter(|line| line.contains("BAZEL_CONFIG=")) {
                     found.extend(workflow_bazel_configs(line));
                 }
             }
-            serde_json::Value::Array(ref items) => {
+            serde_json::Value::Array(items) => {
                 for item in items {
                     bazel_config_values(item, found);
                 }
             }
-            serde_json::Value::Object(ref map) => {
+            serde_json::Value::Object(map) => {
                 for (key, item) in map {
                     if let (true, Some(text)) = (key == "BAZEL_CONFIG", item.as_str()) {
                         found.extend(workflow_bazel_configs(text));

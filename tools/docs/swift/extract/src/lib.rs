@@ -104,25 +104,25 @@ pub struct Options {
 impl fmt::Display for SwiftExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::BadGraph(ref error) => write!(f, "bad symbol graph: {error}"),
+        match self {
+            Self::Io(error) => error.fmt(f),
+            Self::Sources(error) => error.fmt(f),
+            Self::BadGraph(error) => write!(f, "bad symbol graph: {error}"),
             Self::BadExtensionGraph {
-                ref module,
-                ref other,
-                ref source,
+                module,
+                other,
+                source,
             } => write!(f, "bad symbol graph for {module}@{other}: {source}"),
             Self::WrongModule {
-                ref found,
-                ref module,
+                found,
+                module,
             } => {
                 write!(f, "symbol graph is for module '{found}', not '{module}'")
             }
             Self::EmptyPath => f.write_str("a symbol has an empty path"),
             Self::SourceOutOfRange { index } => write!(f, "source index {index} is out of range"),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -140,12 +140,12 @@ impl Error for SwiftExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::BadGraph(ref error) => Some(error),
-            Self::BadExtensionGraph { ref source, .. } => Some(source),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Sources(error) => Some(error),
+            Self::BadGraph(error) => Some(error),
+            Self::BadExtensionGraph { source, .. } => Some(source),
+            Self::Write(error) => Some(error),
             Self::WrongModule { .. }
             | Self::EmptyPath
             | Self::SourceOutOfRange { .. }

@@ -54,10 +54,10 @@ enum Frame {
 }
 
 fn take_key(stack: &mut [Frame]) -> Option<String> {
-    match *stack.last_mut()? {
+    match stack.last_mut()? {
         Frame::Map {
-            ref mut expecting_key,
-            ref mut pending,
+            expecting_key,
+            pending,
         } => {
             if *expecting_key {
                 *expecting_key = false;
@@ -75,9 +75,9 @@ fn take_key(stack: &mut [Frame]) -> Option<String> {
 fn set_key(stack: &mut [Frame], key: String) {
     if let Some(last) = stack.last_mut()
         && let Frame::Map {
-            ref mut expecting_key,
-            ref mut pending,
-        } = *last
+            expecting_key,
+            pending,
+        } = last
     {
         *expecting_key = false;
         *pending = Some(key);

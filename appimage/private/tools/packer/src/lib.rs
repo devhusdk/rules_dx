@@ -318,14 +318,14 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
 
     let mut libs = Vec::new();
     for entry in &request.entries {
-        match *entry {
-            Entry::Lib(ref src) => {
+        match entry {
+            Entry::Lib(src) => {
                 let dest = app.join("usr/lib").join(base(src)?);
                 copy(src, &dest)?;
                 libs.push(dest);
             }
-            Entry::Notice(ref src) => copy(src, &licenses.join(base(src)?))?,
-            Entry::Data { ref rel, ref src } => copy(src, &share.join(rel))?,
+            Entry::Notice(src) => copy(src, &licenses.join(base(src)?))?,
+            Entry::Data { rel, src } => copy(src, &share.join(rel))?,
         }
     }
 

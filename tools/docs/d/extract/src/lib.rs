@@ -83,20 +83,20 @@ pub struct Sections {
 impl fmt::Display for DExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::InvalidIr(ref error) => {
+        match self {
+            Self::InvalidIr(error) => {
                 f.write_str("invalid IR: ")?;
                 fmt::Debug::fmt(error, f)
             }
-            Self::Malformed(ref error) => write!(f, "bad JSON: {error}"),
-            Self::NoModuleName { ref file } => write!(f, "module in '{file}' has no name"),
+            Self::Malformed(error) => write!(f, "bad JSON: {error}"),
+            Self::NoModuleName { file } => write!(f, "module in '{file}' has no name"),
             Self::NotArray => f.write_str("compiler JSON is not an array"),
-            Self::NotInManifest { ref file } => {
+            Self::NotInManifest { file } => {
                 write!(f, "module file '{file}' is not in the srcs manifest")
             }
-            Self::Read(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::Write(ref error) => error.fmt(f),
+            Self::Read(error) => error.fmt(f),
+            Self::Sources(error) => error.fmt(f),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -109,11 +109,11 @@ impl Error for DExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Malformed(error) => Some(error),
+            Self::Read(error) => Some(error),
+            Self::Sources(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::InvalidIr(_)
             | Self::NoModuleName { .. }
             | Self::NotArray

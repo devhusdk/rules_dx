@@ -81,10 +81,10 @@ struct Builder<'file> {
 
 impl fmt::Display for ArgsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Flag(ref error) => fmt::Display::fmt(error, f),
-            Self::NotPair { ref value } => write!(f, "--src '{value}' is not PROTO=PATH"),
-            Self::RepeatedSrc { ref name } => write!(f, "--src given twice for '{name}'"),
+        match self {
+            Self::Flag(error) => fmt::Display::fmt(error, f),
+            Self::NotPair { value } => write!(f, "--src '{value}' is not PROTO=PATH"),
+            Self::RepeatedSrc { name } => write!(f, "--src given twice for '{name}'"),
         }
     }
 }
@@ -99,8 +99,8 @@ impl Error for ArgsError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Flag(ref error) => Some(error),
+        match self {
+            Self::Flag(error) => Some(error),
             Self::NotPair { .. } | Self::RepeatedSrc { .. } => None,
         }
     }
@@ -114,24 +114,24 @@ impl From<FlagError> for ArgsError {
 
 impl fmt::Display for ProtobufExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => fmt::Display::fmt(error, f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "descriptor set is malformed: {error}"),
-            Self::NoSourceInfo { ref file } => write!(
+        match self {
+            Self::Read(error) => fmt::Display::fmt(error, f),
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(error) => write!(f, "descriptor set is malformed: {error}"),
+            Self::NoSourceInfo { file } => write!(
                 f,
                 "{file} has no source info; run protoc with --include_source_info"
             ),
-            Self::NotASource { ref file } => write!(
+            Self::NotASource { file } => write!(
                 f,
                 "descriptor set holds '{file}', which is not one of the library's sources"
             ),
-            Self::NoPublicApi { ref package } => write!(
+            Self::NoPublicApi { package } => write!(
                 f,
                 "descriptor set declares no Protobuf API of package '{package}'"
             ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => fmt::Display::fmt(error, f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => fmt::Display::fmt(error, f),
         }
     }
 }
@@ -146,10 +146,10 @@ impl Error for ProtobufExtractError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::InvalidPackage { .. }
             | Self::NoSourceInfo { .. }
             | Self::NotASource { .. }

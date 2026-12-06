@@ -16,9 +16,9 @@ pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pa
     let text = as_text(TOOL, stdout)?;
     let report: serde_json::Value = serde_json::from_str(text.trim())
         .map_err(|err| ParseError::shape(TOOL, format!("report is not JSON: {err}")))?;
-    let by_uri = match report {
-        serde_json::Value::Array(ref empty) if empty.is_empty() => return Ok(Vec::new()),
-        serde_json::Value::Object(ref map) => map,
+    let by_uri = match &report {
+        serde_json::Value::Array(empty) if empty.is_empty() => return Ok(Vec::new()),
+        serde_json::Value::Object(map) => map,
         serde_json::Value::Null
         | serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)
@@ -118,14 +118,14 @@ fn uri_path(uri: &str) -> Option<String> {
     let mut remaining = rest.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(remaining.len());
     loop {
-        match *remaining {
-            [b'%', ref high, ref low, ref tail @ ..] => {
+        match remaining {
+            [b'%', high, low, tail @ ..] => {
                 let pair = [*high, *low];
                 let hex = core::str::from_utf8(&pair).ok()?;
                 out.push(u8::from_str_radix(hex, 16).ok()?);
                 remaining = tail;
             }
-            [ref byte, ref tail @ ..] => {
+            [byte, tail @ ..] => {
                 out.push(*byte);
                 remaining = tail;
             }

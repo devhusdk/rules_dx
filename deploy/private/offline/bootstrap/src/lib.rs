@@ -67,64 +67,64 @@ pub enum BootstrapError {
 impl fmt::Display for BootstrapError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::FlagNeedsDir(ref flag) => write!(f, "{flag} needs a DIR"),
-            Self::UnknownArgument(ref flag) => write!(f, "unknown argument '{flag}'"),
+        match self {
+            Self::FlagNeedsDir(flag) => write!(f, "{flag} needs a DIR"),
+            Self::UnknownArgument(flag) => write!(f, "unknown argument '{flag}'"),
             Self::NoInstallDir => {
                 f.write_str("neither HOME nor USERPROFILE is set; pass --install-dir DIR")
             }
             Self::MissingBundle => f.write_str("missing --bundle DIR (vendored offline bundle)"),
-            Self::BundleNotFound(ref raw) => write!(f, "bundle dir does not exist: {raw}"),
-            Self::BundleMissingDir(dir, ref bundle) => {
+            Self::BundleNotFound(raw) => write!(f, "bundle dir does not exist: {raw}"),
+            Self::BundleMissingDir(dir, bundle) => {
                 write!(f, "bundle has no {dir}/ dir: {bundle}")
             }
-            Self::UnsupportedHost(ref os, ref arch) => write!(f, "unsupported host {os}-{arch}"),
+            Self::UnsupportedHost(os, arch) => write!(f, "unsupported host {os}-{arch}"),
             Self::NoHostLauncher(asset) => {
                 write!(f, "bundle has no launcher for this host: {asset}")
             }
             Self::UnpinnedLauncher(asset) => {
                 write!(f, "manifest does not pin this host launcher: {asset}")
             }
-            Self::MissingManifest(ref path) => write!(f, "missing manifest: {}", path.display()),
-            Self::ManifestMissingFile(ref name, ref manifest) => write!(
+            Self::MissingManifest(path) => write!(f, "missing manifest: {}", path.display()),
+            Self::ManifestMissingFile(name, manifest) => write!(
                 f,
                 "manifest names missing file: {name} (in {})",
                 manifest.display()
             ),
-            Self::ManifestEmpty(ref path) => {
+            Self::ManifestEmpty(path) => {
                 write!(f, "manifest names no files: {}", path.display())
             }
-            Self::ChecksumMismatch(ref name, ref got, ref want) => {
+            Self::ChecksumMismatch(name, got, want) => {
                 write!(f, "checksum mismatch for {name}: got {got} want {want}")
             }
-            Self::InstalledMismatch(ref target, ref got, ref want) => write!(
+            Self::InstalledMismatch(target, got, want) => write!(
                 f,
                 "installed {} does not match the verified launcher: got {got} want {want}",
                 target.display()
             ),
-            Self::AdvisoryNotFound(ref raw) => write!(f, "advisory dir does not exist: {raw}"),
-            Self::AdvisoryNotADay(ref raw) => write!(
+            Self::AdvisoryNotFound(raw) => write!(f, "advisory dir does not exist: {raw}"),
+            Self::AdvisoryNotADay(raw) => write!(
                 f,
                 "advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}"
             ),
-            Self::AdvisoryEntry(ref path) => write!(
+            Self::AdvisoryEntry(path) => write!(
                 f,
                 "advisory data holds something that is not a file or dir: {}",
                 path.display()
             ),
-            Self::Create(ref path, ref source) => {
+            Self::Create(path, source) => {
                 write!(f, "cannot create {}: {source}", path.display())
             }
-            Self::Permissions(ref path, ref source) => {
+            Self::Permissions(path, source) => {
                 write!(f, "cannot make {} executable: {source}", path.display())
             }
-            Self::Copy(ref from, ref to, ref source) => write!(
+            Self::Copy(from, to, source) => write!(
                 f,
                 "cannot copy {} to {}: {source}",
                 from.display(),
                 to.display()
             ),
-            Self::Io(ref error) => error.fmt(f),
+            Self::Io(error) => error.fmt(f),
         }
     }
 }
@@ -142,11 +142,11 @@ impl Error for BootstrapError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Create(_, ref source)
-            | Self::Permissions(_, ref source)
-            | Self::Copy(_, _, ref source) => Some(source),
-            Self::Io(ref error) => error.source(),
+        match self {
+            Self::Create(_, source)
+            | Self::Permissions(_, source)
+            | Self::Copy(_, _, source) => Some(source),
+            Self::Io(error) => error.source(),
             Self::FlagNeedsDir(_)
             | Self::UnknownArgument(_)
             | Self::NoInstallDir

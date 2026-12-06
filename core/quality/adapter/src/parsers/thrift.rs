@@ -181,7 +181,7 @@ fn scan_stderr(err: &str, files: &[&str], scan: &mut Scan) -> Result<(), ParseEr
             continue;
         }
         match pending.as_mut() {
-            Some(&mut (_, ref mut message)) => {
+            Some((_, message)) => {
                 if !message.is_empty() {
                     message.push(' ');
                 }

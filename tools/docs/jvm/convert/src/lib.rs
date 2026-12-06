@@ -398,7 +398,7 @@ fn record(
         }
     }
     let file = string(item, "file", &at)?.replace('\\', "/");
-    let Some(&(ref rel, generated)) = manifest.0.get(&file) else {
+    let Some((rel, generated)) = manifest.0.get(&file) else {
         return Err(format!(
             "{at} '{qualified}' names {file}, not in the srcs manifest"
         ));
@@ -440,7 +440,7 @@ fn record(
         source: Some(SourceRef {
             file: rel.clone(),
             line,
-            generated,
+            generated: *generated,
         }),
         visibility: i32::from(Visibility::Public),
         display_name,

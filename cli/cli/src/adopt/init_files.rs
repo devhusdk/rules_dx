@@ -407,7 +407,7 @@ pub(super) fn apply(
             .wrote
             .extend(outcome.wrote.iter().map(|path| format!("{prefix}{path}")));
         notes.extend(unparsable_notes(prefix, &outcome.unparsable));
-        for &(path, ref missing) in &outcome.missing {
+        for (path, missing) in &outcome.missing {
             notes.push(format!(
                 "{prefix}{path} exists; add these hooks: {}",
                 missing.join("; ")

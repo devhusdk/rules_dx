@@ -160,14 +160,14 @@ pub(crate) enum Scope {
 
 impl Scope {
     pub(crate) fn display(&self) -> String {
-        match *self {
-            Self::Extension { ref base, ref name } => format!("@@{base}+{name}+*"),
+        match self {
+            Self::Extension { base, name } => format!("@@{base}+{name}+*"),
             Self::Repo {
-                ref base,
-                ref extension,
-                ref name,
+                base,
+                extension,
+                name,
             } => format!("@@{base}+{extension}+{name}"),
-            Self::Module(ref module) => format!("@@{module}+*"),
+            Self::Module(module) => format!("@@{module}+*"),
         }
     }
     pub(crate) fn extension(base: &str, name: &str) -> Self {
@@ -178,14 +178,14 @@ impl Scope {
     }
 
     pub(crate) fn matches(&self, repo: &str) -> bool {
-        match *self {
-            Self::Extension { ref base, ref name } => after_extension(repo, base, name).is_some(),
+        match self {
+            Self::Extension { base, name } => after_extension(repo, base, name).is_some(),
             Self::Repo {
-                ref base,
-                ref extension,
-                ref name,
+                base,
+                extension,
+                name,
             } => after_extension(repo, base, extension) == Some(name.as_str()),
-            Self::Module(ref module) => repo.starts_with(&format!("{module}+")),
+            Self::Module(module) => repo.starts_with(&format!("{module}+")),
         }
     }
 
@@ -204,14 +204,14 @@ impl Scope {
     }
 
     fn parts(&self) -> (String, Option<&str>) {
-        match *self {
-            Self::Extension { ref base, ref name } => (base.clone(), Some(name)),
+        match self {
+            Self::Extension { base, name } => (base.clone(), Some(name)),
             Self::Repo {
-                ref base,
-                ref extension,
-                name: ref _name,
+                base,
+                extension,
+                name: _name,
             } => (base.clone(), Some(extension)),
-            Self::Module(ref module) => (module_base(module), None),
+            Self::Module(module) => (module_base(module), None),
         }
     }
 }

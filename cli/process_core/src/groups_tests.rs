@@ -209,7 +209,7 @@ fn an_owned_run_holds_a_lease_naming_its_group_and_removes_it() {
             .and_then(|path| fs::read_to_string(path).ok())
             .as_deref()
             .and_then(parse_lease);
-        if let Some(ref entry) = recorded {
+        if let Some(entry) = &recorded {
             pgid.set(entry.pgid);
             reaped_none.set(reap_in(&dir).is_empty());
             alive.set(group_alive(entry.pgid));

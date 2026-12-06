@@ -269,7 +269,7 @@ impl<'a> Notebook<'a> {
         let source = match member(raw, "source") {
             None => None,
             Some(&Node::Str(span)) => Some(Source::Single(span)),
-            Some(&Node::Array(span, ref items)) => {
+            Some(Node::Array(span, items)) => {
                 let mut lines = Vec::with_capacity(items.len());
                 for item in items {
                     let &Node::Str(line) = item else {
@@ -279,7 +279,7 @@ impl<'a> Notebook<'a> {
                     };
                     lines.push(line);
                 }
-                Some(Source::Lines(span, lines))
+                Some(Source::Lines(*span, lines))
             }
             Some(_) => {
                 return Err(NotebookError::Format(
@@ -484,9 +484,9 @@ impl<'a> Notebook<'a> {
     }
 
     fn source_chars(&self, cell: &Cell) -> Option<(Vec<(char, usize)>, usize)> {
-        match *cell.source.as_ref()? {
-            Source::Single(span) => Some((decode_string(self.text, span), span.1 - 1)),
-            Source::Lines(span, ref lines) => {
+        match cell.source.as_ref()? {
+            Source::Single(span) => Some((decode_string(self.text, *span), span.1 - 1)),
+            Source::Lines(span, lines) => {
                 let mut chars = Vec::new();
                 for line in lines {
                     chars.extend(decode_string(self.text, *line));
@@ -648,7 +648,7 @@ pub fn preflight(text: &str) -> Result<Info, NotebookError> {
 }
 
 fn render_lines(original: &str, source: &Source, new_text: &str, eol: &str) -> String {
-    let &Source::Lines(span, ref lines) = source else {
+    let Source::Lines(span, lines) = &source else {
         return encode_string(new_text);
     };
     let lines_new = split_lines(new_text);

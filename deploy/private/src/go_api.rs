@@ -60,29 +60,29 @@ pub(crate) enum GoApiError {
 
 impl fmt::Display for GoApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Apidiff { ref source } => write!(f, "github_deploy: apidiff: {source}"),
+        match self {
+            Self::Apidiff { source } => write!(f, "github_deploy: apidiff: {source}"),
             Self::ApidiffFailed {
-                ref dir,
-                ref exit,
-                ref output,
+                dir,
+                exit,
+                output,
             } => write!(
                 f,
                 "github_deploy: apidiff failed in {} with {exit}\n{output}",
                 dir.display()
             ),
-            Self::Git { ref source } => write!(f, "{source}"),
-            Self::Work { ref source } => write!(f, "github_deploy: api compat: {source}"),
-            Self::NoModuleLine { ref module } => write!(
+            Self::Git { source } => write!(f, "{source}"),
+            Self::Work { source } => write!(f, "github_deploy: api compat: {source}"),
+            Self::NoModuleLine { module } => write!(
                 f,
                 "github_deploy: no module line in {module}/{}",
                 manifest_name()
             ),
-            Self::ApiCheck { ref source } => write!(f, "{source}"),
-            Self::ProxyMissing { ref url } => write!(f, "{url} not found"),
+            Self::ApiCheck { source } => write!(f, "{source}"),
+            Self::ProxyMissing { url } => write!(f, "{url} not found"),
             Self::Extract {
-                ref url,
-                ref source,
+                url,
+                source,
             } => write!(f, "{url}: {source}"),
         }
     }
@@ -94,23 +94,23 @@ impl Error for GoApiError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Apidiff { ref source } | Self::Git { ref source } => Some(source),
-            Self::Work { ref source } => Some(source),
+        match self {
+            Self::Apidiff { source } | Self::Git { source } => Some(source),
+            Self::Work { source } => Some(source),
             Self::Extract {
-                ref source,
-                url: ref _url,
+                source,
+                url: _url,
             } => Some(source),
-            Self::ApiCheck { ref source } => Some(source),
+            Self::ApiCheck { source } => Some(source),
             Self::ApidiffFailed {
-                dir: ref _dir,
-                exit: ref _exit,
-                output: ref _output,
+                dir: _dir,
+                exit: _exit,
+                output: _output,
             } => None,
             Self::NoModuleLine {
-                module: ref _module,
+                module: _module,
             } => None,
-            Self::ProxyMissing { url: ref _url } => None,
+            Self::ProxyMissing { url: _url } => None,
         }
     }
 }
@@ -320,7 +320,7 @@ fn go_git_baseline(
     tag: &str,
 ) -> Result<Option<(String, PathBuf)>, GoApiError> {
     let tree = work.join("tree");
-    if let Some(ref previous) = *worktree {
+    if let Some(previous) = worktree {
         return Ok(Some((previous.clone(), tree)));
     }
     let Some(previous) = previous_git_tag(workspace, tag)? else {

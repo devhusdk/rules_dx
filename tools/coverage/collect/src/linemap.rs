@@ -31,7 +31,7 @@ impl LineMap {
                 continue;
             }
             lines.push(current.clone());
-            if let Some((_, ref mut next)) = current {
+            if let Some((_, next)) = &mut current {
                 *next = next.saturating_add(1);
             }
         }

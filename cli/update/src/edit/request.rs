@@ -650,7 +650,7 @@ impl UpdateRequest {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn with_resolved_sha(&self, sha: &str) -> Result<Self, EditError> {
-        let WidenVersion::GitTag(ref tag) = self.version else {
+        let WidenVersion::GitTag(tag) = &self.version else {
             return Err(EditError::Empty);
         };
         let mut resolved = Self::parse(&self.selector, sha)?;

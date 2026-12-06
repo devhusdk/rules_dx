@@ -99,9 +99,9 @@ impl AuditRequest {
     /// Effective scopes.
     #[inline]
     pub fn effective_scopes(&self) -> Vec<String> {
-        match self.scope {
+        match &self.scope {
             AuditScope::Default => vec![DEFAULT_SCOPE.to_owned()],
-            AuditScope::Only(ref scopes) => scopes.clone(),
+            AuditScope::Only(scopes) => scopes.clone(),
         }
     }
 }

@@ -749,14 +749,14 @@ impl LockKind {
         }
     }
     pub(crate) fn hubs(&self) -> &[String] {
-        match *self {
-            Self::Cargo(ref hubs)
-            | Self::CrateBazelLock(ref hubs)
-            | Self::Pip(ref hubs)
-            | Self::Maven(ref hubs)
-            | Self::Go(ref hubs)
-            | Self::Pnpm(ref hubs)
-            | Self::Ruby(ref hubs) => hubs,
+        match self {
+            Self::Cargo(hubs)
+            | Self::CrateBazelLock(hubs)
+            | Self::Pip(hubs)
+            | Self::Maven(hubs)
+            | Self::Go(hubs)
+            | Self::Pnpm(hubs)
+            | Self::Ruby(hubs) => hubs,
             Self::Unknown => &[],
         }
     }
@@ -847,12 +847,12 @@ pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxErro
         let bzl = literal(call, "extension_bzl_file", Some(0))?.unwrap_or_default();
         let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
         if is_crate_extension(&bzl, &name)
-            && let Some(ref binding) = call.binding
+            && let Some(binding) = &call.binding
         {
             let _inserted = bindings.insert(binding);
         }
         if is_npm_extension(&bzl, &name)
-            && let Some(ref binding) = call.binding
+            && let Some(binding) = &call.binding
         {
             let _inserted = npm_bindings.insert(binding);
         }
@@ -1106,8 +1106,8 @@ fn crate_key(id: &str) -> Result<Key, dx_error::DxError> {
 }
 
 fn collect_ids<'src>(value: &'src serde_json::Value, out: &mut Vec<&'src str>) {
-    match *value {
-        serde_json::Value::Object(ref map) => {
+    match value {
+        serde_json::Value::Object(map) => {
             for (key, item) in map {
                 match (key.as_str(), item.as_str()) {
                     ("id", Some(id)) => out.push(id),
@@ -1115,7 +1115,7 @@ fn collect_ids<'src>(value: &'src serde_json::Value, out: &mut Vec<&'src str>) {
                 }
             }
         }
-        serde_json::Value::Array(ref items) => {
+        serde_json::Value::Array(items) => {
             for item in items {
                 collect_ids(item, out);
             }
@@ -1186,8 +1186,8 @@ fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTree
 }
 
 fn collect_aliases<'src>(value: &'src serde_json::Value, out: &mut Vec<(&'src str, &'src str)>) {
-    match *value {
-        serde_json::Value::Object(ref map) => {
+    match value {
+        serde_json::Value::Object(map) => {
             if let (Some(id), Some(alias)) = (
                 map.get("id").and_then(serde_json::Value::as_str),
                 map.get("alias").and_then(serde_json::Value::as_str),
@@ -1198,7 +1198,7 @@ fn collect_aliases<'src>(value: &'src serde_json::Value, out: &mut Vec<(&'src st
                 collect_aliases(item, out);
             }
         }
-        serde_json::Value::Array(ref items) => {
+        serde_json::Value::Array(items) => {
             for item in items {
                 collect_aliases(item, out);
             }
@@ -1388,7 +1388,7 @@ pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
             .unwrap_or_default();
         if bzl.ends_with(PIP_EXTENSION_BZL)
             && name == "pip"
-            && let Some(ref binding) = call.binding
+            && let Some(binding) = &call.binding
         {
             let _inserted = bindings.insert(binding);
         }
@@ -1583,7 +1583,7 @@ pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
         if bzl.contains("rules_jvm_external")
             && bzl.ends_with(MAVEN_EXTENSION)
             && name == "maven"
-            && let Some(ref binding) = call.binding
+            && let Some(binding) = &call.binding
         {
             let _inserted = bindings.insert(binding);
         }
@@ -1757,7 +1757,7 @@ pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError>
         let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
         if bzl.contains("rules_dx")
             && name == "ruby"
-            && let Some(ref binding) = call.binding
+            && let Some(binding) = &call.binding
         {
             let _inserted = bindings.insert(binding);
         }
@@ -1871,7 +1871,7 @@ fn pnpm_settings(text: &str) -> BTreeMap<String, String> {
             let name = line.split(':').next().unwrap_or(line).to_owned();
             key = Some(name);
         }
-        if let Some(ref section) = key
+        if let Some(section) = &key
             && !matches!(section.as_str(), "importers" | "packages" | "snapshots")
         {
             let entry = out.entry(section.clone()).or_default();

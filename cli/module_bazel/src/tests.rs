@@ -486,9 +486,8 @@ fn dict_arguments_keep_literal_keys_and_values() {
     let source = "pip.parse(\n    target_settings = {\"\": [\"@@//a:b\"]},\n    requirements_by_platform = {\"//:r.txt\": \"linux_*\", KEY: f()},\n)\n";
     let file = parse(source);
     let call = &file.calls()[0];
-    let text = |value: &Value| match *value {
-        Value::Str(ref literal) => literal.value.clone(),
-        ref
+    let text = |value: &Value| match value {
+        Value::Str(literal) => literal.value.clone(),
         other @ (Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. }) => {
             panic!("not a string: {other:?}")
         }
@@ -498,7 +497,7 @@ fn dict_arguments_keep_literal_keys_and_values() {
     };
     assert_eq!(settings.len(), 1);
     assert_eq!(text(&settings[0].0), "");
-    let Value::List(ref items) = settings[0].1 else {
+    let Value::List(items) = &settings[0].1 else {
         panic!("value is not a list");
     };
     assert_eq!(items.iter().map(text).collect::<Vec<_>>(), ["@@//a:b"]);

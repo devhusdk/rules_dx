@@ -30,8 +30,8 @@ impl Scratch {
     pub(crate) fn close(self) -> io::Result<()> {
         let mut outcome = fs::remove_dir_all(&self.root);
         for delay in REMOVE_BACKOFF_MS {
-            match outcome {
-                Err(ref err) if held(err) => thread::sleep(Duration::from_millis(delay)),
+            match &outcome {
+                Err(err) if held(err) => thread::sleep(Duration::from_millis(delay)),
                 Ok(()) | Err(_) => return outcome,
             }
             outcome = fs::remove_dir_all(&self.root);

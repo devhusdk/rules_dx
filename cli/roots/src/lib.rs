@@ -26,17 +26,17 @@ pub enum ExactScopeError {
 impl Display for ExactScopeError {
     #[inline]
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::MultipleTargets { count } => {
                 write!(formatter, "expected at most one target, found {count}")
             }
-            Self::TargetPattern { ref value } => {
+            Self::TargetPattern { value } => {
                 write!(
                     formatter,
                     "invalid target \"{value}\": patterns never select scope"
                 )
             }
-            Self::NotTargetLabel { ref value } => {
+            Self::NotTargetLabel { value } => {
                 write!(
                     formatter,
                     "invalid target \"{value}\": want an exact // or @ label"
@@ -70,9 +70,9 @@ impl Error for ExactScopeError {
 /// Fails when several targets are given or the target is a pattern or not a label.
 #[inline]
 pub fn resolve_exact_target(targets: &[String]) -> Result<Option<String>, ExactScopeError> {
-    match *targets {
+    match targets {
         [] => Ok(None),
-        [ref single] => {
+        [single] => {
             if single.contains("...")
                 || single.contains('*')
                 || single.contains('?')

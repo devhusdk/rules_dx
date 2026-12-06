@@ -2,6 +2,11 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+avoid-breaking-exported-api = false
+check-private-items = true
+upper-case-acronyms-aggressive = true
+warn-on-all-wildcard-imports = true
+allow-mixed-uninlined-format-args = false
 
 [[disallowed-methods]]
 path = "dx_process::build_workflow_argv"

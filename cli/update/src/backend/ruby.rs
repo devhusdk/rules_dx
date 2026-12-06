@@ -33,9 +33,9 @@ pub(super) fn plan(
             set: set.name.clone(),
         });
     }
-    let tail: Vec<&str> = match *request {
+    let tail: Vec<&str> = match request {
         Selection::Full => Vec::new(),
-        Selection::Packages(ref gems) => gems
+        Selection::Packages(gems) => gems
             .iter()
             .flat_map(|gem| ["--upgrade", gem.as_str()])
             .collect(),

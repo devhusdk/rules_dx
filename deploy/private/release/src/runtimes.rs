@@ -220,33 +220,33 @@ pub enum RuntimesError {
 impl fmt::Display for RuntimesError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BuildOnly { ref name } => {
+        match self {
+            Self::BuildOnly { name } => {
                 write!(f, "inventory: runtime {name} is build_only and cannot ship")
             }
-            Self::NoNotice { ref name } => {
+            Self::NoNotice { name } => {
                 write!(f, "inventory: app_local runtime {name} has no notice")
             }
             Self::Redistribution {
-                ref name,
-                ref redistribution,
+                name,
+                redistribution,
             } => write!(
                 f,
                 "inventory: runtime {name} has unsupported redistribution {redistribution:?}"
             ),
-            Self::FileName { ref path } => {
+            Self::FileName { path } => {
                 write!(f, "inventory: runtime file {} has no name", path.display())
             }
             Self::Hash {
-                ref path,
-                ref source,
+                path,
+                source,
             } => {
                 write!(f, "inventory: hash {}: {source}", path.display())
             }
-            Self::Notice(ref source) => write!(f, "inventory: {source}"),
-            Self::Json(ref source) => write!(f, "runtimes: {source}"),
-            Self::Schema { ref found } => write!(f, "runtimes: schema {found:?}, want {SCHEMA:?}"),
-            Self::Io(ref source) => write!(f, "{source}"),
+            Self::Notice(source) => write!(f, "inventory: {source}"),
+            Self::Json(source) => write!(f, "runtimes: {source}"),
+            Self::Schema { found } => write!(f, "runtimes: schema {found:?}, want {SCHEMA:?}"),
+            Self::Io(source) => write!(f, "{source}"),
         }
     }
 }
@@ -259,10 +259,10 @@ impl core::error::Error for RuntimesError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Hash { ref source, .. } => Some(source),
-            Self::Notice(ref source) | Self::Io(ref source) => Some(source),
-            Self::Json(ref source) => Some(source),
+        match self {
+            Self::Hash { source, .. } => Some(source),
+            Self::Notice(source) | Self::Io(source) => Some(source),
+            Self::Json(source) => Some(source),
             Self::BuildOnly { .. }
             | Self::NoNotice { .. }
             | Self::Redistribution { .. }

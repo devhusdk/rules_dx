@@ -50,39 +50,39 @@ enum RowTestsError {
 
 impl fmt::Display for RowTestsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::Usage => f.write_str(USAGE),
             Self::NoWorkspace => {
                 f.write_str("run with bazel run so BUILD_WORKSPACE_DIRECTORY is set")
             }
             Self::Spawn {
-                ref program,
-                ref source,
+                program,
+                source,
             } => write!(f, "run {program}: {source}"),
             Self::Bazel {
-                ref verb,
-                ref stderr,
+                verb,
+                stderr,
             } => write!(f, "bazel {verb} failed: {stderr}"),
             Self::QueryLine {
-                ref line,
-                ref source,
+                line,
+                source,
             } => write!(f, "bad query line {line}: {source}"),
-            Self::NoRule { ref line } => write!(f, "no rule in {line}"),
+            Self::NoRule { line } => write!(f, "no rule in {line}"),
             Self::Serialize {
-                ref path,
-                ref source,
+                path,
+                source,
             } => write!(f, "serialize {path}: {source}"),
-            Self::Write(ref source) => source.fmt(f),
+            Self::Write(source) => source.fmt(f),
         }
     }
 }
 
 impl error::Error for RowTestsError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Spawn { ref source, .. } => Some(source),
-            Self::QueryLine { ref source, .. } | Self::Serialize { ref source, .. } => Some(source),
-            Self::Write(ref source) => Some(source),
+        match self {
+            Self::Spawn { source, .. } => Some(source),
+            Self::QueryLine { source, .. } | Self::Serialize { source, .. } => Some(source),
+            Self::Write(source) => Some(source),
             Self::Usage | Self::NoWorkspace | Self::Bazel { .. } | Self::NoRule { .. } => None,
         }
     }

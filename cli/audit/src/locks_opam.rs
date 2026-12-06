@@ -19,9 +19,9 @@ pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         .ok_or_else(|| DxError::failure("invalid opam.locked: missing depends"))?;
     let mut out = Vec::new();
     while let Some(token) = tokens.get(index) {
-        let name = match *token {
+        let name = match token {
             Token::Close(']') => break,
-            Token::Text(ref name) => name,
+            Token::Text(name) => name,
             Token::Word(_) | Token::Open(_) | Token::Close(_) => {
                 index = index.saturating_add(1);
                 continue;
@@ -33,10 +33,10 @@ pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             let mut depth: i32 = 0;
             let mut after_equals = false;
             while let Some(inner) = tokens.get(index) {
-                match *inner {
+                match inner {
                     Token::Open('{') => depth = depth.saturating_add(1),
                     Token::Close('}') => depth = depth.saturating_sub(1),
-                    Token::Text(ref found) if after_equals && version.is_none() => {
+                    Token::Text(found) if after_equals && version.is_none() => {
                         version = Some(found.clone());
                     }
                     Token::Text(_) | Token::Word(_) | Token::Open(_) | Token::Close(_) => {}
@@ -78,10 +78,10 @@ fn is_toolchain(name: &str) -> bool {
 fn depends_start(tokens: &[Token]) -> Option<usize> {
     let mut depth: i32 = 0;
     for (index, token) in tokens.iter().enumerate() {
-        match *token {
+        match token {
             Token::Open(_) => depth = depth.saturating_add(1),
             Token::Close(_) => depth = depth.saturating_sub(1),
-            Token::Word(ref word) if depth == 0i32 && word == "depends:" => {
+            Token::Word(word) if depth == 0i32 && word == "depends:" => {
                 return (tokens.get(index.saturating_add(1)) == Some(&Token::Open('[')))
                     .then_some(index.saturating_add(2));
             }

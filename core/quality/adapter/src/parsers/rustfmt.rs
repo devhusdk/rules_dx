@@ -241,7 +241,7 @@ mod tests {
         let err = parse_rustfmt(b"Diff in /s/src/../other.rs:1:\n", b"", Some(1i32), &files)
             .expect_err("unknown");
         assert!(
-            matches!(err, ParseError::UnknownFile { ref path, tool: _ } if path == "/s/src/../other.rs")
+            matches!(&err, ParseError::UnknownFile { path, tool: _ } if path == "/s/src/../other.rs")
         );
         assert!(
             parse_rustfmt(

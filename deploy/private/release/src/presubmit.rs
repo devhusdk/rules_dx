@@ -129,10 +129,10 @@ fn parse_tasks(presubmit: &str) -> Vec<Task> {
 
 fn apply_line(task: &mut Task, key: &mut String, trimmed: &str) {
     if let Some(item) = trimmed.strip_prefix("- ") {
-        if let Some(&mut (_, ref mut items)) = task
+        if let Some((_, items)) = task
             .lists
             .iter_mut()
-            .find(|&&mut (ref name, _)| name == key)
+            .find(|entry| entry.0 == *key)
         {
             items.push(item.trim_matches('"').to_owned());
         }

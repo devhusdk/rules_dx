@@ -59,7 +59,7 @@ impl CheckGuard {
                 {
                     tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
                 }
-                if let Some(ref bytes) = before
+                if let Some(bytes) = &before
                     && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
                 {
                     tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
@@ -70,8 +70,8 @@ impl CheckGuard {
             if fs::read(&stored_next).ok() == before {
                 continue;
             }
-            if let Err(error) = match before {
-                Some(ref bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
+            if let Err(error) = match &before {
+                Some(bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
                 None => fs::remove_file(&stored_next),
             } {
                 tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
@@ -209,9 +209,9 @@ fn run_configured_target(
     gate: &mut SlotGate<'_>,
 ) -> Result<(), Stop> {
     let Outcomes {
-        ref mut attempted,
-        ref mut details,
-    } = *outcomes;
+        attempted,
+        details,
+    } = outcomes;
     let mode = RunMode::of(invocation);
     let set = &target.set;
     let verb = mode.verb();
@@ -488,14 +488,14 @@ fn launch(
     let mut env_refs: Vec<(&str, &str)> = extra
         .iter()
         .map(|key_row| {
-            let (ref key, ref value) = *key_row;
+            let (key, value) = key_row;
             (key.as_str(), value.as_str())
         })
         .collect();
     let bazel = backend::runs_bazel(argv);
     let windows_env = if bazel { Vec::new() } else { windows_env() };
     for key_row in &windows_env {
-        let (key, ref value) = *key_row;
+        let (key, value) = key_row;
         env_refs.push((key, value.as_str()));
     }
     if bazel {
@@ -519,9 +519,9 @@ fn run_staged(
 ) -> Result<(), Stop> {
     use dx_update::outcome::SetStatus;
     let Outcomes {
-        ref mut attempted,
-        ref mut details,
-    } = *outcomes;
+        attempted,
+        details,
+    } = outcomes;
     let set = &target.set;
     let verb = mode.verb();
     let mut launch_tool = |argv: &[String], env: &[(String, String)]| {
@@ -560,7 +560,7 @@ fn run_staged(
                 let paths: Vec<&str> = differing
                     .iter()
                     .map(|rel_row| {
-                        let (ref rel, _) = *rel_row;
+                        let (rel, _) = rel_row;
                         rel.as_str()
                     })
                     .collect();
@@ -605,9 +605,9 @@ fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {
     };
     let mut parts = Vec::new();
     for target in resolved {
-        match target.request {
+        match &target.request {
             Selection::Full => parts.push(target.set.name.clone()),
-            Selection::Packages(ref packages) => {
+            Selection::Packages(packages) => {
                 for package in packages {
                     parts.push(format!("{}:{package}", target.set.name));
                 }
@@ -626,9 +626,9 @@ fn pinned_line(set: &ResolvedSet) -> String {
 }
 
 fn success_line(set: &ResolvedSet, request: &Selection) -> String {
-    match *request {
+    match request {
         Selection::Full => format!("updated {} ({})", set.name, set.locks.join(", ")),
-        Selection::Packages(ref packages) => {
+        Selection::Packages(packages) => {
             let selections: Vec<String> = packages
                 .iter()
                 .map(|package| format!("{}:{package}", set.name))

@@ -151,7 +151,7 @@ fn check_only_records_the_run_with_scratch_tokens() {
     assert_eq!(capture.convergence, Convergence::Stable);
     assert_eq!(capture.rounds, 1);
     assert!(capture.changed.is_empty());
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
     assert_eq!(run.code, Some(1i32));
@@ -182,7 +182,7 @@ fn env_templates_expand_the_scratch_root() {
         "TMPDIR".to_owned(),
     ]))];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim_end(), SCRATCH);
@@ -199,7 +199,7 @@ fn env_templates_expand_the_exec_root() {
     ));
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     assert_eq!(
@@ -219,7 +219,7 @@ fn argv_templates_expand_the_exec_root() {
         format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml"),
     ]))];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     let probe = root.join("probe.toml");
@@ -262,7 +262,7 @@ fn a_command_makes_its_dirs_and_files_before_every_spawn() {
     fs::create_dir_all(&parent).expect("scratch parent");
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
     let capture = { execute(&planned, &root, &parent, Duration::from_secs(60)).expect("execute") };
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     let json = if sep == '\\' { SCRATCH_JSON } else { SCRATCH };
@@ -356,7 +356,7 @@ fn path_tools_become_wrappers_on_a_path_that_replaces_any_other() {
     check.path_tools = vec![first, second];
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     assert_eq!(run.code, Some(0));
@@ -542,7 +542,7 @@ fn file_dirs_expand_to_the_parents_of_each_spawn() {
     let sep = MAIN_SEPARATOR;
     let scratch = |rel: &str| format!("{SCRATCH}{sep}{}", rel.replace('/', &sep.to_string()));
     let whole = run_plan(&root, &plan(&root, &texts, vec![only]));
-    let [ref run] = *whole.runs.as_slice() else {
+    let [run] = whole.runs.as_slice() else {
         panic!("one run: {:?}", whole.runs)
     };
     assert_eq!(
@@ -569,7 +569,7 @@ fn joined_files_expand_inside_one_element_with_their_separator() {
     let texts = [("a.toml", "a"), ("b.toml", "b")];
     let capture = run_plan(&root, &plan(&root, &texts, vec![only]));
     let sep = MAIN_SEPARATOR;
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
     assert_eq!(
@@ -614,7 +614,7 @@ fn a_check_budget_keeps_files_that_fit_in_one_spawn() {
         &root,
         &plan(&root, &[("a.toml", "a"), ("b.toml", "B")], vec![only]),
     );
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
     assert_eq!(run.args.len(), 3usize);
@@ -644,7 +644,7 @@ fn context_and_tool_files_are_staged() {
         schema.to_str().expect("utf8").to_owned(),
     ));
     let capture = run_plan(&root, &planned);
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     assert_eq!(
@@ -767,7 +767,7 @@ fn plan_and_capture_round_trip() {
     let mut delegated = budgeted;
     delegated.stages[0].checks = Vec::new();
     delegated.stages[0].placeholders = vec!["b.toml".to_owned()];
-    if let Some(ref mut planned_fix) = delegated.stages[0].fix {
+    if let Some(planned_fix) = &mut delegated.stages[0].fix {
         planned_fix.cell_sources = true;
         planned_fix.outputs_only = true;
         planned_fix.match_newlines = true;
@@ -782,7 +782,7 @@ fn plan_and_capture_round_trip() {
         Plan::from_json(delegated.to_json().as_bytes()).expect("delegated plan"),
         delegated
     );
-    if let Some(ref mut planned_fix) = delegated.stages[0].fix {
+    if let Some(planned_fix) = &mut delegated.stages[0].fix {
         planned_fix.command.runfiles = Runfiles::OwnIfPresent;
     }
     assert_eq!(
@@ -856,7 +856,7 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
     check.runfiles = Runfiles::Own;
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
     assert_eq!(
@@ -887,7 +887,7 @@ fn an_own_if_present_command_points_the_program_at_its_manifest() {
     check.runfiles = Runfiles::OwnIfPresent;
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
     assert_eq!(
@@ -1146,7 +1146,7 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
 #[test]
 fn a_step_reads_the_stdout_an_earlier_step_wrote() {
     let (capture, listing) = staged_stdout("stat", "low");
-    let [ref wrote, ref read] = *capture.runs.as_slice() else {
+    let [wrote, read] = capture.runs.as_slice() else {
         panic!("two runs: {:?}", capture.runs)
     };
     assert_eq!(wrote.code, Some(0i32));
@@ -1159,7 +1159,7 @@ fn a_step_reads_the_stdout_an_earlier_step_wrote() {
 #[test]
 fn a_failed_step_leaves_its_stdout_unwritten() {
     let (capture, _listing) = staged_stdout("check", "low");
-    let [ref failed, ref read] = *capture.runs.as_slice() else {
+    let [failed, read] = capture.runs.as_slice() else {
         panic!("two runs: {:?}", capture.runs)
     };
     assert_eq!(failed.code, Some(1i32));
@@ -1299,7 +1299,7 @@ fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
         &root,
         vec![report.clone(), format!("{SCRATCH}{sep}out{sep}never.txt")],
     );
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
     assert_eq!(run.code, Some(0i32));
@@ -1471,7 +1471,7 @@ fn a_resolve_program_command_spawns_the_canonical_path() {
     check.resolve_program = true;
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
@@ -1491,7 +1491,7 @@ fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
     check.resolve_args = vec![link_text];
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
@@ -1515,7 +1515,7 @@ fn a_spawn_under_the_exec_root_is_recorded_with_the_execroot_token() {
         under.clone(),
     ]))];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     assert_eq!(run.args, vec!["echo".to_owned(), under]);
@@ -1547,7 +1547,7 @@ fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
     check.short_tmp = true;
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
+    let [run] = capture.runs.as_slice() else {
         panic!("one run")
     };
     let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();

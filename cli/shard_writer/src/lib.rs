@@ -378,7 +378,7 @@ mod tests {
         let error = run::<FakeKind>(&argv).expect_err("writing over a directory fails");
         let named = format!("cannot write {}: ", blocked.display());
         assert!(
-            matches!(error, WriterError::Io(ref detail) if detail.starts_with(&named) && detail.len() > named.len()),
+            matches!(&error, WriterError::Io(detail) if detail.starts_with(&named) && detail.len() > named.len()),
             "want an io error naming the directory, got {error:?}"
         );
         assert!(blocked.is_dir(), "the directory survives");

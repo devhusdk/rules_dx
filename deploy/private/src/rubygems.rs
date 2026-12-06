@@ -58,36 +58,36 @@ pub(crate) enum RubygemsError {
 
 impl fmt::Display for RubygemsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Copy(ref source) => {
+        match self {
+            Self::Paths(source) | Self::TempDir(source) | Self::Copy(source) => {
                 write!(f, "rubygems_deploy: {source}")
             }
-            Self::Stage(ref source) => write!(f, "rubygems_deploy: {source}"),
-            Self::Io(ref source) => write!(f, "rubygems_deploy: {source}"),
-            Self::Run(ref source) => write!(f, "rubygems_deploy: {source}"),
+            Self::Stage(source) => write!(f, "rubygems_deploy: {source}"),
+            Self::Io(source) => write!(f, "rubygems_deploy: {source}"),
+            Self::Run(source) => write!(f, "rubygems_deploy: {source}"),
             Self::NameMismatch {
-                ref found,
-                ref target,
+                found,
+                target,
             } => write!(
                 f,
                 "rubygems_deploy: gemspec is {}, target is {target}; refusing",
                 found.as_deref().unwrap_or("(not a plain value)")
             ),
-            Self::Refused(ref message) => f.write_str(message),
-            Self::NoDataArchive { ref gem } => {
+            Self::Refused(message) => f.write_str(message),
+            Self::NoDataArchive { gem } => {
                 write!(f, "rubygems_deploy: {} has no data.tar.gz", gem.display())
             }
             Self::FileListMismatch {
-                ref missing,
-                ref extra,
+                missing,
+                extra,
             } => write!(
                 f,
                 "rubygems_deploy: gem file list differs from the sources; missing {missing:?}, unexpected {extra:?}; refusing"
             ),
             Self::GemFailed {
                 step,
-                ref status,
-                ref lines,
+                status,
+                lines,
             } => {
                 write!(f, "rubygems_deploy: {step} failed with {status}")?;
                 for line in lines {
@@ -101,13 +101,13 @@ impl fmt::Display for RubygemsError {
 
 impl error::Error for RubygemsError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Copy(ref source) => {
+        match self {
+            Self::Paths(source) | Self::TempDir(source) | Self::Copy(source) => {
                 Some(source)
             }
-            Self::Stage(ref source) => Some(source),
-            Self::Io(ref source) => Some(source),
-            Self::Run(ref source) => Some(source),
+            Self::Stage(source) => Some(source),
+            Self::Io(source) => Some(source),
+            Self::Run(source) => Some(source),
             Self::NameMismatch { .. }
             | Self::Refused(_)
             | Self::NoDataArchive { .. }
@@ -213,7 +213,7 @@ fn file_list_refusal(
     let want: BTreeSet<String> = mapped
         .iter()
         .map(|rel_row| {
-            let (_, ref rel) = *rel_row;
+            let (_, rel) = rel_row;
             rel.clone()
         })
         .filter(|rel| rel != gemspec)
@@ -385,7 +385,7 @@ pub(crate) fn rubygems_main(
             rubygems_build_checked(&gem_program, &mapped, &staging, gem_name, version)
         });
     let result = built.and_then(|(gem, version_next)| {
-        if let Some(ref secrets_next) = secrets {
+        if let Some(secrets_next) = &secrets {
             if let Some(error) = placeholder_refusal("rubygems_deploy", &version_next) {
                 return Err(RubygemsError::Refused(error));
             }
@@ -552,7 +552,7 @@ mod tests {
         let rels: Vec<&str> = mapped
             .iter()
             .map(|rel_row| {
-                let (_, ref rel) = *rel_row;
+                let (_, rel) = rel_row;
                 rel.as_str()
             })
             .collect();

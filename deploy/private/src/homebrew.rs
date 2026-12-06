@@ -275,7 +275,7 @@ fn homebrew_push(
         content_field.as_str(),
     ];
     let sha_field = existing.map(|sha| format!("sha={sha}"));
-    if let Some(ref field) = sha_field {
+    if let Some(field) = &sha_field {
         args.extend(["-f", field.as_str()]);
     }
     match gh(&args) {

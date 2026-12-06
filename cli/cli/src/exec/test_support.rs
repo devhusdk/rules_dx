@@ -917,7 +917,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
         };
         let mut lines = Vec::new();
         let mut failed = false;
-        for &(owner, ref line) in &self.events {
+        for (owner, line) in &self.events {
             if owner.is_none_or(|name| passed.contains(dx_bep::aspect_key(name))) && built(line) {
                 failed |= line.contains(r#""success":false"#);
                 lines.push(line.clone());

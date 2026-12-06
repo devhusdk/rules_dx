@@ -109,7 +109,7 @@ mod tests {
         let mut cache_second = PackageCache::default();
         assert!(matches!(
             cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { scope: ref _scope })
+            Err(ResolveError::NotAPackage { scope: _scope })
         ));
     }
 
@@ -135,7 +135,7 @@ mod tests {
         let mut cache_second = PackageCache::default();
         assert!(matches!(
             cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { scope: ref _scope })
+            Err(ResolveError::NotAPackage { scope: _scope })
         ));
     }
 

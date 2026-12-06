@@ -81,9 +81,9 @@ impl Destination {
     #[must_use]
     #[inline]
     pub fn display(&self) -> &str {
-        match *self {
+        match self {
             Self::Stdout => "-",
-            Self::File(ref path) => path,
+            Self::File(path) => path,
         }
     }
 }
@@ -267,9 +267,9 @@ pub fn plan_reports(
                 destination: destination.display().to_owned(),
             });
         }
-        let path = match destination {
+        let path = match &destination {
             Destination::Stdout => None,
-            Destination::File(ref raw) => {
+            Destination::File(raw) => {
                 let resolved = resolve_destination(workspace, raw);
                 let key = identity_key(&resolved);
                 if let Some(found) = claimed.iter().find(|pair| pair.0 == key) {

@@ -287,9 +287,9 @@ impl StartupOptionError {
     #[must_use]
     #[inline]
     pub fn offending(&self) -> String {
-        match *self {
-            Self::MissingValue { ref flag } => format!("--{flag}"),
-            Self::UnsupportedStartup { ref flag } => flag.clone(),
+        match self {
+            Self::MissingValue { flag } => format!("--{flag}"),
+            Self::UnsupportedStartup { flag } => flag.clone(),
         }
     }
 }
@@ -995,13 +995,13 @@ fn launcher_head(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<Stri
 #[must_use]
 #[inline]
 pub fn describe_scope(scope: &Scope) -> String {
-    match *scope {
+    match scope {
         Scope::Repository => "//...".to_owned(),
-        Scope::Pattern(ref pattern) => pattern.clone(),
-        Scope::Labels(ref labels) => labels.join(" "),
-        Scope::ResolvedOwners(ref owners) => owners.join(" "),
+        Scope::Pattern(pattern) => pattern.clone(),
+        Scope::Labels(labels) => labels.join(" "),
+        Scope::ResolvedOwners(owners) => owners.join(" "),
         Scope::Count(count) => {
-            if count == 1 {
+            if *count == 1 {
                 "1 target".to_owned()
             } else {
                 format!("{count} targets")
@@ -1149,8 +1149,8 @@ pub fn check_protected(
             .as_ref()
             .and_then(|flag_key| protected.iter().find(|flag| flag.name == *flag_key));
         match (found, name) {
-            (Some(guard), _) => match guard.required {
-                Some(ref required) if arg == required => kept.push(required.clone()),
+            (Some(guard), _) => match &guard.required {
+                Some(required) if arg == required => kept.push(required.clone()),
                 _ if guard.allowed.iter().any(|allowed| allowed == arg) => kept.push(arg.clone()),
                 Some(_) | None => {
                     return Err(conflicting_option(&guard.name));

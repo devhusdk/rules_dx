@@ -53,7 +53,7 @@ fn document<'input>(
     target: &KubeconformTarget<'input>,
     resource: &serde_json::Value,
 ) -> Result<Option<&'input Document>, ParseError> {
-    if let [ref only] = *target.documents {
+    if let [only] = target.documents {
         return Ok(Some(only));
     }
     let kind = text(resource, "kind")?;

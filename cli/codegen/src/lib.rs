@@ -288,9 +288,9 @@ pub fn repository_target(repo: &str) -> String {
 #[inline]
 #[must_use]
 pub fn scope_targets(scope: &CodegenScope, repo: &str) -> Vec<String> {
-    match *scope {
+    match scope {
         CodegenScope::Repository => vec![repository_target(repo)],
-        CodegenScope::Exact(ref label) => vec![label.clone()],
+        CodegenScope::Exact(label) => vec![label.clone()],
     }
 }
 

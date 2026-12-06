@@ -74,15 +74,15 @@ pub enum AssetError {
 impl fmt::Display for AssetError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
+        match self {
             Self::List {
-                ref logical,
-                ref source,
+                logical,
+                source,
             } => {
                 write!(f, "rendered site has no {logical}: {source}")
             }
-            Self::Missing { ref logical } => write!(f, "rendered site has no {logical}"),
-            Self::Several { ref logical } => {
+            Self::Missing { logical } => write!(f, "rendered site has no {logical}"),
+            Self::Several { logical } => {
                 write!(f, "rendered site has several {logical} files")
             }
         }
@@ -92,8 +92,8 @@ impl fmt::Display for AssetError {
 impl Error for AssetError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::List { ref source, .. } => Some(source),
+        match self {
+            Self::List { source, .. } => Some(source),
             Self::Missing { .. } | Self::Several { .. } => None,
         }
     }
@@ -194,50 +194,50 @@ pub enum RenderedFinding {
 impl fmt::Display for RenderedFinding {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Asset(ref error) => fmt::Display::fmt(error, f),
-            Self::EmptyLink { ref route } => write!(f, "{route} links to an empty target"),
+        match self {
+            Self::Asset(error) => fmt::Display::fmt(error, f),
+            Self::EmptyLink { route } => write!(f, "{route} links to an empty target"),
             Self::MalformedAnchor {
-                ref link,
-                ref route,
+                link,
+                route,
             } => {
                 write!(f, "{route} links to malformed anchor encoding '{link}'")
             }
             Self::MissingAnchor {
-                ref link,
-                ref route,
+                link,
+                route,
             } => {
                 write!(f, "{route} links to missing anchor '{link}'")
             }
             Self::MissingAsset {
-                ref asset,
-                ref route,
+                asset,
+                route,
             } => {
                 write!(f, "{route} references missing asset '{asset}'")
             }
             Self::MissingLink {
-                ref link,
-                ref route,
+                link,
+                route,
             } => write!(f, "{route} links to missing '{link}'"),
             Self::NoCodeBlock => f.write_str("index.html renders no code block"),
-            Self::NoHeading { ref route } => write!(f, "{route} has no heading"),
+            Self::NoHeading { route } => write!(f, "{route} has no heading"),
             Self::NoHighlightedCode => f.write_str("index.html renders no highlighted code block"),
             Self::NoIndex => f.write_str("rendered site has no index.html at its root"),
             Self::NoList => f.write_str("index.html renders no list"),
-            Self::NoNavigation { ref route } => write!(f, "{route} has no navigation element"),
+            Self::NoNavigation { route } => write!(f, "{route} has no navigation element"),
             Self::NoPages => f.write_str("rendered site has no HTML page"),
             Self::NoPrint => f.write_str("rendered site has no print.html"),
             Self::NoSearchObject => f.write_str("the search index holds no search object"),
             Self::NoSearchToggle => f.write_str("index.html has no search toggle"),
             Self::NoSidebarToggle => f.write_str("index.html has no sidebar toggle"),
-            Self::NoTitle { ref route } => write!(f, "{route} has no <title>"),
-            Self::NoViewport { ref route } => write!(f, "{route} has no viewport meta tag"),
+            Self::NoTitle { route } => write!(f, "{route} has no <title>"),
+            Self::NoViewport { route } => write!(f, "{route} has no viewport meta tag"),
             Self::Publishes {
-                ref needle,
-                ref route,
+                needle,
+                route,
             } => write!(f, "{route} publishes {needle:?}"),
-            Self::Read(ref error) => fmt::Display::fmt(error, f),
-            Self::RepeatedRoute { ref route } => write!(f, "{route} repeats a route"),
+            Self::Read(error) => fmt::Display::fmt(error, f),
+            Self::RepeatedRoute { route } => write!(f, "{route} repeats a route"),
         }
     }
 }

@@ -1578,8 +1578,8 @@ fn configured_bazel_selective_points_at_update() {
     for error in [planned, checked] {
         assert!(
             matches!(
-                error,
-                BackendError::Unsupported { set: ref unsupported, reason }
+                &error,
+                BackendError::Unsupported { set: unsupported, reason }
                     if unsupported == "bazel-modules"
                         && reason.contains("dx update <set>:<module> <version>")
                         && reason.contains("bazel mod deps")
@@ -1650,7 +1650,7 @@ fn bicep_check_and_update_run_the_lock_step() {
         check(&module, false).expect_err("one module is not checked alone"),
     ] {
         assert!(
-            matches!(error, BackendError::Unsupported { set: ref unsupported, .. } if unsupported == "bicep"),
+            matches!(&error, BackendError::Unsupported { set: unsupported, .. } if unsupported == "bicep"),
             "{error:?}"
         );
     }
@@ -1922,7 +1922,7 @@ fn configured_npm_check_verifies_the_lock_without_writing() {
     )
     .expect_err("selective check");
     assert!(
-        matches!(error, BackendError::Unsupported { set: ref unsupported, .. } if unsupported == "frontend"),
+        matches!(&error, BackendError::Unsupported { set: unsupported, .. } if unsupported == "frontend"),
         "{error:?}"
     );
 }

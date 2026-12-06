@@ -24,10 +24,10 @@ mod tests {
     #[test]
     fn rejects_incomplete_or_unknown_config() {
         assert!(
-            matches!(parse_config("workspace\t_main\n"), Err(ref message) if !message.is_empty())
+            matches!(parse_config("workspace\t_main\n"), Err(message) if !message.is_empty())
         );
-        assert!(matches!(parse_config("bogus\tx\n"), Err(ref message) if !message.is_empty()));
-        assert!(matches!(parse_config("no tab\n"), Err(ref message) if !message.is_empty()));
+        assert!(matches!(parse_config("bogus\tx\n"), Err(message) if !message.is_empty()));
+        assert!(matches!(parse_config("no tab\n"), Err(message) if !message.is_empty()));
     }
 
     #[test]

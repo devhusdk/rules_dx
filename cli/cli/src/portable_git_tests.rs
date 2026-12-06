@@ -185,7 +185,7 @@ fn bazel_env_works_without_an_existing_path() {
         root: PathBuf::from("/pg"),
     };
     let env = git.bazel_env(None).unwrap();
-    let Some(&(_, EnvChange::Set(ref path))) = env.iter().find(|entry| entry.0 == "PATH") else {
+    let Some((_, EnvChange::Set(path))) = env.iter().find(|entry| entry.0 == "PATH") else {
         panic!("PATH must be set");
     };
     let dirs: Vec<PathBuf> = env::split_paths(path)

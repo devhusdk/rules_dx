@@ -180,7 +180,7 @@ fn a_bumped_override_flags_the_patches_its_version_fixes() {
     let flagged_next: Vec<_> = flagged
         .iter()
         .map(|patch_row| {
-            let (ref patch, ref version) = *patch_row;
+            let (patch, version) = patch_row;
             (patch.path.as_str(), version.as_str())
         })
         .collect();

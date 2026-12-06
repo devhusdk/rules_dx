@@ -158,8 +158,8 @@ pub fn match_packages(
                 package: package.name.clone(),
                 set: package.set.clone(),
                 severity,
-                version: match package.platform {
-                    Some(ref platform) => format!("{}-{platform}", package.version),
+                version: match &package.platform {
+                    Some(platform) => format!("{}-{platform}", package.version),
                     None => package.version.clone(),
                 },
             });

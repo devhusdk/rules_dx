@@ -125,12 +125,12 @@ pub enum ModuleError {
 impl fmt::Display for ModuleError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::VersionMismatch { ref have, ref want } => write!(
+        match self {
+            Self::VersionMismatch { have, want } => write!(
                 f,
                 "release: MODULE.bazel module() version is {have:?}, want {want:?}; land the version bump first"
             ),
-            Self::RootOnlyOverride { ref overrides } => write!(
+            Self::RootOnlyOverride { overrides } => write!(
                 f,
                 "release: MODULE.bazel overrides {}; depend on a released version first",
                 overrides

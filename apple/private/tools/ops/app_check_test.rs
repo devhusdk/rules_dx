@@ -76,9 +76,9 @@ impl Bundle {
         let mut writer = dx_archive_testing::RawZip::new();
         for (name, entry) in &self.0 {
             let full = format!("Ledger.app/Contents/{name}");
-            match *entry {
-                Entry::File(ref bytes) => writer.add_file(&full, bytes).unwrap(),
-                Entry::Link(ref target) => writer.add_symlink(&full, target).unwrap(),
+            match entry {
+                Entry::File(bytes) => writer.add_file(&full, bytes).unwrap(),
+                Entry::Link(target) => writer.add_symlink(&full, target).unwrap(),
             }
         }
         std::fs::write(path, writer.finish().unwrap()).unwrap();

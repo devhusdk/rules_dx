@@ -45,17 +45,17 @@ pub enum ZigExtractError {
 impl fmt::Display for ZigExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "bad JSON: {error}"),
+        match self {
+            Self::Read(error) => error.fmt(f),
+            Self::Sources(error) => error.fmt(f),
+            Self::Malformed(error) => write!(f, "bad JSON: {error}"),
             Self::UnsupportedSchema => write!(f, "dump schema is not {SCHEMA}"),
             Self::NoFiles => f.write_str("dump has no files"),
-            Self::NotInManifest(ref path) => {
+            Self::NotInManifest(path) => {
                 write!(f, "dumped file '{path}' is not in the srcs manifest")
             }
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(f),
+            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -68,11 +68,11 @@ impl Error for ZigExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Sources(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::UnsupportedSchema
             | Self::NoFiles
             | Self::NotInManifest(_)

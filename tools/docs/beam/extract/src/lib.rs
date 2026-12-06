@@ -87,35 +87,35 @@ pub struct Options {
 impl fmt::Display for BeamExtractError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::EmptyName { ref at } => write!(f, "{at} has an empty module or name"),
-            Self::InvalidIr(ref error) => {
+        match self {
+            Self::EmptyName { at } => write!(f, "{at} has an empty module or name"),
+            Self::InvalidIr(error) => {
                 f.write_str("invalid IR: ")?;
                 fmt::Debug::fmt(error, f)
             }
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Json(ref error) => error.fmt(f),
-            Self::Malformed(ref error) => write!(f, "driver JSON is malformed: {error}"),
+            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
+            Self::Json(error) => error.fmt(f),
+            Self::Malformed(error) => write!(f, "driver JSON is malformed: {error}"),
             Self::NoPublicApi {
-                ref language,
-                ref package,
+                language,
+                package,
             } => write!(
                 f,
                 "driver JSON lists no public {language} API of package '{package}'"
             ),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::Read(ref error) => error.fmt(f),
-            Self::UnknownKind { ref at, ref kind } => {
+            Self::NotObject { at } => write!(f, "{at} is not an object"),
+            Self::Read(error) => error.fmt(f),
+            Self::UnknownKind { at, kind } => {
                 write!(f, "{at} has unknown kind '{kind}'")
             }
-            Self::UnknownLanguage { ref language } => {
+            Self::UnknownLanguage { language } => {
                 write!(f, "driver JSON has unknown language '{language}'")
             }
             Self::UnsupportedFormat { found } => write!(
                 f,
                 "driver JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::Write(ref error) => error.fmt(f),
+            Self::Write(error) => error.fmt(f),
         }
     }
 }
@@ -128,11 +128,11 @@ impl Error for BeamExtractError {
 
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Json(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
+        match self {
+            Self::Json(error) => Some(error),
+            Self::Malformed(error) => Some(error),
+            Self::Read(error) => Some(error),
+            Self::Write(error) => Some(error),
             Self::EmptyName { .. }
             | Self::InvalidIr(_)
             | Self::InvalidPackage { .. }

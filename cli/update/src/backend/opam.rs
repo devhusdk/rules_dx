@@ -13,9 +13,9 @@ pub(super) fn plan(
     head: &dx_process::BazelHead,
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match *request {
+    match request {
         Selection::Full => Ok(BackendPlan::Noop),
-        Selection::Packages(ref packages) => {
+        Selection::Packages(packages) => {
             if offline {
                 return Err(BackendError::OfflineRequired {
                     set: set.name.clone(),

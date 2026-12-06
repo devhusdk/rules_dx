@@ -985,7 +985,7 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
         Value::from(gate.eligible_lines),
     );
     let mut uncovered = Vec::with_capacity(gate.uncovered.len());
-    for &(ref path, line) in &gate.uncovered {
+    for (path, line) in &gate.uncovered {
         nonempty("uncovered path", path)?;
         uncovered.push(json!({"path": path, "line": line}));
     }

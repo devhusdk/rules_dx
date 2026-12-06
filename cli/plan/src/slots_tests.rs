@@ -987,8 +987,8 @@ fn a_gate_ignores_slot_env_set_after_it_was_built() {
         take(Command::Run, &mut Vec::new(), &mut Vec::new())
     });
     assert!(matches!(
-        slot,
-        Ok(Some(ref taken)) if taken.sizing.is_some()
+        &slot,
+        Ok(Some(taken)) if taken.sizing.is_some()
     ));
     assert!(
         scratch
@@ -1919,7 +1919,7 @@ fn a_skipped_slot_warns_once() {
         let mut events = Vec::new();
         for _ in 0i32..2i32 {
             let slot = gate.clone().take(Command::Test, &mut err, &mut events);
-            assert!(matches!(slot, Ok(Some(ref slot)) if slot.index == 1));
+            assert!(matches!(&slot, Ok(Some(slot)) if slot.index == 1));
         }
         let text = String::from_utf8(err).expect("utf8");
         let lines: Vec<&str> = text
@@ -2266,7 +2266,7 @@ fn a_wait_reaps_once_keeping_holders_waiters_and_itself() {
     let (_slot, err, events) = waiter.join().expect("join");
     let calls = calls.lock().expect("reaps").clone();
     assert_eq!(calls.len(), 1);
-    let (ref keep, ref target) = calls[0];
+    let (keep, target) = &calls[0];
     for workspace in ["/w/me", "/w/holder", "/w/waiter"] {
         assert!(keep.contains(&PathBuf::from(workspace)), "{keep:?}");
     }

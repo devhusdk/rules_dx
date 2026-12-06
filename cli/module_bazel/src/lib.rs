@@ -346,7 +346,8 @@ pub struct NewTag {
 impl NewTag {
     fn check(&self) -> Result<(), ModuleError> {
         check_safe(&self.name)?;
-        for (key, arg) in &self.args {
+        for pair in &self.args {
+            let (key, arg) = (&pair.0, &pair.1);
             check_safe(key)?;
             match arg {
                 Arg::Str(value) => check_safe(value)?,
@@ -364,7 +365,8 @@ impl NewTag {
 
     fn render(&self, binding: &str) -> String {
         let mut out = format!("{binding}.{}(\n", self.name);
-        for (key, arg) in &self.args {
+        for pair in &self.args {
+            let (key, arg) = (&pair.0, &pair.1);
             match arg {
                 Arg::Str(value) => {
                     out.push_str(
@@ -788,7 +790,8 @@ impl ModuleFile {
                     return Some(repo.value.as_str());
                 }
             }
-            for (alias, value) in &call.named {
+            for entry in &call.named {
+                let (alias, value) = (&entry.0, &entry.1);
                 if matches!(value, Value::Str(repo) if repo.value == hub.name) {
                     return Some(alias.as_str());
                 }
@@ -2125,7 +2128,7 @@ impl Globals {
         }
         seen.into_iter()
             .filter_map(|name| self.loads.get(name))
-            .map(|(module, symbol)| (module.as_str(), symbol.as_str()))
+            .map(|pair| (pair.0.as_str(), pair.1.as_str()))
             .collect()
     }
 
@@ -2417,7 +2420,8 @@ pub fn globals(source: &str) -> Result<Globals, ModuleError> {
     }
     let mutations: Vec<BTreeSet<String>> = calling
         .into_iter()
-        .filter(|(_, calls)| {
+        .filter(|entry| {
+            let calls = &entry.1;
             calls.other
                 || calls.builtins.iter().any(|name| {
                     globals.loads.contains_key(name) || globals.reads.contains_key(name)
@@ -2691,7 +2695,10 @@ fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
         ExprP::Dict(entries) => Value::Dict(
             entries
                 .iter()
-                .map(|(key, value)| (read_value(ast, key), read_value(ast, value)))
+                .map(|entry| {
+                    let (key, value) = (&entry.0, &entry.1);
+                    (read_value(ast, key), read_value(ast, value))
+                })
                 .collect(),
         ),
         ExprP::Identifier(ident) => Value::Ident(ident.node.ident.clone()),

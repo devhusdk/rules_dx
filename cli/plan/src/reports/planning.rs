@@ -271,7 +271,7 @@ pub fn plan_reports(
             Destination::File(raw) => {
                 let resolved = resolve_destination(workspace, raw);
                 let key = identity_key(&resolved);
-                if let Some((_, first)) = claimed.iter().find(|(claimed, _)| *claimed == key) {
+                if let Some((_, first)) = claimed.iter().find(|pair| pair.0 == key) {
                     return Err(ReportError::ConflictingReports {
                         first: first.clone(),
                         second: format!("{}={}", request.format, request.destination),
@@ -307,9 +307,12 @@ mod tests {
     fn requests(pairs: &[(&str, &str)]) -> Vec<ReportRequest> {
         pairs
             .iter()
-            .map(|(format, destination)| ReportRequest {
-                format: (*format).to_owned(),
-                destination: (*destination).to_owned(),
+            .map(|entry| {
+                let (format, destination) = (&entry.0, &entry.1);
+                ReportRequest {
+                    format: (*format).to_owned(),
+                    destination: (*destination).to_owned(),
+                }
             })
             .collect()
     }

@@ -77,7 +77,7 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
                     targets.insert(name.clone());
                 }
                 Kind::Bind(defined) => {
-                    next.extend(defined.iter().map(|(name, _)| name.clone()));
+                    next.extend(defined.iter().map(|pair| pair.0.clone()));
                 }
                 &Kind::Other => return None,
             }
@@ -121,7 +121,8 @@ fn bindings(entries: &[Entry]) -> BTreeMap<&str, Vec<&str>> {
     let mut out: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for entry in entries {
         if let Kind::Bind(defined) = &entry.kind {
-            for (name, value) in defined {
+            for pair in defined {
+                let (name, value) = (&pair.0, &pair.1);
                 out.entry(name.as_str()).or_default().push(value.as_str());
             }
         }

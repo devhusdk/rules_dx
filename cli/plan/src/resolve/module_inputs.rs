@@ -750,7 +750,13 @@ pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::
         .filter(|file| file.file == "source.json")
         .map(|file| (file.name.clone(), file.version.clone()))
         .collect();
-    let has_source: BTreeSet<&str> = selected.iter().map(|(name, _)| name.as_str()).collect();
+    let has_source: BTreeSet<&str> = selected
+        .iter()
+        .map(|entry| {
+            let name = &entry.0;
+            name.as_str()
+        })
+        .collect();
     let keep = |file: &RegistryFile| {
         file.file == "MODULE.bazel"
             && (!has_source.contains(file.name.as_str())
@@ -1066,7 +1072,8 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
                         drop(owners.insert(literal.value.clone(), module.clone()));
                     }
                 }
-                for (name, _) in &call.named {
+                for entry in &call.named {
+                    let name = &entry.0;
                     drop(owners.insert(name.clone(), module.clone()));
                 }
             } else if let Some(module) = rules.get(call.name.as_str())

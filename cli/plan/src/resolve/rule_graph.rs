@@ -248,7 +248,8 @@ impl RuleGraph {
     pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {
         self.inputs
             .iter()
-            .filter(|(rule, inputs)| {
+            .filter(|entry| {
+                let (rule, inputs) = (&entry.0, &entry.1);
                 local_label(rule).is_some()
                     && inputs
                         .iter()
@@ -567,7 +568,7 @@ impl RuleGraph {
         &self,
         labels: impl IntoIterator<Item = &'a str>,
     ) -> Result<(), ResolveError> {
-        let Some(unloaded) = &self.unloaded else {
+        let Some(unloaded) = self.unloaded.as_ref() else {
             return Ok(());
         };
         let broken = labels

@@ -42,6 +42,12 @@ pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Copies the executable `from` to `to`, with no other thread forking while `to` is open for writing.
+#[cfg(test)]
+pub(crate) fn copy_executable(from: &Path, to: &Path) -> io::Result<()> {
+    write_executable(to, &std::fs::read(from)?)
+}
+
 #[derive(Debug)]
 pub(crate) struct Output {
     pub code: Option<i32>,

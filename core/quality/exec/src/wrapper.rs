@@ -202,9 +202,12 @@ mod tests {
                                     &[],
                                     crate::spawn::TIMEOUT,
                                 )
+                                .map(|out| out.code)
                             });
-                            if let Err(err) = ran {
-                                failed.push(format!("{name}: {err}"));
+                            match ran {
+                                Ok(Some(0)) => {}
+                                Ok(code) => failed.push(format!("{name}: exit {code:?}")),
+                                Err(err) => failed.push(format!("{name}: {err}")),
                             }
                         }
                         failed

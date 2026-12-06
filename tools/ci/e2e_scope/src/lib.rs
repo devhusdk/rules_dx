@@ -62,6 +62,30 @@ pub fn lint_query(events: Option<&str>) -> Result<Option<String>, String> {
     ))))
 }
 
+/// Returns the labels of `labels` (one per line) that fall in shard `index` of `count`, in their order.
+///
+/// A label's shard is a hash of its text, so the shards of one list are disjoint and together hold every label, however the list is ordered.
+///
+/// # Errors
+///
+/// Returns a message when `count` is zero or `index` is not below it.
+#[inline]
+pub fn shard(labels: &str, index: u64, count: u64) -> Result<Vec<&str>, String> {
+    if count == 0 || index >= count {
+        return Err(format!("shard {index} of {count} does not exist"));
+    }
+    Ok(labels
+        .lines()
+        .filter(|label| !label.trim().is_empty() && bucket(label).checked_rem(count) == Some(index))
+        .collect())
+}
+
+fn bucket(label: &str) -> u64 {
+    label.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 fn affected(events: &str) -> Result<Affected, String> {
     for line in events.lines().filter(|line| !line.trim().is_empty()) {
         let event: Value =

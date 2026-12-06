@@ -3,11 +3,14 @@
 #[cfg(test)]
 mod tests {
     use e2e_scope::expect::{Expectation, judge};
-    use e2e_scope::{lint_query, needed};
+    use e2e_scope::{lint_query, needed, shard};
 
-    const EVERY_LINT_TEST: &str = r#"attr(tags, "\bdx-clippy-lint\b", tests(//...)) except attr(tags, "\bmanual\b", //...)"#;
+    const EVERY_LINT_TEST: &str =
+        r#"attr(tags, "\bdx-clippy-lint\b", tests(//...)) except attr(tags, "\bmanual\b", //...)"#;
 
     const NOT_VISIBLE: &str = "is not visible for loading";
+
+    const SHARDS: u64 = 3;
 
     const WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
 
@@ -15,6 +18,27 @@ mod tests {
         format!(
             "{{\"event\":\"phase_started\",\"phase\":\"resolve\"}}\n{{\"command\":\"build\",\"event\":\"command_started\",\"affected\":{affected}}}\n{{\"event\":\"command_finished\"}}\n"
         )
+    }
+
+    fn lint_labels() -> String {
+        let hosts = [
+            "linux_x86_64",
+            "linux_arm64",
+            "macos_arm64",
+            "macos_x86_64",
+            "windows_x86_64",
+            "windows_arm64",
+        ];
+        let mut labels = Vec::new();
+        for package in 0u16..400 {
+            for name in ["lib", "bin", "tests"] {
+                labels.push(format!("//pkg{package}:{name}_lint_test"));
+                for host in hosts {
+                    labels.push(format!("//pkg{package}:{name}_{host}_lint_test"));
+                }
+            }
+        }
+        labels.join("\n")
     }
 
     #[test]
@@ -131,6 +155,53 @@ mod tests {
                 r#"attr(tags, "\bdx-clippy-lint\b", tests(same_pkg_direct_rdeps(set("//cli/plan:dx_plan" "//cli:dx")))) except attr(tags, "\bmanual\b", //...)"#
                     .to_owned()
             ))
+        );
+    }
+
+    #[test]
+    fn the_shards_hold_every_lint_test_exactly_once() {
+        let labels = lint_labels();
+        let mut all: Vec<&str> = (0..SHARDS)
+            .flat_map(|index| shard(&labels, index, SHARDS).expect("shard"))
+            .collect();
+        let mut expected: Vec<&str> = labels.lines().collect();
+        all.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(all, expected);
+    }
+
+    #[test]
+    fn the_shards_are_about_the_same_size() {
+        let labels = lint_labels();
+        let sizes: Vec<usize> = (0..SHARDS)
+            .map(|index| shard(&labels, index, SHARDS).expect("shard").len())
+            .collect();
+        let most = sizes.iter().copied().max().expect("shards");
+        let least = sizes.iter().copied().min().expect("shards");
+        let tolerance = labels.lines().count().checked_div(50).expect("nonzero");
+        assert!(most.abs_diff(least) <= tolerance, "{sizes:?}");
+    }
+
+    #[test]
+    fn a_shard_does_not_depend_on_the_order_of_the_list() {
+        let labels = lint_labels();
+        let reversed = labels.lines().rev().collect::<Vec<&str>>().join("\n");
+        let mut forward = shard(&labels, 1, SHARDS).expect("shard");
+        let mut backward = shard(&reversed, 1, SHARDS).expect("shard");
+        forward.sort_unstable();
+        backward.sort_unstable();
+        assert_eq!(forward, backward);
+    }
+
+    #[test]
+    fn a_shard_that_does_not_exist_is_an_error() {
+        assert_eq!(
+            shard("//a:b_lint_test\n", 3, 3),
+            Err("shard 3 of 3 does not exist".to_owned())
+        );
+        assert_eq!(
+            shard("//a:b_lint_test\n", 0, 0),
+            Err("shard 0 of 0 does not exist".to_owned())
         );
     }
 

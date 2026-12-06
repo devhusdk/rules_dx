@@ -17,8 +17,6 @@ pub mod dockerfile_guard;
 pub mod exec;
 /// Offline stand-in for check-jsonschema.
 pub mod json_schema;
-/// Preflight for Kubernetes manifests.
-pub mod kubernetes_preflight;
 /// Resolves a tool to the program that runs it.
 pub mod launch;
 pub mod parsers;

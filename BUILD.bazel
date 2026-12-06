@@ -636,6 +636,7 @@ filegroup(
         "//core/quality/exec:module_srcs",
         "//core/quality/lsp_check:module_srcs",
         "//core/quality/markdown:module_srcs",
+        "//core/quality/manifest:module_srcs",
         "//core/quality/notebook:module_srcs",
         "//core/quality/parse:module_srcs",
         "//core/quality/plan:module_srcs",

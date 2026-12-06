@@ -25,6 +25,7 @@ rust_library(
     deps = [
         "//cli/archive:dx_archive",
         "//cli/os_sys:dx_os_sys",
+        "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "@crates//:serde_json",
     ],
@@ -71,6 +72,7 @@ rust_test(
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
         "//cli/os_sys:dx_os_sys",
+        "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "@crates//:serde_json",
     ],

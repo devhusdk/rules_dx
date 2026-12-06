@@ -1,7 +1,7 @@
 //! Parser for kubeconform output.
 
 use super::common::{FileFinding, ParseError, as_text, code_name};
-use crate::kubernetes_preflight::{Document, escape};
+use quality_manifest::kubernetes_preflight::{Document, escape};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "kubeconform";
@@ -238,7 +238,7 @@ pub fn parse_kubeconform(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kubernetes_preflight::check_file;
+    use quality_manifest::kubernetes_preflight::check_file;
 
     const MANIFEST: &str = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: \"2\"\n  template:\n    spec:\n      extra: 1\n";
 

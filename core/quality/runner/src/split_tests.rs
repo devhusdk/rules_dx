@@ -383,7 +383,7 @@ const UPSTREAM_ONLY: &[Upstream] = &[
     },
 ];
 
-const FULL_RUNNER_ONLY: &[&str] = &["helm"];
+const FULL_RUNNER_ONLY: &[&str] = &[];
 
 const CUE: Tool = Tool {
     class: "cue",
@@ -2153,4 +2153,126 @@ fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
     assert!(scratch.is_empty(), "{scratch:?}");
     assert!(!root.join("out.pb.plan.json").exists());
     assert!(!root.join("out.pb.capture.json").exists());
+}
+
+/// A chart the helm plan checks, with fake `helm` and `kubeconform` scripts: the first prints the one rendered file, the second answers with `kubeconform`.
+#[cfg(unix)]
+fn helm_chart_request(kubeconform: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let chart = Tool {
+        class: "helm",
+        file: "charts/app/Chart.yaml",
+        id: "helm",
+    };
+    let (dir, root, request) = tool_request(&chart, "lint", "name: renamed\nversion: 0.1.0\n");
+    let write = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        path
+    };
+    let script = |rel: &str, body: &str| {
+        let path = write(rel, &format!("#!/bin/sh\n{body}\n"));
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let helm = script(
+        "bin/helm",
+        r#"if [ "$1" = template ]; then
+printf -- '---\n# Source: renamed/templates/deploy.yaml\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: "2"\n---\n# Source: renamed/charts/sub/templates/x.yaml\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: other\n'
+fi"#,
+    );
+    let kube = script("bin/kubeconform", kubeconform);
+    let context = write(
+        "ctx/context.json",
+        r#"{"schema_version":1,"chart_root":"charts/app","values":["charts/app/values.yaml"],"release":"rel","namespace":"ns"}"#,
+    );
+    let config = write(
+        "ctx/schemas.kubeconform.json",
+        r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#,
+    );
+    let schema = write("ctx/pod-v1.json", "{}");
+    let deploy = write(
+        "charts/app/templates/deploy.yaml",
+        "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+    );
+    let values = write("charts/app/values.yaml", "replicas: 2\n");
+    edited(&request, |doc| {
+        doc["stages"][0]["sources"] = json!([
+            "charts/app/Chart.yaml",
+            "charts/app/templates/deploy.yaml",
+            "charts/app/values.yaml"
+        ]);
+        doc["sources"] = json!([
+            {"workspace": "charts/app/Chart.yaml", "exec": root.join("charts/app/Chart.yaml").to_str().unwrap()},
+            {"workspace": "charts/app/templates/deploy.yaml", "exec": deploy.to_str().unwrap()},
+            {"workspace": "charts/app/values.yaml", "exec": values.to_str().unwrap()},
+        ]);
+        doc["tools"]["helm"] = json!({
+            "binary": helm.to_str().unwrap(),
+            "config": "charts/schemas.kubeconform.json",
+            "env": [],
+            "upstream": [],
+            "path_tools": [{"name": "kubeconform", "binary": kube.to_str().unwrap()}],
+            "files": [
+                {"mirror_rel": "dx-helm/context.json", "exec": context.to_str().unwrap()},
+                {"mirror_rel": "charts/schemas.kubeconform.json", "exec": config.to_str().unwrap()},
+                {"mirror_rel": "charts/schemas.kubeconform/core/pod-v1.json", "exec": schema.to_str().unwrap()},
+            ],
+        });
+    });
+    (dir, root, request)
+}
+
+/// The diagnostics of one chart check through plan, exec and parse, and through the full runner.
+#[cfg(unix)]
+fn helm_results(kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
+    let (dir, root, request) = helm_chart_request(kubeconform);
+    let (plan_path, planned) = planned_from(&root, &request);
+    let capture_path = root.join("capture.json");
+    quality_exec::run_files(
+        &plan_path,
+        &capture_path,
+        &std::env::current_dir().unwrap(),
+        &root.join("scratch"),
+    )
+    .unwrap();
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let ran = Capture::from_json(&fs::read(&capture_path).unwrap()).unwrap();
+    let split = parsed(&fixture, &ran).unwrap();
+    let full = full_runner_result(&fixture.root, &fixture.request);
+    (split, full, planned)
+}
+
+#[cfg(unix)]
+#[test]
+fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
+    let invalid = r#"printf '{"resources":['
+sep=
+for arg in "$@"; do
+case "$arg" in
+*dx-kubeconform*) printf '%s{"filename":"%s","kind":"Deployment","name":"web","version":"apps/v1","status":"statusInvalid","msg":"jsonschema: does not validate","validationErrors":[{"path":"/spec/replicas","msg":"expected integer, but got string"}]}' "$sep" "$arg"; sep=,;;
+esac
+done
+printf ']}'
+exit 1"#;
+    let (split, full, planned) = helm_results(invalid);
+    let steps = &planned.stages[0].checks;
+    assert_eq!(steps.len(), 3, "lint, template and the document check");
+    assert!(steps[1].stdout_to.is_some(), "the template output is kept");
+    assert!(steps[2].if_ok && steps[2].rendered.is_some(), "{:?}", steps[2]);
+    assert!(
+        !full.initial_diagnostics.is_empty(),
+        "the full runner reports the invalid document"
+    );
+    assert_eq!(split.initial_diagnostics, full.initial_diagnostics);
+    assert_eq!(split.terminal_diagnostics, full.terminal_diagnostics);
+    let (clean_split, clean_full, _planned) = helm_results(r#"printf '{"resources":[]}'"#);
+    assert_eq!(clean_full.initial_diagnostics, Vec::new());
+    assert_eq!(clean_split.initial_diagnostics, Vec::new());
 }

@@ -1,4 +1,4 @@
-use super::explicit_steps::{self, Surroundings};
+use super::explicit_steps::{self, Explicit, Surroundings};
 use super::read_sources;
 use super::real_fix::{FixFiles, split_fix};
 use super::{
@@ -481,35 +481,31 @@ fn split_stage_in(
         staged: &staged,
         tool,
     };
-    let (invocations, made, gates, captures) = match check.invocation {
+    let planned_steps = match check.invocation {
         Some(_)
             if spawns_check(check, tool) && explicit_steps::is_explicit(tool_id, capability) =>
         {
-            let explicit = explicit_steps::plan(tool_id, &input, &files, around, root)?;
-            (
-                explicit.invocations,
-                explicit.made,
-                explicit.gates,
-                explicit.stdout_to,
-            )
+            explicit_steps::plan(tool_id, &input, &files, around, root)?
         }
         Some(build) if spawns_check(check, tool) && read.spawns => {
             let mut invocations = vec![build(&input)?];
             invocations.extend(later_steps(tool_id, &input)?);
-            (
+            Explicit {
                 invocations,
-                made_by_check(tool_id, &input, root)?,
-                Vec::new(),
-                Vec::new(),
-            )
+                made: made_by_check(tool_id, &input, root)?,
+                ..Explicit::default()
+            }
         }
-        _ => (
-            Vec::new(),
-            tool_env::Made::default(),
-            Vec::new(),
-            Vec::new(),
-        ),
+        _ => Explicit::default(),
     };
+    let Explicit {
+        gates,
+        invocations,
+        made,
+        rendered,
+        stdout_to: captures,
+        tools,
+    } = planned_steps;
     let rewritten = rewritten_configs(tool_id, tool)?;
     let made_configs: Vec<(String, String)> = rewritten
         .iter()
@@ -579,7 +575,12 @@ fn split_stage_in(
     for (at, found) in invocations.iter().enumerate() {
         let gate = gates.get(at).copied().unwrap_or_default();
         let mut step = Step::default();
-        step.command = planned_command(tool_id, tool, found, root)?;
+        let (step_tool_id, step_tool) = tools
+            .get(at)
+            .and_then(Option::as_ref)
+            .map_or((tool_id, tool), |own| (own.0, &own.1));
+        step.command = planned_command(step_tool_id, step_tool, found, root)?;
+        step.rendered = rendered.get(at).cloned().flatten();
         step.if_ok = gate.if_ok;
         step.optional = gate.optional || explicit_steps::may_skip_spawns(tool_id);
         step.stdout_to = captures.get(at).cloned().flatten();

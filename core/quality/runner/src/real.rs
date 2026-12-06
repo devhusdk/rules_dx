@@ -58,6 +58,7 @@ const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
 const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
 const JULIALINT_SHIPPED: &str = include_str!("../../configs/julialint/config.toml");
 
+#[derive(Clone)]
 pub(crate) struct RealTool {
     pub args: Vec<String>,
     pub binary: PathBuf,

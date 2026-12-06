@@ -1,6 +1,7 @@
 use crate::oci;
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Run, SCRATCH, Stage,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Rendered,
+    Run, SCRATCH, Stage, Step,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::spawn::{self, Output};
@@ -10,6 +11,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::time::Duration;
 use core::{mem, slice};
+use quality_manifest::rendered::{document_batches, split_rendered};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, DirEntry};
@@ -419,6 +421,50 @@ impl Engine<'_> {
         }
     }
 
+    /// Runs a step over the manifest documents of an earlier step's output, once for the files the stage owns and once for each other file; returns whether every spawn exited 0.
+    fn rendered(
+        &self,
+        stage: &Stage,
+        step: &Step,
+        rendered: &Rendered,
+        scratch: &Scratch,
+        optional: bool,
+        runs: &mut Vec<Run>,
+    ) -> Result<bool, ExecError> {
+        let tool = stage.tool.as_str();
+        let root = utf8_root(scratch)?;
+        let exec_root = path_text(&self.exec_root)?;
+        let Ok(bytes) = fs::read(expanded(&rendered.from, root, &exec_root)) else {
+            return Ok(true);
+        };
+        let Ok(files) = split_rendered(&bytes) else {
+            // The parse reads the same output and reports why it does not split.
+            return Ok(true);
+        };
+        let owns = |path: &str| stage.files.iter().any(|file| file == path);
+        let docs = expanded(&rendered.docs, root, &exec_root);
+        let mut passed = true;
+        for batch in document_batches(&files, &rendered.chart_root, &owns) {
+            let mut paths = Vec::with_capacity(batch.len());
+            for (at, text) in batch.iter().enumerate() {
+                let path = format!("{docs}/{at}.yaml");
+                write_made(tool, &path, text.as_bytes())?;
+                paths.push(path);
+            }
+            let (args, out) = self.spawn(tool, &step.command, scratch, &paths)?;
+            passed &= out.code == Some(0i32);
+            let outputs = Self::captured(tool, &step.command, root, &exec_root)?;
+            runs.push(Self::record(
+                args,
+                &out,
+                outputs,
+                root,
+                optional || step.optional,
+            ));
+        }
+        Ok(passed)
+    }
+
     fn rounds(
         &self,
         sessions: &mut BTreeMap<usize, Session>,
@@ -670,6 +716,11 @@ impl Engine<'_> {
         let mut passed = true;
         for step in &stage.checks {
             if step.if_ok && !passed {
+                continue;
+            }
+            if let Some(rendered) = step.rendered.as_ref() {
+                passed &= self.rendered(stage, step, rendered, scratch, optional, runs)?;
+                failing |= !passed;
                 continue;
             }
             let (args, out) = self.spawn(tool, &step.command, scratch, files)?;

@@ -1105,6 +1105,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part4() {
         &[
             "-no-top_file_license",
             "-no-check-filesystem",
+            "-with-no_toplevel_eval",
             "-no-if_bool",
         ],
         &[

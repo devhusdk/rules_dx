@@ -34,7 +34,10 @@ fortran_binary(
 
 fortran_binary(
     name = "runfiles_hello",
-    srcs = ["runfiles_main.f90"],
+    srcs = [
+        "runfiles_lookup.f90",
+        "runfiles_main.f90",
+    ],
     data = ["data.txt"],
 )
 

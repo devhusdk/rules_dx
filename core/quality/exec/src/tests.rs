@@ -12,17 +12,9 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
-use std::sync::{RwLock, RwLockReadGuard};
 use std::time::Instant;
 
 const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
-
-/// Held for reading around every spawn and for writing while a test writes an executable, so no child forked mid-write keeps it open and makes exec fail with ETXTBSY.
-static SPAWNING: RwLock<()> = RwLock::new(());
-
-fn spawning() -> RwLockReadGuard<'static, ()> {
-    SPAWNING.read().expect("spawn lock")
-}
 
 fn fake_tool() -> String {
     let rel = env::var("DX_FAKE_TOOL").expect("DX_FAKE_TOOL");
@@ -118,7 +110,6 @@ fn run_plan(root: &Path, plan: &Plan) -> Capture {
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).expect("scratch parent");
     let capture = {
-        let _spawning = spawning();
         execute(plan, root, &scratch, Duration::from_secs(60)).expect("execute")
     };
     assert_eq!(
@@ -246,7 +237,6 @@ fn a_command_makes_its_dirs_and_files_before_every_spawn() {
     fs::create_dir_all(&parent).expect("scratch parent");
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
     let capture = {
-        let _spawning = spawning();
         execute(&planned, &root, &parent, Duration::from_secs(60)).expect("execute")
     };
     let [ref run] = *capture.runs.as_slice() else {
@@ -286,7 +276,6 @@ fn noisy_fix_run(mode: &str, quiet: bool, crash: &[&str]) -> Result<Capture, Exe
     let mut only = stage(&["a.toml"], Some(noisy));
     only.checks = Vec::new();
     let planned = plan(&root, &[("a.toml", "low")], vec![only]);
-    let _spawning = spawning();
     execute(&planned, &root, &root, Duration::from_secs(60))
 }
 
@@ -612,7 +601,6 @@ fn a_missing_source_is_an_error() {
         root.join("gone").to_str().expect("utf8").to_owned(),
     ));
     let err = {
-        let _spawning = spawning();
         execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing")
     };
     assert!(err.0.contains("gone.toml"));
@@ -625,7 +613,6 @@ fn a_hung_tool_times_out() {
     only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
     let err = {
-        let _spawning = spawning();
         execute(&planned, &root, &root, Duration::from_millis(200)).expect_err("timeout")
     };
     assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
@@ -641,7 +628,6 @@ fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
         .into_iter()
         .collect();
     let err = {
-        let _spawning = spawning();
         spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout")
     };
     assert_eq!(err.kind(), ErrorKind::TimedOut);
@@ -784,10 +770,7 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
     let name = tool.file_name().expect("tool name").to_owned();
     let copied = root.join("bin").join(&name);
     fs::create_dir_all(root.join("bin")).expect("bin");
-    let _bytes = {
-        let _writing = SPAWNING.write().expect("spawn lock");
-        fs::copy(&tool, &copied).expect("copy tool")
-    };
+    spawn::copy_executable(&tool, &copied).expect("copy tool");
     let mut tree_name = name;
     tree_name.push(".runfiles");
     let tree = root.join("bin").join(tree_name);
@@ -818,10 +801,7 @@ fn an_own_if_present_command_points_the_program_at_its_manifest() {
     let name = tool.file_name().expect("tool name").to_owned();
     let copied = root.join("bin").join(&name);
     fs::create_dir_all(root.join("bin")).expect("bin");
-    let _bytes = {
-        let _writing = SPAWNING.write().expect("spawn lock");
-        fs::copy(&tool, &copied).expect("copy tool")
-    };
+    spawn::copy_executable(&tool, &copied).expect("copy tool");
     let mut manifest_name = name;
     manifest_name.push(".runfiles_manifest");
     let manifest = root.join("bin").join(manifest_name);
@@ -939,7 +919,6 @@ fn outputs_only_run(mode: &str) -> Result<Capture, ExecError> {
     let mut only = stage(&["n.ipynb"], Some(strip));
     only.checks = Vec::new();
     let planned = plan(&root, &[("n.ipynb", DIRTY_NOTEBOOK)], vec![only]);
-    let _spawning = spawning();
     execute(&planned, &root, &root, Duration::from_secs(60))
 }
 
@@ -988,7 +967,6 @@ fn cli_writes_the_capture() {
     argv.push("--capture".to_owned());
     argv.extend(utf8_args(&[&capture_path]));
     let code = {
-        let _spawning = spawning();
         run_cli(&argv)
     };
     assert_eq!(code, 0i32);

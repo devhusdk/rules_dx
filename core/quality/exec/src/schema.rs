@@ -77,6 +77,8 @@ pub struct Command {
     pub path_tools: Vec<PathTool>,
     /// Which runfiles the spawn points the program at.
     pub runfiles: Runfiles,
+    /// Whether exec points `TMPDIR`, `TEMP` and `TMP` at a fresh short private directory for the spawn, so a socket the tool binds there fits the host's path limit; Windows ignores it.
+    pub short_tmp: bool,
 }
 
 /// Which runfiles a spawned program reads.
@@ -259,6 +261,7 @@ impl Command {
                 .map(PathTool::from_value)
                 .collect::<Result<_, _>>()?,
             runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
+            short_tmp: flag(field(doc, "short_tmp")?, "short_tmp")?,
         })
     }
 
@@ -282,6 +285,7 @@ impl Command {
                 Value::Array(self.path_tools.iter().map(PathTool::to_value).collect()),
             ),
             ("runfiles", Value::String(self.runfiles.name().to_owned())),
+            ("short_tmp", Value::Bool(self.short_tmp)),
         ])
     }
 }

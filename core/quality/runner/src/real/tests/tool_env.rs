@@ -1509,20 +1509,38 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                     "{label} {path}"
                 );
             }
-            if cfg!(unix) && tool_id == "tflint" {
-                // The full runner moves TMPDIR to a short /tmp dir so plugin sockets fit
-                // sun_path. A split spawn keeps the exec's own scratch root, which already
-                // lives under the exec's temp dir and is pinned by the exec.
-                for pair in &mut spawned_env {
-                    if ["TMPDIR", "TEMP", "TMP"].contains(&pair.0.as_str()) {
-                        pair.1.clone_from(&scratch_text);
-                    }
+            let planned_all = planned_env.clone();
+            let temp_keys = ["TMPDIR", "TEMP", "TMP"];
+            if cfg!(unix) {
+                // A command that asks exec for a short private temp dir is the one the
+                // full runner gives one; the dir's name differs per spawn, so only its shape
+                // is compared.
+                assert_eq!(
+                    command.short_tmp,
+                    super::super::tool_env::short_tmp(tool_id),
+                    "{label} short tmp"
+                );
+            }
+            if command.short_tmp && cfg!(unix) {
+                for key in temp_keys {
+                    let value = spawned_env
+                        .iter()
+                        .find(|pair| pair.0 == key)
+                        .unwrap_or_else(|| panic!("{label} sets {key}"));
+                    assert!(
+                        Path::new(&value.1).file_name().is_some_and(|name| text_of(name)
+                            .starts_with(quality_exec::SHORT_PREFIX)),
+                        "{label} {key} is a short private dir: {}",
+                        value.1
+                    );
                 }
+                spawned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
+                planned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
             }
             planned_env.sort();
             spawned_env.sort();
             assert_eq!(spawned_env, planned_env, "{label} env");
-            let found = planned_env
+            let found = planned_all
                 .iter()
                 .find(|pair| pair.0 == case.key)
                 .unwrap_or_else(|| panic!("{label} spawns with {}", case.key));

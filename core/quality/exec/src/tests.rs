@@ -3,7 +3,7 @@ use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, PathTool, Plan, Run, Runfiles,
     SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
 };
-use crate::scratch::Scratch;
+use crate::scratch::{SHORT_PREFIX, Scratch, ShortTmp};
 use crate::{detokenized, execute, launcher, quoted_parent_dirs, run_cli, spawn, tokenized};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
@@ -48,6 +48,7 @@ fn command(mode: &str) -> Command {
         outputs: Vec::new(),
         path_tools: Vec::new(),
         runfiles: Runfiles::None,
+        short_tmp: false,
     }
 }
 
@@ -1210,4 +1211,49 @@ fn output_tokenizes_the_forward_slash_form_of_a_windows_root() {
         detokenized(&tokens, root),
         b"flatc C:\\s\\dx-scratch-1/schema/a.fbs: C:\\s\\dx-scratch-1/schema/b.fbs"
     );
+}
+
+/// The longest `sun_path` macOS takes, terminator included.
+const SOCKET_PATH_LIMIT: usize = 104;
+/// A plugin socket name under a temp dir, such as tflint's `plugin123456789`.
+const SOCKET_NAME: &str = "/plugin1234567890123";
+
+#[cfg(unix)]
+#[test]
+fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
+    // A long exec temp dir is the macOS case: the scratch root under it leaves no room for a socket.
+    let root = temp(&"long".repeat(30));
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
+    check.short_tmp = true;
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
+    let dir = Path::new(&printed);
+    assert!(
+        dir.file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(SHORT_PREFIX)),
+        "{printed}"
+    );
+    assert!(
+        printed.len() + SOCKET_NAME.len() < SOCKET_PATH_LIMIT,
+        "a socket under {printed} stays under {SOCKET_PATH_LIMIT} bytes"
+    );
+    assert!(
+        root.to_string_lossy().len() + SOCKET_NAME.len() > SOCKET_PATH_LIMIT,
+        "the exec temp dir alone would not fit"
+    );
+    assert!(!dir.exists(), "the dir is removed after the spawn");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_short_tmp_dir_is_private() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = ShortTmp::create().expect("short tmp");
+    let mode = fs::metadata(dir.path()).expect("metadata").permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
 }

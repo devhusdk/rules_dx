@@ -1,8 +1,4 @@
 //! Checks the runtime identity recorded in the packaged Qt consumer archives.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 
 #[cfg(test)]
 mod tests {
@@ -79,6 +75,10 @@ mod tests {
 
     #[cfg(not(windows))]
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "tests run local programs under the Bazel test timeout"
+    )]
     fn ledger_runs_from_the_extracted_archive() {
         let archive = archives()
             .into_iter()
@@ -108,6 +108,10 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "tests run local programs under the Bazel test timeout"
+    )]
     fn resign(dir: &Path) {
         let mut files = Vec::new();
         collect(dir, &mut files);

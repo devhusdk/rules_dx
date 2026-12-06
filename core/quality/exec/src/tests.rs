@@ -1,10 +1,13 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, PathTool,
-    Plan,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, Plan,
     Run, Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
 };
-use crate::scratch::{SHORT_PREFIX, Scratch, ShortTmp};
+#[cfg(unix)]
+use crate::schema::PathTool;
+use crate::scratch::Scratch;
+#[cfg(unix)]
+use crate::scratch::{SHORT_PREFIX, ShortTmp};
 use crate::{detokenized, execute, launcher, quoted_parent_dirs, run_cli, spawn, tokenized};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
@@ -18,8 +21,10 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::time::Instant;
 
 const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
+#[cfg(unix)]
 /// The longest `sun_path` macOS takes, terminator included.
 const SOCKET_PATH_LIMIT: usize = 104;
+#[cfg(unix)]
 /// A plugin socket name under a temp dir, such as tflint's `plugin123456789`.
 const SOCKET_NAME: &str = "/plugin1234567890123";
 

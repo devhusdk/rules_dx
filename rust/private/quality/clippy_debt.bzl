@@ -2132,7 +2132,6 @@ CLIPPY_DEBT = {
         "core/quality/exec:quality_exec_lib": {
             "clippy::absolute_paths": 6,
             "clippy::format_push_string": 6,
-            "clippy::inline_trait_bounds": 1,
             "clippy::module_name_repetitions": 1,
             "clippy::needless_borrowed_reference": 2,
             "clippy::nonminimal_bool": 2,
@@ -2146,7 +2145,6 @@ CLIPPY_DEBT = {
             "clippy::default_numeric_fallback": 6,
             "clippy::field_reassign_with_default": 2,
             "clippy::format_push_string": 6,
-            "clippy::inline_trait_bounds": 1,
             "clippy::module_name_repetitions": 1,
             "clippy::needless_borrowed_reference": 2,
             "clippy::needless_collect": 1,
@@ -4860,9 +4858,6 @@ CLIPPY_DEBT = {
             "clippy::default_numeric_fallback": 5,
             "clippy::redundant_clone": 1,
         },
-        "core/quality/exec:quality_exec_test": {
-            "unused_imports": 3,
-        },
         "deploy/private/release:dx_release_tools": {
             "clippy::missing_const_for_fn": 1,
             "clippy::unnecessary_wraps": 1,
@@ -4906,10 +4901,6 @@ CLIPPY_DEBT = {
         },
         "javascript/tests:js_launcher_test": {
             "unfulfilled_lint_expectations": 1,
-        },
-        "qt/tests:consumer_identity_test_windows_arm64": {
-            "unfulfilled_lint_expectations": 1,
-            "unused_imports": 1,
         },
         "qt/tests:qt_test": {
             "clippy::case_sensitive_file_extension_comparisons": 1,
@@ -5278,9 +5269,6 @@ CLIPPY_DEBT = {
             "clippy::default_numeric_fallback": 5,
             "clippy::redundant_clone": 1,
         },
-        "core/quality/exec:quality_exec_test": {
-            "unused_imports": 3,
-        },
         "deploy/private/release:dx_release_tools": {
             "clippy::missing_const_for_fn": 1,
             "clippy::unnecessary_wraps": 1,
@@ -5324,10 +5312,6 @@ CLIPPY_DEBT = {
         },
         "javascript/tests:js_launcher_test": {
             "unfulfilled_lint_expectations": 1,
-        },
-        "qt/tests:consumer_identity_test_windows_x86_64": {
-            "unfulfilled_lint_expectations": 1,
-            "unused_imports": 1,
         },
         "qt/tests:qt_test": {
             "clippy::case_sensitive_file_extension_comparisons": 1,

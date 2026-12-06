@@ -2081,27 +2081,6 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         use super::*;
         use std::process::Command;
 
-        fn arch() -> &'static str {
-            if std::env::var("PROCESSOR_ARCHITECTURE")
-                .is_ok_and(|a| a.eq_ignore_ascii_case("ARM64"))
-            {
-                "arm64"
-            } else {
-                "x86_64"
-            }
-        }
-
-        fn sha_of(path: &Path) -> String {
-            let (code, out, err) = run_captured(
-                Command::new("certutil")
-                    .arg("-hashfile")
-                    .arg(path)
-                    .arg("SHA256"),
-            );
-            assert_eq!(code, Some(0_i32), "{out}{err}");
-            out.lines().nth(1).expect("digest line").replace(' ', "")
-        }
-
         struct Fixture {
             _guard: Box<dyn core::any::Any>,
             base: std::path::PathBuf,
@@ -2212,8 +2191,8 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
                 std::fs::read_dir(self.base.join("calls"))
                     .expect("calls dir")
                     .flatten()
-                    .map(|e| {
-                        std::fs::read_to_string(e.path())
+                    .map(|entry| {
+                        std::fs::read_to_string(entry.path())
                             .expect("call log")
                             .trim()
                             .to_owned()
@@ -2228,6 +2207,27 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             fn set_module(&self, text: &str) {
                 std::fs::write(self.base.join("repo/MODULE.bazel"), text).expect("module");
             }
+        }
+
+        fn arch() -> &'static str {
+            if std::env::var("PROCESSOR_ARCHITECTURE")
+                .is_ok_and(|value| value.eq_ignore_ascii_case("ARM64"))
+            {
+                "arm64"
+            } else {
+                "x86_64"
+            }
+        }
+
+        fn sha_of(path: &Path) -> String {
+            let (code, out, err) = run_captured(
+                Command::new("certutil")
+                    .arg("-hashfile")
+                    .arg(path)
+                    .arg("SHA256"),
+            );
+            assert_eq!(code, Some(0_i32), "{out}{err}");
+            out.lines().nth(1).expect("digest line").replace(' ', "")
         }
 
         #[test]

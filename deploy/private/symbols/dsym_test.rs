@@ -11,14 +11,14 @@ fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
 }
 
 fn read(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    std::fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
 fn entry(var: &str, suffix: &str) -> PathBuf {
     let list = std::env::var(var).unwrap_or_else(|_| panic!("{var} must list the symbols"));
     let rel = list
         .split_whitespace()
-        .find(|p| p.ends_with(suffix))
+        .find(|item| item.ends_with(suffix))
         .unwrap_or_else(|| panic!("{var} has no {suffix}"));
     dx_testing::resolve_runfiles(rel)
 }
@@ -38,11 +38,11 @@ fn symbolizes_known_function_from_the_dsym_alone() {
     let addr = nm
         .stdout
         .lines()
-        .find_map(|l| {
-            let mut words = l.split_whitespace();
+        .find_map(|line| {
+            let mut words = line.split_whitespace();
             let addr = words.next()?;
             words
-                .any(|w| w.trim_start_matches('_') == "dx_known_function")
+                .any(|token| token.trim_start_matches('_') == "dx_known_function")
                 .then(|| addr.to_string())
         })
         .expect("dx_known_function in the dSYM");

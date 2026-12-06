@@ -2225,25 +2225,34 @@ mod tests {
                 assert!(
                     inputs
                         .lines()
-                        .any(|l| l.trim_end() == "//cli/cli:BUILD.bazel"),
+                        .any(|line| line.trim_end() == "//cli/cli:BUILD.bazel"),
                     "{inputs}"
                 );
-                assert!(inputs.lines().all(|l| l.starts_with("//")), "{inputs}");
+                assert!(
+                    inputs.lines().all(|line| line.starts_with("//")),
+                    "{inputs}"
+                );
             }
 
             fn assert_state(&self, present: &[&str], absent: &[&str]) {
                 let files = self.state_files();
                 for name in present {
-                    assert!(files.iter().any(|f| f == name), "{name} missing: {files:?}");
+                    assert!(
+                        files.iter().any(|file| file == name),
+                        "{name} missing: {files:?}"
+                    );
                 }
                 for name in absent {
-                    assert!(!files.iter().any(|f| f == name), "{name} kept: {files:?}");
+                    assert!(
+                        !files.iter().any(|file| file == name),
+                        "{name} kept: {files:?}"
+                    );
                 }
             }
 
             fn builds(&self) -> usize {
                 std::fs::read_to_string(self.base.join("calls")).map_or(0, |text| {
-                    text.lines().filter(|l| l.trim() == "build").count()
+                    text.lines().filter(|line| line.trim() == "build").count()
                 })
             }
 
@@ -2293,7 +2302,7 @@ mod tests {
 
             fn repins(&self) -> usize {
                 std::fs::read_to_string(self.base.join("calls")).map_or(0, |text| {
-                    text.lines().filter(|l| l.trim() == "repin").count()
+                    text.lines().filter(|line| line.trim() == "repin").count()
                 })
             }
 
@@ -2324,7 +2333,7 @@ mod tests {
                 let mut names: Vec<String> = std::fs::read_dir(state(&self.root()))
                     .expect("state dir")
                     .flatten()
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
                     .collect();
                 names.sort();
                 names
@@ -2333,7 +2342,8 @@ mod tests {
 
         #[test]
         fn cmd_launcher_reads_the_remote_cache_only_with_a_key_outside_ci() {
-            for (env, want) in REMOTE_CACHE_CASES {
+            for entry in REMOTE_CACHE_CASES {
+                let (env, want) = (&entry.0, &entry.1);
                 for before in [None, Some(REMOTE_CACHE_ON)] {
                     let repo = source_repo("dx-launcher-cmd-remote-cache-");
                     let rc = remote_cache_rc(&repo.root());
@@ -2430,8 +2440,8 @@ mod tests {
                 )
                 .expect("backdate");
             };
-            let stale =
-                ["dx.exe", "built", "inputs", "query", "deps", "dc"].map(|p| format!("{p}.{guid}"));
+            let stale = ["dx.exe", "built", "inputs", "query", "deps", "dc"]
+                .map(|part| format!("{part}.{guid}"));
             for name in &stale {
                 age(name, 25);
             }
@@ -2998,7 +3008,7 @@ mod tests {
             defaults: &[&str],
             forced: &[&str],
         ) {
-            let at: Vec<usize> = user.iter().map(|f| position(call, f)).collect();
+            let at: Vec<usize> = user.iter().map(|file| position(call, file)).collect();
             let (first, last) = (at.iter().min().unwrap(), at.iter().max().unwrap());
             for flag in defaults {
                 assert!(position(call, flag) < *first, "{flag}: {call:?}");
@@ -3355,7 +3365,11 @@ mod tests {
             let applets = dx_testing::env_files("DX_COREUTILS");
             let tool = applets
                 .iter()
-                .find(|a| a.file_stem().is_some_and(|s| s == "sha256sum"))
+                .find(|candidate| {
+                    candidate
+                        .file_stem()
+                        .is_some_and(|stem| stem == "sha256sum")
+                })
                 .expect("sha256sum applet");
             let out = Command::new(tool).arg(file).output().expect("sha256sum");
             let text = String::from_utf8_lossy(&out.stdout).into_owned();

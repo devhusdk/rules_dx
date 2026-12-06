@@ -43,7 +43,7 @@ fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
 }
 
 fn scan_args(args: &[String]) -> Result<Scan, String> {
@@ -251,8 +251,10 @@ pub fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
                 .to_lowercase()
         })
         .collect();
-    let nested = |a: &str, b: &str| {
-        a == b || a.starts_with(&format!("{b}\\")) || b.starts_with(&format!("{a}\\"))
+    let nested = |left: &str, right: &str| {
+        left == right
+            || left.starts_with(&format!("{right}\\"))
+            || right.starts_with(&format!("{left}\\"))
     };
     let mut wave_of: Vec<usize> = Vec::new();
     let mut waves: Vec<Vec<usize>> = Vec::new();
@@ -291,7 +293,7 @@ pub fn user_name(name: &str) -> String {
 
 pub fn group_pid(name: &str) -> Option<u32> {
     let digits = name.strip_prefix("dxh-")?;
-    if digits.is_empty() || digits.len() > 10 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.is_empty() || digits.len() > 10 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     digits.parse().ok()
@@ -345,8 +347,8 @@ fn quote(arg: &str) -> String {
     }
     let mut out = String::from("\"");
     let mut slashes = 0;
-    for c in arg.chars() {
-        match c {
+    for ch in arg.chars() {
+        match ch {
             '\\' => slashes += 1,
             '"' => {
                 out.push_str(&"\\".repeat(slashes * 2 + 1));
@@ -355,7 +357,7 @@ fn quote(arg: &str) -> String {
             }
             _ => {
                 out.push_str(&"\\".repeat(slashes));
-                out.push(c);
+                out.push(ch);
                 slashes = 0;
             }
         }
@@ -634,10 +636,10 @@ mod tests {
     fn passwords_have_every_character_class() {
         let word = password(&[7; 24]);
         assert_eq!(word.len(), 24);
-        assert!(word.chars().any(|c| c.is_ascii_uppercase()));
-        assert!(word.chars().any(|c| c.is_ascii_lowercase()));
-        assert!(word.chars().any(|c| c.is_ascii_digit()));
-        assert!(word.chars().any(|c| !c.is_ascii_alphanumeric()));
+        assert!(word.chars().any(|ch| ch.is_ascii_uppercase()));
+        assert!(word.chars().any(|ch| ch.is_ascii_lowercase()));
+        assert!(word.chars().any(|ch| ch.is_ascii_digit()));
+        assert!(word.chars().any(|ch| !ch.is_ascii_alphanumeric()));
     }
 
     #[test]
@@ -676,13 +678,13 @@ mod tests {
 
     fn pairs(vars: &[(&str, &str)]) -> Vec<(String, String)> {
         vars.iter()
-            .map(|&(a, b)| (a.to_owned(), b.to_owned()))
+            .map(|&(first, second)| (first.to_owned(), second.to_owned()))
             .collect()
     }
 
     fn decode(block: &[u16]) -> Vec<String> {
         block
-            .split(|c| *c == 0)
+            .split(|byte| *byte == 0)
             .filter(|part| !part.is_empty())
             .map(String::from_utf16_lossy)
             .collect()

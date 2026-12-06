@@ -785,6 +785,7 @@ fn slot_memory_parses_sizes_and_scales_counts() {
 #[test]
 fn a_worktree_slot_server_idles_for_a_quarter_of_an_hour() {
     assert!(Duration::from_secs(SLOT_MAX_IDLE_SECS) > REAP_MIN_IDLE);
+    assert!((600..=900).contains(&REAP_MIN_IDLE.as_secs()));
     assert!((600..=900).contains(&SLOT_MAX_IDLE_SECS));
 }
 

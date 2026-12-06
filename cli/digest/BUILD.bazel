@@ -20,6 +20,7 @@ package(default_visibility = VIS_CLI_DEPLOY_GENERATION_QUALITY + [
     "//php/private/tools/lock:__pkg__",
     "//powershell/private/tools/lock:__pkg__",
     "//ruby/private/tools/lock:__pkg__",
+    "//rust/tests:__pkg__",
     "//swift/private/tools/lock:__pkg__",
     "//tools/api:__pkg__",
     "//tools/ci:__pkg__",

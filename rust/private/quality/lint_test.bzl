@@ -1,4 +1,4 @@
-"""Clippy as a test: fails when clippy reports a finding on a Rust target, on this host or on every host in CLIPPY_HOSTS."""
+"""Clippy as a test: fails when clippy reports a finding on a Rust target, on this host or, cross-built from it, on another host in CLIPPY_HOSTS."""
 
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -9,7 +9,8 @@ load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 _LINTED_ENV = "DX_CLIPPY_LINTED"
 _CI_ONLY_ENV = "DX_CLIPPY_CI_ONLY"
 _DEBT_ENV = "DX_CLIPPY_DEBT"
-_UPDATE_TARGET_ENV = "DX_CLIPPY_UPDATE_TARGET"
+_UPDATE_COMMAND_ENV = "DX_CLIPPY_UPDATE_COMMAND"
+_HOST_UPDATE_COMMAND_ENV = "DX_CLIPPY_HOST_UPDATE_COMMAND"
 _CANONICAL_HOST_ENV = "DX_CLIPPY_CANONICAL_HOST"
 _BATCH_ENV = "DX_CLIPPY_BATCH"
 
@@ -52,6 +53,11 @@ _cc_rs_aspect = aspect(
     provides = [DxCcRsInfo],
 )
 
+def update_command(label, config = ""):
+    """Returns the dx command that records the clippy debt of the lint test or lint_update label, built under the .bazelrc config when one is given."""
+    option = "--bazel-option --config=%s " % config if config else ""
+    return "tools/dx run %s%s -- --update" % (option, label)
+
 def _test_label(label):
     return "//{}:{}".format(label.package, label.name)
 
@@ -70,7 +76,12 @@ def _diagnostics(ctx, host, targets):
             found.append(linked)
     return found
 
-def _lint(ctx, hosts):
+def _env_file(ctx, env):
+    env_file = ctx.actions.declare_file(ctx.label.name + ".clippy_env.json")
+    ctx.actions.write(output = env_file, content = json.encode(env))
+    return env_file
+
+def _lint(ctx, hosts, host_test = ""):
     diagnostics = []
     entries = []
     ci_only = []
@@ -92,33 +103,28 @@ def _lint(ctx, hosts):
         _CI_ONLY_ENV: " ".join(ci_only),
         _DEBT_ENV: " ".join(ctx.attr.debt),
         _LINTED_ENV: " ".join(entries),
-        _UPDATE_TARGET_ENV: _test_label(ctx.label),
+        _HOST_UPDATE_COMMAND_ENV: update_command(host_test) if host_test else "",
+        _UPDATE_COMMAND_ENV: update_command(_test_label(ctx.label), ctx.attr.config),
     }
-    env_file = ctx.actions.declare_file(ctx.label.name + ".clippy_env.json")
-    ctx.actions.write(output = env_file, content = json.encode(env))
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         RunEnvironmentInfo(env),
-        OutputGroupInfo(clippy_diagnostics = depset(diagnostics), clippy_env = depset([env_file])),
+        OutputGroupInfo(clippy_diagnostics = depset(diagnostics), clippy_env = depset([_env_file(ctx, env)])),
         DxLintInfo(diagnostics = diagnostics, entries = entries),
     ]
 
 def _host_lint_impl(ctx):
     return _lint(ctx, {ctx.attr.host: ctx.attr.targets})
 
-def _all_hosts_lint_impl(ctx):
-    return _lint(ctx, ctx.split_attr.targets)
+def _cross_lint_impl(ctx):
+    return _lint(ctx, {ctx.attr.lint_host: ctx.attr.targets}, ctx.attr.host_test)
 
-def _all_hosts_transition_impl(settings, attr):
-    platforms = "//command_line_option:platforms"
-    return {
-        host: {platforms: settings[platforms] if host == attr.host else str(row.platform)}
-        for host, row in CLIPPY_HOSTS.items()
-    }
+def _lint_host_transition_impl(_settings, attr):
+    return {"//command_line_option:platforms": str(CLIPPY_HOSTS[attr.lint_host].platform)}
 
-_all_hosts_transition = transition(
-    implementation = _all_hosts_transition_impl,
-    inputs = ["//command_line_option:platforms"],
+_lint_host_transition = transition(
+    implementation = _lint_host_transition_impl,
+    inputs = [],
     outputs = ["//command_line_option:platforms"],
 )
 
@@ -131,6 +137,9 @@ _ATTRS = {
     "canonical_host": attr.string(
         doc = "The platform key of the host whose counts the other hosts' extras are measured against.",
         mandatory = True,
+    ),
+    "config": attr.string(
+        doc = "The .bazelrc config the test must be run under to record its debt.",
     ),
     "debt": attr.string_list(
         doc = "The host/lint=count findings the targets may keep.",
@@ -150,12 +159,20 @@ _ATTRS = {
     ),
 }
 
-_ALL_HOSTS_ATTRS = _ATTRS | {
+_CROSS_ATTRS = _ATTRS | {
+    "host_test": attr.string(
+        doc = "The label of the lint test that lints the targets on lint_host itself.",
+    ),
+    "lint_host": attr.string(
+        doc = "The platform key of the host in CLIPPY_HOSTS the targets are built and linted for.",
+        mandatory = True,
+        values = CLIPPY_HOSTS.keys(),
+    ),
     "targets": attr.label_list(
-        doc = "Rust crates and tests to lint for every host in CLIPPY_HOSTS.",
+        doc = "Rust crates and tests to lint for lint_host.",
         allow_empty = False,
         aspects = [dx_clippy_aspect, _cc_rs_aspect],
-        cfg = _all_hosts_transition,
+        cfg = _lint_host_transition,
         mandatory = True,
         providers = [[rust_common.crate_info], [rust_common.test_crate_info]],
     ),
@@ -175,18 +192,18 @@ lint_binary = rule(
     attrs = _ATTRS,
 )
 
-all_hosts_lint_test = rule(
-    implementation = _all_hosts_lint_impl,
-    doc = "The lint_test check with clippy run for every host in CLIPPY_HOSTS, so host-gated code is linted for each host from one machine; a host whose cc-rs build scripts cannot run from here is left to its own CI.",
+cross_lint_test = rule(
+    implementation = _cross_lint_impl,
+    doc = "The lint_test check with the targets built for lint_host, so host-gated code is linted for that host from this one; when cc-rs build scripts under the targets cannot run for lint_host from here, the host is left to its own CI.",
     test = True,
-    attrs = _ALL_HOSTS_ATTRS,
+    attrs = _CROSS_ATTRS,
 )
 
-all_hosts_lint_binary = rule(
-    implementation = _all_hosts_lint_impl,
-    doc = "The all_hosts_lint_test check as a non-test executable.",
+cross_lint_binary = rule(
+    implementation = _cross_lint_impl,
+    doc = "The cross_lint_test check as a non-test executable.",
     executable = True,
-    attrs = _ALL_HOSTS_ATTRS,
+    attrs = _CROSS_ATTRS,
 )
 
 def _update_impl(ctx):
@@ -200,13 +217,15 @@ def _update_impl(ctx):
         diagnostics.extend(info.diagnostics)
         entries.extend(info.entries)
     runfiles = ctx.runfiles(files = [executable] + diagnostics).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
+    env = {
+        _BATCH_ENV: " ".join(entries),
+        _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
+        _UPDATE_COMMAND_ENV: update_command(_test_label(ctx.label)),
+    }
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
-        RunEnvironmentInfo({
-            _BATCH_ENV: " ".join(entries),
-            _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
-            _UPDATE_TARGET_ENV: _test_label(ctx.label),
-        }),
+        RunEnvironmentInfo(env),
+        OutputGroupInfo(clippy_env = depset([_env_file(ctx, env)])),
     ]
 
 lint_update = rule(

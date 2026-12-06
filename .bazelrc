@@ -3,6 +3,7 @@ try-import %workspace%/.dx/bazelrc
 
 test:clippy_lint --test_tag_filters=dx-clippy-lint
 test:clippy_lint --build_tests_only
+build:clippy_all_hosts --//rust/private/quality:all_hosts
 
 coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 

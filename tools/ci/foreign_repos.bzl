@@ -8,6 +8,7 @@ load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS")
 load("//d/private/toolchain:repos.bzl", "ldc_repository_name")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_PLATFORMS")
+load("//rust/private/quality:host.bzl", "CLIPPY_ALL_HOSTS_TAG")
 
 def _repo_name(apparent):
     return Label("@" + apparent + "//:BUILD.bazel").repo_name
@@ -89,10 +90,11 @@ foreign_repos_test = rule(
 )
 
 def foreign_repos_tests(name):
-    """Adds one linux `foreign_repos_test` per non-manual rule declared so far in the package."""
+    """Adds one linux `foreign_repos_test` per non-manual rule declared so far in the package, except the clippy lint tests that build for another host on purpose."""
     foreign = foreign_repos("linux")
     for rule_name, rule in native.existing_rules().items():
-        if "manual" in rule.get("tags", ()):
+        tags = rule.get("tags", ())
+        if "manual" in tags or CLIPPY_ALL_HOSTS_TAG in tags:
             continue
         foreign_repos_test(
             name = "%s_%s_test" % (name, rule_name),

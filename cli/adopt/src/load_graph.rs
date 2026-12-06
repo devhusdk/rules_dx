@@ -512,6 +512,11 @@ fn assigns_name(segment: &[Tok<'_>], name: &str) -> bool {
     last.is_some_and(|end| names_in(segment.get(..end).unwrap_or_default(), name))
 }
 
+/// Returns the targets named by label flags in the workspace's rc files.
+///
+/// # Errors
+///
+/// Fails when an rc file or `MODULE.bazel` cannot be read.
 #[inline]
 pub fn bazelrc_flag_targets(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = module_roots(workspace)?.names;
@@ -644,6 +649,11 @@ fn binds_after(
     })
 }
 
+/// Returns the external labels that BUILD files load.
+///
+/// # Errors
+///
+/// Fails when a BUILD file cannot be read or parsed.
 #[inline]
 pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = module_roots(workspace)?.names;

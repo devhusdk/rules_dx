@@ -108,6 +108,13 @@ fn bundle_label(capability: &str) -> &'static str {
     }
 }
 
+/// The bundle aspect `command` applies, as `bzl%aspect`, if any.
+#[must_use]
+#[inline]
+pub fn bundle_aspect(command: Command) -> Option<&'static str> {
+    capability(command).map(bundle_label)
+}
+
 /// Bundles.
 #[must_use]
 #[inline]

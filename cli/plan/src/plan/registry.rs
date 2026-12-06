@@ -285,6 +285,12 @@ pub fn all_aspect_labels() -> Vec<String> {
         .map(rules_dx_label)
         .collect();
     labels.extend(super::managed::managed_aspects());
+    labels.extend(
+        Command::value_variants()
+            .iter()
+            .filter_map(|command| super::quality::bundle_aspect(*command))
+            .map(rules_dx_label),
+    );
     labels.sort();
     labels.dedup();
     labels
@@ -301,7 +307,13 @@ pub fn command_aspect_labels(command: Command) -> BTreeSet<String> {
     };
     commands
         .into_iter()
-        .flat_map(|each| spec(each).aspects.iter().copied())
+        .flat_map(|each| {
+            spec(each)
+                .aspects
+                .iter()
+                .copied()
+                .chain(super::quality::bundle_aspect(each))
+        })
         .map(rules_dx_label)
         .collect()
 }

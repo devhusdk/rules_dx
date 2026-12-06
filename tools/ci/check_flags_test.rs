@@ -6,6 +6,7 @@
 
 #[cfg(test)]
 mod tests {
+    use core::fmt::Write as _;
     use std::env;
     use std::fs;
     use std::fs::Permissions;
@@ -13,6 +14,13 @@ mod tests {
     use std::process::Command;
 
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
+
+    struct Listing<'listing> {
+        behind: u32,
+        gh_exit: u8,
+        runs: &'listing str,
+        unfinished: &'listing [(&'listing str, u32)],
+    }
 
     struct Recorded {
         check: Vec<String>,
@@ -116,20 +124,12 @@ mod tests {
         assert!(recorded.launcher.iter().any(|word| word == "--config=ci"));
     }
 
-    struct Listing<'a> {
-        runs: &'a str,
-        unfinished: &'a [(&'a str, u32)],
-        behind: u32,
-        gh_exit: u8,
-    }
-
-    fn push_base(listing: &Listing) -> (bool, String) {
+    fn push_base(listing: &Listing<'_>) -> (bool, String) {
         let dir = dx_test_scratch::scratch("push-base").unwrap();
-        let unfinished: String = listing
-            .unfinished
-            .iter()
-            .map(|(id, count)| format!("*/runs/{id}/jobs*) echo {count};;\n"))
-            .collect();
+        let mut unfinished = String::new();
+        for &(id, count) in listing.unfinished {
+            writeln!(unfinished, "*/runs/{id}/jobs*) echo {count};;").unwrap();
+        }
         let gh = dir.path().join("gh");
         dx_testing::write(
             &gh,

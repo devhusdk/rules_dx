@@ -896,6 +896,15 @@ fn global_inputs(
     }
 }
 
+fn has_unmatched_closer(toks: &[Tok<'_>]) -> bool {
+    let mut depth = 0u32;
+    toks.iter().copied().any(|tok| {
+        let unmatched = depth == 0 && matches!(tok, Tok::Op(")" | "]" | "}"));
+        depth = depth_after(depth, tok);
+        unmatched
+    })
+}
+
 fn impact_graph<'a>(
     workspace: &'a Path,
     aspect_labels: &[String],
@@ -1120,7 +1129,11 @@ fn is_name(tok: Option<Tok<'_>>, name: &str) -> bool {
 }
 
 fn is_shadowed(source: &str, name: &str) -> bool {
-    let toks = tokens(source);
+    let normalized = source.replace("\r\n", "\n");
+    let toks = tokens(&normalized);
+    if has_unmatched_closer(&toks) {
+        return true;
+    }
     let signature: fn(Tok<'_>, u32) -> bool = |tok, depth| depth == 0 && tok == Tok::Op(")");
     let lambda: fn(Tok<'_>, u32) -> bool =
         |tok, depth| depth == 0 && matches!(tok, Tok::Newline | Tok::Op(":"));
@@ -1849,7 +1862,7 @@ fn literal_constant(source: &str, tail: &str) -> bool {
 
 fn computed_prefixes(text: &str) -> BTreeSet<String> {
     let scanned = text
-        .replace("use_param_file(\"@%s\"", "")
+        .replace("use_param_file(\"@%s\"", "use_param_file(0")
         .replace("startswith(\"@@\")", "")
         .replace("startswith(\"@\")", "");
     let mut prefixes = BTreeSet::new();
@@ -3499,6 +3512,19 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
         for (tail, literal) in [
             ("ok = X == \"y\"\nLabel(X)\n", true),
             ("Label(X)\n[X] = g()", false),
+            (
+                "def f():\r\n    a, X, \\\r\n        b = g()\r\n    return Label(X)\r\n",
+                false,
+            ),
+            (
+                "def _impl(ctx):\n    args = ctx.actions.args()\n    fs = [args.use_param_file(\"@%s\"), lambda a,\n          X, b: Label(X)]\n",
+                false,
+            ),
+            (
+                "def _impl(ctx):\n    ctx.actions.args().use_param_file(\"@%s\")\n    return Label(X)\n",
+                true,
+            ),
+            ("fs = [f(a))), lambda a,\n      X, b: Label(X)]\n", false),
             ("ys = [Label(X) for (a,\n      X) in xs]\n", false),
             (
                 "def f(xs):\n    for (a,\n         X) in xs:\n        Label(X)\n",

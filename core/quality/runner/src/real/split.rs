@@ -3,6 +3,8 @@ use super::{
     BICEP_CONFIG_REL, ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch,
     cleaned, commands, exec, execution, fresh_scratch, scripting, staging, tool_env,
 };
+use super::read_sources;
+use crate::FileInput;
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{
     Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
@@ -16,6 +18,7 @@ pub(super) struct CheckInput<'input> {
     pub capability: &'input str,
     pub config: Option<&'input Path>,
     pub dirs: &'input str,
+    pub documents: &'input [String],
     pub refs: &'input [&'input Path],
     pub scratch: &'input Scratch,
     pub scratch_root: &'input Path,
@@ -183,6 +186,8 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(super::web::SPLIT_CHECKS.iter())
         .chain(core::iter::once(&super::rustfmt::SPLIT))
         .chain(core::iter::once(&super::bicep::SPLIT))
+        .chain(core::iter::once(&super::cfn_lint::SPLIT))
+        .chain(core::iter::once(&super::kubeconform::SPLIT))
 }
 
 #[cfg(test)]
@@ -299,6 +304,7 @@ pub(crate) fn split_stage(
     files: Vec<String>,
     tool_files: Vec<(String, String)>,
     known: &BTreeSet<String>,
+    sources: &[FileInput],
 ) -> Result<Stage, RunnerError> {
     let tool = backend.tool(tool_id)?;
     let check = split_check(tool_id, capability)?;
@@ -312,7 +318,7 @@ pub(crate) fn split_stage(
         known,
         tool,
     };
-    let built = split_stage_in(backend, &scratch, &planned, files, tool_files);
+    let built = split_stage_in(backend, &scratch, &planned, files, tool_files, sources);
     cleaned(tool_id, scratch, ())?;
     built
 }
@@ -331,6 +337,37 @@ fn made_by_check(
         }
         made.outputs
             .push(tokenized(tool_id, root, report.as_os_str())?);
+    }
+    if tool_id == "detekt" {
+        let report = super::jvm::detekt_report(input.scratch_root);
+        if let Some(dir) = report.parent() {
+            made.dirs.push(tokenized(tool_id, root, dir.as_os_str())?);
+        }
+        made.outputs
+            .push(tokenized(tool_id, root, report.as_os_str())?);
+    }
+    if tool_id == "cfn_lint" && input.config.is_none() {
+        made.files.push((
+            tokenized(
+                tool_id,
+                root,
+                input.scratch_root.join(super::cfn_lint::EMPTY_CONFIG_REL).as_os_str(),
+            )?,
+            String::new(),
+        ));
+    }
+    if tool_id == "kubeconform" {
+        let docs = input.scratch_root.join(super::kubeconform::DOCS_REL);
+        for (at, text) in input.documents.iter().enumerate() {
+            made.files.push((
+                tokenized(
+                    tool_id,
+                    root,
+                    docs.join(format!("{at}.yaml")).as_os_str(),
+                )?,
+                text.clone(),
+            ));
+        }
     }
     if tool_id == "cmakelint"
         && let Some((path, body)) = super::cmakelint::planned_default(input)
@@ -374,7 +411,7 @@ fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>,
     }
 }
 
-/// Config files the full runner rewrites while staging, as scratch-relative path and text, which exec writes before every spawn in place of the bound file.
+/// Config files the full runner rewrites while staging, as scratch-relative path and text, which exec writes before every spawn in place of the bound file; bytes the full runner passes through unchanged, such as non-UTF-8, stay the bound file.
 fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Result<Vec<(String, String)>, RunnerError> {
     if tool_id != "bicep" {
         return Ok(Vec::new());
@@ -383,8 +420,9 @@ fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Result<Vec<(String, Stri
         tool.bound_config().map(<[u8]>::to_vec),
         Path::new(SCRATCH_JSON),
     );
-    let text = String::from_utf8(pinned)
-        .map_err(|err| execution(tool_id, format!("bicepconfig.json is not UTF-8: {err}")))?;
+    let Ok(text) = String::from_utf8(pinned) else {
+        return Ok(Vec::new());
+    };
     Ok(vec![(BICEP_CONFIG_REL.to_owned(), text)])
 }
 
@@ -394,6 +432,7 @@ fn split_stage_in(
     planned: &Planned<'_>,
     files: Vec<String>,
     mut tool_files: Vec<(String, String)>,
+    sources: &[FileInput],
 ) -> Result<Stage, RunnerError> {
     let Planned {
         capability,
@@ -405,11 +444,14 @@ fn split_stage_in(
     let root = text(tool_id, scratch.root().as_os_str())?;
     let config = backend.config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
+    let read = read_sources::facts(tool_id, files, sources)?;
+    let files = read.files;
     let staged: Vec<&str> = tool_files.iter().map(|pair| pair.0.as_str()).collect();
     let input = CheckInput {
         capability,
         config: config.as_deref(),
         dirs: FILE_DIRS,
+        documents: &read.documents,
         refs: &refs,
         scratch,
         scratch_root: scratch.root(),
@@ -417,7 +459,7 @@ fn split_stage_in(
         tool,
     };
     let (invocations, made) = match check.invocation {
-        Some(build) if spawns_check(check, tool) => {
+        Some(build) if spawns_check(check, tool) && read.spawns => {
             let mut invocations = vec![build(&input)?];
             invocations.extend(later_steps(tool_id, &input)?);
             (invocations, made_by_check(tool_id, &input, root)?)

@@ -1,7 +1,8 @@
 use super::*;
 use alloc::collections::BTreeSet;
-use quality_exec::schema::{Command, FILES, Runfiles, SCRATCH, SCRATCH_JSON};
+use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH, SCRATCH_JSON};
 use quality_exec::{expanded, launcher, wrapper};
+use crate::FileInput;
 use std::sync::{Mutex, PoisonError};
 
 type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
@@ -84,6 +85,29 @@ fn directories(root: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The source text a case checks: the tools whose plan reads their sources need text the preflight accepts.
+fn case_text(tool_id: &str) -> &'static str {
+    match tool_id {
+        "cfn_lint" => "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n",
+        "kubeconform" => "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
+        _ => "",
+    }
+}
+
+fn case_config(tool_id: &str) -> &'static [u8] {
+    match tool_id {
+        "kubeconform" => br#"{"kubernetes_version":"1.31.0","core_dir":"k.kubeconform/core","crd_dir":"k.kubeconform/crd"}"#,
+        _ => b"{}\n",
+    }
+}
+
+fn case_sources(tool_id: &str, file: &str) -> Vec<FileInput> {
+    vec![FileInput {
+        bytes: case_text(tool_id).as_bytes().to_vec(),
+        path: file.to_owned(),
+    }]
+}
+
 /// Every spawn of the tool's own binary in one full-runner check, in spawn order.
 fn full_runner_spawns(
     tool_id: &str,
@@ -94,7 +118,7 @@ fn full_runner_spawns(
     let binary = tool.binary.clone();
     let backend = backend_for(tool_id, tool, recorded);
     backend
-        .diagnose(tool_id, capability, &single(file, ""))
+        .diagnose(tool_id, capability, &single(file, case_text(tool_id)))
         .expect("clean check");
     let mut spawned = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
     let (own, rest): (Vec<Spawned>, Vec<Spawned>) = spawned
@@ -129,6 +153,7 @@ fn planned_steps(
         vec![file.to_owned()],
         staged,
         &known,
+        &case_sources(tool_id, file),
     )
     .expect("split plan")
     .checks
@@ -269,6 +294,25 @@ fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
     (String::new(), "Total Errors: 0\n".to_owned())
 }
 
+fn detekt_clean(argv: &[OsString]) -> (String, String) {
+    let report = argv
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .find_map(|arg| arg.strip_prefix("xml:"));
+    if let Some(path) = report {
+        std::fs::write(
+            path,
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<checkstyle version=\"4.3\">\n</checkstyle>\n",
+        )
+        .expect("detekt report");
+    }
+    (String::new(), String::new())
+}
+
+fn kubeconform_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"resources":[]}"#.to_owned(), String::new())
+}
+
 fn vale_clean(_argv: &[OsString]) -> (String, String) {
     ("{}".to_owned(), String::new())
 }
@@ -313,6 +357,36 @@ const RUNFILES_DIR: &str = "RUNFILES_DIR";
 const RUNFILES_MANIFEST_FILE: &str = "RUNFILES_MANIFEST_FILE";
 
 const CASES: &[Case] = &[
+    Case {
+        capability: "lint",
+        clean_run: no_findings,
+        config: None,
+        edition: None,
+        file: "cfn/a.template.yaml",
+        key: "TMPDIR",
+        tool_id: "cfn_lint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: kubeconform_clean,
+        config: Some("k.kubeconform.json"),
+        edition: None,
+        file: "k8s/a.yaml",
+        key: "TMPDIR",
+        tool_id: "kubeconform",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: detekt_clean,
+        config: Some("detekt.yml"),
+        edition: None,
+        file: "src/A.kt",
+        key: "TMPDIR",
+        tool_id: "detekt",
+        path_tools: &[],
+    },
     Case {
         capability: "lint",
         clean_run: nothing,
@@ -917,7 +991,7 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
         edition: case.edition.map(str::to_owned),
         ..case
             .config
-            .map_or_else(plain_tool, |rel| bound_tool(rel, b"{}\n"))
+            .map_or_else(plain_tool, |rel| bound_tool(rel, case_config(case.tool_id)))
     };
     let (binary, runfiles) = match case.key {
         RUNFILES_DIR => {
@@ -998,6 +1072,10 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             let mut planned_argv = vec![text_of(program.as_os_str())];
             for arg in command.argv.iter().skip(1) {
                 if arg == FILES {
+                    planned_argv.push(expand(&text_of(
+                        Path::new(SCRATCH).join(case.file).as_os_str(),
+                    )));
+                } else if arg == FILES_COMMA_JOINED {
                     planned_argv.push(expand(&text_of(
                         Path::new(SCRATCH).join(case.file).as_os_str(),
                     )));
@@ -1240,6 +1318,7 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
             vec![case.file.to_owned()],
             staged.clone(),
             &known,
+            &[],
         )
         .expect("split plan");
         assert_eq!(stage.checks.len(), steps, "{capability}");
@@ -1259,4 +1338,38 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
             "{capability} drops the bound config"
         );
     }
+}
+
+#[test]
+fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
+    let root = dx_test_scratch::scratch("split-bicep-bytes").expect("scratch");
+    let case = CASES
+        .iter()
+        .find(|case| case.tool_id == "bicep" && case.config.is_some())
+        .expect("bicep case");
+    let (plain, _) = case_tool(case, root.path());
+    let tool = RealTool {
+        tool_files: vec![("bicepconfig.json".to_owned(), vec![0xff, 0xfe, b'{', b'}'])],
+        ..plain
+    };
+    let staged = vec![(
+        "bicepconfig.json".to_owned(),
+        "exec/bicepconfig.json".to_owned(),
+    )];
+    let backend = backend_for("bicep", tool, recorded);
+    let known = BTreeSet::from([case.file.to_owned()]);
+    let stage = split_stage(
+        &backend,
+        "bicep",
+        "lint",
+        vec![case.file.to_owned()],
+        staged.clone(),
+        &known,
+        &[],
+    )
+    .expect("split plan");
+    for step in &stage.checks {
+        assert!(step.command.make_files.is_empty(), "{:?}", step.command.make_files);
+    }
+    assert_eq!(stage.tool_files, staged);
 }

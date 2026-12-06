@@ -13,6 +13,7 @@ use quality_adapter::parsers::spotbugs::parse_spotbugs;
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};
+use quality_exec::schema::FILES_COMMA_JOINED;
 use std::fs;
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -292,10 +293,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let Some(cfg) = call.config else {
                     return Err(execution(tool_id, "detekt needs a config path".to_owned()));
                 };
-                let work = scratch.root().join(".dx-detekt");
-                fs::create_dir_all(&work)
-                    .map_err(|err| execution(tool_id, format!("stage detekt work dir: {err}")))?;
-                let report = work.join("report.xml");
+                let report = detekt_report(scratch.root());
+                if let Some(work) = report.parent() {
+                    fs::create_dir_all(work).map_err(|err| {
+                        execution(tool_id, format!("stage detekt work dir: {err}"))
+                    })?;
+                }
                 let invocation = commands::detekt_check(&tool.binary, &refs, cfg, &report);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
                 let body = fs::read(report).map_err(|err| {
@@ -317,7 +320,26 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
+const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
+
+pub(super) fn detekt_report(scratch_root: &Path) -> PathBuf {
+    scratch_root.join(DETEKT_REPORT_REL)
+}
+
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "detekt",
+        invocation: Some(|input| {
+            Ok(commands::detekt_check(
+                &input.tool.binary,
+                &[Path::new(FILES_COMMA_JOINED)],
+                required_config(input, "detekt")?,
+                &detekt_report(input.scratch_root),
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: false,
         id: "csharpier",

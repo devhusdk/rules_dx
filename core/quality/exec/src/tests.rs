@@ -1,6 +1,6 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, PathTool, Plan, Run, Runfiles,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, PathTool, Plan, Run, Runfiles,
     SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
 };
 use crate::scratch::Scratch;
@@ -502,6 +502,30 @@ fn file_dirs_expand_to_the_parents_of_each_spawn() {
             scratch("a/x.toml"),
             scratch("a/y.toml"),
             scratch("b.toml"),
+        ]
+    );
+}
+
+#[test]
+fn joined_files_expand_inside_one_element_with_their_separator() {
+    let root = temp("files_joined");
+    let mut only = stage(&["a.toml", "b.toml"], None);
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "args".to_owned(),
+        format!("--input={FILES_JOINED},}}!"),
+    ]))];
+    let texts = [("a.toml", "a"), ("b.toml", "b")];
+    let capture = run_plan(&root, &plan(&root, &texts, vec![only]));
+    let sep = MAIN_SEPARATOR;
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(
+        run.args,
+        vec![
+            "args".to_owned(),
+            format!("--input={SCRATCH}{sep}a.toml,{SCRATCH}{sep}b.toml!"),
         ]
     );
 }

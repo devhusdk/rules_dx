@@ -1,5 +1,5 @@
 use crate::schema::{
-    Capture, Command, Convergence, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, Stage,
+    Capture, Command, Convergence, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Run, SCRATCH, Stage,
 };
 use crate::scratch::Scratch;
 use crate::spawn::{self, Output};
@@ -207,6 +207,8 @@ impl Engine<'_> {
         for item in &command.argv {
             if item == FILES {
                 argv.extend(files.iter().cloned());
+            } else if let Some(joined) = join_files(item, files) {
+                argv.push(expanded(&joined, root, &exec_root));
             } else if item.contains(FILE_DIRS) {
                 let dirs = quoted_parent_dirs(files.iter().map(Path::new)).unwrap_or_default();
                 argv.push(expanded(&item.replace(FILE_DIRS, &dirs), root, &exec_root));
@@ -695,6 +697,18 @@ fn path_text(path: &Path) -> Result<String, ExecError> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| ExecError(format!("path is not UTF-8: {}", path.display())))
+}
+
+/// The element with its `${files_joined:SEP}` token replaced by the files joined with SEP, or None when it holds no such token.
+fn join_files(item: &str, files: &[String]) -> Option<String> {
+    let start = item.find(FILES_JOINED)?;
+    let after = start.saturating_add(FILES_JOINED.len());
+    let tail = item.get(after..)?;
+    let close = tail.find('}')?;
+    let separator = tail.get(..close)?;
+    let rest = tail.get(close.saturating_add(1)..)?;
+    let head = item.get(..start)?;
+    Some(format!("{head}{}{rest}", files.join(separator)))
 }
 
 /// The argv bytes and UTF-16 units one more file adds to a spawn, counting its directory in a `FILE_DIRS` list.

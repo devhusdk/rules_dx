@@ -8,6 +8,7 @@ TOOLS = {
     "detekt": {
         "attr": attr.label(default = "//config:tool_detekt", cfg = "exec", executable = True),
         "capabilities": ["lint"],
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "kotlin",

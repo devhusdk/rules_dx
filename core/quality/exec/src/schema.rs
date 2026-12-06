@@ -16,6 +16,10 @@ pub const SCRATCH_JSON: &str = "${scratch_json}";
 pub const SCRATCH_PARENT: &str = "${scratch_parent}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
 pub const FILES: &str = "${files}";
+/// Starts a token that expands inside an argv element to the scratch paths of the files one spawn reads, joined by the text up to the closing brace.
+pub const FILES_JOINED: &str = "${files_joined:";
+/// The `FILES_JOINED` token for files joined by commas.
+pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
 /// Expands inside an argv element to the quoted parent directories of the files one spawn reads.
 pub const FILE_DIRS: &str = "${file_dirs}";
 

@@ -558,6 +558,7 @@ mod kubeconform;
 mod native;
 mod pipeline;
 mod python;
+mod read_sources;
 mod redocly;
 mod rustfmt;
 mod schema;
@@ -573,6 +574,7 @@ mod weeder;
 #[cfg(test)]
 pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
 pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
+pub(crate) use read_sources::reads_sources;
 pub(crate) use split::split_stage;
 #[cfg(test)]
 pub(crate) use split::split_tool_ids;

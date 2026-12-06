@@ -13,7 +13,9 @@ TOOLS = {
     },
     "kubeconform": {
         "attr": attr.label(default = "//config:tool_kubeconform", allow_single_file = True, cfg = "exec"),
+        "engine": "split",
         "kind": "file",
+        "reads_sources": True,
         "resources": "light",
         "shard": "kubernetes",
     },

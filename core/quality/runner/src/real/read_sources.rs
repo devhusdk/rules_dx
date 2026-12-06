@@ -1,0 +1,64 @@
+use super::{RunnerError, execution};
+use crate::FileInput;
+use quality_adapter::cloudformation_preflight;
+use quality_adapter::kubernetes_preflight;
+
+/// The tools whose plan reads the source files; the Starlark `reads_sources` table key adds those files to the plan action's inputs.
+const READERS: &[&str] = &["cfn_lint", "kubeconform"];
+
+pub(crate) fn reads_sources(tool_id: &str) -> bool {
+    READERS.contains(&tool_id)
+}
+
+/// What the plan derives from the sources of one stage: the files its spawn reads, the documents it writes for the spawn, and whether it spawns at all.
+pub(super) struct Facts {
+    pub documents: Vec<String>,
+    pub files: Vec<String>,
+    pub spawns: bool,
+}
+
+pub(super) fn facts(
+    tool_id: &str,
+    files: Vec<String>,
+    sources: &[FileInput],
+) -> Result<Facts, RunnerError> {
+    let bytes_of = |path: &str| {
+        sources
+            .iter()
+            .find(|source| source.path == path)
+            .map(|source| source.bytes.as_slice())
+            .ok_or_else(|| execution(tool_id, format!("plan did not read {path}")))
+    };
+    match tool_id {
+        "cfn_lint" => {
+            let mut linted = Vec::with_capacity(files.len());
+            for file in files {
+                if cloudformation_preflight::check_template(&file, bytes_of(&file)?).is_none() {
+                    linted.push(file);
+                }
+            }
+            Ok(Facts {
+                documents: Vec::new(),
+                spawns: !linted.is_empty(),
+                files: linted,
+            })
+        }
+        "kubeconform" => {
+            let mut documents = Vec::new();
+            for file in &files {
+                let checked = kubernetes_preflight::check_file(file, bytes_of(file)?);
+                documents.extend(checked.documents.into_iter().map(|document| document.text));
+            }
+            Ok(Facts {
+                spawns: !documents.is_empty(),
+                documents,
+                files,
+            })
+        }
+        _ => Ok(Facts {
+            documents: Vec::new(),
+            files,
+            spawns: true,
+        }),
+    }
+}

@@ -86,7 +86,7 @@ struct ExtensionSlice {
 
 /// Labels sharing one aspect file, its load closure, the repos it names, and whether it builds repo labels dynamically.
 struct AspectClosure {
-    dynamic: bool,
+    computed: BTreeSet<String>,
     inputs: BTreeSet<String>,
     labels: BTreeSet<String>,
     repos: BTreeSet<String>,
@@ -326,7 +326,7 @@ impl ImpactGraph<'_> {
                 continue;
             };
             for entry in &self.aspect_closures {
-                if entry.dynamic
+                if computed_matches(&entry.computed, &extension.imports)
                     || entry
                         .repos
                         .iter()
@@ -887,16 +887,19 @@ fn impact_graph<'a>(
                     .flatten()
                     .cloned(),
             );
-            let dynamic = builds_repo_labels(&graph, &inputs)?;
+            let computed = computed_repo_prefixes(&graph, &inputs)?;
             Ok(AspectClosure {
-                dynamic,
+                computed,
                 inputs,
                 labels,
                 repos,
             })
         })
         .collect::<Result<_, DxError>>()?;
-    let aspects_compute_repos = aspect_closures.iter().any(|entry| entry.dynamic);
+    let computed_prefixes: BTreeSet<String> = aspect_closures
+        .iter()
+        .flat_map(|entry| entry.computed.iter().cloned())
+        .collect();
     let bazelrc_aspect_roots: Vec<String> = bazelrc
         .aspects
         .iter()
@@ -945,7 +948,7 @@ fn impact_graph<'a>(
         slices,
         &global_repos,
         &aspect_used_repos,
-        aspects_compute_repos,
+        &computed_prefixes,
         module_repos.is_some(),
     )?;
     let loaders = loaders_of(&graph);
@@ -975,7 +978,7 @@ fn extension_closures(
     slices: Vec<ExtensionSlice>,
     global_repos: &BTreeSet<String>,
     aspect_repos: &BTreeSet<String>,
-    aspects_compute_repos: bool,
+    computed_prefixes: &BTreeSet<String>,
     named: bool,
 ) -> Result<Vec<ExtensionClosure>, DxError> {
     roots
@@ -995,7 +998,7 @@ fn extension_closures(
                 _ => BTreeSet::new(),
             };
             Ok(ExtensionClosure {
-                aspect: aspects_compute_repos
+                aspect: computed_matches(computed_prefixes, &root.imports)
                     || root
                         .name
                         .as_ref()
@@ -1493,32 +1496,86 @@ fn named_repos(
     Ok(repos)
 }
 
-/// True when any file builds an `@repo` label at run time, which no literal scan can attribute to a repo.
-fn builds_repo_labels(graph: &LoadGraph<'_>, rels: &BTreeSet<String>) -> Result<bool, DxError> {
+/// Literal leading parts of the `@repo` labels the files build at run time; an empty prefix names any repo.
+fn computed_repo_prefixes(
+    graph: &LoadGraph<'_>,
+    rels: &BTreeSet<String>,
+) -> Result<BTreeSet<String>, DxError> {
+    let mut prefixes = BTreeSet::new();
     for rel in rels {
         let Some(text) = read(graph.workspace, rel)? else {
             continue;
         };
-        if computes_repo_label(&text) {
-            return Ok(true);
-        }
+        prefixes.extend(computed_prefixes(&text));
     }
-    Ok(false)
+    Ok(prefixes)
 }
 
-fn computes_repo_label(text: &str) -> bool {
-    let scanned = text.replace("use_param_file(\"@%s\"", "");
-    let computed_literal = string_literals(&scanned).into_iter().any(|literal| {
-        literal.starts_with('@')
-            && (literal.contains(['%', '{']) || literal.trim_start_matches('@').is_empty())
+/// A prefix that may also open a canonical name (`+` or `~` separators) cannot be matched against apparent names, so it matches every extension.
+fn computed_matches(prefixes: &BTreeSet<String>, imports: &BTreeSet<String>) -> bool {
+    prefixes.iter().any(|prefix| {
+        prefix.is_empty()
+            || prefix.contains(['+', '~'])
+            || imports
+                .iter()
+                .any(|import| import.starts_with(prefix.as_str()))
+    })
+}
+
+/// True when `tail` is `NAME)` for a name bound once, at top level, to a string literal, which the literal scan already covers.
+fn literal_constant(source: &str, tail: &str) -> bool {
+    let trimmed = tail.trim_start();
+    let name: String = trimmed
+        .chars()
+        .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
+        .collect();
+    let closes = trimmed
+        .strip_prefix(name.as_str())
+        .is_some_and(|rest| rest.trim_start().starts_with(')'));
+    if name.is_empty() || !closes {
+        return false;
+    }
+    let mut bound = source.lines().filter(|line| {
+        line.strip_prefix(name.as_str())
+            .is_some_and(|rest| rest.trim_start().starts_with(['=', '+', '|']))
     });
-    let dynamic_label = scanned.split("Label(").skip(1).any(|tail| {
-        tail.trim_start()
-            .chars()
-            .next()
-            .is_some_and(|first| first != '"' && first != '\'')
-    });
-    computed_literal || dynamic_label || scanned.contains("'@")
+    let literal = bound
+        .next()
+        .and_then(|line| line.strip_prefix(name.as_str()))
+        .and_then(|rest| rest.trim_start().strip_prefix("= "))
+        .is_some_and(|value| {
+            value.starts_with('"') && value.ends_with('"') && value.matches('"').count() == 2
+        });
+    literal && bound.next().is_none()
+}
+
+fn computed_prefixes(text: &str) -> BTreeSet<String> {
+    let scanned = text
+        .replace("use_param_file(\"@%s\"", "")
+        .replace("startswith(\"@@\")", "")
+        .replace("startswith(\"@\")", "");
+    let mut prefixes = BTreeSet::new();
+    for literal in string_literals(&scanned) {
+        let Some(rest) = literal.strip_prefix('@') else {
+            continue;
+        };
+        let canonical = rest.strip_prefix('@').unwrap_or(rest);
+        let literal_part = canonical.split(['%', '{']).next().unwrap_or_default();
+        if literal_part.contains("//") || literal_part.contains(':') {
+            continue;
+        }
+        let _inserted = prefixes.insert(literal_part.to_owned());
+    }
+    if scanned.contains("'@") {
+        let _inserted = prefixes.insert(String::new());
+    }
+    for tail in scanned.split("Label(").skip(1) {
+        let first = tail.trim_start().chars().next();
+        if first.is_some_and(|ch| ch != '"' && ch != '\'') && !literal_constant(&scanned, tail) {
+            let _inserted = prefixes.insert(String::new());
+        }
+    }
+    prefixes
 }
 
 fn names_repo(literals: &BTreeSet<String>, repo: &str) -> bool {
@@ -3026,22 +3083,109 @@ plain = use_extension(\"//e:plain.bzl\", \"plain\")\nuse_repo(plain, \"plain_rep
     }
 
     #[test]
-    fn literal_repo_labels_are_not_computed() {
+    fn computed_prefixes_keep_only_the_literal_leading_part() {
+        let prefixes = |text| computed_prefixes(text).into_iter().collect::<Vec<_>>();
         for text in [
             "x = \"@trim.tool//tool:files\"\ny = Label(\"@r//x\")\n",
-            "x = \"//q:own\" % ()\n",
+            "x = \"//q:own\" % ()\nif a.startswith(\"@\"):\n",
             "args.use_param_file(\"@%s\", use_always = True)\n",
+            "x = \"@r//x:%s\" % n\n",
         ] {
-            assert!(!computes_repo_label(text), "{text}");
+            assert_eq!(prefixes(text), Vec::<String>::new(), "{text}");
         }
+        assert_eq!(prefixes("X = \"//a:b\"\nLabel(X)\n"), Vec::<String>::new());
+        assert_eq!(prefixes("\"@dx_go__{platform}//:t\""), ["dx_go__"]);
+        assert_eq!(prefixes("\"@dx_x_%s//:t\" % p"), ["dx_x_"]);
         for text in [
             "Label(\"@%s//x\" % name)",
             "\"@\" + name + \"//x\"",
-            "\"@{}//x\".format(name)",
+            "\"@{x}//x\".format(x = name)",
             "Label(target)",
+            "X = \"//a:b\"\nX = other\nLabel(X)",
+            "X = \"//a:b\"\nX += \"c\"\nLabel(X)",
+            "Label(X + y)",
             "'@' + name",
         ] {
-            assert!(computes_repo_label(text), "{text}");
+            assert_eq!(prefixes(text), [""], "{text}");
+        }
+    }
+
+    #[test]
+    fn computed_matching_is_conservative_about_canonical_names() {
+        let imports: BTreeSet<String> = ["dx_go_linux".to_owned()].into();
+        let matches = |prefix: &str| computed_matches(&[prefix.to_owned()].into(), &imports);
+        assert!(matches("dx_go_"));
+        assert!(matches(""));
+        assert!(matches("+dx_go+"));
+        assert!(matches("dx~go"));
+        assert!(!matches("dx_py_"));
+    }
+
+    fn prefix_workspace(root: &Path, aspect_text: &str) {
+        write(
+            root,
+            "MODULE.bazel",
+            "module(name = \"demo\")\n\
+go = use_extension(\"//e:go.bzl\", \"go\")\nuse_repo(go, \"dx_go_linux\", \"dx_go_mac\")\n\
+gold = use_extension(\"//e:gold.bzl\", \"gold\")\nuse_repo(gold, \"dx_go_old\")\n\
+py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
+        )
+        .unwrap();
+        for name in ["go", "gold", "py"] {
+            write(root, &format!("e/{name}.bzl"), "X = 1\n").unwrap();
+        }
+        write(root, "q/aspect.bzl", aspect_text).unwrap();
+    }
+
+    fn widened_by(root: &Path, name: &str) -> bool {
+        let changed = format!("e/{name}.bzl");
+        let widened = aspect(
+            &format!("aspects use repos of module extension {name}"),
+            &["//q:aspect.bzl%lint"],
+            &[name],
+            &[],
+        );
+        impact(root, &[&changed], &["//q:aspect.bzl%lint"])
+            .iter()
+            .any(|entry| entry.1 == widened)
+    }
+
+    #[test]
+    fn a_literal_prefix_selects_only_extensions_with_matching_repos() {
+        let scratch = dx_test_scratch::scratch("dx-ext-prefix-").unwrap();
+        let root = scratch.path();
+        prefix_workspace(
+            root,
+            "def t(p):\n    return Label(\"@dx_py_%s//:t\" % p)\nlint = aspect(attrs = {})\n",
+        );
+        assert!(widened_by(root, "py"));
+        assert!(!widened_by(root, "go"));
+        assert!(!widened_by(root, "gold"));
+    }
+
+    #[test]
+    fn a_prefix_fitting_two_extensions_selects_both() {
+        let scratch = dx_test_scratch::scratch("dx-ext-prefix-two-").unwrap();
+        let root = scratch.path();
+        prefix_workspace(
+            root,
+            "def t(p):\n    return Label(\"@dx_go_{}//:t\".format(p))\nlint = aspect(attrs = {})\n",
+        );
+        assert!(widened_by(root, "go"));
+        assert!(widened_by(root, "gold"));
+        assert!(!widened_by(root, "py"));
+    }
+
+    #[test]
+    fn an_empty_prefix_selects_every_extension() {
+        let scratch = dx_test_scratch::scratch("dx-ext-prefix-empty-").unwrap();
+        let root = scratch.path();
+        prefix_workspace(
+            root,
+            "def t(p):\n    return Label(\"@\" + p + \"//:t\")\nlint = aspect(attrs = {})\n",
+        );
+        for name in ["go", "gold", "py"] {
+            assert!(widened_by(root, name), "{name}");
         }
     }
 

@@ -13,6 +13,7 @@ TOOLS = {
     },
     "zig_ast_check": {
         "attr": attr.label(default = "//config:tool_zig_ast_check", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "zig",
@@ -20,6 +21,7 @@ TOOLS = {
     },
     "zig_fmt": {
         "attr": attr.label(default = "//config:tool_zig_fmt", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "zig",

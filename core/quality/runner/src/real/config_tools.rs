@@ -995,6 +995,12 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
+        id: "modfmt",
+        invocation: Some(|input| Ok(commands::modfmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "shfmt",
         invocation: Some(|input| Ok(commands::shfmt_check(&input.tool.binary, input.refs))),
         per_file_on_failure: |_| false,

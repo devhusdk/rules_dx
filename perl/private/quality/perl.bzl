@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "perlcritic": {
         "attr": attr.label(default = "//config:tool_perlcritic", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "perl",

@@ -100,6 +100,12 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
     let mut left = Vec::new();
     for entry in entries {
         let path = Path::new(entry.trim_end_matches('/'));
+        if path == Path::new(state::PRESET) {
+            continue;
+        }
+        if path == Path::new(state::DX_DIR) && holds_dx_state_only(&checkout.join(path), &local) {
+            continue;
+        }
         if let Ok(inside) = path.strip_prefix(&local) {
             if !rebuilt_local(&checkout.join(&local), inside) {
                 return false;
@@ -126,6 +132,22 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
     };
     left.iter()
         .all(|entry| copied.contains(entry) && unchanged_copy(main, checkout, entry.as_str()))
+}
+
+/// Whether an ignored `.dx` dir holds nothing but the preset and rebuilt local state, which git reports as one entry.
+fn holds_dx_state_only(dx: &Path, local: &Path) -> bool {
+    let Ok(children) = fs::read_dir(dx) else {
+        return false;
+    };
+    let preset = Path::new(state::PRESET).file_name();
+    children.into_iter().all(|child| {
+        child.is_ok_and(|found| {
+            let name = found.file_name();
+            Some(name.as_os_str()) == preset
+                || (local.file_name() == Some(name.as_os_str())
+                    && rebuilt_local(&found.path(), Path::new("")))
+        })
+    })
 }
 
 fn rebuilt_local(local: &Path, inside: &Path) -> bool {

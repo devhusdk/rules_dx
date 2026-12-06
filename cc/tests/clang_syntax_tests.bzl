@@ -164,7 +164,12 @@ def clang_syntax_unit_tests(name, **kwargs):
             expect_equal(
                 "clang-tidy drops dependency-file flags for clang-cl",
                 clang_tidy_argv("tidy", ["clang-cl.exe", "-MF", "a.d", "/clang:-MT", "/clang:a.obj", "-MMD", "-MT", "-c", "a.c"], "a.c", _CLANG_CL).argv,
-                ["tidy", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "-MT"],
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "-MT"],
+            ),
+            expect_equal(
+                "clang-tidy keeps configured disabled checks and adds the dangling-name checks for MSVC",
+                clang_tidy_argv("tidy", ["cl.exe", "/c", "a.c"], "a.c", _CL, "", {}, "", ["bugprone-x", "readability-duplicate-include"]).argv,
+                ["tidy", "--checks=-bugprone-x,-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc"],
             ),
             expect_equal(
                 "MSVC with two /c is rejected",
@@ -184,22 +189,22 @@ def clang_syntax_unit_tests(name, **kwargs):
             expect_equal(
                 "clang-tidy projects cl.exe into clang-cl mode",
                 clang_tidy_argv("tidy", ["cl.exe", "/nologo", "/DX=1", "/c", "a.c", "/Foa.obj", "/Fdv.pdb", "/showIncludes", "/sourceDependencies", "a.json", "/I", "inc"], "a.c", _CL).argv,
-                ["tidy", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/nologo", "/DX=1", "/I", "inc"],
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/nologo", "/DX=1", "/I", "inc"],
             ),
             expect_equal(
                 "clang-tidy turns the action INCLUDE into /imsvc for MSVC",
                 clang_tidy_argv("tidy", ["cl.exe", "/c", "a.c"], "a.c", _CL, "", {"INCLUDE": "C:\\crt\\include;C:\\sdk\\ucrt;", "EXTERNAL_INCLUDE": "D:\\ext"}).argv,
-                ["tidy", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/imsvcC:/crt/include", "/imsvcC:/sdk/ucrt", "/imsvcD:/ext", "/X"],
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/imsvcC:/crt/include", "/imsvcC:/sdk/ucrt", "/imsvcD:/ext", "/X"],
             ),
             expect_equal(
                 "clang-tidy keeps argv /imsvc over the action INCLUDE",
                 clang_tidy_argv("tidy", ["cl.exe", "/imsvcx", "/c", "a.c"], "a.c", _CL, "", {"INCLUDE": "C:\\crt"}).argv,
-                ["tidy", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/imsvcx"],
+                ["tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/imsvcx"],
             ),
             expect_equal(
                 "clang-tidy projects clang-cl and keeps its flags in order",
                 clang_tidy_argv("tidy", ["clang-cl.exe", "-c", "a.c", "/Foa.obj", "/std:c++17", "-m64"], "a.c", _CLANG_CL, "q/.clang-tidy").argv,
-                ["tidy", "--config-file=q/.clang-tidy", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/std:c++17", "-m64"],
+                ["tidy", "--config-file=q/.clang-tidy", "--checks=-readability-duplicate-include,-modernize-deprecated-headers", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/std:c++17", "-m64"],
             ),
             expect_equal(
                 "CUDA: include dirs the execroot lacks are dropped",

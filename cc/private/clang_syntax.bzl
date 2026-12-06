@@ -133,6 +133,18 @@ _MSVC_TIDY_UNSUPPORTED = {
     "ZW": "C++/CX",
 }
 
+# clang-tidy cross-linting a Windows target from Linux or macOS reads freed
+# memory in these two checks: with -fms-extensions on a POSIX host the
+# preprocessor hands InclusionDirective callbacks a view of a stack buffer
+# (the backslash-normalized include name), and the checks keep that view in
+# a list that outlives the call. The names then read as zeros, so equal-length
+# includes look like duplicates and deprecated-header messages print NULs.
+# Upstream: https://github.com/llvm/llvm-project/issues/249375
+_MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS = [
+    "readability-duplicate-include",
+    "modernize-deprecated-headers",
+]
+
 def _uses_xcode(argv):
     for arg in argv:
         if "__BAZEL_XCODE_" in arg:
@@ -188,7 +200,8 @@ def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks):
         if imsvc:
             imsvc.append("/X")
 
-    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--", "--driver-mode=cl"] + target + imsvc + flags, error = "")
+    disabled = disabled_checks + [check for check in _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS if check not in disabled_checks]
+    return struct(argv = [tidy] + _config_flag(config, disabled) + [src, "--", "--driver-mode=cl"] + target + imsvc + flags, error = "")
 
 def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_dir = "", disabled_checks = []):
     """Projects a compile command line into a clang-tidy command line."""

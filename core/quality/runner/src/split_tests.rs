@@ -361,7 +361,6 @@ const UPSTREAM_ONLY: &[Upstream] = &[
 
 const FULL_RUNNER_ONLY: &[&str] = &[
     "buf",
-    "fortitude",
     "fsharplint",
     "helm",
     "pkl_lsp",
@@ -1590,6 +1589,34 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     let result = parsed(&fixture, &found).unwrap();
     assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
     assert_eq!(result.initial_diagnostics[0].path, "infra/a.bicep");
+}
+
+#[test]
+fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
+    let fortran = Tool {
+        class: "fortran",
+        file: "a.f90",
+        id: "fortitude",
+    };
+    let mixed = batched_fixture(
+        &fortran,
+        "lint",
+        &[("a.f90", "program a\nend program a\n"), ("old.f", "      END\n")],
+    );
+    let planned = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+    let argv = check_argv(&planned);
+    assert!(argv.contains(&format!("{SCRATCH}/a.f90")), "{argv:?}");
+    assert!(!argv.iter().any(|arg| arg.ends_with("old.f")), "{argv:?}");
+    let fixed_only = batched_fixture(&fortran, "lint", &[("old.f", "      END\n")]);
+    let planned = Plan::from_json(&fs::read(&fixed_only.plan).unwrap()).unwrap();
+    assert!(planned.stages[0].checks.is_empty(), "{:?}", planned.stages[0]);
+    let mut none = capture(Vec::new());
+    none.convergence = Convergence::Stable;
+    none.rounds = 1;
+    assert_eq!(
+        parsed(&fixed_only, &none).unwrap().initial_diagnostics,
+        Vec::new()
+    );
 }
 
 #[test]

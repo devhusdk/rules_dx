@@ -999,6 +999,8 @@ REAL_RESULT_CASES = [
     _split_case("terraform", "format", "terraform", "format_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     _split_case("terraform", "format", "terraform", "unformatted", "//terraform/tests/conformance:format_dirty", "terraform/tests/conformance/format_dirty/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     _split_case("terraform", "typecheck", "terraform", "typecheck_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "validate"),
+    _split_case("fortitude", "lint", "fortran", "clean", "//fortran/tests/conformance:greet", "fortran/tests/conformance/greet.f90", "C001"),
+    _split_case("fortitude", "lint", "fortran", "dirty", "//fortran/tests/conformance:lint_dirty", "fortran/tests/conformance/lint_dirty.f90", "C001"),
     _split_case("credo", "lint", "elixir", "clean", "//elixir/tests/conformance:greet_app", "elixir/tests/conformance/lib/greet.ex", "Warning.IoInspect"),
     _split_case("credo", "lint", "elixir", "dirty", "//elixir/tests/conformance:lint_dirty", "elixir/tests/conformance/quality/lint_dirty.ex", "Warning.IoInspect"),
     _split_case("elvis", "lint", "erlang", "clean", "//erlang/tests/conformance:lint_clean", "erlang/tests/conformance/src/greet.erl", "no_debug_call"),

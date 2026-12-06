@@ -35,6 +35,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("dialyzer"),
     row("elvis"),
     row("flatc"),
+    row("fortitude"),
     row("jet"),
     row("julialint"),
     row("luals"),
@@ -208,6 +209,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "credo"
                 | "elvis"
                 | "flatc"
+                | "fortitude"
                 | "julialint"
                 | "markdown_check"
                 | "pmd"
@@ -335,6 +337,7 @@ pub(super) fn plan(
             // `--dir` once per file, as the full runner passes it; `${files}` would expand to one flag.
             vec![commands::pmd_check(binary, &refs, required(tool_id, input)?)]
         }
+        "fortitude" => fortitude_steps(input, files),
         "tflint" => tflint_steps(input, files)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
@@ -444,6 +447,24 @@ fn regal_steps(
 }
 
 /// One `tflint` per directory of the stage's files.
+/// One check over the free-form files; fixed-form files are not checked, and a stage of only those spawns nothing.
+fn fortitude_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> {
+    let free_form: Vec<PathBuf> = files
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .filter(|path| super::fortran_free_form(path))
+        .collect();
+    if free_form.is_empty() {
+        return Vec::new();
+    }
+    let refs: Vec<&Path> = free_form.iter().map(PathBuf::as_path).collect();
+    vec![commands::fortitude_check(
+        &input.tool.binary,
+        &refs,
+        input.config,
+    )]
+}
+
 fn tflint_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocation>, RunnerError> {
     let config = required("tflint", input)?;
     let staged: Vec<(String, PathBuf)> = files

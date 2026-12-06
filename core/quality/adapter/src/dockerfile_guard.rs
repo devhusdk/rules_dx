@@ -5,8 +5,11 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "hadolint";
 
+/// Rule id for a hadolint ignore comment that gives no reason.
 pub const REASONLESS_IGNORE: &str = "guard/reasonless_ignore";
+/// Rule id for a base image that is not pinned by digest.
 pub const UNPINNED_IMAGE: &str = "guard/unpinned_image";
+/// Rule id for an instruction that turns off TLS verification.
 pub const TLS_OFF: &str = "guard/tls_off";
 
 const DIGEST: &str = "@sha256:";
@@ -16,6 +19,7 @@ struct Instruction {
     text: String,
 }
 
+/// Returns the guard findings for the Dockerfile `source` read from `file`.
 #[must_use]
 pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
     let mut findings = Vec::new();

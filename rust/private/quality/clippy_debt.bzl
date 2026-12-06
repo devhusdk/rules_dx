@@ -2212,7 +2212,6 @@ CLIPPY_DEBT = {
             "clippy::useless_let_if_seq": 1,
             "missing_copy_implementations": 2,
             "missing_debug_implementations": 9,
-            "missing_docs": 322,
             "unused_results": 83,
         },
         "core/quality/adapter:quality_adapter_test": {
@@ -2266,7 +2265,6 @@ CLIPPY_DEBT = {
             "clippy::useless_let_if_seq": 1,
             "missing_copy_implementations": 2,
             "missing_debug_implementations": 9,
-            "missing_docs": 322,
             "trivial_casts": 3,
             "unused_results": 97,
         },
@@ -2305,9 +2303,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_unrelated": 1,
             "clippy::struct_excessive_bools": 1,
         },
-        "core/quality/markdown:quality_markdown": {
-            "missing_docs": 1,
-        },
         "core/quality/markdown:quality_markdown_lib": {
             "clippy::arbitrary_source_item_ordering": 1,
             "clippy::arithmetic_side_effects": 4,
@@ -2323,7 +2318,6 @@ CLIPPY_DEBT = {
             "clippy::unnecessary_struct_initialization": 1,
             "clippy::unneeded_field_pattern": 3,
             "clippy::useless_let_if_seq": 1,
-            "missing_docs": 2,
             "trivial_casts": 1,
             "unused_results": 1,
         },
@@ -2343,7 +2337,6 @@ CLIPPY_DEBT = {
             "clippy::unnecessary_struct_initialization": 1,
             "clippy::unneeded_field_pattern": 3,
             "clippy::useless_let_if_seq": 1,
-            "missing_docs": 2,
             "trivial_casts": 1,
             "unused_results": 2,
         },
@@ -2427,7 +2420,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 5,
             "clippy::single_char_lifetime_names": 2,
             "missing_debug_implementations": 3,
-            "missing_docs": 20,
         },
         "core/quality/runner:matrix_harness_test": {
             "clippy::arithmetic_side_effects": 19,
@@ -2441,11 +2433,7 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 5,
             "clippy::single_char_lifetime_names": 2,
             "missing_debug_implementations": 3,
-            "missing_docs": 20,
             "trivial_casts": 1,
-        },
-        "core/quality/runner:quality_real_tools": {
-            "missing_docs": 2,
         },
         "core/quality/runner:quality_runner_lib": {
             "clippy::absolute_paths": 76,
@@ -2480,7 +2468,6 @@ CLIPPY_DEBT = {
             "clippy::too_many_lines": 1,
             "clippy::unnecessary_wraps": 1,
             "clippy::unused_self": 1,
-            "missing_docs": 34,
             "unfulfilled_lint_expectations": 2,
             "unnameable_types": 1,
             "unused_qualifications": 8,
@@ -2535,7 +2522,6 @@ CLIPPY_DEBT = {
             "clippy::unused_self": 1,
             "clippy::unwrap_in_result": 140,
             "clippy::useless_let_if_seq": 2,
-            "missing_docs": 34,
             "trivial_casts": 87,
             "unfulfilled_lint_expectations": 3,
             "unnameable_types": 1,

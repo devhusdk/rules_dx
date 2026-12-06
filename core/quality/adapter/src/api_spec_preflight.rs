@@ -2,11 +2,16 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use saphyr_parser::{Event, Parser};
 
+/// Rule id for an API spec that is not valid YAML or JSON.
 pub const RULE_SYNTAX: &str = "dx/api-spec-syntax";
+/// Rule id for a document with no API spec root key.
 pub const RULE_ROOT: &str = "dx/api-spec-root";
+/// Rule id for a `$ref` that points at a remote URL.
 pub const RULE_REMOTE_REF: &str = "dx/api-spec-remote-ref";
+/// Rule id for a `$ref` whose target cannot be found.
 pub const RULE_UNRESOLVED_REF: &str = "dx/api-spec-unresolved-ref";
 
+/// Redocly ruleset names that need no config file.
 pub const BUILTIN_RULESETS: &[&str] = &[
     "all",
     "minimal",
@@ -17,11 +22,16 @@ pub const BUILTIN_RULESETS: &[&str] = &[
 
 const FORBIDDEN_CONFIG_KEYS: &[&str] = &["plugins", "resolve"];
 
+/// One finding the api spec preflight reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
+    /// One-based column of the finding.
     pub column: u64,
+    /// One-based line of the finding.
     pub line: u64,
+    /// What is wrong, in one sentence.
     pub message: String,
+    /// Rule id the finding belongs to.
     pub rule: &'static str,
 }
 
@@ -193,6 +203,7 @@ fn root_problem(keys: &[(String, Option<String>)]) -> Option<String> {
     }
 }
 
+/// Reports why `text` has no API spec root, or `None` when it has one.
 #[must_use]
 pub fn openapi_root_problem(text: &str) -> Option<Problem> {
     let message = match scan(text) {
@@ -216,6 +227,7 @@ pub fn openapi_root_problem(text: &str) -> Option<Problem> {
     })
 }
 
+/// Returns whether `reference` points outside the repository.
 #[must_use]
 pub fn is_remote(reference: &str) -> bool {
     if reference.starts_with("//") || reference.starts_with("\\\\") {
@@ -231,6 +243,7 @@ pub fn is_remote(reference: &str) -> bool {
         && !scheme.contains('#')
 }
 
+/// Resolves `reference` against the file `from`, or `None` for a local fragment.
 pub fn ref_target(from: &str, reference: &str) -> Result<Option<String>, String> {
     let path = reference.split('#').next().unwrap_or_default();
     if path.is_empty() {
@@ -257,6 +270,7 @@ pub fn ref_target(from: &str, reference: &str) -> Result<Option<String>, String>
     Ok(Some(parts.join("/")))
 }
 
+/// Checks every `$ref` reachable from `root` against the loaded `docs`.
 #[must_use]
 pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
     let mut problems = Vec::new();
@@ -337,6 +351,7 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
     problems
 }
 
+/// Rejects a Redocly config that uses keys the preflight cannot support.
 pub fn check_config(text: &str) -> Result<(), String> {
     let mut stack: Vec<Frame> = Vec::new();
     let mut documents = 0usize;

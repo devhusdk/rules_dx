@@ -8,6 +8,7 @@ use url::Url;
 
 use crate::pointer_index::{self, Index, SyntaxAt, escape};
 
+/// JSON Schema draft ids the check-jsonschema stand-in supports.
 pub const DRAFTS: [&str; 5] = [
     "http://json-schema.org/draft-04/schema",
     "http://json-schema.org/draft-06/schema",
@@ -16,14 +17,19 @@ pub const DRAFTS: [&str; 5] = [
     "https://json-schema.org/draft/2020-12/schema",
 ];
 
+/// File format of a document that a schema checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Filetype {
+    /// JSON document.
     Json,
+    /// YAML document.
     Yaml,
+    /// TOML document.
     Toml,
 }
 
 impl Filetype {
+    /// Returns the lowercase format name.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -33,6 +39,7 @@ impl Filetype {
         }
     }
 
+    /// Returns the format for the file extension of `path`, or `None` for other files.
     #[must_use]
     pub fn from_path(path: &str) -> Option<Self> {
         let ext = path.rsplit_once('.')?.1.to_ascii_lowercase();
@@ -69,23 +76,33 @@ struct RawResource {
     url: Option<String>,
 }
 
+/// A schema the config declares.
 #[derive(Debug, Clone)]
 pub struct Schema {
+    /// Path of the schema file.
     pub path: PathBuf,
+    /// URL that documents use to name the schema.
     pub url: Option<String>,
+    /// Globs of the files the schema applies to.
     pub globs: Vec<String>,
     matcher: GlobSet,
 }
 
+/// A schema file that other schemas reference by URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resource {
+    /// Path of the schema file.
     pub path: PathBuf,
+    /// URL that other schemas use to name the file.
     pub url: Option<String>,
 }
 
+/// The parsed check-jsonschema config.
 #[derive(Debug, Clone)]
 pub struct Config {
+    /// Schemas the config declares.
     pub schemas: Vec<Schema>,
+    /// Referenced schema files the config declares.
     pub resources: Vec<Resource>,
 }
 
@@ -108,6 +125,7 @@ fn check_url(url: &str) -> Result<(), String> {
     }
 }
 
+/// Parses the config at `path` from `bytes`, or explains why it is invalid.
 pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
     let shown = path.display();
     let raw: RawConfig = serde_json::from_slice(bytes)
@@ -191,6 +209,7 @@ pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
     Ok(Config { schemas, resources })
 }
 
+/// Returns the local file URL that stands in for `url`, when the config declares it as a resource.
 #[must_use]
 pub fn stand_in_url(config: &Config, url: &str) -> Option<String> {
     let resource = config
@@ -200,17 +219,25 @@ pub fn stand_in_url(config: &Config, url: &str) -> Option<String> {
     Url::from_file_path(&resource.path).ok().map(String::from)
 }
 
+/// A document that may fall under a schema.
 #[derive(Debug, Clone, Copy)]
 pub struct Candidate<'a> {
+    /// Path of the document.
     pub path: &'a str,
+    /// Format of the document.
     pub filetype: Filetype,
+    /// Contents of the document.
     pub bytes: &'a [u8],
 }
 
+/// The documents one schema checks in one format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
+    /// Index of the schema in the config.
     pub schema: usize,
+    /// Format of the documents.
     pub filetype: Filetype,
+    /// Paths of the documents.
     pub files: Vec<String>,
 }
 
@@ -223,6 +250,7 @@ fn unquote(text: &str) -> &str {
     text.trim().trim_matches(|c| c == '"' || c == '\'')
 }
 
+/// Returns the schema URL the document names itself, if it names one.
 pub fn declared_schema(bytes: &[u8], filetype: Filetype) -> Option<String> {
     let text = core::str::from_utf8(bytes).ok()?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -279,6 +307,7 @@ pub fn declared_schema(bytes: &[u8], filetype: Filetype) -> Option<String> {
     }
 }
 
+/// Groups the candidates by the schema that applies to them, by glob or declared URL.
 #[must_use]
 pub fn select(config: &Config, candidates: &[Candidate<'_>]) -> Vec<Group> {
     let mut groups: BTreeMap<(usize, Filetype), BTreeSet<String>> = BTreeMap::new();
@@ -308,6 +337,7 @@ pub fn select(config: &Config, candidates: &[Candidate<'_>]) -> Vec<Group> {
         .collect()
 }
 
+/// Rejects a schema whose `$schema` names a draft the stand-in cannot check.
 pub fn draft_gate(path: &str, schema: &Value) -> Result<(), String> {
     let Some(object) = schema.as_object() else {
         return Ok(());
@@ -333,12 +363,15 @@ pub fn draft_gate(path: &str, schema: &Value) -> Result<(), String> {
     }
 }
 
+/// Maps schema URLs to the local files that stand in for them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RefMap {
+    /// Local file for each URL.
     pub map: BTreeMap<String, PathBuf>,
 }
 
 impl RefMap {
+    /// Serializes the map as a JSON object from URL to POSIX path.
     #[must_use]
     pub fn to_json(&self) -> String {
         let map: BTreeMap<&str, String> = self
@@ -416,6 +449,7 @@ impl Walk {
     }
 }
 
+/// Resolves every reference the config's schemas make to a local file.
 pub fn prepare(
     config: &Config,
     read: &dyn Fn(&Path) -> std::io::Result<Vec<u8>>,
@@ -495,6 +529,7 @@ pub fn prepare(
     Ok(RefMap { map })
 }
 
+/// Converts a JSON path such as `$.a[0]` to the JSON pointer for the same node, or `None` if it has no pointer.
 #[must_use]
 pub fn pointer_of(json_path: &str) -> Option<String> {
     let mut rest = json_path.strip_prefix('$')?;
@@ -554,6 +589,7 @@ fn strip_bom(bytes: &[u8]) -> Result<&str, SyntaxAt> {
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }
 
+/// Returns the line, column and message of the first syntax error, if the document has one.
 #[must_use]
 pub fn syntax_problem(bytes: &[u8], filetype: Filetype) -> Option<(u64, u64, String)> {
     let text = match strip_bom(bytes) {
@@ -582,6 +618,7 @@ pub fn syntax_problem(bytes: &[u8], filetype: Filetype) -> Option<(u64, u64, Str
     }
 }
 
+/// Builds the position index of the document, or reports where it fails to parse.
 pub fn index_for(bytes: &[u8], filetype: Filetype) -> Result<Index, SyntaxAt> {
     let text = strip_bom(bytes)?;
     match filetype {
@@ -594,6 +631,7 @@ pub fn index_for(bytes: &[u8], filetype: Filetype) -> Result<Index, SyntaxAt> {
     }
 }
 
+/// Returns the line and column of the node at `json_path`, or the start of the file when it cannot be found.
 #[must_use]
 pub fn locate(bytes: &[u8], filetype: Filetype, json_path: &str) -> (u64, u64) {
     let Some(pointer) = pointer_of(json_path) else {

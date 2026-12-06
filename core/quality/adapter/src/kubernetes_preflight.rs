@@ -3,37 +3,56 @@ use std::collections::BTreeMap;
 pub use crate::pointer_index::escape;
 use crate::pointer_index::{Offsets, Raw, SyntaxAt, scan_yaml as scan};
 
+/// Rule id for a manifest that is not valid YAML.
 pub const RULE_SYNTAX: &str = "dx/kubernetes-syntax";
+/// Rule id for a document that is not a Kubernetes manifest.
 pub const RULE_NOT_MANIFEST: &str = "dx/kubernetes-not-manifest";
 
+/// Largest manifest size, in bytes, that the preflight reads.
 pub const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 
 const CAPTURED: &[&str] = &["/apiVersion", "/kind", "/metadata/name"];
 
 const BOM: char = '\u{feff}';
 
+/// One finding the Kubernetes preflight reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
+    /// One-based column of the finding.
     pub column: u64,
+    /// One-based line of the finding.
     pub line: u64,
+    /// What is wrong, in one sentence.
     pub message: String,
+    /// Rule id the finding belongs to.
     pub rule: &'static str,
 }
 
+/// One YAML document of a manifest file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Document {
+    /// Value of `apiVersion`, if the document sets one.
     pub api_version: Option<String>,
+    /// One-based column where the document starts.
     pub column: u64,
+    /// Byte offset where the document text ends in the file.
     pub end: usize,
+    /// Value of `kind`, if the document sets one.
     pub kind: Option<String>,
+    /// One-based line where the document starts.
     pub line: u64,
+    /// Value of `metadata.name`, if the document sets one.
     pub name: Option<String>,
+    /// Line and column of each JSON pointer in the document.
     pub pointers: BTreeMap<String, (u64, u64)>,
+    /// Byte offset where the document text starts in the file.
     pub start: usize,
+    /// Source text of the document.
     pub text: String,
 }
 
 impl Document {
+    /// Returns the line and column of `pointer`, falling back to its nearest parent that has a position.
     #[must_use]
     pub fn locate(&self, pointer: &str) -> (u64, u64) {
         let mut at = pointer;
@@ -49,9 +68,12 @@ impl Document {
     }
 }
 
+/// The documents and problems found in one manifest file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Preflight {
+    /// Documents of the file.
     pub documents: Vec<Document>,
+    /// Problems that keep the file from being a manifest.
     pub problems: Vec<Problem>,
 }
 
@@ -163,6 +185,7 @@ fn json_document(text: &str, bom: usize) -> Result<Option<Document>, Problem> {
     Ok((!value.is_null()).then_some(document))
 }
 
+/// Splits the file at `path` into documents and reports why it is not a manifest, if it is not.
 #[must_use]
 pub fn check_file(path: &str, bytes: &[u8]) -> Preflight {
     let mut out = Preflight::default();

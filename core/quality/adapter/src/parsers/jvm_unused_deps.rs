@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::common::ParseError;
 use super::rust_unused_deps::UnusedDependency;
 
+/// Rule id for a dependency the build declares but no code uses.
 pub const RULE_ID: &str = "unused_deps";
 
 const UPSTREAM_SUFFIX: &str = "_upstream";
@@ -96,6 +97,7 @@ fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
     })
 }
 
+/// Parses the jdeps report into the dependencies in the deps map that no jar is used from.
 pub fn parse_unused_dependencies(
     tool: &'static str,
     map: &[u8],
@@ -119,14 +121,19 @@ pub fn parse_unused_dependencies(
         .collect())
 }
 
+/// A dependency the code uses but the target does not declare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingDependency {
+    /// Label of the missing dependency.
     pub label: String,
+    /// Package of the target that needs it.
     pub package: String,
+    /// Name of the target that needs it.
     pub target: String,
 }
 
 impl MissingDependency {
+    /// Returns the message that tells the user what to add.
     #[must_use]
     pub fn message(&self) -> String {
         format!(
@@ -136,6 +143,7 @@ impl MissingDependency {
     }
 }
 
+/// Parses the build output into the dependencies the code uses but the target does not declare.
 pub fn parse_missing_dependencies(
     tool: &'static str,
     map: &[u8],
@@ -174,6 +182,7 @@ struct ScalacDiagnostic {
 
 const SCALAC_UNUSED_DEP_CODE: &str = "scalac.unused.dep";
 
+/// Parses the Scala compiler log into the dependencies the build declares but no code uses.
 pub fn parse_scalac_unused_dependencies(
     map: &[u8],
     log: &[u8],
@@ -219,6 +228,7 @@ pub fn parse_scalac_unused_dependencies(
 
 const SCALAC_MISSING_DEP_CODE: &str = "scalac.missing.dep";
 
+/// Parses the Scala compiler log into the dependencies the code uses but the target does not declare.
 pub fn parse_scalac_missing_dependencies(
     map: &[u8],
     log: &[u8],

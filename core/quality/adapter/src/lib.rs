@@ -1,3 +1,4 @@
+//! Adapters that turn quality tool output into findings placed in source files.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -5,35 +6,55 @@ extern crate alloc;
 use line_index::LineIndex;
 use quality_result::proto::{self, Diagnostic, Severity};
 
+/// Preflight for API spec documents.
 pub mod api_spec_preflight;
+/// Preflight for buf config.
 pub mod buf_preflight;
+/// Preflight for cfn-lint templates and config.
 pub mod cloudformation_preflight;
+/// Builds the command line that runs each tool.
 pub mod commands;
+/// Guard that checks Dockerfiles for unsafe patterns.
 pub mod dockerfile_guard;
+/// Scratch directories and hermetic process spawns for tool runs.
 pub mod exec;
+/// Offline stand-in for check-jsonschema.
 pub mod json_schema;
+/// Preflight for Kubernetes manifests.
 pub mod kubernetes_preflight;
+/// Resolves a tool to the program that runs it.
 pub mod launch;
 pub mod parsers;
+/// Line and column index of the nodes in YAML, JSON and TOML documents.
 pub mod pointer_index;
+/// Preflight for regal config.
 pub mod regal_preflight;
 pub mod severity;
 mod severity_gen {
     include!(env!("DX_SEVERITY_GEN"));
 }
+/// Reads and merges sqlfluff config files.
 pub mod sqlfluff_config;
+/// Preflight for sqlfluff config and dialects.
 pub mod sqlfluff_preflight;
+/// Preflight for Terraform module sources.
 pub mod terraform_preflight;
+/// Guard that checks zig code for dropped errors, panics and unchecked casts.
 pub mod zig_guard;
 
+/// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolSeverity {
+    /// Warning severity.
     Warning,
+    /// Error severity.
     Error,
+    /// Informational severity.
     Info,
 }
 
 impl ToolSeverity {
+    /// Returns the severity as its protobuf value.
     #[must_use]
     pub fn proto(self) -> i32 {
         match self {
@@ -44,46 +65,68 @@ impl ToolSeverity {
     }
 }
 
+/// Column that stands for the end of a line.
 pub const LINE_END: u64 = u64::MAX;
 
+/// A one-based line and column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextPosition {
+    /// One-based line.
     pub line: u64,
+    /// One-based column, or `LINE_END`.
     pub column: u64,
 }
 
+/// A text replacement a tool proposes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggestion {
+    /// Byte offset where the replaced text starts.
     pub start: u64,
+    /// Byte offset where the replaced text ends.
     pub end: u64,
+    /// Bytes that replace the text.
     pub replacement: Vec<u8>,
+    /// Whether applying the replacement keeps the program's meaning.
     pub applicability: FixApplicability,
 }
 
 /// Whether applying a suggestion keeps the program's meaning. Unsafe ones apply only on request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FixApplicability {
+    /// Applying the replacement keeps the program's meaning.
     Safe,
+    /// Applying the replacement may change the program's meaning.
     Unsafe,
 }
 
+/// A place in a file that a finding refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelatedLocation {
+    /// Path of the file.
     pub file: String,
+    /// Where the place starts.
     pub start: TextPosition,
+    /// Where the place ends, if it spans more than a point.
     pub end: Option<TextPosition>,
 }
 
+/// Another place or fix that gives a finding context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Related {
+    /// What the related item is to the finding.
     pub role: String,
+    /// Message that explains the related item.
     pub message: String,
+    /// Where the related item is, if it has a location.
     pub location: Option<RelatedLocation>,
+    /// Replacement text the related item proposes.
     pub replacement: Option<String>,
+    /// Whether applying the replacement keeps the program's meaning.
     pub applicability: String,
 }
 
 impl Related {
+    /// Creates a related item with a role and a message and nothing else.
     #[must_use]
     pub fn new(role: &str, message: &str) -> Self {
         Self {
@@ -100,37 +143,63 @@ impl Related {
 /// parser must state the units its tool uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnEncoding {
+    /// Columns count Unicode scalars.
     Scalars,
+    /// Columns count UTF-16 code units.
     Utf16,
+    /// Columns count UTF-8 bytes.
     Utf8,
     /// Unicode scalars with tabs expanded to the next multiple of `width`.
     /// A width of 0 counts as 8.
     ScalarsTabs {
+        /// Tab stop width in columns; 0 counts as 8.
         width: u32,
     },
 }
 
+/// One problem a tool reports in a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
+    /// Id of the tool that reported it.
     pub tool_id: String,
+    /// Id of the rule that reported it.
     pub rule_id: String,
+    /// What is wrong, in one sentence.
     pub message: String,
+    /// How serious the finding is.
     pub severity: ToolSeverity,
+    /// Where the finding starts.
     pub start: TextPosition,
+    /// Where the finding ends, if it spans more than a point.
     pub end: Option<TextPosition>,
+    /// Fixes the tool proposes.
     pub suggestions: Vec<Suggestion>,
+    /// Units the tool counts columns in.
     pub encoding: ColumnEncoding,
+    /// Other places that give the finding context.
     pub related: Vec<Related>,
 }
 
+/// Why a finding cannot be placed in the file text.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlaceError {
+    /// The line and column are not inside the checked bytes.
     #[error("position {line}:{column} is outside the checked bytes")]
-    UnmappablePosition { line: u64, column: u64 },
+    UnmappablePosition {
+        /// One-based line that was requested.
+        line: u64,
+        /// One-based column that was requested.
+        column: u64,
+    },
+    /// The end precedes the start.
     #[error("end position precedes start position")]
     InvertedRange,
+    /// The text is longer than the placement limit.
     #[error("text of {bytes} bytes is too large to place: the limit is {PLACEMENT_LIMIT} bytes")]
-    TextTooLarge { bytes: u64 },
+    TextTooLarge {
+        /// Size of the text in bytes.
+        bytes: u64,
+    },
 }
 
 /// Largest text, in bytes, whose positions can be placed.
@@ -161,6 +230,7 @@ impl<'a> PlacementText<'a> {
         })
     }
 
+    /// Returns the byte offset of a one-based line and column, or `None` when it is outside the text.
     #[must_use]
     pub fn line_col_to_byte(
         &self,
@@ -177,6 +247,7 @@ impl<'a> PlacementText<'a> {
         Some((start + column_to_offset(body, column - 1, encoding)?) as u64)
     }
 
+    /// Returns the byte offset of the end of `line`, or `None` when the line does not exist.
     #[must_use]
     pub fn line_end_to_byte(&self, line: u64) -> Option<u64> {
         if line == 1 && self.text.is_empty() {
@@ -201,6 +272,7 @@ impl<'a> PlacementText<'a> {
     }
 }
 
+/// Returns the byte offset of a one-based line and column in `text`, or `None` when it is outside the text.
 #[must_use]
 pub fn line_col_to_byte(
     text: &str,
@@ -248,6 +320,7 @@ fn column_to_offset(body: &str, units: u64, encoding: ColumnEncoding) -> Option<
     (seen == units).then_some(body.len())
 }
 
+/// Returns the byte offset of the end of `line` in `text`, or `None` when the line does not exist.
 #[must_use]
 pub fn line_end_to_byte(text: &str, line: u64) -> Option<u64> {
     PlacementText::new(text).ok()?.line_end_to_byte(line)

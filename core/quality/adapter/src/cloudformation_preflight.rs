@@ -1,9 +1,13 @@
 use saphyr_parser::{Event, Parser};
 
+/// Rule id for a template that is not valid YAML or JSON.
 pub const RULE_SYNTAX: &str = "dx/cloudformation-syntax";
+/// Rule id for a document that is not a template cfn-lint can read.
 pub const RULE_ROOT: &str = "dx/cloudformation-root";
+/// Rule id for an unusable cfn-lint config.
 pub const RULE_CONFIG: &str = "dx/cloudformation-config";
 
+/// Largest template size, in bytes, that cfn-lint is asked to read.
 pub const MAX_TEMPLATE_BYTES: usize = 2 * 1024 * 1024;
 
 const ALLOWED_CONFIG_KEYS: &[&str] = &[
@@ -15,11 +19,16 @@ const ALLOWED_CONFIG_KEYS: &[&str] = &[
     "include_experimental",
 ];
 
+/// One finding the stack template preflight reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
+    /// One-based column of the finding.
     pub column: u64,
+    /// One-based line of the finding.
     pub line: u64,
+    /// What is wrong, in one sentence.
     pub message: String,
+    /// Rule id the finding belongs to.
     pub rule: &'static str,
 }
 
@@ -267,6 +276,7 @@ fn decode(bytes: &[u8]) -> Result<&str, Problem> {
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }
 
+/// Reports why the file at `path` is not a usable template, or `None` when it is.
 #[must_use]
 pub fn check_template(path: &str, bytes: &[u8]) -> Option<Problem> {
     if path.contains(['*', '?', '[']) {
@@ -322,6 +332,7 @@ pub fn check_template(path: &str, bytes: &[u8]) -> Option<Problem> {
     ))
 }
 
+/// Rejects a cfn-lint config that is not a YAML mapping.
 pub fn check_config(text: &str) -> Result<(), String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let scanned = scan_yaml(text)

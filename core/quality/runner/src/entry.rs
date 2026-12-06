@@ -23,28 +23,60 @@ use std::path::{Path, PathBuf};
 pub enum RunnerError {
     /// Args.
     #[error("{message}")]
-    Args { message: String },
+    Args {
+        /// Message to show the user.
+        message: String,
+    },
     /// Bad request.
     #[error("invalid request: {detail}")]
-    BadRequest { detail: String },
+    BadRequest {
+        /// What went wrong.
+        detail: String,
+    },
     /// Invalid result.
     #[error("invalid result: {detail}")]
-    InvalidResult { detail: String },
+    InvalidResult {
+        /// What went wrong.
+        detail: String,
+    },
     /// Pipeline failed.
     #[error("pipeline failed: {detail}")]
-    PipelineFailed { detail: String },
+    PipelineFailed {
+        /// What went wrong.
+        detail: String,
+    },
     /// Unreadable request.
     #[error("cannot read request {path:?}: {detail}")]
-    UnreadableRequest { detail: String, path: String },
+    UnreadableRequest {
+        /// What went wrong.
+        detail: String,
+        /// Path of the request file.
+        path: String,
+    },
     /// Unreadable resolve.
     #[error("cannot read resolve {workspace:?}: {detail}")]
-    UnreadableResolve { detail: String, workspace: String },
+    UnreadableResolve {
+        /// What went wrong.
+        detail: String,
+        /// Workspace path concerned.
+        workspace: String,
+    },
     /// Unreadable sibling.
     #[error("cannot read sibling {workspace:?}: {detail}")]
-    UnreadableSibling { detail: String, workspace: String },
+    UnreadableSibling {
+        /// What went wrong.
+        detail: String,
+        /// Workspace path concerned.
+        workspace: String,
+    },
     /// Unreadable source.
     #[error("cannot read {workspace:?}: {detail}")]
-    UnreadableSource { detail: String, workspace: String },
+    UnreadableSource {
+        /// What went wrong.
+        detail: String,
+        /// Workspace path concerned.
+        workspace: String,
+    },
     /// Unreadable tool file.
     #[error("cannot read tool file {rel:?} for {tool:?}: {detail}")]
     UnreadableToolFile {
@@ -57,7 +89,12 @@ pub enum RunnerError {
     },
     /// Unwritable output.
     #[error("cannot write {output:?}: {detail}")]
-    UnwritableOutput { detail: String, output: String },
+    UnwritableOutput {
+        /// What went wrong.
+        detail: String,
+        /// Output path that could not be written.
+        output: String,
+    },
 }
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055

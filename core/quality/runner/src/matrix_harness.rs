@@ -44,43 +44,96 @@ const UPDATE_ENV: &str = "UPDATE_EXPECT";
 pub enum HarnessError {
     /// Bad manifest.
     #[error("invalid manifest {path}: {detail}")]
-    BadManifest { path: String, detail: String },
+    BadManifest {
+        /// Path of the manifest.
+        path: String,
+        /// What went wrong.
+        detail: String,
+    },
     /// Bad print.
     #[error("printed result rejected: {detail}")]
-    BadPrint { detail: String },
+    BadPrint {
+        /// What went wrong.
+        detail: String,
+    },
     /// Bad result.
     #[error("result rejected: {detail}")]
-    BadResult { detail: String },
+    BadResult {
+        /// What went wrong.
+        detail: String,
+    },
     /// Golden mismatch.
     #[error("golden snapshot mismatch for {name}")]
-    GoldenMismatch { name: String },
+    GoldenMismatch {
+        /// Name of the golden snapshot.
+        name: String,
+    },
     /// Invalid result.
     #[error("invalid result protobuf: {detail}")]
-    InvalidResult { detail: String },
+    InvalidResult {
+        /// What went wrong.
+        detail: String,
+    },
     /// Missing env.
     #[error("missing environment {name}: {detail}")]
-    MissingEnv { name: String, detail: String },
+    MissingEnv {
+        /// Name of the environment variable.
+        name: String,
+        /// What went wrong.
+        detail: String,
+    },
     /// Missing runfile.
     #[error("missing runfile {key}: {detail}")]
-    MissingRunfile { key: String, detail: String },
+    MissingRunfile {
+        /// Key of the runfile.
+        key: String,
+        /// What went wrong.
+        detail: String,
+    },
     /// No runfiles.
     #[error("no runfiles beside {binary}: {detail}")]
-    NoRunfiles { binary: String, detail: String },
+    NoRunfiles {
+        /// Binary the runfiles were looked up beside.
+        binary: String,
+        /// What went wrong.
+        detail: String,
+    },
     /// Printer failed.
     #[error("printer failed: {detail}")]
-    PrinterFailed { detail: String },
+    PrinterFailed {
+        /// What went wrong.
+        detail: String,
+    },
     /// Runner failed.
     #[error("runner failed: {detail}")]
-    RunnerFailed { detail: String },
+    RunnerFailed {
+        /// What went wrong.
+        detail: String,
+    },
     /// Unreadable expected.
     #[error("cannot read expected file {path}: {detail}")]
-    UnreadableExpected { path: String, detail: String },
+    UnreadableExpected {
+        /// Path of the expected file.
+        path: String,
+        /// What went wrong.
+        detail: String,
+    },
     /// Unwritable update.
     #[error("cannot stage snapshot update at {path}: {detail}")]
-    UnwritableUpdate { path: String, detail: String },
+    UnwritableUpdate {
+        /// Path of the snapshot update.
+        path: String,
+        /// What went wrong.
+        detail: String,
+    },
     /// Unwritable workdir.
     #[error("cannot create {path}: {detail}")]
-    UnwritableWorkdir { path: String, detail: String },
+    UnwritableWorkdir {
+        /// Directory that could not be created.
+        path: String,
+        /// What went wrong.
+        detail: String,
+    },
 }
 
 /// Child output.

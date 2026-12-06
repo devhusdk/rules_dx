@@ -3,9 +3,12 @@ use std::path::{Path, PathBuf};
 
 use super::launch::{LaunchError, ResolvedTool};
 
+/// A command to run: its arguments and the directory it runs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invocation {
+    /// Program and arguments.
     pub argv: Vec<OsString>,
+    /// Directory to run in, relative to the workspace.
     pub cwd_rel: String,
 }
 
@@ -503,6 +506,7 @@ fn cwd_invocation(
     }
 }
 
+/// Returns the command that checks files with buildifier.
 #[must_use]
 pub fn buildifier_check(
     binary: &Path,
@@ -518,6 +522,7 @@ pub fn buildifier_check(
     )
 }
 
+/// Returns the command that fixes files with buildifier.
 #[must_use]
 pub fn buildifier_fix(binary: &Path, files: &[&Path], config_dir_rel: Option<&str>) -> Invocation {
     cwd_invocation(
@@ -529,6 +534,7 @@ pub fn buildifier_fix(binary: &Path, files: &[&Path], config_dir_rel: Option<&st
     )
 }
 
+/// Returns the command that formats Rust files with rustfmt, or only checks them when `check` is set.
 pub fn rustfmt(
     binary: &Path,
     files: &[&Path],
@@ -608,6 +614,7 @@ pub fn taplo_typecheck(
     )
 }
 
+/// Returns the command that formats TOML files with taplo, or only checks them when `check` is set.
 pub fn taplo_format(
     binary: &Path,
     files: &[&Path],
@@ -626,6 +633,7 @@ pub fn taplo_format(
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that lints TOML files with tombi.
 #[must_use]
 pub fn tombi_lint(
     binary: &Path,
@@ -636,6 +644,7 @@ pub fn tombi_lint(
     tombi_report(binary, &["lint"], files, report, config_dir_rel)
 }
 
+/// Returns the command that checks the format of files with tombi.
 #[must_use]
 pub fn tombi_format_check(
     binary: &Path,
@@ -666,11 +675,13 @@ fn tombi_report(
     assemble(binary, head, files, config_dir_rel)
 }
 
+/// Returns the command that fixes files with tombi.
 #[must_use]
 pub fn tombi_fix(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
     fixed(binary, TOMBI_FIX_ARGS, files, config_dir_rel)
 }
 
+/// Returns the command that checks files with vale.
 pub fn vale_check(binary: &Path, ini: &Path, files: &[&Path], ini_dir_rel: &str) -> Invocation {
     let mut head = vec![
         binary.as_os_str().to_owned(),
@@ -737,6 +748,7 @@ fn ruff_base(
     argv
 }
 
+/// Returns the command that checks files with ruff.
 pub fn ruff_check(
     binary: &Path,
     files: &[&Path],
@@ -749,6 +761,7 @@ pub fn ruff_check(
     assemble(binary, head, files, cwd_rel)
 }
 
+/// Returns the command that fixes files with ruff.
 pub fn ruff_fix(
     binary: &Path,
     files: &[&Path],
@@ -765,6 +778,7 @@ pub fn ruff_fix(
     assemble(binary, head, files, cwd_rel)
 }
 
+/// Returns the command that checks the format of files with ruff.
 pub fn ruff_format_check(
     binary: &Path,
     files: &[&Path],
@@ -777,6 +791,7 @@ pub fn ruff_format_check(
     assemble(binary, head, files, cwd_rel)
 }
 
+/// Returns the command that formats files with ruff.
 #[must_use]
 pub fn ruff_format_fix(
     binary: &Path,
@@ -789,6 +804,7 @@ pub fn ruff_format_fix(
     assemble(binary, head, files, cwd_rel)
 }
 
+/// Returns the command that checks files with ty.
 pub fn ty_check(
     binary: &Path,
     files: &[&Path],
@@ -809,6 +825,7 @@ pub fn ty_check(
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with pydoclint.
 #[must_use]
 pub fn pydoclint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -846,24 +863,28 @@ fn biome_base(binary: &Path, subcommand: &str, config_dir: &Path) -> Vec<OsStrin
     head
 }
 
+/// Returns the command that lints files with biome.
 pub fn biome_lint_check(binary: &Path, files: &[&Path], config_dir: &Path) -> Invocation {
     let mut head = biome_base(binary, BIOME_LINT_SUBCOMMAND, config_dir);
     head.extend(BIOME_LINT_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks the format of files with biome.
 #[must_use]
 pub fn biome_format_check(binary: &Path, files: &[&Path], config_dir: &Path) -> Invocation {
     let head = biome_base(binary, BIOME_FORMAT_SUBCOMMAND, config_dir);
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that formats files with biome.
 pub fn biome_format_fix(binary: &Path, files: &[&Path], config_dir: &Path) -> Invocation {
     let mut head = biome_base(binary, BIOME_FORMAT_SUBCOMMAND, config_dir);
     head.extend(BIOME_FORMAT_FIX_TAIL.iter().map(OsString::from));
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that applies biome lint fixes to files.
 pub fn biome_lint_fix(
     binary: &Path,
     files: &[&Path],
@@ -974,6 +995,7 @@ pub fn remark_fix(
     launch.resolve(&remark_args(REMARK_FIX_TAIL, settings), files)
 }
 
+/// Returns the command that checks files with markdown.
 #[must_use]
 pub fn markdown_check(
     binary: &Path,
@@ -1007,6 +1029,7 @@ pub fn markdown_check(
     }
 }
 
+/// Returns the command that checks files with scalafmt.
 #[must_use]
 pub fn scalafmt_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -1020,6 +1043,7 @@ pub fn scalafmt_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> 
     )
 }
 
+/// Returns the command that fixes files with scalafmt.
 #[must_use]
 pub fn scalafmt_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -1033,9 +1057,13 @@ pub fn scalafmt_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> In
     )
 }
 
+/// Scalafix inputs besides the binary and the files.
 pub struct ScalafixContext<'a> {
+    /// Scalafix config file.
     pub config: &'a Path,
+    /// Root the scalafix paths are relative to.
     pub sourceroot: &'a Path,
+    /// Compiled classes the semantic rules read.
     pub classpath: &'a [&'a Path],
 }
 
@@ -1083,6 +1111,7 @@ pub fn scalafix_fix(
     scalafix_invocation(binary, files, context, false)
 }
 
+/// Returns the command that checks files with csharpier.
 #[must_use]
 pub fn csharpier_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -1096,6 +1125,7 @@ pub fn csharpier_check(binary: &Path, files: &[&Path], config: Option<&Path>) ->
     )
 }
 
+/// Returns the command that fixes files with csharpier.
 #[must_use]
 pub fn csharpier_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -1109,23 +1139,31 @@ pub fn csharpier_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> I
     )
 }
 
+/// Returns the command that checks files with fantomas.
 #[must_use]
 pub fn fantomas_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, FANTOMAS_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with fantomas.
 #[must_use]
 pub fn fantomas_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, FANTOMAS_FIX_ARGS, files, "")
 }
 
+/// F# compile inputs that fsharplint needs besides the binary and the files.
 pub struct FsharplintContext<'a> {
+    /// Source files the project compiles.
     pub compile: &'a [&'a Path],
+    /// Assemblies the project references.
     pub refs: &'a [&'a Path],
+    /// Compiler defines.
     pub defines: &'a [String],
+    /// F# language version.
     pub langversion: &'a str,
 }
 
+/// Returns the command that checks files with fsharplint.
 pub fn fsharplint_check(
     binary: &Path,
     files: &[&Path],
@@ -1156,6 +1194,7 @@ pub fn fsharplint_check(
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with clang-format.
 #[must_use]
 pub fn clang_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_joined(
@@ -1169,6 +1208,7 @@ pub fn clang_format_check(binary: &Path, files: &[&Path], config: Option<&Path>)
     )
 }
 
+/// Returns the command that fixes files with clang-format.
 #[must_use]
 pub fn clang_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_joined(
@@ -1182,11 +1222,13 @@ pub fn clang_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -
     )
 }
 
+/// Returns the command that checks files with gofumpt.
 #[must_use]
 pub fn gofumpt_check(binary: &Path, files: &[&Path], lang: &str) -> Invocation {
     gofumpt(binary, GOFUMPT_CHECK_ARGS, files, lang)
 }
 
+/// Returns the command that fixes files with gofumpt.
 #[must_use]
 pub fn gofumpt_fix(binary: &Path, files: &[&Path], lang: &str) -> Invocation {
     gofumpt(binary, GOFUMPT_FIX_ARGS, files, lang)
@@ -1202,6 +1244,7 @@ fn gofumpt(binary: &Path, args: &[&str], files: &[&Path], lang: &str) -> Invocat
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with clang-tidy.
 pub fn clang_tidy_check(
     binary: &Path,
     files: &[&Path],
@@ -1221,6 +1264,7 @@ pub fn clang_tidy_check(
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with staticcheck.
 #[must_use]
 pub fn staticcheck_check(
     binary: &Path,
@@ -1236,26 +1280,31 @@ pub fn staticcheck_check(
     )
 }
 
+/// Returns the command that checks files with google-java-format.
 #[must_use]
 pub fn google_java_format_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, GOOGLE_JAVA_FORMAT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with google-java-format.
 #[must_use]
 pub fn google_java_format_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, GOOGLE_JAVA_FORMAT_FIX_ARGS, files, "")
 }
 
+/// Returns the command that checks files with ktfmt.
 #[must_use]
 pub fn ktfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KTFMT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with ktfmt.
 #[must_use]
 pub fn ktfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KTFMT_FIX_ARGS, files, "")
 }
 
+/// Returns the command that checks files with pmd.
 pub fn pmd_check(binary: &Path, files: &[&Path], ruleset: &Path) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
     head.extend(PMD_PREFIX.iter().map(OsString::from));
@@ -1646,6 +1695,7 @@ pub fn avro_check(binary: &Path, file: &Path, deps: &[&Path], out: &Path) -> Inv
     }
 }
 
+/// Returns the command that lints files with buf.
 #[must_use]
 pub fn buf_lint_check(
     binary: &Path,
@@ -1690,6 +1740,7 @@ pub fn buf_breaking_check(
     invocation
 }
 
+/// Returns the command that checks the format of files with buf.
 #[must_use]
 pub fn buf_format_check(
     binary: &Path,
@@ -1700,21 +1751,25 @@ pub fn buf_format_check(
     buf(binary, BUF_FORMAT_CHECK_ARGS, config, root, files)
 }
 
+/// Returns the command that formats files with buf.
 #[must_use]
 pub fn buf_format_fix(binary: &Path, files: &[&Path], root: &Path) -> Invocation {
     buf(binary, BUF_FORMAT_FIX_ARGS, None, root, files)
 }
 
+/// Returns the command that checks files with qmlformat.
 #[must_use]
 pub fn qmlformat_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, QMLFORMAT_CHECK_ARGS, "-s", config, &[], files, "")
 }
 
+/// Returns the command that fixes files with qmlformat.
 #[must_use]
 pub fn qmlformat_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, QMLFORMAT_FIX_ARGS, "-s", config, &[], files, "")
 }
 
+/// Returns the command that checks files with qmllint.
 pub fn qmllint_check(
     binary: &Path,
     files: &[&Path],
@@ -1734,6 +1789,7 @@ pub fn qmllint_check(
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with cue.
 #[must_use]
 pub fn cue_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, CUE_CHECK_ARGS, files, "")
@@ -1746,6 +1802,7 @@ pub fn cue_vet(binary: &Path, files: &[&Path], cwd_rel: &str) -> Invocation {
     fixed(binary, CUE_VET_ARGS, files, cwd_rel)
 }
 
+/// Returns the command that fixes files with cue.
 #[must_use]
 pub fn cue_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, CUE_FIX_ARGS, files, "")
@@ -1802,6 +1859,7 @@ pub fn topiary_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, &[], files, "")
 }
 
+/// Returns the command that fixes files with topiary.
 #[must_use]
 pub fn topiary_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TOPIARY_FIX_ARGS, files, "")
@@ -1843,11 +1901,13 @@ pub fn pkl_lsp_check(
     }
 }
 
+/// Returns the command that checks files with jsonnetfmt.
 #[must_use]
 pub fn jsonnetfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JSONNETFMT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with jsonnetfmt.
 #[must_use]
 pub fn jsonnetfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JSONNETFMT_FIX_ARGS, files, "")
@@ -1869,6 +1929,7 @@ pub fn typstyle_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TYPSTYLE_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with typstyle.
 #[must_use]
 pub fn typstyle_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TYPSTYLE_FIX_ARGS, files, "")
@@ -1955,6 +2016,7 @@ pub fn swift_format_check(binary: &Path, file: &Path, config: Option<&Path>) -> 
     )
 }
 
+/// Returns the command that fixes files with swift-format.
 #[must_use]
 pub fn swift_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -1982,11 +2044,13 @@ pub fn swift_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
     )
 }
 
+/// Returns the command that checks files with zig-fmt.
 #[must_use]
 pub fn zig_fmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ZIG_FMT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with zig-fmt.
 #[must_use]
 pub fn zig_fmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ZIG_FMT_FIX_ARGS, files, "")
@@ -2024,6 +2088,7 @@ pub fn dart_analyze(
     }
 }
 
+/// Returns the command that fixes files with dart format.
 #[must_use]
 pub fn dart_format_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, DART_FORMAT_FIX_ARGS, files, "")
@@ -2067,11 +2132,13 @@ pub fn julialint_check(
     }
 }
 
+/// Returns the command that checks files with julia format.
 #[must_use]
 pub fn julia_format_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JULIA_FORMAT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with julia format.
 #[must_use]
 pub fn julia_format_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, JULIA_FORMAT_FIX_ARGS, files, "")
@@ -2113,11 +2180,13 @@ pub fn perlcritic_check(binary: &Path, files: &[&Path], config: &Path) -> Invoca
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with erlfmt.
 #[must_use]
 pub fn erlfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ERLFMT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with erlfmt.
 #[must_use]
 pub fn erlfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ERLFMT_FIX_ARGS, files, "")
@@ -2159,6 +2228,7 @@ pub fn mix_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -
     mix_format(binary, MIX_FORMAT_CHECK_ARGS, files, config)
 }
 
+/// Returns the command that fixes files with mix format.
 #[must_use]
 pub fn mix_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     mix_format(binary, &[], files, config)
@@ -2183,21 +2253,25 @@ pub fn nixfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, NIXFMT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with nixfmt.
 #[must_use]
 pub fn nixfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, &[], files, "")
 }
 
+/// Returns the command that checks files with ormolu.
 #[must_use]
 pub fn ormolu_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ORMOLU_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with ormolu.
 #[must_use]
 pub fn ormolu_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ORMOLU_FIX_ARGS, files, "")
 }
 
+/// Returns the command that checks files with pkl.
 #[must_use]
 pub fn pkl_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, PKL_CHECK_ARGS, files, "")
@@ -2222,21 +2296,25 @@ pub fn pkl_eval(binary: &Path, module: &Path, root: &Path, load_only: bool) -> I
     assemble(binary, head, &[module], "")
 }
 
+/// Returns the command that fixes files with pkl.
 #[must_use]
 pub fn pkl_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, PKL_FIX_ARGS, files, "")
 }
 
+/// Returns the command that checks files with opa-fmt.
 #[must_use]
 pub fn opa_fmt_check(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, OPA_FMT_CHECK_ARGS, &[file], "")
 }
 
+/// Returns the command that fixes files with opa-fmt.
 #[must_use]
 pub fn opa_fmt_fix(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, OPA_FMT_FIX_ARGS, &[file], "")
 }
 
+/// Returns the command that checks files with opa.
 #[must_use]
 pub fn opa_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, OPA_CHECK_ARGS, files, "")
@@ -2277,6 +2355,7 @@ pub fn zanuda_check(binary: &Path, list: &Path, out: &Path, disabled: &[&str]) -
     }
 }
 
+/// Returns the command that checks files with stylua.
 #[must_use]
 pub fn stylua_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -2304,6 +2383,7 @@ pub fn gersemi_check(binary: &Path, files: &[&Path], config: &Path) -> Invocatio
     )
 }
 
+/// Returns the command that fixes files with gersemi.
 #[must_use]
 pub fn gersemi_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
@@ -2332,6 +2412,7 @@ pub fn mbake_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
     )
 }
 
+/// Returns the command that fixes files with mbake.
 #[must_use]
 pub fn mbake_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
@@ -2359,6 +2440,7 @@ pub fn docstrfmt_check(binary: &Path, files: &[&Path], config: &Path) -> Invocat
     )
 }
 
+/// Returns the command that fixes files with docstrfmt.
 #[must_use]
 pub fn docstrfmt_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     optional_flag(
@@ -2372,6 +2454,7 @@ pub fn docstrfmt_fix(binary: &Path, files: &[&Path], config: &Path) -> Invocatio
     )
 }
 
+/// Returns the command that fixes files with stylua.
 #[must_use]
 pub fn stylua_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -2385,16 +2468,19 @@ pub fn stylua_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
     )
 }
 
+/// Returns the command that checks files with modfmt.
 #[must_use]
 pub fn modfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, MODFMT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with modfmt.
 #[must_use]
 pub fn modfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, MODFMT_FIX_ARGS, files, "")
 }
 
+/// Returns the command that checks files with terraform.
 #[must_use]
 pub fn terraform_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TERRAFORM_CHECK_ARGS, files, "")
@@ -2462,6 +2548,7 @@ pub fn tflint_check(binary: &Path, dir_rel: &str, files: &[&Path], config: &Path
     }
 }
 
+/// Returns the command that fixes files with terraform.
 #[must_use]
 pub fn terraform_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TERRAFORM_FIX_ARGS, files, "")
@@ -2478,6 +2565,7 @@ fn yamlfmt_defaults(config: Option<&Path>, document_start: bool) -> &'static [&'
     }
 }
 
+/// Returns the command that checks files with yamlfmt.
 #[must_use]
 pub fn yamlfmt_check(
     binary: &Path,
@@ -2496,6 +2584,7 @@ pub fn yamlfmt_check(
     )
 }
 
+/// Returns the command that fixes files with yamlfmt.
 #[must_use]
 pub fn yamlfmt_fix(
     binary: &Path,
@@ -2514,26 +2603,31 @@ pub fn yamlfmt_fix(
     )
 }
 
+/// Returns the command that checks files with shfmt.
 #[must_use]
 pub fn shfmt_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, SHFMT_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with shfmt.
 #[must_use]
 pub fn shfmt_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, SHFMT_FIX_ARGS, files, "")
 }
 
+/// Returns the command that checks the format of files with djlint.
 #[must_use]
 pub fn djlint_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     djlint(binary, DJLINT_FORMAT_CHECK_ARGS, files, config)
 }
 
+/// Returns the command that formats files with djlint.
 #[must_use]
 pub fn djlint_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     djlint(binary, DJLINT_FORMAT_FIX_ARGS, files, config)
 }
 
+/// Returns the command that checks files with djlint.
 #[must_use]
 pub fn djlint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     djlint(binary, DJLINT_CHECK_PREFIX, files, config)
@@ -2641,6 +2735,7 @@ pub fn redocly_check(
     launch.resolve(&args, &[root])
 }
 
+/// Returns the command that checks files with rubocop.
 #[must_use]
 pub fn rubocop_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -2654,6 +2749,7 @@ pub fn rubocop_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> I
     )
 }
 
+/// Returns the command that checks the format of files with rubocop.
 #[must_use]
 pub fn rubocop_format_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -2667,6 +2763,7 @@ pub fn rubocop_format_check(binary: &Path, files: &[&Path], config: Option<&Path
     )
 }
 
+/// Returns the command that formats files with rubocop.
 #[must_use]
 pub fn rubocop_format_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(
@@ -2696,6 +2793,7 @@ pub fn rubocop_lint_fix(
     optional_flag(binary, args, "--config", config, SCALAFMT_EMPTY, files, "")
 }
 
+/// Returns the command that checks files with psscriptanalyzer.
 #[must_use]
 pub fn psscriptanalyzer_check(
     binary: &Path,
@@ -2751,8 +2849,11 @@ pub fn psscriptanalyzer_format_fix(
 
 /// Everything an ansible-lint invocation needs besides the binary and the files.
 pub struct AnsibleLintContext<'a> {
+    /// Ansible-lint config file.
     pub config: Option<&'a Path>,
+    /// Collection roots staged for ansible-lint.
     pub collections: &'a [&'a Path],
+    /// Project directory ansible-lint runs in.
     pub project_dir: &'a Path,
 }
 
@@ -2984,6 +3085,7 @@ pub fn check_jsonschema_check(
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with yamllint.
 #[must_use]
 pub fn yamllint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     match config {
@@ -3056,6 +3158,7 @@ pub fn hlint_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that checks files with actionlint.
 #[must_use]
 pub fn actionlint_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ACTIONLINT_PREFIX, files, "")
@@ -3185,6 +3288,7 @@ pub fn deadnix_check(
     assemble(binary, head, files, "")
 }
 
+/// Returns the command that fixes files with deadnix.
 #[must_use]
 pub fn deadnix_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, DEADNIX_FIX_ARGS, files, "")
@@ -3208,9 +3312,13 @@ struct KubeconformConfigFile {
 /// A parsed `<name>.kubeconform.json` with its schema directories resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KubeconformConfig {
+    /// Kubernetes version to validate against.
     pub kubernetes_version: String,
+    /// Resource kinds kubeconform skips.
     pub skip_kinds: Vec<String>,
+    /// Directory of the core API schemas.
     pub core_dir: PathBuf,
+    /// Directory of the CRD schemas.
     pub crd_dir: PathBuf,
 }
 
@@ -3388,31 +3496,37 @@ fn helm_values(head: &mut Vec<OsString>, values: &[&Path]) {
     }
 }
 
+/// Returns the command that checks files with keep-sorted.
 #[must_use]
 pub fn keep_sorted_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KEEP_SORTED_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that checks files with typos.
 #[must_use]
 pub fn typos_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, &[], "--config", config, TYPOS_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with typos.
 #[must_use]
 pub fn typos_fix(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
     optional_flag(binary, &[], "--config", config, TYPOS_FIX_ARGS, files, "")
 }
 
+/// Returns the command that checks files with notebook-outputs.
 #[must_use]
 pub fn notebook_outputs_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, NOTEBOOK_OUTPUTS_CHECK_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with notebook-outputs.
 #[must_use]
 pub fn notebook_outputs_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, NOTEBOOK_OUTPUTS_FIX_ARGS, files, "")
 }
 
+/// Returns the command that fixes files with keep-sorted.
 #[must_use]
 pub fn keep_sorted_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, KEEP_SORTED_FIX_ARGS, files, "")
@@ -3436,7 +3550,9 @@ pub const WINDOWS_COMMAND_LINE_LIMIT: usize = 32_000;
 /// How a tool carries its input files across the process boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgTransport {
+    /// The files go on the command line, one invocation per file.
     Single,
+    /// The files go on the command line, many to an invocation.
     Batched,
 }
 

@@ -45,10 +45,12 @@ pub struct CheckOutcome {
 /// `MarkdownError`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MarkdownError {
-    /// Io.
-    /// Io.
+    /// A file could not be read.
     #[error("{message}")]
-    Io { message: String },
+    Io {
+        /// What went wrong.
+        message: String,
+    },
 }
 
 impl From<String> for MarkdownError {

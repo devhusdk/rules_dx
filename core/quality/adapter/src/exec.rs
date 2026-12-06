@@ -8,31 +8,45 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// What a mirrored file holds: its bytes or a link to a file elsewhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MirrorContents {
+    /// Bytes written into the scratch copy.
     Bytes(Vec<u8>),
+    /// Path the scratch copy links to.
     Link(PathBuf),
 }
 
+/// One file to place under the scratch root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirrorFile {
+    /// Path of the file relative to the scratch root.
     pub mirror_rel: PathBuf,
+    /// What the file holds.
     pub contents: MirrorContents,
 }
 
+/// How a mirrored file was placed in the scratch root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StagedContents {
+    /// Written from bytes.
     Bytes,
+    /// Linked to the original.
     Linked,
+    /// Copied from the original.
     Copied,
 }
 
+/// A file placed in the scratch root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StagedFile {
+    /// Path of the file relative to the scratch root.
     pub mirror_rel: PathBuf,
+    /// How the file was placed.
     pub contents: StagedContents,
 }
 
+/// A temporary directory that tool runs use as their root.
 #[derive(Debug)]
 pub struct Scratch {
     dir: tempfile::TempDir,
@@ -60,6 +74,7 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
 }
 
 impl Scratch {
+    /// Creates a scratch directory under `parent`.
     pub fn create(parent: &Path) -> io::Result<Self> {
         let dir = tempfile::Builder::new()
             .prefix("dx-scratch-")
@@ -68,11 +83,13 @@ impl Scratch {
         Ok(Self { dir, root })
     }
 
+    /// Returns the canonical scratch root.
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
 
+    /// Resolves `rel` under the scratch root and rejects paths that escape it.
     pub fn resolve(&self, rel: &Path) -> io::Result<PathBuf> {
         let root = self.root.as_path();
         let raw = rel.as_os_str().as_encoded_bytes();
@@ -125,6 +142,7 @@ impl Scratch {
         Ok(absolute)
     }
 
+    /// Places `files` under the scratch root and reports how each was placed.
     pub fn materialize(&self, files: &[MirrorFile]) -> io::Result<Vec<StagedFile>> {
         let root = self.root.as_path();
         let mut staged = Vec::with_capacity(files.len());
@@ -169,6 +187,7 @@ impl Scratch {
         Ok(staged)
     }
 
+    /// Removes the scratch directory.
     pub fn close(self) -> io::Result<()> {
         remove_scratch(&self.dir.keep())
     }
@@ -240,16 +259,21 @@ fn ensure_no_symlink_prefix(root: &Path, path: &Path, rel: &Path) -> io::Result<
     Ok(())
 }
 
+/// The exit code and captured output of a spawned tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildOutput {
+    /// Exit code, or `None` when the tool did not exit normally.
     pub code: Option<i32>,
+    /// Captured standard output.
     pub stdout: Vec<u8>,
+    /// Captured standard error.
     pub stderr: Vec<u8>,
 }
 
 /// Ambient variables a Windows tool spawn keeps, since the OS loader needs them.
 pub const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
 
+/// Builds the environment a tool runs with, from `extra` and the `ambient` variables worth keeping.
 #[must_use]
 pub fn hermetic_env(
     scratch: &Path,
@@ -314,8 +338,10 @@ fn build_env(
     out
 }
 
+/// How long a tool may run before it is stopped.
 pub const SPAWN_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Runs `argv` in `cwd` with `env`, stopping it after `SPAWN_TIMEOUT`.
 pub fn spawn(
     argv: &[impl AsRef<OsStr>],
     cwd: &Path,
@@ -324,6 +350,7 @@ pub fn spawn(
     spawn_with_timeout(argv, cwd, env, SPAWN_TIMEOUT)
 }
 
+/// Runs `argv` in `cwd` with `env`, stopping it after `timeout`.
 pub fn spawn_with_timeout(
     argv: &[impl AsRef<OsStr>],
     cwd: &Path,

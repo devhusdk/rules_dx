@@ -32,58 +32,114 @@ pub enum RequestError {
     },
     /// Duplicate mapping.
     #[error("duplicate {role} {path:?}")]
-    DuplicateMapping { role: String, path: String },
+    DuplicateMapping {
+        /// Role of the mapped path.
+        role: String,
+        /// Path that is mapped twice.
+        path: String,
+    },
     /// Duplicate stage.
     #[error("duplicate stage for tool {tool:?}")]
-    DuplicateStage { tool: String },
+    DuplicateStage {
+        /// Id of the tool concerned.
+        tool: String,
+    },
     /// Empty class ids.
     #[error("empty class ids at stage {stage}")]
-    EmptyClassIds { stage: usize },
+    EmptyClassIds {
+        /// Index of the stage.
+        stage: usize,
+    },
     /// Empty exec.
     #[error("empty exec path for {role} {workspace:?}")]
-    EmptyExec { role: String, workspace: String },
+    EmptyExec {
+        /// Role of the mapped path.
+        role: String,
+        /// Workspace path concerned.
+        workspace: String,
+    },
     /// Empty producer.
     #[error("empty producer: want a non-empty producer")]
     EmptyProducer,
     /// Empty stage sources.
     #[error("empty stage sources at stage {stage}")]
-    EmptyStageSources { stage: usize },
+    EmptyStageSources {
+        /// Index of the stage.
+        stage: usize,
+    },
     /// Empty stages.
     #[error("empty stages: want at least one stage")]
     EmptyStages,
     /// Empty tool id.
     #[error("empty tool id at stage {stage}")]
-    EmptyToolId { stage: usize },
+    EmptyToolId {
+        /// Index of the stage.
+        stage: usize,
+    },
     /// Json.
     #[error("malformed request: {detail}")]
-    Json { detail: String },
+    Json {
+        /// What went wrong.
+        detail: String,
+    },
     /// Missing source.
     #[error("stage source {path:?} has no declared source input")]
-    MissingSource { path: String },
+    MissingSource {
+        /// Stage source path.
+        path: String,
+    },
     /// Missing tool.
     #[error("stage tool {tool:?} has no declared tool entry")]
-    MissingTool { tool: String },
+    MissingTool {
+        /// Id of the tool concerned.
+        tool: String,
+    },
     /// Shadowed mapping.
     #[error("{role} {path:?} shadows a checked source")]
-    ShadowedMapping { role: String, path: String },
+    ShadowedMapping {
+        /// Role of the mapped path.
+        role: String,
+        /// Path that shadows a checked source.
+        path: String,
+    },
     /// Tool without binary.
     #[error("tool entry {tool:?} has neither a binary nor upstream diagnostics")]
-    ToolWithoutBinary { tool: String },
+    ToolWithoutBinary {
+        /// Id of the tool concerned.
+        tool: String,
+    },
     /// Unknown capability.
     #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
-    UnknownCapability { capability: String },
+    UnknownCapability {
+        /// Capability name that was given.
+        capability: String,
+    },
     /// Unknown path tool.
     #[error("tool {tool:?} may not be given {name:?} on its PATH")]
-    UnknownPathTool { tool: String, name: String },
+    UnknownPathTool {
+        /// Id of the tool concerned.
+        tool: String,
+        /// Name given on the tool PATH.
+        name: String,
+    },
     /// Unknown tool.
     #[error("unknown tool {tool:?}: want a real adapter tool")]
-    UnknownTool { tool: String },
+    UnknownTool {
+        /// Id of the tool concerned.
+        tool: String,
+    },
     /// Unreferenced tool.
     #[error("tool entry {tool:?} is used by no stage")]
-    UnreferencedTool { tool: String },
+    UnreferencedTool {
+        /// Id of the tool concerned.
+        tool: String,
+    },
     /// Unsupported schema.
     #[error("unsupported request schema {found}: want {REQUEST_SCHEMA_VERSION}")]
-    UnsupportedSchema { found: u32 },
+    UnsupportedSchema {
+        /// Schema version the request declares.
+        found: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

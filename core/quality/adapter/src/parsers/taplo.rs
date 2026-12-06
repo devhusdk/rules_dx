@@ -124,6 +124,7 @@ pub fn parse_taplo_lint(
     Ok(findings)
 }
 
+/// Returns the finding for a schema URL that taplo cannot fetch offline.
 #[must_use]
 pub fn taplo_schema_offline(file: &str, url: &str) -> FileFinding {
     finding(

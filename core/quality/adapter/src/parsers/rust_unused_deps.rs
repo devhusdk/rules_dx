@@ -31,6 +31,7 @@ struct Code {
     code: String,
 }
 
+/// A dependency that the build declares and no code uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusedDependency {
     /// The external crate that no source uses.

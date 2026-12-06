@@ -35,12 +35,20 @@ pub fn escape(token: &str) -> String {
 pub enum Frame {
     /// An open mapping.
     Map {
+        /// Whether the next scalar is a key.
         expecting_key: bool,
+        /// Key whose value is being read.
         key: Option<String>,
+        /// JSON pointer of the mapping.
         pointer: String,
     },
     /// An open sequence.
-    Seq { index: usize, pointer: String },
+    Seq {
+        /// Position of the next item.
+        index: usize,
+        /// JSON pointer of the sequence.
+        pointer: String,
+    },
 }
 
 /// The node kind handed to the pointer recorder.

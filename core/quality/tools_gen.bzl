@@ -7,6 +7,9 @@ visibility(["//cli/...", "//core/..."])
 
 _HEADER = """// Generated from core/quality/tools.bzl.
 
+//! Ids of the tools the quality runner has an adapter for.
+
+/// Ids of the quality tools, sorted.
 pub const REAL_TOOLS: &[&str] = &[
 """
 
@@ -147,6 +150,7 @@ def config_tools_gen(name, out, visibility):
 
 _SEVERITY_HEADER = """// Generated from core/quality/tools.bzl.
 
+/// Per-tool severity maps declared in the tool registry, keyed by tool id.
 pub const TOOL_SEVERITIES: &[(&str, crate::severity::ToolSeverityMap)] = &[
 """
 

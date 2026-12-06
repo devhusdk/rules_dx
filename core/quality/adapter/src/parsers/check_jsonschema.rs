@@ -7,7 +7,9 @@ use crate::json_schema::{self, Filetype};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "check_jsonschema";
+/// Rule id for a document that does not match its schema.
 pub const RULE_VALIDATION: &str = "json-schema";
+/// Rule id for a document that cannot be parsed.
 pub const RULE_PARSE: &str = "parse-error";
 
 /// Check jsonschema target.

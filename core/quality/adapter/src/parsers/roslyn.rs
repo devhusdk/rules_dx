@@ -102,13 +102,10 @@ fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
                 (Some(only), None) => Some(only),
                 _ => None,
             });
-            return match owned {
-                Some(file) => {
-                    artifact["uri"] = Value::String((*file).to_owned());
-                    true
-                }
-                None => false,
-            };
+            if let Some(file) = owned {
+                artifact["uri"] = Value::String((*file).to_owned());
+            }
+            return owned.is_some();
         }
         match owned_file(uri, files) {
             Some(file) => {

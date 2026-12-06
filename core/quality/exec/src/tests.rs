@@ -64,6 +64,7 @@ fn step(command: Command) -> Step {
     Step {
         command,
         if_ok: false,
+        optional: false,
         stdout_to: None,
     }
 }
@@ -704,6 +705,7 @@ fn plan_and_capture_round_trip() {
     budgeted.stages[0].checks.push(Step {
         command: command("stat"),
         if_ok: true,
+        optional: false,
         stdout_to: Some(format!("{SCRATCH}/out.txt")),
     });
     assert_eq!(
@@ -744,7 +746,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 14");
+    assert_eq!(older.0, "schema_version 6 is not 15");
 }
 
 #[test]
@@ -1010,6 +1012,19 @@ fn output_tokenizes_a_windows_root_raw_and_json_escaped() {
 }
 
 #[test]
+fn an_optional_step_records_an_optional_run() {
+    let root = temp("optional_step");
+    let mut only = stage(&["a.toml"], None);
+    let mut skippable = step(command("check"));
+    skippable.optional = true;
+    only.checks = vec![skippable, step(command("check"))];
+    let plan = plan(&root, &[("a.toml", "low")], vec![only]);
+    let capture = run_plan(&root, &plan);
+    let optional: Vec<bool> = capture.runs.iter().map(|run| run.optional).collect();
+    assert_eq!(optional, vec![true, false]);
+}
+
+#[test]
 fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let root = temp("step_order");
     let mut only = stage(&["a.toml", "b.toml"], None);
@@ -1017,6 +1032,7 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let needing = |mode: &str| Step {
         command: command(mode),
         if_ok: true,
+        optional: false,
         stdout_to: None,
     };
     only.checks = vec![
@@ -1059,6 +1075,7 @@ fn a_step_reads_the_stdout_an_earlier_step_wrote() {
         Step {
             command: command("check"),
             if_ok: false,
+            optional: false,
             stdout_to: Some(listing.clone()),
         },
         step(running(vec![fake_tool(), "stat".to_owned(), listing.clone()])),

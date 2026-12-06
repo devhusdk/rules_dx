@@ -536,6 +536,7 @@ fn split_stage_in(
     for found in &invocations {
         let mut step = Step::default();
         step.command = planned_command(tool_id, tool, found, root)?;
+        step.optional = explicit_steps::may_skip_spawns(tool_id);
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());
         step.command.make_archives.extend(made.archives.iter().cloned());

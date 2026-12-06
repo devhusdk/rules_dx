@@ -43,6 +43,7 @@ TOOLS = {
     },
     "redocly": {
         "attr": attr.label(default = "//config:tool_redocly", cfg = "exec", executable = True),
+        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",

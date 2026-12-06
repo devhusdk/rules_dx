@@ -33,16 +33,16 @@ pub enum RunnerError {
         /// What went wrong.
         detail: String,
     },
+    /// The exec step of an in-process split run failed.
+    #[error("exec failed: {0}")]
+    ExecFailed(
+        /// Exec's own message, such as `tool timed out after 120s`.
+        String,
+    ),
     /// Invalid result.
     #[error("invalid result: {detail}")]
     InvalidResult {
         /// What went wrong.
-        detail: String,
-    },
-    /// The exec step of an in-process split run failed.
-    #[error("exec failed: {detail}")]
-    ExecFailed {
-        /// Exec's own message, such as `tool timed out after 120s`.
         detail: String,
     },
     /// Pipeline failed.
@@ -519,7 +519,7 @@ mod tests {
                     assert!(!detail.is_empty(), "{error:?}");
                 }
                 other @ (RunnerError::Args { .. }
-                | RunnerError::ExecFailed { .. }
+                | RunnerError::ExecFailed(_)
                 | RunnerError::PipelineFailed { .. }
                 | RunnerError::InvalidResult { .. }
                 | RunnerError::UnwritableOutput { .. }
@@ -566,7 +566,7 @@ mod tests {
                 other @ (RunnerError::UnreadableSource { .. }
                 | RunnerError::UnreadableSibling { .. }
                 | RunnerError::UnreadableResolve { .. }
-                | RunnerError::ExecFailed { .. }
+                | RunnerError::ExecFailed(_)
                 | RunnerError::PipelineFailed { .. }
                 | RunnerError::InvalidResult { .. }
                 | RunnerError::UnwritableOutput { .. }
@@ -793,7 +793,7 @@ mod tests {
             | RunnerError::UnreadableSource { .. }
             | RunnerError::UnreadableSibling { .. }
             | RunnerError::UnreadableResolve { .. }
-            | RunnerError::ExecFailed { .. }
+            | RunnerError::ExecFailed(_)
                 | RunnerError::PipelineFailed { .. }
             | RunnerError::InvalidResult { .. }
             | RunnerError::UnwritableOutput { .. }
@@ -815,7 +815,7 @@ mod tests {
             | RunnerError::UnreadableSource { .. }
             | RunnerError::UnreadableSibling { .. }
             | RunnerError::UnreadableResolve { .. }
-            | RunnerError::ExecFailed { .. }
+            | RunnerError::ExecFailed(_)
                 | RunnerError::PipelineFailed { .. }
             | RunnerError::InvalidResult { .. }
             | RunnerError::UnwritableOutput { .. }

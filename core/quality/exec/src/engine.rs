@@ -21,6 +21,7 @@ pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 
 /// Why a plan could not run.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ExecError(pub String);
 
 impl fmt::Display for ExecError {
@@ -618,7 +619,13 @@ impl Engine<'_> {
                 write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
             }
             let files = Self::captured(tool, &step.command, root, &exec_root)?;
-            runs.push(Self::record(args, &out, files, root, optional));
+            runs.push(Self::record(
+                args,
+                &out,
+                files,
+                root,
+                optional || step.optional,
+            ));
         }
         Ok(failing)
     }

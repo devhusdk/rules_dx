@@ -71,23 +71,29 @@ pub fn write_path_wrapper(
 ) -> Result<(), String> {
     if cfg!(windows) {
         let body = windows_wrapper(binary, args, env)?;
-        std::fs::write(dir.join(format!("{name}.cmd")), body).map_err(|err| err.to_string())
+        crate::spawn::write_executable(&dir.join(format!("{name}.cmd")), body.as_bytes())
+            .map_err(|err| err.to_string())
     } else {
-        let path = dir.join(name);
-        std::fs::write(&path, unix_wrapper(binary, args, env)).map_err(|err| err.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .map_err(|err| err.to_string())?;
-        }
-        Ok(())
+        crate::spawn::write_executable(&dir.join(name), unix_wrapper(binary, args, env).as_bytes())
+            .map_err(|err| err.to_string())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::Path;
+
+    #[cfg(unix)]
+    fn run_stdout(dir: &Path, argv: &[&Path], env: &[(&str, &Path)]) -> String {
+        let argv: Vec<_> = argv.iter().map(|part| part.as_os_str().to_owned()).collect();
+        let env: Vec<_> = env
+            .iter()
+            .map(|&(key, value)| (key.into(), value.as_os_str().to_owned()))
+            .collect();
+        let out = crate::spawn::run(&argv, dir, &env, crate::spawn::TIMEOUT).expect("run");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
 
     #[test]
     fn unix_shims_export_env_then_exec_the_quoted_launcher() {
@@ -146,44 +152,70 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_path_wrapper_runs_the_launcher_with_its_env() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = crate::tests::temp("path_wrapper");
         let launcher = dir.join("fake");
-        fs::write(&launcher, "#!/bin/sh\necho \"$1:$K\"\n").expect("write");
-        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).expect("mode");
+        crate::spawn::write_executable(&launcher, b"#!/bin/sh\necho \"$1:$K\"\n")
+            .expect("write");
         let binary = launcher.to_str().expect("utf8");
         let env = [("K".to_owned(), "v".to_owned())];
         super::write_path_wrapper(&dir, "rst2html", binary, &[], &env).expect("wrapper");
-        let out = std::process::Command::new(dir.join("rst2html"))
-            .arg("arg")
-            .output()
-            .expect("run");
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "arg:v\n");
+        let out = run_stdout(&dir, &[&dir.join("rst2html"), Path::new("arg")], &[]);
+        assert_eq!(out, "arg:v\n");
         super::write_path_wrapper(&dir, "diff", binary, &["buf_diff".to_owned()], &env)
             .expect("wrapper");
-        let diff_out = std::process::Command::new(dir.join("diff"))
-            .arg("arg")
-            .output()
-            .expect("run");
-        assert_eq!(String::from_utf8_lossy(&diff_out.stdout), "buf_diff:v\n");
+        let diff_out = run_stdout(&dir, &[&dir.join("diff"), Path::new("arg")], &[]);
+        assert_eq!(diff_out, "buf_diff:v\n");
     }
 
     #[cfg(unix)]
     #[test]
     fn a_path_wrapper_lets_env_shebang_launchers_find_their_interpreter() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = crate::tests::temp("path_wrapper_shebang");
         let launcher = dir.join("fake");
-        fs::write(&launcher, "#!/usr/bin/env sh\necho ok\n").expect("write");
-        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).expect("mode");
+        crate::spawn::write_executable(&launcher, b"#!/usr/bin/env sh\necho ok\n")
+            .expect("write");
         super::write_path_wrapper(&dir, "tool", launcher.to_str().expect("utf8"), &[], &[])
             .expect("wrapper");
         let body = fs::read_to_string(dir.join("tool")).expect("read");
         assert!(body.contains("unset PATH\n"), "{body}");
-        let out = std::process::Command::new(dir.join("tool"))
-            .env("PATH", &dir)
-            .output()
-            .expect("run");
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "ok\n");
+        let out = run_stdout(&dir, &[&dir.join("tool")], &[("PATH", &dir)]);
+        assert_eq!(out, "ok\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn concurrent_wrapper_writes_and_spawns_never_hit_a_busy_executable() {
+        let dir = crate::tests::temp("path_wrapper_race");
+        let failures: Vec<String> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..16)
+                .map(|worker| {
+                    let dir = dir.clone();
+                    scope.spawn(move || {
+                        let mut failed = Vec::new();
+                        for round in 0..40 {
+                            let name = format!("tool{worker}_{round}");
+                            let wrote = super::write_path_wrapper(&dir, &name, "/bin/true", &[], &[]);
+                            let ran = wrote.map_err(std::io::Error::other).and_then(|()| {
+                                crate::spawn::run(
+                                    &[dir.join(&name).into_os_string()],
+                                    &dir,
+                                    &[],
+                                    crate::spawn::TIMEOUT,
+                                )
+                            });
+                            if let Err(err) = ran {
+                                failed.push(format!("{name}: {err}"));
+                            }
+                        }
+                        failed
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|handle| handle.join().expect("worker"))
+                .collect()
+        });
+        assert!(failures.is_empty(), "{failures:?}");
     }
 }

@@ -1,3 +1,5 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
 package(default_visibility = [
     "//:__subpackages__",
 ])
@@ -10,4 +12,32 @@ filegroup(
         "*.bzl",
     ]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "dx_android.bzl",
+        "dx_appimage.bzl",
+        "dx_apple.bzl",
+        "dx_cc_gcc.bzl",
+        "dx_cosign.bzl",
+        "dx_cuda.bzl",
+        "dx_d.bzl",
+        "dx_deploy.bzl",
+        "dx_doxygen.bzl",
+        "dx_elixir.bzl",
+        "dx_erlang.bzl",
+        "dx_firefox.bzl",
+        "dx_fortran.bzl",
+        "dx_haskell.bzl",
+        "dx_julia.bzl",
+        "dx_msix.bzl",
+        "dx_ocaml.bzl",
+        "dx_patchelf.bzl",
+        "dx_playwright.bzl",
+        "dx_ruby.bzl",
+    ],
+    tags = ["corpus"],
 )

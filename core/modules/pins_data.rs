@@ -179,14 +179,23 @@ fn header() -> String {
 }
 
 fn render_value(out: &mut String, name: &str, value: &Value) -> Result<(), String> {
-    write!(out, "\n# buildifier: disable=attr-licenses\n{name} = ").map_err(|error| error.to_string())?;
+    write!(out, "\n# buildifier: disable=attr-licenses\n{name} = ")
+        .map_err(|error| error.to_string())?;
     literal(out, value, 0)?;
     out.push('\n');
     Ok(())
 }
 
-fn render_table(out: &mut String, name: &str, table: &BTreeMap<String, Value>) -> Result<(), String> {
-    render_value(out, name, &Value::Object(table.clone().into_iter().collect()))
+fn render_table(
+    out: &mut String,
+    name: &str,
+    table: &BTreeMap<String, Value>,
+) -> Result<(), String> {
+    render_value(
+        out,
+        name,
+        &Value::Object(table.clone().into_iter().collect()),
+    )
 }
 
 fn render(tables: &Tables) -> Result<Rendered, String> {
@@ -200,8 +209,11 @@ fn render(tables: &Tables) -> Result<Rendered, String> {
         main.push('\n');
     }
     for name in data.keys() {
-        writeln!(main, "load(\"{DATA_PACKAGE}:{name}.bzl\", _{name} = \"DATA\")")
-            .map_err(|error| error.to_string())?;
+        writeln!(
+            main,
+            "load(\"{DATA_PACKAGE}:{name}.bzl\", _{name} = \"DATA\")"
+        )
+        .map_err(|error| error.to_string())?;
     }
     render_table(&mut main, "PINS", &tables.pins)?;
     main.push_str("\n# buildifier: disable=attr-licenses\nDATA = {");
@@ -239,11 +251,20 @@ fn write_data(rendered: &Rendered, outs: &[String]) -> Result<(), String> {
     for out in outs {
         let _previous = named.insert(data_name(out)?, out);
     }
-    if let Some(missing) = rendered.data.keys().find(|name| !named.contains_key(name.as_str())) {
+    if let Some(missing) = rendered
+        .data
+        .keys()
+        .find(|name| !named.contains_key(name.as_str()))
+    {
         return Err(format!("dx_pins.data {missing}: add it to {DATA_NAMES}"));
     }
-    if let Some(extra) = named.keys().find(|name| !rendered.data.contains_key(**name)) {
-        return Err(format!("{extra} is no dx_pins.data tag: drop it from {DATA_NAMES}"));
+    if let Some(extra) = named
+        .keys()
+        .find(|name| !rendered.data.contains_key(**name))
+    {
+        return Err(format!(
+            "{extra} is no dx_pins.data tag: drop it from {DATA_NAMES}"
+        ));
     }
     for (name, text) in &rendered.data {
         if let Some(out) = named.get(name.as_str()) {
@@ -352,16 +373,26 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
     fn data_outputs_must_match_the_data_tags() {
         let rendered = rendered();
         let missing = write_data(&rendered, &[]).expect_err("error");
-        assert!(missing.contains("dx_pins.data dx_data: add it to"), "{missing}");
-        let extra = write_data(&rendered, &["out/dx_data.bzl".to_owned(), "out/dx_gone.bzl".to_owned()])
-            .expect_err("error");
+        assert!(
+            missing.contains("dx_pins.data dx_data: add it to"),
+            "{missing}"
+        );
+        let extra = write_data(
+            &rendered,
+            &["out/dx_data.bzl".to_owned(), "out/dx_gone.bzl".to_owned()],
+        )
+        .expect_err("error");
         assert!(extra.contains("dx_gone is no dx_pins.data tag"), "{extra}");
     }
 
     #[test]
     fn quality_data_lives_only_in_the_quality_file() {
         let rendered = rendered();
-        assert!(rendered.quality.contains("QUALITY_DATA = {\n    \"dx_quality_big\": {\n"));
+        assert!(
+            rendered
+                .quality
+                .contains("QUALITY_DATA = {\n    \"dx_quality_big\": {\n")
+        );
         assert!(!rendered.quality.contains("dx_data"));
         assert!(!rendered.main.contains("dx_quality_big"));
         assert!(!rendered.data.contains_key("dx_quality_big"));

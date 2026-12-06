@@ -19,7 +19,8 @@ mod tests {
 
     fn bzl_files(root: &Path, rel: &str, out: &mut BTreeMap<String, String>) {
         let dir = root.join(rel);
-        let entries = fs::read_dir(&dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
+        let entries =
+            fs::read_dir(&dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
         for entry in entries {
             let entry = entry.unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -121,7 +122,11 @@ mod tests {
         let mut texts = BTreeMap::new();
         bzl_files(&root, "", &mut texts);
         let (rules, found) = offenders(&texts);
-        assert!(rules > 0, "no .bzl file under {} defines a repository_rule", root.display());
+        assert!(
+            rules > 0,
+            "no .bzl file under {} defines a repository_rule",
+            root.display()
+        );
         assert!(
             found.is_empty(),
             "a pin bump for any tool would re-key these repository rules; load the entry from //core/private/pins:<name>.bzl instead:\n{}",

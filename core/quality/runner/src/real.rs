@@ -43,7 +43,9 @@ use crate::RunnerError;
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
-pub(crate) use explicit_steps::{Surroundings, checks_staged_names, reads_tool_files};
+pub(crate) use explicit_steps::{
+    Surroundings, checks_staged_names, reads_staged_names, reads_tool_files,
+};
 pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
 pub(crate) use read_sources::{reads_resolves, reads_search_paths, reads_sources};
 pub(crate) use split::split_stage;

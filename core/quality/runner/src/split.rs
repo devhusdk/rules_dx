@@ -133,7 +133,7 @@ fn tool_paths(
         }
     }
     out.extend(entry::dep_entries(tool_id, entry, sources, &mut staged)?);
-    if real::checks_staged_names(tool_id) {
+    if real::reads_staged_names(tool_id) {
         return named_files(tool_id, &out);
     }
     Ok(out)

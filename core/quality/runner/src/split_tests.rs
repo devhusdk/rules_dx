@@ -1,5 +1,6 @@
-use super::{parse, plan, run_request};
-use crate::entry::RunnerError;
+use super::{parse, plan, run_request, tool_paths};
+use crate::entry::{RunnerError, SourcePaths};
+use crate::request::RequestTool;
 use alloc::collections::BTreeMap;
 #[cfg(unix)]
 use quality_adapter::terraform_preflight::SUBCOMMAND;
@@ -10,8 +11,10 @@ use quality_exec::schema::{
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process;
 
 const TYPOS: Tool = Tool {
     class: "text",
@@ -2229,7 +2232,7 @@ fn split_and_full(
     quality_exec::run_files(
         &plan_path,
         &capture_path,
-        &std::env::current_dir().unwrap(),
+        &env::current_dir().unwrap(),
         &root.join("scratch"),
     )
     .unwrap();
@@ -2461,4 +2464,37 @@ fn dialyzer_plans_the_beams_inside_an_owned_directory() {
     let (split, full, planned) = split_and_full(dir, root, request);
     assert_eq!(planned.stages[0].checks.len(), 1);
     assert_same_findings(&split, &full, "dialyzer");
+}
+
+#[test]
+fn only_tools_that_read_staged_names_have_directories_expanded() {
+    let root = env::temp_dir().join(format!("split_named_files_{}", process::id()));
+    let hie = root.join("hie");
+    fs::create_dir_all(&hie).unwrap();
+    fs::write(hie.join("a.hie"), "").unwrap();
+    let tool = RequestTool {
+        args: Vec::new(),
+        binary: None,
+        config_rel: None,
+        dep_lists: Vec::new(),
+        dialect: None,
+        edition: None,
+        env: Vec::new(),
+        file_lists: Vec::new(),
+        files: vec![("weeder.hie/0".to_owned(), hie.display().to_string())],
+        path_tools: Vec::new(),
+        search_paths: Vec::new(),
+        upstream: Vec::new(),
+    };
+    let sources = SourcePaths::of(&[]);
+    let names = |tool_id: &str| -> Vec<String> {
+        tool_paths(tool_id, &tool, &sources)
+            .unwrap()
+            .into_iter()
+            .map(|pair| pair.0)
+            .collect()
+    };
+    assert_eq!(names("weeder"), ["weeder.hie/0/a.hie"]);
+    assert_eq!(names("scalafix"), ["weeder.hie/0"]);
+    fs::remove_dir_all(&root).unwrap();
 }

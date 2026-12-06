@@ -1,6 +1,8 @@
 load("//core/modules:versions.bzl", "RUBY_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/coverage:sh_test.bzl", "sh_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
 load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_toolchain_contract_tests")
 
@@ -39,6 +41,34 @@ ide_acquisition_test(
     binary = "@ruby//:ruby",
     expected = RUBY_VERSION,
     version_args = ["--version"],
+)
+
+filegroup(
+    name = "installed_gems",
+    testonly = True,
+    srcs = ["@gems//:gems"],
+    output_group = "gems",
+)
+
+# Linux only: Windows installs with bundle_install.cmd.tpl, and the macOS linker writes absolute object
+# paths into the output (tracked in #16195).
+rebuilt_identical_test(
+    name = "bundle_install_rebuilt_identical_test",
+    size = "medium",
+    target = ":installed_gems",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "bundle_install_exit_status_test",
+    size = "small",
+    srcs = ["bundle_install_exit_status_test.sh"],
+    data = ["@rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl"],
+    env = {"TEMPLATE": "$(rlocationpath @rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl)"},
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 real_source_target(

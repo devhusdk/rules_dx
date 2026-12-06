@@ -17,6 +17,7 @@ pub(super) struct CheckInput<'input> {
     pub config: Option<&'input Path>,
     pub dirs: &'input str,
     pub refs: &'input [&'input Path],
+    pub scratch: &'input Scratch,
     pub scratch_root: &'input Path,
     pub staged: &'input [&'input str],
     pub tool: &'input RealTool,
@@ -410,6 +411,7 @@ fn split_stage_in(
         config: config.as_deref(),
         dirs: FILE_DIRS,
         refs: &refs,
+        scratch,
         scratch_root: scratch.root(),
         staged: &staged,
         tool,
@@ -443,8 +445,10 @@ fn split_stage_in(
             fix.accept = fixer.accept;
             fix.batch_budget = u64::try_from(fixer.batch_budget).unwrap_or(u64::MAX);
             fix.cell_sources = fixer.cell_sources;
+            fix.crash = fixer.crash;
             fix.match_newlines = fixer.match_newlines;
             fix.outputs_only = fixer.outputs_only;
+            fix.quiet_stderr = fixer.quiet_stderr;
             fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
             fix.command.make_files.extend(made_configs.iter().cloned());
             placeholders = fixer.placeholders;

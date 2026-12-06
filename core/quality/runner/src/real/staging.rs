@@ -369,6 +369,28 @@ impl RealBackend {
         })
     }
 
+    pub(super) fn ansible_collection_dirs(
+        tool_id: &str,
+        tool: &RealTool,
+        scratch: &Scratch,
+    ) -> Result<Vec<PathBuf>, RunnerError> {
+        let roots =
+            ansible_collections_roots(tool.tool_files.iter().map(|entry| entry.0.as_str()))
+                .map_err(|detail| execution(tool_id, detail))?;
+        roots
+            .iter()
+            .map(|root| {
+                if root.is_empty() {
+                    Ok(scratch.root().to_path_buf())
+                } else {
+                    scratch
+                        .resolve(Path::new(root))
+                        .map_err(|err| execution(tool_id, format!("collections root: {err}")))
+                }
+            })
+            .collect()
+    }
+
     pub(super) fn scalafix_classpath(
         tool_id: &str,
         tool: &RealTool,

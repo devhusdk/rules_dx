@@ -165,6 +165,18 @@ fn no_findings(_argv: &[OsString]) -> (String, String) {
     ("[]".to_owned(), String::new())
 }
 
+fn ansible_lint_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"ansible-lint"}},"results":[]}]}"#
+            .to_owned(),
+        String::new(),
+    )
+}
+
+fn rubocop_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"files":[]}"#.to_owned(), String::new())
+}
+
 fn pmd_clean(_argv: &[OsString]) -> (String, String) {
     (
         r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},"results":[]}]}"#
@@ -729,6 +741,75 @@ const CASES: &[Case] = &[
         file: "a/a.zig",
         key: "TMPDIR",
         tool_id: "zig_fmt",
+        path_tools: &[],
+    },    Case {
+        capability: "lint",
+        clean_run: ansible_lint_clean,
+        config: None,
+        edition: None,
+        file: "a/a.yml",
+        key: RUNFILES_DIR,
+        tool_id: "ansible_lint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "a/a.erl",
+        key: "TMPDIR",
+        tool_id: "erlfmt",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "a/a.ex",
+        key: "TMPDIR",
+        tool_id: "mix_format",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "a/a.pl",
+        key: "TMPDIR",
+        tool_id: "perltidy",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: rubocop_clean,
+        config: None,
+        edition: None,
+        file: "a/a.rb",
+        key: "TMPDIR",
+        tool_id: "rubocop",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: rubocop_clean,
+        config: None,
+        edition: None,
+        file: "a/a.rb",
+        key: "TMPDIR",
+        tool_id: "rubocop",
+        path_tools: &[],
+    },
+    Case {
+        capability: "format",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "a/a.swift",
+        key: "TMPDIR",
+        tool_id: "swift_format",
         path_tools: &[],
     },
     Case {

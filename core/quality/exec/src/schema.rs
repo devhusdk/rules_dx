@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 11;
+pub const SCHEMA_VERSION: u64 = 12;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -122,10 +122,14 @@ pub struct Fix {
     pub cell_sources: bool,
     /// The fix spawn.
     pub command: Command,
+    /// Line patterns that mean the fixer crashed, so the stage fails; `*` matches any text and `#` a run of digits, and the first pattern some stderr line matches (ANSI escapes removed, trimmed) names the crash.
+    pub crash: Vec<String>,
     /// Whether a rewrite of a file without carriage returns has its `\r\n` line ends turned back into `\n`.
     pub match_newlines: bool,
     /// Whether the fixer may only strip notebook outputs and execution counts, so any other rewrite or a rejected exit fails the stage.
     pub outputs_only: bool,
+    /// Whether any stderr output makes an accepted exit a refusal that keeps the files.
+    pub quiet_stderr: bool,
 }
 
 /// One spawn of a stage's check, run once per batch after the steps before it.
@@ -304,8 +308,10 @@ impl Fix {
             batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
             cell_sources: flag(field(doc, "cell_sources")?, "cell_sources")?,
             command: Command::from_value(field(doc, "command")?)?,
+            crash: texts(field(doc, "crash")?, "crash")?,
             match_newlines: flag(field(doc, "match_newlines")?, "match_newlines")?,
             outputs_only: flag(field(doc, "outputs_only")?, "outputs_only")?,
+            quiet_stderr: flag(field(doc, "quiet_stderr")?, "quiet_stderr")?,
         })
     }
 
@@ -318,8 +324,10 @@ impl Fix {
             ("batch_budget", Value::from(self.batch_budget)),
             ("cell_sources", Value::Bool(self.cell_sources)),
             ("command", self.command.to_value()),
+            ("crash", string_array(&self.crash)),
             ("match_newlines", Value::Bool(self.match_newlines)),
             ("outputs_only", Value::Bool(self.outputs_only)),
+            ("quiet_stderr", Value::Bool(self.quiet_stderr)),
         ])
     }
 }

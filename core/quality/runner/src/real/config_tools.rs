@@ -33,7 +33,7 @@ use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines, deadnix_reports,
-    dependency_failure, execution, lychee_online, parsed, reanchor, staging,
+    dependency_failure, execution, lychee_online, parsed, reanchor,
     yamlfmt_document_start,
 };
 
@@ -493,20 +493,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let roots = staging::ansible_collections_roots(
-                tool.tool_files.iter().map(|entry| entry.0.as_str()),
-            )
-            .map_err(|detail| execution(tool_id, detail))?;
-            let mut collections = Vec::with_capacity(roots.len());
-            for root in &roots {
-                collections.push(if root.is_empty() {
-                    scratch.root().to_path_buf()
-                } else {
-                    scratch
-                        .resolve(Path::new(root))
-                        .map_err(|err| execution(tool_id, format!("collections root: {err}")))?
-                });
-            }
+            let collections = RealBackend::ansible_collection_dirs(tool_id, tool, scratch)?;
             let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
             let context = commands::AnsibleLintContext {
                 config,
@@ -947,6 +934,26 @@ fn scan_bicep(
 }
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: false,
+        id: "ansible_lint",
+        invocation: Some(|input| {
+            let collections =
+                RealBackend::ansible_collection_dirs("ansible_lint", input.tool, input.scratch)?;
+            let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
+            let context = commands::AnsibleLintContext {
+                config: input.config,
+                collections: &collection_refs,
+                project_dir: input.scratch_root,
+            };
+            Ok(commands::ansible_lint_check(
+                &input.tool.binary,
+                input.refs,
+                &context,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: false,
         id: "cue",

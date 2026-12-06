@@ -13,6 +13,7 @@ mod spawn;
 mod tests;
 pub mod wrapper;
 
+pub use engine::crash_line;
 use engine::{TIMEOUT, execute};
 use std::env;
 use std::fs;

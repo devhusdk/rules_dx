@@ -91,8 +91,10 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         batch_budget,
         cell_sources: false,
         command: command(mode),
+        crash: Vec::new(),
         match_newlines: false,
         outputs_only: false,
+        quiet_stderr: false,
     }
 }
 
@@ -274,6 +276,50 @@ fn a_match_newlines_fix_keeps_a_file_without_carriage_returns_without_them() {
         };
         assert_eq!(capture.changed, want, "{before:?}");
     }
+}
+
+fn noisy_fix_run(mode: &str, quiet: bool, crash: &[&str]) -> Result<Capture, ExecError> {
+    let root = temp(&format!("{mode}_{quiet}"));
+    let mut noisy = fix(mode, 24_000);
+    noisy.quiet_stderr = quiet;
+    noisy.crash = crash.iter().map(|&pattern| pattern.to_owned()).collect();
+    let mut only = stage(&["a.toml"], Some(noisy));
+    only.checks = Vec::new();
+    let planned = plan(&root, &[("a.toml", "low")], vec![only]);
+    let _spawning = spawning();
+    execute(&planned, &root, &root, Duration::from_secs(60))
+}
+
+#[test]
+fn a_quiet_stderr_fix_keeps_the_file_when_the_fixer_writes_to_stderr() {
+    let loud = noisy_fix_run("noisy", false, &[]).expect("loud fix");
+    assert_eq!(
+        loud.changed,
+        BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
+    );
+    let quiet = noisy_fix_run("noisy", true, &[]).expect("quiet fix");
+    assert_eq!(quiet.changed, BTreeMap::new());
+    let silent = noisy_fix_run("upper", true, &[]).expect("silent fix");
+    assert_eq!(
+        silent.changed,
+        BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
+    );
+}
+
+#[test]
+fn a_crash_pattern_fails_the_stage_with_the_matching_stderr_line() {
+    let err = noisy_fix_run("crash", false, &["* never *", "# errors occurred:"])
+        .expect_err("crash");
+    assert_eq!(err.0, "fake: fixer crashed: 3 errors occurred:");
+    let wildcard = noisy_fix_run("crash", false, &["*cop was inspecting *"])
+        .expect_err("wildcard crash");
+    assert_eq!(
+        wildcard.0,
+        "fake: fixer crashed: An error occurred while Style/Foo cop was inspecting a.toml."
+    );
+    let unmatched = noisy_fix_run("crash", false, &["# error occurred:", "1 errors occurred:"])
+        .expect("no pattern matches");
+    assert_eq!(unmatched.changed, BTreeMap::new());
 }
 
 #[cfg(unix)]
@@ -644,6 +690,8 @@ fn plan_and_capture_round_trip() {
         planned_fix.cell_sources = true;
         planned_fix.outputs_only = true;
         planned_fix.match_newlines = true;
+        planned_fix.quiet_stderr = true;
+        planned_fix.crash = vec!["# errors occurred:".to_owned()];
         planned_fix.command.make_dirs = vec![format!("{SCRATCH}/d")];
         planned_fix.command.make_files = vec![(format!("{SCRATCH}/f"), "t".to_owned())];
         planned_fix.command.outputs = vec![format!("{SCRATCH}/o")];
@@ -669,7 +717,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 11");
+    assert_eq!(older.0, "schema_version 6 is not 12");
 }
 
 #[test]

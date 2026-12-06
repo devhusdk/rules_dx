@@ -927,6 +927,18 @@ REAL_RESULT_CASES = [
     _split_case("modfmt", "format", "go", "unformatted", "//core/quality/testdata/split_sources:go_mod_unformatted", "core/quality/testdata/split_sources/mod_dirty/go.mod", "file is not formatted", config = "default"),
     _split_case("qmlformat", "format", "qml", "clean", "//core/quality/testdata:qml_clean", "core/quality/testdata/Clean.qml", "file is not formatted", config = "tool_overrides"),
     _split_case("qmlformat", "format", "qml", "unformatted", "//core/quality/testdata:qml_unformatted", "core/quality/testdata/Unformatted.qml", "file is not formatted", config = "tool_overrides"),
+    _split_case("ansible_lint", "lint", "ansible", "clean", "//ansible/tests/conformance:conformance", "ansible/tests/conformance/clean.yml", "command-instead-of-shell"),
+    _split_case("erlfmt", "format", "erlang", "clean", "//erlang/tests/conformance:lint_clean", "erlang/tests/conformance/src/greet.erl", "file is not formatted"),
+    _split_case("erlfmt", "format", "erlang", "unformatted", "//erlang/tests/conformance:format_dirty", "erlang/tests/conformance/quality/format_dirty.erl", "file is not formatted"),
+    _split_case("mix_format", "format", "elixir", "clean", "//elixir/tests/conformance:greet_app", "elixir/tests/conformance/lib/greet.ex", "file is not formatted"),
+    _split_case("mix_format", "format", "elixir", "unformatted", "//elixir/tests/conformance:format_dirty", "elixir/tests/conformance/quality/format_dirty.ex", "file is not formatted"),
+    _split_case("perltidy", "format", "perl", "clean", "//perl/tests/conformance:conformance", "perl/tests/conformance/lib/Greet.pm", "file is not formatted"),
+    _split_case("perltidy", "format", "perl", "unformatted", "//perl/tests/conformance:format_dirty", "perl/tests/conformance/lib/FormatDirty.pm", "file is not formatted"),
+    _split_case("rubocop", "format", "ruby", "clean", "//ruby/tests/conformance:conformance", "ruby/tests/conformance/greet.rb", "Layout/"),
+    _split_case("rubocop", "format", "ruby", "unformatted", "//ruby/tests/conformance:format_dirty", "ruby/tests/conformance/lib/format_dirty.rb", "Layout/"),
+    _split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment"),
+    _split_case("swift_format", "format", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "file is not formatted"),
+    _split_case("swift_format", "format", "swift", "unformatted", "//swift/tests/conformance:format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
 ]
 
 def real_result_evidence(case):

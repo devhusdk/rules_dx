@@ -1,4 +1,13 @@
 ---
+# Each rule left out names its reason class from docs/design/quality-config.md.
+# braces: formatter conflict, yamlfmt owns flow mapping spacing
+# brackets: formatter conflict, yamlfmt owns flow sequence spacing
+# colons: formatter conflict, yamlfmt owns spacing around colons
+# commas: formatter conflict, yamlfmt owns spacing around commas
+# empty-lines: formatter conflict, yamlfmt owns blank lines
+# hyphens: formatter conflict, yamlfmt owns spacing after hyphens
+# indentation: formatter conflict, yamlfmt owns indentation
+# line-length: project input, the limit is the project's own and yamlfmt does not wrap
 rules:
   anchors:
     forbid-duplicated-anchors: true
@@ -7,6 +16,8 @@ rules:
   comments:
     require-starting-space: true
   comments-indentation: enable
+  document-end:
+    present: false
   document-start: enable
   empty-values: enable
   float-values:
@@ -18,10 +29,14 @@ rules:
     forbid-duplicated-merge-keys: true
   key-ordering: enable
   new-line-at-end-of-file: enable
+  new-lines:
+    type: unix
   octal-values:
     forbid-explicit-octal: true
     forbid-implicit-octal: true
   quoted-strings:
+    check-keys: true
+    quote-type: consistent
     required: only-when-needed
   trailing-spaces: enable
   truthy:

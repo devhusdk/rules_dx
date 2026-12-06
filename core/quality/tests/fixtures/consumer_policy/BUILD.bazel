@@ -51,6 +51,7 @@ workspace_policy(
         "//core/quality/configs/sqlfluff:config",
         "//core/quality/configs/stylua:config",
         "//core/quality/configs/tflint:config",
+        "//core/quality/configs/yamlfmt:config",
         "//core/quality/configs/yamllint:config",
     ],
     families = [

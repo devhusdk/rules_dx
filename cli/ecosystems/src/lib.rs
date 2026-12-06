@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+use core::cmp::Ordering;
 use core::iter;
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -14,55 +15,55 @@ pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo,
 const TABLE: &str = include_str!("../ecosystems.json");
 
 /// Ecosystem.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ecosystem {
-    /// Uv.
-    Uv,
-    /// Npm.
-    Npm,
+    /// Ansible.
+    Ansible,
     /// Bazel.
     Bazel,
-    /// Ruby.
-    Ruby,
-    /// Power shell.
-    PowerShell,
+    /// Bicep.
+    Bicep,
+    /// Cabal.
+    Cabal,
     /// Cargo.
     Cargo,
-    /// Maven.
-    Maven,
-    /// Nuget.
-    Nuget,
-    /// Go.
-    Go,
-    /// Cpan.
-    Cpan,
-    /// Pub.
-    Pub,
-    /// Julia.
-    Julia,
-    /// Hex.
-    Hex,
     /// Composer.
     Composer,
+    /// Cpan.
+    Cpan,
     /// Dub.
     Dub,
     /// Fpm.
     Fpm,
-    /// Zig.
-    Zig,
+    /// Go.
+    Go,
+    /// Hex.
+    Hex,
+    /// Julia.
+    Julia,
     /// Lua rocks.
     LuaRocks,
+    /// Maven.
+    Maven,
+    /// Npm.
+    Npm,
+    /// Nuget.
+    Nuget,
     /// Opam.
     Opam,
+    /// Power shell.
+    PowerShell,
+    /// Pub.
+    Pub,
+    /// Ruby.
+    Ruby,
     /// Swift pm.
     SwiftPm,
-    /// Cabal.
-    Cabal,
-    /// Ansible.
-    Ansible,
-    /// Bicep.
-    Bicep,
+    /// Uv.
+    Uv,
+    /// Zig.
+    Zig,
 }
 
 /// Language.
@@ -263,6 +264,69 @@ impl Language {
     }
 }
 
+impl Ord for Ecosystem {
+    #[inline]
+    fn clamp(self, min: Self, max: Self) -> Self {
+        if self.rank() < min.rank() {
+            min
+        } else if self.rank() > max.rank() {
+            max
+        } else {
+            self
+        }
+    }
+
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.rank().cmp(&other.rank())
+    }
+
+    #[inline]
+    fn max(self, other: Self) -> Self {
+        if other.rank() < self.rank() {
+            self
+        } else {
+            other
+        }
+    }
+
+    #[inline]
+    fn min(self, other: Self) -> Self {
+        if other.rank() < self.rank() {
+            other
+        } else {
+            self
+        }
+    }
+}
+
+impl PartialOrd for Ecosystem {
+    #[inline]
+    fn ge(&self, other: &Self) -> bool {
+        self.rank() >= other.rank()
+    }
+
+    #[inline]
+    fn gt(&self, other: &Self) -> bool {
+        self.rank() > other.rank()
+    }
+
+    #[inline]
+    fn le(&self, other: &Self) -> bool {
+        self.rank() <= other.rank()
+    }
+
+    #[inline]
+    fn lt(&self, other: &Self) -> bool {
+        self.rank() < other.rank()
+    }
+
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 impl Ecosystem {
     /// All.
     pub const ALL: [Self; 23] = [
@@ -388,6 +452,14 @@ impl Ecosystem {
     #[inline]
     pub fn plan_backend(self) -> &'static str {
         self.row().map_or("pinned", |row| row.plan_backend.as_str())
+    }
+
+    /// Position in `ALL`, which fixes the order users see.
+    fn rank(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|each| *each == self)
+            .unwrap_or(usize::MAX)
     }
 
     /// Registry names.

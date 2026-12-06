@@ -5,8 +5,8 @@
 use super::check::{
     cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only,
 };
-use super::split::{CheckInput, SplitCheck, tokenized};
 use super::config_tools::{DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, structure_test_configs};
+use super::split::{CheckInput, SplitCheck, tokenized};
 use super::tool_env::Made;
 use super::{Invocation, RunnerError, execution};
 use crate::FileInput;
@@ -253,8 +253,7 @@ pub(super) fn plan(
         }
         "thrift" => {
             let out = input.scratch_root.join(".dx-thrift-out");
-            made.dirs
-                .push(tokenized(tool_id, root, out.as_os_str())?);
+            made.dirs.push(tokenized(tool_id, root, out.as_os_str())?);
             files
                 .iter()
                 .map(|name| {
@@ -268,16 +267,7 @@ pub(super) fn plan(
         "cue" => cue_steps(input, files, around)?,
         "opa" => vec![opa_check_step(input, files, around.resolves)],
         "pkl" => pkl_steps(input, files, around.sources)?,
-        "taplo" => {
-            let mut read = Vec::with_capacity(files.len());
-            for name in files {
-                read.push((
-                    name.clone(),
-                    source(tool_id, name, around.sources)?.to_vec(),
-                ));
-            }
-            super::web::taplo_typecheck_invocations(input, &read)?
-        }
+        "taplo" => taplo_steps(input, files, around.sources)?,
         "credo" => {
             let owned: Vec<PathBuf> = files
                 .iter()
@@ -299,44 +289,8 @@ pub(super) fn plan(
                 required(tool_id, input)?,
             )]
         }
-        "regal" => {
-            // The full runner checks the config before it spawns anything; so does the plan.
-            let config = required(tool_id, input)?;
-            let bytes = input
-                .tool
-                .bound_config()
-                .ok_or_else(|| execution(tool_id, format!("read config: {} is not staged", config.display())))?;
-            quality_adapter::regal_preflight::check_config(&text(tool_id, "config", bytes)?)
-                .map_err(|err| execution(tool_id, err))?;
-            let relative: Vec<&Path> = files.iter().map(Path::new).collect();
-            made.dirs.push(tokenized(
-                tool_id,
-                root,
-                input.scratch_root.join(".regal").as_os_str(),
-            )?);
-            vec![commands::regal_lint(
-                binary,
-                &relative,
-                required(tool_id, input)?,
-            )]
-        }
-        "tflint" => {
-            let config = required(tool_id, input)?;
-            let staged: Vec<(String, PathBuf)> = files
-                .iter()
-                .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
-                .collect();
-            group_by_parent(input.scratch_root, &staged)
-                .iter()
-                .map(|(dir, members)| {
-                    let names: Vec<&Path> = members
-                        .iter()
-                        .map(|member| Path::new(member.0.as_str()))
-                        .collect();
-                    commands::tflint_check(binary, dir, &names, config)
-                })
-                .collect()
-        }
+        "regal" => regal_steps(input, files, root, &mut made)?,
+        "tflint" => tflint_steps(input, files)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "weeder" => weeder_step(input, root, &mut made)?,
@@ -353,6 +307,69 @@ pub(super) fn plan(
         }
     };
     Ok(Explicit { invocations, made })
+}
+
+/// One taplo typecheck over the stage's files, read from the plan's sources.
+fn taplo_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    sources: &[FileInput],
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "taplo";
+    let mut read = Vec::with_capacity(files.len());
+    for name in files {
+        read.push((name.clone(), source(TOOL, name, sources)?.to_vec()));
+    }
+    super::web::taplo_typecheck_invocations(input, &read)
+}
+
+/// One `regal lint` over the stage's files, after the config check the full runner makes before it spawns anything.
+fn regal_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "regal";
+    let config = required(TOOL, input)?;
+    let bytes = input.tool.bound_config().ok_or_else(|| {
+        execution(
+            TOOL,
+            format!("read config: {} is not staged", config.display()),
+        )
+    })?;
+    quality_adapter::regal_preflight::check_config(&text(TOOL, "config", bytes)?)
+        .map_err(|err| execution(TOOL, err))?;
+    let relative: Vec<&Path> = files.iter().map(Path::new).collect();
+    made.dirs.push(tokenized(
+        TOOL,
+        root,
+        input.scratch_root.join(".regal").as_os_str(),
+    )?);
+    Ok(vec![commands::regal_lint(
+        &input.tool.binary,
+        &relative,
+        config,
+    )])
+}
+
+/// One `tflint` per directory of the stage's files.
+fn tflint_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocation>, RunnerError> {
+    let config = required("tflint", input)?;
+    let staged: Vec<(String, PathBuf)> = files
+        .iter()
+        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
+        .collect();
+    Ok(group_by_parent(input.scratch_root, &staged)
+        .iter()
+        .map(|(dir, members)| {
+            let names: Vec<&Path> = members
+                .iter()
+                .map(|member| Path::new(member.0.as_str()))
+                .collect();
+            commands::tflint_check(&input.tool.binary, dir, &names, config)
+        })
+        .collect())
 }
 
 /// One `redocly lint` per root, after the config check the full runner makes before it spawns anything.
@@ -407,7 +424,7 @@ fn avro_steps(
 
 /// One `opa check` over the stage's files and then the resolved dependencies, each once.
 fn opa_check_step(input: &CheckInput<'_>, files: &[String], resolves: &[String]) -> Invocation {
-    let mut named: Vec<&str> = Vec::with_capacity(files.len() + resolves.len());
+    let mut named: Vec<&str> = Vec::with_capacity(files.len().saturating_add(resolves.len()));
     for name in files.iter().chain(resolves).map(String::as_str) {
         if !named.contains(&name) {
             named.push(name);

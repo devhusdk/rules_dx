@@ -1,9 +1,9 @@
-use super::*;
-use alloc::collections::{BTreeMap, BTreeSet};
 use super::super::explicit_steps::staged_path;
+use super::*;
+use crate::FileInput;
+use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH, SCRATCH_JSON};
 use quality_exec::{expanded, launcher, wrapper};
-use crate::FileInput;
 use std::sync::{Mutex, PoisonError};
 
 type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
@@ -67,7 +67,9 @@ fn recorded(
     // zanuda, jet and luals report through a file they were told to write.
     if let Some(report) = argv
         .iter()
-        .position(|arg| arg == "-ordjsonl" || (arg == "--report" && argv.iter().any(|arg| arg == "--scratch")))
+        .position(|arg| {
+            arg == "-ordjsonl" || (arg == "--report" && argv.iter().any(|arg| arg == "--scratch"))
+        })
         .and_then(|at| argv.get(at.saturating_add(1)))
     {
         std::fs::write(report, "")?;
@@ -93,7 +95,7 @@ fn directories(root: &Path) -> Vec<PathBuf> {
     let mut found = vec![root.to_path_buf()];
     let mut next = 0;
     while let Some(dir) = found.get(next).cloned() {
-        next += 1;
+        next = next.saturating_add(1);
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 found.push(entry.path());
@@ -131,12 +133,7 @@ fn case_sources(tool_id: &str, file: &str) -> Vec<FileInput> {
 }
 
 /// Every spawn of the tool's own binary in one full-runner check, in spawn order.
-fn full_runner_spawns(
-    tool_id: &str,
-    tool: RealTool,
-    capability: &str,
-    file: &str,
-) -> Vec<Spawned> {
+fn full_runner_spawns(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Vec<Spawned> {
     let binary = tool.binary.clone();
     let backend = backend_for(tool_id, tool, recorded);
     backend
@@ -1139,7 +1136,8 @@ const CASES: &[Case] = &[
         key: "TMPDIR",
         tool_id: "zig_fmt",
         path_tools: &[],
-    },    Case {
+    },
+    Case {
         capability: "lint",
         clean_run: ansible_lint_clean,
         config: None,
@@ -1437,6 +1435,164 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
     )
 }
 
+/// What the plan's argv expands to for the case's file, the program first.
+fn planned_argv(
+    command: &Command,
+    case: &Case,
+    spawned_program: &Path,
+    expand: &dyn Fn(&str) -> String,
+) -> Vec<String> {
+    let mut planned = vec![text_of(spawned_program.as_os_str())];
+    for arg in command.argv.iter().skip(1) {
+        if arg == FILES || arg == FILES_COMMA_JOINED {
+            planned.push(expand(&text_of(
+                staged_path(Path::new(SCRATCH), case.file).as_os_str(),
+            )));
+        } else {
+            planned.push(expand(arg));
+        }
+    }
+    planned
+}
+
+/// The wrapper scripts the plan's path tools write must be the ones the full runner wrote.
+fn assert_wrappers(
+    label: &str,
+    command: &Command,
+    case: &Case,
+    root: &Path,
+    exec_root: &Path,
+    spawned_env: &mut Vec<(String, String)>,
+) {
+    let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
+    if case.path_tools.is_empty() {
+        assert_eq!(spawned_path, None, "{label} sets no PATH");
+        return;
+    }
+    let at = spawned_path.unwrap_or_else(|| panic!("{label} sets PATH"));
+    assert!(
+        Path::new(&spawned_env.remove(at).1).ends_with(wrapper::PATH_TOOLS_DIR),
+        "{label} PATH is the wrapper dir"
+    );
+    let planned_wrappers =
+        root.join("planned")
+            .join(format!("{}-{}", case.tool_id, case.path_tools.join("-")));
+    std::fs::create_dir_all(&planned_wrappers).expect("planned wrappers");
+    assert_eq!(
+        command.path_tools.len(),
+        case.path_tools.len(),
+        "{label} path tools"
+    );
+    for helper in &command.path_tools {
+        let binary = exec_root.join(&helper.binary);
+        let vars: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
+            .iter()
+            .map(|pair| (text_of(&pair.0), text_of(&pair.1)))
+            .collect();
+        wrapper::write_path_wrapper(
+            &planned_wrappers,
+            &helper.name,
+            &text_of(binary.as_os_str()),
+            &helper.args,
+            &vars,
+        )
+        .expect("planned wrapper");
+    }
+    let mut planned_files: Vec<(String, String)> = std::fs::read_dir(&planned_wrappers)
+        .expect("planned dir")
+        .map(|entry| {
+            let path = entry.expect("entry").path();
+            (
+                text_of(path.file_name().expect("name")),
+                std::fs::read_to_string(&path).expect("wrapper"),
+            )
+        })
+        .collect();
+    planned_files.sort();
+    let spawned_files = WRAPPERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    assert_eq!(spawned_files, planned_files, "{label} path tool wrappers");
+}
+
+/// The dirs, copies and files the plan makes before the spawn must be the ones the full runner made.
+fn assert_made(label: &str, command: &Command, expand: &dyn Fn(&str) -> String) {
+    let made_dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    for dir in &command.make_dirs {
+        assert!(
+            made_dirs.contains(&PathBuf::from(expand(dir))),
+            "{label} makes {dir} before the spawn: {made_dirs:?}"
+        );
+    }
+    for tree in command.make_copies.iter().chain(&command.make_archives) {
+        let target = PathBuf::from(expand(&tree.1));
+        assert!(
+            made_dirs.contains(&target)
+                || target
+                    .parent()
+                    .is_some_and(|parent| made_dirs.contains(&parent.to_path_buf())),
+            "{label} copies to {} before the spawn: {made_dirs:?}",
+            tree.1
+        );
+        assert!(
+            Path::new(&expand(&tree.0)).exists(),
+            "{label} copies a path that exists: {}",
+            tree.0
+        );
+    }
+    let configs = CONFIGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    for (path, content) in &command.make_files {
+        let at = PathBuf::from(expand(path));
+        let seen = configs.iter().find(|pair| pair.0 == at);
+        assert_eq!(
+            seen.map(|pair| pair.1.as_str()),
+            Some(expand(content).as_str()),
+            "{label} {path}"
+        );
+    }
+}
+
+/// A command that asks exec for a short private temp dir is the one the full runner gives one; the dir's name differs per spawn, so only its shape is compared.
+fn drop_short_tmp(
+    tool_id: &str,
+    label: &str,
+    command: &Command,
+    spawned_env: &mut Vec<(String, String)>,
+    planned_env: &mut Vec<(String, String)>,
+) {
+    if !cfg!(unix) {
+        return;
+    }
+    assert_eq!(
+        command.short_tmp,
+        super::super::tool_env::short_tmp(tool_id),
+        "{label} short tmp"
+    );
+    if !command.short_tmp {
+        return;
+    }
+    let temp_keys = ["TMPDIR", "TEMP", "TMP"];
+    for key in temp_keys {
+        let value = spawned_env
+            .iter()
+            .find(|pair| pair.0 == key)
+            .unwrap_or_else(|| panic!("{label} sets {key}"));
+        assert!(
+            Path::new(&value.1)
+                .file_name()
+                .is_some_and(|name| text_of(name).starts_with(quality_exec::scratch::SHORT_PREFIX)),
+            "{label} {key} is a short private dir: {}",
+            value.1
+        );
+    }
+    spawned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
+    planned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
+}
+
 #[test]
 fn split_commands_spawn_what_the_full_runner_spawns() {
     let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1474,7 +1630,7 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             let program = exec_root.join(expand(&command.argv[0]));
             assert_eq!(
                 command.resolve_program,
-                super::super::resolves_launcher(tool_id),
+                resolves_launcher(tool_id),
                 "{label} resolves its program"
             );
             let spawned_program = if command.resolve_program {
@@ -1482,20 +1638,7 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
             } else {
                 program.clone()
             };
-            let mut planned_argv = vec![text_of(spawned_program.as_os_str())];
-            for arg in command.argv.iter().skip(1) {
-                if arg == FILES {
-                    planned_argv.push(expand(&text_of(
-                        staged_path(Path::new(SCRATCH), case.file).as_os_str(),
-                    )));
-                } else if arg == FILES_COMMA_JOINED {
-                    planned_argv.push(expand(&text_of(
-                        staged_path(Path::new(SCRATCH), case.file).as_os_str(),
-                    )));
-                } else {
-                    planned_argv.push(expand(arg));
-                }
-            }
+            let planned_argv = planned_argv(command, case, &spawned_program, &expand);
             let spawned_argv: Vec<String> = argv.iter().map(|arg| text_of(arg)).collect();
             assert_eq!(spawned_argv, planned_argv, "{label} argv");
             let mut planned_env: Vec<(String, String)> = command
@@ -1518,121 +1661,17 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                         .any(|key| key.eq_ignore_ascii_case(&pair.0))
                 })
                 .collect();
-            let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
-            if case.path_tools.is_empty() {
-                assert_eq!(spawned_path, None, "{label} sets no PATH");
-            } else {
-                let at = spawned_path.unwrap_or_else(|| panic!("{label} sets PATH"));
-                assert!(
-                    Path::new(&spawned_env.remove(at).1).ends_with(wrapper::PATH_TOOLS_DIR),
-                    "{label} PATH is the wrapper dir"
-                );
-                let planned_wrappers = root
-                    .path()
-                    .join("planned")
-                    .join(format!("{tool_id}-{}", case.path_tools.join("-")));
-                std::fs::create_dir_all(&planned_wrappers).expect("planned wrappers");
-                assert_eq!(
-                    command.path_tools.len(),
-                    case.path_tools.len(),
-                    "{label} path tools"
-                );
-                for helper in &command.path_tools {
-                    let binary = exec_root.join(&helper.binary);
-                    let vars: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
-                        .iter()
-                        .map(|pair| (text_of(&pair.0), text_of(&pair.1)))
-                        .collect();
-                    wrapper::write_path_wrapper(
-                        &planned_wrappers,
-                        &helper.name,
-                        &text_of(binary.as_os_str()),
-                        &helper.args,
-                        &vars,
-                    )
-                    .expect("planned wrapper");
-                }
-                let mut planned_files: Vec<(String, String)> = std::fs::read_dir(&planned_wrappers)
-                    .expect("planned dir")
-                    .map(|entry| {
-                        let path = entry.expect("entry").path();
-                        (
-                            text_of(path.file_name().expect("name")),
-                            std::fs::read_to_string(&path).expect("wrapper"),
-                        )
-                    })
-                    .collect();
-                planned_files.sort();
-                let spawned_files = WRAPPERS
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
-                assert_eq!(spawned_files, planned_files, "{label} path tool wrappers");
-            }
-            let made_dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-            for dir in &command.make_dirs {
-                assert!(
-                    made_dirs.contains(&PathBuf::from(expand(dir))),
-                    "{label} makes {dir} before the spawn: {made_dirs:?}"
-                );
-            }
-            for tree in command.make_copies.iter().chain(&command.make_archives) {
-                let target = PathBuf::from(expand(&tree.1));
-                assert!(
-                    made_dirs.contains(&target)
-                        || target
-                            .parent()
-                            .is_some_and(|parent| made_dirs.contains(&parent.to_path_buf())),
-                    "{label} copies to {} before the spawn: {made_dirs:?}",
-                    tree.1
-                );
-                assert!(
-                    Path::new(&expand(&tree.0)).exists(),
-                    "{label} copies a path that exists: {}",
-                    tree.0
-                );
-            }
-            let configs = CONFIGS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone();
-            for (path, content) in &command.make_files {
-                let at = PathBuf::from(expand(path));
-                let seen = configs.iter().find(|pair| pair.0 == at);
-                assert_eq!(
-                    seen.map(|pair| pair.1.as_str()),
-                    Some(expand(content).as_str()),
-                    "{label} {path}"
-                );
-            }
+            assert_wrappers(
+                &label,
+                command,
+                case,
+                root.path(),
+                &exec_root,
+                &mut spawned_env,
+            );
+            assert_made(&label, command, &expand);
             let planned_all = planned_env.clone();
-            let temp_keys = ["TMPDIR", "TEMP", "TMP"];
-            if cfg!(unix) {
-                // A command that asks exec for a short private temp dir is the one the
-                // full runner gives one; the dir's name differs per spawn, so only its shape
-                // is compared.
-                assert_eq!(
-                    command.short_tmp,
-                    super::super::tool_env::short_tmp(tool_id),
-                    "{label} short tmp"
-                );
-            }
-            if command.short_tmp && cfg!(unix) {
-                for key in temp_keys {
-                    let value = spawned_env
-                        .iter()
-                        .find(|pair| pair.0 == key)
-                        .unwrap_or_else(|| panic!("{label} sets {key}"));
-                    assert!(
-                        Path::new(&value.1).file_name().is_some_and(|name| text_of(name)
-                            .starts_with(quality_exec::SHORT_PREFIX)),
-                        "{label} {key} is a short private dir: {}",
-                        value.1
-                    );
-                }
-                spawned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
-                planned_env.retain(|pair| !temp_keys.contains(&pair.0.as_str()));
-            }
+            drop_short_tmp(tool_id, &label, command, &mut spawned_env, &mut planned_env);
             planned_env.sort();
             spawned_env.sort();
             assert_eq!(spawned_env, planned_env, "{label} env");
@@ -1759,7 +1798,10 @@ fn bicep_plans_its_pinned_config_in_place_of_the_bound_one() {
         .find(|case| case.tool_id == "bicep" && case.config.is_some())
         .expect("bicep case");
     let staged = vec![
-        ("bicepconfig.json".to_owned(), "exec/bicepconfig.json".to_owned()),
+        (
+            "bicepconfig.json".to_owned(),
+            "exec/bicepconfig.json".to_owned(),
+        ),
         (
             "dx-bicep/home/.bicep/br/m.json".to_owned(),
             "exec/m.json".to_owned(),
@@ -1835,7 +1877,11 @@ fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
     )
     .expect("split plan");
     for step in &stage.checks {
-        assert!(step.command.make_files.is_empty(), "{:?}", step.command.make_files);
+        assert!(
+            step.command.make_files.is_empty(),
+            "{:?}",
+            step.command.make_files
+        );
     }
     assert_eq!(stage.tool_files, staged);
 }
@@ -1949,7 +1995,11 @@ fn widened_parity(
             (argv, cwd.clone())
         })
         .collect();
-    assert_eq!(planned.checks.len(), ran.len(), "{tool_id} spawns one per step");
+    assert_eq!(
+        planned.checks.len(),
+        ran.len(),
+        "{tool_id} spawns one per step"
+    );
     (ran, expected)
 }
 
@@ -1987,8 +2037,9 @@ fn the_plan_and_the_full_runner_agree_on_taplo_stand_ins() {
     let (ran, expected) = widened_parity(case, &make, &around);
     assert_eq!(without_program(ran.clone()), expected);
     assert!(
-        ran.iter()
-            .any(|(argv, _)| argv.iter().any(|arg| arg.contains("dx-taplo-schemas") && arg.starts_with("file://"))),
+        ran.iter().any(|(argv, _)| argv
+            .iter()
+            .any(|arg| arg.contains("dx-taplo-schemas") && arg.starts_with("file://"))),
         "the stand-in is pinned: {ran:?}"
     );
 }
@@ -2030,7 +2081,8 @@ fn the_plan_and_the_full_runner_agree_on_markdown_siblings() {
     let (ran, expected) = widened_parity(case, &make, &around);
     assert_eq!(without_program(ran.clone()), expected);
     assert!(
-        ran.iter().any(|(argv, _)| argv.iter().any(|arg| arg.contains("b.md"))),
+        ran.iter()
+            .any(|(argv, _)| argv.iter().any(|arg| arg.contains("b.md"))),
         "the sibling is named: {ran:?}"
     );
 }
@@ -2038,7 +2090,9 @@ fn the_plan_and_the_full_runner_agree_on_markdown_siblings() {
 #[test]
 fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
     let scratch = dx_adapter_scratch();
-    let placed = scratch.resolve(Path::new("lib/deep/a.ex")).expect("resolve");
+    let placed = scratch
+        .resolve(Path::new("lib/deep/a.ex"))
+        .expect("resolve");
     assert_eq!(staged_path(scratch.root(), "lib/deep/a.ex"), placed);
     assert_eq!(
         staged_path(Path::new(""), "lib/deep/a.ex"),

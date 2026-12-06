@@ -77,12 +77,12 @@ pub struct Command {
     pub outputs: Vec<String>,
     /// Tools put on `PATH` by name as wrapper scripts in the scratch root; empty leaves `PATH` unset.
     pub path_tools: Vec<PathTool>,
+    /// Whether exec spawns the program's canonical path, so a launcher symlink that finds its payload from its own location runs the real file.
+    pub resolve_program: bool,
     /// Which runfiles the spawn points the program at.
     pub runfiles: Runfiles,
     /// Whether exec points `TMPDIR`, `TEMP` and `TMP` at a fresh short private directory for the spawn, so a socket the tool binds there fits the host's path limit; Windows ignores it.
     pub short_tmp: bool,
-    /// Whether exec spawns the program's canonical path, so a launcher symlink that finds its payload from its own location runs the real file.
-    pub resolve_program: bool,
 }
 
 /// Which runfiles a spawned program reads.

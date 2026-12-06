@@ -2,10 +2,10 @@
 //!
 //! Plan turns a request into the exec plan without reading any source; parse turns the exec capture back into the result the whole runner would write.
 
+use crate::FileInput;
 use crate::entry::{self, RunnerError, SourcePaths};
 use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
-use crate::FileInput;
 use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{self, Capture, Plan};
@@ -139,7 +139,7 @@ fn plan_request(
     preread: Option<&[FileInput]>,
     output: &str,
 ) -> Result<(), RunnerError> {
-    let backend = split_backend(&request, false)?;
+    let backend = split_backend(request, false)?;
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = entry::listed_resolves(request)?;
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
@@ -345,7 +345,8 @@ pub fn run_request(
         .scratch_parent
         .as_deref()
         .map_or_else(env::temp_dir, PathBuf::from);
-    let exec_root = env::current_dir().map_err(|error| RunnerError::ExecFailed(format!("current dir: {error}")))?;
+    let exec_root = env::current_dir()
+        .map_err(|error| RunnerError::ExecFailed(format!("current dir: {error}")))?;
     let plan_path = format!("{output}.plan.json");
     let capture_path = format!("{output}.capture.json");
     let ran = plan_request(&request, Some(&files), &plan_path)

@@ -1,7 +1,7 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, PathTool, Plan, Run, Runfiles,
-    SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, PathTool, Plan,
+    Run, Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
 };
 use crate::scratch::{SHORT_PREFIX, Scratch, ShortTmp};
 use crate::{detokenized, execute, launcher, quoted_parent_dirs, run_cli, spawn, tokenized};
@@ -11,10 +11,16 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::time::Instant;
 
 const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
+/// The longest `sun_path` macOS takes, terminator included.
+const SOCKET_PATH_LIMIT: usize = 104;
+/// A plugin socket name under a temp dir, such as tflint's `plugin123456789`.
+const SOCKET_NAME: &str = "/plugin1234567890123";
 
 fn fake_tool() -> String {
     let rel = env::var("DX_FAKE_TOOL").expect("DX_FAKE_TOOL");
@@ -114,9 +120,7 @@ fn plan(root: &Path, texts: &[(&str, &str)], stages: Vec<Stage>) -> Plan {
 fn run_plan(root: &Path, plan: &Plan) -> Capture {
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).expect("scratch parent");
-    let capture = {
-        execute(plan, root, &scratch, Duration::from_secs(60)).expect("execute")
-    };
+    let capture = { execute(plan, root, &scratch, Duration::from_secs(60)).expect("execute") };
     assert_eq!(
         fs::read_dir(&scratch).expect("scratch parent").count(),
         0,
@@ -241,9 +245,7 @@ fn a_command_makes_its_dirs_and_files_before_every_spawn() {
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
-    let capture = {
-        execute(&planned, &root, &parent, Duration::from_secs(60)).expect("execute")
-    };
+    let capture = { execute(&planned, &root, &parent, Duration::from_secs(60)).expect("execute") };
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
     };
@@ -302,11 +304,11 @@ fn a_quiet_stderr_fix_keeps_the_file_when_the_fixer_writes_to_stderr() {
 
 #[test]
 fn a_crash_pattern_fails_the_stage_with_the_matching_stderr_line() {
-    let err = noisy_fix_run("crash", false, &["* never *", "# errors occurred:"])
-        .expect_err("crash");
+    let err =
+        noisy_fix_run("crash", false, &["* never *", "# errors occurred:"]).expect_err("crash");
     assert_eq!(err.0, "fake: fixer crashed: 3 errors occurred:");
-    let wildcard = noisy_fix_run("crash", false, &["*cop was inspecting *"])
-        .expect_err("wildcard crash");
+    let wildcard =
+        noisy_fix_run("crash", false, &["*cop was inspecting *"]).expect_err("wildcard crash");
     assert_eq!(
         wildcard.0,
         "fake: fixer crashed: An error occurred while Style/Foo cop was inspecting a.toml."
@@ -605,9 +607,7 @@ fn a_missing_source_is_an_error() {
         "gone.toml".to_owned(),
         root.join("gone").to_str().expect("utf8").to_owned(),
     ));
-    let err = {
-        execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing")
-    };
+    let err = { execute(&planned, &root, &root, Duration::from_secs(60)).expect_err("missing") };
     assert!(err.0.contains("gone.toml"));
 }
 
@@ -617,9 +617,7 @@ fn a_hung_tool_times_out() {
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
-    let err = {
-        execute(&planned, &root, &root, Duration::from_millis(200)).expect_err("timeout")
-    };
+    let err = { execute(&planned, &root, &root, Duration::from_millis(200)).expect_err("timeout") };
     assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
 }
 
@@ -645,9 +643,7 @@ fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
         .map(|value| (OsString::from("SystemRoot"), value))
         .into_iter()
         .collect();
-    let err = {
-        spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout")
-    };
+    let err = { spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout") };
     assert_eq!(err.kind(), ErrorKind::TimedOut);
     assert!(
         started.elapsed() < Duration::from_secs(30),
@@ -985,9 +981,7 @@ fn cli_writes_the_capture() {
     argv.extend(utf8_args(&[&plan_path]));
     argv.push("--capture".to_owned());
     argv.extend(utf8_args(&[&capture_path]));
-    let code = {
-        run_cli(&argv)
-    };
+    let code = { run_cli(&argv) };
     assert_eq!(code, 0i32);
     let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
     assert_eq!(capture.runs.len(), 1usize);
@@ -1078,7 +1072,11 @@ fn a_step_reads_the_stdout_an_earlier_step_wrote() {
             optional: false,
             stdout_to: Some(listing.clone()),
         },
-        step(running(vec![fake_tool(), "stat".to_owned(), listing.clone()])),
+        step(running(vec![
+            fake_tool(),
+            "stat".to_owned(),
+            listing.clone(),
+        ])),
     ];
     let plan = plan(&root, &[("a.toml", "low")], vec![only]);
     let capture = run_plan(&root, &plan);
@@ -1207,7 +1205,10 @@ fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
     check.outputs = vec![report.clone()];
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let tar = capture.runs[0].files.get(&report).expect("archive captured");
+    let tar = capture.runs[0]
+        .files
+        .get(&report)
+        .expect("archive captured");
     let name = |at: usize| {
         let field = &tar[at..at + 100];
         String::from_utf8_lossy(field.split(|&byte| byte == 0).next().unwrap_or(&[])).into_owned()
@@ -1221,12 +1222,17 @@ fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
     let listing = String::from_utf8_lossy(&tar[512..512 + listing_size]).into_owned();
     assert_eq!(
         listing,
-        format!(r#"[{{"Config":"blobs/sha256/{config}","Layers":["blobs/sha256/{layer}"],"RepoTags":[]}}]"#)
+        format!(
+            r#"[{{"Config":"blobs/sha256/{config}","Layers":["blobs/sha256/{layer}"],"RepoTags":[]}}]"#
+        )
     );
     let next = 512 + listing_size.div_ceil(512) * 512;
     assert_eq!(name(next), format!("blobs/sha256/{config}"));
     assert!(tar.len().is_multiple_of(512), "whole blocks");
-    assert!(tar.ends_with(&[0u8; 1024]), "two zero blocks end the archive");
+    assert!(
+        tar.ends_with(&[0u8; 1024]),
+        "two zero blocks end the archive"
+    );
 }
 
 #[test]
@@ -1244,17 +1250,12 @@ fn output_tokenizes_the_forward_slash_form_of_a_windows_root() {
     );
 }
 
-/// The longest `sun_path` macOS takes, terminator included.
-const SOCKET_PATH_LIMIT: usize = 104;
-/// A plugin socket name under a temp dir, such as tflint's `plugin123456789`.
-const SOCKET_NAME: &str = "/plugin1234567890123";
-
 #[cfg(unix)]
 #[test]
 fn a_resolve_program_command_spawns_the_canonical_path() {
     let root = temp("resolve-program");
     let link = root.join("linked-tool");
-    std::os::unix::fs::symlink(fake_tool(), &link).expect("symlink");
+    symlink(fake_tool(), &link).expect("symlink");
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![
         link.to_str().expect("utf8").to_owned(),
@@ -1307,14 +1308,18 @@ fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
 fn a_short_tmp_dir_is_private() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = ShortTmp::create().expect("short tmp");
-    let mode = fs::metadata(dir.path()).expect("metadata").permissions().mode();
+    let mode = fs::metadata(dir.path())
+        .expect("metadata")
+        .permissions()
+        .mode();
     assert_eq!(mode & 0o777, 0o700);
 }
 
 #[test]
 fn output_tokenizes_a_root_whose_slashes_a_json_writer_escaped() {
     let root = "/tmp/dx-scratch-1";
-    let output = br#"{"files":{"\/tmp\/dx-scratch-1\/a.php":{}},"plain":"/tmp/dx-scratch-1/a.php"}"#;
+    let output =
+        br#"{"files":{"\/tmp\/dx-scratch-1\/a.php":{}},"plain":"/tmp/dx-scratch-1/a.php"}"#;
     let tokens = tokenized(output, root);
     assert_eq!(
         String::from_utf8_lossy(&tokens),

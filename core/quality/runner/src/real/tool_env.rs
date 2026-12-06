@@ -346,7 +346,7 @@ pub(super) fn apply(
         std::env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
     let roots = (utf8(tool_id, scratch.root())?, utf8(tool_id, &exec_root)?);
     for change in &changes {
-        let (key, value, ref planned) = match *change {
+        let (key, value, planned) = match *change {
             Change::MakeDir(rel) => {
                 let dir = scratch.root().join(rel);
                 std::fs::create_dir_all(&dir)

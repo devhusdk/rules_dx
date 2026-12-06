@@ -1,7 +1,7 @@
+use crate::oci;
 use crate::schema::{
     Capture, Command, Convergence, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Run, SCRATCH, Stage,
 };
-use crate::oci;
 use crate::scratch::{Scratch, ShortTmp};
 use crate::spawn::{self, Output};
 use crate::{expanded, launcher, quoted_parent_dirs, tokenized, wrapper};
@@ -618,11 +618,11 @@ impl Engine<'_> {
             if let Some(template) = step.stdout_to.as_ref() {
                 write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
             }
-            let files = Self::captured(tool, &step.command, root, &exec_root)?;
+            let outputs = Self::captured(tool, &step.command, root, &exec_root)?;
             runs.push(Self::record(
                 args,
                 &out,
-                files,
+                outputs,
                 root,
                 optional || step.optional,
             ));

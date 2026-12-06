@@ -3,9 +3,14 @@ line-length = 100
 select = ["ALL"]
 # Each ignore names its reason class from docs/design/quality-config.md.
 ignore = [
-  "C031",  # project input: which array sizes are magic has no setting
-  "C032",  # project input: which unit numbers are magic has no setting
-  "S105",  # preview
-  "S901",  # project input: the complexity limit is the project's own
-  "S902",  # project input: the argument limit is the project's own
+  # project input: which array sizes are magic has no setting
+  "C031",
+  # project input: which unit numbers are magic has no setting
+  "C032",
+  # preview
+  "S105",
+  # project input: the complexity limit is the project's own
+  "S901",
+  # project input: the argument limit is the project's own
+  "S902",
 ]

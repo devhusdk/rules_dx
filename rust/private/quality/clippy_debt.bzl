@@ -335,7 +335,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 1,
             "clippy::shadow_reuse": 5,
             "clippy::single_char_lifetime_names": 1,
-            "missing_docs": 148,
             "unused_results": 4,
         },
         "cc/private/tools/context:cc_context_test": {
@@ -358,7 +357,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 1,
             "clippy::str_to_string": 2,
             "clippy::unneeded_field_pattern": 13,
-            "missing_docs": 148,
             "unused_results": 7,
         },
         "cc/private/tools/context:qualify": {
@@ -959,7 +957,6 @@ CLIPPY_DEBT = {
             "clippy::absolute_paths": 6,
             "clippy::arbitrary_source_item_ordering": 3,
             "clippy::arithmetic_side_effects": 7,
-            "clippy::doc_markdown": 1,
             "clippy::exhaustive_enums": 4,
             "clippy::exhaustive_structs": 11,
             "clippy::inline_modules": 1,
@@ -979,7 +976,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 2,
             "missing_copy_implementations": 3,
             "missing_debug_implementations": 2,
-            "missing_docs": 41,
             "unreachable_pub": 4,
             "unused_results": 3,
         },
@@ -989,7 +985,6 @@ CLIPPY_DEBT = {
             "clippy::arithmetic_side_effects": 7,
             "clippy::as_conversions": 1,
             "clippy::assertions_on_result_states": 1,
-            "clippy::doc_markdown": 1,
             "clippy::exhaustive_enums": 4,
             "clippy::exhaustive_structs": 11,
             "clippy::inline_modules": 1,
@@ -1011,7 +1006,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 2,
             "missing_copy_implementations": 3,
             "missing_debug_implementations": 2,
-            "missing_docs": 41,
             "trivial_casts": 1,
             "unreachable_pub": 4,
             "unused_results": 3,
@@ -2724,7 +2718,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 8,
             "clippy::shadow_reuse": 2,
             "clippy::shadow_unrelated": 3,
-            "missing_docs": 1,
         },
         "deploy/private/release:bump_version_bin_test": {
             "clippy::absolute_paths": 12,
@@ -2737,7 +2730,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 16,
             "clippy::shadow_reuse": 2,
             "clippy::shadow_unrelated": 7,
-            "missing_docs": 1,
             "unused_results": 3,
         },
         "deploy/private/release:candidate_identity_test": {
@@ -2756,7 +2748,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 2,
             "clippy::print_stdout": 1,
             "clippy::single_char_lifetime_names": 1,
-            "missing_docs": 1,
         },
         "deploy/private/release:docs_archive_bin_test": {
             "clippy::absolute_paths": 9,
@@ -2766,7 +2757,6 @@ CLIPPY_DEBT = {
             "clippy::print_stdout": 1,
             "clippy::shadow_unrelated": 4,
             "clippy::single_char_lifetime_names": 1,
-            "missing_docs": 1,
             "trivial_casts": 1,
             "unused_results": 1,
         },
@@ -2799,7 +2789,6 @@ CLIPPY_DEBT = {
             "clippy::use_debug": 14,
             "clippy::wildcard_enum_match_arm": 3,
             "missing_debug_implementations": 1,
-            "missing_docs": 119,
             "unnameable_types": 2,
             "unused_qualifications": 6,
             "unused_results": 4,
@@ -2842,7 +2831,6 @@ CLIPPY_DEBT = {
             "clippy::use_debug": 14,
             "clippy::wildcard_enum_match_arm": 3,
             "missing_debug_implementations": 1,
-            "missing_docs": 119,
             "trivial_casts": 3,
             "unnameable_types": 2,
             "unused_qualifications": 8,
@@ -2854,7 +2842,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 1,
             "clippy::print_stderr": 1,
             "clippy::print_stdout": 1,
-            "missing_docs": 1,
         },
         "deploy/private/release:publish_dry_run_check_bin_test": {
             "clippy::absolute_paths": 3,
@@ -2863,7 +2850,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 2,
             "clippy::print_stderr": 1,
             "clippy::print_stdout": 1,
-            "missing_docs": 1,
             "trivial_casts": 1,
         },
         "deploy/private/release:release_artifacts_verify": {
@@ -2877,14 +2863,12 @@ CLIPPY_DEBT = {
             "clippy::absolute_paths": 8,
             "clippy::print_stderr": 4,
             "clippy::print_stdout": 2,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "deploy/private/release:release_cell_bin_test": {
             "clippy::absolute_paths": 8,
             "clippy::print_stderr": 4,
             "clippy::print_stdout": 2,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "deploy/private/release:release_driver": {
@@ -2894,7 +2878,6 @@ CLIPPY_DEBT = {
             "clippy::pattern_type_mismatch": 2,
             "clippy::print_stdout": 2,
             "clippy::shadow_reuse": 2,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "deploy/private/release:release_driver_bin_test": {
@@ -2908,7 +2891,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 3,
             "clippy::shadow_reuse": 3,
             "clippy::shadow_unrelated": 3,
-            "missing_docs": 1,
             "trivial_casts": 2,
             "unused_results": 2,
         },
@@ -2923,7 +2905,6 @@ CLIPPY_DEBT = {
             "clippy::print_stdout": 1,
             "clippy::shadow_reuse": 1,
             "clippy::single_char_lifetime_names": 1,
-            "missing_docs": 1,
         },
         "deploy/private/release:source_archive_bin_test": {
             "clippy::absolute_paths": 2,
@@ -2935,7 +2916,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 1,
             "clippy::shadow_unrelated": 4,
             "clippy::single_char_lifetime_names": 1,
-            "missing_docs": 1,
             "trivial_casts": 1,
         },
         "deploy/private/symbols:dx_symbols": {
@@ -3720,7 +3700,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 9,
             "clippy::single_char_lifetime_names": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 64,
             "unused_results": 2,
         },
         "tools/docs/dart/extract:dx_docs_dart_extract_test": {
@@ -3738,7 +3717,6 @@ CLIPPY_DEBT = {
             "clippy::rest_pattern_accessible_field": 14,
             "clippy::single_char_lifetime_names": 1,
             "clippy::use_debug": 1,
-            "missing_docs": 64,
             "unused_results": 3,
         },
         "tools/docs/dotnet/extract:dx_docs_dotnet_extract_test": {

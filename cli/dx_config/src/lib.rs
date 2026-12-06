@@ -1,3 +1,4 @@
+//! Loads dx.toml and selects the tools of each family.
 /// The dx.toml model and loader.
 pub mod config;
 /// Naming and pattern conventions for dx.toml values.

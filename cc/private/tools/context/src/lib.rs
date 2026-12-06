@@ -1,3 +1,4 @@
+//! Builds clang-tidy and clangd compilation databases from the compile actions Bazel reports.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -12,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+/// Mnemonic of the action that compiles a C++ source.
 pub const COMPILE_MNEMONIC: &str = "CppCompile";
 
 /// File name clang-tidy and clangd read a compilation database from.
@@ -25,199 +27,369 @@ pub const POLICY_EXTENSION: &str = ".clang-tidy";
 
 const MSVC_ARGV_INCLUDE_FLAGS: [&str; 4] = ["/imsvc", "-imsvc", "/winsysroot", "-winsysroot"];
 
+/// Why a compilation database could not be built.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
+    /// The aquery output is not valid.
     #[error("compilation_db: malformed aquery record: {0}")]
     Malformed(String),
+    /// The target has no compile action.
     #[error("compilation_db: no {mnemonic} action for label '{label}'")]
-    NoCompileAction { mnemonic: String, label: String },
+    NoCompileAction {
+        /// Mnemonic of the action that was looked for.
+        mnemonic: String,
+        /// Label concerned.
+        label: String,
+    },
+    /// The compile action has no source file before its flag.
     #[error("compilation_db: compile action for '{target}' has no source flag before '{flag}'")]
-    MissingSourceFlag { target: String, flag: String },
+    MissingSourceFlag {
+        /// Label of the target.
+        target: String,
+        /// Flag concerned.
+        flag: String,
+    },
+    /// A response file could not be read.
     #[error("compilation_db: response file '{path}' cannot be read: {reason}")]
-    ResponseFile { path: String, reason: String },
+    ResponseFile {
+        /// Path concerned.
+        path: String,
+        /// Why it failed.
+        reason: String,
+    },
+    /// A response file ends inside a quoted argument.
     #[error("compilation_db: response file '{path}' ends inside a quoted argument")]
-    UnterminatedQuote { path: String },
+    UnterminatedQuote {
+        /// Path concerned.
+        path: String,
+    },
+    /// A response file includes itself.
     #[error("compilation_db: response file '{path}' includes itself")]
-    ResponseFileCycle { path: String },
+    ResponseFileCycle {
+        /// Path concerned.
+        path: String,
+    },
+    /// A response file is neither UTF-8 nor UTF-16LE.
     #[error("compilation_db: response file '{path}' is not valid UTF-8 or UTF-16LE: {reason}")]
-    ResponseFileEncoding { path: String, reason: String },
+    ResponseFileEncoding {
+        /// Path concerned.
+        path: String,
+        /// Why it failed.
+        reason: String,
+    },
+    /// A source has several compile commands that differ.
     #[error("compilation_db: source '{input}' has {count} conflicting compile commands")]
-    ConflictingSource { input: String, count: usize },
+    ConflictingSource {
+        /// Source path concerned.
+        input: String,
+        /// How many there are.
+        count: usize,
+    },
+    /// A required source has no compile command.
     #[error("compilation_db: required source '{input}' has no compile command")]
-    MissingSource { input: String },
+    MissingSource {
+        /// Source path concerned.
+        input: String,
+    },
+    /// The execution root is a relative path.
     #[error("compilation_db: execroot '{path}' must be absolute")]
-    RelativeExecroot { path: String },
+    RelativeExecroot {
+        /// Path concerned.
+        path: String,
+    },
+    /// The policy file has the wrong extension.
     #[error("compilation_db: policy '{path}' must end in '{want}'")]
-    WrongPolicyExtension { path: String, want: String },
+    WrongPolicyExtension {
+        /// Path concerned.
+        path: String,
+        /// Extension the path must end in.
+        want: String,
+    },
+    /// The policy file could not be read.
     #[error("compilation_db: policy '{path}' cannot be read: {reason}")]
-    UnreadablePolicy { path: String, reason: String },
+    UnreadablePolicy {
+        /// Path concerned.
+        path: String,
+        /// Why it failed.
+        reason: String,
+    },
+    /// The policy file is empty.
     #[error("compilation_db: policy '{path}' is empty")]
-    EmptyPolicy { path: String },
+    EmptyPolicy {
+        /// Path concerned.
+        path: String,
+    },
+    /// The output directory could not be created.
     #[error("compilation_db: output directory '{path}' cannot be created: {reason}")]
-    UnwritableOutput { path: String, reason: String },
+    UnwritableOutput {
+        /// Path concerned.
+        path: String,
+        /// Why it failed.
+        reason: String,
+    },
+    /// The database could not be serialized.
     #[error("compilation_db: database cannot be serialized: {reason}")]
-    UnserializableDatabase { reason: String },
+    UnserializableDatabase {
+        /// Why it failed.
+        reason: String,
+    },
+    /// A compiler identity file is not valid.
     #[error("compilation_db: identity '{path}' is malformed: {reason}")]
-    MalformedIdentity { path: String, reason: String },
+    MalformedIdentity {
+        /// Path concerned.
+        path: String,
+        /// Why it failed.
+        reason: String,
+    },
+    /// One configuration has compiler identities that disagree.
     #[error("compilation_db: configuration '{configuration}' has conflicting compiler identities")]
-    ConflictingIdentity { configuration: String },
+    ConflictingIdentity {
+        /// Configuration concerned.
+        configuration: String,
+    },
     #[error(
         "compilation_db: {tool} cannot run '{target}': compiler '{compiler}' has no known driver"
     )]
+    /// The tool cannot run on a target whose compiler has no known driver.
     UnsupportedProjection {
+        /// Name of the tool.
         tool: String,
+        /// Label of the target.
         target: String,
+        /// Path or name of the compiler.
         compiler: String,
     },
+    /// An MSVC action lacks something the projection needs.
     #[error("compilation_db: msvc action for '{target}' has no {missing} to project")]
-    MissingMsvcContext { target: String, missing: String },
+    MissingMsvcContext {
+        /// Label of the target.
+        target: String,
+        /// What is missing.
+        missing: String,
+    },
+    /// The target does not qualify for the tool.
     #[error("compilation_db: '{target}' is not qualified: {reason}")]
-    Unqualified { target: String, reason: String },
+    Unqualified {
+        /// Label of the target.
+        target: String,
+        /// Why it failed.
+        reason: String,
+    },
+    /// The command line was used wrongly.
     #[error("compilation_db: {0}")]
     Usage(String),
 }
 
+/// One build action from the aquery output.
 #[derive(Debug, Deserialize)]
 pub struct Action {
+    /// Kind of the action, such as `CppCompile`.
     #[serde(default)]
     pub mnemonic: String,
+    /// Command line arguments.
     #[serde(default)]
     pub arguments: Vec<String>,
+    /// Ids of the dep sets the action reads.
     #[serde(default, rename = "inputDepSetIds")]
     pub input_dep_set_ids: Vec<i64>,
+    /// Ids of the artifacts the action writes.
     #[serde(default, rename = "outputIds")]
     pub output_ids: Vec<i64>,
+    /// Id of the target that owns the action.
     #[serde(rename = "targetId", default)]
     pub target_id: i64,
+    /// Id of the configuration the action ran in.
     #[serde(rename = "configurationId", default)]
     pub configuration_id: i64,
+    /// Platform the action runs on.
     #[serde(default, rename = "executionPlatform")]
     pub execution_platform: String,
+    /// Key that identifies the action.
     #[serde(rename = "actionKey", default)]
     pub action_key: String,
+    /// Environment the action runs with.
     #[serde(default, rename = "environmentVariables")]
     pub environment_variables: Vec<EnvironmentVariable>,
+    /// Parameter files the action reads.
     #[serde(default, rename = "paramFiles")]
     pub param_files: Vec<ParamFile>,
 }
 
+/// A parameter file an action reads.
 #[derive(Debug, Deserialize)]
 pub struct ParamFile {
+    /// Path of the file relative to the execution root.
     #[serde(default, rename = "execPath")]
     pub exec_path: String,
+    /// Command line arguments.
     #[serde(default)]
     pub arguments: Vec<String>,
 }
 
+/// An environment variable an action sets.
 #[derive(Debug, Deserialize)]
 pub struct EnvironmentVariable {
+    /// Name of the variable.
     pub key: String,
+    /// Value of the variable.
     #[serde(default)]
     pub value: String,
 }
 
+/// A file the actions read or write.
 #[derive(Debug, Deserialize)]
 pub struct Artifact {
+    /// Id that other records use to refer to this one.
     pub id: i64,
+    /// Path concerned.
     #[serde(default)]
     pub path: String,
+    /// Id of the last fragment of the path.
     #[serde(rename = "pathFragmentId", default)]
     pub path_fragment_id: i64,
 }
 
+/// One segment of an artifact path.
 #[derive(Debug, Deserialize)]
 pub struct PathFragment {
+    /// Id that other records use to refer to this one.
     pub id: i64,
+    /// Label concerned.
     #[serde(default)]
     pub label: String,
+    /// Id of the parent fragment.
     #[serde(rename = "parentId", default)]
     pub parent_id: i64,
 }
 
+/// A set of artifacts, with the sets it includes.
 #[derive(Debug, Deserialize)]
 pub struct DepSet {
+    /// Id that other records use to refer to this one.
     pub id: i64,
+    /// Ids of the artifacts in the set.
     #[serde(default, rename = "directArtifactIds")]
     pub direct_artifact_ids: Vec<i64>,
+    /// Ids of the sets the set includes.
     #[serde(default, rename = "transitiveDepSetIds")]
     pub transitive_dep_set_ids: Vec<i64>,
 }
 
+/// A configured target.
 #[derive(Debug, Deserialize)]
 pub struct Target {
+    /// Id that other records use to refer to this one.
     pub id: i64,
+    /// Label concerned.
     pub label: String,
 }
 
+/// A build configuration.
 #[derive(Debug, Deserialize)]
 pub struct Configuration {
+    /// Id that other records use to refer to this one.
     pub id: i64,
+    /// Mnemonic of the configuration.
     #[serde(default)]
     pub mnemonic: String,
+    /// Checksum of the configuration.
     #[serde(default)]
     pub checksum: String,
 }
 
+/// The parsed aquery output.
 #[derive(Debug, Default, Deserialize)]
 pub struct AqueryGraph {
+    /// Actions of the build.
     #[serde(default)]
     pub actions: Vec<Action>,
+    /// Files of the build.
     #[serde(default)]
     pub artifacts: Vec<Artifact>,
+    /// Artifact sets of the build.
     #[serde(default, rename = "depSetOfFiles")]
     pub dep_sets: Vec<DepSet>,
+    /// Targets of the build.
     #[serde(default)]
     pub targets: Vec<Target>,
+    /// Configurations of the build.
     #[serde(default)]
     pub configuration: Vec<Configuration>,
+    /// Path segments of the build.
     #[serde(default, rename = "pathFragments")]
     pub path_fragments: Vec<PathFragment>,
 }
 
+/// The family of command line a compiler accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Driver {
+    /// GCC and Clang style flags.
     Gnu,
+    /// MSVC style flags.
     Msvc,
+    /// A driver this tool does not know.
     #[serde(other)]
     Unknown,
 }
 
+/// What the compiler of one configuration is.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct CompilerIdentity {
+    /// Configuration concerned.
     pub configuration: String,
+    /// Path or name of the compiler.
     #[serde(default)]
     pub compiler: String,
+    /// Compiler family, such as clang or gcc.
     #[serde(default)]
     pub family: String,
+    /// Command line family of the compiler.
     pub driver: Driver,
+    /// Target ABI of the compiler.
     #[serde(default)]
     pub abi: String,
+    /// Label of the target.
     #[serde(default)]
     pub target: String,
 }
 
+/// The compile command of one source file, with its inputs and outputs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompileCommand {
+    /// Label of the target.
     pub target: String,
+    /// Configuration concerned.
     pub configuration: String,
+    /// Platform the action runs on.
     pub execution_platform: String,
+    /// Key that identifies the action.
     pub action_key: String,
+    /// Source file the command compiles.
     pub source: String,
+    /// Command line arguments.
     pub arguments: Vec<String>,
+    /// Files the command reads.
     pub inputs: Vec<String>,
+    /// Files the command writes.
     pub outputs: Vec<String>,
+    /// Compiler identity of the command's configuration.
     pub identity: Option<CompilerIdentity>,
 }
 
+/// One entry of the compilation database.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
+    /// Directory the command runs in.
     pub directory: String,
+    /// Source file the command compiles.
     pub file: String,
+    /// Command line arguments.
     pub arguments: Vec<String>,
 }
 
 impl AqueryGraph {
+    /// Returns the compile command of every compile action, with the compiler identity of its configuration.
     #[inline]
     pub fn compile_commands(
         &self,
@@ -318,11 +490,13 @@ impl AqueryGraph {
         Ok(commands)
     }
 
+    /// Parses aquery JSON text.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, Error> {
         serde_json::from_str(text).map_err(|err| Error::Malformed(err.to_string()))
     }
 
+    /// Drops the compile actions of targets that none of `labels` own.
     #[inline]
     pub fn retain_owned(&mut self, labels: &[String]) {
         let targets: BTreeMap<i64, &str> = self
@@ -340,22 +514,33 @@ impl AqueryGraph {
     }
 }
 
+/// How a response file quotes its arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quoting {
+    /// POSIX shell quoting.
     Gnu,
+    /// Windows command line quoting.
     Windows,
 }
 
+/// What qualification found for one target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Qualified {
+    /// Label of the target.
     pub target: String,
+    /// Configuration concerned.
     pub configuration: String,
+    /// Path or name of the compiler.
     pub compiler: String,
+    /// Name of the driver.
     pub driver: String,
+    /// Flags the target is expected to carry.
     pub expected: Vec<String>,
+    /// Flags the compile action exports.
     pub exported: Vec<String>,
 }
 
+/// Returns whether the action target is `label` or its upstream twin.
 #[must_use]
 #[inline]
 pub fn owns_label(action_target: &str, label: &str) -> bool {
@@ -387,6 +572,7 @@ fn source_argument<'a>(target: &str, arguments: &'a [String]) -> Result<&'a str,
     Err(missing(""))
 }
 
+/// Returns the response file quoting the arguments ask for, or the driver's default.
 #[must_use]
 #[inline]
 pub fn rsp_quoting(arguments: &[String], driver: Driver) -> Option<Quoting> {
@@ -407,6 +593,7 @@ pub fn rsp_quoting(arguments: &[String], driver: Driver) -> Option<Quoting> {
     }
 }
 
+/// Reads the compiler identity files at `paths`.
 #[inline]
 pub fn read_identities(paths: &[PathBuf]) -> Result<Vec<CompilerIdentity>, Error> {
     let mut identities: Vec<CompilerIdentity> = Vec::new();
@@ -434,6 +621,7 @@ pub fn read_identities(paths: &[PathBuf]) -> Result<Vec<CompilerIdentity>, Error
     Ok(identities)
 }
 
+/// Returns the program and arguments that print the compiler version.
 #[must_use]
 #[inline]
 pub fn version_probe(execroot: &Path, output_base: &Path, argv0: &str) -> (PathBuf, Vec<String>) {
@@ -525,6 +713,7 @@ pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
     Ok(())
 }
 
+/// Checks that each command's compiler can run its tool and reports what it expects and exports.
 #[inline]
 pub fn qualify(
     graph: &AqueryGraph,
@@ -628,6 +817,7 @@ fn unquote_line(line: &str) -> String {
     inner.replace("\\\"", "\"")
 }
 
+/// Replaces each response file argument with the arguments the file holds.
 #[inline]
 pub fn expand_response_files(
     arguments: &[String],
@@ -696,6 +886,7 @@ fn read_response_file(execroot: &Path, path: &str) -> Result<String, Error> {
     String::from_utf8(text_bytes.to_vec()).map_err(|err| encoding(err.to_string()))
 }
 
+/// Splits response file text into arguments with the given quoting.
 #[inline]
 pub fn tokenize_response(path: &str, text: &str, quoting: Quoting) -> Result<Vec<String>, Error> {
     match quoting {
@@ -806,6 +997,7 @@ fn tokenize_windows(path: &str, text: &str) -> Result<Vec<String>, Error> {
     Ok(tokens)
 }
 
+/// Returns the path that the fragment `id` and its parents spell.
 #[must_use]
 #[inline]
 pub fn fragment_path(fragments: &BTreeMap<i64, &PathFragment>, id: i64) -> String {
@@ -866,6 +1058,7 @@ fn sorted_paths(ids: &[i64], artifacts: &BTreeMap<i64, &str>) -> Vec<String> {
     paths.into_iter().map(str::to_owned).collect()
 }
 
+/// Returns the database entries for the commands, and fails when a required source has none.
 #[inline]
 pub fn database(
     commands: &[CompileCommand],
@@ -959,6 +1152,7 @@ pub fn read_policy(path: &Path) -> Result<String, Error> {
     Ok(body)
 }
 
+/// Writes the database and the policy file into `directory`.
 #[inline]
 pub fn write_bundle(directory: &Path, entries: &[Entry], policy: &str) -> Result<(), Error> {
     fs::create_dir_all(directory).map_err(|err| Error::UnwritableOutput {
@@ -981,6 +1175,7 @@ pub fn write_bundle(directory: &Path, entries: &[Entry], policy: &str) -> Result
     })?;
     Ok(())
 }
+/// Reads the file at `path`, or standard input for `-`.
 #[inline]
 pub fn read_input(path: &str) -> Result<String, Error> {
     use std::io;

@@ -274,7 +274,10 @@ impl OpRecord {
 #[derive(Debug)]
 pub enum LedgerError {
     /// Gh failed.
-    GhFailed { stderr: String },
+    GhFailed {
+        /// Standard error of the failed command.
+        stderr: String,
+    },
     /// Gh run.
     GhRun(dx_process_core::capture::RunError),
     /// Release json.

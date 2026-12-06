@@ -11,31 +11,52 @@ use dx_process_core::capture::{RunError, run_captured};
 
 const DART_DOC_TIMEOUT: Duration = Duration::from_secs(3600);
 
+/// A failure running or staging dart doc.
 #[derive(Debug)]
 pub enum DartDocError {
+    /// The working directory could not be read.
     Cwd(io::Error),
+    /// Dart doc exited with a failure.
     DartDocFailed {
+        /// Output of dart doc.
         output: String,
     },
+    /// A file operation failed.
     Io(PathIoError),
+    /// A row of the package or source list is malformed.
     MalformedRow {
+        /// Row that is malformed.
         line: String,
+        /// Path concerned.
         path: String,
     },
+    /// A staged path could not be removed.
     Remove {
+        /// Path concerned.
         path: PathBuf,
+        /// Underlying error.
         source: io::Error,
     },
+    /// A process could not be run.
     Run(RunError),
+    /// A source file could not be staged.
     Stage {
+        /// Location that was written.
         at: PathBuf,
+        /// Underlying error.
         source: io::Error,
+        /// Path of the source file.
         source_path: String,
     },
+    /// Two sources stage to the same path.
     StageClash {
+        /// Label of the target.
         label: String,
+        /// Source that staged the path first.
         first: String,
+        /// Path concerned.
         path: String,
+        /// Path that both sources stage to.
         staged: String,
     },
 }
@@ -95,35 +116,49 @@ impl core::error::Error for DartDocError {
     }
 }
 
+/// Options of one dart doc run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocOptions {
+    /// Path of the dart binary.
     pub dart: String,
+    /// Directory that receives the HTML.
     pub html: String,
+    /// Label of the target.
     pub label: String,
+    /// Name of the package that is documented.
     pub own: String,
+    /// File that lists the packages.
     pub packages: String,
+    /// Scratch directory.
     pub scratch: String,
+    /// File that lists the sources.
     pub srcs: String,
 }
 
+/// The files to stage and the links to create.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
+    /// Pairs of source and destination paths to stage.
     pub files: Vec<(String, String)>,
+    /// Pairs of target and link paths to create.
     pub links: Vec<(String, String)>,
 }
 
+/// Runs the tool with the process arguments and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("dart_doc", usage(), parse, run, args)
 }
 
+/// Returns the usage text.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: dart_doc --dart FILE --packages FILE --srcs FILE --own NAME --label LABEL --scratch DIR --html DIR"
 }
 
+/// Parses the command line flags.
 #[inline]
 pub fn parse(args: &[String]) -> Result<DocOptions, FlagError> {
     let mut flags = documentation_ir::tool::flags(
@@ -156,6 +191,7 @@ pub fn parse(args: &[String]) -> Result<DocOptions, FlagError> {
     })
 }
 
+/// Runs dart doc and writes the HTML.
 #[inline]
 pub fn run(options: &DocOptions) -> Result<(), DartDocError> {
     let packages = rows(&options.packages)?;
@@ -215,6 +251,7 @@ fn within<'a>(path: &'a str, root: &str) -> Option<&'a str> {
     path.strip_prefix(root)?.strip_prefix('/')
 }
 
+/// Plans which files are staged and which links are created.
 #[inline]
 pub fn plan(
     packages: &[(String, String)],

@@ -1,3 +1,4 @@
+//! Checks that a release could be published, without publishing.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::{Path, PathBuf};

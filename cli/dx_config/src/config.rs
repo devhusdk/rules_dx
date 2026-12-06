@@ -120,16 +120,32 @@ pub struct Scope {
 /// Why dx.toml could not be loaded or validated.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum LoadProblem {
+    /// The convention check failed.
     #[error("{0}")]
     Convention(#[from] ConventionProblem),
+    /// The file is invalid.
     #[error("{message}")]
-    Invalid { message: String },
+    Invalid {
+        /// Description of the problem.
+        message: String,
+    },
+    /// The file is not valid TOML.
     #[error("invalid TOML: {message}")]
-    InvalidToml { message: String },
+    InvalidToml {
+        /// Description of the problem.
+        message: String,
+    },
+    /// The file uses `paths`, which is not supported yet.
     #[error("`paths` is not supported yet")]
     PathsNotSupported,
+    /// The file could not be read.
     #[error("cannot read {path}: {message}")]
-    Read { message: String, path: String },
+    Read {
+        /// Description of the problem.
+        message: String,
+        /// Path of the file.
+        path: String,
+    },
 }
 
 /// Reads dx.toml from the workspace root, or returns None when the file is absent.

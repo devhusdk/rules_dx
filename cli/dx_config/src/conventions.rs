@@ -1,7 +1,7 @@
 use chrono::{Datelike as _, NaiveDate};
 use dx_path::label::Label;
 
-/// The only schema_version dx accepts.
+/// The only `schema_version` dx accepts.
 pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 
 /// The schema minor version this dx build reads.
@@ -10,22 +10,49 @@ pub const SCHEMA_MINOR: u32 = 9;
 /// A dx.toml value that breaks a convention.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ConventionProblem {
+    /// A label pattern is malformed.
     #[error("invalid label pattern {value:?}")]
-    BadPattern { value: String },
+    BadPattern {
+        /// Value that was given.
+        value: String,
+    },
+    /// The schema version is not a whole number.
     #[error("schema_version must be a whole number, found {found}")]
-    BadSchemaVersion { found: String },
+    BadSchemaVersion {
+        /// Value that was found.
+        found: String,
+    },
+    /// A required field is empty.
     #[error("{field} must not be empty")]
-    EmptyField { field: &'static str },
+    EmptyField {
+        /// Name of the field.
+        field: &'static str,
+    },
+    /// The entry has expired.
     #[error("expired {expires} (today is {today}); renewal needs review")]
-    Expired { expires: String, today: String },
+    Expired {
+        /// Expiry date.
+        expires: String,
+        /// Current date.
+        today: String,
+    },
+    /// A date is not in YYYY-MM-DD form.
     #[error("invalid date {value:?}; want YYYY-MM-DD")]
-    InvalidDate { value: String },
+    InvalidDate {
+        /// Value that was given.
+        value: String,
+    },
+    /// The schema version is missing.
     #[error("schema_version is missing; add `schema_version = {CURRENT_SCHEMA_VERSION}`")]
     MissingSchemaVersion,
     #[error(
         "schema_version {found} is not accepted; the only accepted value is {CURRENT_SCHEMA_VERSION}"
     )]
-    UnsupportedSchemaVersion { found: i64 },
+    /// The schema version is not the accepted one.
+    UnsupportedSchemaVersion {
+        /// Value that was found.
+        found: i64,
+    },
 }
 
 /// Checks that a `schema_version` value is present and is the accepted version.

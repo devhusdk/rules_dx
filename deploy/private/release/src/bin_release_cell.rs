@@ -1,3 +1,4 @@
+//! Qualifies one release cell and records the verdict.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use dx_release_tools::ReleaseError;

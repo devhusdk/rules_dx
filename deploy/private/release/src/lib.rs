@@ -1,3 +1,4 @@
+//! Release tooling: candidate checks, signing, SBOMs, notices and the BCR entry.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -67,37 +68,62 @@ use cell::CellError;
 #[derive(Debug)]
 /// A failure rendering or checking a Bazel Central Registry entry.
 pub enum BcrError {
+    /// The archive digest is not 64 lowercase hex characters.
     InvalidDigest {
+        /// Digest concerned.
         digest: String,
+        /// Underlying error.
         source: dx_digest::DigestError,
     },
+    /// The version is the placeholder 0.0.0, which cannot be published.
     UnpublishableVersion,
+    /// The version is not a release version in semantic form.
     InvalidVersion {
+        /// Version that was given.
         version: String,
     },
+    /// The module name is not `rules_dx`.
     InvalidModule {
+        /// Module name that was given.
         module: String,
     },
+    /// The candidate source metadata is not JSON.
     SourceNotJson(serde_json::Error),
+    /// The metadata integrity does not match the archive digest.
     IntegrityMismatch {
+        /// Digest concerned.
         digest: String,
+        /// Value the release requires.
         want: String,
+        /// Value the metadata carries.
         have: String,
     },
+    /// The metadata strip prefix does not match the release.
     StripPrefixMismatch {
+        /// Value the release requires.
         want: String,
+        /// Value the metadata carries.
         have: String,
     },
+    /// The metadata URL does not match the release.
     UrlMismatch {
+        /// Value the release requires.
         want: String,
+        /// Value the metadata carries.
         have: String,
     },
+    /// The entry could not be rendered.
     Render(FingerprintError),
+    /// The check ran as a dry run, and the release workflow submits the entry.
     SubmittedByWorkflow,
+    /// A file could not be hashed.
     Hash {
+        /// Path concerned.
         path: PathBuf,
+        /// Underlying error.
         source: io::Error,
     },
+    /// A file operation failed.
     Io(PathIoError),
 }
 
@@ -178,28 +204,47 @@ impl core::error::Error for BcrError {
 #[derive(Debug)]
 /// A failure reading or checking a release tag.
 pub enum TagError {
+    /// The release lacks the owner approval it needs.
     NotApproved,
+    /// The tag is the dry-run placeholder.
     PlaceholderTag,
+    /// The tag is not `v` followed by a semantic version.
     NotVPrefixed {
+        /// Release tag concerned.
         tag: String,
     },
+    /// A live release was started without the candidate commit.
     NoCommit {
+        /// Release tag concerned.
         tag: String,
     },
+    /// The candidate could not be built.
     Candidate(CandidateError),
+    /// The remote tag could not be read.
     RemoteUnreadable {
+        /// Release tag concerned.
         tag: String,
+        /// Git remote that was asked.
         remote: &'static str,
+        /// Underlying error.
         source: GitError,
     },
+    /// The remote tag lookup failed.
     RemoteTag {
+        /// Git remote that was asked.
         remote: &'static str,
+        /// Underlying error.
         source: CandidateError,
     },
+    /// The remote tag points at another commit than the candidate.
     RemoteMismatch {
+        /// Release tag concerned.
         tag: String,
+        /// Commit the remote tag points at.
         sha: String,
+        /// Candidate commit.
         commit: String,
+        /// Git remote that was asked.
         remote: &'static str,
     },
 }
@@ -273,20 +318,33 @@ impl core::error::Error for TagError {
 #[derive(Debug)]
 /// A failure in the release pipeline.
 pub enum ReleaseError {
+    /// The candidate could not be built.
     Candidate(CandidateError),
+    /// A release cell failed.
     Cell(CellError),
+    /// The tag check failed.
     Tag(TagError),
+    /// The release ledger failed.
     Ledger(LedgerError),
+    /// The publish check failed.
     Publish(PublishError),
+    /// A required flag was not given.
     MissingFlag {
+        /// Name of the flag.
         name: &'static str,
     },
+    /// The approve flag is not true or false.
     BadApprove,
+    /// The workspace directory is not an absolute path.
     NoWorkspace {
+        /// Name of the tool.
         tool: &'static str,
     },
+    /// A file operation failed.
     Io {
+        /// Name of the tool.
         tool: &'static str,
+        /// Underlying error.
         source: PathIoError,
     },
 }
@@ -378,18 +436,45 @@ impl From<PublishError> for ReleaseError {
 #[derive(Debug)]
 /// A failure rendering or writing an SBOM or provenance file.
 pub enum SbomError {
+    /// The document could not be rendered.
     Render(FingerprintError),
-    Hash { path: PathBuf, source: io::Error },
-    Basename { path: PathBuf },
-    LockKind { kind: String },
+    /// A file could not be hashed.
+    Hash {
+        /// Path concerned.
+        path: PathBuf,
+        /// Underlying error.
+        source: io::Error,
+    },
+    /// A path has no UTF-8 file name.
+    Basename {
+        /// Path concerned.
+        path: PathBuf,
+    },
+    /// The lock file kind is not supported.
+    LockKind {
+        /// Lock file kind that was given.
+        kind: String,
+    },
+    /// A lock file could not be read.
     Lock(DxError),
+    /// A manifest could not be read.
     Manifest(DxError),
+    /// The runtimes table could not be read.
     Runtimes(runtimes::RuntimesError),
-    Builder { builder: String },
+    /// The provenance builder is not the release builder.
+    Builder {
+        /// Builder that was given.
+        builder: String,
+    },
+    /// The SPDX document is not valid JSON.
     SpdxJson(serde_json::Error),
+    /// The SPDX document is not valid.
     Spdx(spdx::SpdxError),
+    /// The provenance statement is not valid JSON.
     ProvenanceJson(serde_json::Error),
+    /// The provenance statement is not valid.
     Provenance(provenance::ProvenanceError),
+    /// A file operation failed.
     Io(PathIoError),
 }
 
@@ -1140,11 +1225,17 @@ pub fn render_signing_dry_run(
 #[derive(Debug)]
 /// A failure while signing release assets.
 pub enum SigningError {
+    /// There are no assets to sign.
     NoAssets,
+    /// The signing identity is not set.
     NoIdentity,
+    /// The cosign pin could not be read.
     Pin(CosignError),
+    /// The output directory could not be prepared.
     Outdir(PathIoError),
+    /// Cosign could not run or failed.
     Cosign(CosignError),
+    /// Signing failed with a message from the signer.
     Sign(String),
 }
 
@@ -1357,8 +1448,11 @@ pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
 #[derive(Debug)]
 /// Git state of a release checkout.
 pub struct GitState {
+    /// Whether the working tree has uncommitted changes.
     pub tree_dirty: bool,
+    /// Commit that HEAD points at.
     pub head: String,
+    /// Commit that the tag points at, if the tag exists.
     pub tag_commit: Option<String>,
 }
 
@@ -1523,24 +1617,38 @@ pub fn notice_entry_body<'a>(
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// A failure checking notice text.
 pub enum NoticeTextError {
+    /// The manifest lists no entries.
     NoEntries,
+    /// The notice has no root header.
     NoRoot,
+    /// A manifest entry has no notice text.
     NoText {
+        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
     },
+    /// The notice repeats an entry header.
     RepeatedHeader {
+        /// Entry header concerned.
         header: String,
     },
+    /// The notice lacks an entry header.
     MissingHeader {
+        /// Entry header concerned.
         header: String,
     },
+    /// A manifest entry has an empty notice body.
     EmptyBody {
+        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
     },
+    /// A notice body does not match the digest in the manifest.
     BodyDigest {
+        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
+        /// Digest the text has.
         got: String,
     },
+    /// The notice holds content outside the audited entries.
     Outside,
 }
 
@@ -1694,29 +1802,48 @@ pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
 #[derive(Debug)]
 /// A failure rendering or writing a notice.
 pub enum NoticeError {
+    /// A text input has no UTF-8 file name.
     TextName {
+        /// Path concerned.
         path: PathBuf,
     },
+    /// A text input could not be read.
     Read(PathIoError),
+    /// A text input is empty.
     EmptyText {
+        /// Path concerned.
         path: PathBuf,
     },
+    /// A manifest could not be read.
     Manifest(DxError),
+    /// The manifest lists no entries.
     NoEntries,
+    /// No input file matches the text path of an entry.
     NoMatch {
+        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
     },
+    /// Several input files match the text path of an entry.
     Ambiguous {
+        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
+        /// Input files that match.
         paths: Vec<PathBuf>,
     },
+    /// A text input does not match the digest in the manifest.
     Digest {
+        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
+        /// Digest the text has.
         got: String,
     },
+    /// The notice has no root header.
     NoRoot,
+    /// The notice text is invalid.
     Text(NoticeTextError),
+    /// The runtimes table could not be read.
     Runtimes(runtimes::RuntimesError),
+    /// A file operation failed.
     Io(PathIoError),
 }
 

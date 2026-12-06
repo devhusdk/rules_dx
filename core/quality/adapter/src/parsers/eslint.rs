@@ -100,7 +100,7 @@ fn parse_eslint_json(
                     tool,
                 });
             }
-            let rule_id = match (&message.rule_id, message.fatal) {
+            let rule_id = match (message.rule_id.as_ref(), message.fatal) {
                 (Some(rule), _) if !rule.is_empty() => rule.clone(),
                 (Some(_) | None, _) if message.fatal == Some(true) => String::new(),
                 _ => {

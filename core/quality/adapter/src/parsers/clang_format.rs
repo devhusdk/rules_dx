@@ -44,7 +44,7 @@ pub fn parse_clang_format(
             }
             match violation_at(line) {
                 Some((path, row, column)) => {
-                    if !ordered.iter().any(|(seen, _, _)| *seen == path) {
+                    if !ordered.iter().any(|pair| pair.0 == path) {
                         ordered.push((path, row, column));
                     }
                     tail = 1;

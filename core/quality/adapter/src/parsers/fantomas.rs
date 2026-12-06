@@ -159,7 +159,7 @@ pub fn parse_fantomas(
         detail: err.to_string(),
         tool: TOOL,
     })?;
-    if let Some(error) = &report.error {
+    if let Some(ref error) = report.error {
         return Err(ParseError::Incomplete {
             detail: error.clone(),
             tool: TOOL,

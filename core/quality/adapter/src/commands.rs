@@ -1099,14 +1099,18 @@ pub fn markdown_check(
         argv.push(OsString::from("--kind"));
         argv.push(OsString::from(kind));
     }
-    for (workspace, absolute) in sources {
+    for pair in sources {
+        let workspace = &pair.0;
+        let absolute = &pair.1;
         argv.push(OsString::from("--source"));
         let mut mapping = OsString::from(workspace);
         mapping.push(OsString::from("="));
         mapping.push(absolute.as_os_str());
         argv.push(mapping);
     }
-    for (workspace, absolute) in siblings {
+    for pair in siblings {
+        let workspace = &pair.0;
+        let absolute = &pair.1;
         argv.push(OsString::from("--sibling"));
         let mut mapping = OsString::from(workspace);
         mapping.push(OsString::from("="));
@@ -1509,8 +1513,8 @@ pub fn luals_luarc(
     library: Option<&Path>,
     ignore_dirs: &[&str],
 ) -> String {
-    let mut object = match consumer {
-        serde_json::Value::Object(map) => map.clone(),
+    let mut object = match *consumer {
+        serde_json::Value::Object(ref map) => map.clone(),
         serde_json::Value::Null
         | serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)

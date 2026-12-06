@@ -54,11 +54,11 @@ enum Frame {
 }
 
 fn take_key(stack: &mut [Frame]) -> Option<String> {
-    match stack.last_mut() {
-        Some(Frame::Map {
-            expecting_key,
-            pending,
-        }) => {
+    match *stack.last_mut()? {
+        Frame::Map {
+            ref mut expecting_key,
+            ref mut pending,
+        } => {
             if *expecting_key {
                 *expecting_key = false;
                 *pending = Some(String::new());
@@ -68,15 +68,16 @@ fn take_key(stack: &mut [Frame]) -> Option<String> {
                 pending.take()
             }
         }
-        _ => None,
+        Frame::Seq { extends: _extends } => None,
     }
 }
 
 fn set_key(stack: &mut [Frame], key: String) {
-    if let Some(Frame::Map {
-        expecting_key,
-        pending,
-    }) = stack.last_mut()
+    if let Some(last) = stack.last_mut()
+        && let Frame::Map {
+            ref mut expecting_key,
+            ref mut pending,
+        } = *last
     {
         *expecting_key = false;
         *pending = Some(key);
@@ -181,8 +182,8 @@ fn version_ok(value: &str, majors: &[&str]) -> bool {
 fn root_problem(keys: &[(String, Option<String>)]) -> Option<String> {
     let find = |name: &str| {
         keys.iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value)
+            .find(|pair| pair.0 == name)
+            .map(|pair| &pair.1)
     };
     if find("swagger").is_some() {
         return Some(
@@ -190,17 +191,20 @@ fn root_problem(keys: &[(String, Option<String>)]) -> Option<String> {
                 .to_owned(),
         );
     }
-    match (find("openapi"), find("asyncapi")) {
+    match (
+        find("openapi").map(Option::as_deref),
+        find("asyncapi").map(Option::as_deref),
+    ) {
         (Some(_), Some(_)) => Some("a root names both openapi and asyncapi".to_owned()),
         (Some(Some(value)), None) if version_ok(value, &["3.0", "3.1", "3.2"]) => None,
         (Some(value), None) => Some(format!(
             "unsupported openapi version {}: want 3.0, 3.1 or 3.2",
-            value.as_deref().unwrap_or("(not a scalar)")
+            value.unwrap_or("(not a scalar)")
         )),
         (None, Some(Some(value))) if version_ok(value, &["2.6", "3.0"]) => None,
         (None, Some(value)) => Some(format!(
             "unsupported asyncapi version {}: want 2.6 or 3.0",
-            value.as_deref().unwrap_or("(not a scalar)")
+            value.unwrap_or("(not a scalar)")
         )),
         (None, None) => Some(
             "an api_spec root needs an openapi (3.0, 3.1, 3.2) or asyncapi (2.6, 3.0) root key"
@@ -215,7 +219,7 @@ pub fn openapi_root_problem(text: &str) -> Option<Problem> {
     let message = match scan(text) {
         Err(problem) => return Some(problem),
         Ok(scanned) => {
-            let is_openapi = scanned.root_keys.iter().any(|(key, _)| key == "openapi");
+            let is_openapi = scanned.root_keys.iter().any(|pair| pair.0 == "openapi");
             match root_problem(&scanned.root_keys) {
                 Some(message) => message,
                 None if is_openapi => return None,
@@ -432,7 +436,7 @@ mod tests {
     fn docs(files: &[(&str, &str)]) -> BTreeMap<String, String> {
         files
             .iter()
-            .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+            .map(|pair| ((pair.0).to_owned(), (pair.1).to_owned()))
             .collect()
     }
 

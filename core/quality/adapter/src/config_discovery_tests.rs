@@ -283,7 +283,7 @@ fn configured_tools() -> BTreeSet<String> {
 
 #[test]
 fn every_configured_tool_has_a_row() {
-    let rows: BTreeSet<String> = table().iter().map(|(id, _)| (*id).to_owned()).collect();
+    let rows: BTreeSet<String> = table().iter().map(|pair| (pair.0).to_owned()).collect();
     let configured = configured_tools();
     let missing: Vec<_> = configured.difference(&rows).collect();
     let stale: Vec<_> = rows.difference(&configured).collect();

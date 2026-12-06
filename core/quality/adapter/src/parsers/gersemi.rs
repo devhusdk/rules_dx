@@ -74,7 +74,8 @@ pub fn parse_gersemi(
         }
     }
 
-    for (file, _) in &diffed {
+    for pair in &diffed {
+        let file = &pair.0;
         if !dirty.contains(file) {
             return Err(ParseError::shape(
                 TOOL,
@@ -83,7 +84,7 @@ pub fn parse_gersemi(
         }
     }
     for file in &dirty {
-        if !diffed.iter().any(|(name, _)| name == file) {
+        if !diffed.iter().any(|pair| &pair.0 == file) {
             return Err(ParseError::shape(
                 TOOL,
                 format!("{file} is reported as reformatted without a diff"),
@@ -188,7 +189,7 @@ fn diff_files<'input>(
         let Some(first_line) = first else {
             return Err(ParseError::shape(TOOL, "diff without a hunk"));
         };
-        if found.iter().any(|(name, _)| *name == file) {
+        if found.iter().any(|pair| pair.0 == file) {
             return Err(ParseError::shape(TOOL, format!("{file} diffed twice")));
         }
         found.push((file, first_line.max(1)));

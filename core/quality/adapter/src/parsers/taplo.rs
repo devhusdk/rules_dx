@@ -168,7 +168,7 @@ pub fn parse_taplo_format_check(
     {
         return Ok(findings);
     }
-    match files {
+    match *files {
         [only] => {
             let checked = known(TOOL, files, only)?;
             findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));

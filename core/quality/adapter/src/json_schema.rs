@@ -159,9 +159,9 @@ struct Walk {
 
 impl Walk {
     fn visit(&mut self, value: &Value, base: Option<&Url>) {
-        match value {
-            Value::Array(items) => items.iter().for_each(|item| self.visit(item, base)),
-            Value::Object(map) => {
+        match *value {
+            Value::Array(ref items) => items.iter().for_each(|item| self.visit(item, base)),
+            Value::Object(ref map) => {
                 let id_key = if self.draft4 { "id" } else { "$id" };
                 let mut here = base.cloned();
                 if let Some(id) = map.get(id_key).and_then(Value::as_str)
@@ -243,7 +243,7 @@ pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
     for entry in raw.schemas {
         let schema_path =
             staged_path(dir, &entry.schema).map_err(|err| format!("{shown}: {err}"))?;
-        if let Some(url) = &entry.url {
+        if let Some(ref url) = entry.url {
             check_url(url).map_err(|err| format!("{shown}: {err}"))?;
         }
         if entry.files.is_empty() && entry.url.is_none() {
@@ -282,7 +282,7 @@ pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
     for entry in raw.resources {
         let resource_path =
             staged_path(dir, &entry.schema).map_err(|err| format!("{shown}: {err}"))?;
-        if let Some(url) = &entry.url {
+        if let Some(ref url) = entry.url {
             check_url(url).map_err(|err| format!("{shown}: {err}"))?;
         }
         add(Resource {
@@ -377,7 +377,7 @@ pub fn select(config: &Config, candidates: &[Candidate<'_>]) -> Vec<Group> {
         let declared = declared_schema(candidate.bytes, candidate.filetype);
         for (index, schema) in config.schemas.iter().enumerate() {
             let by_glob = schema.matcher.is_match(candidate.path);
-            let by_url = match (&declared, &schema.url) {
+            let by_url = match (declared.as_ref(), schema.url.as_ref()) {
                 (Some(declared), Some(url)) => declared == url,
                 _ => false,
             };
@@ -492,14 +492,14 @@ pub fn prepare(
             refs: Vec::new(),
         };
         walk.visit(&value, None);
-        if let Some(url) = &resource.url {
+        if let Some(ref url) = resource.url {
             claim(url, &resource.path)?;
         }
         let root_id = value
             .get(if draft4 { "id" } else { "$id" })
             .and_then(Value::as_str)
             .and_then(|id| Url::parse(id).ok());
-        if let Some(id) = &root_id {
+        if let Some(ref id) = root_id {
             claim(id.as_str(), &resource.path)?;
         }
         for id in &walk.ids {
@@ -510,7 +510,9 @@ pub fn prepare(
         walks.push((shown, walk));
     }
     known.extend(embedded);
-    for (shown, walk) in &walks {
+    for pair in &walks {
+        let shown = &pair.0;
+        let walk = &pair.1;
         for target in &walk.refs {
             if !matches!(target.scheme(), "http" | "https") {
                 continue;
@@ -543,7 +545,7 @@ pub fn pointer_of(json_path: &str) -> Option<String> {
             }
             let end = after
                 .char_indices()
-                .find(|(_, ch)| !(ch.is_ascii_alphanumeric() || *ch == '_'))
+                .find(|pair| !(pair.1.is_ascii_alphanumeric() || pair.1 == '_'))
                 .map_or(after.len(), |(at, _)| at);
             pointer.push('/');
             let (name, tail) = after.split_at_checked(end)?;
@@ -802,7 +804,7 @@ mod tests {
         let parsed = config(config_json);
         let store: BTreeMap<PathBuf, String> = files
             .iter()
-            .map(|(path, body)| (PathBuf::from(path), (*body).to_owned()))
+            .map(|pair| (PathBuf::from(&pair.0), (pair.1).to_owned()))
             .collect();
         prepare(&parsed, &|path| {
             store

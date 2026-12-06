@@ -19,7 +19,9 @@ fn assert_argv(invocation: &Invocation, flags: &[&str], pairs: &[(&str, &str)]) 
     for flag in flags {
         assert!(argv.iter().any(|arg| arg == flag), "{flag} in {argv:?}");
     }
-    for (flag, value) in pairs {
+    for entry in pairs {
+        let flag = &entry.0;
+        let value = &entry.1;
         assert!(
             argv.windows(2)
                 .any(|pair| pair[0] == *flag && pair[1] == *value),
@@ -2096,7 +2098,9 @@ fn fixed_args_match_recorded_invocations() {
             notebook_outputs_fix(Path::new(BIN), &[file]),
         ),
     ];
-    for (args, invocation) in cases {
+    for entry in cases {
+        let args = &entry.0;
+        let invocation = &entry.1;
         assert_argv(invocation, args, &[]);
         assert_eq!(invocation.cwd_rel, "");
     }

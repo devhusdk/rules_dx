@@ -30,7 +30,7 @@ fn entries<'input>(
     key: &str,
 ) -> Result<&'input [serde_json::Value], ParseError> {
     match result.get(key) {
-        None | Some(serde_json::Value::Null) => Ok(&[]),
+        None | Some(&serde_json::Value::Null) => Ok(&[]),
         Some(list) => list
             .as_array()
             .map(Vec::as_slice)
@@ -68,7 +68,7 @@ pub fn parse_trivy_image_config(
             tool: TOOL,
         })?;
     let results = match report.get("Results") {
-        None | Some(serde_json::Value::Null) => return Ok(Vec::new()),
+        None | Some(&serde_json::Value::Null) => return Ok(Vec::new()),
         Some(results) => results
             .as_array()
             .ok_or_else(|| ParseError::shape(TOOL, "Results is not an array"))?,

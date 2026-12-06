@@ -457,7 +457,7 @@ mod tests {
     fn scalac_log(entries: &[(&str, &str)]) -> Vec<u8> {
         let items: Vec<String> = entries
             .iter()
-            .map(|(code, message)| {
+            .map(|pair| { let code = &pair.0; let message = &pair.1;
                 format!(
                     r#"{{"file":"","line":0,"column":0,"severity":"warning","code":"{code}","message":"{message}"}}"#
                 )

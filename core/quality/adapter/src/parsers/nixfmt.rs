@@ -65,8 +65,8 @@ fn records(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError>
                     }
                 }
             }
-            None => match open.as_mut() {
-                Some((_, _, _, body)) if !line.starts_with("nixfmt:") => body.push(line),
+            None => match open.as_mut().map(|entry| &mut entry.3) {
+                Some(body) if !line.starts_with("nixfmt:") => body.push(line),
                 _ => {
                     return Err(ParseError::shape(
                         TOOL,

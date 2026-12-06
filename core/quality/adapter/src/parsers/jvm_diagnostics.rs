@@ -161,8 +161,12 @@ pub fn parse_jvm_diagnostics(
     if log.exit == 0i32 || failed {
         return Ok(findings);
     }
-    if let (None, Some(first), true, Some(&file)) =
-        (&dropped_error, &dropped_warning, promote, files.first())
+    if let (None, Some(first), true, Some(file)) = (
+        dropped_error.as_ref(),
+        dropped_warning.as_ref(),
+        promote,
+        files.first().copied(),
+    )
     {
         findings.push(FileFinding {
             file: file.to_owned(),

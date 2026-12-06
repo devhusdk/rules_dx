@@ -152,7 +152,7 @@ fn vet_errors(
         }
         let pick = located
             .iter()
-            .find(|(file, _, _)| owned.contains(file))
+            .find(|pair| owned.contains(&pair.0))
             .or_else(|| located.first());
         let Some(&(file, row, column)) = pick else {
             return Err(ParseError::shape(

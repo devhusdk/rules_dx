@@ -20,7 +20,7 @@ pub fn parse_latexindent(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let [file] = files else {
+    let [file] = *files else {
         return Err(ParseError::shape(
             TOOL,
             format!("expected one checked file, got {}", files.len()),

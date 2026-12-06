@@ -405,7 +405,7 @@ fn place_related<'t>(
         replacement: item.replacement.clone(),
         applicability: item.applicability.clone(),
     };
-    let Some(location) = &item.location else {
+    let Some(ref location) = item.location else {
         return placed;
     };
     let Some((path, text)) = lookup(&location.file) else {

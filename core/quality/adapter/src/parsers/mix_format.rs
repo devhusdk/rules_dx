@@ -36,7 +36,8 @@ pub fn parse_mix_format(
         .collect();
     let mut findings: Vec<FileFinding> = Vec::new();
     let mut listing = false;
-    for (index, (styled, line)) in lines.iter().enumerate() {
+    for (index, entry) in lines.iter().enumerate() {
+        let (styled, line) = (&entry.0, &entry.1);
         if line.trim() == UNFORMATTED_HEADER {
             listing = true;
             continue;
@@ -82,15 +83,15 @@ fn is_listed_path(styled: bool, line: &str) -> bool {
 fn syntax_error(file: &str, reported: &str, rest: &[(bool, String)]) -> FileFinding {
     let header = rest
         .iter()
-        .map(|(_, line)| line.trim())
+        .map(|pair| pair.1.trim())
         .find(|line| line.starts_with("** ("));
     let (line, column) = header
         .and_then(|header| position(header, reported))
         .unwrap_or((1, 1));
     let message = rest
         .iter()
-        .take_while(|(_, line)| !line.starts_with(FAILED_PREFIX))
-        .find_map(|(_, line)| line.trim().strip_prefix("error: "))
+        .take_while(|pair| !pair.1.starts_with(FAILED_PREFIX))
+        .find_map(|pair| pair.1.trim().strip_prefix("error: "))
         .map(str::to_owned)
         .or_else(|| header.map(|header| summary(header, reported)))
         .unwrap_or_else(|| "could not parse the file".to_owned());

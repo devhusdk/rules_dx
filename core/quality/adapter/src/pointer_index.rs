@@ -85,9 +85,9 @@ impl<'a> Offsets<'a> {
     /// Returns the byte offset of a character index, clamped to the text length.
     #[must_use]
     pub fn byte(&self, char_index: usize) -> usize {
-        match &self.table {
+        match self.table {
             None => char_index.min(self.text.len()),
-            Some(table) => table.get(char_index).copied().unwrap_or(self.text.len()),
+            Some(ref table) => table.get(char_index).copied().unwrap_or(self.text.len()),
         }
     }
 

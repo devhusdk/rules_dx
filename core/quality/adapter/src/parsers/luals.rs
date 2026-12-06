@@ -16,9 +16,9 @@ pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pa
     let text = as_text(TOOL, stdout)?;
     let report: serde_json::Value = serde_json::from_str(text.trim())
         .map_err(|err| ParseError::shape(TOOL, format!("report is not JSON: {err}")))?;
-    let by_uri = match &report {
-        serde_json::Value::Array(empty) if empty.is_empty() => return Ok(Vec::new()),
-        serde_json::Value::Object(map) => map,
+    let by_uri = match report {
+        serde_json::Value::Array(ref empty) if empty.is_empty() => return Ok(Vec::new()),
+        serde_json::Value::Object(ref map) => map,
         serde_json::Value::Null
         | serde_json::Value::Bool(_)
         | serde_json::Value::Number(_)
@@ -72,11 +72,15 @@ fn one(path: &str, entry: &serde_json::Value) -> Result<FileFinding, ParseError>
     let line = at("line")
         .ok_or_else(|| ParseError::shape(TOOL, format!("{path} range without a line")))?;
     let column = at("character").unwrap_or(0);
-    let rule = match entry.get("code") {
-        Some(serde_json::Value::String(code)) if !code.is_empty() => format!("luals/{code}"),
-        Some(serde_json::Value::Number(code)) => format!("luals/{code}"),
-        _ => "luals/error".to_owned(),
-    };
+    let rule = entry
+        .get("code")
+        .and_then(|code| {
+            code.as_str()
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+                .or_else(|| code.as_number().map(ToString::to_string))
+        })
+        .map_or_else(|| "luals/error".to_owned(), |code| format!("luals/{code}"));
     let severity = match entry.get("severity").and_then(serde_json::Value::as_u64) {
         Some(1) | None => ToolSeverity::Error,
         Some(2) => ToolSeverity::Warning,
@@ -114,14 +118,14 @@ fn uri_path(uri: &str) -> Option<String> {
     let mut remaining = rest.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(remaining.len());
     loop {
-        match remaining {
-            [b'%', high, low, tail @ ..] => {
+        match *remaining {
+            [b'%', ref high, ref low, ref tail @ ..] => {
                 let pair = [*high, *low];
                 let hex = core::str::from_utf8(&pair).ok()?;
                 out.push(u8::from_str_radix(hex, 16).ok()?);
                 remaining = tail;
             }
-            [byte, tail @ ..] => {
+            [ref byte, ref tail @ ..] => {
                 out.push(*byte);
                 remaining = tail;
             }

@@ -21,7 +21,7 @@ pub struct KubeconformTarget<'input> {
 
 fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     match value.get(key) {
-        None | Some(serde_json::Value::Null) => Ok(""),
+        None | Some(&serde_json::Value::Null) => Ok(""),
         Some(raw) => raw
             .as_str()
             .ok_or_else(|| ParseError::shape(TOOL, format!("{key} is not a string"))),
@@ -53,7 +53,7 @@ fn document<'input>(
     target: &KubeconformTarget<'input>,
     resource: &serde_json::Value,
 ) -> Result<Option<&'input Document>, ParseError> {
-    if let [only] = target.documents {
+    if let [ref only] = *target.documents {
         return Ok(Some(only));
     }
     let kind = text(resource, "kind")?;
@@ -136,11 +136,17 @@ fn resource_findings(
             Ok(true)
         }
         "statusInvalid" => {
-            let errors = match resource.get("validationErrors") {
-                None | Some(serde_json::Value::Null) => Vec::new(),
-                Some(serde_json::Value::Array(errors)) => errors.clone(),
-                Some(_) => return Err(ParseError::shape(TOOL, "validationErrors is not an array")),
-            };
+            let errors = resource
+                .get("validationErrors")
+                .filter(|reported| !reported.is_null())
+                .map_or_else(
+                    || Ok(Vec::new()),
+                    |present| {
+                        present.as_array().cloned().ok_or_else(|| {
+                            ParseError::shape(TOOL, "validationErrors is not an array")
+                        })
+                    },
+                )?;
             if errors.is_empty() {
                 let shown = if message.is_empty() {
                     "the resource does not match its schema".to_owned()
@@ -207,14 +213,16 @@ pub fn parse_kubeconform(
             tool: TOOL,
         })?;
         match parsed.get("resources") {
-            Some(serde_json::Value::Array(resources)) => {
+            None => failing |= resource_findings(&parsed, targets, &mut findings)?,
+            Some(listed) if listed.is_null() => {}
+            Some(listed) => {
+                let resources = listed
+                    .as_array()
+                    .ok_or_else(|| ParseError::shape(TOOL, "resources is not an array"))?;
                 for resource in resources {
                     failing |= resource_findings(resource, targets, &mut findings)?;
                 }
             }
-            Some(serde_json::Value::Null) => {}
-            Some(_) => return Err(ParseError::shape(TOOL, "resources is not an array")),
-            None => failing |= resource_findings(&parsed, targets, &mut findings)?,
         }
     }
     match (code, failing) {

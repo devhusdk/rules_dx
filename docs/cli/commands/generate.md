@@ -146,7 +146,7 @@ Every dx command except `init`, `status` and `upgrade` first brings `.dx` in ste
 - The `.dx/bazelrc` preset.
 - The marked exports block in the root `BUILD.bazel`, when root tool configs exist.
 
-Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local` and `.dx/pins`.
+Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local`.
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.

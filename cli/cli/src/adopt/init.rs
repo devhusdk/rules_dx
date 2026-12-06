@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::io::Write;
 
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, refusal, report_dx_error};
@@ -21,7 +20,6 @@ use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_error::DxError;
-use dx_path::lookup;
 use dx_plan::args::Ci;
 use std::fs;
 use std::path::Path;
@@ -314,7 +312,7 @@ pub(crate) fn execute_init(
         }
         Ok(())
     });
-    let runner = host_runner();
+    let runner = DX_RUNNER;
     if result.is_ok() {
         notes.push(sync_note(
             runner,
@@ -348,17 +346,7 @@ pub(crate) fn execute_init(
     code
 }
 
-fn dx_on_path(path: Option<OsString>) -> bool {
-    path.is_some_and(|found| lookup::find_command_in(&found, "dx").is_some())
-}
-
-const fn dx_runner(on_path: bool) -> &'static str {
-    if on_path { "dx" } else { "tools/dx" }
-}
-
-fn host_runner() -> &'static str {
-    dx_runner(dx_on_path(std::env::var_os("PATH")))
-}
+const DX_RUNNER: &str = "dx";
 
 fn sync_note(runner: &str, envrc_refused: bool) -> String {
     if envrc_refused {
@@ -509,7 +497,7 @@ fn drift_message(
         .collect();
     let has_entries = !clauses.is_empty();
     if let Some(pin) = invalid_pin {
-        clauses.push(format!("invalid .dx/pins ({pin:?})"));
+        clauses.push(format!("invalid rules_dx version in MODULE.bazel ({pin:?})"));
     }
     if !conflicts.is_empty() {
         clauses.push(format!(
@@ -632,7 +620,7 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{dx_on_path, dx_runner, host_runner, license_ids, next_steps, sync_note};
+    use super::{DX_RUNNER, license_ids, next_steps, sync_note};
     use crate::adopt::execute_adoption;
     use crate::adopt::test_support::{Truncated, env, invocation, run};
     use alloc::collections::BTreeSet;
@@ -862,7 +850,7 @@ mod tests {
         let mut err = Vec::new();
         let code = execute_adoption(&inv, env(&root, &mut out, &mut err));
         assert_eq!(code, 141i32);
-        for path in ["tools/dx", "AGENTS.md"] {
+        for path in [".gitignore", "AGENTS.md"] {
             assert!(root.join(path).exists(), "{path}");
         }
         assert_eq!(run(&invocation(&["init"]), &root).0, 0i32);
@@ -872,78 +860,48 @@ mod tests {
     fn a_non_semver_pin_fails_init_before_any_write() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-semver-").unwrap();
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), "v1\n").expect("pin");
+        fs::write(
+            root.join("MODULE.bazel"),
+            "bazel_dep(name = \"rules_dx\", version = \"v1\")\n",
+        )
+        .expect("module");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 1i32);
         assert!(err.contains("init_failed"), "{err}");
         assert!(!root.join(".gitignore").exists());
-        assert!(!root.join("tools").exists());
     }
 
     #[test]
-    fn init_check_reports_a_stale_launcher() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-check-stale-").unwrap();
+    fn init_apply_writes_no_launcher_files() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-init-no-launcher-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
-        fs::write(
-            root.join("tools/dx"),
-            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
-        )
-        .expect("sh launcher");
-        fs::write(
-            root.join("tools/dx.cmd"),
-            "@echo off\r\nsetlocal\r\nset \"DX_PINS=.dx\\pins\"\r\n",
-        )
-        .expect("cmd launcher");
-        let (code, _out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 1i32);
-        assert!(
-            err.contains("init drift: stale tools/dx, tools/dx.cmd"),
-            "{err}"
-        );
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32);
-        let (code, out, _err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, 0i32, "{out}");
-    }
-
-    #[test]
-    fn init_check_reports_an_invalid_pin_as_drift() {
-        for bad in ["", "v1"] {
-            let scratch = dx_test_scratch::scratch("dx-adopt-init-check-pin-").unwrap();
-            let root = scratch.path().to_path_buf();
-            let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-            assert_eq!(code, 0i32);
-            fs::write(root.join(".dx/pins"), format!("{bad}\n")).expect("pin");
-            let (code, _out, err) = run(&invocation(&["init"]), &root);
-            assert_eq!(code, 1i32, "{bad:?}");
-            assert!(
-                err.contains("init drift: ") && err.contains("invalid .dx/pins"),
-                "{err}"
-            );
-            assert!(err.contains("dx init --apply"), "{err}");
-            dx_adopt::write_version_pin(&root, dx_adopt::DX_VERSION).expect("fix");
-            let (code, out, _err) = run(&invocation(&["init"]), &root);
-            assert_eq!(code, 0i32, "{out}");
-            assert!(out.contains("init current"), "{out}");
+        for path in [
+            "dx",
+            "tools/dx.cmd",
+            "tools/bazel",
+            "tools/bazel.bat",
+            ".dx/pins",
+            ".editorconfig",
+        ] {
+            assert!(!root.join(path).exists(), "{path}");
         }
     }
 
     #[test]
-    fn init_check_fails_on_an_unreadable_pin() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-check-pin-dir-").unwrap();
+    fn init_check_reports_an_invalid_module_version_as_drift() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-init-check-pin-").unwrap();
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
-        fs::remove_file(root.join(".dx/pins")).expect("pin");
-        fs::create_dir_all(root.join(".dx/pins")).expect("pin dir");
+        let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
+        let bad = module.replace(dx_adopt::DX_VERSION, "v1");
+        fs::write(root.join("MODULE.bazel"), bad).expect("bad");
         let (code, _out, err) = run(&invocation(&["init"]), &root);
         assert_eq!(code, 1i32, "{err}");
-        assert!(err.contains("init_failed"), "{err}");
-        let pins = Path::new(".dx").join("pins");
-        assert!(err.contains(&pins.display().to_string()), "{err}");
+        assert!(err.contains("invalid rules_dx version in MODULE.bazel"), "{err}");
+        assert!(err.contains("dx init --apply"), "{err}");
     }
 
     #[test]
@@ -953,17 +911,16 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
-        assert!(root.join(".dx/pins").exists());
         assert!(root.join(".devcontainer/devcontainer.json").exists());
         assert!(root.join(".claude/settings.json").exists());
         assert!(root.join(".codex/hooks.json").exists());
         assert!(root.join(".gemini/settings.json").exists());
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert!(
-            agents.contains("tools/dx check --apply --affected"),
+            agents.contains("dx check --apply --affected"),
             "{agents}"
         );
-        assert!(agents.contains("tools/dx test --affected"), "{agents}");
+        assert!(agents.contains("dx test --affected"), "{agents}");
         assert_eq!(
             fs::read_to_string(root.join("CLAUDE.md")).expect("claude"),
             "@AGENTS.md\n"
@@ -1086,7 +1043,7 @@ mod tests {
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert!(agents.starts_with("# Mine\n\nKeep this.\n"), "{agents}");
         assert!(
-            agents.contains("tools/dx worktree add <branch>"),
+            agents.contains("dx worktree add <branch>"),
             "{agents}"
         );
         let (code, out, _err) = run(&inv, &root);
@@ -1204,12 +1161,12 @@ mod tests {
         assert!(!err.contains("init_failed"), "{err}");
         assert!(out.starts_with("would create "), "{out}");
         assert!(out.contains("--apply"), "{out}");
-        assert!(!root.join(".dx/pins").exists(), "check must not write");
+        assert!(!root.join(".gitignore").exists(), "check must not write");
         assert!(!root.join(".devcontainer/devcontainer.json").exists());
         let inv = invocation(&["init", "--apply"]);
         let (code, _out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
-        assert!(root.join(".dx/pins").exists());
+        assert!(root.join(".gitignore").exists());
         let inv = invocation(&["init"]);
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32, "{out}");
@@ -1266,12 +1223,12 @@ mod tests {
             out.contains("wrote nested/Demo App/MODULE.bazel\n"),
             "{out}"
         );
-        assert!(out.contains("wrote nested/Demo App/.dx/pins\n"), "{out}");
+        assert!(out.contains("wrote nested/Demo App/.gitignore\n"), "{out}");
         let dir = root.join("nested/Demo App");
         let module = fs::read_to_string(dir.join("MODULE.bazel")).expect("module");
         assert!(module.contains("name = \"demo_app\""), "{module}");
         assert!(dir.join(".bazelversion").is_file());
-        assert!(dir.join("tools/dx").is_file());
+        assert!(dir.join(".bazelignore").is_file());
         assert!(!root.join(".dx").exists(), "the parent stays untouched");
         let (code, out, err) = run(&invocation(&["init", "nested/Demo App"]), &root);
         assert_eq!(code, 0i32, "{err}");
@@ -1332,8 +1289,7 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         assert!(!err.contains("init_failed"), "{err}");
         assert!(out.starts_with("would create "), "{out}");
-        assert!(out.contains("\n  tools\n    tools/dx\n"), "{out}");
-        assert!(out.contains("\n    MODULE.bazel\n"), "{out}");
+                assert!(out.contains("\n    MODULE.bazel\n"), "{out}");
         assert!(
             out.ends_with("run `dx init --apply` to create them\n"),
             "{out}"
@@ -1346,35 +1302,18 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(out.ends_with(&next_steps(host_runner(), false)), "{out}");
+        assert!(out.ends_with(&next_steps(DX_RUNNER, false)), "{out}");
     }
 
     #[test]
-    fn dx_on_path_finds_the_dx_this_host_runs() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-path-").unwrap();
-        let empty = scratch.path().join("empty");
-        let bin = scratch.path().join("bin");
-        fs::create_dir_all(&empty).expect("empty");
-        fs::create_dir_all(&bin).expect("bin");
-        let path = Some(std::env::join_paths([&empty, &bin]).expect("PATH"));
-        assert!(!dx_on_path(None));
-        assert!(!dx_on_path(path.clone()));
-        let dx = bin.join(if cfg!(windows) { "dx.exe" } else { "dx" });
-        fs::write(&dx, "").expect("dx");
-        assert!(dx_on_path(path));
-    }
-
-    #[test]
-    fn next_steps_use_the_launcher_unless_dx_is_on_path() {
-        assert_eq!(dx_runner(false), "tools/dx");
-        assert_eq!(dx_runner(true), "dx");
+    fn next_steps_name_the_global_dx() {
         assert_eq!(
-            next_steps("tools/dx", false),
-            "next: add your code, then run `tools/dx generate --apply` and `tools/dx build //...`\n"
+            next_steps(DX_RUNNER, false),
+            "next: add your code, then run `dx generate --apply` and `dx build //...`\n"
         );
         assert_eq!(
-            next_steps("tools/dx", true),
-            "next: run `tools/dx build //...`\n"
+            next_steps(DX_RUNNER, true),
+            "next: run `dx build //...`\n"
         );
     }
 
@@ -1403,10 +1342,10 @@ mod tests {
 
     #[test]
     fn sync_note_names_the_envrc_lines_when_the_file_was_refused() {
-        let note = sync_note("tools/dx", true);
+        let note = sync_note(DX_RUNNER, true);
         assert!(note.contains("PATH_add .dx/local/bin"), "{note}");
         assert!(note.contains("watch_file .dx/local/current"), "{note}");
-        assert!(!sync_note("tools/dx", false).contains("PATH_add"));
+        assert!(!sync_note(DX_RUNNER, false).contains("PATH_add"));
     }
 
     #[test]
@@ -1434,10 +1373,8 @@ mod tests {
         );
         assert_eq!(code, 0i32, "{err}");
         for path in [
-            ".dx/pins",
             ".gitignore",
             ".bazelignore",
-            "tools/dx",
             ".envrc",
             ".devcontainer/devcontainer.json",
             ".vscode/settings.json",
@@ -1463,11 +1400,8 @@ mod tests {
             assert_eq!(code, 0i32, "{path}: {out}{err}");
         }
         for path in [
-            ".dx/pins",
             ".gitignore",
             ".bazelignore",
-            "tools/dx",
-            "tools/dx.cmd",
         ] {
             let saved = fs::read(root.join(path)).expect("read");
             fs::remove_file(root.join(path)).expect("remove");

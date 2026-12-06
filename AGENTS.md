@@ -28,16 +28,16 @@ This repository uses Bazel.
 - Bazel bugs get fixed in Bazel, not worked around in rules_dx. No retries, sleeps, restarts, flag downgrades, or tags that hide a Bazel bug. Open a bazelbuild/bazel issue and a PR with a regression test. Put the fix on the `devhusdk/bazel` fork branch, cut a new fork build (`<version>-dxN`), and move `.bazelversion` to it. Delete the fork patch once an upstream release carries the fix.
 - Patches only shrink. Every patch's `Upstream:` line names the upstream issue or pull request; `none` only for a rules_dx-only change. Bump to a release with the fix instead of patching, and delete the patch once the pinned release carries it.
 - No `actions: write`? Comment `/evidence platforms=["macos_arm64"] task=test scope=//pkg/...` on the issue or PR. It dispatches `evidence.yml` and replies with the run URL. Wait with `gh pr checks <n> --watch`.
-- Changed a lock input (`MODULE.bazel`, a `bazel_dep`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `tools/dx check --apply` refreshes the root `MODULE.bazel.lock`; commit it in the same PR. Every extension keeps one `general` lock entry. A lock merge conflict resolves itself when the two sides edit different entries; otherwise run `tools/dx check --apply`.
-- Fresh container or clone: run `tools/dx --version` first. It fetches Bazelisk when `bazel` is missing and builds dx. See "Work in a cloud container" in CONTRIBUTING.md.
+- Changed a lock input (`MODULE.bazel`, a `bazel_dep`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `dx check --apply` refreshes the root `MODULE.bazel.lock`; commit it in the same PR. Every extension keeps one `general` lock entry. A lock merge conflict resolves itself when the two sides edit different entries; otherwise run `dx check --apply`.
+- Fresh container or clone: run `dx --version` first. It builds dx from source. See "Work in a cloud container" in CONTRIBUTING.md.
 
 <!-- dx:begin -->
-- Start: `tools/dx worktree add <branch>`. Finish: `tools/dx worktree release`. Work in the slot it prints, not in the main checkout.
-- Fix first: `tools/dx check --apply --affected`.
-- Then verify: `tools/dx test --affected`.
-- Before a PR: `tools/dx check --affected`. It is the gate.
-- One file: `tools/dx test <file>`.
-- One test: `tools/dx test <label> -- --test_filter=<name>`.
+- Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
+- Fix first: `dx check --apply --affected`.
+- Then verify: `dx test --affected`.
+- Before a PR: `dx check --affected`. It is the gate.
+- One file: `dx test <file>`.
+- One test: `dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.
-- Lint config: edit the tool's own root file; for tools without extends, run `tools/dx config override <tool>`; never edit `.dx/` (generated, drift-checked).
+- Lint config: edit the tool's own root file; for tools without extends, run `dx config override <tool>`; never edit `.dx/` (generated, drift-checked).
 <!-- dx:end -->

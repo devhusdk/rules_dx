@@ -2,14 +2,14 @@
 
 Use `dx upgrade` to move your workspace to another rules_dx version, newer or older. It checks by default; `--apply` writes.
 
-It moves the `rules_dx` dependency in `MODULE.bazel` and the pin in `.dx/pins`, then refreshes the existing launchers and the `AGENTS.md` block.
+It moves the `rules_dx` dependency in `MODULE.bazel`, then refreshes the `AGENTS.md` block and the other existing dx files.
 
 ```sh
-tools/dx upgrade
-tools/dx upgrade --to 2.0.0
-tools/dx upgrade --to 2.0.0 --apply
-tools/dx upgrade --to 1.2.0 --apply
-tools/dx upgrade --to 2.0.0 --apply --output json
+dx upgrade
+dx upgrade --to 2.0.0
+dx upgrade --to 2.0.0 --apply
+dx upgrade --to 1.2.0 --apply
+dx upgrade --to 2.0.0 --apply --output json
 ```
 
 ## Usage
@@ -43,9 +43,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 
 1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be one line, `bazel_dep(name = "rules_dx", version = "...")`. A dep in an `include()`d file or spread over several lines is refused and nothing is written.
 2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
-3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//dx/launch:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
-4. `.dx/pins`, on every run.
-5. Existing launchers `tools/dx` and `tools/dx.cmd`.
+3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
 6. Dx-owned keys of an existing `.vscode/settings.json` and the `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
 7. The dx block of an existing `AGENTS.md`.
 8. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
@@ -60,11 +58,10 @@ The check prints `upgrade current: <to>` and exits `0` when the pin and `rules_d
 
 ```text
 MODULE.bazel: rules_dx <old> -> <to>
-.dx/pins: <pin> -> <to>
 then: bazel mod deps --lockfile_mode=update
 ```
 
-The `.dx/pins` line appears only when the pin moves. After that come the files a refresh would rewrite:
+After that come the files a refresh would rewrite:
 
 ```text
 <path>: refresh
@@ -88,7 +85,7 @@ dx: upgrade_pending: pin <pin> can move to <to> (run `dx upgrade --to <to> --app
 
 A root file made by `dx config override <tool>` gets the base change through a three-way merge of your file, the old base named in its `dx: override of base <sha>` comment, and the new base. The comment then names the new base. A conflict leaves `<<<<<<< your file` markers, prints `<file>: merge conflict, resolve the markers` and fails with `upgrade_failed` after every other write. When the old base is neither the pre-upgrade base nor in git history, stderr gets `<file>: base <sha> not in history; compare with dx config diff <tool>` and the file is left alone.
 
-Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "rules_dx", ...)` with a literal version, or a launcher that cannot be refreshed. If the lockfile refresh fails, `MODULE.bazel` and `MODULE.bazel.lock` are restored. If the `--to` binary cannot start, the error names the command to finish by hand.
+Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "rules_dx", ...)` with a literal version, or a file that cannot be refreshed. If the lockfile refresh fails, `MODULE.bazel` and `MODULE.bazel.lock` are restored. If the `--to` binary cannot start, the error names the command to finish by hand.
 
 A failure after the pin lands keeps the pin:
 

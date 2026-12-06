@@ -20,7 +20,7 @@ pub(crate) enum State {
 }
 
 pub(crate) fn block() -> String {
-    let dx = "tools/dx";
+    let dx = "dx";
     let worktree = Command::Worktree.name();
     let check = Command::Check.name();
     let test = Command::Test.name();
@@ -135,13 +135,13 @@ mod tests {
         let text = block();
         assert!(text.lines().count() <= 10, "{text}");
         for want in [
-            "tools/dx worktree add <branch>",
-            "tools/dx worktree release",
-            "tools/dx check --apply --affected",
-            "tools/dx test --affected",
-            "tools/dx check --affected`",
-            "tools/dx test <file>",
-            "tools/dx test <label> -- --test_filter=<name>",
+            "dx worktree add <branch>",
+            "dx worktree release",
+            "dx check --apply --affected",
+            "dx test --affected",
+            "dx check --affected`",
+            "dx test <file>",
+            "dx test <label> -- --test_filter=<name>",
             "--output=json",
         ] {
             assert!(text.contains(want), "{want}: {text}");

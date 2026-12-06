@@ -19,7 +19,7 @@ use crate::{GenerateError, Inputs, RootBuild, references, render};
 
 const VERSION: &str = "v1";
 
-const KEPT: [&str; 2] = ["local", "pins"];
+const KEPT: [&str; 1] = ["local"];
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -82,7 +82,6 @@ struct Snapshot {
     config: Option<Vec<u8>>,
     dx_refs: BTreeMap<String, Vec<String>>,
     files: BTreeSet<String>,
-    pins: Option<Vec<u8>>,
     root_build: Option<RootBuild>,
     root_files: BTreeSet<String>,
     root_texts: BTreeMap<String, String>,
@@ -96,7 +95,6 @@ impl Snapshot {
             .map(|rel| stat(&root.join(rel)))
             .collect();
         let config = read_optional(&root.join("dx.toml"))?;
-        let pins = read_optional(&state::dx_dir(root).join("pins"))?;
         let root_files = root_names(root)?;
         let root_build = ["BUILD.bazel", "BUILD"]
             .into_iter()
@@ -156,7 +154,6 @@ impl Snapshot {
         }
         Ok(Self {
             config,
-            pins,
             dx_refs,
             files: reference_files(root, &targets),
             root_files,
@@ -510,14 +507,12 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     };
     field(VERSION.as_bytes());
     field(dx_preset::render(dx_preset::DEFAULT_REPO).as_bytes());
-    for bytes in [&snapshot.config, &snapshot.pins] {
-        match bytes {
-            Some(bytes) => {
-                field(b"present");
-                field(bytes);
-            }
-            None => field(b"absent"),
+    match &snapshot.config {
+        Some(bytes) => {
+            field(b"present");
+            field(bytes);
         }
+        None => field(b"absent"),
     }
     let is_output = |name: &str| outputs.iter().any(|output| output == name);
     let names: Vec<&String> = snapshot

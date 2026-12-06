@@ -122,7 +122,7 @@ def _lint_update_name(name, lint_host):
     return "%s_%s_lint_update" % (name.removesuffix("_lint_update"), lint_host)
 
 def rust_lint_update(name, targets):
-    """Declares name, which records the clippy debt of the Rust targets on this host, and <name>_<host>_lint_update for each host, with name's own _lint_update suffix dropped, which records it for that host under --config=clippy_all_hosts and is incompatible where that host's lint tests are; `tools/dx run --bazel-option --config=clippy_all_hosts //pkg:name //pkg:<name>_<host>_lint_update... -- --update` records them all, canonical host first since the others are recorded against it, and skips the hosts it cannot build."""
+    """Declares name, which records the clippy debt of the Rust targets on this host, and <name>_<host>_lint_update for each host, with name's own _lint_update suffix dropped, which records it for that host under --config=clippy_all_hosts and is incompatible where that host's lint tests are; `dx run --bazel-option --config=clippy_all_hosts //pkg:name //pkg:<name>_<host>_lint_update... -- --update` records them all, canonical host first since the others are recorded against it, and skips the hosts it cannot build."""
     if native.repo_name() != _HOME_REPO:
         return
     lint_update(

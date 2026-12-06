@@ -40,10 +40,10 @@ package at a time.
 5. Build your existing targets through `dx`:
 
    ```sh
-   tools/dx build //pkg/...
+   dx build //pkg/...
    ```
 
-   `tools/dx` is the launcher `dx init` wrote. `//pkg/...` means every target
+   `dx` is the launcher `dx init` wrote. `//pkg/...` means every target
    under the `pkg` directory.
 
 6. Move one package. A package is a directory with a `BUILD.bazel` file.
@@ -54,13 +54,13 @@ package at a time.
 7. Check the package:
 
    ```sh
-   tools/dx check //pkg/...
+   dx check //pkg/...
    ```
 
 8. Test the package:
 
    ```sh
-   tools/dx test //pkg/...
+   dx test //pkg/...
    ```
 
 9. Move the next package.

@@ -124,6 +124,7 @@
 //config:toolchains_gate_open bool_flag True
 //config:warnings_as_errors bool_flag True
 //config:workspace label_flag ":default_workspace_policy"
+//:dx alias
 //:package_json javascript_library
 //android:android_device platform
 //android:android_emulator platform

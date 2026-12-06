@@ -34,11 +34,9 @@ build:windows "--shell_executable=C:/Program Files/Git/usr/bin/bash.exe"
 
 ## PowerShell
 
-`tools\dx.cmd` uses PowerShell to download the pinned `dx` release binary from
-GitHub and checks its sha256 against `.dx/pins`. It caches the binary in
-`%USERPROFILE%\.cache\dx`. If the download fails, it prints the Bazel command to
-run instead and exits with an error. PowerShell needs network access to
-`github.com`. For proxy and custom CA setup, see
+The `dx` shim downloads the `dx` release that your `MODULE.bazel` names from
+GitHub and checks its sha256. It caches the binary in
+`%USERPROFILE%\.cache\dx`. It needs network access to `github.com`. For proxy and custom CA setup, see
 [Corporate proxy and custom CA](../../proxy-and-ca.md).
 
 Windows PowerShell 5.1 ships with Windows. Check it is on `PATH`:

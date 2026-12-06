@@ -21,7 +21,6 @@ mod test_case_launcher_tests;
 #[cfg(test)]
 #[path = "workflow_delivery_tests.rs"]
 mod workflow_delivery_tests;
-use super::dx_asset;
 use super::profile_report;
 use super::run::execute_run;
 use crate::exec::test_filter;
@@ -606,17 +605,6 @@ fn finish_build(
         super::remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
-    let cached = if bazel_code == 0i32 && invocation.command == Command::Fetch {
-        match dx_asset::cache_running_dx(workspace, invocation.output, out, err) {
-            Ok(cached) => cached,
-            Err(exit) => {
-                super::remove_scratch(bep);
-                return exit;
-            }
-        }
-    } else {
-        true
-    };
     let groups = group_skipped(&read_skipped(bep), invocation, workspace, query_runner);
     if let Err(exit) = skipped_notice(invocation.output, out, err, &groups) {
         super::remove_scratch(bep);
@@ -636,7 +624,7 @@ fn finish_build(
         Ok(landed) => landed,
         Err(exit) => return kept_child(err, bazel_code, exit),
     };
-    let code = if bazel_code == 0i32 && !(reports_ok && cached) {
+    let code = if bazel_code == 0i32 && !reports_ok {
         1i32
     } else {
         bazel_code

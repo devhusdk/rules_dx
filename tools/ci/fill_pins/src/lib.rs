@@ -38,7 +38,7 @@ pub const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
 pub const ARCHIVES: &str = include_str!(env!("DX_PREBUILT_ARCHIVES"));
 
 /// Command that regenerates the inputs file.
-pub const UPDATE_INPUTS: &str = "tools/dx run //cli/prebuilt:update_inputs";
+pub const UPDATE_INPUTS: &str = "dx run //cli/prebuilt:update_inputs";
 
 const TOOL_COMPANIONS: [&str; 3] = ["-LICENSE", "-source.crate", "-source.tar.gz"];
 

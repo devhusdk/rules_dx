@@ -50,10 +50,6 @@ pub const CODE_AUDIT_LICENSE_CLEAN: &str = "audit_license_clean";
 pub const CODE_AUDIT_ACCEPTED: &str = "audit_accepted";
 /// The code security verified.
 pub const CODE_SECURITY_VERIFIED: &str = "security_verified";
-/// The code dx cached.
-pub const CODE_DX_CACHED: &str = "dx_cached";
-/// The code dx not cached.
-pub const CODE_DX_NOT_CACHED: &str = "dx_not_cached";
 
 /// Implements audit clean code.
 #[inline]

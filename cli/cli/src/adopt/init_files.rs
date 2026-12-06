@@ -15,14 +15,9 @@ use dx_adopt::scaffold;
 use std::fs;
 use std::io;
 
-const ESSENTIAL: [&str; 6] = [
-    ".dx/pins",
-    ".gitignore",
-    ".bazelignore",
-    "MODULE.bazel",
-    "tools/dx",
-    "tools/dx.cmd",
-];
+const INIT_APPLY: &str = "dx init --apply";
+
+const ESSENTIAL: [&str; 3] = [".gitignore", ".bazelignore", "MODULE.bazel"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -31,7 +26,6 @@ pub(super) enum Kind {
     CopilotInstructions,
     Generated,
     Hooks,
-    Launcher,
     Preset,
     Scaffold(FileKind),
 }
@@ -64,7 +58,7 @@ impl InitFile {
             },
             Kind::Preset | Kind::ClaudeImport | Kind::CopilotInstructions => Ownership::Lines,
             Kind::Generated if self.path == "BUILD.bazel" => Ownership::Block,
-            Kind::Launcher | Kind::Generated => Ownership::Whole,
+            Kind::Generated => Ownership::Whole,
             Kind::Hooks => Ownership::Keys,
             Kind::AgentsBlock => Ownership::Block,
         }
@@ -168,26 +162,6 @@ pub(super) fn plan_for(
             .into_iter()
             .map(|file| (file.path, file.content, Kind::Scaffold(file.kind))),
     );
-    entries.push((
-        dx_adopt::LAUNCHER_SH_REL.to_owned(),
-        dx_adopt::render_launcher_sh(),
-        Kind::Launcher,
-    ));
-    entries.push((
-        dx_adopt::LAUNCHER_CMD_REL.to_owned(),
-        dx_adopt::render_launcher_cmd(),
-        Kind::Launcher,
-    ));
-    entries.push((
-        dx_adopt::BAZEL_WRAPPER_SH_REL.to_owned(),
-        dx_adopt::render_bazel_wrapper_sh(),
-        Kind::Launcher,
-    ));
-    entries.push((
-        dx_adopt::BAZEL_WRAPPER_BAT_REL.to_owned(),
-        dx_adopt::render_bazel_wrapper_bat(),
-        Kind::Launcher,
-    ));
     entries.extend(
         dx_adopt::preset_files()
             .into_iter()
@@ -279,7 +253,7 @@ fn check_module_version(root: &Path) -> Result<(), DxError> {
             Err(DxError::failure(format!(
                 "MODULE.bazel pins rules_dx {pinned}, dx is {}; run `{}`",
                 dx_adopt::MODULE_VERSION,
-                dx_adopt::init_apply_command(root)
+                INIT_APPLY
             )))
         }
         _ => Ok(()),
@@ -322,7 +296,6 @@ pub(super) fn preflight(root: &Path, prefix: &str, files: &[InitFile]) -> Result
     dx_adopt::preflight_destinations(root, &destinations)
         .map_err(|error| from_adopt(prefix, &error))?;
     check_pin(root, prefix)?;
-    dx_adopt::plan_launcher_files(root, true).map_err(|error| from_adopt(prefix, &error))?;
     dx_adopt::preflight_preset(root).map_err(|error| from_adopt(prefix, &error))?;
     let io = io_error;
     setup::inspect(root, &hook_paths(files)).map_err(io)?;
@@ -354,8 +327,7 @@ pub(super) fn apply(
                 content: file.content.clone(),
                 kind,
             }),
-            Kind::Launcher
-            | Kind::Preset
+            Kind::Preset
             | Kind::Generated
             | Kind::Hooks
             | Kind::AgentsBlock
@@ -381,13 +353,6 @@ pub(super) fn apply(
     applied.refused.extend(prefixed(own.refused));
     written.map_err(|error| from_adopt(prefix, &error))?;
     check_pin(root, prefix)?;
-    if has(|kind| *kind == Kind::Launcher) {
-        let mut launchers = Applied::default();
-        let launched = dx_adopt::write_launcher_files(root, &mut launchers);
-        applied.wrote.extend(prefixed(launchers.wrote));
-        applied.refused.extend(prefixed(launchers.refused));
-        launched.map_err(|error| from_adopt(prefix, &error))?;
-    }
     wire_module(root, prefix, applied, notes)?;
     if has(|kind| *kind == Kind::Preset) {
         let mut preset = Applied::default();
@@ -470,11 +435,6 @@ fn refresh(
             .wrote
             .extend(paths.into_iter().map(|path| prefix_entry(prefix, &path)));
     };
-    if has(|kind| *kind == Kind::Launcher) {
-        let wrote = dx_adopt::refresh_launcher_files(root)
-            .map_err(|error| adopt_refresh("launchers", &error))?;
-        record(applied, wrote);
-    }
     let scaffold: Vec<ScaffoldFile> = files
         .iter()
         .filter_map(|file| match file.kind {
@@ -483,8 +443,7 @@ fn refresh(
                 content: file.content.clone(),
                 kind,
             }),
-            Kind::Launcher
-            | Kind::Preset
+            Kind::Preset
             | Kind::Generated
             | Kind::Hooks
             | Kind::AgentsBlock
@@ -531,12 +490,10 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
         && file.kind != Kind::Scaffold(FileKind::WriteOnce)
         && file.kind != Kind::Scaffold(FileKind::Bazelignore)
         && file.path != "MODULE.bazel"
-        && file.path != ".dx/pins"
 }
 
 pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
     let mut drift = Drift::default();
-    let stale_launchers = dx_adopt::stale_launchers(root);
     let preset = dx_adopt::preset_drift(root);
     let hooks = setup::workspace_missing(root);
     drift.other.extend(preset.other);
@@ -566,11 +523,6 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
                     && fs::read_to_string(root.join(path))
                         .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
                 {
-                    drift.stale.push(file.path.clone());
-                }
-            }
-            Kind::Launcher => {
-                if stale_launchers.iter().any(|stale| stale == path) {
                     drift.stale.push(file.path.clone());
                 }
             }
@@ -640,7 +592,6 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 1i32, "{err}");
         assert!(err.contains("MODULE.bazel pins rules_dx 9.9.9"), "{err}");
-        assert!(!root.join(".dx/pins").exists());
     }
 
     #[test]
@@ -673,7 +624,6 @@ mod tests {
         let files = plan(root, "my_project", true, &[]).expect("plan");
         let commentless = [
             ".bazelversion",
-            ".dx/pins",
             ".devcontainer/devcontainer.json",
             ".vscode/settings.json",
             ".vscode/extensions.json",
@@ -1014,11 +964,7 @@ mod tests {
             root,
         );
         assert_eq!(code, 0i32, "{err}");
-        let mut paths = vec![
-            dx_adopt::LAUNCHER_SH_REL.to_owned(),
-            dx_adopt::LAUNCHER_CMD_REL.to_owned(),
-        ];
-        paths.push(GITIGNORE.to_owned());
+        let paths = vec![GITIGNORE.to_owned()];
         let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
         for path in paths {
             assert!(files.iter().any(|file| file.path == path), "{path}");
@@ -1059,12 +1005,6 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert_eq!(drift_of(root), super::Drift::default());
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
-        fs::write(
-            root.join("tools/dx"),
-            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
-        )
-        .expect("dx");
-        fs::write(root.join(".dx/pins"), "4.5.6\n").expect("pin");
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let path = dx_adopt::preset_paths().remove(0);
@@ -1072,7 +1012,6 @@ mod tests {
         let stale = drift_of(root).stale.join("\n");
         for want in [
             ".bazelignore",
-            "tools/dx",
             "AGENTS.md",
             "lacks @AGENTS.md",
             path.as_str(),

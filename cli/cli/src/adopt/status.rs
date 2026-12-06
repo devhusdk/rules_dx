@@ -31,7 +31,6 @@ use std::path::Path;
 
 pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
-const BAZEL_WRAPPER_PS1_REL: &str = "tools/bazel.ps1";
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
@@ -164,11 +163,7 @@ fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
     let (status, detail) = if parts.is_empty() {
         ("ok", "every file dx init writes is current".to_owned())
     } else {
-        let broken = drift
-            .stale
-            .iter()
-            .any(|path| path == dx_adopt::LAUNCHER_SH_REL || path == dx_adopt::LAUNCHER_CMD_REL);
-        (if broken { "error" } else { "warn" }, parts.join("; "))
+        ("warn", parts.join("; "))
     };
     dx_adopt::StatusCheck {
         detail,
@@ -176,40 +171,6 @@ fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
         name: "init".to_owned(),
         status: status.to_owned(),
     }
-}
-
-fn bazel_wrapper_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
-    let mut custom: Vec<&str> = [
-        dx_adopt::BAZEL_WRAPPER_SH_REL,
-        dx_adopt::BAZEL_WRAPPER_BAT_REL,
-    ]
-    .into_iter()
-    .filter(|rel| {
-        workspace.join(rel).is_file() && dx_adopt::launcher_state(workspace, rel).is_none()
-    })
-    .collect();
-    let ps1 = workspace.join(BAZEL_WRAPPER_PS1_REL);
-    let shadows = ps1.is_file()
-        && !fs::read_to_string(&ps1).is_ok_and(|text| text.contains("worktree hook bazel"));
-    if shadows {
-        custom.push(BAZEL_WRAPPER_PS1_REL);
-    }
-    if custom.is_empty() {
-        return None;
-    }
-    let mut detail = format!(
-        "{} not written by dx: Bazel runs without the slot clean refusal and memory admission",
-        custom.join(", ")
-    );
-    if shadows {
-        detail.push_str("; Bazelisk on Windows runs tools/bazel.ps1 in place of tools/bazel.bat");
-    }
-    Some(dx_adopt::StatusCheck {
-        detail,
-        hint: "delete it and run dx init --apply, or call tools/dx worktree hook bazel -- \"$@\" from it".to_owned(),
-        name: "bazel-wrapper".to_owned(),
-        status: "warn".to_owned(),
-    })
 }
 
 fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxError> {
@@ -557,7 +518,6 @@ pub(crate) fn execute_status(
         dx_adopt::observed_status_checks(workspace, dx_adopt::read_version_pin(workspace), tools);
     checks.extend(bound.problem.take());
     checks.push(init_check(workspace));
-    checks.extend(bazel_wrapper_check(workspace));
     if let Some(check) = lease_check(workspace) {
         checks.push(check);
     }
@@ -579,7 +539,6 @@ mod tests {
     use super::*;
     use crate::adopt::test_support;
     use crate::adopt::test_support::{event, event_kinds, invocation, json_events, run};
-    use dx_adopt::Applied;
     use dx_adopt::Ownership;
     use dx_adopt::{DX_VERSION, MODULE_VERSION};
     use dx_plan::args::Agent;
@@ -591,87 +550,19 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn owned_list_covers_launcher_preset_and_override_paths() {
+    fn owned_list_covers_preset_paths_and_no_launchers() {
         let scratch = dx_test_scratch::scratch("dx-status-owned-").unwrap();
         let owned: Vec<String> = init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
             .expect("plan")
             .into_iter()
             .map(|file| file.path)
             .collect();
-        for path in [
-            dx_adopt::LAUNCHER_SH_REL,
-            dx_adopt::LAUNCHER_CMD_REL,
-            dx_adopt::BAZEL_WRAPPER_SH_REL,
-            dx_adopt::BAZEL_WRAPPER_BAT_REL,
-        ] {
-            assert!(owned.iter().any(|path_item| path_item == path), "{path}");
+        for path in ["dx", "tools/dx.cmd", "tools/bazel", "tools/bazel.bat"] {
+            assert!(!owned.iter().any(|path_item| path_item == path), "{path}");
         }
         for path in dx_adopt::preset_paths() {
             assert!(owned.contains(&path), "{path}");
         }
-    }
-
-    #[test]
-    fn status_warns_about_a_bazel_wrapper_dx_does_not_own() {
-        let scratch = dx_test_scratch::scratch("dx-status-wrapper-").unwrap();
-        let root = scratch.path();
-        assert!(bazel_wrapper_check(root).is_none());
-        fs::create_dir_all(root.join("tools")).expect("tools");
-        fs::write(
-            root.join(dx_adopt::BAZEL_WRAPPER_SH_REL),
-            dx_adopt::render_bazel_wrapper_sh(),
-        )
-        .expect("owned");
-        fs::write(
-            root.join(dx_adopt::BAZEL_WRAPPER_BAT_REL),
-            "@echo off\r\n\"%BAZEL_REAL%\" %*\r\n",
-        )
-        .expect("custom");
-        let wrapper = bazel_wrapper_check(root).expect("custom wrapper");
-        assert_eq!(
-            (wrapper.name.as_str(), wrapper.status.as_str()),
-            ("bazel-wrapper", "warn")
-        );
-        assert!(
-            wrapper
-                .detail
-                .starts_with("tools/bazel.bat not written by dx"),
-            "{}",
-            wrapper.detail
-        );
-        fs::write(root.join(dx_adopt::BAZEL_WRAPPER_SH_REL), "exec bazel\n").expect("sh");
-        let both = bazel_wrapper_check(root).expect("both custom");
-        assert!(
-            both.detail.starts_with("tools/bazel, tools/bazel.bat not"),
-            "{}",
-            both.detail
-        );
-    }
-
-    #[test]
-    fn status_warns_about_a_bazel_ps1_that_shadows_the_bat_wrapper() {
-        let scratch = dx_test_scratch::scratch("dx-status-ps1-").unwrap();
-        let root = scratch.path();
-        fs::create_dir_all(root.join("tools")).expect("tools");
-        fs::write(
-            root.join(dx_adopt::BAZEL_WRAPPER_BAT_REL),
-            dx_adopt::render_bazel_wrapper_bat(),
-        )
-        .expect("owned bat");
-        let ps1 = root.join(BAZEL_WRAPPER_PS1_REL);
-        fs::write(&ps1, "& $env:BAZEL_REAL @args\r\n").expect("ps1");
-        let detail = bazel_wrapper_check(root).expect("shadowing ps1").detail;
-        assert!(
-            detail.starts_with("tools/bazel.ps1 not written by dx")
-                && detail.ends_with("runs tools/bazel.ps1 in place of tools/bazel.bat"),
-            "{detail}"
-        );
-        fs::write(
-            &ps1,
-            "& \"$PSScriptRoot\\dx.cmd\" worktree hook bazel -- @args\r\n& $env:BAZEL_REAL @args\r\n",
-        )
-        .expect("hooked ps1");
-        assert!(bazel_wrapper_check(root).is_none());
     }
 
     fn write_module(root: &Path) {
@@ -748,7 +639,7 @@ mod tests {
             (first.name.as_str(), first.status.as_str()),
             ("init", "warn")
         );
-        assert!(first.detail.contains("tools/dx"), "{}", first.detail);
+        assert!(first.detail.contains("dx"), "{}", first.detail);
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
@@ -809,33 +700,6 @@ mod tests {
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
         assert!(out.contains("pin: ok"));
-    }
-
-    #[test]
-    fn status_fails_on_a_stale_launcher() {
-        let inv = invocation(&["status"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-launcher-").unwrap();
-        let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
-        write_module(&root);
-        dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
-        let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0i32, "{out}");
-        assert!(!out.contains("init: error"), "{out}");
-        fs::write(
-            root.join("tools/dx"),
-            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
-        )
-        .expect("stale");
-        let (stale_code, stale_out, stale_err) = run(&inv, &root);
-        assert_eq!(stale_code, 1i32, "{stale_out}");
-        assert!(
-            stale_out.contains("init: error (") && stale_out.contains("stale tools/dx"),
-            "{stale_out}"
-        );
-        assert!(stale_err.contains("status_check_failed"), "{stale_err}");
-        assert!(stale_err.contains("failed checks: init"), "{stale_err}");
     }
 
     #[test]

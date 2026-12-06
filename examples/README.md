@@ -10,5 +10,5 @@ These examples help you start a repository or a CI setup with rules_dx. Copy the
 Build and test every example from a rules_dx checkout:
 
 ```sh
-tools/dx test //examples/...
+dx test //examples/...
 ```

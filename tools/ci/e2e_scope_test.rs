@@ -74,8 +74,6 @@ mod tests {
         for path in [
             ".github/workflows/ci.yml",
             ".github/actions/setup-bazel/action.yml",
-            "tools/dx",
-            "tools/dx.cmd",
         ] {
             let events = started(&format!(
                 r#"{{"base":"abc","changed_files":["{path}"],"targets":[],"widened":[],"whole_repo":false}}"#
@@ -89,7 +87,7 @@ mod tests {
         for path in [
             ".github/workflows/hosts.yml",
             ".github/actionsx/a.yml",
-            "tools/dx.md",
+            "tools/dxx",
         ] {
             let events = started(&format!(
                 r#"{{"base":"abc","changed_files":["{path}"],"targets":[],"widened":[],"whole_repo":false}}"#

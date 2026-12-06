@@ -9,7 +9,6 @@ use dx_exec_core::common::git_output;
 
 const TOOL: &str = "dx";
 const DRIFT_RULE: &str = "dx/generated-drift";
-const PIN_RULE: &str = "dx/pin-mismatch";
 
 pub(crate) fn findings(
     workspace: &Path,
@@ -28,7 +27,7 @@ pub(crate) fn findings(
         return Vec::new();
     };
     let tracked_paths = paths(&tracked);
-    let mut found = pin_mismatch(workspace, &tracked_paths);
+    let mut found = Vec::new();
     let Ok(planned) = dx_generate::plan(workspace, &mut dx_adopt::detected_families) else {
         return found;
     };
@@ -75,25 +74,6 @@ fn drift(path: &str, what: &str) -> DiagnosticEvent {
             TOOL,
             format!("{path} {what}; run `dx upgrade` or commit .dx/"),
         )
-    }
-}
-
-fn pin_mismatch(workspace: &Path, tracked: &BTreeSet<String>) -> Vec<DiagnosticEvent> {
-    let running = dx_adopt::DX_VERSION;
-    if !tracked.contains(".dx/pins") {
-        return Vec::new();
-    }
-    match dx_adopt::read_version_pin(workspace) {
-        Ok(pinned) if !pinned.is_empty() && pinned != running => vec![DiagnosticEvent {
-            rule: Some(PIN_RULE.to_owned()),
-            path: Some(".dx/pins".to_owned()),
-            ..DiagnosticEvent::new(
-                Severity::Error,
-                TOOL,
-                format!(".dx/pins is {pinned} but this dx is {running}; run `dx upgrade`"),
-            )
-        }],
-        _ => Vec::new(),
     }
 }
 

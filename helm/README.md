@@ -10,7 +10,7 @@ setup, every rule and the tools dx runs.
 Run the Helm tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //helm/...
+dx test //helm/...
 ```
 
 ## Quality

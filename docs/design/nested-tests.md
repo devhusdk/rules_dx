@@ -56,7 +56,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - rules_dx reaches the consumer through `local_path_override` on the `module_srcs` runfiles.
 - A nested Bazel reaches the network: it resolves `bcr.bazel.build` and fetches through the shared repository cache.
-- `tools/dx run //tools/testing:locks -- --check` records the root lock from scratch, restores it and fails on a diff.
+- `dx run //tools/testing:locks -- --check` records the root lock from scratch, restores it and fails on a diff.
 
 ### Tags
 

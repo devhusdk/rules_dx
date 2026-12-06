@@ -12,7 +12,7 @@ setup, every rule and the tools dx runs.
 Run the Perl tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //perl/...
+dx test //perl/...
 ```
 
 ## Dependencies

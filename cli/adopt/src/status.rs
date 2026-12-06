@@ -20,7 +20,7 @@ use super::{
     version_pin_matches_module,
 };
 use crate::version::version_move_hint;
-use crate::{AdoptError, LauncherPins, RELEASE_ASSETS};
+use crate::AdoptError;
 
 const LANGUAGE_TOOLCHAINS: &[LanguageToolchain] = &[
     LanguageToolchain {
@@ -104,61 +104,24 @@ pub fn render_status_text(checks: &[StatusCheck]) -> String {
         .join("\n")
 }
 
-fn missing_pin_hash(held: &LauncherPins, released: &LauncherPins) -> Option<&'static str> {
-    let has =
-        |pins: &LauncherPins, asset: &str| pins.get(asset).is_some_and(|hash| !hash.is_empty());
-    let all_released = RELEASE_ASSETS.iter().all(|asset| has(released, asset));
-    if !all_released {
-        return None;
-    }
-    RELEASE_ASSETS
-        .iter()
-        .copied()
-        .find(|asset| !has(held, asset))
-}
-
-fn pin_check(
-    pinned: Result<String, AdoptError>,
-    held: &LauncherPins,
-    released: &LauncherPins,
-) -> StatusCheck {
+fn pin_check(pinned: Result<String, AdoptError>) -> StatusCheck {
     match pinned {
-        Ok(version) if version_pin_matches_module(&version, MODULE_VERSION) => {
-            missing_pin_hash(held, released).map_or_else(
-                || {
-                    check(
-                        "pin",
-                        "ok",
-                        format!("dx {version} vs module {MODULE_VERSION}"),
-                        "dx status",
-                    )
-                },
-                |asset| {
-                    check(
-                        "pin",
-                        "warn",
-                        format!(
-                            "dx {version} has no sha256 for {asset}; launchers run dx through Bazel until .dx/pins is refreshed"
-                        ),
-                        "dx init --apply",
-                    )
-                },
-            )
-        }
+        Ok(version) if version_pin_matches_module(&version, MODULE_VERSION) => check(
+            "pin",
+            "ok",
+            format!("dx {version} vs module {MODULE_VERSION}"),
+            "dx status",
+        ),
         Ok(version) => check(
             "pin",
             "warn",
-            format!(
-                "dx {version} vs module {MODULE_VERSION}; launchers run dx through Bazel until .dx/pins is refreshed"
-            ),
-            "dx init --apply",
+            format!("MODULE.bazel pins rules_dx {version}; this dx is {MODULE_VERSION}"),
+            "dx upgrade",
         ),
         Err(_) => check(
             "pin",
             "warn",
-            format!(
-                "launchers run dx through Bazel until .dx/pins is refreshed (module {MODULE_VERSION})"
-            ),
+            format!("MODULE.bazel pins no rules_dx version (this dx is {MODULE_VERSION})"),
             "dx init --apply",
         ),
     }
@@ -228,10 +191,10 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
             "bazel",
             "warn",
             format!(
-                "unknown: bazel {} pinned in .bazelversion, no bazel or bazelisk on PATH; tools/dx fetches a pinned Bazelisk",
+                "unknown: bazel {} pinned in .bazelversion, no bazel or bazelisk on PATH; install Bazelisk",
                 text.trim()
             ),
-            "run tools/dx, which fetches a pinned Bazelisk",
+            "install Bazelisk",
         ),
         (Err(_), Some(found)) => check(
             "bazel",
@@ -242,8 +205,8 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
         (Err(_), None) => check(
             "bazel",
             "warn",
-            "unknown: no .bazelversion and no bazel or bazelisk on PATH; tools/dx fetches a pinned Bazelisk".to_owned(),
-            "write .bazelversion and run tools/dx, which fetches a pinned Bazelisk",
+            "unknown: no .bazelversion and no bazel or bazelisk on PATH; install Bazelisk".to_owned(),
+            "write .bazelversion and install Bazelisk",
         ),
     }
 }
@@ -581,7 +544,7 @@ fn exec_tools_check(root: &Path) -> StatusCheck {
 }
 
 fn init_plan_check(root: &Path) -> StatusCheck {
-    let hint = "tools/dx init";
+    let hint = "dx init";
     let plan = preflight(root, &render_consumer_module_setup());
     if !plan.applicable {
         return check(
@@ -621,14 +584,14 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
             .iter()
             .map(|path| format!("missing {path}"))
             .collect();
-        return Some(check("ide", "error", list.join("; "), "tools/dx sync"));
+        return Some(check("ide", "error", list.join("; "), "dx sync"));
     }
     if failed.is_empty() {
         return Some(check(
             "ide",
             "ok",
             "editor files are current".to_owned(),
-            "tools/dx sync",
+            "dx sync",
         ));
     }
     let names: Vec<String> = failed
@@ -642,7 +605,7 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
         "ide",
         "error",
         format!("failed: {}", names.join("; ")),
-        "tools/dx sync",
+        "dx sync",
     ))
 }
 
@@ -663,11 +626,7 @@ pub fn observed_status_checks(
         host_check(OS, ARCH),
         exec_tools_check(root),
         tools,
-        pin_check(
-            pinned,
-            &crate::read_version_pins(root).unwrap_or_default(),
-            &crate::release_pins(MODULE_VERSION).unwrap_or_default(),
-        ),
+        pin_check(pinned),
     ]);
     checks.extend(ide_check(root));
     checks
@@ -681,7 +640,6 @@ mod tests {
     use super::super::{MODULE_VERSION, StatusCheck};
     use super::{init_plan_check, pin_check, render_status_text, toolchain_check};
     use crate::preflight::full_consumer_setup;
-    use crate::{LauncherPins, RELEASE_ASSETS};
 
     #[test]
     fn old_pin_note_reads_bazel_versions_leniently() {
@@ -725,7 +683,7 @@ mod tests {
         let bad = super::ide_check(root).expect("error");
         assert_eq!(bad.status, "error");
         assert!(bad.detail.contains("typescript: boom"), "{}", bad.detail);
-        assert_eq!(bad.hint, "tools/dx sync");
+        assert_eq!(bad.hint, "dx sync");
         scratch.close().expect("cleanup");
     }
 
@@ -736,11 +694,7 @@ mod tests {
         fs::write(dir.join("MODULE.bazel"), full_consumer_setup()).expect("module");
         let checks = vec![
             toolchain_check(dir),
-            pin_check(
-                Ok(MODULE_VERSION.to_owned()),
-                &LauncherPins::default(),
-                &LauncherPins::default(),
-            ),
+            pin_check(Ok(MODULE_VERSION.to_owned())),
         ];
         let text = render_status_text(&checks);
         assert!(text.contains("pin: ok"), "{text}");
@@ -947,45 +901,25 @@ node.toolchain(node_version = pinned)
 
     #[test]
     fn pin_check_hints_the_write_for_an_empty_pin() {
-        let none = LauncherPins::default();
-        let check = pin_check(Ok(String::new()), &none, &none);
+        let check = pin_check(Ok(String::new()));
         assert_eq!(check.status, "warn");
-        assert_eq!(check.hint, "dx init --apply");
-    }
-
-    fn full_pins() -> LauncherPins {
-        let lines: Vec<String> = RELEASE_ASSETS
-            .iter()
-            .map(|asset| format!("{MODULE_VERSION} {} {asset}", "a".repeat(64)))
-            .collect();
-        LauncherPins::from_pin_lines(lines.iter().map(String::as_str)).expect("pins")
+        assert_eq!(check.hint, "dx upgrade");
     }
 
     #[test]
-    fn pin_check_needs_hashes_when_the_module_is_released() {
-        let ok = pin_check(Ok(MODULE_VERSION.to_owned()), &full_pins(), &full_pins());
-        assert_eq!(ok.status, "ok", "{}", ok.detail);
-        let bare = pin_check(
-            Ok(MODULE_VERSION.to_owned()),
-            &LauncherPins::default(),
-            &full_pins(),
-        );
-        assert_eq!(bare.status, "warn");
-        assert!(
-            bare.detail.contains(&format!(
-                "has no sha256 for {}; launchers run dx through Bazel",
-                RELEASE_ASSETS[0]
-            )),
-            "{}",
-            bare.detail
-        );
-        assert_eq!(bare.hint, "dx init --apply");
-        let unreleased = pin_check(
-            Ok(MODULE_VERSION.to_owned()),
-            &LauncherPins::default(),
-            &LauncherPins::default(),
-        );
-        assert_eq!(unreleased.status, "ok", "{}", unreleased.detail);
+    fn pin_check_reports_a_missing_module_pin() {
+        let check = pin_check(Err(crate::AdoptError::MissingVersionPin {
+            command: "dx init --apply".to_owned(),
+        }));
+        assert_eq!(check.status, "warn");
+        assert_eq!(check.hint, "dx init --apply");
+        assert!(!check.detail.contains(".dx/pins"), "{}", check.detail);
+    }
+
+    #[test]
+    fn pin_check_holds_when_the_module_matches_this_dx() {
+        let check = pin_check(Ok(MODULE_VERSION.to_owned()));
+        assert_eq!(check.status, "ok", "{}", check.detail);
     }
 
     #[test]

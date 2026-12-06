@@ -11,9 +11,9 @@ as a Swift module, and the Swift test frameworks.
 ## Commands
 
 ```sh
-tools/dx build //swift/tests/fixtures/swift_app/ledger/cli:ledger
-tools/dx run //swift/tests/fixtures/swift_app/ledger/cli:ledger -- tea=250 milk=120
-tools/dx test //swift/tests/fixtures/swift_app/...
+dx build //swift/tests/fixtures/swift_app/ledger/cli:ledger
+dx run //swift/tests/fixtures/swift_app/ledger/cli:ledger -- tea=250 milk=120
+dx test //swift/tests/fixtures/swift_app/...
 ```
 
 The run prints:

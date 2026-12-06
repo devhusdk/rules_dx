@@ -1,6 +1,6 @@
 # Contributing
 
-This page helps you change rules_dx and get your change merged. rules_dx runs everything through Bazel, the build tool that builds and tests each part of the repo. `tools/dx` is the repo's own copy of `dx`.
+This page helps you change rules_dx and get your change merged. rules_dx runs everything through Bazel, the build tool that builds and tests each part of the repo. `dx` is the repo's own copy of `dx`.
 
 Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` before you add or move a language.
 
@@ -17,7 +17,7 @@ Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` 
 3. Let the formatters and linters fix what they can:
 
    ```sh
-   tools/dx check --apply --affected
+   dx check --apply --affected
    ```
 
    `--affected` limits the run to the Bazel targets your change reaches. A target is one buildable thing, like a library or a test, named by a label such as `//cli/cli:dx`.
@@ -25,7 +25,7 @@ Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` 
 4. Run the tests your change reaches:
 
    ```sh
-   tools/dx test --affected
+   dx test --affected
    ```
 
 5. Check that generated files are up to date:
@@ -37,34 +37,34 @@ Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` 
 6. Run the gate before you open the pull request:
 
    ```sh
-   tools/dx check --affected
+   dx check --affected
    ```
 
 7. Push and open the pull request.
 
 Warnings count as errors. Library crates return typed errors; only binaries turn them into exit codes.
 
-To run everything, use `tools/dx test //...`. `//...` means every target in the repo, so this takes a long time.
+To run everything, use `dx test //...`. `//...` means every target in the repo, so this takes a long time.
 
 ### Work in a slot
 
 A slot is a second checkout with its own branch and Bazel server. Use one to keep a change, or an agent, apart from your clone:
 
 ```sh
-tools/dx worktree add <branch>
+dx worktree add <branch>
 ```
 
 Run the same steps in the path it prints. Free the slot once the pull request is open:
 
 ```sh
-tools/dx worktree release
+dx worktree release
 ```
 
 ## What CI runs
 
-A pull request runs `check (<host>)` on every platform. Each runs `tools/dx check --affected` against the pull request base, so it checks and tests only the targets your change reaches. A docs-only change runs only the docs checks. When your change reaches a file rules_dx ships or `e2e/`, `e2e (<host>)` runs the `e2e` workspace on every platform; otherwise it passes at once. The merge queue and push to `main` run the same jobs.
+A pull request runs `check (<host>)` on every platform. Each runs `dx check --affected` against the pull request base, so it checks and tests only the targets your change reaches. A docs-only change runs only the docs checks. When your change reaches a file rules_dx ships or `e2e/`, `e2e (<host>)` runs the `e2e` workspace on every platform; otherwise it passes at once. The merge queue and push to `main` run the same jobs.
 
-The full `tools/dx check`, every test and the `e2e` consumer run every night on every platform. A failed nightly opens the issue `nightly CI failed`. To start that run on a branch, dispatch `ci.yml`:
+The full `dx check`, every test and the `e2e` consumer run every night on every platform. A failed nightly opens the issue `nightly CI failed`. To start that run on a branch, dispatch `ci.yml`:
 
 ```sh
 gh workflow run ci.yml --ref <branch>
@@ -91,32 +91,32 @@ A second run for the same platform, task and scope on one commit replaces the st
 A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion`, a `pins.json` or `zig/private/sdk_versions.json` refreshes `MODULE.bazel.lock` in the same pull request. `dx check --apply`, `dx update --apply` and the version bump do it for you:
 
 ```bash
-tools/dx check --apply --affected
+dx check --apply --affected
 ```
 
 Commit the lock. Check that it matches a from-scratch record without writing:
 
 ```bash
-tools/dx run //tools/testing:locks -- --check
+dx run //tools/testing:locks -- --check
 ```
 
-`tools/dx` registers a git merge driver for the lock. When two branches edit different entries of `MODULE.bazel.lock`, the merge combines them. When both edit the same entry, the merge drops that entry, exits 0 and prints a hint; run `tools/dx check --apply` to regenerate it and commit the result. A `lockFileVersion` that differs between the three sides stops the merge with the same hint. Without a built `dx`, the driver takes the incoming lock whole and prints the same hint.
+`dx` registers a git merge driver for the lock. When two branches edit different entries of `MODULE.bazel.lock`, the merge combines them. When both edit the same entry, the merge drops that entry, exits 0 and prints a hint; run `dx check --apply` to regenerate it and commit the result. A `lockFileVersion` that differs between the three sides stops the merge with the same hint. Without a built `dx`, the driver takes the incoming lock whole and prints the same hint.
 
 ## Use the remote cache
 
-A remote cache lets Bazel reuse results that other machines already built. Export your BuildBuddy API key, and `tools/dx` reads the remote cache from then on:
+A remote cache lets Bazel reuse results that other machines already built. Export your BuildBuddy API key, and `dx` reads the remote cache from then on:
 
 ```sh
 export BUILDBUDDY_API_KEY=<key>
-tools/dx test --affected
+dx test --affected
 ```
 
-Outside CI, when `BUILDBUDDY_API_KEY` or `REMOTE_CACHE_HEADER` is set, `tools/dx` and `tools\dx.cmd` write `common --config=bb-ro` to `.dx/local/remote_cache.bazelrc`, which `.bazelrc` imports. The file holds no key. Without a key they delete it, so builds run without the remote cache. `--config=bb-ro` reads the cache without writing to it, and builds an action on this machine when the cache fails or does not answer.
+Outside CI, when `BUILDBUDDY_API_KEY` or `REMOTE_CACHE_HEADER` is set, `dx` and `tools\dx.cmd` write `common --config=bb-ro` to `.dx/local/remote_cache.bazelrc`, which `.bazelrc` imports. The file holds no key. Without a key they delete it, so builds run without the remote cache. `--config=bb-ro` reads the cache without writing to it, and builds an action on this machine when the cache fails or does not answer.
 
 To write to the cache too, add `--config=bb`:
 
 ```sh
-tools/dx test --affected -- --config=bb
+dx test --affected -- --config=bb
 ```
 
 `--config=bb` reads the key from the environment through `tools/buildbuddy-credential-helper.sh` on Linux and macOS. Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
@@ -125,25 +125,17 @@ tools/dx test --affected -- --config=bb
 
 Use these steps when you or an agent start from a fresh Linux checkout, such as a cloud agent container.
 
-1. Build dx once. If the environment has a setup script, put this line in it:
+1. Install Bazelisk as `bazel` and the global `dx` (or build dx once with `bazel run //cli/cli:dx -- --version`). In this repo `dx` always builds from source and never uses a prebuilt. If the environment has a setup script, put this line in it:
 
    ```sh
-   tools/dx --version
+   dx --version
    ```
 
-   With a read-only key in `BUILDBUDDY_API_KEY` and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. To see the `remote cache hit` count of the launcher's build of dx:
+   With a read-only key in `BUILDBUDDY_API_KEY` and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
 
-   ```sh
-   export DX_LAUNCHER_BAZEL_FLAGS='--ui_event_filters=+info'
-   ```
+   With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 3 minutes.
 
-   When `bazel` is not on `PATH`, `tools/dx` downloads the Bazelisk pinned in `tools/bazelisk/pin.env` from GitHub, checks its sha256 and keeps it in `~/.cache/dx/bazelisk`. That Bazelisk fetches Bazel from GitHub releases too, unless you set `BAZELISK_BASE_URL`. Without the remote cache, on 4 CPUs and 8 GB of memory, the first `tools/dx --version` takes about 9 minutes, including the Bazelisk and Bazel downloads. It uses up to 4.5 GB of memory and about 7 GB of disk.
-
-   With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first `tools/dx --version` takes about 3 minutes.
-
-   A release checkout skips that build. When `cli/prebuilt/pins.bzl` pins a release and the checkout is that release, a git checkout at tag `v<DX_VERSION>` with no edits to tracked files or a release archive, `tools/dx` on Linux and `tools\dx.cmd` on Windows download the released `dx` from GitHub releases, check its sha256 and keep it in `~/.cache/dx/prebuilt`, or in `%LOCALAPPDATA%\dx\prebuilt` on Windows when `HOME` is not set. Any other checkout builds `dx` from source. If the download fails, the launcher builds from source too.
-
-   The first run needs these hosts: `github.com` and `release-assets.githubusercontent.com` for the Bazelisk and Bazel downloads, and `bcr.bazel.build`, the Bazel module registry. If the network blocks one, `tools/dx` stops with a line that names the host; allow it in the container's network settings.
+   The first run needs these hosts: `github.com` and `release-assets.githubusercontent.com` for the Bazel downloads, and `bcr.bazel.build`, the Bazel module registry. If the network blocks one, `dx` stops with a line that names the host; allow it in the container's network settings.
 
    GitHub source archives also come from `mirror.bazel.build` and `bcr.cloudflaremirrors.com`. `tools/workspace/downloader.cfg` tries those first, so a proxy that blocks `github.com/<owner>/<repo>/archive/` or `codeload.github.com` needs no other step.
 
@@ -151,8 +143,8 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
 
    ```sh
    ~/.cache/dx/bazelisk/*/bazel shutdown
-   cd "$(tools/dx worktree add <branch> --create=origin/main --path-only)"
-   tools/dx --version
+   cd "$(dx worktree add <branch> --create=origin/main --path-only)"
+   dx --version
    ```
 
    The slot gets a copy of your `user.bazelrc`. The copy leaves out `startup` lines that set `--output_base`.
@@ -160,7 +152,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
 3. Run one test:
 
    ```sh
-   tools/dx test //cli/path:dx_path_test
+   dx test //cli/path:dx_path_test
    ```
 
    After step 1, on 4 CPUs and 8 GB of memory, this takes about 11 seconds.
@@ -169,7 +161,7 @@ Until dx is built, the hooks in `.claude/settings.json` let commands run without
 
 Without user namespaces, Bazel uses `processwrapper-sandbox` instead of `linux-sandbox` on its own. You need no flag.
 
-Without a key, the remote cache returns no hits, so leave `--config=bb` and `--config=ci` off. With a key, `tools/dx` already turns on `--config=bb-ro`.
+Without a key, the remote cache returns no hits, so leave `--config=bb` and `--config=ci` off. With a key, `dx` already turns on `--config=bb-ro`.
 
 ## Add a language
 
@@ -190,7 +182,7 @@ A Bazel module is a dependency declared with `bazel_dep` in `MODULE.bazel`. For 
 To bump one, run this. It moves the floor and the tested version together:
 
 ```sh
-tools/dx update --apply bazel:<dep> <version>
+dx update --apply bazel:<dep> <version>
 ```
 
 Then run the check:
@@ -242,6 +234,6 @@ Filters: [user issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+
 
 ## The local dx copy
 
-`.dx/local/launcher` holds a copy (about 50 MB) of the last dx you built. `tools/dx worktree add`, `release` and `hook` run that copy without rebuilding, so they never wait on Bazel. Any other `tools/dx` command, or `bazel build //dx/launch:dx`, rebuilds dx first when its source changed. Both launchers run dx from the copy, so a running dx never locks `bazel-bin`; `dx.exe.old.*` files may stay while an old dx is still running.
+`.dx/local/launcher` holds a copy (about 50 MB) of the last dx you built. `dx worktree add`, `release` and `hook` run that copy without rebuilding, so they never wait on Bazel. Any other `dx` command, or `bazel build //dx/launch:dx`, rebuilds dx first when its source changed. Dx runs from the copy, so a running dx never locks `bazel-bin`; `dx.exe.old.*` files may stay while an old dx is still running.
 
-You can delete the copy any time; `tools/dx` recreates it. `tools/dx worktree prune --apply --bases` drops it in free slots.
+You can delete the copy any time; `dx` recreates it. `dx worktree prune --apply --bases` drops it in free slots.

@@ -1,4 +1,5 @@
-use super::{AdoptError, DX_VERSION, release_pins};
+use super::AdoptError;
+use crate::DX_VERSION;
 use crate::Ownership;
 use crate::families;
 use alloc::collections::BTreeSet;
@@ -22,7 +23,7 @@ pub(crate) const DEVCONTAINER_JSON: &str = concat!(
     "    \"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
     "  ],\n",
     "  \"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
-    "  \"postCreateCommand\": \"tools/dx sync\"\n",
+    "  \"postCreateCommand\": \"dx sync\"\n",
     "}\n",
 );
 
@@ -46,28 +47,6 @@ pub(crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
 pub(crate) const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
 
 pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
-
-const EDITORCONFIG_CONTENT: &str = concat!(
-    "root = true\n",
-    "\n",
-    "[*]\n",
-    "end_of_line = lf\n",
-    "insert_final_newline = true\n",
-    "charset = utf-8\n",
-    "indent_style = space\n",
-    "\n",
-    "[*.{rs,py,java,kt,kts,cs}]\n",
-    "indent_size = 4\n",
-    "\n",
-    "[{BUILD,*.bzl,*.bazel,*.star,*.yaml,*.yml,*.json,*.ts,*.tsx}]\n",
-    "indent_size = 2\n",
-    "\n",
-    "[*.go]\n",
-    "indent_style = tab\n",
-    "\n",
-    "[{Makefile,makefile,GNUmakefile,*.mk}]\n",
-    "indent_style = tab\n",
-);
 
 const GITATTRIBUTES_CONTENT: &str = concat!(
     "* text=auto eol=lf\n",
@@ -842,11 +821,6 @@ fn plan_init_files_full(
     drop(validate_init_module(module_name)?);
     let mut files = vec![
         ScaffoldFile {
-            content: release_pins(DX_VERSION)?.to_lines(DX_VERSION),
-            kind: FileKind::Generated,
-            path: ".dx/pins".to_owned(),
-        },
-        ScaffoldFile {
             content: DEVCONTAINER_JSON.to_owned(),
             kind: FileKind::DevcontainerPins,
             path: ".devcontainer/devcontainer.json".to_owned(),
@@ -855,11 +829,6 @@ fn plan_init_files_full(
             content: with_header(Ownership::Lines, ".bazelignore", &bazelignore_content()),
             kind: FileKind::Bazelignore,
             path: ".bazelignore".to_owned(),
-        },
-        ScaffoldFile {
-            content: with_header(Ownership::Once, ".editorconfig", EDITORCONFIG_CONTENT),
-            kind: FileKind::WriteOnce,
-            path: ".editorconfig".to_owned(),
         },
         ScaffoldFile {
             content: with_header(Ownership::Once, ".gitattributes", GITATTRIBUTES_CONTENT),
@@ -1222,10 +1191,8 @@ mod tests {
             .map(|file| file.path)
             .collect();
         let mut want = [
-            ".dx/pins",
             ".devcontainer/devcontainer.json",
             ".bazelignore",
-            ".editorconfig",
             ".gitattributes",
             ".envrc",
             ".vscode/settings.json",
@@ -1411,7 +1378,7 @@ mod tests {
             "workflow_dispatch",
             "contents: write",
             "pull-requests: write",
-            "tools/dx update --pr",
+            "dx update --pr",
             "DX_UPDATE_APP_ID",
             "DX_UPDATE_APP_PRIVATE_KEY",
             "::warning::",
@@ -1487,7 +1454,7 @@ mod tests {
                 .expect("cache mount")
                 .contains("type=volume")
         );
-        assert_eq!(parsed["postCreateCommand"], "tools/dx sync");
+        assert_eq!(parsed["postCreateCommand"], "dx sync");
     }
 
     #[test]
@@ -1738,8 +1705,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(&root).expect("tmp");
         let first = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
-        assert!(first.iter().any(|item| item == ".dx/pins"));
-        assert!(root.join(".dx/pins").exists());
+        assert!(first.iter().any(|item| item == ".gitattributes"));
         fs::write(root.join(".envrc"), "custom\n").expect("custom");
         let second = entries(|sink| apply_init(&root, "demo", sink)).expect("init again");
         assert!(second.iter().any(|item| item == "refused:.envrc"));
@@ -1751,21 +1717,38 @@ mod tests {
     }
 
     #[test]
-    fn editorconfig_and_gitattributes_are_written_once() {
+    fn gitattributes_is_written_once() {
         let scratch = dx_test_scratch::scratch("dx-adopt-editor-files-").unwrap();
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(&root).expect("tmp");
         let first = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
-        for path in [".editorconfig", ".gitattributes"] {
-            assert!(first.iter().any(|item| item == path), "{path}");
-        }
-        fs::write(root.join(".editorconfig"), "mine\n").expect("custom");
+        assert!(first.iter().any(|item| item == ".gitattributes"));
+        fs::write(root.join(".gitattributes"), "mine\n").expect("custom");
         let second = entries(|sink| apply_init(&root, "demo", sink)).expect("init again");
-        assert!(second.iter().any(|item| item == "refused:.editorconfig"));
+        assert!(second.iter().any(|item| item == "refused:.gitattributes"));
         assert_eq!(
-            fs::read_to_string(root.join(".editorconfig")).expect("read"),
+            fs::read_to_string(root.join(".gitattributes")).expect("read"),
             "mine\n"
         );
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn init_writes_no_launcher_pin_or_editorconfig_files() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-no-launchers-").unwrap();
+        let root = scratch.path().to_path_buf();
+        let wrote = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
+        for path in [
+            "tools/dx",
+            "tools/dx.cmd",
+            "tools/bazel",
+            "tools/bazel.bat",
+            ".editorconfig",
+            ".dx/pins",
+        ] {
+            assert!(!wrote.iter().any(|item| item == path), "{path}");
+            assert!(!root.join(path).exists(), "{path}");
+        }
         scratch.close().expect("cleanup");
     }
 
@@ -1789,29 +1772,6 @@ mod tests {
         ] {
             assert!(attributes.lines().any(|row| row == line), "{line}");
         }
-        let editorconfig = text(".editorconfig");
-        assert!(editorconfig.contains("end_of_line = lf\n"));
-        assert!(editorconfig.contains("[*.go]\nindent_style = tab\n"));
-        assert!(
-            editorconfig.contains("[{Makefile,makefile,GNUmakefile,*.mk}]\nindent_style = tab\n")
-        );
-    }
-
-    #[test]
-    fn the_version_pin_is_generated_and_rewritten_when_stale() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-pin-").unwrap();
-        let root = scratch.path().to_path_buf();
-        let pin = root.join(".dx/pins");
-        let _unused: Vec<String> = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
-        let expected = crate::release_pins(DX_VERSION)
-            .expect("pins")
-            .to_lines(DX_VERSION);
-        assert_eq!(fs::read_to_string(&pin).expect("read"), expected);
-        fs::write(&pin, "0.0.0\n").expect("stale");
-        let again = entries(|sink| apply_init(&root, "demo", sink)).expect("init again");
-        assert!(again.iter().any(|item| item == ".dx/pins"));
-        assert_eq!(fs::read_to_string(&pin).expect("read"), expected);
-        scratch.close().expect("cleanup");
     }
 
     #[test]
@@ -2463,7 +2423,7 @@ mod tests {
         fs::write(root.join(".envrc"), "mine\n").expect("handwritten");
         let init = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
         assert!(init.contains(&"refused:.envrc".to_owned()), "{init:?}");
-        assert!(init.contains(&".dx/pins".to_owned()), "{init:?}");
+        assert!(init.contains(&".gitattributes".to_owned()), "{init:?}");
         assert_eq!(fs::read_to_string(root.join(".envrc")).unwrap(), "mine\n");
         scratch.close().expect("cleanup");
     }

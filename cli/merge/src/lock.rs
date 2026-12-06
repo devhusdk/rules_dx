@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 const UNIT_DEPTH: usize = 3;
-const REFRESH: &str = "tools/dx check --apply";
+const REFRESH: &str = "dx check --apply";
 
 /// `LockError`.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

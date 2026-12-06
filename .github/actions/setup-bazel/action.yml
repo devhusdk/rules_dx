@@ -184,3 +184,15 @@ runs:
       run: |
         path="$(bazel info repository_cache)"
         echo "path=$path" >> "$GITHUB_OUTPUT"
+    - name: Put dx on PATH in the rules_dx repository
+      shell: bash
+      run: |
+        # This repository never uses a prebuilt dx: build it from source.
+        if grep -qs '^    name = "rules_dx",$' MODULE.bazel && [ -f cli/cli/BUILD.bazel ]; then
+          bazel build --lockfile_mode=error //cli/cli:dx
+          built="$(bazel cquery --lockfile_mode=error --output=files //cli/cli:dx | grep -v '\.pdb$' | head -n 1)"
+          bin="$RUNNER_TEMP/dx-path"
+          mkdir -p "$bin"
+          cp "$(bazel info execution_root)/$built" "$bin/dx$([ "$RUNNER_OS" = Windows ] && echo .exe)"
+          echo "$bin" >> "$GITHUB_PATH"
+        fi

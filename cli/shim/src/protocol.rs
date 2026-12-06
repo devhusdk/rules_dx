@@ -19,8 +19,6 @@ pub(crate) const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
 /// The version of this shim.
 pub const SHIM_VERSION: &str = "0.0.3";
 pub(crate) const SUPPORTED: &str = "linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64";
-/// Where a workspace pins the sha256 of each release asset.
-pub const VERSION_FILE: &str = ".dx/pins";
 const SYSCTL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Looks up an environment variable by name.
@@ -37,12 +35,9 @@ pub(crate) enum VersionSource {
 /// The route a launch takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Route {
-    Bazel,
+    Bazel { own: bool },
     Env(String),
-    Module {
-        pins: Option<String>,
-        version: String,
-    },
+    Module { version: String },
 }
 
 /// A launch failure with the process exit code to report.
@@ -123,18 +118,44 @@ fn read_optional(path: &Path) -> Result<Option<String>, LaunchError> {
     }
 }
 
-/// The sha256 pinned for `version` and `asset`, when `text` pins one.
+/// The arguments of each `call` in `body`, up to its first closing parenthesis, without spaces.
+fn call_args<'src>(body: &'src str, call: &'src str) -> impl Iterator<Item = String> + 'src {
+    body.split(call).skip(1).map(|rest| {
+        rest.split(')')
+            .next()
+            .unwrap_or("")
+            .split_whitespace()
+            .collect()
+    })
+}
+
+/// Whether the `module(...)` call names the `rules_dx` repository itself.
+fn is_rules_dx_module(body: &str) -> bool {
+    body.lines().any(|line| line.starts_with("module("))
+        && call_args(body, "module(").any(|args| {
+            args.starts_with("name=\"rules_dx\"") || args.contains(",name=\"rules_dx\"")
+        })
+}
+
+fn overrides_rules_dx(body: &str) -> bool {
+    ["local_path_override(", "git_override(", "archive_override("]
+        .iter()
+        .any(|call| call_args(body, call).any(|args| args.contains("module_name=\"rules_dx\"")))
+}
+
+/// Whether `dx` must be built from source for a `MODULE.bazel`.
+///
+/// `Some(true)` is the `rules_dx` repository itself, `Some(false)` a workspace that overrides
+/// the `rules_dx` source with a local path, git or archive override.
 #[inline]
 #[must_use]
-pub fn pinned_hash(text: &str, version: &str, asset: &str) -> Option<String> {
-    without_bom(text).lines().find_map(|line| {
-        let fields: Vec<&str> = line.trim_end_matches('\r').split_whitespace().collect();
-        let [line_version, hash, line_asset] = fields[..] else {
-            return None;
-        };
-        let is_hash = hash.len() == 64 && hash.chars().all(|ch| ch.is_ascii_hexdigit());
-        (line_version == version && line_asset == asset && is_hash).then(|| hash.to_owned())
-    })
+pub fn module_source(text: &str) -> Option<bool> {
+    let body = without_bom(text);
+    if is_rules_dx_module(body) {
+        Some(true)
+    } else {
+        overrides_rules_dx(body).then_some(false)
+    }
 }
 
 /// The `rules_dx` version a `MODULE.bazel` depends on, when it is a plain release.
@@ -142,12 +163,7 @@ pub fn pinned_hash(text: &str, version: &str, asset: &str) -> Option<String> {
 #[must_use]
 pub fn module_version(text: &str) -> Option<String> {
     let body = without_bom(text);
-    let names_rules_dx = body.lines().any(|line| {
-        line.split_once("module_name")
-            .and_then(|(_, rest)| rest.trim_start().strip_prefix('='))
-            .is_some_and(|rest| rest.trim_start().starts_with("\"rules_dx\""))
-    });
-    if names_rules_dx {
+    if module_source(body).is_some() {
         return None;
     }
     let mut deps = body.lines().filter_map(|line| {
@@ -184,16 +200,15 @@ pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, 
         return Ok(Route::Env(value));
     }
     let Some(module) = find_module_file(cwd) else {
-        return Ok(Route::Bazel);
+        return Ok(Route::Bazel { own: false });
     };
-    let Some(version) = read_optional(&module)?.and_then(|text| module_version(&text)) else {
-        return Ok(Route::Bazel);
-    };
-    let pins = match module.parent() {
-        Some(root) => read_optional(&root.join(VERSION_FILE))?,
-        None => None,
-    };
-    Ok(Route::Module { pins, version })
+    let text = read_optional(&module)?.unwrap_or_default();
+    if let Some(own) = module_source(&text) {
+        return Ok(Route::Bazel { own });
+    }
+    Ok(module_version(&text).map_or(Route::Bazel { own: false }, |version| Route::Module {
+        version,
+    }))
 }
 
 pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {
@@ -225,7 +240,7 @@ pub fn platform(os: &str, arch: &str) -> Option<Platform> {
 
 pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
     LaunchError::failure(format!(
-        "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run @rules_dx//dx/launch:dx -- ..."
+        "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run @rules_dx//:dx -- ..."
     ))
 }
 

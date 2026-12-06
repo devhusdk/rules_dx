@@ -5,8 +5,8 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 ## One command
 
 - `dx init --apply` is the only setup command. It runs in an empty directory, a source tree with no Bazel files, and an existing Bazel repo.
-- After it exits 0, `tools/dx test //...` passes with no file edited by hand.
-- It writes `MODULE.bazel`, `.bazelversion`, `.bazelrc`, the root `BUILD.bazel` and the `tools/dx` launcher when they are missing.
+- After it exits 0, `dx test //...` passes with no file edited by hand.
+- It writes `MODULE.bazel`, `.bazelversion`, `.bazelrc`, the root `BUILD.bazel` and the `dx` launcher when they are missing.
 - It detects languages from the `file_extensions` and `manifests` in each `<lang>/lang.json`.
 - It runs `dx generate` as its last step. `dx generate` writes every `BUILD.bazel` and every missing lockfile.
 - A second run changes no file.

@@ -1,17 +1,10 @@
-use std::env::var_os;
 use std::fs;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use dx_atomic_fs::write_atomic;
 use dx_error::DxError;
-use dx_error::stdio::eprint_line;
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes};
-use dx_path::state::DX_DIR;
 
 use super::AdoptError;
-use crate::launcher::RELEASE_ASSETS;
-use crate::{LauncherPins, init_apply_command, release_pins};
 
 /// Dx version.
 pub const DX_VERSION: &str = "0.0.3";
@@ -89,119 +82,15 @@ pub fn version_pin_matches_module(dx_version: &str, module_version: &str) -> boo
     dx == module
 }
 
-/// Read version pin.
+/// The `rules_dx` version `MODULE.bazel` depends on, which is the dx version this workspace runs.
 ///
 /// # Errors
 ///
-/// Returns an error when the pin file is missing or unreadable.
+/// Returns an error when `MODULE.bazel` does not declare a `rules_dx` version.
 #[inline]
 pub fn read_version_pin(root: &Path) -> Result<String, AdoptError> {
-    let raw = read_pin_file(root)?;
-    let first = raw.lines().next().unwrap_or_default();
-    Ok(first
-        .split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_owned())
-}
-
-/// Read version pins.
-///
-/// # Errors
-///
-/// Returns an error when the pin file is missing or unreadable.
-#[inline]
-pub fn read_version_pins(root: &Path) -> Result<LauncherPins, AdoptError> {
-    let raw = read_pin_file(root)?;
-    LauncherPins::from_pin_lines(raw.lines())
-}
-
-fn read_pin_file(root: &Path) -> Result<String, AdoptError> {
-    fs::read_to_string(root.join(".dx/pins")).map_err(|err| {
-        if err.kind() == ErrorKind::NotFound {
-            AdoptError::MissingVersionPin {
-                command: init_apply_command(root),
-            }
-        } else {
-            AdoptError::ReadVersionPin {
-                detail: format!(".dx/pins: {err}"),
-            }
-        }
-    })
-}
-
-/// Write version pin.
-///
-/// # Errors
-///
-/// Returns an error when the pins cannot be resolved or written.
-#[inline]
-pub fn write_version_pin(root: &Path, version: &str) -> Result<(), AdoptError> {
-    write_version_pins(root, version, &release_pins(version)?)
-}
-
-/// Refresh stale pins.
-#[inline]
-pub fn refresh_stale_pins<F>(workspace: Option<&Path>, module_version: &str, load_pins: F)
-where
-    F: FnOnce() -> Result<LauncherPins, AdoptError>,
-{
-    let Some(root) = workspace else { return };
-    if matches!(
-        read_version_pin(root),
-        Err(AdoptError::MissingVersionPin { command: _command })
-    ) {
-        return;
-    }
-    let has_all_hashes = |held: &LauncherPins| {
-        RELEASE_ASSETS
-            .iter()
-            .all(|asset| held.get(asset).is_some_and(|hash| !hash.is_empty()))
-    };
-    if read_version_pin(root).is_ok_and(|pin| pin == module_version)
-        && read_version_pins(root).is_ok_and(|held| has_all_hashes(&held))
-    {
-        return;
-    }
-    let Ok(fresh) = load_pins() else { return };
-    if !has_all_hashes(&fresh) {
-        return;
-    }
-    if let Err(error) = write_version_pins(root, module_version, &fresh) {
-        eprint_line(format_args!("dx: cannot refresh the version pins: {error}"));
-    }
-}
-
-/// Refresh stale pins from env.
-#[inline]
-pub fn refresh_stale_pins_from_env() {
-    let workspace = var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
-    refresh_stale_pins(workspace.as_deref(), MODULE_VERSION, || {
-        release_pins(MODULE_VERSION)
-    });
-}
-
-/// Write version pins.
-///
-/// # Errors
-///
-/// Returns an error when the version is empty or the pin file cannot be written.
-#[inline]
-pub fn write_version_pins(
-    root: &Path,
-    version: &str,
-    pins: &LauncherPins,
-) -> Result<(), AdoptError> {
-    if version.is_empty() {
-        return Err(AdoptError::EmptyVersion);
-    }
-    let dir = root.join(DX_DIR);
-    fs::create_dir_all(&dir).map_err(|err| AdoptError::CreateDxDir {
-        detail: err.to_string(),
-    })?;
-    let text = pins.to_lines(version);
-    write_atomic(&dir.join("pins"), text.as_bytes()).map_err(|err| AdoptError::WriteVersionPin {
-        detail: err.to_string(),
+    module_rules_dx_version(root).ok_or_else(|| AdoptError::MissingVersionPin {
+        command: "dx init --apply".to_owned(),
     })
 }
 
@@ -505,68 +394,6 @@ mod tests {
 
     use super::consumer_setup::parse_consumer_setup;
     use super::*;
-
-    fn full_pins() -> LauncherPins {
-        let lines: Vec<String> = RELEASE_ASSETS
-            .iter()
-            .map(|asset| format!("{}  {asset}\n", "a".repeat(64)))
-            .collect();
-        let text = lines.concat();
-        LauncherPins::from_sha256sums(&text).expect("pins")
-    }
-
-    fn pins_dir(content: Option<&str>) -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("refresh-pins").unwrap();
-        if let Some(content) = content {
-            dx_test_scratch::write(dir.path(), ".dx/pins", content).unwrap();
-        }
-        dir
-    }
-
-    fn pins_text(dir: &dx_test_scratch::TempDir) -> Option<String> {
-        fs::read_to_string(dir.path().join(".dx/pins")).ok()
-    }
-
-    #[test]
-    fn refresh_rewrites_a_stale_pin_file() {
-        let dir = pins_dir(Some("1.0.0\n"));
-        refresh_stale_pins(Some(dir.path()), "2.0.0", || Ok(full_pins()));
-        assert_eq!(pins_text(&dir).unwrap(), full_pins().to_lines("2.0.0"));
-    }
-
-    #[test]
-    fn refresh_leaves_the_tree_alone_when_it_cannot_help() {
-        let dir = pins_dir(Some("1.0.0\n"));
-        refresh_stale_pins(Some(dir.path()), "2.0.0", || Ok(LauncherPins::unreleased()));
-        refresh_stale_pins(Some(dir.path()), "2.0.0", || Err(AdoptError::EmptyVersion));
-        refresh_stale_pins(None, "2.0.0", || Ok(full_pins()));
-        assert_eq!(pins_text(&dir).unwrap(), "1.0.0\n");
-        let missing = pins_dir(None);
-        refresh_stale_pins(Some(missing.path()), "2.0.0", || Ok(full_pins()));
-        assert_eq!(pins_text(&missing), None);
-        let bare = pins_dir(Some("2.0.0\n"));
-        refresh_stale_pins(
-            Some(bare.path()),
-            "2.0.0",
-            || Ok(LauncherPins::unreleased()),
-        );
-        assert_eq!(pins_text(&bare).unwrap(), "2.0.0\n");
-    }
-
-    #[test]
-    fn refresh_skips_a_current_file_without_reading_pins() {
-        let text = full_pins().to_lines("2.0.0");
-        let dir = pins_dir(Some(&text));
-        refresh_stale_pins(Some(dir.path()), "2.0.0", || panic!("pins read"));
-        assert_eq!(pins_text(&dir).unwrap(), text);
-    }
-
-    #[test]
-    fn refresh_heals_a_bare_version_line() {
-        let dir = pins_dir(Some("2.0.0\n"));
-        refresh_stale_pins(Some(dir.path()), "2.0.0", || Ok(full_pins()));
-        assert_eq!(pins_text(&dir).unwrap(), full_pins().to_lines("2.0.0"));
-    }
 
     #[test]
     fn pin_holds_only_on_equal_nonempty_versions() {

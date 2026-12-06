@@ -58,7 +58,7 @@ mod tests {
         };
         assert_eq!(
             detail,
-            "no such file; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status"
+            "no such file; install Bazelisk as `bazel`, then run dx status"
         );
         let denied = io::Error::new(io::ErrorKind::PermissionDenied, "denied");
         let QueryFailure::Launch {
@@ -488,7 +488,7 @@ impl QueryFailure {
         let mut detail = error.to_string();
         if error.kind() == io::ErrorKind::NotFound {
             detail.push_str(
-                "; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status",
+                "; install Bazelisk as `bazel`, then run dx status",
             );
         }
         Self::Launch { detail }

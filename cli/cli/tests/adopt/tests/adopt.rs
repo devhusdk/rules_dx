@@ -104,7 +104,7 @@ fn init_in_an_empty_dir() {
     init(&root, &home);
     for file in [
         ".dx/pins",
-        "tools/dx",
+        "dx",
         "tools/dx.cmd",
         "MODULE.bazel",
         ".bazelversion",
@@ -217,7 +217,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
         .expect(".dx/pins names the dx version")
         .to_owned();
     let older = "0.0.0-older";
-    let launchers = [root.join("tools/dx"), root.join("tools/dx.cmd")];
+    let launchers = [root.join("dx"), root.join("tools/dx.cmd")];
     let fresh: Vec<String> = launchers.iter().map(|path| read(path)).collect();
     write(&version_file, &format!("{older}\n"));
     let module_file = root.join("MODULE.bazel");

@@ -472,7 +472,7 @@ fn warnings_flag(repo: &str, on: bool) -> String {
 pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     let mut out = format!(
         "{HEADER_MARKER}, do not edit.\n\
-         # Regenerate: `tools/dx init --apply`.\n"
+         # Regenerate: `dx init --apply`.\n"
     );
     for (title, groups) in SECTIONS {
         writeln!(out, "\n# {title}").unwrap_or_default();
@@ -834,7 +834,7 @@ mod tests {
             lines.next(),
             Some("# Vendored Bazel execution preset -- GENERATED, do not edit.")
         );
-        assert_eq!(lines.next(), Some("# Regenerate: `tools/dx init --apply`."));
+        assert_eq!(lines.next(), Some("# Regenerate: `dx init --apply`."));
         assert!(rendered.starts_with(HEADER_MARKER));
         assert!(rendered.ends_with('\n'));
         assert!(!rendered.ends_with("\n\n"));

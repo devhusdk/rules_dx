@@ -11,7 +11,7 @@ if [ "${serial}" != "emulator-5554" ]; then
 fi
 root="${BUILD_WORKSPACE_DIRECTORY:-$(pwd)}"
 cd "${root}" || exit 2
-DX="${root}/tools/dx"
+DX="$(command -v dx)" || { echo "device_run: dx is not on PATH" >&2; exit 2; }
 if [ ! -x "${DX}" ]; then
     echo "device_run: run from the repository root" >&2
     exit 2

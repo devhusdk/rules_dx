@@ -285,7 +285,7 @@ fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> String {
     let python_active = active
         .iter()
         .any(|plugin| plugin.name == python::PLUGIN.name);
-    let mut files = vec![".dx/pins", "MODULE.bazel", "MODULE.bazel.lock"];
+    let mut files = vec!["MODULE.bazel", "MODULE.bazel.lock"];
     if python_active && !python_lock.is_empty() {
         files.push(python_lock);
     }
@@ -564,19 +564,18 @@ mod tests {
     }
 
     #[test]
-    fn second_run_skips_bazel_and_a_new_pin_runs_it_again() {
+    fn second_run_skips_bazel_and_a_new_module_runs_it_again() {
         let scratch = dx_test_scratch::scratch("dx-ide-skip-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
-        std::fs::create_dir_all(root.join(".dx")).expect("dx");
-        std::fs::write(root.join(".dx/pins"), "1").expect("pin");
+        std::fs::write(root.join("MODULE.bazel"), "1").expect("module");
         let runner = fake(root);
         let first = refresh(root, &runner).expect("first");
         assert_eq!(first.failed, []);
         assert!(first.ran);
         assert!(!refresh(root, &runner).expect("second").ran);
         assert_eq!(runner.calls.get(), 1);
-        std::fs::write(root.join(".dx/pins"), "2").expect("pin");
+        std::fs::write(root.join("MODULE.bazel"), "2").expect("module");
         refresh(root, &runner).expect("third");
         assert_eq!(runner.calls.get(), 2);
         scratch.close().expect("cleanup");

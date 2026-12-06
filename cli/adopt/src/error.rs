@@ -2,12 +2,6 @@
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AdoptError {
-    /// Create dx dir.
-    #[error("create .dx: {detail}")]
-    CreateDxDir {
-        /// Underlying failure detail.
-        detail: String,
-    },
     /// Create parent.
     #[error("create parent {parent}: {detail}")]
     CreateParent {
@@ -54,16 +48,10 @@ pub enum AdoptError {
         detail: String,
     },
     /// Invalid version pin.
-    #[error("invalid .dx/pins: {version:?} is not semver")]
+    #[error("MODULE.bazel pins rules_dx {version:?}, which is not semver")]
     InvalidVersionPin {
         /// Rejected version.
         version: String,
-    },
-    /// Launcher pins.
-    #[error("launcher sha256 pins: {detail}")]
-    LauncherPins {
-        /// Underlying failure detail.
-        detail: String,
     },
     /// Load module file.
     #[error("MODULE.bazel or its includes: {detail}")]
@@ -72,7 +60,7 @@ pub enum AdoptError {
         detail: String,
     },
     /// Missing version pin.
-    #[error(".dx/pins is missing; run `{command}`")]
+    #[error("MODULE.bazel pins no rules_dx version; run `{command}`")]
     MissingVersionPin {
         /// Command to run.
         command: String,
@@ -108,12 +96,6 @@ pub enum AdoptError {
     /// Read module file.
     #[error("read MODULE.bazel: {detail}")]
     ReadModuleFile {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Read version pin.
-    #[error("read version pin: {detail}")]
-    ReadVersionPin {
         /// Underlying failure detail.
         detail: String,
     },
@@ -157,12 +139,6 @@ pub enum AdoptError {
         detail: String,
         /// Path involved.
         path: String,
-    },
-    /// Write version pin.
-    #[error("write version pin: {detail}")]
-    WriteVersionPin {
-        /// Underlying failure detail.
-        detail: String,
     },
 }
 
@@ -243,18 +219,11 @@ mod tests {
             "refuses empty version"
         );
         assert_eq!(
-            AdoptError::ReadVersionPin {
-                detail: "denied".to_owned()
-            }
-            .to_string(),
-            "read version pin: denied"
-        );
-        assert_eq!(
             AdoptError::MissingVersionPin {
-                command: "tools/dx init --apply".to_owned()
+                command: "dx init --apply".to_owned()
             }
             .to_string(),
-            ".dx/pins is missing; run `tools/dx init --apply`"
+            "MODULE.bazel pins no rules_dx version; run `dx init --apply`"
         );
         assert_eq!(
             AdoptError::ReadModuleFile {

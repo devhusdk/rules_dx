@@ -118,11 +118,7 @@ jobs:
           set -euo pipefail
           for label in $DX_LABELS; do
             echo "::group::dx deploy $label (dry run)"
-            if [ "$RUNNER_OS" = Windows ]; then
-              cmd.exe //c tools\\dx.cmd deploy "$label"
-            else
-              tools/dx deploy "$label"
-            fi
+            bazel run @rules_dx//dx/launch:dx -- deploy "$label"
             echo "::endgroup::"
           done
   release:
@@ -221,11 +217,7 @@ jobs:
           trap summary EXIT
           for label in $DX_LABELS; do
             echo "::group::dx deploy --apply $label"
-            if [ "$RUNNER_OS" = Windows ]; then
-              cmd.exe //c tools\\dx.cmd deploy --apply "$label"
-            else
-              tools/dx deploy --apply "$label"
-            fi
+            bazel run @rules_dx//dx/launch:dx -- deploy --apply "$label"
             echo "::endgroup::"
             published+=("$label")
           done

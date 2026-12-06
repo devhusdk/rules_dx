@@ -12,7 +12,7 @@ setup, every rule and the tools dx runs.
 Run the Android tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //android/...
+dx test //android/...
 ```
 
 ## Packaging
@@ -250,7 +250,7 @@ group holds the `.apks` archive.
 uses the public debug keystore, so install it for development only.
 
 On a Linux x86_64 host with `emulator-5554` running,
-`tools/dx run $pkg:install_set $pkg:start` installs the fixture set and
+`dx run $pkg:install_set $pkg:start` installs the fixture set and
 starts it; `device_run.sh` checks its logcat.
 
 #### Upload signing
@@ -363,11 +363,11 @@ The fixture app logs `lifecycle=`, `input=` and `asset=` lines under the
 
 ```sh
 pkg=//android/tests/fixtures/rust_apk
-tools/dx run $pkg:install $pkg:start
+dx run $pkg:install $pkg:start
 adb -s emulator-5554 shell input tap 200 400
 adb -s emulator-5554 shell input keyevent KEYCODE_ENTER
-tools/dx run $pkg:log > "$PWD/logcat.txt"
-tools/dx run $pkg:device_check -- logcat "$PWD/logcat.txt" 30
+dx run $pkg:log > "$PWD/logcat.txt"
+dx run $pkg:device_check -- logcat "$PWD/logcat.txt" 30
 ```
 
 `bazel run` works the same way. Pass absolute paths to `:device_check`. `:install_custom`

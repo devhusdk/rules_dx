@@ -75,7 +75,6 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
-        "//cli/families:dx_families",
         "//cli/http:dx_http",
         "//cli/os_sys:dx_os_sys",
         "//cli/process_core:dx_process_core",
@@ -136,40 +135,6 @@ rust_test(
     ],
 )
 
-rust_test(
-    name = "interop_test",
-    size = "small",
-    srcs = [
-        "tests/interop.rs",
-        "tests/support/server.rs",
-    ],
-    aliases = aliases(
-        package_name = "cli/dx_shim",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "interop_test",
-    crate_root = "tests/interop.rs",
-    data = [
-        ":dx_shim_bin",
-        ":fake_dx",
-        "//core/coreutils:applets",
-    ],
-    env = {
-        "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
-        "DX_FAKE_BIN": "$(rootpath :fake_dx)",
-        "DX_SHIM_BIN": "$(rootpath :dx_shim_bin)",
-    },
-    # keep
-    deps = [
-        ":dx_shim",
-        "//cli/adopt:dx_adopt",
-        "//cli/digest:dx_digest",
-        "//tools/testing:dx_testing",
-        "@crates//:tempfile",
-    ],
-)
-
 exports_files(["Cargo.toml"])
 
 exports_files(
@@ -183,7 +148,6 @@ test_suite(
         ":dx_shim_test",
         ":e2e_test",
         ":fetch_test",
-        ":interop_test",
     ],
 )
 

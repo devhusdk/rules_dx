@@ -5,7 +5,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const REFRESH: &str = "tools/dx check --apply";
+const REFRESH: &str = "dx check --apply";
 const LOCK: &str = "MODULE.bazel.lock";
 
 fn check_command(args: &[String]) -> Result<Vec<String>, String> {

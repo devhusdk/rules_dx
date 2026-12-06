@@ -243,13 +243,13 @@ mod tests {
             &["-c", guard],
             root,
             env,
-            "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"tools/dx worktree release\"}}",
+            "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"dx worktree release\"}}",
         );
         assert_eq!(named.code, 0, "{}{}", named.stdout, named.stderr);
         assert!(
             named
                 .stdout
-                .contains("export DX_WORKTREE_HOLDER='a1'\\ntools/dx worktree release"),
+                .contains("export DX_WORKTREE_HOLDER='a1'\\ndx worktree release"),
             "{}",
             named.stdout
         );
@@ -259,12 +259,12 @@ mod tests {
             &["-c", guard],
             root,
             env,
-            "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"tools/dx test //x\"}}",
+            "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"dx test //x\"}}",
         );
         assert_eq!(test.code, 0, "{}{}", test.stdout, test.stderr);
         assert!(
             test.stdout
-                .contains("export DX_WORKTREE_HOLDER='a1'\\ntools/dx test //x"),
+                .contains("export DX_WORKTREE_HOLDER='a1'\\ndx test //x"),
             "{}",
             test.stdout
         );
@@ -292,7 +292,7 @@ mod tests {
         assert_eq!(added.code, 0, "{}{}", added.stdout, added.stderr);
         let slot = PathBuf::from(added.stdout.trim());
         assert!(slot.join(".git").exists(), "{slot:?}");
-        assert!(slot.join("tools/dx").exists());
+        assert!(slot.join("dx").exists());
 
         let taken = run_with(
             launcher,
@@ -387,7 +387,7 @@ mod tests {
             .expect("rules_dx version");
         consumer_repo(&root, &env, &version);
 
-        let launcher_path = root.join("tools/dx");
+        let launcher_path = root.join("dx");
         let launcher = launcher_path.to_str().expect("utf8");
         let launched = run_with(launcher, &["--version"], &root, &env, "");
         assert_eq!(launched.code, 0, "{}{}", launched.stdout, launched.stderr);

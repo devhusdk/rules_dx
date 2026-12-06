@@ -12,7 +12,7 @@ setup, every rule and the tools dx runs.
 Run the MSIX tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //msix/...
+dx test //msix/...
 ```
 
 ## Packaging
@@ -44,7 +44,7 @@ msix_sign(
 )
 ```
 
-`dx init` and `tools/dx generate` write a `<binary>_msix` target for you
+`dx init` and `dx generate` write a `<binary>_msix` target for you
 when a directory holds:
 
 - a `Package.appxmanifest` whose `Logo` is a PNG path in the directory;

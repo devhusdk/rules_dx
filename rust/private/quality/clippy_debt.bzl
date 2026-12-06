@@ -1253,7 +1253,7 @@ CLIPPY_DEBT = {
             "clippy::or_fun_call": 1,
             "clippy::pattern_type_mismatch": 9,
             "clippy::pub_use": 3,
-            "clippy::shadow_reuse": 20,
+            "clippy::shadow_reuse": 19,
             "clippy::shadow_same": 1,
             "clippy::shadow_unrelated": 9,
             "elided_lifetimes_in_paths": 1,
@@ -1383,7 +1383,7 @@ CLIPPY_DEBT = {
             "unused_results": 2,
         },
         "cli/ide:dx_ide_test": {
-            "clippy::absolute_paths": 85,
+            "clippy::absolute_paths": 84,
             "clippy::arithmetic_side_effects": 1,
             "clippy::else_if_without_else": 2,
             "clippy::exhaustive_structs": 3,
@@ -2518,7 +2518,6 @@ CLIPPY_DEBT = {
             "clippy::print_stdout": 1,
             "clippy::rest_pattern_accessible_field": 8,
             "clippy::shadow_reuse": 2,
-            "clippy::shadow_unrelated": 3,
         },
         "deploy/private/release:bump_version_bin_test": {
             "clippy::absolute_paths": 12,
@@ -2529,7 +2528,7 @@ CLIPPY_DEBT = {
             "clippy::print_stdout": 1,
             "clippy::rest_pattern_accessible_field": 16,
             "clippy::shadow_reuse": 2,
-            "clippy::shadow_unrelated": 7,
+            "clippy::shadow_unrelated": 4,
             "unused_results": 3,
         },
         "deploy/private/release:candidate_identity_test": {

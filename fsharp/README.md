@@ -10,7 +10,7 @@ setup, every rule and the tools dx runs.
 Run the F# tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //fsharp/...
+dx test //fsharp/...
 ```
 
 ## Dependencies

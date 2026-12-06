@@ -15,7 +15,7 @@ mod tests {
         let have = fs::read(root.join(".dx/BUILD.bazel")).expect("read .dx/BUILD.bazel");
         assert!(
             *want == have,
-            ".dx/BUILD.bazel differs from the dx generate output; run `tools/dx generate --apply`"
+            ".dx/BUILD.bazel differs from the dx generate output; run `dx generate --apply`"
         );
     }
 }

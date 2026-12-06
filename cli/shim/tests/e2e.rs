@@ -20,7 +20,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output, Stdio};
 
-    use dx_shim::{fetch, protocol};
+    use dx_shim::protocol;
 
     use super::release_server;
     #[cfg(unix)]
@@ -60,12 +60,6 @@ mod tests {
             server.release(VERSION, &asset, &fake, &fake);
             let workspace = tempfile::tempdir().expect("workspace");
             fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
-            fs::create_dir_all(workspace.path().join(".dx")).expect("mkdir");
-            fs::write(
-                workspace.path().join(".dx/pins"),
-                format!("{VERSION} {} {asset}\r\n", dx_digest::sha256_hex(&fake)),
-            )
-            .expect("pin");
             Self {
                 server,
                 cache: tempfile::tempdir().expect("cache"),
@@ -259,8 +253,11 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn bumping_only_the_bazel_dep_runs_bazel() {
+    fn bumping_the_bazel_dep_fetches_that_release() {
         let fixture = Fixture::new();
+        let (asset, _) = release_server::host_asset();
+        let fake = fake_dx();
+        fixture.server.release("1.2.4", &asset, &fake, &fake);
         fs::write(
             fixture.workspace.path().join("MODULE.bazel"),
             module("1.2.4"),
@@ -269,27 +266,30 @@ mod tests {
         let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["x", "y"]);
         assert!(output.status.success(), "{}", stderr(&output));
-        assert_eq!(stdout(&output), "");
-        assert_eq!(stderr(&output), "");
-        assert_eq!(
-            fs::read_to_string(log).expect("log"),
-            "run @rules_dx//dx/launch:dx -- x y\n"
-        );
-        assert_eq!(fixture.server.hits(), 0usize);
+        assert_eq!(stdout(&output), "shim=1\narg=[x]\narg=[y]\n");
+        assert!(fixture.cache.path().join("bin/1.2.4").is_dir());
+        assert!(!log.exists(), "bazel must not run for a release");
     }
 
     #[cfg(unix)]
     #[test]
-    fn an_override_or_a_missing_hash_runs_bazel() {
+    fn a_source_override_or_the_rules_dx_repo_runs_bazel_from_source() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let (bin, log) = Fixture::stub_bazel();
-        fs::write(root.join(".dx/pins"), format!("{VERSION}\n")).expect("pins");
+        fs::write(
+            root.join("MODULE.bazel"),
+            format!(
+                "{}local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../rules_dx\",\n)\n",
+                module(VERSION)
+            ),
+        )
+        .expect("override");
         assert!(fixture.run_with_bazel(bin.path(), &["a"]).status.success());
         fs::write(
             root.join("MODULE.bazel"),
             format!(
-                "module(name = \"x\", module_name = \"rules_dx\")\n{}",
+                "module(name = \"rules_dx\")\n{}",
                 module(VERSION)
             ),
         )
@@ -298,7 +298,7 @@ mod tests {
         let calls = fs::read_to_string(log).expect("log");
         assert_eq!(
             calls,
-            "run @rules_dx//dx/launch:dx -- a\nrun @rules_dx//dx/launch:dx -- b\n"
+            "run @rules_dx//:dx -- a\nrun //cli/cli:dx -- b\n"
         );
         assert_eq!(fixture.server.hits(), 0usize);
     }
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(stderr(&output), "");
         assert_eq!(
             fs::read_to_string(log).expect("log"),
-            "run @rules_dx//dx/launch:dx -- m\n"
+            "run @rules_dx//:dx -- m\n"
         );
         assert_eq!(fixture.server.hits(), 0usize);
     }
@@ -411,21 +411,6 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, [file.clone(), format!("{file}.sha256")]);
-    }
-
-    #[test]
-    fn cached_binary_with_other_pinned_hash_never_runs() {
-        let fixture = Fixture::new();
-        let (_, file) = release_server::host_asset();
-        let dir = fixture.cache.path().join("bin").join(VERSION);
-        fs::create_dir_all(&dir).expect("mkdir");
-        let bin = dir.join(&file);
-        fs::write(&bin, b"old").expect("seed");
-        fs::write(fetch::stamp_path(&bin), dx_digest::sha256_hex(b"old")).expect("stamp");
-        let output = fixture.run(&["hi"]);
-        assert!(output.status.success(), "{}", stderr(&output));
-        assert_eq!(stdout(&output), "shim=1\narg=[hi]\n");
-        assert_eq!(fs::read(&bin).expect("read"), fake_dx());
     }
 
     #[test]

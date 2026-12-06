@@ -10,7 +10,7 @@ setup, every rule and the tools dx runs.
 Run the Kotlin tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //kotlin/...
+dx test //kotlin/...
 ```
 
 ## Dependencies

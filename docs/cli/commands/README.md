@@ -6,14 +6,14 @@ command shares, what dx prints, and what its exit code means.
 ## Run a command
 
 ```sh
-tools/dx build //...
-tools/dx test //app/... -- --test_output=errors
-tools/dx lint --affected
-tools/dx lint //... --output=json
+dx build //...
+dx test //app/... -- --test_output=errors
+dx lint --affected
+dx lint //... --output=json
 ```
 
-`tools/dx` is the launcher in your workspace. With the
-[global shim](#global-shim) on your PATH, you can type `dx` instead.
+Put the [global shim](#global-shim) on your PATH as `dx`. It runs the dx version
+your `MODULE.bazel` names.
 
 Put `dx` flags after the command name. Put Bazel flags after `--`. dx passes
 everything after `--` to Bazel as it is.
@@ -47,7 +47,7 @@ A few Bazel words you will see on this page:
 - [`dx clean`](clean.md): reset the rebuildable state in `.dx/local`.
 - [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
-- [`dx sync`](sync.md): select the pinned tools and generated sources, and refresh the IDE files.
+- [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
 - [`dx security`](audit-update.md): run the security audit.
 - [`dx license`](audit-update.md): run the license audit.
 - [`dx update`](audit-update.md): update dependencies.
@@ -56,7 +56,7 @@ A few Bazel words you will see on this page:
 - [`dx init`](init.md): set up a workspace.
 - [`dx status`](status.md): report workspace status.
 - [`dx completion`](completion.md): print shell completions.
-- [`dx upgrade`](upgrade.md): move the dx pin.
+- [`dx upgrade`](upgrade.md): move the rules_dx version.
 - [`dx watch`](watch.md): rebuild on changes.
 - [`dx worktree`](worktree.md): lease warm checkout slots for agents.
 - [`dx config`](config.md): list each tool's root config file, its base and whether you edited it.
@@ -71,10 +71,10 @@ or a directory. dx turns a file or directory into targets with a Bazel query, a
 lookup of the targets that use it.
 
 ```sh
-tools/dx test //app:server_test
-tools/dx lint app/server.py
-tools/dx lint --here
-tools/dx test --affected --since origin/release
+dx test //app:server_test
+dx lint app/server.py
+dx lint --here
+dx test --affected --since origin/release
 ```
 
 - No scope means `//...` for commands that take scopes.
@@ -132,8 +132,8 @@ A relative destination starts at the workspace root. Its parent directory must
 already exist.
 
 ```sh
-tools/dx lint //... --report sarif=out/lint.sarif
-tools/dx test //... --report junit=out/junit.xml --report failures=out/failures.json
+dx lint //... --report sarif=out/lint.sarif
+dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 ```
 
 | Command | Formats |
@@ -151,7 +151,7 @@ tools/dx test //... --report junit=out/junit.xml --report failures=out/failures.
 `--output json` prints one JSON object per line on stdout. Logs go to stderr.
 
 ```sh
-tools/dx lint //... --output=json
+dx lint //... --output=json
 ```
 
 - Every object has an `event` name and a `schema` with `major` and `minor`.
@@ -193,8 +193,8 @@ work wait for a free slot, so parallel runs do not run out of memory. All
 worktrees on the machine share the slots.
 
 ```sh
-tools/dx build //... --build-slots 4
-tools/dx test //... --build-slots-wait 10m
+dx build //... --build-slots 4
+dx test //... --build-slots-wait 10m
 ```
 
 `--build-slots` takes:
@@ -240,7 +240,7 @@ directory. Under 20 GiB free, it prints a `disk_low` line to stderr and keeps
 going. Set `DX_DISK_WARN_BELOW_BYTES` to change the threshold. Free space with:
 
 ```sh
-tools/dx worktree prune --apply
+dx worktree prune --apply
 ```
 
 Local runs of `build`, `test`, `coverage` and `run` also pass
@@ -249,7 +249,7 @@ entries unused for 8 hours. dx skips it under `CI=true` and when an rc file sets
 it. The `.dx/bazelrc` preset of `dx init` writes the same flag, and sets 60d under
 `--config=ci`. The preset also bounds the repository cache downloads with
 `--experimental_repository_cache_gc_max_size=40G` and
-`--experimental_repository_cache_gc_max_age=30d`, and `tools/dx` passes both for its own
+`--experimental_repository_cache_gc_max_age=30d`, and `dx` passes both for its own
 build. The `disk_low` line is not printed under `CI=true`.
 
 ## Environment
@@ -272,9 +272,9 @@ Flags still work.
 
 ## Global Shim
 
-The shim is a small `dx` binary you put on your PATH. Build it from
-`//cli/shim`. It runs the dx version your workspace pins, without Bazel, and
-never edits the workspace.
+The shim is the global `dx` binary you put on your PATH. Build it from
+`//cli/shim`, or install it from a release. It runs the dx version your
+workspace names, and never edits the workspace.
 
 ```sh
 dx build //...
@@ -287,17 +287,19 @@ How it picks and runs dx:
    single one-line `bazel_dep(name = "rules_dx", version = "X")` in the
    nearest `MODULE.bazel` above your current directory. It must be plain
    semver.
-2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows),
-   the same file `tools/dx` uses. A cached binary runs with no network access.
+2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows).
+   A cached binary runs with no network access.
 3. A missing binary is downloaded from the GitHub release and checked against
-   the `<version> <sha256> <asset>` line in the `.dx/pins` file next to that
-   `MODULE.bazel`. A binary that does not match is deleted and never run.
-4. Without a pinned hash for the version, the shim runs
-   `bazel run @rules_dx//dx/launch:dx -- ...` and prints nothing itself. That happens
-   when there is no `bazel_dep` line, the dep spans several lines or is not a
-   literal, any `module_name = "rules_dx"` override exists, `.dx/pins` has no
-   line for the version, or there is no `MODULE.bazel`. The shim never falls
-   back to the release `.sha256` file.
+   the release `.sha256` file. A binary that does not match is deleted and
+   never run.
+4. The shim builds dx from source and runs
+   `bazel run @rules_dx//:dx -- ...` when any `module_name = "rules_dx"`
+   `local_path_override`, `git_override` or `archive_override` exists, or
+   there is no `bazel_dep` line, the dep spans several lines or is not a
+   literal, or there is no `MODULE.bazel`. In the rules_dx repo itself it
+   runs `bazel run //cli/cli:dx -- ...`, and `--help`, `version` and
+   `worktree hook|add|release` use an existing `bazel-bin/cli/cli/dx`
+   without a build. This repo never uses a prebuilt dx.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 
@@ -313,7 +315,7 @@ The dx binary itself rejects `shim` as a command name.
 Shim environment:
 
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`
-  version. The shim then trusts the release `.sha256` file.
+  version.
 - `DX_CACHE_DIR=<dir>`: cache root. Otherwise `$XDG_CACHE_HOME/dx`, then
   `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as
   unset.
@@ -327,7 +329,7 @@ Shim errors print one `dx: ` line on stderr. Shim exit codes:
 - `0`: success.
 - `2`: usage error: a bad `DX_VERSION`, a bad `DX_RELEASE_BASE_URL`, or an
   unknown `dx shim` command.
-- `1`: any other failure: no `.dx/pins`, no binary for your platform, a failed
+- `1`: any other failure: no binary for your platform, a failed
   download, a sha256 mismatch, or a cache it cannot write.
 - Otherwise the exit code or signal is the dx binary's own.
 

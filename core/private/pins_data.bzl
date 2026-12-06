@@ -1,4 +1,4 @@
-"""Generated from every dx_pins tag by //core/modules:pins_data; refresh with tools/dx run //core/modules:update_pins_data."""
+"""Generated from every dx_pins tag by //core/modules:pins_data; refresh with dx run //core/modules:update_pins_data."""
 
 load("//core/private/pins:dx_android.bzl", _dx_android = "DATA")
 load("//core/private/pins:dx_appimage.bzl", _dx_appimage = "DATA")

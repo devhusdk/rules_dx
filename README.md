@@ -7,9 +7,7 @@ toolchain for you, so you install nothing per language.
 
 ## Quickstart
 
-You do not need Bazel. When `bazel` is not on your `PATH`, `tools/dx` fetches a
-pinned, checksummed Bazelisk, the launcher that downloads the right Bazel
-version, into `~/.cache/dx/bazelisk`. Download `dx-<os>-<cpu>` for your platform
+Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`. Download `dx-<os>-<cpu>` for your platform
 (`.exe` on Windows) from the
 [latest release](https://github.com/devhusdk/rules_dx/releases/latest) and
 put it on your `PATH` as `dx`.
@@ -18,7 +16,7 @@ In an empty directory, set the project up and run its tests:
 
 ```sh
 dx init --apply
-tools/dx test //...
+dx test //...
 ```
 
 On Windows, set it up with the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) accepted instead:
@@ -28,15 +26,15 @@ dx init --apply --accept-license visual-studio-build-tools
 ```
 
 `dx init --apply` writes `MODULE.bazel`, which depends on `rules_dx`,
-`.bazelversion`, the `tools/dx` launcher, CI and editor files. `//...` means
-every target in the project. From now on, run `dx` through the launcher:
+`.bazelversion`, CI and editor files. `//...` means
+every target in the project. From now on, run `dx`:
 
 ```sh
-tools/dx --help
-tools/dx build //...
+dx --help
+dx build //...
 ```
 
-On a fresh clone, run `tools/dx` once first. Any `dx` command writes the
+On a fresh clone, run `dx` once first. Any `dx` command writes the
 gitignored `.dx/bazelrc` file that plain `bazel` reads.
 
 The `.bazelversion` that `dx init --apply` writes picks the Bazel version:
@@ -78,12 +76,12 @@ You get:
 It costs:
 
 - Bazel and its learning curve: BUILD files and `MODULE.bazel`.
-- The files `dx init` writes: launcher, editor, devcontainer, CI and agent files; see [init](docs/cli/commands/init.md).
+- The files `dx init` writes: editor, devcontainer, CI and agent files; see [init](docs/cli/commands/init.md).
 - Following the pinned rule and tool versions. You move when you run [`dx upgrade`](docs/cli/commands/upgrade.md).
 
 ## Which dx binary runs
 
-In your module, `@rules_dx//dx/launch:dx` runs the `dx` binary for your platform. It
+In your module, `@rules_dx//:dx` runs the `dx` binary for your platform. It
 is checked against the sha256 in `cli/prebuilt/pins.bzl`. A release pins
 binaries for linux x86_64, linux aarch64, macos aarch64, windows x86_64 and
 windows aarch64.

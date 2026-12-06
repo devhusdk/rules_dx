@@ -30,7 +30,7 @@ java_import(
 )
 """
 
-_REFRESH = "run `tools/dx run //core/modules:update_pins_data` to regenerate core/private/pins_data.bzl"
+_REFRESH = "run `dx run //core/modules:update_pins_data` to regenerate core/private/pins_data.bzl"
 
 def _entry(table, tag, kind):
     if tag.name not in table:

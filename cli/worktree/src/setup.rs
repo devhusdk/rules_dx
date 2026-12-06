@@ -63,8 +63,8 @@ const ALLOW: [&str; 4] = ["check", "test", "build", "status"];
 const EXPORT_ALLOW: [&str; 2] = ["DX_WORKTREE_SESSION", "DX_WORKTREE_HOLDER"];
 
 const ASK: [&str; 2] = [
-    "Bash(tools/dx deploy --apply *)",
-    "Bash(tools/dx deploy * --apply*)",
+    "Bash(dx deploy --apply *)",
+    "Bash(dx deploy * --apply*)",
 ];
 
 /// The `HookFile` struct.
@@ -99,7 +99,7 @@ pub struct Outcome {
 
 fn hook_command(kind: Kind) -> String {
     format!(
-        "\"${{CLAUDE_PROJECT_DIR:-.}}\"/tools/dx worktree hook {}",
+        "\"${{CLAUDE_PROJECT_DIR:-.}}\"/dx worktree hook {}",
         kind.word()
     )
 }
@@ -134,7 +134,7 @@ fn entry_value(file: &HookFile, matcher: Option<&str>, command: &str) -> Value {
 pub fn allow_rules() -> Vec<String> {
     ALLOW
         .into_iter()
-        .map(|command| format!("Bash(tools/dx {command} *)"))
+        .map(|command| format!("Bash(dx {command} *)"))
         .chain(
             EXPORT_ALLOW
                 .into_iter()
@@ -676,7 +676,7 @@ mod tests {
         assert!(
             ask_rules()
                 .iter()
-                .all(|rule| rule.contains("tools/dx deploy"))
+                .all(|rule| rule.contains("dx deploy"))
         );
         for file in [&CODEX, &GEMINI] {
             let text = fs::read_to_string(dir.path().join(file.path)).expect("file");
@@ -743,10 +743,10 @@ mod tests {
             assert_eq!(total, file.hooks.len(), "{}", file.path);
             for &(kind, event, _) in file.hooks {
                 let expected = match kind {
-                    Kind::Create => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook create",
-                    Kind::Remove => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook remove",
-                    Kind::Stop => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook stop",
-                    Kind::Guard => "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook guard",
+                    Kind::Create => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook create",
+                    Kind::Remove => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook remove",
+                    Kind::Stop => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook stop",
+                    Kind::Guard => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook guard",
                     Kind::Bazel => continue,
                 };
                 assert_eq!(commands(&settings, event), vec![expected.to_owned()]);
@@ -797,7 +797,7 @@ mod tests {
     #[test]
     fn hook_commands_with_global_flags_count_as_missing() {
         let text = settings_text(&CLAUDE);
-        let flagged = text.replace("/tools/dx worktree", "/tools/dx --verbose worktree");
+        let flagged = text.replace("/dx worktree", "/dx --verbose worktree");
         assert_ne!(flagged, text);
         assert_eq!(missing_entries(&CLAUDE, &flagged).len(), CLAUDE.hooks.len());
     }

@@ -53,7 +53,6 @@ mod tests {
     use crate::adopt::init_files::Mode;
     use crate::adopt::init_files::{self, InitFile, Kind};
     use crate::adopt::test_support;
-    use dx_adopt::LauncherState;
     use std::fs;
 
     use std::path::Path;
@@ -118,46 +117,6 @@ mod tests {
     }
 
     #[test]
-    fn launcher_is_written_when_absent_or_stale() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-").unwrap();
-        let root = scratch.path();
-        let (first_code, first_out, _first_err) = init(root);
-        assert_eq!(first_code, 0i32);
-        assert!(
-            first_out.starts_with("wrote tools/dx\nwrote tools/dx.cmd\n"),
-            "{first_out}"
-        );
-        assert_eq!(
-            dx_adopt::launcher_state(root, "tools/dx"),
-            Some(LauncherState::Current)
-        );
-        let (second_code, second_out, second_err) = init(root);
-        assert_eq!(second_code, 0i32);
-        assert!(second_out.is_empty(), "{second_out}");
-        assert!(second_err.contains("tools/dx (absent-only, left untouched)"));
-        fs::write(
-            root.join("tools/dx"),
-            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
-        )
-        .expect("stale");
-        fs::write(root.join("tools/dx.cmd"), "@echo off\r\nmine\r\n").expect("custom");
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), "4.5.6\n").expect("pin");
-        let (third_code, third_out, third_err) = init(root);
-        assert_eq!(third_code, 0i32);
-        assert_eq!(third_out, "wrote tools/dx\n");
-        assert!(third_err.contains("tools/dx.cmd (absent-only, left untouched)"));
-        assert_eq!(
-            dx_adopt::launcher_state(root, "tools/dx"),
-            Some(LauncherState::Current)
-        );
-        assert_eq!(
-            fs::read_to_string(root.join("tools/dx.cmd")).expect("cmd"),
-            "@echo off\r\nmine\r\n"
-        );
-    }
-
-    #[test]
     fn a_non_semver_pin_is_an_init_failure() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-launcher-semver-").unwrap();
         let root = scratch.path();
@@ -195,7 +154,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-wiring-preset-").unwrap();
         let root = scratch.path();
         let drift = test_support::drift_of(root);
-        assert!(drift.missing.contains(&"tools/dx".to_owned()), "{drift:?}");
+        assert!(drift.missing.contains(&"dx".to_owned()), "{drift:?}");
         assert_eq!(full_init(root).0, 0i32);
         assert!(
             test_support::drift_of(root).missing.is_empty(),
@@ -234,7 +193,7 @@ mod tests {
         assert_eq!(rerun_code, 0i32);
         assert_eq!(rerun_out, "wrote demo/.claude/settings.json\n");
         assert!(
-            rerun_err.contains("dx: demo/tools/dx (absent-only, left untouched)"),
+            rerun_err.contains("dx: demo/dx (absent-only, left untouched)"),
             "{rerun_err}"
         );
         assert!(!rerun_err.contains("add these hooks"), "{rerun_err}");
@@ -262,7 +221,7 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let applied = Applied {
             refused: vec![".envrc".to_owned()],
-            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
+            wrote: vec!["dx".to_owned(), "AGENTS.md".to_owned()],
         };
         let notes = vec!["a note".to_owned()];
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -297,7 +256,7 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let applied = Applied {
             refused: Vec::new(),
-            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
+            wrote: vec!["dx".to_owned(), "AGENTS.md".to_owned()],
         };
         let report = |result: Result<(), DxError>| {
             super::report(
@@ -320,7 +279,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-wiring-drift-").unwrap();
         let root = scratch.path();
         let fresh = test_support::drift_of(root);
-        assert!(fresh.missing.contains(&"tools/dx".to_owned()), "{fresh:?}");
+        assert!(fresh.missing.contains(&"dx".to_owned()), "{fresh:?}");
         for path in [".claude/settings.json", "AGENTS.md", "CLAUDE.md"] {
             assert!(
                 !fresh.missing.iter().any(|module| module == path),

@@ -100,8 +100,5 @@ fn lint_tests(universe: &str) -> String {
 fn runs_consumer(path: &str) -> bool {
     path.starts_with("e2e/")
         || path.starts_with(".github/actions/")
-        || matches!(
-            path,
-            ".github/workflows/ci.yml" | "tools/dx" | "tools/dx.cmd"
-        )
+        || path == ".github/workflows/ci.yml"
 }

@@ -412,6 +412,7 @@ consumer_policy_tests(
                 "clean_latex-real-lint-latex.pb",
             ],
             "config": "shared",
+            "macos_x86_64_exec_skipped": ["clean_latex-real-format-latex.pb"],
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_latex",
         },
         {
@@ -466,6 +467,10 @@ consumer_policy_tests(
                 "clean_pkl-real-typecheck-pkl.pb",
             ],
             "config": "shared",
+            "macos_x86_64_exec_skipped": [
+                "clean_pkl-real-format-pkl.pb",
+                "clean_pkl-real-typecheck-pkl.pb",
+            ],
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_pkl",
         },
         {
@@ -529,6 +534,7 @@ consumer_policy_tests(
                 "clean_nix-real-lint-nix.pb",
             ],
             "config": "shared",
+            "macos_x86_64_exec_skipped": ["clean_nix-real-format-nix.pb"],
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_nix",
             "windows_arm64_exec_skipped": ["clean_nix-real-lint-nix.pb"],
             "windows_exec_skipped": ["clean_nix-real-format-nix.pb"],

@@ -5,8 +5,6 @@ use std::os::unix::fs as unix_fs;
 #[cfg(windows)]
 use std::os::windows::fs as windows_fs;
 use std::path::Path;
-#[cfg(all(test, unix))]
-use std::process;
 
 /// Entry kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -414,6 +412,8 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn copied_executables_stay_executable() {
+        use std::process;
+
         let scratch = scratch("dx-fs-materialize-exec-").unwrap();
         let source = scratch.path().join("run.sh");
         fs::write(&source, b"#!/bin/sh\necho dx\n").expect("source");

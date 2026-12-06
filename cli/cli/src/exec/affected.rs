@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod tests {
+    use super::super::test_support::Harness;
     use super::*;
     use core::cell::RefCell;
     use dx_adopt::dependency_sets::Ecosystem;
-    use super::super::test_support::Harness;
     use dx_plan::args;
     use dx_plan::args::grammar;
     use dx_plan::plan::managed_aspects;
@@ -1935,7 +1935,8 @@ mod tests {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let graph = graph();
-        let _runs = plan_only_matches_the_started_event_of_the_build(dir.path(), "build", &[&graph]);
+        let _runs =
+            plan_only_matches_the_started_event_of_the_build(dir.path(), "build", &[&graph]);
     }
 
     #[test]
@@ -1944,6 +1945,15 @@ mod tests {
         for command in ["build", "test", "check"] {
             let _runs = plan_only_matches_the_started_event_of_the_build(dir.path(), command, &[]);
         }
+    }
+
+    #[test]
+    fn plan_only_text_of_an_empty_plan_leaves_stdout_empty() {
+        let dir = repo();
+        let (code, out, err) = empty_exit(dir.path(), &["build", "--affected", "--plan-only"]);
+        assert_eq!(code, 0i32);
+        assert_eq!(out, "");
+        assert_eq!(err, "no affected targets\n");
     }
 
     #[test]
@@ -2719,6 +2729,10 @@ fn finished_empty(
     if json {
         if let Err(exit) = emit_built(out, started_with_plan(invocation, plan)) {
             return exit;
+        }
+    } else if invocation.plan_only {
+        if writeln!(err, "no affected targets").is_err() {
+            return 1;
         }
     } else if no_affected_targets(invocation.output, out, err).is_err() {
         return 1;

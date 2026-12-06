@@ -12,6 +12,21 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 macro_rules! flag_group {
+    (const $(#[$group_attr:meta])* $name:ident, { $(#[$attr:meta])* $field:ident : $ty:ty $(,)? }) => {
+        $(#[$group_attr])*
+        #[derive(Args)]
+        pub(crate) struct $name {
+            $(#[$group_attr])*
+            $(#[$attr])*
+            pub $field: $ty,
+        }
+
+        impl $name {
+            pub(crate) const fn put(self, flags: &mut Flags) {
+                flags.$field = self.$field;
+            }
+        }
+    };
     ($(#[$group_attr:meta])* $name:ident, { $(#[$attr:meta])* $field:ident : $ty:ty $(,)? }) => {
         $(#[$group_attr])*
         #[derive(Args)]
@@ -658,6 +673,7 @@ flag_group! {
 }
 
 flag_group! {
+    const
     /// With --affected, print the affected plan and exit without building.
     PlanOnlyFlag, {
         #[arg(long = "plan-only", overrides_with = "plan_only")]

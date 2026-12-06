@@ -111,3 +111,19 @@ fn an_interrupt_stops_the_reap() {
     assert_eq!(idle(&host, &keep(&[]), 100 * GIB, 120), Reaped::default());
     assert_eq!(host.stopped(), Vec::<u32>::new());
 }
+
+#[test]
+fn a_server_between_commands_stays_until_it_has_idled_the_full_threshold() {
+    let host = host(&[
+        server(1, "/w/a", ROOT),
+        server(2, "/w/b", ROOT),
+        server(3, "/w/c", ROOT),
+    ]);
+    let now = host.now();
+    host.script_server(1, Some(true), Some(now - 839), GIB);
+    host.script_server(2, Some(true), Some(now - 840), GIB);
+    host.script_server(3, Some(true), Some(now - 900), GIB);
+    let reaped = idle(&host, &keep(&[]), 100 * GIB, 840);
+    assert_eq!(reaped.servers, 2);
+    assert_eq!(host.stopped(), vec![3, 2]);
+}

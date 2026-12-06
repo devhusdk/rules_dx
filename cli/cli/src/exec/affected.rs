@@ -2329,7 +2329,7 @@ fn whole_repo_plan(plan: &mut AffectedPlan, command: Command, selection: &mut Af
 }
 
 fn runs_aspects(command: Command) -> bool {
-    command == Command::Check || !registry::spec(command).aspects.is_empty()
+    command == Command::Check || !registry::command_aspect_labels(command).is_empty()
 }
 
 /// Keeps the widened aspects `command` applies, plus aspects dx does not ship, which may run with any command.

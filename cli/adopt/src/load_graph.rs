@@ -325,18 +325,25 @@ impl ImpactGraph<'_> {
             .iter()
             .filter_map(|extension| extension.name.clone())
             .collect();
-        let aspect_reason = aspect.or_else(|| {
-            extensions
-                .iter()
-                .filter(|extension| extension.aspect)
-                .find_map(|extension| extension.name.as_ref())
-                .map(|name| {
-                    (
-                        format!("aspects use repos of module extension {name}"),
-                        self.aspects.iter().cloned().collect(),
-                    )
-                })
-        });
+        let from_extension = extensions
+            .iter()
+            .filter(|extension| extension.aspect)
+            .find_map(|extension| extension.name.as_ref())
+            .map(|name| {
+                (
+                    format!("aspects use repos of module extension {name}"),
+                    self.aspects.iter().cloned().collect::<BTreeSet<String>>(),
+                )
+            });
+        // An aspect-input match must not hide the extension fallback: the file may feed an
+        // aspect the command does not run and also an extension the command's aspects use.
+        let aspect_reason = match (aspect, from_extension) {
+            (Some((reason, mut aspects)), Some((extension_reason, every))) => {
+                aspects.extend(every);
+                Some((format!("{reason}; {extension_reason}"), aspects))
+            }
+            (found, fallback) => found.or(fallback),
+        };
         let (named, all_packages) = self.with_extensions(names, packages);
         match aspect_reason {
             Some((reason, aspects)) => BzlImpact::Aspect {
@@ -2838,6 +2845,51 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
     fn repo_matches_only_plus_separated_names() {
         assert!(repo_matches("foo+bar", "foo+"));
         assert!(!repo_matches("foo~bar", "foo~"));
+    }
+
+    #[test]
+    fn aspect_input_match_keeps_the_extension_repo_fallback() {
+        let scratch = dx_test_scratch::scratch("dx-ext-aspect-both-").unwrap();
+        let root = scratch.path();
+        write(
+            root,
+            "MODULE.bazel",
+            "module(name = \"demo\")\ntrim = use_extension(\"//e:trim.bzl\", \"trim\")\nuse_repo(trim, \"trim.tool\")\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "e/trim.bzl",
+            "load(\"//e:shared.bzl\", \"S\")\ntrim = module_extension(implementation = S)\n",
+        )
+        .unwrap();
+        write(root, "e/shared.bzl", "S = 1\n").unwrap();
+        write(
+            root,
+            "q/lint.bzl",
+            "lint = aspect(attrs = {\"_tool\": attr.label(default = \"@trim.tool//tool:files\")})\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "q/docs.bzl",
+            "load(\"//e:shared.bzl\", \"S\")\ndocs = aspect(attrs = {})\n",
+        )
+        .unwrap();
+        let aspects = ["//q:docs.bzl%docs", "//q:lint.bzl%lint"];
+        assert_eq!(
+            impact(root, &["e/shared.bzl"], &aspects),
+            [(
+                "e/shared.bzl".to_owned(),
+                aspect(
+                    "aspect input e/shared.bzl; aspects use repos of module extension trim",
+                    &aspects,
+                    &["trim"],
+                    &[]
+                )
+            )],
+            "the lint aspect must stay widened when a docs-only match also exists"
+        );
     }
 
     #[test]

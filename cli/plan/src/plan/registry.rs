@@ -291,8 +291,21 @@ pub fn all_aspect_labels() -> Vec<String> {
             .filter_map(|command| super::quality::bundle_aspect(*command))
             .map(rules_dx_label),
     );
+    labels.push(rules_dx_label(dx_lcov::SOURCES_ASPECT));
     labels.sort();
     labels.dedup();
+    labels
+}
+
+/// Aspects `command` applies outside its spec: the managed env and codegen aspects, and the coverage sources aspect.
+fn extra_aspect_labels(command: Command) -> Vec<String> {
+    let mut labels = Vec::new();
+    if command.is_managed() {
+        labels.extend(super::managed::managed_aspects());
+    }
+    if command == Command::Coverage {
+        labels.push(rules_dx_label(dx_lcov::SOURCES_ASPECT));
+    }
     labels
 }
 
@@ -308,13 +321,14 @@ pub fn command_aspect_labels(command: Command) -> BTreeSet<String> {
     commands
         .into_iter()
         .flat_map(|each| {
-            spec(each)
+            let shipped = spec(each)
                 .aspects
                 .iter()
                 .copied()
                 .chain(super::quality::bundle_aspect(each))
+                .map(rules_dx_label);
+            shipped.chain(extra_aspect_labels(each))
         })
-        .map(rules_dx_label)
         .collect()
 }
 
@@ -339,6 +353,24 @@ mod tests {
         assert!(
             command_aspect_labels(Command::Test).is_empty(),
             "test applies no dx aspect"
+        );
+    }
+
+    #[test]
+    fn every_applied_aspect_label_is_registered() {
+        use clap::ValueEnum as _;
+        let registered = all_aspect_labels();
+        for command in Command::value_variants() {
+            for label in command_aspect_labels(*command) {
+                assert!(registered.contains(&label), "{command:?}: {label}");
+            }
+        }
+        let flag = super::super::workflow::coverage_sources_aspect_flag();
+        let label = flag.strip_prefix("--aspects=").expect("aspects flag");
+        assert!(registered.iter().any(|each| each == label), "{label}");
+        assert!(
+            command_aspect_labels(Command::Coverage).contains(label),
+            "coverage applies {label}"
         );
     }
 

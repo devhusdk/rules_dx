@@ -104,4 +104,25 @@ mod tests {
             "{aspects:?}"
         );
     }
+
+    #[test]
+    fn coverage_sources_aspect_edit_widens_coverage_to_everything() {
+        let applied = registry::command_aspect_labels(Command::Coverage);
+        assert!(
+            !applied.is_empty(),
+            "coverage must apply its sources aspect"
+        );
+        let path = "core/quality/coverage_sources.bzl";
+        let found = impact_of(path);
+        if matches!(found, BzlImpact::Global(_)) {
+            return;
+        }
+        let (aspects, _, _) = aspects_of(path);
+        assert!(
+            aspects
+                .iter()
+                .any(|aspect| applied.contains(aspect) && registry::aspect_marks(aspect).is_none()),
+            "{path} must widen Coverage to //...: {found:?}"
+        );
+    }
 }

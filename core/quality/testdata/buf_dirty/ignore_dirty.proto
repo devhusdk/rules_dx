@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+// buf:lint:ignore PACKAGE_VERSION_SUFFIX
+package ignoredirty;
+
+message Ignored {
+  string name = 1;
+}

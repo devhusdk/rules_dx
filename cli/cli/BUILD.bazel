@@ -325,6 +325,7 @@ rust_test(
         "src/exec/quality_edits_tests.rs",
         "src/exec/quality_json_tests.rs",
         "src/exec/quality_modes_tests.rs",
+        "src/exec/quality_platforms_tests.rs",
         "src/exec/quality_reporting_tests.rs",
         "src/exec/quality_shared_tests.rs",
         "src/exec/run.rs",

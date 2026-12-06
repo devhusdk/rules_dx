@@ -57,6 +57,8 @@ mod quality_json_tests;
 #[cfg(test)]
 mod quality_modes_tests;
 #[cfg(test)]
+mod quality_platforms_tests;
+#[cfg(test)]
 mod quality_reporting_tests;
 #[cfg(test)]
 mod quality_shared_tests;

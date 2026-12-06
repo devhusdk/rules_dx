@@ -1019,6 +1019,8 @@ REAL_RESULT_CASES = [
     _split_case("credo", "lint", "elixir", "dirty", "//elixir/tests/conformance:lint_dirty", "elixir/tests/conformance/quality/lint_dirty.ex", "Warning.IoInspect"),
     _split_case("elvis", "lint", "erlang", "clean", "//erlang/tests/conformance:lint_clean", "erlang/tests/conformance/src/greet.erl", "no_debug_call"),
     _split_case("elvis", "lint", "erlang", "dirty", "//erlang/tests/conformance:lint_dirty", "erlang/tests/conformance/quality/lint_dirty.erl", "no_debug_call"),
+    _split_case("shellcheck", "lint", "shell", "clean", "//tools/coverage/conformance:conformance", "tools/coverage/conformance/clean.sh", "SC2086"),
+    _split_case("shellcheck", "lint", "shell", "dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086"),
     _split_case("markdown_check", "lint", "markdown", "clean", "//core/quality/testdata:fixture_real_markdown", "core/quality/testdata/real_clean.md", "multiple H1 headings", config = "default"),
     _split_case("markdown_check", "lint", "markdown", "dirty", "//core/quality/testdata:fixture_real_markdown_dirty", "core/quality/testdata/real_dirty.md", "multiple H1 headings", config = "default"),
     _split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment"),

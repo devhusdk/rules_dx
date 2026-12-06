@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+: "${TEST_TMPDIR:?}"
 
 usage() {
     echo "usage: bench_output_test.sh CHECK NAME... -- COMMAND [ARG...]" >&2
@@ -12,7 +13,7 @@ shift
 
 names=""
 while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
-    names="$names
+    names="${names}
 $1"
     shift
 done
@@ -20,16 +21,16 @@ done
 shift
 [ "$#" -gt 0 ] || usage
 
-export TEST_UNDECLARED_OUTPUTS_DIR="$TEST_TMPDIR/outputs"
-mkdir -p "$TEST_UNDECLARED_OUTPUTS_DIR"
+export TEST_UNDECLARED_OUTPUTS_DIR="${TEST_TMPDIR}/outputs"
+mkdir -p "${TEST_UNDECLARED_OUTPUTS_DIR}"
 "$@" >/dev/null
 
-json="$TEST_UNDECLARED_OUTPUTS_DIR/dx-bench.json"
-oldifs="$IFS"
+json="${TEST_UNDECLARED_OUTPUTS_DIR}/dx-bench.json"
+oldifs="${IFS}"
 IFS='
 '
 set -f
 # shellcheck disable=SC2086
-set -- $names
-IFS="$oldifs"
-exec "$check" "$json" "$@"
+set -- ${names}
+IFS="${oldifs}"
+exec "${check}" "${json}" "$@"

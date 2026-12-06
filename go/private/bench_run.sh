@@ -8,11 +8,11 @@ out="${TEST_UNDECLARED_OUTPUTS_DIR:?TEST_UNDECLARED_OUTPUTS_DIR is not set}"
 log="${TEST_TMPDIR:-${TMPDIR:-/tmp}}/bench.out"
 
 status=0
-"$test_bin" "$@" >"$log" || status=$?
-cat "$log"
-[ "$status" = 0 ] || exit "$status"
+"${test_bin}" "$@" >"${log}" || status=$?
+cat "${log}"
+[ "${status}" = 0 ] || exit "${status}"
 
-mkdir -p "$out"
+mkdir -p "${out}"
 awk '
 function emit(name, unit, value, iterations) {
     printf "%s{\"name\":\"%s %s\",\"unit\":\"%s\",\"mean\":%s,\"stddev\":0,\"iterations\":%s}", (count++ ? "," : ""), name, unit, unit, value, iterations
@@ -28,4 +28,4 @@ BEGIN { printf "{\"schema\":\"dx-bench/v1\",\"results\":[" }
     }
 }
 END { printf "]}\n"; exit count ? 0 : 3 }
-' "$log" >"$out/dx-bench.json" || { echo "bench_run: no benchmark results in the test output" >&2; exit 1; }
+' "${log}" >"${out}/dx-bench.json" || { echo "bench_run: no benchmark results in the test output" >&2; exit 1; }

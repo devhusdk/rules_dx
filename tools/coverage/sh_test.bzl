@@ -6,7 +6,7 @@ load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rul
 
 visibility(["//..."])
 
-_SHELL = dx_language_spec(what = "sh_test", quality_specs = [], allow_files = [".sh"])
+_SHELL = dx_language_spec(what = "sh_test", quality_specs = [("shell", ["sh"])], allow_files = [".sh"])
 
 _sh_forward_test = dx_executable_forward_rule(
     _SHELL,
@@ -19,6 +19,9 @@ _sh_forward_test = dx_executable_forward_rule(
     ),
 )
 
+def _shell_data(data):
+    return [item for item in (data if type(data) == "list" else []) if type(item) == "string" and item.endswith(".sh") and not item.startswith(("@", "//", ":"))]
+
 def sh_test(name, srcs, visibility = None, **kwargs):
     """A rules_shell sh_test whose coverage the dx collector gathers, with the LLVM tools it needs."""
-    dx_wrap_test(name, _sh_test, _sh_forward_test, srcs, visibility = visibility, quality_srcs = [], upstream_env = True, **kwargs)
+    dx_wrap_test(name, _sh_test, _sh_forward_test, srcs, visibility = visibility, quality_srcs = srcs + _shell_data(kwargs.get("data")), upstream_env = True, **kwargs)

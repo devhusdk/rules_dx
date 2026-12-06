@@ -1,4 +1,1 @@
-shell=bash
 enable=all
-# SC2250: repo shell writes $var without braces.
-disable=SC2250

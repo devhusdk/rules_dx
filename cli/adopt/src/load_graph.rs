@@ -85,7 +85,7 @@ struct ExtensionSlice {
 }
 
 struct ImpactGraph<'a> {
-    aspect_closures: Vec<(BTreeSet<String>, BTreeSet<String>)>,
+    aspect_closures: Vec<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>)>,
     aspect_inputs: BTreeSet<String>,
     aspect_repos: BTreeSet<String>,
     aspects: Vec<String>,
@@ -301,6 +301,35 @@ impl LoadGraph<'_> {
 }
 
 impl ImpactGraph<'_> {
+    fn aspects_using_repos_of(&self, extensions: &[&ExtensionClosure]) -> BTreeSet<String> {
+        let closed: BTreeSet<&String> = self
+            .aspect_closures
+            .iter()
+            .flat_map(|entry| &entry.0)
+            .collect();
+        let mut aspects: BTreeSet<String> = self
+            .aspects
+            .iter()
+            .filter(|label| !closed.contains(label))
+            .cloned()
+            .collect();
+        for extension in extensions.iter().filter(|extension| extension.aspect) {
+            let Some(name) = extension.name.as_ref() else {
+                continue;
+            };
+            for entry in &self.aspect_closures {
+                if entry
+                    .2
+                    .iter()
+                    .any(|repo| extension_repo(name, &extension.imports, repo))
+                {
+                    aspects.extend(entry.0.iter().cloned());
+                }
+            }
+        }
+        aspects
+    }
+
     fn aspects_whose(&self, uses: impl Fn(&BTreeSet<String>) -> bool) -> BTreeSet<String> {
         self.aspect_closures
             .iter()
@@ -332,11 +361,9 @@ impl ImpactGraph<'_> {
             .map(|name| {
                 (
                     format!("aspects use repos of module extension {name}"),
-                    self.aspects.iter().cloned().collect::<BTreeSet<String>>(),
+                    self.aspects_using_repos_of(extensions),
                 )
             });
-        // An aspect-input match must not hide the extension fallback: the file may feed an
-        // aspect the command does not run and also an extension the command's aspects use.
         let aspect_reason = match (aspect, from_extension) {
             (Some((reason, mut aspects)), Some((extension_reason, every))) => {
                 aspects.extend(every);
@@ -843,9 +870,23 @@ fn impact_graph<'a>(
         .into_iter()
         .map(|(rel, labels)| {
             let inputs = graph.closure(slice::from_ref(&rel));
-            (labels, inputs)
+            let mut repos = named_repos(&graph, &inputs)?;
+            repos.extend(
+                labels
+                    .iter()
+                    .filter_map(|label| repo_of(label))
+                    .map(str::to_owned),
+            );
+            repos.extend(
+                inputs
+                    .iter()
+                    .filter_map(|input| graph.external.get(input))
+                    .flatten()
+                    .cloned(),
+            );
+            Ok((labels, inputs, repos))
         })
-        .collect();
+        .collect::<Result<_, DxError>>()?;
     let bazelrc_aspect_roots: Vec<String> = bazelrc
         .aspects
         .iter()
@@ -2876,9 +2917,15 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
             "load(\"//e:shared.bzl\", \"S\")\ndocs = aspect(attrs = {})\n",
         )
         .unwrap();
+        write(root, "q/other.bzl", "other = aspect(attrs = {})\n").unwrap();
         let aspects = ["//q:docs.bzl%docs", "//q:lint.bzl%lint"];
+        let every = [
+            "//q:docs.bzl%docs",
+            "//q:lint.bzl%lint",
+            "//q:other.bzl%other",
+        ];
         assert_eq!(
-            impact(root, &["e/shared.bzl"], &aspects),
+            impact(root, &["e/shared.bzl"], &every),
             [(
                 "e/shared.bzl".to_owned(),
                 aspect(

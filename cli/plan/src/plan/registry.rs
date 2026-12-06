@@ -273,31 +273,17 @@ pub fn aspect_marks(label: &str) -> Option<Vec<String>> {
 }
 
 /// All aspect labels.
+#[must_use]
 #[inline]
 pub fn all_aspect_labels() -> Vec<String> {
     use clap::ValueEnum as _;
-    let mut labels: Vec<String> = Command::value_variants()
+    let labels: BTreeSet<String> = Command::value_variants()
         .iter()
-        .flat_map(|command| {
-            let entry = spec(*command);
-            entry.aspects.iter().copied()
-        })
-        .map(rules_dx_label)
+        .flat_map(|command| command_aspect_labels(*command))
         .collect();
-    labels.extend(super::managed::managed_aspects());
-    labels.extend(
-        Command::value_variants()
-            .iter()
-            .filter_map(|command| super::quality::bundle_aspect(*command))
-            .map(rules_dx_label),
-    );
-    labels.push(rules_dx_label(dx_lcov::SOURCES_ASPECT));
-    labels.sort();
-    labels.dedup();
-    labels
+    labels.into_iter().collect()
 }
 
-/// Aspects `command` applies outside its spec: the managed env and codegen aspects, and the coverage sources aspect.
 fn extra_aspect_labels(command: Command) -> Vec<String> {
     let mut labels = Vec::new();
     if command.is_managed() {
@@ -356,22 +342,39 @@ mod tests {
         );
     }
 
+    fn applied_flags(argv: &[String]) -> BTreeSet<String> {
+        argv.iter()
+            .filter_map(|arg| arg.strip_prefix("--aspects="))
+            .flat_map(|labels| labels.split(','))
+            .map(ToOwned::to_owned)
+            .collect()
+    }
+
     #[test]
-    fn every_applied_aspect_label_is_registered() {
-        use clap::ValueEnum as _;
+    fn aspects_in_the_coverage_and_sync_argv_are_the_registered_ones() {
         let registered = all_aspect_labels();
-        for command in Command::value_variants() {
-            for label in command_aspect_labels(*command) {
-                assert!(registered.contains(&label), "{command:?}: {label}");
-            }
+        let coverage = applied_flags(&super::super::workflow::workflow_options(
+            super::super::workflow::WorkflowVerb::Coverage,
+            &[],
+            None,
+        ));
+        assert!(!coverage.is_empty());
+        assert_eq!(coverage, command_aspect_labels(Command::Coverage));
+        let roots = ["//...".to_owned()];
+        let sync = super::super::managed::plan_managed_with_roots(
+            Command::Sync,
+            &roots,
+            &[],
+            "/tmp/bep.json",
+            &[],
+        )
+        .expect("sync plan");
+        let applied = applied_flags(&sync.argv);
+        assert!(!applied.is_empty());
+        assert_eq!(applied, command_aspect_labels(Command::Sync));
+        for label in coverage.iter().chain(&applied) {
+            assert!(registered.contains(label), "{label}");
         }
-        let flag = super::super::workflow::coverage_sources_aspect_flag();
-        let label = flag.strip_prefix("--aspects=").expect("aspects flag");
-        assert!(registered.iter().any(|each| each == label), "{label}");
-        assert!(
-            command_aspect_labels(Command::Coverage).contains(label),
-            "coverage applies {label}"
-        );
     }
 
     #[test]

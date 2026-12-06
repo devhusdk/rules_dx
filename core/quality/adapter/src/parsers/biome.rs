@@ -204,6 +204,7 @@ pub fn parse_biome_format(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"/s/dirty.js","start":{"line":1,"column":7},"end":{"line":1,"column":16}},"advices":[]}],"command":"lint"}"#;
 
@@ -348,7 +349,7 @@ mod tests {
     }
 
     fn read_env_file(name: &str) -> String {
-        std::fs::read_to_string(dx_testing::env_file(name)).expect("read test data")
+        fs::read_to_string(dx_testing::env_file(name)).expect("read test data")
     }
 
     #[test]

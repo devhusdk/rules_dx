@@ -13,10 +13,7 @@
 	"name-length": "error",
 	"no-background-only-scenario": "error",
 	"no-dupe-feature-names": "error",
-	"no-dupe-scenario-names": [
-		"error",
-		"in-feature"
-	],
+	"no-dupe-scenario-names": ["error", "in-feature"],
 	"no-duplicate-tags": "error",
 	"no-empty-background": "error",
 	"no-empty-file": "error",

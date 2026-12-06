@@ -37,7 +37,7 @@
 	},
 	"overrides": [
 		{
-			"includes": ["**/*.bicepconfig.json"],
+			"includes": ["**/*.bicepconfig.json", "**/bicepconfig.json"],
 			"json": {
 				"parser": {
 					"allowComments": true

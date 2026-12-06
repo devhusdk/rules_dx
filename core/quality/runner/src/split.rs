@@ -142,6 +142,7 @@ fn plan_request(
     let backend = split_backend(request, false)?;
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = entry::listed_resolves(request)?;
+    let resolve_pairs = context_pairs.clone();
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
     let context = unique(context_pairs)?;
@@ -162,7 +163,7 @@ fn plan_request(
                     detail: format!("unknown tool: {}", stage.tool_id),
                 })?;
         let files = tool_paths(&stage.tool_id, tool, &sources)?;
-        let read = if !real::reads_sources(&stage.tool_id) {
+        let mut read = if !real::reads_sources(&stage.tool_id) {
             Vec::new()
         } else if let Some(shared) = preread {
             shared
@@ -179,6 +180,9 @@ fn plan_request(
                 .collect();
             entry::read_sources(&wanted)?
         };
+        if real::reads_resolves(&stage.tool_id) {
+            read.extend(entry::read_resolves(&resolve_pairs)?);
+        }
         stages.push(
             real::split_stage(
                 &backend,

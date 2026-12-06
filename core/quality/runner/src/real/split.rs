@@ -27,6 +27,7 @@ const SPAWNING_TYPECHECKERS: &[&str] = &[
     "opa",
     "phpstan",
     "pkl",
+    "qmllint",
     "sorbet",
     "taplo",
     "terraform",

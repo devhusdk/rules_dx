@@ -947,6 +947,8 @@ REAL_RESULT_CASES = [
     _split_case("modfmt", "format", "go", "unformatted", "//core/quality/testdata/split_sources:go_mod_unformatted", "core/quality/testdata/split_sources/mod_dirty/go.mod", "file is not formatted", config = "default"),
     _split_case("qmlformat", "format", "qml", "clean", "//core/quality/testdata:qml_clean", "core/quality/testdata/Clean.qml", "file is not formatted", config = "tool_overrides"),
     _split_case("qmlformat", "format", "qml", "unformatted", "//core/quality/testdata:qml_unformatted", "core/quality/testdata/Unformatted.qml", "file is not formatted", config = "tool_overrides"),
+    _split_case("qmllint", "lint", "qml", "clean", "//core/quality/testdata:qml_clean", "core/quality/testdata/Clean.qml", "unqualified", config = "tool_overrides"),
+    _split_case("qmllint", "lint", "qml", "dirty", "//core/quality/testdata:qml_dirty", "core/quality/testdata/Dirty.qml", "unqualified", config = "tool_overrides"),
     _split_case("ansible_lint", "lint", "ansible", "clean", "//ansible/tests/conformance:conformance", "ansible/tests/conformance/clean.yml", "command-instead-of-shell"),
     _split_case("erlfmt", "format", "erlang", "clean", "//erlang/tests/conformance:lint_clean", "erlang/tests/conformance/src/greet.erl", "file is not formatted"),
     _split_case("erlfmt", "format", "erlang", "unformatted", "//erlang/tests/conformance:format_dirty", "erlang/tests/conformance/quality/format_dirty.erl", "file is not formatted"),

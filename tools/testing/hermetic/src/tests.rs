@@ -508,7 +508,13 @@ fn ambient_tools_include_versioned_variants() {
         fs::write(dir.path().join(name), "").unwrap();
     }
     let found = ambient_tools(&[dir.path().to_path_buf()], &["gcc", "g++", "clang", "tar"]);
-    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    let names: Vec<&str> = found
+        .iter()
+        .map(|entry| {
+            let name = &entry.0;
+            name.as_str()
+        })
+        .collect();
     assert_eq!(names, vec!["gcc-12", "g++-12", "clang-16", "tar"]);
 }
 
@@ -648,7 +654,10 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     let dests: Vec<&str> = manifest
         .files
         .iter()
-        .map(|(_, dest)| dest.as_str())
+        .map(|entry| {
+            let dest = &entry.1;
+            dest.as_str()
+        })
         .collect();
     for dest in [
         ".bazelrc",
@@ -663,7 +672,8 @@ fn the_cpp_rust_target_names_a_real_consumer() {
     ] {
         assert!(dests.contains(&dest), "missing consumer file {dest}");
     }
-    for (src, dest) in &manifest.files {
+    for entry in &manifest.files {
+        let (src, dest) = (&entry.0, &entry.1);
         assert!(src.is_file(), "{src:?} for {dest} is not in the runfiles");
         if dest.ends_with("BUILD.bazel") {
             let original = fs::read_to_string(src).unwrap();
@@ -728,7 +738,8 @@ fn the_consumer_materializes_from_dx_init() {
         fs::read(workspace.join(".bazelversion")).unwrap(),
         fs::read(&manifest.bazelversion).unwrap()
     );
-    for (src, dest) in &manifest.files {
+    for entry in &manifest.files {
+        let (src, dest) = (&entry.0, &entry.1);
         let original = fs::read(src).unwrap();
         let want_bytes = if dest.ends_with("BUILD.bazel") {
             consumer_build(&String::from_utf8(original).unwrap(), "my_dx").into_bytes()
@@ -1642,7 +1653,8 @@ fn probe_evidence(manifest: &Manifest) -> Value {
     for name in DX_PROBES {
         probes.push(probe_record(name, "pass", "", "denied", &[]));
     }
-    for (label, marker) in &manifest.failures {
+    for entry in &manifest.failures {
+        let (label, marker) = (&entry.0, &entry.1);
         probes.push(probe_record(
             &failure_probe_name(label),
             "fail",
@@ -2322,7 +2334,8 @@ fn fetch_fails_fixture() -> (Manifest, Value) {
     let probes: Vec<Value> = manifest
         .failures
         .iter()
-        .map(|(label, marker)| {
+        .map(|entry| {
+            let (label, marker) = (&entry.0, &entry.1);
             probe_record(
                 &failure_probe_name(label),
                 "fail",

@@ -29,7 +29,10 @@ pub fn dx_paths(text: &str) -> Vec<String> {
     while let Some((before, after)) = rest.find(".dx/").and_then(|at| rest.split_at_checked(at)) {
         let start = before
             .char_indices()
-            .rfind(|(_, ch)| !is_path(*ch))
+            .rfind(|entry| {
+                let ch = &entry.1;
+                !is_path(*ch)
+            })
             .map_or(0, |(i, ch)| i + ch.len_utf8());
         let end = after
             .find(|ch: char| !is_path(ch))

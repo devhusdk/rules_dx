@@ -323,9 +323,10 @@ impl Manifest {
     #[must_use]
     #[inline]
     pub fn is_msvc(&self) -> bool {
-        self.compiler
-            .as_ref()
-            .is_some_and(|(name, _)| name == "msvc")
+        self.compiler.as_ref().is_some_and(|entry| {
+            let name = &entry.0;
+            name == "msvc"
+        })
     }
 }
 
@@ -618,7 +619,7 @@ impl Isolation {
         if net == Net::Allowed {
             let _unused10 = command.arg("--net");
         }
-        if let Some(group) = &self.group {
+        if let Some(group) = self.group.as_ref() {
             let _unused11 = command.args(["--group", group]);
         } else {
             self.grant_args(&mut command);
@@ -1209,7 +1210,7 @@ impl Session {
                 env.push((key.to_owned(), value));
             }
         }
-        if let Some(bash) = &self.bash {
+        if let Some(bash) = self.bash.as_ref() {
             env.push(("BAZEL_SH".to_owned(), bash.to_string_lossy().into_owned()));
         }
         env
@@ -1235,7 +1236,8 @@ pub fn sdk_candidates() -> Vec<PathBuf> {
         return windows_host_dirs();
     }
     let mut dirs: Vec<PathBuf> = SDK_DIRS.iter().map(PathBuf::from).collect();
-    for (parent, prefix) in SDK_DIR_PREFIXES {
+    for dir_prefix in SDK_DIR_PREFIXES {
+        let (parent, prefix) = (&dir_prefix.0, &dir_prefix.1);
         let Ok(entries) = fs::read_dir(parent) else {
             continue;
         };
@@ -1494,7 +1496,10 @@ fn parse_failures(value: &Value) -> Result<Vec<(String, String)>, String> {
     failures.sort();
     let mut names: Vec<String> = failures
         .iter()
-        .map(|(label, _)| failure_probe_name(label))
+        .map(|entry| {
+            let label = &entry.0;
+            failure_probe_name(label)
+        })
         .collect();
     names.sort();
     if let Some(pair) = names
@@ -1526,7 +1531,10 @@ fn parse_coverage(
     }
     for path in &covered {
         let _unused2 = checked_dest(path)?;
-        if !files.iter().any(|(_, dest)| dest == path) {
+        if !files.iter().any(|entry| {
+            let dest = &entry.1;
+            dest == path
+        }) {
             return Err(format!("covered path {path} is not a consumer file"));
         }
     }
@@ -1738,7 +1746,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
                 let Some(real) = canonical(&dir.join(&file)) else {
                     continue;
                 };
-                if real.is_file() && !found.iter().any(|(_, seen)| *seen == real) {
+                if real.is_file() && !found.iter().any(|held| held.1 == real) {
                     found.push((entry, real));
                 }
             }
@@ -1788,7 +1796,10 @@ pub fn copy_latest_profile(output_base: &Path, dest: &Path) {
             name.starts_with("command-") && name.ends_with(".profile.gz")
         })
         .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-        .max_by_key(|(modified, _)| *modified);
+        .max_by_key(|entry| {
+            let modified = &entry.0;
+            *modified
+        });
     if let Some((_, path)) = newest
         && let Err(err) = fs::copy(&path, dest)
     {
@@ -2078,7 +2089,8 @@ fn check_lint(recorded: &Value, want: &[(String, u64)]) -> Result<(), String> {
 fn required_probes<'a>(manifest: &'a Manifest, os: &str) -> Vec<(String, &'a str, &'a str, Net)> {
     let mut required: Vec<(String, &str, &str, Net)> = Vec::new();
     if manifest.fetch_fails {
-        for (label, marker) in &manifest.failures {
+        for entry in &manifest.failures {
+            let (label, marker) = (&entry.0, &entry.1);
             required.push((failure_probe_name(label), "fail", marker, Net::Denied));
         }
         return required;
@@ -2105,7 +2117,8 @@ fn required_probes<'a>(manifest: &'a Manifest, os: &str) -> Vec<(String, &'a str
     if !manifest.lint_findings.is_empty() {
         required.push(("dx_lint".to_owned(), "pass", "", Net::Denied));
     }
-    for (label, marker) in &manifest.failures {
+    for entry in &manifest.failures {
+        let (label, marker) = (&entry.0, &entry.1);
         required.push((failure_probe_name(label), "fail", marker, Net::Denied));
     }
     required
@@ -2154,7 +2167,7 @@ pub fn verify_evidence(evidence: &Value, commit: &str, manifest: &Manifest) -> R
     if *at(evidence, "/target/machines") != json!(unique_machines(&artifacts)) {
         return Err("evidence target machines disagree with its artifacts".to_owned());
     }
-    if let Some((name, producer)) = &manifest.compiler {
+    if let Some((name, producer)) = manifest.compiler.as_ref() {
         check_compiler(name, producer, &artifacts)?;
     }
     let native = manifest
@@ -2249,7 +2262,8 @@ fn verify_probes(evidence: &Value, manifest: &Manifest) -> Result<(), String> {
             return Err(format!("required probe {name} ran with network"));
         }
     }
-    for (label, _) in &manifest.failures {
+    for entry in &manifest.failures {
+        let label = &entry.0;
         let name = failure_probe_name(label);
         let built = probes
             .iter()
@@ -2514,7 +2528,7 @@ fn run_init(manifest: &Manifest, workspace: &Path) -> Result<(), String> {
         "--workspace".to_owned(),
         workspace_text,
     ];
-    if let Some(path) = &manifest.module_fragment {
+    if let Some(path) = manifest.module_fragment.as_ref() {
         let fragment = fs::read_to_string(path)
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
         for id in accepted_licenses(&fragment) {
@@ -2592,7 +2606,8 @@ pub fn materialize(
         .map_err(|err| format!("cannot create {}: {err}", workspace.display()))?;
     let repo = &manifest.repo_name;
     materialize_init(manifest, workspace, source)?;
-    for (src, dest) in &manifest.files {
+    for entry in &manifest.files {
+        let (src, dest) = (&entry.0, &entry.1);
         if dest.ends_with("BUILD.bazel") {
             let text = fs::read_to_string(src)
                 .map_err(|err| format!("cannot read {}: {err}", src.display()))?;
@@ -3005,7 +3020,8 @@ fn isolation_check_script(
     bash: Option<&Path>,
 ) -> Result<String, String> {
     let mut lines = vec!["@echo off".to_owned()];
-    for (deny, is_dir) in denies {
+    for entry in denies {
+        let (deny, is_dir) = (&entry.0, &entry.1);
         let path = deny.display().to_string();
         if path.contains('%') {
             return Err(format!(
@@ -3232,7 +3248,8 @@ fn run_all(
     );
     let ambient = ambient_tools(&host.tool_dirs, AMBIENT_TOOLS)
         .into_iter()
-        .find(|(_, path)| {
+        .find(|entry| {
+            let path = &entry.1;
             isolation.tools.contains(path)
                 || (cfg!(windows) && isolation.sdk_dirs.iter().any(|dir| covers(dir, path)))
         })
@@ -3323,7 +3340,7 @@ fn run_all(
             "patterns": manifest.patterns,
         }),
     );
-    if let Some((name, producer)) = &manifest.compiler {
+    if let Some((name, producer)) = manifest.compiler.as_ref() {
         set(
             evidence,
             "compiler",

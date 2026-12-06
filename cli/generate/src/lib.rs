@@ -419,7 +419,10 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
     let families: BTreeMap<&str, &dx_config::FamilySelection> = selection
         .families
         .iter()
-        .filter(|(id, _)| detected.contains(*id))
+        .filter(|entry| {
+            let id = &entry.0;
+            detected.contains(*id)
+        })
         .map(|(id, family)| (id.as_str(), family))
         .collect();
     let mut tools: Vec<Tool> = TOOL_CONFIGS
@@ -448,9 +451,16 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         .filter_map(|tool| Some((tool, tool.root_file(&inputs.root_files)?)))
         .collect();
     let mut data: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    let mut exports: BTreeSet<&str> = bound.iter().map(|(_, file)| *file).collect();
+    let mut exports: BTreeSet<&str> = bound
+        .iter()
+        .map(|entry| {
+            let file = &entry.1;
+            *file
+        })
+        .collect();
     let mut referenced: BTreeSet<String> = BTreeSet::new();
-    for (tool, file) in &bound {
+    for entry in &bound {
+        let (tool, file) = (&entry.0, &entry.1);
         let Some(text) = inputs.root_texts.get(*file) else {
             continue;
         };
@@ -514,7 +524,7 @@ fn dx_build(
     );
     let mut symbols: Vec<String> = bound
         .iter()
-        .map(|(tool, _)| format!("\"{}_config\"", tool.config.id))
+        .map(|entry| format!("\"{}_config\"", entry.0.config.id))
         .chain(iter::once("\"dx_generated_policy\"".to_owned()))
         .collect();
     symbols.sort();
@@ -523,7 +533,8 @@ fn dx_build(
          package(default_visibility = [\"//visibility:public\"])\n",
         symbols.join(", ")
     ));
-    for (tool, file) in bound {
+    for entry in bound {
+        let (tool, file) = (&entry.0, &entry.1);
         let mut data: Vec<String> = tool.base().into_iter().collect();
         data.extend(
             referenced
@@ -544,7 +555,7 @@ fn dx_build(
     text.push_str("\ndx_generated_policy(\n    name = \"policy\",\n");
     let configs: Vec<String> = bound
         .iter()
-        .map(|(tool, _)| format!(":{}", tool.config.id))
+        .map(|entry| format!(":{}", entry.0.config.id))
         .collect();
     if !configs.is_empty() {
         text.push_str(&format!("    configs = {},\n", list(&configs, 4)));
@@ -568,13 +579,16 @@ fn dx_build(
             ];
             let mut fields: Vec<String> = capabilities
                 .iter()
-                .filter(|(_, tools)| !tools.is_empty())
-                .map(|(key, tools)| format!("            \"{key}\": {},\n", list(tools, 12)))
+                .filter(|entry| !entry.1.is_empty())
+                .map(|entry| {
+                    let (key, tools) = (&entry.0, &entry.1);
+                    format!("            \"{key}\": {},\n", list(tools, 12))
+                })
                 .collect();
             let disabled: Vec<String> = capabilities
                 .iter()
-                .filter(|(_, tools)| tools.is_empty())
-                .map(|(key, _)| (*key).to_owned())
+                .filter(|entry| entry.1.is_empty())
+                .map(|entry| (*entry.0).to_owned())
                 .collect();
             if !disabled.is_empty() {
                 fields.push(format!(
@@ -647,10 +661,14 @@ fn bazelrc(
     text.push_str(&format!("\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}\n"));
     let off: Vec<&str> = FLAGGED_TOOLS
         .iter()
-        .filter(|(tool, runners)| {
+        .filter(|entry| {
+            let (tool, runners) = (&entry.0, &entry.1);
             !selected.contains(tool) && !runners.iter().any(|runner| selected.contains(runner))
         })
-        .map(|(tool, _)| *tool)
+        .map(|entry| {
+            let tool = &entry.0;
+            *tool
+        })
         .collect();
     if !off.is_empty() {
         text.push_str("\n# The tools no family runs.\n");

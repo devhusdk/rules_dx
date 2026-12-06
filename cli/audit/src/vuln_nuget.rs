@@ -247,7 +247,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         return VersionScope::Incomplete;
     }
     let parts: Vec<&str> = inner.split(',').collect();
-    if let [only] = parts.as_slice() {
+    if let [only] = parts[..] {
         let bound = only.trim();
         if bound.is_empty() {
             return VersionScope::Incomplete;
@@ -260,7 +260,7 @@ pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         }
         return scope_from(nuget_version_eq(bound, version_trimmed));
     }
-    let [lower, upper] = parts.as_slice() else {
+    let [lower, upper] = parts[..] else {
         return VersionScope::Incomplete;
     };
     let lower_trimmed = lower.trim().to_owned();

@@ -1606,7 +1606,8 @@ fn flag_released_patches(
             return Ok(false);
         }
     };
-    for (patch, version) in &flagged {
+    for entry in &flagged {
+        let (patch, version) = (&entry.0, &entry.1);
         let message = format!(
             "{}: the upstream fix is in {} {version}; delete the patch",
             patch.path, patch.module
@@ -1653,7 +1654,8 @@ pub(super) fn lint_commits(
     };
     let bad = conventional::lint(&log);
     let command_2 = command.name();
-    for (hash, subject) in &bad {
+    for entry in &bad {
+        let (hash, subject) = (&entry.0, &entry.1);
         let sha = hash.get(..12).unwrap_or(hash);
         let message = format!("{sha} {subject}: not a conventional commit");
         if output == OutputMode::Json {

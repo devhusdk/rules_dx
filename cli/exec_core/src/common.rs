@@ -181,18 +181,16 @@ impl<'a> LatchedOut<'a> {
     #[inline]
     pub fn exit_code(&mut self, code: i32) -> i32 {
         self.flush().unwrap_or(());
-        match &self.failed {
-            Some((kind, message)) => stdout_io_code(&io::Error::new(*kind, message.clone())),
-            None => code,
-        }
+        self.failed.as_ref().map_or(code, |failure| {
+            stdout_io_code(&io::Error::new(failure.0, failure.1.clone()))
+        })
     }
 
     fn latch<T>(&mut self, result: io::Result<T>) -> io::Result<T> {
-        match &result {
-            Err(error) if error.kind() != io::ErrorKind::Interrupted => {
-                self.failed = Some((error.kind(), error.to_string()));
-            }
-            _ => {}
+        if let Err(error) = result.as_ref()
+            && error.kind() != io::ErrorKind::Interrupted
+        {
+            self.failed = Some((error.kind(), error.to_string()));
         }
         result
     }
@@ -207,9 +205,10 @@ impl<'a> LatchedOut<'a> {
     }
 
     fn refused(&self) -> Option<io::Error> {
-        self.failed
-            .as_ref()
-            .map(|(kind, message)| io::Error::new(*kind, message.clone()))
+        self.failed.as_ref().map(|entry| {
+            let (kind, message) = (&entry.0, &entry.1);
+            io::Error::new(*kind, message.clone())
+        })
     }
 }
 impl Write for LatchedOut<'_> {
@@ -815,7 +814,8 @@ pub fn apply_to_bytes(original: &[u8], edits: &[(u64, u64, String)]) -> Option<V
     let text = str::from_utf8(original).ok()?;
     let mut candidate = Vec::with_capacity(original.len());
     let mut cursor = 0usize;
-    for (start, end, replacement) in edits {
+    for entry in edits {
+        let (start, end, replacement) = (&entry.0, &entry.1, &entry.2);
         let (start, end) = (
             usize::try_from(*start).unwrap_or(usize::MAX),
             usize::try_from(*end).unwrap_or(usize::MAX),
@@ -905,7 +905,7 @@ fn text_finding_colored(record: &FindingRecord, color: bool) -> String {
         diagnostic.message,
         diagnostic.tool
     );
-    if let Some(rule) = &diagnostic.rule {
+    if let Some(rule) = diagnostic.rule.as_ref() {
         if rule.starts_with(&format!("{}/", diagnostic.tool)) {
             line.truncate(line.len() - diagnostic.tool.len());
         } else {
@@ -916,7 +916,7 @@ fn text_finding_colored(record: &FindingRecord, color: bool) -> String {
     line.push(']');
     if diagnostic.fixable {
         line.push_str(" (fixable)");
-    } else if let Some(reason) = &diagnostic.unfixable_reason {
+    } else if let Some(reason) = diagnostic.unfixable_reason.as_ref() {
         line.push_str(&format!(" (not fixable: {reason})"));
     }
     if record.count > 1 {
@@ -927,7 +927,7 @@ fn text_finding_colored(record: &FindingRecord, color: bool) -> String {
         line.push_str(&item.role);
         line.push_str(": ");
         line.push_str(&item.message);
-        if let Some(path) = &item.path {
+        if let Some(path) = item.path.as_ref() {
             let span = item
                 .range
                 .and(record.related_spans.get(index).copied().flatten());
@@ -935,11 +935,11 @@ fn text_finding_colored(record: &FindingRecord, color: bool) -> String {
             line.push_str(&place(Some(path), span));
             line.push(')');
         }
-        if let Some(replacement) = &item.replacement {
+        if let Some(replacement) = item.replacement.as_ref() {
             line.push_str(" suggests `");
             line.push_str(replacement);
             line.push('`');
-            if let Some(applicability) = &item.applicability {
+            if let Some(applicability) = item.applicability.as_ref() {
                 line.push_str(" [");
                 line.push_str(applicability);
                 line.push(']');
@@ -1241,7 +1241,8 @@ pub fn run_bazel_watched(
         let streams = RefCell::new((&mut *out, &mut *err, watch));
         runner.run_watched(argv, workspace, &[], &|| {
             let mut streams = streams.borrow_mut();
-            let (out, err, watch) = &mut *streams;
+            let parts = &mut *streams;
+            let (out, err, watch) = (&mut parts.0, &mut parts.1, &mut parts.2);
             watch(&mut **out, &mut **err);
         })
     };
@@ -1421,7 +1422,7 @@ fn app_exit(
     err: &mut dyn Write,
     status: io::Result<dx_process::ChildStatus>,
 ) -> Result<AppExit, i32> {
-    if let Ok(exit) = &status
+    if let Ok(exit) = status.as_ref()
         && exit.code.is_none()
         && let Some(signo) = exit.signal
     {
@@ -1498,7 +1499,8 @@ pub fn run_bazel_app_withdrawable(
 #[must_use]
 pub fn change_event_for(change: &FileChange) -> ChangeEvent {
     let mut edits = Vec::with_capacity(change.edits.len());
-    for (start, end, replacement) in &change.edits {
+    for entry in &change.edits {
+        let (start, end, replacement) = (&entry.0, &entry.1, &entry.2);
         edits.push(dx_output::Edit {
             start: *start,
             end: *end,

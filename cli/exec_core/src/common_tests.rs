@@ -59,7 +59,10 @@ impl Runner for ProbeRunner {
         *self.seen.borrow_mut() = (
             argv.to_vec(),
             env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .map(|entry| {
+                    let (key, value) = (&entry.0, &entry.1);
+                    ((*key).to_owned(), (*value).to_owned())
+                })
                 .collect(),
         );
         Ok(dx_process::ChildStatus::new(self.code, self.signal))

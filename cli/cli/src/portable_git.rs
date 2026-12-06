@@ -200,7 +200,10 @@ pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
     let offsets = bytes
         .windows(SIGNATURE.len())
         .enumerate()
-        .filter(|(_, window)| *window == SIGNATURE)
+        .filter(|entry| {
+            let window = &entry.1;
+            *window == SIGNATURE
+        })
         .map(|(offset, _)| offset)
         .take(MAX_SIGNATURE_CANDIDATES);
     for offset in offsets {

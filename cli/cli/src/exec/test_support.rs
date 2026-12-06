@@ -646,7 +646,8 @@ impl Harness {
             };
         }
         let staged = self.staged_artifacts();
-        for (artifact, bytes) in &staged {
+        for entry in &staged {
+            let (artifact, bytes) = (&entry.0, &entry.1);
             std::fs::write(artifact, bytes).expect("artifact");
         }
         let mut lines = Vec::new();

@@ -226,7 +226,8 @@ pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) ->
     let Some(locked) = parse_gem_version(version_trimmed) else {
         return VersionScope::Incomplete;
     };
-    for (op, bound) in &requirement {
+    for entry in &requirement {
+        let (op, bound) = (&entry.0, &entry.1);
         match satisfies(*op, bound, &locked) {
             Some(true) => {}
             Some(false) => return VersionScope::Unaffected,

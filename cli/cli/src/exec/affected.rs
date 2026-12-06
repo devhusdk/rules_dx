@@ -2241,7 +2241,10 @@ fn everything_for(reason: String) -> WidenedScope {
 fn file_marks(name: &str) -> [Option<String>; 2] {
     let extension = name
         .rsplit_once('.')
-        .filter(|(stem, _)| !stem.is_empty())
+        .filter(|entry| {
+            let stem = &entry.0;
+            !stem.is_empty()
+        })
         .map(|(_, extension)| format!(".{}", extension.to_ascii_lowercase()));
     [extension, Some(name.to_owned())]
 }

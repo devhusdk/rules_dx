@@ -739,7 +739,7 @@ fn plan_with(
     };
     let loaded =
         dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(refuse)?;
-    let files: Vec<&ModuleFile> = loaded.iter().map(|(_, file)| file).collect();
+    let files: Vec<&ModuleFile> = loaded.iter().map(|entry| &entry.1).collect();
 
     let mut plan = Planner {
         files: &files,
@@ -1641,7 +1641,8 @@ mod tests {
     fn plan(files: &[(&str, &str)]) -> LockHubs {
         let dir = scratch("lock_hubs").unwrap();
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        for (rel, text) in files {
+        for entry in files {
+            let (rel, text) = (&entry.0, &entry.1);
             write(dir.path(), rel, text).unwrap();
         }
         plan_lock_hubs(dir.path()).expect("plan")
@@ -1676,7 +1677,8 @@ mod tests {
         );
         let dir = scratch("pnpm_settings").unwrap();
         write(dir.path(), MODULE_FILE, &module).unwrap();
-        for (rel, text) in files {
+        for entry in files {
+            let (rel, text) = (&entry.0, &entry.1);
             write(dir.path(), rel, text).unwrap();
         }
         plan_pnpm_settings(dir.path()).expect("plan")
@@ -1812,7 +1814,8 @@ mod tests {
 
     fn unlocked(files: &[(&str, &str)]) -> Vec<&'static str> {
         let dir = scratch("unlocked").unwrap();
-        for (rel, text) in files {
+        for entry in files {
+            let (rel, text) = (&entry.0, &entry.1);
             write(dir.path(), rel, text).unwrap();
         }
         unlocked_manifests(dir.path()).expect("hub")

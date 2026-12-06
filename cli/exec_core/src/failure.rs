@@ -505,7 +505,7 @@ pub fn report_failure(
             format_args!("dx: {}: {}\n", failure.code, failure.message),
         );
     }
-    if let Some(excerpt) = &failure.excerpt {
+    if let Some(excerpt) = failure.excerpt.as_ref() {
         for line in excerpt.text.lines() {
             dx_output::write_stderr(err, format_args!("  {line}\n"));
         }

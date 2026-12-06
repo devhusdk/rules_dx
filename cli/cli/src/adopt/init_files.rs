@@ -585,7 +585,10 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
                 }
             }
             Kind::Hooks => {
-                if let Some((_, lacks)) = hooks.iter().find(|(hook, _)| *hook == path) {
+                if let Some((_, lacks)) = hooks.iter().find(|entry| {
+                    let hook = &entry.0;
+                    *hook == path
+                }) {
                     drift
                         .stale
                         .push(format!("{path} (lacks hooks: {})", lacks.join("; ")));
@@ -807,13 +810,14 @@ mod tests {
         for file in &files {
             let matching: Vec<&String> = rows
                 .iter()
-                .filter(|(paths, _)| {
+                .filter(|entry| {
+                    let paths = &entry.0;
                     paths.iter().any(|path| {
                         *path == file.path
                             || (path.ends_with('/') && file.path.starts_with(path.as_str()))
                     })
                 })
-                .map(|(_, label)| label)
+                .map(|entry| &entry.1)
                 .collect();
             assert_eq!(matching.len(), 1, "{}: rows {matching:?}", file.path);
             assert_eq!(
@@ -823,7 +827,8 @@ mod tests {
                 file.path
             );
         }
-        for (paths, _) in &rows {
+        for entry in &rows {
+            let paths = &entry.0;
             for path in paths {
                 assert!(
                     files.iter().any(|file| file.path == *path

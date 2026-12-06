@@ -304,8 +304,14 @@ impl ImpactGraph<'_> {
     fn aspects_whose(&self, uses: impl Fn(&BTreeSet<String>) -> bool) -> BTreeSet<String> {
         self.aspect_closures
             .iter()
-            .filter(|(_, inputs)| uses(inputs))
-            .map(|(label, _)| label.clone())
+            .filter(|entry| {
+                let inputs = &entry.1;
+                uses(inputs)
+            })
+            .map(|entry| {
+                let label = &entry.0;
+                label.clone()
+            })
             .collect()
     }
 
@@ -463,8 +469,8 @@ fn bazelrc_roots(workspace: &Path) -> Result<BazelrcRoots, DxError> {
         for raw in text.lines() {
             let code = raw.split('#').next().unwrap_or_default();
             let words: Vec<&str> = code.split_whitespace().collect();
-            if let [verb, path] = words.as_slice()
-                && matches!(*verb, "import" | "try-import")
+            if let [verb, path] = words[..]
+                && matches!(verb, "import" | "try-import")
             {
                 if let Some(rest) = path.strip_prefix("%workspace%/") {
                     pending.push(rest.to_owned());
@@ -817,7 +823,8 @@ fn impact_graph<'a>(
         }
     }
     let builds = build_files(workspace)?;
-    for (rel, package) in &builds {
+    for entry in &builds {
+        let (rel, package) = (&entry.0, &entry.1);
         graph.add(rel, package)?;
     }
     let toolchain_roots = toolchain_build_roots(&mut graph, &roots, &bazelrc, &builds)?;
@@ -957,7 +964,10 @@ fn toolchain_build_roots(
     let patterns = roots
         .toolchains
         .iter()
-        .map(|(pattern, package)| (pattern.as_str(), package.as_str()))
+        .map(|entry| {
+            let (pattern, package) = (&entry.0, &entry.1);
+            (pattern.as_str(), package.as_str())
+        })
         .chain(
             bazelrc
                 .toolchains
@@ -1077,7 +1087,8 @@ pub fn implicit_dependencies(
     let graph = impact_graph(workspace, aspect_labels)?;
     let names = &graph.graph.names;
     let mut implicit = ImplicitDependencies::default();
-    for (flag, label) in &graph.bazelrc_flag_labels {
+    for entry in &graph.bazelrc_flag_labels {
+        let (flag, label) = (&entry.0, &entry.1);
         let Some(value) = main_repo_label(label, names) else {
             continue;
         };
@@ -1759,7 +1770,8 @@ fn value_labels<'a>(value: &'a Value, labels: &mut Vec<&'a str>, complete: &mut 
             }
         }
         Value::Dict(entries) => {
-            for (key, item) in entries {
+            for entry in entries {
+                let (key, item) = (&entry.0, &entry.1);
                 value_labels(key, labels, complete);
                 value_labels(item, labels, complete);
             }

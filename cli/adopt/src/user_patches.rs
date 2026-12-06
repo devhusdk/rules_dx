@@ -220,7 +220,10 @@ pub fn plan_with<'src>(
         .iter()
         .filter(|call| call.name == "single_version_override")
     {
-        let merged = edits.iter().any(|(range, _)| *range == call.span);
+        let merged = edits.iter().any(|entry| {
+            let range = &entry.0;
+            *range == call.span
+        });
         if merged || !call.str_list("patches").iter().any(|label| is_ours(label)) {
             continue;
         }
@@ -249,7 +252,10 @@ pub fn plan_with<'src>(
         edits.push((at..at, format!("{eol}include(\"{INCLUDE_LABEL}\")")));
     }
     let mut out = text.clone();
-    edits.sort_by_key(|(range, _)| Reverse(range.start));
+    edits.sort_by_key(|entry| {
+        let range = &entry.0;
+        Reverse(range.start)
+    });
     for (range, replacement) in edits {
         out.replace_range(range, &replacement);
     }
@@ -513,7 +519,10 @@ fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, St
 
 fn without(args: Vec<(String, String)>, keys: &[&str]) -> Vec<(String, String)> {
     args.into_iter()
-        .filter(|(key, _)| !keys.contains(&key.as_str()))
+        .filter(|entry| {
+            let key = &entry.0;
+            !keys.contains(&key.as_str())
+        })
         .collect()
 }
 
@@ -563,7 +572,7 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     if !has_sdk {
         let sdks: String = GO_SDKS
             .iter()
-            .map(|(platform, archive, sha)| {
+            .map(|entry| { let (platform, archive, sha) = (&entry.0, &entry.1, &entry.2);
                 format!(
                     "        \"{platform}\": [\n            \"{archive}\",\n            \"{sha}\",\n        ],\n"
                 )

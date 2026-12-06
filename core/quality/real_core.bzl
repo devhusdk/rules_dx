@@ -204,7 +204,7 @@ _REAL_BASE_ATTRS = {
     ),
 }
 
-_QUALITY_WORKER = {
+QUALITY_WORKER_REQUIREMENTS = {
     "no-remote-cache": "1",
     "requires-worker-protocol": "json",
     "supports-multiplex-workers": "1",
@@ -230,7 +230,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inp
         outputs = [plan],
         arguments = [plan_args],
         mnemonic = "DxQualityPlan",
-        execution_requirements = _QUALITY_WORKER,
+        execution_requirements = QUALITY_WORKER_REQUIREMENTS,
         resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality plan " + shard.capability + " (" + shard.name + ") %{label}",
     )
@@ -259,7 +259,7 @@ def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inp
         outputs = [out],
         arguments = [parse_args],
         mnemonic = "DxQualityParse",
-        execution_requirements = _QUALITY_WORKER,
+        execution_requirements = QUALITY_WORKER_REQUIREMENTS,
         resource_set = dx_quality_worker_resources,
         progress_message = "Dx quality parse " + shard.capability + " (" + shard.name + ") %{label}",
     )

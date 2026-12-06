@@ -82,16 +82,36 @@ pub enum Error {
     Config(String),
     /// Status.
     #[error("HTTP {code} from {url}")]
-    Status { url: String, code: u16 },
+    Status {
+        /// URL concerned.
+        url: String,
+        /// HTTP status code.
+        code: u16,
+    },
     /// Transport.
     #[error("{url}: {message}")]
-    Transport { url: String, message: String },
+    Transport {
+        /// URL concerned.
+        url: String,
+        /// Description of the failure.
+        message: String,
+    },
     /// Too large.
     #[error("{url}: the body is larger than {limit} bytes")]
-    TooLarge { url: String, limit: u64 },
+    TooLarge {
+        /// URL concerned.
+        url: String,
+        /// Largest size allowed in bytes.
+        limit: u64,
+    },
     /// Write.
     #[error("cannot store {url}: {message}")]
-    Write { url: String, message: String },
+    Write {
+        /// URL concerned.
+        url: String,
+        /// Description of the failure.
+        message: String,
+    },
     /// Blocked.
     #[error("{0}")]
     Blocked(String),

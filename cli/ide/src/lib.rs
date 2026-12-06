@@ -1,3 +1,4 @@
+//! Refreshes the IDE project files of a workspace.
 extern crate alloc;
 
 mod cc;

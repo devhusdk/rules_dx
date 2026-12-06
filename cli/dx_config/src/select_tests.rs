@@ -1,5 +1,5 @@
 use crate::config::parse;
-use crate::curated_defaults_gen::{CROSS_FAMILY_TOOLS, FAMILIES, TOOLS};
+use crate::curated_defaults_gen::{CROSS_FAMILY_TOOLS, FAMILIES, OPT_IN_FAMILIES, TOOLS};
 use crate::select::{SelectionProblem, effective};
 
 fn problem(text: &str) -> SelectionProblem {
@@ -53,16 +53,23 @@ fn an_unknown_family_gets_a_hint() {
 
 #[test]
 fn an_opt_in_family_runs_only_the_tools_it_names() {
-    let config = parse(
-        "schema_version = 1\n[families.jsonnet]\nformat = [\"jsonnetfmt\"]\n[families.ruby]\nlint = [\"rubocop\"]\n",
-    )
+    let mut opt_in = OPT_IN_FAMILIES.iter().copied();
+    let (formatted, linted) = (opt_in.next().unwrap(), opt_in.next().unwrap());
+    let mut tools = TOOLS.iter().copied();
+    let (format_tool, lint_tool) = (tools.next().unwrap(), tools.next().unwrap());
+    for family in [formatted, linted] {
+        assert!(FAMILIES.iter().all(|curated| curated.id != family));
+    }
+    let config = parse(&format!(
+        "schema_version = 1\n[families.{formatted}]\nformat = [\"{format_tool}\"]\n[families.{linted}]\nlint = [\"{lint_tool}\"]\n"
+    ))
     .unwrap();
     let selection = effective(Some(&config)).unwrap();
-    assert_eq!(selection.families["jsonnet"].format, ["jsonnetfmt"]);
-    assert_eq!(selection.families["jsonnet"].lint, [] as [String; 0]);
-    assert_eq!(selection.families["ruby"].lint, ["rubocop"]);
+    assert_eq!(selection.families[formatted].format, [format_tool]);
+    assert_eq!(selection.families[formatted].lint, [] as [String; 0]);
+    assert_eq!(selection.families[linted].lint, [lint_tool]);
     let unlisted = effective(None).unwrap();
-    assert!(!unlisted.families.contains_key("jsonnet"));
+    assert!(!unlisted.families.contains_key(formatted));
 }
 
 #[test]

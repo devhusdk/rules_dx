@@ -6,43 +6,90 @@ use std::io::ErrorKind;
 pub enum OutputError {
     #[error("invalid capability availability {value:?}: want available|unavailable|unknown")]
     /// The bad availability case.
-    BadAvailability { value: String },
+    BadAvailability {
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid color {value:?}: want auto|always|never")]
     /// The bad color case.
-    BadColor { value: String },
+    BadColor {
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid command mode {value:?}: want default or check")]
     /// The bad command mode case.
-    BadCommandMode { value: String },
+    BadCommandMode {
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid correlation {value:?}: want 1-128 chars of [A-Za-z0-9/_:.-]")]
     /// The bad correlation case.
-    BadCorrelation { value: String },
+    BadCorrelation {
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid digest for {field} {value:?}")]
     /// The bad digest case.
-    BadDigest { field: &'static str, value: String },
+    BadDigest {
+        /// Name of the field.
+        field: &'static str,
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid edit at index {index}: {reason}")]
     /// The bad edit case.
-    BadEdit { index: usize, reason: &'static str },
+    BadEdit {
+        /// Position of the edit.
+        index: usize,
+        /// Why the value is bad.
+        reason: &'static str,
+    },
     #[error("invalid path {path:?}: {reason}")]
     /// The bad path case.
-    BadPath { path: String, reason: &'static str },
+    BadPath {
+        /// Path concerned.
+        path: String,
+        /// Why the value is bad.
+        reason: &'static str,
+    },
     #[error("invalid severity {value:?}")]
     /// The bad severity case.
-    BadSeverity { value: String },
+    BadSeverity {
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid capability source {value:?}: want cli-grammar|workspace-record|unobserved")]
     /// The bad source case.
-    BadSource { value: String },
+    BadSource {
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid threshold {value:?}")]
     /// The bad threshold case.
-    BadThreshold { value: String },
+    BadThreshold {
+        /// Value that was given.
+        value: String,
+    },
     #[error("invalid {field} {value:?}")]
     /// The bad value case.
-    BadValue { field: &'static str, value: String },
+    BadValue {
+        /// Name of the field.
+        field: &'static str,
+        /// Value that was given.
+        value: String,
+    },
     #[error("conflicting stdout report with {mode} mode: reports must target files")]
     /// The conflicting stdout report case.
-    ConflictingStdoutReport { mode: &'static str },
+    ConflictingStdoutReport {
+        /// Output mode concerned.
+        mode: &'static str,
+    },
     #[error("empty {field}: want a non-empty value")]
     /// The empty field case.
-    EmptyField { field: &'static str },
+    EmptyField {
+        /// Name of the field.
+        field: &'static str,
+    },
     #[error("inverted range: start must not exceed end")]
     /// The inverted range case.
     InvertedRange,
@@ -56,7 +103,10 @@ pub enum OutputError {
     },
     #[error("missing failure reason for {path:?}")]
     /// The missing reason case.
-    MissingReason { path: String },
+    MissingReason {
+        /// Path concerned.
+        path: String,
+    },
     #[error("not an event: value is not an NDJSON event object")]
     /// The not an event case.
     NotAnEvent,
@@ -68,19 +118,33 @@ pub enum OutputError {
     SecondStdoutReport,
     #[error("unexpected failure reason for {path:?}: only refused changes carry a reason")]
     /// The unexpected reason case.
-    UnexpectedReason { path: String },
+    UnexpectedReason {
+        /// Path concerned.
+        path: String,
+    },
     #[error("unexpected resolution: check-mode diagnostics carry no resolution")]
     /// The unexpected resolution case.
     UnexpectedResolution,
     #[error("unknown output mode {value:?}")]
     /// The unknown output mode case.
-    UnknownOutputMode { value: String },
+    UnknownOutputMode {
+        /// Value that was given.
+        value: String,
+    },
     #[error("unregistered event {event:?}")]
     /// The unregistered event case.
-    UnregisteredEvent { event: String },
+    UnregisteredEvent {
+        /// Event name that is not registered.
+        event: String,
+    },
     #[error("unsupported schema {major}.{minor}: want major {want}", want = SCHEMA_MAJOR)]
     /// The unsupported schema case.
-    UnsupportedSchema { major: u64, minor: u64 },
+    UnsupportedSchema {
+        /// Major version.
+        major: u64,
+        /// Minor version.
+        minor: u64,
+    },
 }
 
 impl OutputError {

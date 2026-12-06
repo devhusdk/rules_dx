@@ -1,3 +1,4 @@
+//! Plans which targets a dx command builds and tests.
 #![cfg_attr(
     test,
     expect(

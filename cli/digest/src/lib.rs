@@ -1,3 +1,4 @@
+//! Hex digests of bytes, readers and files.
 use std::io;
 use std::path::Path;
 
@@ -21,7 +22,10 @@ pub enum DigestError {
     /// `BadDigest`.
     /// `BadDigest`.
     #[error("invalid digest {value:?}: want 64-character lowercase hex")]
-    BadDigest { value: String },
+    BadDigest {
+        /// Offending value.
+        value: String,
+    },
 }
 
 /// Digest.

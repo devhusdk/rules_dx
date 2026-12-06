@@ -1,3 +1,4 @@
+//! Checks the shell completion candidates of the consumer entry point.
 use std::env;
 use std::fs;
 use std::path::PathBuf;

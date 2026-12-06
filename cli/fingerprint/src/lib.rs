@@ -8,7 +8,10 @@ pub mod finding;
 pub enum FingerprintError {
     #[error("fingerprint JSON serializes: {detail}")]
     /// The json.
-    Json { detail: String },
+    Json {
+        /// Details of the failure.
+        detail: String,
+    },
 }
 
 impl From<serde_json::Error> for FingerprintError {

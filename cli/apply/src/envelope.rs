@@ -32,7 +32,10 @@ pub struct Envelope {
 pub enum EnvelopeError {
     /// Duplicate path.
     #[error("envelope repeats path: {path}")]
-    DuplicatePath { path: String },
+    DuplicatePath {
+        /// Path concerned.
+        path: String,
+    },
     /// Empty operations.
     #[error("envelope has no operations")]
     EmptyOperations,
@@ -41,7 +44,10 @@ pub enum EnvelopeError {
     EmptyPath,
     /// Invalid digest.
     #[error("invalid digest: {path}")]
-    InvalidDigest { path: String },
+    InvalidDigest {
+        /// Path concerned.
+        path: String,
+    },
     /// Invalid json.
     #[error("invalid envelope JSON: {0}")]
     InvalidJson(String),
@@ -50,7 +56,10 @@ pub enum EnvelopeError {
     Unserializable(String),
     /// Unsupported version.
     #[error("unsupported envelope version: {got}")]
-    UnsupportedVersion { got: u32 },
+    UnsupportedVersion {
+        /// Version that was found.
+        got: u32,
+    },
 }
 
 /// Parse envelope.

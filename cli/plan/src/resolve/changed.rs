@@ -18,6 +18,7 @@ const ROOT_LOCK: &str = "MODULE.bazel.lock";
 
 const SHOWN_REPOS: usize = 5;
 
+/// A scope that was widened and the repositories it covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidenedScope {
     /// Scope that was widened.
@@ -37,6 +38,7 @@ pub struct AspectWidening {
     pub aspects: BTreeSet<String>,
 }
 
+/// The targets selected for a change, with what was widened.
 #[derive(Debug)]
 pub struct AffectedSelection {
     /// Labels selected for the change.
@@ -215,6 +217,7 @@ fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
     dx_error::DxError::infra(format!("git {what} failed: {detail}"))
 }
 
+/// Describes a failed git command in one line, from its stderr and exit code.
 #[must_use]
 #[inline]
 pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {

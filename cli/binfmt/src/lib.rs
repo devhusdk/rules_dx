@@ -25,11 +25,19 @@ const WASM_MAGIC: &[u8] = b"\0asm\x01\0\0\0";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Abi {
     /// Apple.
-    Apple { minos: String, platform: String },
+    Apple {
+        /// Minimum OS version.
+        minos: String,
+        /// Platform the binary targets.
+        platform: String,
+    },
     /// Gnu.
     Gnu,
     /// Msvc.
-    Msvc { subsystem: String },
+    Msvc {
+        /// Subsystem of the binary.
+        subsystem: String,
+    },
     /// Musl.
     Musl,
     /// Static.

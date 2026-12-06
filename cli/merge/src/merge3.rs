@@ -26,7 +26,12 @@ impl Default for Labels<'_> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge3 {
     /// Conflicts.
-    Conflicts { hunks: usize, text: String },
+    Conflicts {
+        /// Number of conflicting hunks.
+        hunks: usize,
+        /// Text concerned.
+        text: String,
+    },
     /// Merged.
     Merged(String),
 }

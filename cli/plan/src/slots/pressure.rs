@@ -8,6 +8,7 @@ pub(crate) const PRESSURE_WAIT: Duration = Duration::from_secs(30);
 
 /// Reports whether the host is under memory pressure.
 pub trait Pressure: Debug + Send + Sync {
+    /// Whether memory pressure is high, or None when it cannot be told.
     fn high(&self) -> Option<bool>;
 }
 
@@ -95,6 +96,7 @@ fn macos_level() -> Option<i32> {
     dx_os_sys::macos::sysctl_i32(c"kern.memorystatus_vm_pressure_level")
 }
 
+/// Judges the macOS memory pressure level, or None for an unknown level.
 #[must_use]
 #[inline]
 pub const fn judge_level(level: i32) -> Option<bool> {

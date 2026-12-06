@@ -32,9 +32,15 @@ pub struct CdxLicense {
 #[serde(untagged)]
 pub enum CdxLicenseChoice {
     /// Expression.
-    Expression { expression: String },
+    Expression {
+        /// License expression.
+        expression: String,
+    },
     /// License.
-    License { license: CdxLicense },
+    License {
+        /// License entry.
+        license: CdxLicense,
+    },
 }
 
 /// `CdxComponent`.

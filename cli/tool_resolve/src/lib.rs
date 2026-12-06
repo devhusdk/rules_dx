@@ -28,24 +28,50 @@ const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 pub enum ResolveError {
     /// The `Usage` variant.
     #[error("{RESOLVE_CODE}: {detail}")]
-    Usage { detail: String },
+    Usage {
+        /// Details of the failure.
+        detail: String,
+    },
     /// The `CqueryFailed` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} failed: {detail}")]
-    CqueryFailed { label: String, detail: String },
+    CqueryFailed {
+        /// Bazel label concerned.
+        label: String,
+        /// Details of the failure.
+        detail: String,
+    },
     /// The `NoArtifact` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} produced no artifact path")]
-    NoArtifact { label: String },
+    NoArtifact {
+        /// Bazel label concerned.
+        label: String,
+    },
     /// The `InfoFailed` variant.
     #[error("{RESOLVE_CODE}: bazel info {key} failed: {detail}")]
-    InfoFailed { key: String, detail: String },
+    InfoFailed {
+        /// Name of the key.
+        key: String,
+        /// Details of the failure.
+        detail: String,
+    },
     /// The `MissingArtifact` variant.
     #[error("{RESOLVE_CODE}: resolved {path} for {label}, but no file is there")]
-    MissingArtifact { label: String, path: String },
+    MissingArtifact {
+        /// Bazel label concerned.
+        label: String,
+        /// Path concerned.
+        path: String,
+    },
     /// The `MissingOutput` variant.
     #[error(
         "{RESOLVE_CODE}: resolved {path} for {label}, but no file is there; build {label} first"
     )]
-    MissingOutput { label: String, path: String },
+    MissingOutput {
+        /// Bazel label concerned.
+        label: String,
+        /// Path concerned.
+        path: String,
+    },
     /// The `EnvWrite` variant.
     #[error("{RESOLVE_CODE}: could not append {var} to {path}: {detail}")]
     EnvWrite {

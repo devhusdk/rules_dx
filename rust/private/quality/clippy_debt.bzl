@@ -473,7 +473,6 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_structs": 6,
             "clippy::module_name_repetitions": 4,
             "clippy::pub_use": 4,
-            "missing_docs": 19,
         },
         "cli/apply:dx_apply_test": {
             "clippy::exhaustive_enums": 4,
@@ -481,7 +480,6 @@ CLIPPY_DEBT = {
             "clippy::module_name_repetitions": 4,
             "clippy::pub_use": 4,
             "clippy::rest_pattern_accessible_field": 1,
-            "missing_docs": 19,
         },
         "cli/archive:dx_archive": {
             "clippy::exhaustive_enums": 2,
@@ -503,7 +501,6 @@ CLIPPY_DEBT = {
             "clippy::pub_use": 1,
             "clippy::rest_pattern_accessible_field": 4,
             "clippy::unnecessary_wraps": 1,
-            "missing_docs": 13,
             "unused_results": 1,
         },
         "cli/atomic_fs:dx_atomic_fs_test": {
@@ -518,7 +515,6 @@ CLIPPY_DEBT = {
             "clippy::pub_use": 1,
             "clippy::rest_pattern_accessible_field": 11,
             "clippy::unnecessary_wraps": 1,
-            "missing_docs": 13,
             "trivial_casts": 1,
             "unused_results": 2,
         },
@@ -640,7 +636,6 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_enums": 2,
             "clippy::exhaustive_structs": 2,
             "clippy::little_endian_bytes": 5,
-            "missing_docs": 3,
         },
         "cli/binfmt:dx_binfmt_test": {
             "clippy::absolute_paths": 3,
@@ -656,7 +651,6 @@ CLIPPY_DEBT = {
             "clippy::little_endian_bytes": 124,
             "clippy::separated_literal_suffix": 5,
             "clippy::shadow_unrelated": 1,
-            "missing_docs": 3,
         },
         "cli/cli/tests/adopt:adopt_test": {
             "clippy::expect_used": 10,
@@ -664,7 +658,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_unrelated": 3,
             "clippy::tests_outside_test_module": 9,
             "clippy::unwrap_used": 1,
-            "missing_docs": 1,
             "unused_results": 3,
         },
         "cli/cli/tests/agents:agents_test": {
@@ -915,7 +908,6 @@ CLIPPY_DEBT = {
             "clippy::missing_trait_methods": 4,
             "clippy::option_if_let_else": 2,
             "missing_debug_implementations": 1,
-            "missing_docs": 2,
         },
         "cli/digest:dx_digest_test": {
             "clippy::arbitrary_source_item_ordering": 1,
@@ -927,7 +919,6 @@ CLIPPY_DEBT = {
             "clippy::missing_trait_methods": 20,
             "clippy::option_if_let_else": 2,
             "missing_debug_implementations": 1,
-            "missing_docs": 2,
             "unused_results": 8,
         },
         "cli/docs_serve:dx_docs_serve": {
@@ -1092,7 +1083,6 @@ CLIPPY_DEBT = {
             "clippy::unneeded_field_pattern": 51,
             "missing_copy_implementations": 1,
             "missing_debug_implementations": 5,
-            "missing_docs": 4,
         },
         "cli/exec_core:dx_exec_core_test": {
             "clippy::arbitrary_source_item_ordering": 34,
@@ -1118,13 +1108,11 @@ CLIPPY_DEBT = {
             "clippy::unneeded_field_pattern": 53,
             "missing_copy_implementations": 1,
             "missing_debug_implementations": 5,
-            "missing_docs": 4,
         },
         "cli/exec_docs:dx_exec_docs": {
             "clippy::pattern_type_mismatch": 1,
             "clippy::shadow_reuse": 4,
             "clippy::std_instead_of_alloc": 1,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "cli/exec_docs:dx_exec_docs_test": {
@@ -1132,7 +1120,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 5,
             "clippy::shadow_unrelated": 2,
             "clippy::std_instead_of_alloc": 1,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "cli/exec_quality:dx_exec_quality": {
@@ -1202,7 +1189,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_unrelated": 5,
             "clippy::unneeded_field_pattern": 1,
             "missing_debug_implementations": 3,
-            "missing_docs": 1,
             "unused_results": 18,
         },
         "cli/exec_reports:dx_exec_reports_test": {
@@ -1225,7 +1211,6 @@ CLIPPY_DEBT = {
             "clippy::unnecessary_wraps": 1,
             "clippy::unneeded_field_pattern": 1,
             "missing_debug_implementations": 3,
-            "missing_docs": 1,
             "unused_results": 21,
         },
         "cli/exec_test_reports:dx_exec_test_reports": {
@@ -1329,7 +1314,6 @@ CLIPPY_DEBT = {
             "clippy::min_ident_chars": 1,
             "clippy::module_name_repetitions": 2,
             "clippy::shadow_reuse": 1,
-            "missing_docs": 1,
         },
         "cli/fingerprint:dx_fingerprint_test": {
             "clippy::arbitrary_source_item_ordering": 4,
@@ -1342,7 +1326,6 @@ CLIPPY_DEBT = {
             "clippy::module_name_repetitions": 2,
             "clippy::shadow_reuse": 1,
             "clippy::single_char_lifetime_names": 1,
-            "missing_docs": 1,
         },
         "cli/fuzz_run:dx_fuzz_run": {
             "clippy::absolute_paths": 1,
@@ -1371,7 +1354,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_unrelated": 9,
             "elided_lifetimes_in_paths": 1,
             "missing_debug_implementations": 2,
-            "missing_docs": 4,
         },
         "cli/generate:dx_generate_test": {
             "clippy::absolute_paths": 1,
@@ -1395,14 +1377,12 @@ CLIPPY_DEBT = {
             "clippy::too_many_lines": 2,
             "elided_lifetimes_in_paths": 1,
             "missing_debug_implementations": 2,
-            "missing_docs": 4,
         },
         "cli/generate:dx_tool_configs": {
             "clippy::arbitrary_source_item_ordering": 11,
             "clippy::exhaustive_structs": 1,
             "clippy::struct_excessive_bools": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 26,
         },
         "cli/generation_result:generation_result": {
             "clippy::arbitrary_source_item_ordering": 23,
@@ -1465,7 +1445,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_unrelated": 2,
             "clippy::single_char_lifetime_names": 2,
             "clippy::struct_field_names": 1,
-            "missing_docs": 8,
             "unused_results": 3,
             "variant_size_differences": 1,
         },
@@ -1491,7 +1470,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 2,
             "clippy::struct_field_names": 1,
             "clippy::verbose_file_reads": 1,
-            "missing_docs": 8,
             "trivial_casts": 4,
             "unused_results": 11,
             "variant_size_differences": 1,
@@ -1507,7 +1485,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 1,
             "missing_copy_implementations": 1,
             "missing_debug_implementations": 2,
-            "missing_docs": 1,
             "unused_results": 2,
         },
         "cli/ide:dx_ide_test": {
@@ -1522,7 +1499,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 1,
             "missing_copy_implementations": 1,
             "missing_debug_implementations": 2,
-            "missing_docs": 1,
             "unused_results": 11,
         },
         "cli/launcher:exec_launcher": {
@@ -1557,7 +1533,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 2,
             "clippy::similar_names": 1,
             "clippy::std_instead_of_alloc": 1,
-            "missing_docs": 17,
             "unused_results": 13,
         },
         "cli/lcov:dx_lcov_test": {
@@ -1580,7 +1555,6 @@ CLIPPY_DEBT = {
             "clippy::similar_names": 1,
             "clippy::std_instead_of_alloc": 1,
             "clippy::unused_trait_names": 1,
-            "missing_docs": 17,
             "unused_results": 13,
         },
         "cli/lock:dx_lock": {
@@ -1620,7 +1594,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 1,
             "clippy::single_char_lifetime_names": 6,
             "clippy::std_instead_of_alloc": 1,
-            "missing_docs": 7,
             "unused_results": 4,
         },
         "cli/merge:dx_merge_test": {
@@ -1641,7 +1614,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_reuse": 1,
             "clippy::single_char_lifetime_names": 6,
             "clippy::std_instead_of_alloc": 1,
-            "missing_docs": 7,
             "unused_results": 6,
         },
         "cli/module_bazel:dx_module_bazel": {
@@ -1667,7 +1639,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 1,
             "clippy::tuple_array_conversions": 1,
             "missing_copy_implementations": 1,
-            "missing_docs": 31,
             "unused_results": 2,
         },
         "cli/module_bazel:dx_module_bazel_test": {
@@ -1694,7 +1665,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 1,
             "clippy::tuple_array_conversions": 1,
             "missing_copy_implementations": 1,
-            "missing_docs": 31,
             "unused_results": 4,
         },
         "cli/ocaml_cc_driver:ocaml_cc_driver": {
@@ -1737,7 +1707,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 4,
             "clippy::std_instead_of_alloc": 1,
             "missing_copy_implementations": 2,
-            "missing_docs": 24,
         },
         "cli/output:dx_output_test": {
             "clippy::arbitrary_source_item_ordering": 1,
@@ -1764,7 +1733,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_alloc": 1,
             "clippy::std_instead_of_core": 1,
             "missing_copy_implementations": 2,
-            "missing_docs": 24,
         },
         "cli/path:dx_path": {
             "clippy::arbitrary_source_item_ordering": 3,
@@ -1831,7 +1799,6 @@ CLIPPY_DEBT = {
             "clippy::unused_trait_names": 1,
             "clippy::useless_let_if_seq": 1,
             "missing_debug_implementations": 5,
-            "missing_docs": 35,
             "unused_qualifications": 14,
             "unused_results": 46,
         },
@@ -1888,7 +1855,6 @@ CLIPPY_DEBT = {
             "clippy::useless_let_if_seq": 1,
             "missing_copy_implementations": 1,
             "missing_debug_implementations": 6,
-            "missing_docs": 35,
             "trivial_casts": 25,
             "unfulfilled_lint_expectations": 1,
             "unused_qualifications": 30,
@@ -1915,7 +1881,6 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_structs": 14,
             "clippy::nonminimal_bool": 1,
             "clippy::shadow_reuse": 1,
-            "missing_docs": 3,
         },
         "cli/sbom:dx_sbom_test": {
             "clippy::arbitrary_source_item_ordering": 15,
@@ -1924,21 +1889,18 @@ CLIPPY_DEBT = {
             "clippy::exhaustive_structs": 14,
             "clippy::nonminimal_bool": 1,
             "clippy::shadow_reuse": 1,
-            "missing_docs": 3,
             "unused_results": 1,
         },
         "cli/semver:dx_semver": {
             "clippy::arithmetic_side_effects": 1,
             "clippy::exhaustive_enums": 1,
             "clippy::missing_trait_methods": 9,
-            "missing_docs": 8,
         },
         "cli/semver:dx_semver_test": {
             "clippy::arithmetic_side_effects": 1,
             "clippy::exhaustive_enums": 1,
             "clippy::missing_trait_methods": 9,
             "clippy::rest_pattern_accessible_field": 4,
-            "missing_docs": 8,
         },
         "cli/setup:dx_setup": {
             "clippy::arithmetic_side_effects": 1,
@@ -1952,7 +1914,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 1,
             "clippy::unnecessary_debug_formatting": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 6,
             "unused_extern_crates": 1,
             "unused_results": 1,
         },
@@ -1973,7 +1934,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 2,
             "clippy::unnecessary_debug_formatting": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 6,
             "trivial_casts": 18,
             "unused_results": 24,
         },
@@ -1999,7 +1959,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_core": 1,
             "clippy::too_long_first_doc_paragraph": 1,
             "missing_copy_implementations": 1,
-            "missing_docs": 1,
             "unused_results": 1,
         },
         "cli/test_wait:dx_test_wait_test": {
@@ -2012,7 +1971,6 @@ CLIPPY_DEBT = {
             "clippy::std_instead_of_core": 1,
             "clippy::too_long_first_doc_paragraph": 1,
             "missing_copy_implementations": 1,
-            "missing_docs": 1,
             "unfulfilled_lint_expectations": 1,
             "unused_results": 1,
         },
@@ -2020,7 +1978,6 @@ CLIPPY_DEBT = {
             "clippy::panic": 2,
             "clippy::redundant_type_annotations": 1,
             "clippy::tests_outside_test_module": 3,
-            "missing_docs": 1,
         },
         "cli/tests/entrypoint:consumer_dx_entry": {
             "clippy::arbitrary_source_item_ordering": 1,
@@ -2028,7 +1985,6 @@ CLIPPY_DEBT = {
             "clippy::panic": 3,
             "clippy::redundant_type_annotations": 1,
             "clippy::tests_outside_test_module": 11,
-            "missing_docs": 1,
         },
         "cli/tool_resolve:dx_tool_resolve": {
             "clippy::arbitrary_source_item_ordering": 3,
@@ -2043,7 +1999,6 @@ CLIPPY_DEBT = {
             "clippy::unnecessary_debug_formatting": 1,
             "clippy::wildcard_enum_match_arm": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 10,
         },
         "cli/tool_resolve:dx_tool_resolve_test": {
             "clippy::arbitrary_source_item_ordering": 3,
@@ -2059,7 +2014,6 @@ CLIPPY_DEBT = {
             "clippy::unnecessary_debug_formatting": 1,
             "clippy::wildcard_enum_match_arm": 1,
             "missing_debug_implementations": 1,
-            "missing_docs": 10,
             "unused_results": 5,
         },
         "cli/update:dx_update": {

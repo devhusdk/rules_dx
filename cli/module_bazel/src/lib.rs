@@ -89,7 +89,10 @@ pub struct Str {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Value {
     /// The `Computed` variant.
-    Computed { line: usize },
+    Computed {
+        /// One-based line number in the file.
+        line: usize,
+    },
     /// The `Dict` variant.
     Dict(Vec<(Self, Self)>),
     /// The `Ident` variant.
@@ -180,64 +183,144 @@ impl Call {
 pub enum ModuleError {
     /// The `AlreadyDeclared` variant.
     #[error("{name:?} is already declared in MODULE.bazel")]
-    AlreadyDeclared { name: String },
+    AlreadyDeclared {
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `Ambiguous` variant.
     #[error("{count} bazel_dep calls declare {name:?} in MODULE.bazel")]
-    Ambiguous { count: usize, name: String },
+    Ambiguous {
+        /// Number of matching entries.
+        count: usize,
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `ComputedArtifacts` variant.
     #[error("maven artifacts at line {line} are not a list of string literals")]
-    ComputedArtifacts { line: usize },
+    ComputedArtifacts {
+        /// One-based line number in the file.
+        line: usize,
+    },
     /// The `ComputedCargoHub` variant.
     #[error("crate.from_cargo at line {line} needs literal name, cargo_lockfile and manifests")]
-    ComputedCargoHub { line: usize },
+    ComputedCargoHub {
+        /// One-based line number in the file.
+        line: usize,
+    },
     /// The `ComputedHub` variant.
     #[error("{tag} at line {line} needs literal arguments")]
-    ComputedHub { line: usize, tag: &'static str },
+    ComputedHub {
+        /// One-based line number in the file.
+        line: usize,
+        /// Name of the hub tag.
+        tag: &'static str,
+    },
     /// The `ComputedMavenHub` variant.
     #[error("maven.install at line {line} needs a literal name and lock_file")]
-    ComputedMavenHub { line: usize },
+    ComputedMavenHub {
+        /// One-based line number in the file.
+        line: usize,
+    },
     /// The `ComputedName` variant.
     #[error("bazel_dep at line {line} has no literal name")]
-    ComputedName { line: usize },
+    ComputedName {
+        /// One-based line number in the file.
+        line: usize,
+    },
     /// The `ComputedVersion` variant.
     #[error("bazel_dep {name:?} at line {line} has a computed version")]
-    ComputedVersion { line: usize, name: String },
+    ComputedVersion {
+        /// One-based line number in the file.
+        line: usize,
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `ItemNotListed` variant.
     #[error("{call} does not list {item:?}")]
-    ItemNotListed { call: String, item: String },
+    ItemNotListed {
+        /// Name of the call.
+        call: String,
+        /// Item that was not listed.
+        item: String,
+    },
     /// The `MissingVersion` variant.
     #[error("bazel_dep {name:?} at line {line} has no version")]
-    MissingVersion { line: usize, name: String },
+    MissingVersion {
+        /// One-based line number in the file.
+        line: usize,
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `NoInsertPoint` variant.
     #[error("cannot insert into MODULE.bazel: {reason}")]
-    NoInsertPoint { reason: String },
+    NoInsertPoint {
+        /// Why the edit has no insert point.
+        reason: String,
+    },
     /// The `NotFound` variant.
     #[error("no bazel_dep {name:?} in MODULE.bazel")]
-    NotFound { name: String },
+    NotFound {
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `OverrideAmbiguous` variant.
     #[error("{count} single_version_override calls name {name:?} in MODULE.bazel")]
-    OverrideAmbiguous { count: usize, name: String },
+    OverrideAmbiguous {
+        /// Number of matching entries.
+        count: usize,
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `OverrideComputedName` variant.
     #[error("single_version_override at line {line} has no literal module_name")]
-    OverrideComputedName { line: usize },
+    OverrideComputedName {
+        /// One-based line number in the file.
+        line: usize,
+    },
     /// The `OverrideComputedVersion` variant.
     #[error("single_version_override {name:?} at line {line} has a computed version")]
-    OverrideComputedVersion { line: usize, name: String },
+    OverrideComputedVersion {
+        /// One-based line number in the file.
+        line: usize,
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `OverrideMissingVersion` variant.
     #[error("single_version_override {name:?} at line {line} has no version")]
-    OverrideMissingVersion { line: usize, name: String },
+    OverrideMissingVersion {
+        /// One-based line number in the file.
+        line: usize,
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `OverrideNotFound` variant.
     #[error("no single_version_override for {name:?} in MODULE.bazel")]
-    OverrideNotFound { name: String },
+    OverrideNotFound {
+        /// Name of the module or repo.
+        name: String,
+    },
     /// The `StarlarkSyntax` variant.
     #[error("Starlark file does not parse at line {line}: {message}")]
-    StarlarkSyntax { line: usize, message: String },
+    StarlarkSyntax {
+        /// One-based line number in the file.
+        line: usize,
+        /// Message of the parser.
+        message: String,
+    },
     /// The `Syntax` variant.
     #[error("MODULE.bazel does not parse at line {line}: {message}")]
-    Syntax { line: usize, message: String },
+    Syntax {
+        /// One-based line number in the file.
+        line: usize,
+        /// Message of the parser.
+        message: String,
+    },
     /// The `UnsafeString` variant.
     #[error("{value:?} cannot be written into a Starlark string literal")]
-    UnsafeString { value: String },
+    UnsafeString {
+        /// Offending value.
+        value: String,
+    },
 }
 
 /// The `Arg` enum.

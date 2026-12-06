@@ -56,7 +56,12 @@ pub enum SyncError {
     Generate(#[from] GenerateError),
     /// The `Io` variant.
     #[error("{}: {source}", path.display())]
-    Io { path: PathBuf, source: io::Error },
+    Io {
+        /// Path concerned.
+        path: PathBuf,
+        /// Underlying error.
+        source: io::Error,
+    },
     /// The `Unchanged` variant.
     #[error("{0}")]
     Unchanged(String),

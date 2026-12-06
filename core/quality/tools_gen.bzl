@@ -28,32 +28,59 @@ def tools_gen(name, out):
 
 _CONFIG_HEADER = """// Generated from core/quality/tools.bzl.
 
+//! Config metadata of the tools dx generates configs for.
+
+/// Config metadata of one tool.
 pub struct ToolConfig {
+    /// Id of the tool.
     pub id: &'static str,
+    /// File name suffixes that count as a config of the tool.
     pub suffixes: &'static [&'static str],
+    /// File names the tool reads its config from.
     pub files: &'static [&'static str],
+    /// Extension of the shipped config.
     pub ext: &'static str,
+    /// Text of a config that extends the shipped one; `{base}` stands for the base path.
     pub extends_syntax: &'static str,
+    /// Whether several tools share the config.
     pub shared: bool,
+    /// Directory of the shipped config, when it differs from the tool id.
     pub config_dir: &'static str,
+    /// Comment leader of the config format.
     pub comment: &'static str,
+    /// Table of `pyproject.toml` that can hold the config.
     pub pyproject_table: &'static str,
+    /// Further files the config needs.
     pub extras: &'static [&'static str],
+    /// References the config makes to other files.
     pub references: &'static [&'static str],
+    /// How the config reaches the tool: file, flags or none.
     pub kind: &'static str,
+    /// Whether dx ships a config for the tool.
     pub ships_config: bool,
+    /// Whether a repo config must extend the shipped one.
     pub binds_base: bool,
+    /// Whether the native config is staged next to the shipped one.
     pub stage_native: bool,
+    /// Where the shipped config takes its rules from.
     pub config_source: &'static str,
+    /// Language family of the tool.
     pub family: &'static str,
+    /// File extensions the tool checks.
     pub extensions: &'static [&'static str],
+    /// Position in the order of the init command, or zero for the last.
     pub init_order: u8,
+    /// Config keys that hold the rule settings.
     pub rule_keys: &'static [&'static str],
+    /// Text of the shipped config.
     pub shipped: &'static str,
+    /// Names of the suppression comments the tool honors.
     pub suppressions: &'static [&'static str],
+    /// File extensions that can carry suppression comments.
     pub suppression_extensions: &'static [&'static str],
 }
 
+/// Config metadata of every tool that has a config.
 pub const TOOL_CONFIGS: &[ToolConfig] = &[
 """
 

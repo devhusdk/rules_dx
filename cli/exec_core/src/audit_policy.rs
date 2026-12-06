@@ -28,7 +28,10 @@ pub enum PolicyError {
     },
     #[error("could not read {rel}: not valid UTF-8")]
     /// The not utf8.
-    NotUtf8 { rel: String },
+    NotUtf8 {
+        /// Path relative to the root.
+        rel: String,
+    },
     #[error(transparent)]
     /// The security invalid case.
     SecurityInvalid(SecurityProblem),

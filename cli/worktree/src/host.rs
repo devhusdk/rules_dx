@@ -227,8 +227,16 @@ impl Mounted {
         Self { path, writable }
     }
 
-    fn reaches(&self, root: &Path) -> bool {
-        self.path.starts_with(root) || (self.writable && root.starts_with(&self.path))
+    /// Whether the process can use `root` through this mount.
+    ///
+    /// A writable mount around `root` counts, except one that holds the whole `home`
+    /// directory: a service such as a snap with the home plug mounts `/home` and would
+    /// otherwise make every slot look in use.
+    fn reaches(&self, root: &Path, home: Option<&Path>) -> bool {
+        self.path.starts_with(root)
+            || (self.writable
+                && root.starts_with(&self.path)
+                && !home.is_some_and(|dir| dir.starts_with(&self.path)))
     }
 }
 
@@ -1001,6 +1009,15 @@ const fn may_enter(_uid: u32, _groups: &[u32], _dir: &Path) -> bool {
 }
 
 fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option<bool> {
+    let home = env::var_os("HOME").map(|home| resolved(Path::new(&home)));
+    verdict_at(seen, dir, home.as_deref())
+}
+
+fn verdict_at<'seen>(
+    seen: impl Iterator<Item = &'seen Seen>,
+    dir: &Path,
+    home: Option<&Path>,
+) -> Option<bool> {
     let root = resolved(dir);
     let mut unknown = false;
     for found in seen {
@@ -1009,7 +1026,7 @@ fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option
                 return Some(true);
             }
             Seen::Foreign(ref other) => {
-                if other.mounts.iter().any(|mounted| mounted.reaches(&root)) {
+                if other.mounts.iter().any(|mounted| mounted.reaches(&root, home)) {
                     return Some(true);
                 }
                 if other
@@ -1730,6 +1747,24 @@ mod tests {
     }
 
     #[test]
+    fn a_writable_mount_of_the_whole_home_does_not_hold_every_slot() {
+        let slot = Path::new("/home/me/.cache/dx/worktrees/rules_dx/3");
+        let home = Path::new("/home/me");
+        let seen = |mounted: &str| {
+            vec![Seen::Foreign(Foreign::new(
+                0,
+                Vec::new(),
+                vec![Mounted::new(PathBuf::from(mounted), true)],
+            ))]
+        };
+        let verdict = |mounted: &str| verdict_at(seen(mounted).iter(), slot, Some(home));
+        assert_eq!(verdict("/home"), Some(false));
+        assert_eq!(verdict("/home/me"), Some(false));
+        assert_eq!(verdict("/home/me/.cache/dx/worktrees/rules_dx"), Some(true));
+        assert_eq!(verdict("/home/me/.cache/dx/worktrees/rules_dx/3"), Some(true));
+    }
+
+    #[test]
     fn an_unreadable_process_means_the_scan_cannot_tell() {
         let root = Path::new("/pool/3");
         let inside = || Seen::Paths(vec![PathBuf::from("/pool/3/src/a.rs")]);
@@ -1937,13 +1972,14 @@ mod tests {
              2 1 259:5 /home /home rw,relatime - ext4 /dev/sda1 rw\n",
         );
         let worktree = Path::new("/home/me/.cache/dx/worktrees/app/3");
+        let elsewhere = Path::new("/srv/other-home");
         let verdict = |theirs: &[Mount]| {
-            Processes::known(vec![Seen::Foreign(Foreign::new(
+            let seen = [Seen::Foreign(Foreign::new(
                 0,
                 Vec::new(),
                 host_paths(theirs, &own),
-            ))])
-            .inside(worktree)
+            ))];
+            verdict_at(seen.iter(), worktree, Some(elsewhere))
         };
         assert_eq!(verdict(&protect_home), Some(false));
         assert_eq!(verdict(&read_only_fs), Some(false));

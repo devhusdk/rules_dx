@@ -89,7 +89,11 @@ pub fn version_pin_matches_module(dx_version: &str, module_version: &str) -> boo
 /// Returns an error when `MODULE.bazel` does not declare a `rules_dx` version.
 #[inline]
 pub fn read_version_pin(root: &Path) -> Result<String, AdoptError> {
-    module_rules_dx_version(root).ok_or_else(|| AdoptError::MissingVersionPin {
+    // Unlike `module_rules_dx_version`, an invalid version is returned so callers can name it.
+    let declared = read_module_dependency(root)
+        .ok()
+        .and_then(|dependency| dependency.resolved_version().map(str::to_owned));
+    declared.ok_or_else(|| AdoptError::MissingVersionPin {
         command: "dx init --apply".to_owned(),
     })
 }

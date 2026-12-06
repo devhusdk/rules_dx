@@ -99,7 +99,7 @@ pub struct Outcome {
 
 fn hook_command(kind: Kind) -> String {
     format!(
-        "\"${{CLAUDE_PROJECT_DIR:-.}}\"/dx worktree hook {}",
+        "dx worktree hook {}",
         kind.word()
     )
 }
@@ -743,10 +743,10 @@ mod tests {
             assert_eq!(total, file.hooks.len(), "{}", file.path);
             for &(kind, event, _) in file.hooks {
                 let expected = match kind {
-                    Kind::Create => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook create",
-                    Kind::Remove => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook remove",
-                    Kind::Stop => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook stop",
-                    Kind::Guard => "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook guard",
+                    Kind::Create => "dx worktree hook create",
+                    Kind::Remove => "dx worktree hook remove",
+                    Kind::Stop => "dx worktree hook stop",
+                    Kind::Guard => "dx worktree hook guard",
                     Kind::Bazel => continue,
                 };
                 assert_eq!(commands(&settings, event), vec![expected.to_owned()]);
@@ -797,7 +797,7 @@ mod tests {
     #[test]
     fn hook_commands_with_global_flags_count_as_missing() {
         let text = settings_text(&CLAUDE);
-        let flagged = text.replace("/dx worktree", "/dx --verbose worktree");
+        let flagged = text.replace("dx worktree", "dx --verbose worktree");
         assert_ne!(flagged, text);
         assert_eq!(missing_entries(&CLAUDE, &flagged).len(), CLAUDE.hooks.len());
     }

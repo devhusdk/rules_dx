@@ -267,10 +267,10 @@ Commit `.claude/settings.json`. The hooks run `dx`, so it must be on `PATH`:
 ```json
 {
   "hooks": {
-    "WorktreeCreate": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook create"}]}],
-    "WorktreeRemove": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook remove"}]}],
-    "SubagentStop": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook stop"}]}],
-    "PreToolUse": [{"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook guard"}]}]
+    "WorktreeCreate": [{"hooks": [{"type": "command", "command": "dx worktree hook create"}]}],
+    "WorktreeRemove": [{"hooks": [{"type": "command", "command": "dx worktree hook remove"}]}],
+    "SubagentStop": [{"hooks": [{"type": "command", "command": "dx worktree hook stop"}]}],
+    "PreToolUse": [{"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "dx worktree hook guard"}]}]
   },
   "permissions": {
     "allow": [

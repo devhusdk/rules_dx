@@ -1883,7 +1883,7 @@ mod tests {
 
     #[test]
     fn every_generated_hook_command_parses_back_to_its_kind() {
-        const LAUNCHER: &str = "\"${CLAUDE_PROJECT_DIR:-.}\"/dx ";
+        const LAUNCHER: &str = "dx ";
         for file in setup::HOOK_FILES {
             let settings: serde_json::Value =
                 serde_json::from_str(&setup::settings_text(file)).expect("settings json");

@@ -531,7 +531,7 @@ impl Host for System {
         }
         #[cfg(windows)]
         {
-            dx_process_core::procs::command_lines()
+            procs::command_lines()
                 .into_iter()
                 .filter_map(|info| server_from(info.pid, info.rss_bytes, &info.command_line))
                 .collect()

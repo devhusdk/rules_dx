@@ -1,0 +1,13 @@
+Upstream: bazelbuild/rules_rust#4533, bazelbuild/rules_rust#4534
+diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -733,7 +733,7 @@
+         tools = [
+             ctx.attr.script[DefaultInfo].files_to_run,
+             tools,
+-        ],
++        ] + [tool[DefaultInfo].files_to_run for tool in ctx.attr.tools],
+         inputs = depset(build_script_inputs, transitive = [runfiles_inputs]),
+         mnemonic = "CargoBuildScriptRun",
+         progress_message = "Running Cargo build script {}".format(pkg_name),

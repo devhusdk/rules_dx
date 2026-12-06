@@ -139,38 +139,32 @@ mod tests {
     }
 
     #[test]
-    fn a_host_whose_cc_rs_build_scripts_cannot_run_here_is_left_to_its_own_ci() {
+    fn cc_rs_build_scripts_run_for_every_host_so_each_host_is_linted() {
         let runs = runs("DX_CC_RS_ENVS", "lint_cc_rs");
-        assert_eq!(hosts(&runs).len(), 6, "{:?}", hosts(&runs));
+        assert_eq!(
+            hosts(&runs),
+            [
+                "linux_arm64",
+                "linux_x86_64",
+                "macos_arm64",
+                "macos_x86_64",
+                "windows_arm64",
+                "windows_x86_64"
+            ]
+        );
         for run in &runs {
             let host = &run.host;
             let stderr = &run.stderr;
             assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
-            let skip = format!(
-                "clippy_findings: {host}: left to its own CI, as cc-rs cannot run for it from this host in "
+            assert!(
+                run.linted.starts_with(&format!("{host}/cli/digest:dx_digest=")),
+                "{host} is not linted: {}",
+                run.linted
             );
-            if host.starts_with("linux_") {
-                assert!(
-                    run.linted.starts_with(&format!("{host}/cli/digest:dx_digest=")),
-                    "{host} is not linted: {}",
-                    run.linted
-                );
-                assert!(!stderr.contains(&skip), "stderr:\n{stderr}");
-            } else {
-                assert!(run.linted.is_empty(), "{host} is linted: {}", run.linted);
-                let line = stderr
-                    .lines()
-                    .find(|line| line.starts_with(&skip))
-                    .unwrap_or_default();
-                assert!(
-                    line.contains("blake3"),
-                    "{host} is not left to its CI for blake3\nstderr:\n{stderr}"
-                );
-                assert!(
-                    stderr.contains("clippy_findings: no host linted here"),
-                    "stderr:\n{stderr}"
-                );
-            }
+            assert!(
+                stderr.contains(&format!("clippy_findings: {host}: ")),
+                "stderr:\n{stderr}"
+            );
         }
     }
 }

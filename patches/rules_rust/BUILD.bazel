@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "build_script_debug_info.patch",
     "build_script_sorted_cfgs.patch",
+    "build_script_tools_inputs.patch",
     "cargo_build_script_apple_deployment_target.patch",
     "cargo_toml_env_vars_flag.patch",
     "clippy_metadata_inputs.patch",

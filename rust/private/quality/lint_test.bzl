@@ -7,7 +7,6 @@ load(":host.bzl", "CLIPPY_HOSTS")
 load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 
 _LINTED_ENV = "DX_CLIPPY_LINTED"
-_CI_ONLY_ENV = "DX_CLIPPY_CI_ONLY"
 _DEBT_ENV = "DX_CLIPPY_DEBT"
 _UPDATE_COMMAND_ENV = "DX_CLIPPY_UPDATE_COMMAND"
 _HOST_UPDATE_COMMAND_ENV = "DX_CLIPPY_HOST_UPDATE_COMMAND"
@@ -20,37 +19,6 @@ DxLintInfo = provider(
         "diagnostics": "list of File: the clippy diagnostics of the targets on every linted host",
         "entries": "list of string: host/key=rlocation,... for each linted host",
     },
-)
-
-DxCcRsInfo = provider(
-    doc = "The target-configuration cargo build scripts under a Rust target that compile C with cc-rs.",
-    fields = {"build_scripts": "depset of Label"},
-)
-
-_CC_RS_CRATES = ["cc", "cmake"]
-
-def _runs_cc_rs(script):
-    if rust_common.dep_info not in script:
-        return False
-    return any([crate.name in _CC_RS_CRATES for crate in script[rust_common.dep_info].transitive_crates.to_list()])
-
-def _cc_rs_aspect_impl(target, ctx):
-    attr = ctx.rule.attr
-    if ctx.rule.kind == "cargo_build_script":
-        return [DxCcRsInfo(build_scripts = depset([target.label] if _runs_cc_rs(attr.script) else []))]
-    deps = []
-    for name in ["deps", "crate", "upstream"]:
-        value = getattr(attr, name, None)
-        for dep in value if type(value) == "list" else [value] if value else []:
-            if DxCcRsInfo in dep:
-                deps.append(dep[DxCcRsInfo].build_scripts)
-    return [DxCcRsInfo(build_scripts = depset(transitive = deps))]
-
-_cc_rs_aspect = aspect(
-    implementation = _cc_rs_aspect_impl,
-    attr_aspects = ["deps", "crate", "upstream"],
-    doc = "Finds the cargo build scripts under a Rust target that compile C for the target with cc-rs.",
-    provides = [DxCcRsInfo],
 )
 
 def update_command(label, config = ""):
@@ -84,13 +52,7 @@ def _env_file(ctx, env):
 def _lint(ctx, hosts, host_test = ""):
     diagnostics = []
     entries = []
-    ci_only = []
     for host, targets in hosts.items():
-        reason = CLIPPY_HOSTS[host].cc_rs_ci_only if host in CLIPPY_HOSTS and host != ctx.attr.host else None
-        build_scripts = depset(transitive = [target[DxCcRsInfo].build_scripts for target in targets if DxCcRsInfo in target]).to_list() if reason else []
-        if build_scripts:
-            ci_only.append("%s=%s" % (host, ",".join([str(label) for label in build_scripts])))
-            continue
         found = _diagnostics(ctx, host, targets)
         diagnostics.extend(found)
         entries.append("%s/%s=%s" % (host, ctx.attr.debt_key, _rlocations(ctx, found)))
@@ -100,7 +62,6 @@ def _lint(ctx, hosts, host_test = ""):
     runfiles = ctx.runfiles(files = [executable] + diagnostics).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
     env = {
         _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
-        _CI_ONLY_ENV: " ".join(ci_only),
         _DEBT_ENV: " ".join(ctx.attr.debt),
         _LINTED_ENV: " ".join(entries),
         _HOST_UPDATE_COMMAND_ENV: update_command(host_test) if host_test else "",
@@ -171,7 +132,7 @@ _CROSS_ATTRS = _ATTRS | {
     "targets": attr.label_list(
         doc = "Rust crates and tests to lint for lint_host.",
         allow_empty = False,
-        aspects = [dx_clippy_aspect, _cc_rs_aspect],
+        aspects = [dx_clippy_aspect],
         cfg = _lint_host_transition,
         mandatory = True,
         providers = [[rust_common.crate_info], [rust_common.test_crate_info]],
@@ -194,7 +155,7 @@ lint_binary = rule(
 
 cross_lint_test = rule(
     implementation = _cross_lint_impl,
-    doc = "The lint_test check with the targets built for lint_host, so host-gated code is linted for that host from this one; when cc-rs build scripts under the targets cannot run for lint_host from here, the host is left to its own CI.",
+    doc = "The lint_test check with the targets built for lint_host, so host-gated code is linted for that host from this one.",
     test = True,
     attrs = _CROSS_ATTRS,
 )

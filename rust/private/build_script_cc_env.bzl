@@ -125,7 +125,7 @@ def _tools(cc_toolchain, feature_configuration):
             action_name = ACTION_NAMES.cpp_compile,
         ),
     }
-    return {k: v if not v or "libtool" in v else _pwd_tool(v) for k, v in tools.items()}
+    return {k: _pwd_tool(v) if v else v for k, v in tools.items()}
 
 def _compile_flags(cc_toolchain, feature_configuration, action_name):
     return _pwd_flags(cc_common.get_memory_inefficient_command_line(

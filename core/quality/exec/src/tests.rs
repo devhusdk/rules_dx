@@ -1,7 +1,7 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, Plan, Run, Runfiles, SCRATCH,
-    Stage,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, Fix, PathTool, Plan, Run, Runfiles,
+    SCRATCH, Stage,
 };
 use crate::scratch::Scratch;
 use crate::{execute, launcher, quoted_parent_dirs, run_cli, spawn};
@@ -34,7 +34,7 @@ fn fake_tool() -> String {
         .to_owned()
 }
 
-fn temp(name: &str) -> PathBuf {
+pub(crate) fn temp(name: &str) -> PathBuf {
     let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
     let dir = base.join(name);
     drop(fs::remove_dir_all(&dir));
@@ -49,7 +49,7 @@ fn command(mode: &str) -> Command {
         cwd: String::new(),
         env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
         inherit: vec!["SystemRoot".to_owned()],
-        path: Vec::new(),
+        path_tools: Vec::new(),
         runfiles: Runfiles::None,
     }
 }
@@ -207,23 +207,39 @@ fn argv_templates_expand_the_exec_root() {
     );
 }
 
+#[cfg(unix)]
 #[test]
-fn path_dirs_resolve_against_the_exec_root_and_replace_any_path() {
-    let root = temp("path_dirs");
+fn path_tools_become_wrappers_on_a_path_that_replaces_any_other() {
+    let root = temp("path_tools");
     let mut only = stage(&["a.toml"], None);
-    let mut check = running(vec![fake_tool(), "env".to_owned(), "PATH".to_owned()]);
+    let mut check = running(vec![
+        "/bin/sh".to_owned(),
+        "-c".to_owned(),
+        "printf '%s|' \"$PATH\" && first PATH && second".to_owned(),
+    ]);
     check.env.push(("PATH".to_owned(), "/ambient".to_owned()));
-    check.path = vec!["tools/one".to_owned(), "tools/two".to_owned()];
+    let mut first = PathTool::default();
+    first.name = "first".to_owned();
+    first.binary = fake_tool();
+    first.args = vec!["env".to_owned()];
+    let mut second = PathTool::default();
+    second.name = "second".to_owned();
+    second.binary = fake_tool();
+    second.args = vec!["env".to_owned(), "PATH".to_owned()];
+    check.path_tools = vec![first, second];
     only.check = Some(check);
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
     };
-    let want = env::join_paths([root.join("tools/one"), root.join("tools/two")]).expect("join");
-    assert_eq!(
-        String::from_utf8_lossy(&run.stdout).trim_end(),
-        want.to_str().expect("utf8")
+    assert_eq!(run.code, Some(0));
+    let out = String::from_utf8_lossy(&run.stdout);
+    let (path, rest) = out.split_once('|').expect("path");
+    assert!(
+        path.ends_with("dx-path-tools") && !path.contains(':'),
+        "{path}"
     );
+    assert_eq!(rest.trim(), "");
 }
 
 #[test]
@@ -574,7 +590,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 7");
+    assert_eq!(older.0, "schema_version 6 is not 8");
 }
 
 #[test]

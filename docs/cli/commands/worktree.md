@@ -104,17 +104,15 @@ user that it cannot read counts as one that may work in the slot when that
 user can enter the slot directory through the execute bit of its owner, group
 or other class, or when the process's mounts, such as a container's bind
 mounts or the layers of its overlay root, show the slot or a directory inside
-it. A mount of a parent directory counts only when it is writable and shows
-that directory at another path than the host's, as `-v /home:/data` does. A
-read-only bind, such as a service's `ProtectHome` view of `/home`, and a mirror
-at the host's own path, such as the `/home` a snap service, a Flatpak app or
-`-v /home:/home` sees, do not hold the slot on their own, because such a
-process cannot be read to tell where it works. Mounts that a sandboxed service
-shares with the host as copies of the host's own mounts are left out. Your own
-processes in another mount namespace, such as `docker run --user`, rootless
-Podman or `bwrap`, count when their working directory, an open file or a mapped
-file, as they see it or as it maps through their mounts, is in the slot; a
-mount of a parent directory alone does not hold the slot. Root
+it. A mount of a parent directory counts only when it is writable, so a
+read-only bind such as a service's `ProtectHome` view of `/home` does not hold
+the slot. Mounts that a sandboxed service shares with the host as copies of the
+host's own mounts are left out, while a container's bind of the same directory
+counts. Your own processes in another mount namespace, such as `docker run
+--user`, rootless Podman or `bwrap`, count when their working directory or an
+open file maps through their mounts to a path in the slot; a mount of a parent
+directory alone, such as a Flatpak app's view of your home, does not hold the
+slot. Root
 processes count only through their mounts. It cannot tell when `hidepid` hides processes. Run from inside a PID
 namespace, such as a container or sandbox, it cannot see the host's processes,
 so nothing is released or deleted. It leaves out the `dx` process itself. `add`

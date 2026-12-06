@@ -11,6 +11,7 @@ mod scratch;
 mod spawn;
 #[cfg(test)]
 mod tests;
+pub mod wrapper;
 
 use engine::{TIMEOUT, execute};
 use std::env;

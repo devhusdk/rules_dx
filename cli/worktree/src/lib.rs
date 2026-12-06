@@ -1,5 +1,6 @@
 //! The crate.
 
+#[cfg(test)]
 extern crate alloc;
 
 /// The `bazel` module.

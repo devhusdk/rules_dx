@@ -1,17 +1,38 @@
 use super::*;
 use alloc::collections::BTreeSet;
-use quality_exec::schema::{Command, FILES, SCRATCH};
-use quality_exec::{expanded, launcher};
+use quality_exec::schema::{Command, FILES, Runfiles, SCRATCH};
+use quality_exec::{expanded, launcher, wrapper};
 use std::sync::{Mutex, PoisonError};
 
 type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
 
 static SPAWNED: Mutex<Vec<Spawned>> = Mutex::new(Vec::new());
 
+static WRAPPERS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
 static CLEAN_RUN: Mutex<CleanRun> = Mutex::new(nothing);
 
 fn recorded(argv: &[OsString], cwd: &Path, env: &[(OsString, OsString)]) -> io::Result<ChildOutput> {
     let (stdout, stderr) = (*CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner))(argv);
+    let tools_dir = env
+        .iter()
+        .find(|pair| pair.0 == "PATH")
+        .map(|pair| PathBuf::from(&pair.1))
+        .filter(|dir| dir.ends_with(wrapper::PATH_TOOLS_DIR));
+    if let Some(dir) = tools_dir {
+        let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)
+            .expect("wrapper dir")
+            .map(|entry| {
+                let path = entry.expect("wrapper entry").path();
+                (
+                    text_of(path.file_name().expect("name")),
+                    std::fs::read_to_string(&path).expect("wrapper"),
+                )
+            })
+            .collect();
+        files.sort();
+        *WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner) = files;
+    }
     SPAWNED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -82,6 +103,10 @@ fn checkmake_clean(argv: &[OsString]) -> (String, String) {
     )
 }
 
+fn vale_clean(_argv: &[OsString]) -> (String, String) {
+    ("{}".to_owned(), String::new())
+}
+
 fn last_arg(argv: &[OsString]) -> String {
     argv.last().map(|arg| text_of(arg)).unwrap_or_default()
 }
@@ -104,6 +129,7 @@ struct Case {
     config: Option<&'static str>,
     file: &'static str,
     key: &'static str,
+    path_tools: &'static [&'static str],
     tool_id: &'static str,
 }
 
@@ -118,6 +144,7 @@ const CASES: &[Case] = &[
         file: "docs/a.tex",
         key: "TEXMFCNF",
         tool_id: "chktex",
+        path_tools: &[],
     },
     Case {
         capability: "format",
@@ -126,6 +153,7 @@ const CASES: &[Case] = &[
         file: "docs/a.typ",
         key: "NO_COLOR",
         tool_id: "typstyle",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -134,6 +162,7 @@ const CASES: &[Case] = &[
         file: "tools/a.sh",
         key: "TMPDIR",
         tool_id: "shellcheck",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -142,6 +171,7 @@ const CASES: &[Case] = &[
         file: "docker/Dockerfile",
         key: "TMPDIR",
         tool_id: "hadolint",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -150,6 +180,7 @@ const CASES: &[Case] = &[
         file: "build/Makefile",
         key: "TMPDIR",
         tool_id: "checkmake",
+        path_tools: &[],
     },
     Case {
         capability: "format",
@@ -158,6 +189,7 @@ const CASES: &[Case] = &[
         file: "web/a.html",
         key: RUNFILES_DIR,
         tool_id: "djlint",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -166,6 +198,7 @@ const CASES: &[Case] = &[
         file: "web/a.html",
         key: RUNFILES_DIR,
         tool_id: "djlint",
+        path_tools: &[],
     },
     Case {
         capability: "format",
@@ -174,6 +207,7 @@ const CASES: &[Case] = &[
         file: "docs/a.rst",
         key: RUNFILES_DIR,
         tool_id: "docstrfmt",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -182,6 +216,7 @@ const CASES: &[Case] = &[
         file: "web/a.js",
         key: RUNFILES_MANIFEST_FILE,
         tool_id: "eslint",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -190,6 +225,7 @@ const CASES: &[Case] = &[
         file: "features/a.feature",
         key: RUNFILES_MANIFEST_FILE,
         tool_id: "gplint",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -198,6 +234,7 @@ const CASES: &[Case] = &[
         file: "api/a.graphql",
         key: RUNFILES_MANIFEST_FILE,
         tool_id: "graphql_eslint",
+        path_tools: &[],
     },
     Case {
         capability: "format",
@@ -206,6 +243,7 @@ const CASES: &[Case] = &[
         file: "Makefile",
         key: RUNFILES_DIR,
         tool_id: "mbake",
+        path_tools: &[],
     },
     Case {
         capability: "format",
@@ -214,6 +252,7 @@ const CASES: &[Case] = &[
         file: "web/a.css",
         key: RUNFILES_MANIFEST_FILE,
         tool_id: "prettier",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -222,6 +261,7 @@ const CASES: &[Case] = &[
         file: "docs/a.md",
         key: RUNFILES_MANIFEST_FILE,
         tool_id: "remark",
+        path_tools: &[],
     },
     Case {
         capability: "lint",
@@ -230,6 +270,25 @@ const CASES: &[Case] = &[
         file: "web/a.css",
         key: RUNFILES_MANIFEST_FILE,
         tool_id: "stylelint",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: vale_clean,
+        config: Some(".vale.ini"),
+        file: "docs/a.rst",
+        key: "TMPDIR",
+        path_tools: &["rst2html"],
+        tool_id: "vale",
+    },
+    Case {
+        capability: "lint",
+        clean_run: vale_clean,
+        config: Some(".vale.ini"),
+        file: "docs/a.adoc",
+        key: "TMPDIR",
+        path_tools: &["asciidoctor"],
+        tool_id: "vale",
     },
     Case {
         capability: "lint",
@@ -238,8 +297,26 @@ const CASES: &[Case] = &[
         file: "config/a.yaml",
         key: RUNFILES_DIR,
         tool_id: "yamllint",
+        path_tools: &[],
     },
 ];
+
+/// A path tool with its own runfiles laid out beside it, for the mode the shared table gives it.
+fn helper_tool(root: &Path, name: &str) -> PathTool {
+    let dir = root.join("path-tools").join(name);
+    std::fs::create_dir_all(&dir).expect("path tool dir");
+    let binary = dir.join(name);
+    if super::super::tool_env::runfiles(name) == Runfiles::Own {
+        std::fs::create_dir_all(dir.join(format!("{name}.runfiles"))).expect("runfiles tree");
+    } else {
+        std::fs::write(dir.join(format!("{name}.runfiles_manifest")), "").expect("manifest");
+    }
+    PathTool {
+        args: vec!["lead".to_owned()],
+        binary,
+        name: name.to_owned(),
+    }
+}
 
 /// The tool a case runs: toolchain tools keep their relative paths, and every runfiles case gets an absolute binary with its own runfiles laid out beside it.
 fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
@@ -268,9 +345,15 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
         ),
         _ => (PathBuf::from(format!("external/{0}/{0}", case.tool_id)), None),
     };
+    let path_tools = case
+        .path_tools
+        .iter()
+        .map(|&name| helper_tool(root, name))
+        .collect();
     (
         RealTool {
             binary,
+            path_tools,
             ..configured
         },
         runfiles,
@@ -283,6 +366,7 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
     let exec_root_text = text_of(exec_root.as_os_str());
     let root = dx_test_scratch::scratch("split-spawns").expect("scratch");
     for case in CASES {
+        WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner).clear();
         let tool_id = case.tool_id;
         let label = format!("{tool_id} {}", case.capability);
         let (planned_tool, runfiles) = case_tool(case, root.path());
@@ -331,6 +415,47 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                     .any(|key| key.eq_ignore_ascii_case(&pair.0))
             })
             .collect();
+        let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
+        if case.path_tools.is_empty() {
+            assert_eq!(spawned_path, None, "{label} sets no PATH");
+        } else {
+            let at = spawned_path.unwrap_or_else(|| panic!("{label} sets PATH"));
+            assert!(
+                Path::new(&spawned_env.remove(at).1).ends_with(wrapper::PATH_TOOLS_DIR),
+                "{label} PATH is the wrapper dir"
+            );
+            let planned_wrappers = root.path().join("planned").join(format!("{tool_id}-{}", case.path_tools.join("-")));
+            std::fs::create_dir_all(&planned_wrappers).expect("planned wrappers");
+            assert_eq!(command.path_tools.len(), case.path_tools.len(), "{label} path tools");
+            for helper in &command.path_tools {
+                let binary = exec_root.join(&helper.binary);
+                let vars: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
+                    .iter()
+                    .map(|pair| (text_of(&pair.0), text_of(&pair.1)))
+                    .collect();
+                wrapper::write_path_wrapper(
+                    &planned_wrappers,
+                    &helper.name,
+                    &text_of(binary.as_os_str()),
+                    &helper.args,
+                    &vars,
+                )
+                .expect("planned wrapper");
+            }
+            let mut planned_files: Vec<(String, String)> = std::fs::read_dir(&planned_wrappers)
+                .expect("planned dir")
+                .map(|entry| {
+                    let path = entry.expect("entry").path();
+                    (
+                        text_of(path.file_name().expect("name")),
+                        std::fs::read_to_string(&path).expect("wrapper"),
+                    )
+                })
+                .collect();
+            planned_files.sort();
+            let spawned_files = WRAPPERS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            assert_eq!(spawned_files, planned_files, "{label} path tool wrappers");
+        }
         planned_env.sort();
         spawned_env.sort();
         assert_eq!(spawned_env, planned_env, "{label} env");

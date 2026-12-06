@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
-use quality_exec::launcher;
+use quality_exec::{launcher, wrapper};
 use quality_exec::schema::Run;
 
 use crate::RunnerError;
@@ -20,7 +20,6 @@ const PKL_LSP_HOME_REL: &str = ".dx-pkl-lsp/home";
 const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
 const TERRAFORM_PLUGIN_DIRS_ENV: &str = "DX_TERRAFORM_PLUGIN_DIRS";
 const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
-const PATH_TOOLS_DIR_REL: &str = "dx-path-tools";
 const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
 const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
 const JULIALINT_SHIPPED: &str = include_str!("../../configs/julialint/config.toml");
@@ -154,87 +153,6 @@ fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
         std::env::current_dir().unwrap_or_default().join(binary)
     };
     launcher::runfiles_env(tool_env::runfiles(tool_id), &path)
-}
-
-const UNIX_WRAPPER_SHEBANG: &str = "#!/bin/sh\n";
-
-fn unix_wrapper(binary: &str, args: &[String], env: &[(String, String)]) -> String {
-    use dx_process_core::shell::quote;
-    let mut out = String::from(UNIX_WRAPPER_SHEBANG);
-    for &(ref key, ref value) in env {
-        out.push_str(&format!("{key}={}\nexport {key}\n", quote(value)));
-    }
-    out.push_str("unset PATH\n");
-    out.push_str(&format!("exec {}", quote(binary)));
-    for arg in args {
-        out.push_str(&format!(" {}", quote(arg)));
-    }
-    out.push_str(" \"$@\"\n");
-    out
-}
-
-fn windows_wrapper(
-    binary: &str,
-    args: &[String],
-    env: &[(String, String)],
-) -> Result<String, String> {
-    let bad = |text: &str| {
-        text.chars()
-            .any(|c| matches!(c, '%' | '"' | '^' | '!' | '\n' | '\r'))
-    };
-    let mut out = String::from("@echo off\r\n");
-    for &(ref key, ref value) in env {
-        if bad(key) || bad(value) {
-            return Err(format!("unsafe character in {key} value"));
-        }
-        out.push_str(&format!("set \"{key}={value}\"\r\n"));
-    }
-    if bad(binary) {
-        return Err("unsafe character in launcher path".to_owned());
-    }
-    out.push_str("set \"PATH=\"\r\n");
-    out.push_str(&format!("\"{binary}\""));
-    for arg in args {
-        if bad(arg) || arg.is_empty() || arg.contains([' ', '\t']) {
-            return Err(format!("unsafe wrapper argument {arg:?}"));
-        }
-        out.push_str(&format!(" {arg}"));
-    }
-    out.push_str(" %*\r\n");
-    Ok(out)
-}
-
-fn write_path_wrapper(
-    dir: &Path,
-    tool: &PathTool,
-    env: &[(OsString, OsString)],
-) -> Result<(), String> {
-    let name = tool.name.as_str();
-    let vars: Vec<(String, String)> = env
-        .iter()
-        .map(|&(ref key, ref value)| {
-            (
-                key.to_string_lossy().into_owned(),
-                value.to_string_lossy().into_owned(),
-            )
-        })
-        .collect();
-    let binary = tool.binary.to_string_lossy();
-    if cfg!(windows) {
-        let body = windows_wrapper(&binary, &tool.args, &vars)?;
-        std::fs::write(dir.join(format!("{name}.cmd")), body).map_err(|err| err.to_string())
-    } else {
-        let path = dir.join(name);
-        std::fs::write(&path, unix_wrapper(&binary, &tool.args, &vars))
-            .map_err(|err| err.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .map_err(|err| err.to_string())?;
-        }
-        Ok(())
-    }
 }
 
 fn execution(tool_id: &str, detail: String) -> RunnerError {
@@ -546,12 +464,27 @@ fn base_env(
     let mut env = exec::hermetic_env(scratch.root(), &extra, &ambient);
     env.extend(launcher_env(tool_id, &tool.binary));
     if !tool.path_tools.is_empty() {
-        let dir = scratch.root().join(PATH_TOOLS_DIR_REL);
+        let dir = scratch.root().join(wrapper::PATH_TOOLS_DIR);
         std::fs::create_dir_all(&dir)
             .map_err(|err| execution(tool_id, format!("path tools dir: {err}")))?;
         for helper in &tool.path_tools {
             let wrapper_env = launcher_env(&helper.name, &helper.binary);
-            write_path_wrapper(&dir, helper, &wrapper_env)
+            let vars: Vec<(String, String)> = wrapper_env
+                .iter()
+                .map(|&(ref key, ref value)| {
+                    (
+                        key.to_string_lossy().into_owned(),
+                        value.to_string_lossy().into_owned(),
+                    )
+                })
+                .collect();
+            wrapper::write_path_wrapper(
+                &dir,
+                &helper.name,
+                &helper.binary.to_string_lossy(),
+                &helper.args,
+                &vars,
+            )
                 .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
         }
         env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
@@ -887,112 +820,6 @@ mod tests {
         ] {
             assert_eq!(tool_env::runfiles(tool_id), Runfiles::Own, "{tool_id}");
         }
-    }
-
-    #[test]
-    fn unix_shims_export_env_then_exec_the_quoted_launcher() {
-        let body = super::unix_wrapper(
-            "/w/it's/bin",
-            &[],
-            &[("RUNFILES_MANIFEST_FILE".to_owned(), "/w/m".to_owned())],
-        );
-        assert_eq!(
-            body.strip_prefix(super::UNIX_WRAPPER_SHEBANG),
-            Some(
-                "RUNFILES_MANIFEST_FILE='/w/m'\nexport RUNFILES_MANIFEST_FILE\nunset PATH\nexec '/w/it'\\''s/bin' \"$@\"\n"
-            )
-        );
-    }
-
-    #[test]
-    fn unix_shims_pass_quoted_leading_args_before_the_callers() {
-        let body = super::unix_wrapper("/w/dx", &["buf_diff".to_owned(), "a b".to_owned()], &[]);
-        assert_eq!(
-            body.strip_prefix(super::UNIX_WRAPPER_SHEBANG),
-            Some("unset PATH\nexec '/w/dx' 'buf_diff' 'a b' \"$@\"\n")
-        );
-    }
-
-    #[test]
-    fn windows_shims_use_crlf_and_refuse_cmd_metacharacters() {
-        let body =
-            super::windows_wrapper("C:\\t\\bin.bat", &[], &[("K".to_owned(), "V".to_owned())])
-                .expect("wrapper");
-        assert_eq!(
-            body,
-            "@echo off\r\nset \"K=V\"\r\nset \"PATH=\"\r\n\"C:\\t\\bin.bat\" %*\r\n"
-        );
-        for bad in ["a%b", "a\"b", "a^b", "a!b", "a\nb"] {
-            assert!(super::windows_wrapper(bad, &[], &[]).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn windows_shims_pass_leading_args_and_refuse_ones_cmd_would_split() {
-        let body =
-            super::windows_wrapper("C:\\dx.exe", &["buf_diff".to_owned()], &[]).expect("wrapper");
-        assert_eq!(
-            body,
-            "@echo off\r\nset \"PATH=\"\r\n\"C:\\dx.exe\" buf_diff %*\r\n"
-        );
-        for bad in ["a b", "", "a%b", "a\tb"] {
-            assert!(
-                super::windows_wrapper("C:\\dx.exe", &[bad.to_owned()], &[]).is_err(),
-                "{bad:?}"
-            );
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_path_wrapper_runs_the_launcher_with_its_env() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::tempdir().expect("dir");
-        let launcher = dir.path().join("fake");
-        std::fs::write(&launcher, "#!/bin/sh\necho \"$1:$K\"\n").expect("write");
-        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).expect("mode");
-        let helper = |name: &str, args: &[&str]| super::PathTool {
-            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-            binary: launcher.clone(),
-            name: name.to_owned(),
-        };
-        let env = [(OsString::from("K"), OsString::from("v"))];
-        super::write_path_wrapper(dir.path(), &helper("rst2html", &[]), &env).expect("wrapper");
-        let out = std::process::Command::new(dir.path().join("rst2html"))
-            .arg("arg")
-            .output()
-            .expect("run");
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "arg:v\n");
-        super::write_path_wrapper(dir.path(), &helper("diff", &["buf_diff"]), &env)
-            .expect("wrapper");
-        let diff_out = std::process::Command::new(dir.path().join("diff"))
-            .arg("arg")
-            .output()
-            .expect("run");
-        assert_eq!(String::from_utf8_lossy(&diff_out.stdout), "buf_diff:v\n");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_path_wrapper_lets_env_shebang_launchers_find_their_interpreter() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::tempdir().expect("dir");
-        let launcher = dir.path().join("fake");
-        std::fs::write(&launcher, "#!/usr/bin/env sh\necho ok\n").expect("write");
-        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).expect("mode");
-        let helper = super::PathTool {
-            args: Vec::new(),
-            binary: launcher,
-            name: "tool".to_owned(),
-        };
-        super::write_path_wrapper(dir.path(), &helper, &[]).expect("wrapper");
-        let body = std::fs::read_to_string(dir.path().join("tool")).expect("read");
-        assert!(body.contains("unset PATH\n"), "{body}");
-        let out = std::process::Command::new(dir.path().join("tool"))
-            .env("PATH", dir.path())
-            .output()
-            .expect("run");
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "ok\n");
     }
 
     #[test]

@@ -273,26 +273,25 @@ pub fn aspect_marks(label: &str) -> Option<Vec<String>> {
 }
 
 /// All aspect labels.
+#[must_use]
 #[inline]
 pub fn all_aspect_labels() -> Vec<String> {
     use clap::ValueEnum as _;
-    let mut labels: Vec<String> = Command::value_variants()
+    let labels: BTreeSet<String> = Command::value_variants()
         .iter()
-        .flat_map(|command| {
-            let entry = spec(*command);
-            entry.aspects.iter().copied()
-        })
-        .map(rules_dx_label)
+        .flat_map(|command| command_aspect_labels(*command))
         .collect();
-    labels.extend(super::managed::managed_aspects());
-    labels.extend(
-        Command::value_variants()
-            .iter()
-            .filter_map(|command| super::quality::bundle_aspect(*command))
-            .map(rules_dx_label),
-    );
-    labels.sort();
-    labels.dedup();
+    labels.into_iter().collect()
+}
+
+fn extra_aspect_labels(command: Command) -> Vec<String> {
+    let mut labels = Vec::new();
+    if command.is_managed() {
+        labels.extend(super::managed::managed_aspects());
+    }
+    if command == Command::Coverage {
+        labels.push(rules_dx_label(dx_lcov::SOURCES_ASPECT));
+    }
     labels
 }
 
@@ -308,13 +307,14 @@ pub fn command_aspect_labels(command: Command) -> BTreeSet<String> {
     commands
         .into_iter()
         .flat_map(|each| {
-            spec(each)
+            let shipped = spec(each)
                 .aspects
                 .iter()
                 .copied()
                 .chain(super::quality::bundle_aspect(each))
+                .map(rules_dx_label);
+            shipped.chain(extra_aspect_labels(each))
         })
-        .map(rules_dx_label)
         .collect()
 }
 
@@ -340,6 +340,41 @@ mod tests {
             command_aspect_labels(Command::Test).is_empty(),
             "test applies no dx aspect"
         );
+    }
+
+    fn applied_flags(argv: &[String]) -> BTreeSet<String> {
+        argv.iter()
+            .filter_map(|arg| arg.strip_prefix("--aspects="))
+            .flat_map(|labels| labels.split(','))
+            .map(ToOwned::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn aspects_in_the_coverage_and_sync_argv_are_the_registered_ones() {
+        let registered = all_aspect_labels();
+        let coverage = applied_flags(&super::super::workflow::workflow_options(
+            super::super::workflow::WorkflowVerb::Coverage,
+            &[],
+            None,
+        ));
+        assert!(!coverage.is_empty());
+        assert_eq!(coverage, command_aspect_labels(Command::Coverage));
+        let roots = ["//...".to_owned()];
+        let sync = super::super::managed::plan_managed_with_roots(
+            Command::Sync,
+            &roots,
+            &[],
+            "/tmp/bep.json",
+            &[],
+        )
+        .expect("sync plan");
+        let applied = applied_flags(&sync.argv);
+        assert!(!applied.is_empty());
+        assert_eq!(applied, command_aspect_labels(Command::Sync));
+        for label in coverage.iter().chain(&applied) {
+            assert!(registered.contains(label), "{label}");
+        }
     }
 
     #[test]

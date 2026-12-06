@@ -1369,10 +1369,11 @@ mod tests {
                 .next()
                 .expect("command applies aspects")
         };
-        let (lint, format, docs) = (
+        let (lint, format, docs, coverage) = (
             first(Command::Lint),
             first(Command::Format),
             first(Command::Docs),
+            first(Command::Coverage),
         );
         let [env, codegen] = managed_aspects();
         let foreign = "//lint:aspect.bzl%lint_aspect".to_owned();
@@ -1380,14 +1381,16 @@ mod tests {
             reason: "aspect input core/shared.bzl".to_owned(),
             aspects: aspects.iter().map(|label| (*label).clone()).collect(),
         };
-        let all = widening(&[&lint, &format, &docs, &env, &codegen, &foreign]);
+        let all = widening(&[&lint, &format, &docs, &coverage, &env, &codegen, &foreign]);
         let cases = [
             (Command::Lint, vec![widening(&[&lint, &foreign])]),
             (Command::Format, vec![widening(&[&format, &foreign])]),
             (Command::Check, vec![widening(&[&lint, &format, &foreign])]),
             (Command::Docs, vec![widening(&[&docs, &foreign])]),
+            (Command::Coverage, vec![widening(&[&coverage, &foreign])]),
             (Command::Test, vec![]),
         ];
+        assert!(runs_aspects(Command::Coverage));
         for (command, kept) in cases {
             assert_eq!(
                 aspects_run_by(command, vec![all.clone()]),
@@ -2329,7 +2332,7 @@ fn whole_repo_plan(plan: &mut AffectedPlan, command: Command, selection: &mut Af
 }
 
 fn runs_aspects(command: Command) -> bool {
-    command == Command::Check || !registry::spec(command).aspects.is_empty()
+    command == Command::Check || !registry::command_aspect_labels(command).is_empty()
 }
 
 /// Keeps the widened aspects `command` applies, plus aspects dx does not ship, which may run with any command.

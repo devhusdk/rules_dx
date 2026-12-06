@@ -37,14 +37,6 @@ const UPDATE: &str = "--update";
 
 const ORPHANS: &str = "--orphans";
 
-const LISTED: &str = "--listed";
-
-const LEDGERS: &str = "--ledgers";
-
-const SKIPPED_DIRS: [&str; 3] = [".git", "node_modules", "target"];
-
-const LISTED_SUFFIX: &str = "_lint_listed";
-
 struct Lint {
     canonical_host: String,
     debt: Table,
@@ -79,21 +71,12 @@ fn outcome(args: &[String]) -> Result<(bool, String), String> {
     let update = match *args {
         [] => false,
         [ref flag] if flag == UPDATE => true,
-        [ref flag] if flag == LISTED => {
-            return Ok((
-                true,
-                "this manual lint test is listed for the orphan check".to_owned(),
-            ));
-        }
-        [ref flag, ref root] if flag == LEDGERS => {
-            return ledgers(Path::new(root));
-        }
         [ref flag, ref package, ref ledger, ref tests] if flag == ORPHANS => {
             return orphans(package, ledger, tests);
         }
         _ => {
             return Err(format!(
-                "usage: clippy_findings [{UPDATE} | {LISTED} | {LEDGERS} <root> | {ORPHANS} <package> <ledger> <tests>]"
+                "usage: clippy_findings [{UPDATE} | {ORPHANS} <package> <ledger> <lint tests>]"
             ));
         }
     };
@@ -148,11 +131,20 @@ fn debt() -> Result<Table, String> {
     table::parse(&runfile_text(&key)?).map_err(|error| format!("{key}: {error}"))
 }
 
-fn orphans(package: &str, ledger: &str, tests: &str) -> Result<(bool, String), String> {
-    let table =
-        table::parse(&runfile_text(ledger)?).map_err(|error| format!("{ledger}: {error}"))?;
-    let existing: BTreeSet<String> = runfile_text(tests)?.lines().map(str::to_owned).collect();
-    let problems = orphan_problems(package, &table, &existing);
+fn orphans(package: &str, ledger: &str, lint_tests: &str) -> Result<(bool, String), String> {
+    let text = runfile_text(ledger)?;
+    let table = table::parse(&text).map_err(|error| format!("{ledger}: {error}"))?;
+    let existing: BTreeSet<String> = lint_tests
+        .split(',')
+        .filter(|name| !name.is_empty())
+        .map(|name| format!("//{package}:{name}"))
+        .collect();
+    let mut problems = orphan_problems(package, &table, &existing);
+    if table::render(&table).as_deref() != Ok(text.as_str()) {
+        problems.push(format!(
+            "{package}/{DEBT_FILE} is not in the form `clippy_findings --update` writes; rewrite it with that"
+        ));
+    }
     if problems.is_empty() {
         Ok((
             true,
@@ -163,85 +155,13 @@ fn orphans(package: &str, ledger: &str, tests: &str) -> Result<(bool, String), S
     }
 }
 
-fn ledgers(root: &Path) -> Result<(bool, String), String> {
-    let mut found = Vec::new();
-    find_ledgers(root, &mut found)?;
-    found.sort();
-    let mut problems = Vec::new();
-    for ledger in &found {
-        problems.extend(ledger_problems(ledger)?);
-    }
-    if problems.is_empty() {
-        Ok((true, format!("{} ledger(s) are well formed", found.len())))
-    } else {
-        Ok((false, problems.join("\nclippy_findings: ")))
-    }
-}
-
-fn find_ledgers(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
-    let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    for entry in entries {
-        let item = entry.map_err(|error| format!("{}: {error}", dir.display()))?;
-        let kind = item
-            .file_type()
-            .map_err(|error| format!("{}: {error}", item.path().display()))?;
-        let file_name = item.file_name().to_string_lossy().into_owned();
-        let skipped = file_name.starts_with("bazel-") || SKIPPED_DIRS.contains(&file_name.as_str());
-        if kind.is_dir() && !skipped {
-            find_ledgers(&item.path(), found)?;
-        }
-        if file_name == DEBT_FILE && !kind.is_dir() && !kind.is_symlink() {
-            found.push(item.path());
-        }
-    }
-    Ok(())
-}
-
-fn ledger_problems(ledger: &Path) -> Result<Vec<String>, String> {
-    let shown = ledger.display();
-    let text = fs::read_to_string(ledger).map_err(|error| format!("{shown}: {error}"))?;
-    let table = match table::parse(&text) {
-        Ok(table) => table,
-        Err(error) => return Ok(vec![format!("{shown}: {error}")]),
-    };
-    let mut problems = Vec::new();
-    if table::render(&table).as_deref() != Ok(text.as_str()) {
-        problems.push(format!(
-            "{shown} is not in the form `clippy_findings --update` writes; rewrite it with that"
-        ));
-    }
-    let build = ledger.with_file_name("BUILD.bazel");
-    let Ok(declared) = fs::read_to_string(&build) else {
-        problems.push(format!(
-            "{shown} has no BUILD.bazel beside it, so no lint test reads it"
-        ));
-        return Ok(problems);
-    };
-    let names: BTreeSet<&String> = table.values().flat_map(BTreeMap::keys).collect();
-    if !names.iter().any(|name| declares(&declared, name)) {
-        problems.push(format!(
-            "{shown} names no target its BUILD.bazel declares; delete it when the package has no Rust target left"
-        ));
-    }
-    Ok(problems)
-}
-
-fn declares(build: &str, name: &str) -> bool {
-    let trimmed = name.trim_end_matches('_');
-    build.contains(trimmed)
-        || trimmed
-            .rsplit_once('_')
-            .is_some_and(|(stem, _)| build.contains(stem))
-}
-
 fn orphan_problems(package: &str, table: &Table, existing: &BTreeSet<String>) -> Vec<String> {
     let names: BTreeSet<&String> = table.values().flat_map(BTreeMap::keys).collect();
     names
         .into_iter()
         .filter_map(|name| {
             let label = format!("//{package}:{name}_lint_test");
-            let listed = format!("//{package}:{name}{LISTED_SUFFIX}");
-            (!existing.contains(&label) && !existing.contains(&listed)).then(|| {
+            (!existing.contains(&label)).then(|| {
                 format!("{package}/{DEBT_FILE} names {name}, which has no lint test {label}")
             })
         })
@@ -599,15 +519,6 @@ mod tests {
                 "pkg/clippy_debt.json names gone, which has no lint test //pkg:gone_lint_test"
                     .to_owned()
             ]
-        );
-    }
-
-    #[test]
-    fn a_manual_target_is_listed_by_its_marker_test() {
-        let existing = BTreeSet::from(["//pkg:dirty_lint_listed".to_owned()]);
-        assert_eq!(
-            orphan_problems("pkg", &ledger(&["dirty"]), &existing),
-            Vec::<String>::new()
         );
     }
 

@@ -17,47 +17,47 @@ _CROSS_LINT_ON = Label("//rust/private/quality:cross_lint_on")
 
 _CHECKER = Label("//rust/private/tools/clippy_findings")
 
-_ORPHANS = "clippy_debt_orphans_test"
-
-_ORPHANS_TAG = "dx-clippy-debt-orphans"
-
-_LISTED = "_lint_listed"
-
-_PACKAGE_LINTS = "clippy_debt_lint_tests"
+_ORPHANS = "clippy_debt_orphans"
 
 def clippy_debt_file():
     """Returns the label of the package's clippy_debt.json, None when it has none."""
     files = native.glob(["clippy_debt.json"], allow_empty = True)
     return files[0] if files else None
 
-def _debt_orphans_test(ledger):
-    if native.existing_rule(_ORPHANS):
-        return
-    package = native.package_name()
-    native.exports_files([ledger], visibility = ["//:__subpackages__"])
-    native.test_suite(
-        name = _PACKAGE_LINTS,
-        tags = [CLIPPY_LINT_TAG, "-" + _ORPHANS_TAG, "manual"],
-    )
-    native.genquery(
-        name = _PACKAGE_LINTS + "_list",
-        expression = "tests(//%s:%s)" % (package, _PACKAGE_LINTS),
-        scope = [":" + _PACKAGE_LINTS],
-    )
+def _debt_orphans_impl(name, visibility, ledger):
+    lints = [
+        rule_name
+        for rule_name, rule in native.existing_rules().items()
+        if rule["kind"] == "lint_test"
+    ]
     native_test(
-        name = _ORPHANS,
+        name = name + "_test",
         src = _CHECKER,
         args = [
             "--orphans",
-            package,
+            native.package_name(),
             "$(rlocationpath %s)" % ledger,
-            "$(rlocationpath :%s_list)" % _PACKAGE_LINTS,
+            ",".join(sorted(lints)),
         ],
-        data = [ledger, ":%s_list" % _PACKAGE_LINTS],
+        data = [ledger],
         size = "small",
-        tags = [CLIPPY_LINT_TAG, _ORPHANS_TAG],
+        tags = [CLIPPY_LINT_TAG],
         testonly = True,
+        visibility = visibility,
     )
+
+_debt_orphans = macro(
+    doc = "Declares clippy_debt_orphans_test, which fails when the package's clippy_debt.json names a target without a lint test or is not in the form clippy_findings writes.",
+    implementation = _debt_orphans_impl,
+    attrs = {"ledger": attr.label(allow_single_file = [".json"], mandatory = True, configurable = False)},
+    finalizer = True,
+)
+
+def _declare_debt_orphans(ledger):
+    if [rule for rule in native.existing_rules().values() if rule["kind"] == "lint_test"]:
+        return
+    native.exports_files([ledger], visibility = ["//:__subpackages__"])
+    _debt_orphans(name = _ORPHANS, ledger = ledger)
 
 def clippy_host():
     """Returns a select for the platform key of the host a lint test runs on, empty when it is not one of the HOST_PLATFORMS."""
@@ -128,13 +128,13 @@ def _cross_name(name, lint_host):
     return "%s_%s_lint_test" % (name, lint_host)
 
 def rust_target_lint(name, tags = None):
-    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_<host>_lint_test for each host, which runs it for that host under --config=clippy_all_hosts; all are manual when the target is."""
+    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_<host>_lint_test for each host, which runs it for that host under --config=clippy_all_hosts; all are manual when the target is; the first one in a package with a clippy_debt.json also declares the package's clippy_debt_orphans_test."""
     if native.repo_name() != _HOME_REPO:
         return
     key = native.package_name() + ":" + name
     ledger = clippy_debt_file()
     if ledger:
-        _debt_orphans_test(ledger)
+        _declare_debt_orphans(ledger)
     common = dict(
         size = "small",
         targets = [":" + name],
@@ -146,15 +146,6 @@ def rust_target_lint(name, tags = None):
     )
     manual = [tag for tag in tags or [] if tag == "manual"]
     lint_test(name = name + "_lint_test", tags = [CLIPPY_LINT_TAG] + manual, **common)
-    if manual and ledger:
-        native_test(
-            name = name + _LISTED,
-            src = _CHECKER,
-            args = ["--listed"],
-            size = "small",
-            tags = [CLIPPY_LINT_TAG],
-            testonly = True,
-        )
     for lint_host in CLIPPY_HOSTS:
         cross_lint_test(
             name = _cross_name(name, lint_host),

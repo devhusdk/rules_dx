@@ -250,25 +250,6 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-rust_test(
-    name = "clippy_debt_ledgers_test",
-    size = "small",
-    srcs = ["clippy_debt_ledgers_test.rs"],
-    crate_root = "clippy_debt_ledgers_test.rs",
-    data = [
-        "//:MODULE.bazel",
-        "//rust/private/tools/clippy_findings",
-    ],
-    env = {"DX_CLIPPY_FINDINGS": "$(rlocationpath //rust/private/tools/clippy_findings)"},
-    tags = ["external"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-test_suite(
-    name = "clippy_debt_manual_orphans_tests",
-    tests = ["//rust/tests/conformance:clippy_debt_orphans_test"],
-)
-
 build_test(
     name = "release_tools_build_test",
     size = "small",

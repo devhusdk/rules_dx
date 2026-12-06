@@ -187,7 +187,7 @@ fn bazel_probe(dir: &Path) -> String {
         if let Some(extension) = probe.extension() {
             copy.set_extension(extension);
         }
-        std::fs::copy(&probe, &copy).expect("copy probe");
+        fs::copy(&probe, &copy).expect("copy probe");
         copy
     };
     link.to_string_lossy().into_owned()

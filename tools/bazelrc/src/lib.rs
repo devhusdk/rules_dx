@@ -734,8 +734,8 @@ mod tests {
                 continue;
             }
             let (name, value) = option_value(option);
-            let clash = lines.iter().find(|entry| {
-                let (other_command, other_option) = (&entry.0, &entry.1);
+            let clash = lines.iter().find(|other| {
+                let (other_command, other_option) = (&other.0, &other.1);
                 let (other_name, other_value) = option_value(other_option);
                 !other_command.contains(':') && other_name == name && other_value != value
             });

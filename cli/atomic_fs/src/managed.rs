@@ -5,7 +5,7 @@ use std::os::unix::fs as unix_fs;
 #[cfg(windows)]
 use std::os::windows::fs as windows_fs;
 use std::path::Path;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 use std::process;
 
 /// Entry kind.

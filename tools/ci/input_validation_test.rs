@@ -38,6 +38,7 @@ mod tests {
         "DX_BENCH_MAX_REGRESSION",
     ];
 
+    #[cfg(unix)]
     const PRESET_STEP: &str = "Write the Bazel preset layers";
     const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
 
@@ -671,10 +672,12 @@ mod tests {
         assert!(String::from_utf8_lossy(&bad.stderr).contains("empty array"));
     }
 
+    #[cfg(unix)]
     fn consumer_jobs() -> Vec<(String, Value)> {
         ci_workflow::jobs(CONSUMER_WORKFLOW).unwrap()
     }
 
+    #[cfg(unix)]
     fn step_named<'job>(job: &'job Value, name: &str) -> Option<&'job Value> {
         ci_workflow::steps_of(job)
             .iter()

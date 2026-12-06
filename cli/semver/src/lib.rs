@@ -287,19 +287,19 @@ mod tests {
         }
         assert!(matches!(
             Version::parse("99999999999999999999"),
-            Err(VersionError::TooLarge {})
+            Err(VersionError::TooLarge { .. })
         ));
         assert!(matches!(
             Version::parse("1.0.0-rc..1"),
-            Err(VersionError::Suffix {})
+            Err(VersionError::Suffix { .. })
         ));
         assert!(matches!(
             Version::parse("8.x"),
-            Err(VersionError::Wildcard {})
+            Err(VersionError::Wildcard { .. })
         ));
         assert!(matches!(
             Version::parse("1.5.0.post1"),
-            Err(VersionError::NotNumber {})
+            Err(VersionError::NotNumber { .. })
         ));
     }
 }

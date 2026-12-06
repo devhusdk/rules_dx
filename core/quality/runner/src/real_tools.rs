@@ -40,11 +40,11 @@ fn escaping_paths_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("../evil.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     let err = backend
         .apply_fix("rustfmt", "../evil.rs", "x\n", "format")
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn escaping_tool_files_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("materialize"));
 }
 
@@ -77,12 +77,12 @@ fn unusable_scratch_parent_fails_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("scratch fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("scratch"));
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("scratch fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("scratch config"));
     let tool = RealTool {
         config_rel: Some("../evil.toml".to_owned()),
@@ -106,7 +106,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn unexpected_rustfmt_fix_failure_surfaces_status_and_stderr() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x  \n", "format")
         .expect_err("rustfmt failure surfaces");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(
         err.to_string()
             .ends_with("rustfmt failed with exit 1: syntax error"),
@@ -129,7 +129,7 @@ fn fix_without_output_file_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("re-read fails");
-    assert!(matches!(err, RunnerError::ToolExecution {}));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("re-read"));
 }
 
@@ -139,7 +139,7 @@ fn non_utf8_fix_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("encoding fails");
-    assert!(matches!(err, RunnerError::ToolOutput {}));
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
 }
 
 fn rubocop_crash(
@@ -162,7 +162,7 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     let err = backend
         .apply_fix("rubocop", "a.rb", "x = 1\n", "format")
         .expect_err("crash fails the fix");
-    assert!(matches!(err, RunnerError::ToolExecution {}), "{err}");
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     assert!(err.to_string().contains("cop crashed"), "{err}");
 }
 
@@ -572,7 +572,7 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     let reports = [
         (
             "eslint",
-            parse_eslint(&eslint.stdout, Some(1i32), &[absolute.as_str()]),
+            parse_eslint(&eslint.stdout, Some(1), &[absolute.as_str()]),
             absolute.as_str(),
         ),
         (
@@ -582,7 +582,7 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
         ),
         (
             "ruff",
-            parse_ruff(&ruff.stdout, Some(1i32), &[absolute.as_str()], &[]),
+            parse_ruff(&ruff.stdout, Some(1), &[absolute.as_str()], &[]),
             absolute.as_str(),
         ),
     ];
@@ -605,7 +605,7 @@ fn qmllint_settings_replace_read_only_copies_and_links() {
     std::fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
     let sources = vec![("app/Main.qml".to_owned(), source)];
     let target = dir.path().join("app").join(".qmllint.ini");
-    for _ in 0i32..2i32 {
+    for _ in 0..2 {
         staging::place_qmllint_settings("qmllint", &config, &sources).expect("place");
         let mode = std::fs::metadata(&target)
             .expect("meta")
@@ -761,7 +761,7 @@ fn buf_breaking_fake(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let clean = ChildOutput {
-        code: Some(0i32),
+        code: Some(0),
         stdout: Vec::new(),
         stderr: Vec::new(),
     };
@@ -848,10 +848,10 @@ fn hadolint_report(argv: &[OsString], env: &[(OsString, OsString)]) -> io::Resul
     let stdout = if dirty {
         serde_json::json!([{
             "code": "DL4006",
-            "column": 1i32,
+            "column": 1,
             "file": file,
             "level": "warning",
-            "line": 2i32,
+            "line": 2,
             "message": "Set the SHELL option -o pipefail before RUN with a pipe in it.",
         }])
         .to_string()
@@ -1012,7 +1012,7 @@ fn checkmake_report(
             "rule": "minphony",
             "violation": "Required target \"all\" must be declared PHONY.",
             "file_name": file,
-            "line_number": 1i32,
+            "line_number": 1,
         }])
         .to_string()
     } else {
@@ -1760,7 +1760,7 @@ fn session_rustfmt(
 
 #[test]
 fn rustfmt_fix_spawns_once_per_stage_per_round_in_one_scratch() {
-    let names: Vec<String> = (0usize..20)
+    let names: Vec<String> = (0_usize..20)
         .map(|index| format!("src/m{index:02}.rs"))
         .collect();
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -1860,11 +1860,11 @@ fn trivy_config_tool(
             "ID": "DS-0002",
             "Title": "Image user should not be 'root'",
             "Severity": "HIGH",
-            "CauseMetadata": {"StartLine": 1i32, "EndLine": 1i32},
+            "CauseMetadata": {"StartLine": 1, "EndLine": 1},
         })]
     };
     let report = serde_json::json!({
-        "SchemaVersion": 2i32,
+        "SchemaVersion": 2,
         "Results": [{"Target": Path::new(&file).file_name().unwrap().to_string_lossy(), "Misconfigurations": misconfigurations}],
     });
     Ok(ChildOutput {
@@ -1926,12 +1926,12 @@ fn trivy_chart_tool(
         "trivy scans the chart directory"
     );
     let report = serde_json::json!({
-        "SchemaVersion": 2i32,
+        "SchemaVersion": 2,
         "Results": [{"Target": "templates/pod.yaml", "Misconfigurations": [{
             "ID": "KSV-0017",
             "Title": "Privileged",
             "Severity": "HIGH",
-            "CauseMetadata": {"StartLine": 8i32, "EndLine": 9i32},
+            "CauseMetadata": {"StartLine": 8, "EndLine": 9},
         }]}],
     });
     Ok(ChildOutput {
@@ -1993,7 +1993,7 @@ fn deadnix_tool(
             lines.push(
                 serde_json::json!({
                     "file": file,
-                    "results": [{"column": 3i32, "endColumn": 4i32, "line": 2i32, "message": "Unused let binding: a"}],
+                    "results": [{"column": 3, "endColumn": 4, "line": 2, "message": "Unused let binding: a"}],
                 })
                 .to_string(),
             );
@@ -2145,7 +2145,7 @@ fn kubeconform_exit_zero_with_failures(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     let mut out = kubeconform_fake(argv, cwd, env)?;
-    out.code = Some(0i32);
+    out.code = Some(0);
     Ok(out)
 }
 
@@ -2516,7 +2516,7 @@ fn bicep_fake(
     let text = std::fs::read_to_string(&file)?;
     let ok = |stdout: String| {
         Ok(ChildOutput {
-            code: Some(0i32),
+            code: Some(0),
             stdout: stdout.into_bytes(),
             stderr: Vec::new(),
         })
@@ -2819,7 +2819,7 @@ fn cmakelint_fake(
     assert_eq!(words[1], "--");
     let configured = std::fs::read_to_string(config)?;
     let mut stdout = String::new();
-    let mut total = 0i32;
+    let mut total = 0;
     for name in &words[2..] {
         if std::fs::read_to_string(name)?.contains("SET(") {
             writeln!(
@@ -2827,13 +2827,13 @@ fn cmakelint_fake(
                 "{name}:2: Command must be lowercase [readability/wonkycase]"
             )
             .unwrap();
-            total += 1i32;
+            total += 1;
         }
     }
     // A bound config's marker reaches the tool through the file it names.
     if configured.contains("filter=-readability/wonkycase") {
         stdout.clear();
-        total = 0i32;
+        total = 0;
     }
     Ok(ChildOutput {
         code: Some(i32::from(total > 0)),
@@ -3553,7 +3553,7 @@ fn typstyle_tool(
     assert!(!argv.iter().any(|arg| arg == "-q"), "-q hides the listing");
     let mut stdout = String::new();
     let mut stderr = String::new();
-    let mut code = 0i32;
+    let mut code = 0;
     for arg in argv
         .iter()
         .skip(1)
@@ -3577,7 +3577,7 @@ fn typstyle_tool(
                 std::fs::write(path, body.replace("   ", " ")).expect("rewrite typst file");
             } else {
                 writeln!(stdout, "Would reformat: {shown}").unwrap();
-                code = 1i32;
+                code = 1;
             }
         }
     }
@@ -3736,7 +3736,7 @@ fn fake_topiary(
     let code = if stderr.is_empty() {
         i32::from(!dirty.is_empty())
     } else {
-        2i32
+        2
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -3838,13 +3838,13 @@ fn tflint_fake(
                 "message": "variable has no type",
                 "range": {
                     "filename": format!("{dir}/{name}"),
-                    "start": {"line": 1i32, "column": 1i32},
-                    "end": {"line": 1i32, "column": 3i32},
+                    "start": {"line": 1, "column": 1},
+                    "end": {"line": 1, "column": 3},
                 },
             })
         })
         .collect();
-    let code = if issues.is_empty() { 0i32 } else { 2i32 };
+    let code = if issues.is_empty() { 0 } else { 2 };
     Ok(ChildOutput {
         code: Some(code),
         stdout: serde_json::json!({"issues": issues, "errors": []})
@@ -4019,13 +4019,13 @@ fn latexindent_tool(
     let path = Path::new(argv.last().expect("file argument"));
     let body = std::fs::read_to_string(path).expect("read staged latex file");
     let formatted = body.replace("\n\\item", "\n\t\\item");
-    let mut code = 0i32;
+    let mut code = 0;
     let mut stdout = String::new();
     if write {
         std::fs::write(path, &formatted).expect("rewrite latex file");
     } else if formatted != body {
         stdout = formatted;
-        code = 1i32;
+        code = 1;
     } else {
         stdout = body;
     }
@@ -4625,7 +4625,7 @@ fn dialyzer_many_aux_report(
 #[test]
 fn dialyzer_many_aux_beams_fit_one_windows_spawn() {
     let mut tool = dialyzer_tool();
-    tool.tool_files.extend((0usize..600).map(|n| {
+    tool.tool_files.extend((0_usize..600).map(|n| {
         (
             format!("dx-dialyzer/aux/{n}/{}{n:04}.beam", "m".repeat(55)),
             b"d".to_vec(),
@@ -5760,7 +5760,7 @@ fn lychee_fake(
 name = json_escape(&name), root = json_escape(&root)).unwrap();
         }
     }
-    let code = if broken.is_empty() { 0i32 } else { 2i32 };
+    let code = if broken.is_empty() { 0 } else { 2 };
     Ok(ChildOutput {
         code: Some(code),
         stdout: format!("{{\"error_map\":{{{broken}}},\"timeout_map\":{{}}}}").into_bytes(),
@@ -6023,7 +6023,7 @@ fn trivy_image_config_tool(
     assert!(!Path::new(&layout).is_absolute(), "{layout}");
     assert!(cwd.join(&layout).join("oci-layout").is_file(), "{layout}");
     let report = serde_json::json!({
-        "SchemaVersion": 2i32,
+        "SchemaVersion": 2,
         "Results": [{
             "Target": layout,
             "Class": "config",
@@ -6104,9 +6104,9 @@ fn container_structure_test_tool(
     assert!(body.contains("layer-bytes"));
     assert!(text[at("--config") + 1].ends_with("test.yaml"));
     let report = serde_json::json!({
-        "Pass": 0i32,
-        "Fail": 1i32,
-        "Total": 1i32,
+        "Pass": 0,
+        "Fail": 1,
+        "Total": 1,
         "Results": [{
             "Name": "Metadata Test",
             "Pass": false,

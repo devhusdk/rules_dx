@@ -109,7 +109,7 @@ fn parse_needs_a_shard_and_every_output() {
     assert!(matches!(unknown, ArgsError::Unknown { ref flag } if flag == "--x"));
     assert_eq!(unknown.to_string(), "unknown argument '--x'");
     let no_value = parse(&args(&["--shard"])).unwrap_err();
-    assert!(matches!(no_value, ArgsError::MissingValue {}));
+    assert!(matches!(no_value, ArgsError::MissingValue { .. }));
     assert_eq!(no_value.to_string(), "--shard needs a value");
 }
 
@@ -488,7 +488,7 @@ fn pages_that_differ_only_in_case_fail() {
     let mut shard = java_shard("");
     shard.symbols[1].id = "java:demo:a.circle".to_owned();
     let error = render(&[shard], "").expect_err("collision");
-    assert!(matches!(error, AggregateError::CaseCollision {}));
+    assert!(matches!(error, AggregateError::CaseCollision { .. }));
     let message = error.to_string();
     assert!(message.contains("differ only in case"), "{message}");
     assert!(
@@ -504,7 +504,7 @@ fn dotnet_pages_that_differ_only_in_case_fail() {
         shard.symbols[0].id = format!("{language}:demo:a.Circle");
         shard.symbols[1].id = format!("{language}:demo:a.circle");
         let error = render(&[shard], "").expect_err("collision");
-        assert!(matches!(error, AggregateError::CaseCollision {}));
+        assert!(matches!(error, AggregateError::CaseCollision { .. }));
         assert!(error.to_string().contains("differ only in case"));
     }
 }

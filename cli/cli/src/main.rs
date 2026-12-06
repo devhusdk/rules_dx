@@ -92,7 +92,7 @@ fn install_forwarding() {}
 
 #[cfg(unix)]
 fn die_by_signal(signo: i32) {
-    if signo > 0i32 {
+    if signo > 0 {
         let _cleaned = plan::clean_for_stop();
         if let Err(error) = signals::raise_default(signo) {
             eprintln!("dx: cannot re-raise signal {signo}: {error}");
@@ -207,7 +207,6 @@ fn main() {
 // LCOV_EXCL_START - reason: thin multicall shim, issue: 6517
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
-    use quality_runner::split;
     let mut args = env::args_os().peekable();
     let argv0 = args.next()?;
     let tool = if let Some(tool) = tool_for(&argv0) {
@@ -329,7 +328,6 @@ fn run_as_tool() -> Option<i32> {
 fn apply_bazel_sh(invocation: &Invocation) {
     use dx_process::bazel_sh::{BazelSh, explicit};
     use dx_process_core::EnvChange;
-    use dx_process_core::capture;
     if !(cfg!(windows) && help::runs_bazel(invocation.command)) {
         return;
     }
@@ -337,7 +335,7 @@ fn apply_bazel_sh(invocation: &Invocation) {
     let read = |path: &Path| fs::read(path).ok();
     match explicit(&get, &read) {
         Some(BazelSh::Unset) => {
-            dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]);
+            dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)])
         }
         Some(BazelSh::Keep | _) => {}
         None => match portable_git::provision(&get).and_then(|git| {

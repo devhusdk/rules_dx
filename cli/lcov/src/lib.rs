@@ -54,7 +54,10 @@ pub enum LcovError {
     },
     #[error("LCOV branch record outside any SF record: {line}")]
     /// The branch outside sf case.
-    BranchOutsideSf { line: String },
+    BranchOutsideSf {
+        /// Offending line.
+        line: String,
+    },
     #[error(
         "incomplete LCOV branch summary in {path}: BRF declares {declared} branches but {recorded} BRDA records are present"
     )]
@@ -69,7 +72,10 @@ pub enum LcovError {
     },
     #[error("LCOV DA record outside any SF record: {line}")]
     /// The da outside sf case.
-    DaOutsideSf { line: String },
+    DaOutsideSf {
+        /// Offending line.
+        line: String,
+    },
     #[error("LCOV record with empty SF path")]
     /// The empty sf path case.
     EmptySfPath,
@@ -78,16 +84,34 @@ pub enum LcovError {
     EndOfRecordOutsideSf,
     #[error("{message}")]
     /// The io case.
-    Io { message: String },
+    Io {
+        /// Message of the failure.
+        message: String,
+    },
     #[error("malformed LCOV BRDA record in {path}: {line}")]
     /// The malformed branch case.
-    MalformedBranch { path: String, line: String },
+    MalformedBranch {
+        /// Path of the source file.
+        path: String,
+        /// Offending line.
+        line: String,
+    },
     #[error("malformed LCOV DA hit count in {path}: {line}")]
     /// The malformed hit count case.
-    MalformedHitCount { path: String, line: String },
+    MalformedHitCount {
+        /// Path of the source file.
+        path: String,
+        /// Offending line.
+        line: String,
+    },
     #[error("malformed LCOV DA line number in {path}: {line}")]
     /// The malformed line number case.
-    MalformedLineNumber { path: String, line: String },
+    MalformedLineNumber {
+        /// Path of the source file.
+        path: String,
+        /// Offending line.
+        line: String,
+    },
     #[error(
         "coverage ignore without issue tracking at {path}:{lineno}: {directive} requires issue: <number> on the same or previous line for budget/expiry review"
     )]
@@ -114,7 +138,12 @@ pub enum LcovError {
     },
     #[error("nested range START at {path}:{lineno}")]
     /// The nested start case.
-    NestedStart { path: String, lineno: usize },
+    NestedStart {
+        /// Path of the source file.
+        path: String,
+        /// One-based line number.
+        lineno: usize,
+    },
     #[error("LCOV has no SF records")]
     /// The no sf records case.
     NoSfRecords,
@@ -142,12 +171,27 @@ pub enum LcovError {
     SfWithoutEndOfRecord,
     #[error("range STOP without START at {path}:{lineno}")]
     /// The stop without start case.
-    StopWithoutStart { path: String, lineno: usize },
+    StopWithoutStart {
+        /// Path of the source file.
+        path: String,
+        /// One-based line number.
+        lineno: usize,
+    },
     #[error("unclosed range START at {path}:{start}")]
     /// The unclosed start case.
-    UnclosedStart { path: String, start: usize },
+    UnclosedStart {
+        /// Path of the source file.
+        path: String,
+        /// Line number where the block starts.
+        start: usize,
+    },
     #[error("unrecognized coverage ignore directive at {path}:{lineno}")]
     /// The unrecognized directive case.
-    UnrecognizedDirective { path: String, lineno: usize },
+    UnrecognizedDirective {
+        /// Path of the source file.
+        path: String,
+        /// One-based line number.
+        lineno: usize,
+    },
 }
 // LCOV_EXCL_STOP - reason: end re-export only, issue: 1055

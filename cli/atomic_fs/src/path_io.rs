@@ -7,16 +7,36 @@ use std::path::{Path, PathBuf};
 pub enum PathIoError {
     /// Create.
     #[error("cannot create {}: {source}", path.display())]
-    Create { path: PathBuf, source: io::Error },
+    Create {
+        /// Path concerned.
+        path: PathBuf,
+        /// Underlying error.
+        source: io::Error,
+    },
     /// List.
     #[error("cannot list {}: {source}", path.display())]
-    List { path: PathBuf, source: io::Error },
+    List {
+        /// Path concerned.
+        path: PathBuf,
+        /// Underlying error.
+        source: io::Error,
+    },
     /// Read.
     #[error("cannot read {}: {source}", path.display())]
-    Read { path: PathBuf, source: io::Error },
+    Read {
+        /// Path concerned.
+        path: PathBuf,
+        /// Underlying error.
+        source: io::Error,
+    },
     /// Write.
     #[error("cannot write {}: {source}", path.display())]
-    Write { path: PathBuf, source: io::Error },
+    Write {
+        /// Path concerned.
+        path: PathBuf,
+        /// Underlying error.
+        source: io::Error,
+    },
 }
 
 impl PathIoError {

@@ -1,3 +1,4 @@
+//! Software bills of materials in the CycloneDX format.
 extern crate alloc;
 
 /// Cyclonedx.

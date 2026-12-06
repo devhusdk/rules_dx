@@ -42,6 +42,7 @@ pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     Ok(parts.join("/"))
 }
 
+/// Turns path scopes into workspace-relative paths for filtering, or None if a scope is a label or does not exist.
 #[must_use]
 #[inline]
 pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
@@ -63,6 +64,7 @@ pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
     (!paths.is_empty()).then_some(paths)
 }
 
+/// Whether the path equals a filter entry or lies below it.
 #[must_use]
 #[inline]
 pub fn path_in_filter(path: &str, filter: &[String]) -> bool {
@@ -83,6 +85,7 @@ fn dir_pattern(rel: &str) -> String {
     }
 }
 
+/// Returns the first diagnostic line of Bazel output.
 #[must_use]
 #[inline]
 pub fn first_line(bytes: &[u8]) -> String {

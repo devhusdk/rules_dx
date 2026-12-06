@@ -34,7 +34,12 @@ pub enum LockError {
     },
     /// Lock failed.
     #[error("cannot lock {path:?}: {reason}", path = path.display())]
-    LockFailed { path: PathBuf, reason: String },
+    LockFailed {
+        /// Path concerned.
+        path: PathBuf,
+        /// Why it failed.
+        reason: String,
+    },
 }
 
 /// Commit error.
@@ -42,10 +47,18 @@ pub enum LockError {
 pub enum CommitError {
     /// Foreign.
     #[error("refusing foreign state at {path:?}: {reason}", path = path.display())]
-    Foreign { path: PathBuf, reason: String },
+    Foreign {
+        /// Path concerned.
+        path: PathBuf,
+        /// Why it failed.
+        reason: String,
+    },
     /// Install.
     #[error("commit failed: {reason}")]
-    Install { reason: String },
+    Install {
+        /// Why it failed.
+        reason: String,
+    },
 }
 
 /// Managed root.

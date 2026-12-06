@@ -239,16 +239,25 @@ pub enum ExecError {
     EmptyLogicalPath,
     #[error("generated logical path {path:?} is absolute")]
     /// The absolute logical path.
-    AbsoluteLogicalPath { path: String },
+    AbsoluteLogicalPath {
+        /// Path concerned.
+        path: String,
+    },
     #[error("generated logical path {path:?} escapes its generation")]
     /// The escaping logical path.
-    EscapingLogicalPath { path: String },
+    EscapingLogicalPath {
+        /// Path concerned.
+        path: String,
+    },
     #[error("env identity key is empty")]
     /// The empty env key case.
     EmptyEnvKey,
     #[error("env identity key {key:?} is not a single filename")]
     /// The bad env key.
-    BadEnvKey { key: String },
+    BadEnvKey {
+        /// Name of the key.
+        key: String,
+    },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The phase kind.

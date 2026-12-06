@@ -130,13 +130,26 @@ pub struct ApplyReport {
 pub enum ApplyError {
     /// Duplicate path.
     #[error("envelope repeats path: {path}")]
-    DuplicatePath { path: String },
+    DuplicatePath {
+        /// Path concerned.
+        path: String,
+    },
     /// Hook.
     #[error("hook failed for {path}: {message}")]
-    Hook { path: String, message: String },
+    Hook {
+        /// Path concerned.
+        path: String,
+        /// Description of the failure.
+        message: String,
+    },
     /// Io.
     #[error("I/O failed for {path}: {message}")]
-    Io { path: String, message: String },
+    Io {
+        /// Path concerned.
+        path: String,
+        /// Description of the failure.
+        message: String,
+    },
     /// Validation.
     #[error("validation failed for {path}: {cause}")]
     Validation {

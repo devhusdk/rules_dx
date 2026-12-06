@@ -32,9 +32,17 @@ pub enum LiveObservation {
     /// Known.
     Known(LiveHexes),
     /// Unavailable.
-    Unavailable { reason: String },
+    Unavailable {
+        /// Why it failed.
+        reason: String,
+    },
     /// Unknown.
-    Unknown { partial: LiveHexes, reason: String },
+    Unknown {
+        /// Hex digests found before the failure.
+        partial: LiveHexes,
+        /// Why it failed.
+        reason: String,
+    },
 }
 
 trait ProcFs {

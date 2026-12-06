@@ -196,7 +196,12 @@ pub enum GenerateError {
         "{build} has an exports_files call with a non-literal argument ({argument}); \
          list its files and visibility as plain strings so dx can read them"
     )]
-    NonLiteralExport { build: String, argument: String },
+    NonLiteralExport {
+        /// Build file concerned.
+        build: String,
+        /// Argument that is not a literal.
+        argument: String,
+    },
     /// The `Reference` variant.
     #[error("{file}: the {tool} reference `{path}` cannot be bound: {problem}")]
     Reference {

@@ -7,10 +7,16 @@ use super::envelope::{Envelope, FileOperation};
 pub enum ConsensusError {
     /// Content mismatch.
     #[error("envelope content differs: {path}")]
-    ContentMismatch { path: String },
+    ContentMismatch {
+        /// Path concerned.
+        path: String,
+    },
     /// Duplicate path.
     #[error("envelope repeats path: {path}")]
-    DuplicatePath { path: String },
+    DuplicatePath {
+        /// Path concerned.
+        path: String,
+    },
     /// Path set mismatch.
     #[error("envelope path sets differ")]
     PathSetMismatch {
@@ -21,7 +27,12 @@ pub enum ConsensusError {
     },
     /// Version mismatch.
     #[error("envelope versions differ: {left} and {right}")]
-    VersionMismatch { left: u32, right: u32 },
+    VersionMismatch {
+        /// Version on the left side.
+        left: u32,
+        /// Version on the right side.
+        right: u32,
+    },
 }
 
 fn unique_paths(operations: &[FileOperation]) -> Result<BTreeSet<&str>, ConsensusError> {

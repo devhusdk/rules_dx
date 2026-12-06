@@ -1,3 +1,4 @@
+//! Runs the dx adopt command against fixture workspaces.
 #![cfg(unix)]
 #![expect(
     clippy::disallowed_methods,

@@ -1,3 +1,4 @@
+//! Bounded waits for tests on files, locks and processes.
 #![cfg_attr(
     test,
     expect(

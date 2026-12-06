@@ -27,10 +27,16 @@ pub enum ValidationError {
     AbsolutePath,
     /// Blocked extension.
     #[error("blocked extension: {extension}")]
-    BlockedExtension { extension: String },
+    BlockedExtension {
+        /// The blocked extension.
+        extension: String,
+    },
     /// Digest mismatch.
     #[error("digest mismatch: {path}")]
-    DigestMismatch { path: String },
+    DigestMismatch {
+        /// Path of the file.
+        path: String,
+    },
     /// Empty path.
     #[error("empty path")]
     EmptyPath,
@@ -39,22 +45,37 @@ pub enum ValidationError {
     EscapesWorkspace,
     /// File exists.
     #[error("file exists: {path}")]
-    FileExists { path: String },
+    FileExists {
+        /// Path of the file.
+        path: String,
+    },
     /// Malformed path.
     #[error("malformed path")]
     MalformedPath,
     /// Missing file.
     #[error("missing file: {path}")]
-    MissingFile { path: String },
+    MissingFile {
+        /// Path of the file.
+        path: String,
+    },
     /// Prompt injection.
     #[error("prompt injection pattern: {pattern}")]
-    PromptInjection { pattern: String },
+    PromptInjection {
+        /// The pattern that matched.
+        pattern: String,
+    },
     /// Reserved name.
     #[error("reserved device name: {name}")]
-    ReservedName { name: String },
+    ReservedName {
+        /// The reserved name.
+        name: String,
+    },
     /// Too large.
     #[error("operation too large: {bytes} bytes")]
-    TooLarge { bytes: usize },
+    TooLarge {
+        /// Size in bytes.
+        bytes: usize,
+    },
 }
 
 /// Validate path.

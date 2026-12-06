@@ -12,14 +12,20 @@ pub enum LockError {
     /// Collision.
     /// Collision.
     #[error("both sides changed {path}")]
-    Collision { path: String },
+    Collision {
+        /// Path concerned.
+        path: String,
+    },
     /// Invalid.
     #[error("the merge is not valid JSON: {0}")]
     Invalid(String),
     /// Str.
     /// Str.
     #[error("{side} is not a JSON object")]
-    NotObject { side: &'static str },
+    NotObject {
+        /// Side of the merge concerned.
+        side: &'static str,
+    },
 }
 
 type Members<'a> = Vec<(&'a str, &'a str)>;

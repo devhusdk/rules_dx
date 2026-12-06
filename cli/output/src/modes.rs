@@ -8,7 +8,10 @@ pub enum OutputMode {
     /// The json case.
     Json,
     /// The text case.
-    Text { quiet: bool },
+    Text {
+        /// Whether the output is quiet.
+        quiet: bool,
+    },
 }
 
 impl OutputMode {

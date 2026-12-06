@@ -1,3 +1,4 @@
+//! Three-way merges of managed blocks, JSONC and lock files.
 /// Block.
 pub mod block;
 /// Jsonc.
@@ -17,7 +18,12 @@ pub enum Error {
     Jsonc(String),
     /// `OrphanedMarker`.
     #[error("found {begin} without {end}")]
-    OrphanedMarker { begin: String, end: String },
+    OrphanedMarker {
+        /// Begin marker that was found.
+        begin: String,
+        /// End marker that was expected.
+        end: String,
+    },
     /// `WrongType`.
     #[error("`{0}` has the wrong type")]
     WrongType(String),

@@ -16,10 +16,18 @@ pub struct SetupRecordView {
 pub enum RecordProblem {
     /// `MalformedDigest`.
     #[error("malformed digest {value:?}: want 64-character lowercase hex")]
-    MalformedDigest { value: String },
+    MalformedDigest {
+        /// Offending value.
+        value: String,
+    },
     /// Spoofed.
     #[error("spoofed record {record:?}: links resolve to {pair:?}")]
-    Spoofed { pair: String, record: String },
+    Spoofed {
+        /// Pair of links that resolve.
+        pair: String,
+        /// Record concerned.
+        record: String,
+    },
 }
 
 fn validated_generation_id(hex: &str) -> Result<GenerationId, RecordProblem> {

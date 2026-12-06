@@ -9,13 +9,24 @@ use core::str::FromStr;
 pub enum VersionError {
     #[error("invalid version {text:?}: it does not start with a number")]
     /// The no number.
-    NoNumber { text: String },
+    NoNumber {
+        /// Text concerned.
+        text: String,
+    },
     #[error("invalid version {text:?}: {part:?} after a dot is not a number")]
     /// The not number.
-    NotNumber { text: String, part: String },
+    NotNumber {
+        /// Text concerned.
+        text: String,
+        /// Part of the version concerned.
+        part: String,
+    },
     #[error("invalid version {text:?}: it ends in a separator")]
     /// The separator.
-    Separator { text: String },
+    Separator {
+        /// Text concerned.
+        text: String,
+    },
     #[error("invalid version {text:?}: {source}")]
     /// The suffix case.
     Suffix {
@@ -27,10 +38,20 @@ pub enum VersionError {
     },
     #[error("invalid version {text:?}: {part:?} is too large")]
     /// The too large.
-    TooLarge { text: String, part: String },
+    TooLarge {
+        /// Text concerned.
+        text: String,
+        /// Part of the version concerned.
+        part: String,
+    },
     #[error("invalid version {text:?}: {part:?} is a wildcard, not a version")]
     /// The wildcard.
-    Wildcard { text: String, part: String },
+    Wildcard {
+        /// Text concerned.
+        text: String,
+        /// Part of the version concerned.
+        part: String,
+    },
 }
 
 #[derive(Debug, Clone)]

@@ -1,3 +1,4 @@
+//! Builds the documentation of a workspace.
 mod docs_index;
 
 use docs_index::{CODE_INDEX_FAILED, build_index, built_shards, execution_root};

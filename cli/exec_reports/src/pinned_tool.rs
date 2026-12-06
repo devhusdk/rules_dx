@@ -98,7 +98,10 @@ pub enum PinnedToolError {
     /// The invalid case.
     Invalid,
     /// The unresolved case.
-    Unresolved { detail: String },
+    Unresolved {
+        /// Details of the failure.
+        detail: String,
+    },
 }
 
 /// Resolve pinned.

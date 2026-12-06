@@ -4,10 +4,10 @@ load("@rules_rust//rust/platform:triple_mappings.bzl", "triple_to_constraint_set
 load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains", "rustfmt_toolchain_tools_repository")
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
-load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_EDITION", "RUST_VERSION")
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain_hub.bzl", "toolchain_target")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_EDITION", "RUST_VERSION")
 
 HUB_NAME = "dx_rust_toolchains"
 

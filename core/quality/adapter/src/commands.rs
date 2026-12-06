@@ -4,14 +4,8 @@ use std::path::{Path, PathBuf};
 use super::launch::{LaunchError, ResolvedTool};
 
 const BUILDIFIER_CHECK_ARGS: &[&str] = &["--mode=check", "--format=json", "--lint=warn"];
-const BUILDIFIER_CHECK_BARE_ARGS: &[&str] = &[
-    "--mode=check",
-    "--format=json",
-    "--lint=warn",
-    "--config=off",
-];
 const BUILDIFIER_FIX_ARGS: &[&str] = &["--mode=fix", "--lint=fix"];
-const BUILDIFIER_FIX_BARE_ARGS: &[&str] = &["--mode=fix", "--lint=fix", "--config=off"];
+const BUILDIFIER_BARE_FLAG: &str = "--config=off";
 const RUSTFMT_PREFIX: &str = "--edition";
 const RUSTFMT_MIDDLE: &[&str] = &[
     "--color=never",
@@ -606,6 +600,23 @@ fn cwd_invocation(
     }
 }
 
+/// Builds a buildifier command; check and fix share this so they resolve the same config.
+fn buildifier(
+    binary: &Path,
+    mode_args: &[&str],
+    files: &[&Path],
+    config_dir_rel: Option<&str>,
+) -> Invocation {
+    match config_dir_rel {
+        Some(dir) => invocation(binary, mode_args, files, dir),
+        None => {
+            let mut args = mode_args.to_vec();
+            args.push(BUILDIFIER_BARE_FLAG);
+            invocation(binary, &args, files, "")
+        }
+    }
+}
+
 /// Returns the command that checks files with buildifier.
 #[must_use]
 pub fn buildifier_check(
@@ -613,25 +624,13 @@ pub fn buildifier_check(
     files: &[&Path],
     config_dir_rel: Option<&str>,
 ) -> Invocation {
-    cwd_invocation(
-        binary,
-        BUILDIFIER_CHECK_ARGS,
-        BUILDIFIER_CHECK_BARE_ARGS,
-        files,
-        config_dir_rel,
-    )
+    buildifier(binary, BUILDIFIER_CHECK_ARGS, files, config_dir_rel)
 }
 
 /// Returns the command that fixes files with buildifier.
 #[must_use]
 pub fn buildifier_fix(binary: &Path, files: &[&Path], config_dir_rel: Option<&str>) -> Invocation {
-    cwd_invocation(
-        binary,
-        BUILDIFIER_FIX_ARGS,
-        BUILDIFIER_FIX_BARE_ARGS,
-        files,
-        config_dir_rel,
-    )
+    buildifier(binary, BUILDIFIER_FIX_ARGS, files, config_dir_rel)
 }
 
 /// Returns the command that formats Rust files with rustfmt, or only checks them when `check` is set.

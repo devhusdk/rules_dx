@@ -1,0 +1,10 @@
+load("//elixir:defs.bzl", "elixir_app")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+elixir_app(
+    name = "app",
+    app_name = "dx_elixir_dep_user",
+    app_version = "1.0.0",
+    deps = ["//core/quality/testdata/dialyzer_dep/dep"],
+)

@@ -783,6 +783,16 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' sets split_typecheck without the split engine",
             ),
             expect_equal(
+                "a typecheck tool must run the split plan and parse engine",
+                real_tool_table_shape_error({"dialyzer": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "erlang"}}),
+                "real aspects: table tool 'dialyzer' runs typecheck without split_typecheck",
+            ),
+            expect_equal(
+                "a typecheck tool on the runner engine is rejected",
+                real_tool_table_shape_error({"opa": _FILE_TOOL | {"capabilities": ["typecheck"]}}),
+                "real aspects: table tool 'opa' runs typecheck without split_typecheck",
+            ),
+            expect_equal(
                 "reads_sources needs the split engine",
                 real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_sources": True}}),
                 "real aspects: table tool 'biome' sets reads_sources without the split engine",
@@ -810,6 +820,16 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "a split tool may read its search paths in the plan",
                 real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_search_paths": True}}),
+                "",
+            ),
+            expect_equal(
+                "reads_staged_names needs the split engine",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_staged_names": True}}),
+                "real aspects: table tool 'biome' sets reads_staged_names without the split engine",
+            ),
+            expect_equal(
+                "a split tool may read staged names in the plan",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_staged_names": True}}),
                 "",
             ),
             expect_equal(

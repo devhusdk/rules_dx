@@ -31,6 +31,7 @@ TOOLS = {
         "kind": "executable",
         "resources": "heavy",
         "shard": "graphql_eslint",
+        "split_typecheck": True,
     },
     "prettier": {
         "attr": attr.label(default = "//config:tool_prettier", cfg = "exec", executable = True),

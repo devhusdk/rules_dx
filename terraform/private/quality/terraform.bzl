@@ -13,6 +13,7 @@ TOOLS = {
         "kind": "file",
         "resources": "light",
         "shard": "terraform",
+        "split_typecheck": True,
     },
     "tflint": {
         "attr": attr.label(default = "//config:tool_tflint", allow_single_file = True, cfg = "exec"),

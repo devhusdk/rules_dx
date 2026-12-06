@@ -263,6 +263,10 @@ pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
     )
 }
 
+pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
+    matches!(tool_id, "dialyzer" | "weeder")
+}
+
 /// Whether the parse may skip a spawn the plan wrote. Redocly's parse checks each root's references first and spawns only the roots that pass, which needs documents the plan does not read, so the plan spawns every root and the parse takes the runs it needs.
 pub(crate) fn may_skip_spawns(tool_id: &str) -> bool {
     tool_id == "redocly"

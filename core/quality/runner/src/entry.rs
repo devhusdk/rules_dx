@@ -244,6 +244,24 @@ fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) 
     Ok(())
 }
 
+pub(crate) fn tool_directory_paths(
+    rel: &str,
+    dir: &Path,
+    out: &mut Vec<(String, String)>,
+) -> io::Result<()> {
+    let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
+    children.sort_by_key(DirEntry::file_name);
+    for child in children {
+        let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
+        if child.path().is_dir() {
+            tool_directory_paths(&child_rel, &child.path(), out)?;
+        } else {
+            out.push((child_rel, child.path().display().to_string()));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn read_tool_list(
     tool_id: &str,
     list: &Path,

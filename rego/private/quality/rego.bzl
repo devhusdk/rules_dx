@@ -10,6 +10,7 @@ TOOLS = {
         "kind": "file",
         "resources": "light",
         "shard": "rego",
+        "split_typecheck": True,
     },
     "regal": {
         "attr": attr.label(default = "//config:tool_regal", allow_single_file = True, cfg = "exec"),

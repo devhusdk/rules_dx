@@ -546,7 +546,11 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         invocation: Some(|input| {
             let config = bound_config("graphql_eslint", input)?;
             launched("graphql_eslint", input, |launch| {
-                commands::graphql_eslint_check(launch, input.refs, config, input.scratch_root)
+                if input.capability == "typecheck" {
+                    commands::graphql_typecheck(launch, input.refs, config, input.scratch_root)
+                } else {
+                    commands::graphql_eslint_check(launch, input.refs, config, input.scratch_root)
+                }
             })
         }),
         per_file_on_failure: |_| false,

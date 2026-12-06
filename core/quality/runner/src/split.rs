@@ -133,6 +133,31 @@ fn tool_paths(
         }
     }
     out.extend(entry::dep_entries(tool_id, entry, sources, &mut staged)?);
+    if real::reads_staged_names(tool_id) {
+        return named_files(tool_id, &out);
+    }
+    Ok(out)
+}
+
+fn named_files(
+    tool_id: &str,
+    pairs: &[(String, String)],
+) -> Result<Vec<(String, String)>, RunnerError> {
+    let mut out = Vec::with_capacity(pairs.len());
+    for pair in pairs {
+        let (rel, exec) = (&pair.0, &pair.1);
+        if Path::new(exec).is_dir() {
+            entry::tool_directory_paths(rel, Path::new(exec), &mut out).map_err(|error| {
+                RunnerError::UnreadableToolFile {
+                    detail: error.to_string(),
+                    rel: rel.clone(),
+                    tool: tool_id.to_owned(),
+                }
+            })?;
+        } else {
+            out.push((rel.clone(), exec.clone()));
+        }
+    }
     Ok(out)
 }
 

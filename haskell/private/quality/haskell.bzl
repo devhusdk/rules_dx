@@ -27,6 +27,7 @@ TOOLS = {
         "engine": "split",
         "fallback": "=<label of a weeder executable>",
         "kind": "file",
+        "reads_staged_names": True,
         "resources": "medium",
         "shard": "haskell",
     },
@@ -71,7 +72,7 @@ def _weeder_hook(target, ctx, resolved, _capability, _what, _shared):
     inputs = list(ctx.attr._weeder[DefaultInfo].default_runfiles.files.to_list()) if ctx.files._weeder else []
     for i, hie in enumerate(target[CompileCheckInfo].scratch):
         stage(tool_files, inputs, "%s/%d" % (HIE_REL, i), hie)
-    return real_context(tool_files = tool_files, inputs = inputs)
+    return real_context(early_inputs = list(target[CompileCheckInfo].scratch), tool_files = tool_files, inputs = inputs)
 
 _CFG = real_config(
     tools = TOOLS,

@@ -5,7 +5,7 @@ load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//thrift:defs.bzl", "ThriftInfo")
-load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_format_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -13,6 +13,10 @@ visibility("private")
 _SHARED = {str(Label(flag)): value for flag, value in TEST_CONFIGS["shared"].items()}
 
 _TOML_TYPECHECK = dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy"))})
+
+def _typecheck_policy(family):
+    """The shared test config with a policy that runs only the family's typecheck."""
+    return dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_%s_policy" % family))})
 
 _WORKSPACE = {str(Label(flag)): value for flag, value in TEST_CONFIGS["workspace"].items()}
 
@@ -138,17 +142,31 @@ quality_exec_key_workspace_test = analysistest.make(
 )
 
 def _runner_only_impl(ctx):
-    """Checks the typecheck shard of a tool with split_typecheck runs as plan and parse actions."""
+    """Checks the typecheck shard runs as one plan, one exec and one parse action."""
     env = analysistest.begin(ctx)
     mnemonics = [a.mnemonic for a in analysistest.target_under_test(env).actions]
-    asserts.true(env, "DxQualityPlan" in mnemonics and "DxQualityParse" in mnemonics, "typecheck runs no split actions: %s" % mnemonics)
+    asserts.equals(env, 1, len([m for m in mnemonics if m == "DxQualityPlan"]), "one plan action: %s" % mnemonics)
+    asserts.equals(env, 1, len([m for m in mnemonics if m == "DxQualityParse"]), "one parse action: %s" % mnemonics)
+    asserts.equals(env, 1, len([m for m in mnemonics if m == "DxRealQualityTypecheck"]), "one exec action between plan and parse: %s" % mnemonics)
     return analysistest.end(env)
 
-quality_typecheck_runner_test = analysistest.make(
-    _runner_only_impl,
-    extra_target_under_test_aspects = [real_typecheck_aspect],
-    config_settings = _TOML_TYPECHECK,
-)
+def _typecheck_split_test(aspect, config):
+    """Builds the split typecheck test for one aspect and config."""
+    return analysistest.make(
+        _runner_only_impl,
+        extra_target_under_test_aspects = [aspect],
+        config_settings = config,
+    )
+
+quality_typecheck_runner_test = _typecheck_split_test(real_typecheck_aspect, _TOML_TYPECHECK)
+
+quality_typecheck_split_erlang_test = _typecheck_split_test(real_erlang_typecheck_aspect, _typecheck_policy("erlang"))
+
+quality_typecheck_split_graphql_test = _typecheck_split_test(real_js_graphql_eslint_typecheck_aspect, _typecheck_policy("graphql"))
+
+quality_typecheck_split_rego_test = _typecheck_split_test(real_rego_typecheck_aspect, _typecheck_policy("rego"))
+
+quality_typecheck_split_terraform_test = _typecheck_split_test(real_terraform_typecheck_aspect, _typecheck_policy("terraform"))
 
 def _parse_inputs_impl(ctx):
     """Checks the parse action lists every resolve file and resolve list the exec action stages, as the parse reads them to replay the full runner."""

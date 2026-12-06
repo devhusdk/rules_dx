@@ -23,6 +23,7 @@ const SPAWNING_TYPECHECKERS: &[&str] = &[
     "dart",
     "dialyzer",
     "flatc",
+    "graphql_eslint",
     "jet",
     "luals",
     "opa",

@@ -130,7 +130,7 @@ mod tests {
         assert_eq!(
             lint_query(Some(&events)),
             Ok(Some(
-                r#"attr(tags, "\bdx-clippy-lint\b", tests(rdeps(//..., set("//cli/plan:dx_plan" "//cli:dx"), 1))) except attr(tags, "\bmanual\b", //...)"#
+                r#"attr(tags, "\bdx-clippy-lint\b", tests(same_pkg_direct_rdeps(set("//cli/plan:dx_plan" "//cli:dx")))) except attr(tags, "\bmanual\b", //...)"#
                     .to_owned()
             ))
         );

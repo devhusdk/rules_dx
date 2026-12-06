@@ -28,7 +28,8 @@ pub fn needed(events: &str) -> Result<bool, String> {
 
 /// Returns the query for the lint tests to run: every one without events, else those that lint an affected target, or none when no target is affected.
 ///
-/// A lint test depends directly on the targets it lints, and dx's affected set already holds every reverse dependency of a change, so one level of rdeps finds each lint test whose findings can differ.
+/// A lint test sits in the package of the targets it lints and depends on them directly, and dx's affected set already holds every reverse dependency of a change, so the same-package direct rdeps are each lint test whose findings can differ.
+/// A universe-wide rdeps would load the closure of `//...`, every select branch included, which fetches the toolchains of every host and fills a runner's disk.
 ///
 /// # Errors
 ///
@@ -56,7 +57,7 @@ pub fn lint_query(events: Option<&str>) -> Result<Option<String>, String> {
         return Ok(None);
     }
     Ok(Some(lint_tests(&format!(
-        "rdeps(//..., set({}), 1)",
+        "same_pkg_direct_rdeps(set({}))",
         labels.join(" ")
     ))))
 }

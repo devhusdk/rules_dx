@@ -503,6 +503,16 @@ const CASES: &[Case] = &[
         path_tools: &[],
     },
     Case {
+        capability: "lint",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "pkg/a.jl",
+        key: "TMPDIR",
+        tool_id: "julialint",
+        path_tools: &[],
+    },
+    Case {
         capability: "typecheck",
         clean_run: nothing,
         config: None,

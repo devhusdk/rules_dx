@@ -23,6 +23,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("elvis"),
     row("flatc"),
     row("jet"),
+    row("julialint"),
     row("luals"),
     row("markdown_check"),
     row("regal"),
@@ -168,6 +169,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "credo"
                 | "elvis"
                 | "flatc"
+                | "julialint"
                 | "markdown_check"
                 | "regal"
                 | "thrift"
@@ -297,6 +299,7 @@ pub(super) fn plan(
         "weeder" => weeder_step(input, root, &mut made)?,
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
+        "julialint" => return julialint(input, files, root),
         "luals" => return luals(input, files, root),
         _ => {
             return Err(execution(
@@ -539,6 +542,47 @@ fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit,
             &input.scratch_root.join("dx-jet/config.toml"),
             input.scratch_root,
             &report,
+        )],
+        made,
+    })
+}
+
+/// One `lint.jl` run over the staged files, reporting into a file it is told to write; the shipped config is made when the consumer binds none.
+fn julialint(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+) -> Result<Explicit, RunnerError> {
+    const TOOL: &str = "julialint";
+    if files.is_empty() {
+        return Ok(Explicit {
+            invocations: Vec::new(),
+            made: Made::default(),
+        });
+    }
+    let (work, report, mut made) = work_report(input, TOOL, ".dx-julialint", "report.json", root)?;
+    let config = if let Some(path) = input.config {
+        path.to_path_buf()
+    } else {
+        let path = work.join("JuliaLint.toml");
+        made.files.push((
+            tokenized(TOOL, root, path.as_os_str())?,
+            super::JULIALINT_SHIPPED.to_owned(),
+        ));
+        path
+    };
+    let staged: Vec<PathBuf> = files
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+    Ok(Explicit {
+        invocations: vec![commands::julialint_check(
+            &input.tool.binary,
+            &work,
+            &report,
+            &config,
+            &refs,
         )],
         made,
     })

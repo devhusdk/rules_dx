@@ -20,6 +20,7 @@ TOOLS = {
     },
     "julialint": {
         "attr": attr.label(default = "//config:tool_julialint", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@rules_dx//julia/private/tools/lint:julialint",
         "kind": "setting",
         "resources": "medium",

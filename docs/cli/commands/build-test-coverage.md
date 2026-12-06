@@ -22,7 +22,7 @@ A few Bazel words this page uses:
 Build targets.
 
 ```text
-dx build [--offline] [--here] [--affected [--since <ref>|--base <ref>]] [--debug|--release] [--timings] [--no-retry] [--report failures=<path>] [scope...] [-- bazel-options...]
+dx build [--offline] [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--debug|--release] [--timings] [--no-retry] [--report failures=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -35,7 +35,7 @@ dx build --release //app -- --local_resources=cpu=4
 Build and run tests.
 
 ```text
-dx test [--offline] [--here] [--affected [--since <ref>|--base <ref>]] [--debug|--release] [--timings] [--no-retry] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
+dx test [--offline] [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--debug|--release] [--timings] [--no-retry] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -49,7 +49,7 @@ dx test //pkg:test -- --test_filter=case_name
 Run tests and collect LCOV coverage. With a `dx.toml [coverage]` table, also fail below its minimums, see [Coverage minimums](#coverage-minimums).
 
 ```text
-dx coverage [--here] [--affected [--since <ref>|--base <ref>]] [--timings] [--no-retry] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
+dx coverage [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--timings] [--no-retry] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -88,6 +88,7 @@ dx run --release //app -- --port 8080
 | `--affected` | `build`, `test`, `coverage` | Use only the targets your git changes reach. |
 | `--since <ref>` | `build`, `test`, `coverage` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
 | `--base <ref>` | `build`, `test`, `coverage` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. |
+| `--plan-only` | `build`, `test`, `coverage` | With `--affected`: print the affected plan and exit `0` without building or running tests. Without `--affected`, exits `2`. |
 | `--debug` | `build`, `test`, `run` | Compile with the `dx_build_debug` build mode. |
 | `--release` | `build`, `test`, `run` | Compile with the `dx_build_release` build mode. |
 | `--timings` | all four | Print where build time went. For `run`, it reports on the build step. |

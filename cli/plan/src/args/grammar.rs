@@ -213,6 +213,7 @@ pub(crate) struct Flags {
     pub outdated: bool,
     pub output: Option<String>,
     pub path_only: bool,
+    pub plan_only: bool,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -657,6 +658,14 @@ flag_group! {
 }
 
 flag_group! {
+    /// With --affected, print the affected plan and exit without building.
+    PlanOnlyFlag, {
+        #[arg(long = "plan-only", overrides_with = "plan_only")]
+        plan_only: bool,
+    }
+}
+
+flag_group! {
     /// Serve docs locally.
     ServeFlag, {
         #[arg(long, overrides_with = "serve")]
@@ -1096,6 +1105,7 @@ command_args! {
         affected: AffectedFlag,
         since: SinceFlag,
         base: BaseFlag,
+        plan_only: PlanOnlyFlag,
     };
     Test => 7, BazelTail, {
         output: OutputFlag,
@@ -1107,6 +1117,7 @@ command_args! {
         affected: AffectedFlag,
         since: SinceFlag,
         base: BaseFlag,
+        plan_only: PlanOnlyFlag,
     };
     Coverage => 8, BazelTail, {
         output: OutputFlag,
@@ -1117,6 +1128,7 @@ command_args! {
         affected: AffectedFlag,
         since: SinceFlag,
         base: BaseFlag,
+        plan_only: PlanOnlyFlag,
     };
     Bench => 9, BazelTail, {
         output: OutputFlag,
@@ -1150,6 +1162,7 @@ command_args! {
         affected: AffectedFlag,
         since: SinceFlag,
         base: BaseFlag,
+        plan_only: PlanOnlyFlag,
         coverage: CoverageFlag,
         lint_scope: LintScopeFlag,
     };

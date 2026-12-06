@@ -1541,3 +1541,31 @@ fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
         assert!(!output.exists());
     }
 }
+
+#[test]
+fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
+    let tool = Tool {
+        class: "markdown",
+        file: "docs/a.md",
+        id: "lychee",
+    };
+    // The tool's binary does not exist, so the exec step fails after its scratch exists.
+    let (_dir, root, request) = tool_request(&tool, "lint", "[b](b.md)\n");
+    let output = root.join("out.pb");
+    let error = crate::split::run_request(
+        request.to_str().unwrap(),
+        output.to_str().unwrap(),
+        Some("link-check"),
+    )
+    .expect_err("missing binary");
+    match error {
+        crate::entry::RunnerError::ExecFailed { detail } => {
+            assert!(!detail.is_empty() && !detail.contains("exited"), "{detail}");
+        }
+        other => panic!("unexpected error: {other:?}"),
+    }
+    let scratch: Vec<_> = fs::read_dir(root.join("scratch")).unwrap().collect();
+    assert!(scratch.is_empty(), "{scratch:?}");
+    assert!(!root.join("out.pb.plan.json").exists());
+    assert!(!root.join("out.pb.capture.json").exists());
+}

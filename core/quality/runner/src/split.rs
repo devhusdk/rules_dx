@@ -5,6 +5,7 @@
 use crate::entry::{self, RunnerError, SourcePaths};
 use crate::real::{self, RealBackend, RealTool};
 use crate::request::{RealRequest, RequestTool};
+use crate::FileInput;
 use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{self, Capture, Plan};
@@ -129,10 +130,18 @@ fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, Runn
 /// Returns an error when the request cannot be read, names a tool without a split plan or the plan cannot be written.
 #[inline]
 pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
-    let request = entry::read_request(request_path)?;
+    plan_request(&entry::read_request(request_path)?, None, output)
+}
+
+/// Plans a request already read; `preread` is its sources when the caller has them, so they are not read again.
+fn plan_request(
+    request: &RealRequest,
+    preread: Option<&[FileInput]>,
+    output: &str,
+) -> Result<(), RunnerError> {
     let backend = split_backend(&request, false)?;
     let sources = SourcePaths::of(&request.sources);
-    let mut context_pairs = entry::listed_resolves(&request)?;
+    let mut context_pairs = entry::listed_resolves(request)?;
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
     let context = unique(context_pairs)?;
@@ -153,7 +162,15 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                     detail: format!("unknown tool: {}", stage.tool_id),
                 })?;
         let files = tool_paths(&stage.tool_id, tool, &sources)?;
-        let read = if real::reads_sources(&stage.tool_id) {
+        let read = if !real::reads_sources(&stage.tool_id) {
+            Vec::new()
+        } else if let Some(files) = preread {
+            files
+                .iter()
+                .filter(|file| stage.source_paths.contains(&file.path))
+                .cloned()
+                .collect()
+        } else {
             let wanted: Vec<(String, String)> = request
                 .sources
                 .iter()
@@ -161,8 +178,6 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
                 .cloned()
                 .collect();
             entry::read_sources(&wanted)?
-        } else {
-            Vec::new()
         };
         stages.push(
             real::split_stage(
@@ -186,7 +201,7 @@ pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     let mut planned = Plan::default();
     planned.context = context;
     planned.max_rounds = max_rounds_for_capability(&request.capability);
-    planned.sources = unique(request.sources)?;
+    planned.sources = unique(request.sources.clone())?;
     planned.stages = stages;
     dx_atomic_fs::write_scratch(Path::new(output), planned.to_json().as_bytes()).map_err(|error| {
         RunnerError::UnwritableOutput {
@@ -217,24 +232,47 @@ pub fn parse(
     output: &str,
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
-    let request = entry::read_request(request_path)?;
+    parse_request(
+        &entry::read_request(request_path)?,
+        capture_path,
+        output,
+        shard,
+        None,
+    )
+}
+
+/// Parses a request already read; `preread` is its sources when the caller has them, so they are not read again.
+fn parse_request(
+    request: &RealRequest,
+    capture_path: &str,
+    output: &str,
+    shard: Option<&str>,
+    preread: Option<&[FileInput]>,
+) -> Result<(), RunnerError> {
     let bytes = fs::read(capture_path).map_err(|error| RunnerError::UnreadableRequest {
         detail: error.to_string(),
         path: capture_path.to_owned(),
     })?;
     let capture = Capture::from_json(&bytes).map_err(|error| bad(error.to_string()))?;
-    let files = entry::read_sources(&request.sources)?;
+    let owned;
+    let files: &[FileInput] = match preread {
+        Some(files) => files,
+        None => {
+            owned = entry::read_sources(&request.sources)?;
+            &owned
+        }
+    };
     let siblings = entry::read_siblings(&request.siblings)?;
     // The full runner stages the resolves beside the sources, and cue picks its module roots from them.
-    let resolves = entry::read_resolves(&entry::listed_resolves(&request)?)?;
-    let backend = split_backend(&request, true)?
+    let resolves = entry::read_resolves(&entry::listed_resolves(request)?)?;
+    let backend = split_backend(request, true)?
         .with_shard(shard.unwrap_or_default())
         .with_replay(capture.runs);
     let result = real::run_replayed_pipeline(
         &request.producer,
         &request.capability,
         &request.stages,
-        (&files, &siblings, &resolves),
+        (files, &siblings, &resolves),
         &backend,
         (
             capture.changed,
@@ -290,33 +328,40 @@ pub fn plan_args(args: &[String]) -> Result<(), String> {
 
 /// Plans, executes and parses one request in this process, for a host that has no exec action of its own.
 ///
-/// The exec step runs in the current directory, the way the standalone `quality_exec` does.
+/// The exec step runs in the current directory, the way the standalone `quality_exec` does, and keeps its scratch directories under the request's `scratch_parent`.
 ///
 /// # Errors
 ///
-/// Returns an error when any of the three steps fails.
+/// Returns an error when any of the three steps fails; an exec failure keeps exec's own message.
 #[inline]
 pub fn run_request(
     request_path: &str,
     output: &str,
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
+    let request = entry::read_request(request_path)?;
+    // Read once and shared by the plan and the parse.
+    let files = entry::read_sources(&request.sources)?;
+    let scratch_parent = request
+        .scratch_parent
+        .as_deref()
+        .map_or_else(env::temp_dir, PathBuf::from);
+    let exec_root = env::current_dir().map_err(|error| RunnerError::ExecFailed {
+        detail: format!("current dir: {error}"),
+    })?;
     let plan_path = format!("{output}.plan.json");
     let capture_path = format!("{output}.capture.json");
-    let ran = plan(request_path, &plan_path)
+    let ran = plan_request(&request, Some(&files), &plan_path)
         .and_then(|()| {
-            let args = [
-                "--plan".to_owned(),
-                plan_path.clone(),
-                "--capture".to_owned(),
-                capture_path.clone(),
-            ];
-            match quality_exec::run_cli(&args) {
-                0 => Ok(()),
-                code => Err(bad(format!("quality_exec exited {code}"))),
-            }
+            quality_exec::run_files(
+                Path::new(&plan_path),
+                Path::new(&capture_path),
+                &exec_root,
+                &scratch_parent,
+            )
+            .map_err(|error| RunnerError::ExecFailed { detail: error.0 })
         })
-        .and_then(|()| parse(request_path, &capture_path, output, shard));
+        .and_then(|()| parse_request(&request, &capture_path, output, shard, Some(&files)));
     drop(fs::remove_file(&plan_path));
     drop(fs::remove_file(&capture_path));
     ran

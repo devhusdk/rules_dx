@@ -623,6 +623,19 @@ fn a_hung_tool_times_out() {
 }
 
 #[test]
+fn a_failed_run_leaves_no_scratch_behind() {
+    let root = temp("leak");
+    let parent = root.join("parent");
+    fs::create_dir_all(&parent).expect("parent");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![fake_tool(), "sleep".to_owned()]))];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let _err = execute(&planned, &root, &parent, Duration::from_millis(200)).expect_err("timeout");
+    let left: Vec<_> = fs::read_dir(&parent).expect("read").collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
 fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
     let root = temp("tree");
     let started = Instant::now();

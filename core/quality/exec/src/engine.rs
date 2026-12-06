@@ -21,7 +21,7 @@ pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 
 /// Why a plan could not run.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ExecError(pub String);
+pub struct ExecError(pub String);
 
 impl fmt::Display for ExecError {
     #[inline]

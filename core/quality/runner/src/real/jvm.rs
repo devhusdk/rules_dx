@@ -378,18 +378,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: false,
-        id: "pmd",
-        invocation: Some(|input| {
-            Ok(commands::pmd_check(
-                &input.tool.binary,
-                input.refs,
-                required_config(input, "pmd")?,
-            ))
-        }),
-        per_file_on_failure: |_| false,
-    },
-    SplitCheck {
-        each_file: false,
         id: "scalafmt",
         invocation: Some(|input| {
             Ok(commands::scalafmt_check(

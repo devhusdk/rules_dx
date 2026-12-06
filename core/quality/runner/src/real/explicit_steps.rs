@@ -32,6 +32,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("julialint"),
     row("luals"),
     row("markdown_check"),
+    row("pmd"),
     row("redocly"),
     row("regal"),
     row("scalafix"),
@@ -185,6 +186,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "flatc"
                 | "julialint"
                 | "markdown_check"
+                | "pmd"
                 | "redocly"
                 | "regal"
                 | "scalafix"
@@ -297,6 +299,15 @@ pub(super) fn plan(
             )]
         }
         "regal" => regal_steps(input, files, root, &mut made)?,
+        "pmd" => {
+            let staged: Vec<PathBuf> = files
+                .iter()
+                .map(|name| staged_path(input.scratch_root, name))
+                .collect();
+            let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
+            // `--dir` once per file, as the full runner passes it; `${files}` would expand to one flag.
+            vec![commands::pmd_check(binary, &refs, required(tool_id, input)?)]
+        }
         "tflint" => tflint_steps(input, files)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],

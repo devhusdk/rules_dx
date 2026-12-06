@@ -600,8 +600,8 @@ fn prepare<B>(
     headers: &[(&str, &str)],
     proxy: Option<ureq::Proxy>,
 ) -> RequestBuilder<B> {
-    for (name, value) in headers {
-        request = request.header(*name, *value);
+    for &(name, value) in headers {
+        request = request.header(name, value);
     }
     request.config().proxy(proxy).build()
 }

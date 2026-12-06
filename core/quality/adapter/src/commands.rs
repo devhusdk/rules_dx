@@ -606,14 +606,14 @@ fn buildifier(
     files: &[&Path],
     config_dir_rel: Option<&str>,
 ) -> Invocation {
-    match config_dir_rel {
-        Some(dir) => invocation(binary, mode_args, files, dir),
-        None => {
+    config_dir_rel.map_or_else(
+        || {
             let mut args = mode_args.to_vec();
             args.push(BUILDIFIER_BARE_FLAG);
             invocation(binary, &args, files, "")
-        }
-    }
+        },
+        |dir| invocation(binary, mode_args, files, dir),
+    )
 }
 
 /// Returns the command that checks files with buildifier.

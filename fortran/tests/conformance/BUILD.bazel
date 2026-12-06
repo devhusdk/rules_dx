@@ -14,6 +14,11 @@ fortran_library(
 )
 
 fortran_library(
+    name = "runfiles_lookup",
+    srcs = ["runfiles_lookup.f90"],
+)
+
+fortran_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.f90"],
     tags = ["manual"],
@@ -36,6 +41,7 @@ fortran_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.f90"],
     data = ["data.txt"],
+    deps = [":runfiles_lookup"],
 )
 
 fortran_test(

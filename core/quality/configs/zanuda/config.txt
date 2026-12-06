@@ -16,7 +16,9 @@ manual_map
 match_bool
 misc_aggregate_defs
 monad_laws_simplify
+mutability_check
 mutually_rec_types
+no_docs_parsetree
 no_toplevel_eval
 physical_equality
 propose_function

@@ -14,7 +14,10 @@ def _normalize(label):
     return label
 
 def suite_membership_test(name, views = []):
-    """Declares a test over every rule declared before it in the package."""
+    """Declares a test over every rule declared before it in the package.
+
+    Generated lint tests that no suite lists join <name>_lints.
+    """
     rules = native.existing_rules()
     suites = {n: r for n, r in rules.items() if r["kind"] == "test_suite"}
     owners = {}
@@ -24,6 +27,16 @@ def suite_membership_test(name, views = []):
             if member.split(":")[-1] in suites:
                 continue
             owners.setdefault(member, []).append(suite)
+
+    lints = sorted([
+        _label(rule_name)
+        for rule_name, rule in rules.items()
+        if rule["kind"] == "lint_test" and _label(rule_name) not in owners
+    ])
+    if lints:
+        native.test_suite(name = name + "_lints", tests = lints)
+        for lint in lints:
+            owners[lint] = [name + "_lints"]
 
     problems = []
     for rule_name, rule in rules.items():

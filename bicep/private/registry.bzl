@@ -1,7 +1,6 @@
 """The bicep hub: one repository whose packages are the locked Bicep registry modules."""
 
 load("//core:fetch.bzl", "fetch_pinned")
-load("//core:pins.bzl", "lock_problems")
 
 _HEX = "0123456789abcdef"
 
@@ -74,9 +73,6 @@ def _package_files(rctx, package):
     layers = package.get("archives", [])
     if type(manifests[0]) != "dict" or len(layers) != 1:
         _fail("%s: the lock needs one layer archive and an extra.bicep_manifest" % name)
-    manifest_problems = lock_problems({"schema": 1, "packages": [{"name": name, "version": package["version"], "archives": manifests}]})
-    if manifest_problems:
-        _fail("; ".join(manifest_problems))
     manifest = "sha256:" + manifests[0]["sha256"]
     layer = "sha256:" + layers[0]["sha256"]
     directory = "%s/home/.bicep/%s" % (name, cache_directory(ref))

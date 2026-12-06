@@ -1,6 +1,6 @@
 """The checks every pins.json shares."""
 
-load("//core:repo.bzl", "ARCHIVE_TYPES")
+load("//core:pinned_archive.bzl", "ARCHIVE_TYPES")
 load("//core:toolchain.bzl", "digest_problems", "pin_checks")
 load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
 load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")

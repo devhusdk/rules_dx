@@ -1,8 +1,5 @@
-"""Hackage packages from a cabal lock file: one repository each and a hub of aliases."""
+"""Cabal lock helpers: package names, components, BUILD files and the hub of aliases."""
 
-load("//core:fetch.bzl", "fetch_pinned")
-load("//core:pins.bzl", "lock_problems")
-load("//core:repo.bzl", "hub_repo")
 load(":pins.bzl", "CELLS", "qualified_cells")
 
 _DEFS = str(Label("//haskell/private:defs.bzl"))
@@ -28,19 +25,6 @@ def has_revision(package):
 def is_sha256(value):
     """Returns whether a value is 64 lowercase hex characters."""
     return len(value) == 64 and not value.lstrip("0123456789abcdef")
-
-def pin_problems(lock):
-    """Returns one message per lock package without one sdist archive or whose cabal revision digest is not a sha256."""
-    problems = lock_problems(lock)
-    for package in lock.get("packages", []):
-        name = package.get("name", "")
-        if len(package.get("archives", [])) != 1:
-            problems.append("package {} has {} archives, expected 1".format(name, len(package.get("archives", []))))
-        if has_revision(package):
-            value = package["extra"]["cabal_revision"].get("sha256", "")
-            if type(value) != "string" or not is_sha256(value):
-                problems.append("package {} has cabal revision sha256 {}, expected 64 lowercase hex characters".format(name, repr(value)))
-    return problems
 
 def by_name(lock):
     """Returns the packages of a lock by name."""
@@ -216,74 +200,3 @@ def hub_build(hub, lock):
             target = "{}-exe-{}".format(name, exe)
             lines.append('alias(name = "{target}", actual = "@{repo}//:{target}")\n'.format(target = target, repo = repo))
     return "\n".join(lines)
-
-def _hackage_package_impl(rctx):
-    pins = {"sha256": rctx.attr.sha256}
-    if rctx.attr.cabal_url:
-        pins["cabal_sha256"] = rctx.attr.cabal_sha256
-    for field, value in pins.items():
-        if not is_sha256(value):
-            fail("package {} has {} {}, expected 64 lowercase hex characters".format(rctx.attr.package, field, repr(value)))
-    fetch_pinned(
-        rctx,
-        urls = rctx.attr.urls,
-        sha256 = rctx.attr.sha256,
-        canonical_id = " ".join(rctx.attr.urls),
-        strip_prefix = rctx.attr.strip_prefix,
-    )
-    if rctx.attr.cabal_url:
-        fetch_pinned(
-            rctx,
-            urls = [rctx.attr.cabal_url],
-            download_as = "{}.cabal".format(rctx.attr.package),
-            sha256 = rctx.attr.cabal_sha256,
-            canonical_id = rctx.attr.cabal_url,
-        )
-    rctx.file("REPO.bazel", "")
-    libraries = cabal_libraries(rctx.read("{}.cabal".format(rctx.attr.package)))
-    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries))
-    return rctx.repo_metadata(reproducible = True)
-
-hackage_package = repository_rule(
-    implementation = _hackage_package_impl,
-    doc = "Fetches one Hackage sdist, replaces its .cabal file with the pinned revision and writes its BUILD file.",
-    attrs = {
-        "cabal_sha256": attr.string(doc = "Digest of the pinned .cabal revision."),
-        "cabal_url": attr.string(doc = "URL of the pinned .cabal revision. Empty for revision 0."),
-        "components": attr.string_list(mandatory = True, doc = "Components of the package in the lock."),
-        "deps": attr.string_list(doc = "Dependency labels of the package."),
-        "package": attr.string(mandatory = True, doc = "Package name."),
-        "sha256": attr.string(mandatory = True, doc = "Digest of the sdist."),
-        "strip_prefix": attr.string(doc = "Directory prefix stripped from the sdist."),
-        "tools": attr.string_list(doc = "Build tool labels of the package."),
-        "urls": attr.string_list(mandatory = True, doc = "Sdist URLs."),
-        "version": attr.string(mandatory = True, doc = "Package version."),
-    },
-)
-
-def declare_packages(mctx, tag):
-    """Declares the repositories of one cabal.lock tag."""
-    lock = json.decode(mctx.read(tag.lock))
-    problems = pin_problems(lock)
-    if problems:
-        fail("{}: {}".format(tag.lock, "; ".join(problems)))
-    created = [tag.name]
-    for name, package in sorted(by_name(lock).items()):
-        archive = package["archives"][0]
-        revised = has_revision(package)
-        hackage_package(
-            name = repo_name(tag.name, name),
-            components = components(package),
-            deps = package_deps(tag.name, lock, package),
-            cabal_sha256 = package["extra"]["cabal_revision"]["sha256"] if revised else "",
-            cabal_url = cabal_url(package) if revised else "",
-            package = name,
-            sha256 = archive["sha256"],
-            strip_prefix = archive.get("strip_prefix", ""),
-            tools = tool_labels(tag.name, package),
-            urls = archive["urls"],
-            version = package["version"],
-        )
-        created.append(repo_name(tag.name, name))
-    hub_repo(name = tag.name, files = {"BUILD.bazel": hub_build(tag.name, lock)})
-    return created

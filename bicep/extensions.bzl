@@ -3,6 +3,13 @@
 load("//bicep/private:registry.bzl", "bicep_hub")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
 
+def _manifest_problems(package):
+    """Returns why the manifest archive of a locked module is not a valid lock archive, empty when it is."""
+    manifests = [package.get("extra", {}).get("bicep_manifest")]
+    if type(manifests[0]) != "dict" or len(package.get("archives", [])) != 1:
+        return []
+    return lock_problems({"schema": 1, "packages": [{"name": package["name"], "version": package["version"], "archives": manifests}]})
+
 def _impl(mctx):
     direct = []
     dev = []
@@ -13,9 +20,14 @@ def _impl(mctx):
                 fail("bicep hub %r is declared by both %s and %s" % (tag.name, seen[tag.name], module.name))
             seen[tag.name] = module.name
             text = mctx.read(tag.lock)
-            problems = lock_problems(json.decode(text))
+            lock = json.decode(text)
+            problems = lock_problems(lock)
             if problems:
                 fail("%s %s" % (tag.lock, "; ".join(problems)))
+            for package in lock["packages"]:
+                problems = _manifest_problems(package)
+                if problems:
+                    fail("bicep hub: %s" % "; ".join(problems))
             bicep_hub(name = tag.name, lock = text)
             if module.is_root:
                 if mctx.is_dev_dependency(tag):

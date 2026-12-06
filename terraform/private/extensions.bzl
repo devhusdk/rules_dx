@@ -1,9 +1,9 @@
 """The terraform module extension: Terraform providers vendored with sha256 integrity."""
 
-load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
 load("//core:repo.bzl", "hub_repo")
+load(":provider_repo.bzl", "provider_repo")
 
 TARGETS = {
     "darwin_amd64": ("@platforms//os:macos", "@platforms//cpu:x86_64"),
@@ -22,41 +22,6 @@ PLATFORM_TARGETS = {
     "windows_x86_64": "windows_amd64",
     "windows_arm64": "windows_arm64",
 }
-
-_PROVIDER_BUILD = """load("@rules_dx//terraform:defs.bzl", "terraform_provider")
-
-terraform_provider(
-    name = "provider",
-    srcs = glob(["**/*"], exclude = ["BUILD.bazel", "WORKSPACE", "REPO.bazel", "MODULE.bazel"]),
-    source = {source},
-    target = {target},
-    version = {version},
-    visibility = ["//visibility:public"],
-)
-"""
-
-def _repo_impl(ctx):
-    fetch_pinned(
-        ctx,
-        urls = ctx.attr.urls,
-        sha256 = ctx.attr.sha256,
-        canonical_id = " ".join(ctx.attr.urls),
-        output = "%s/%s/%s" % (ctx.attr.source, ctx.attr.version, ctx.attr.target),
-    )
-    ctx.file("BUILD.bazel", _PROVIDER_BUILD.format(source = repr(ctx.attr.source), target = repr(ctx.attr.target), version = repr(ctx.attr.version)))
-    return ctx.repo_metadata(reproducible = True)
-
-_provider_repo = repository_rule(
-    implementation = _repo_impl,
-    doc = "Fetches one Terraform provider archive for one platform.",
-    attrs = {
-        "sha256": attr.string(mandatory = True, doc = "SHA-256 of the provider archive."),
-        "source": attr.string(mandatory = True, doc = "Provider source address, e.g. hashicorp/null."),
-        "target": attr.string(mandatory = True, doc = "Terraform platform the archive is for, e.g. linux_amd64."),
-        "urls": attr.string_list(mandatory = True, doc = "Download URLs of the provider archive."),
-        "version": attr.string(mandatory = True, doc = "Provider version."),
-    },
-)
 
 def hub_build(providers):
     """Returns the hub BUILD file aliasing each provider to its platform repository."""
@@ -115,7 +80,7 @@ def _extension_impl(mctx):
             if problems:
                 fail("%s %s" % (tag.lock, "; ".join(problems)))
             for name, attrs in sorted(provider_repos(tag.name, lock).items()):
-                _provider_repo(name = name, **attrs)
+                provider_repo(name = name, **attrs)
             hub_repo(name = tag.name, files = {"BUILD.bazel": hub_build(hub_providers(tag.name, lock))})
             if module.is_root:
                 if mctx.is_dev_dependency(tag):

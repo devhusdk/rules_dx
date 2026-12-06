@@ -1,8 +1,8 @@
 """Shared 7-Zip extractor pin tests."""
 
 load("//core:host.bzl", "host_cell_of")
+load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//qt/private/toolchain:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error")
 
 _SHA256 = "0" * 64
 

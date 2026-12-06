@@ -8,6 +8,8 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "extensions.bzl",
+    "hackage_package.bzl",
+    "lock.bzl",
     "packages.bzl",
     "pins.bzl",
     "repos.bzl",
@@ -34,6 +36,8 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "extensions.bzl",
+        "hackage_package.bzl",
+        "lock.bzl",
         "packages.bzl",
         "pins.bzl",
         "repos.bzl",

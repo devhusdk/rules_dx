@@ -1,5 +1,5 @@
 {
-  "checksum": "fc223ab2cad9bf8ba5ff95cd913a8fd39fafa6ddcd404fc0e35a1ca95591b28d",
+  "checksum": "a6ac9ab4f989a26f69e4289f0f09cdc5b126e84e35f433638bdb0def093edfac",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -1949,19 +1949,6 @@
         }
       ],
       "version": "1.8.3"
-    },
-    "bazelisk_wrapper 0.0.0": {
-      "common_attrs": {
-        "edition": "2024"
-      },
-      "license": "Apache-2.0",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "bazelisk_wrapper",
-      "repository": null,
-      "targets": [],
-      "version": "0.0.0"
     },
     "beam_extract 0.0.0": {
       "common_attrs": {
@@ -34295,7 +34282,6 @@
     "appimage_packer 0.0.0": "appimage/private/tools/appimage_packer",
     "appimage_tests 0.0.0": "appimage/appimage_tests",
     "avro_extract 0.0.0": "tools/docs/avro/avro_extract",
-    "bazelisk_wrapper 0.0.0": "tools/bazelisk_wrapper",
     "beam_extract 0.0.0": "tools/docs/beam/beam_extract",
     "bicep_lock 0.0.0": "bicep/private/tools/bicep_lock",
     "cabal_lock 0.0.0": "haskell/private/tools/cabal_lock",

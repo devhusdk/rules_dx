@@ -1,6 +1,8 @@
+#[cfg(unix)]
+use super::test_support::invocation;
 use super::test_support::{
     Harness, RENDERED_E0308, event, event_kinds, events_of_kind, failed_action, graph_rule,
-    invocation, json_events, stderr_file, two_file_replacements, umbrella_findings,
+    json_events, stderr_file, two_file_replacements, umbrella_findings,
 };
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;

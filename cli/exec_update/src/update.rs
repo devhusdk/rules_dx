@@ -720,6 +720,7 @@ mod tests {
     use dx_plan::resolve::QueryResult;
     use dx_plan::resolve::QueryRunner;
     use std::fs;
+    #[cfg(unix)]
     use std::fs::Permissions;
     use std::io;
     use std::path::Path;

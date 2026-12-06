@@ -1,6 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files(["pin.env"])
@@ -14,42 +12,8 @@ real_source_target(
     tags = ["corpus"],
 )
 
-rust_binary(
-    name = "fake_bazel",
-    testonly = True,
-    srcs = ["fake_bazel.rs"],
-    aliases = aliases(
-        package_name = "tools/bazelisk_wrapper",
-        normal = True,
-    ),
-    crate_name = "fake_bazel",
-    crate_root = "fake_bazel.rs",
-    target_compatible_with = ["@platforms//os:windows"],
-    deps = [],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
-)
-
-rust_test(
-    name = "wrapper_test",
-    size = "small",
-    srcs = ["wrapper_test.rs"],
-    aliases = aliases(
-        package_name = "tools/bazelisk_wrapper",
-        normal = True,
-        normal_dev = True,
-    ),
-    crate_name = "wrapper_test",
-    crate_root = "wrapper_test.rs",
-    deps = [],
 )

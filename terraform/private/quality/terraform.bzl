@@ -63,7 +63,7 @@ def _preflight_context(ctx):
         "options": {"path_tools": [("terraform_preflight", ctx.executable._dx, ["terraform_preflight"])]},
     }
 
-def _trivy_hook(target, ctx, resolved, capability, what, shared):
+def _trivy_hook(_target, ctx, _resolved, capability, _what, _shared):
     if capability != "lint":
         return real_context()
     return real_context(**_preflight_context(ctx))

@@ -8,9 +8,9 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
-clippy_all_hosts_settings()
+clippy_all_hosts_settings(name = "all_hosts")
 
-cross_lint_setting()
+cross_lint_setting(name = "cross_lint")
 
 exports_files([
     "rust.bzl",

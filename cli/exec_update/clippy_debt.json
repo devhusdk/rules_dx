@@ -42,15 +42,5 @@
       "trivial_casts": 3,
       "unused_qualifications": 5
     }
-  },
-  "windows_arm64": {
-    "dx_exec_update_test": {
-      "unused_imports": 3
-    }
-  },
-  "windows_x86_64": {
-    "dx_exec_update_test": {
-      "unused_imports": 3
-    }
   }
 }

@@ -1471,7 +1471,6 @@ CLIPPY_DEBT = {
             "clippy::shadow_unrelated": 1,
             "clippy::single_char_lifetime_names": 4,
             "clippy::too_many_lines": 1,
-            "missing_docs": 108,
             "unused_results": 1,
         },
         "cli/generation_result:generation_result_test": {
@@ -1491,7 +1490,6 @@ CLIPPY_DEBT = {
             "clippy::single_char_lifetime_names": 4,
             "clippy::too_many_lines": 1,
             "clippy::type_complexity": 1,
-            "missing_docs": 108,
             "unused_results": 1,
         },
         "cli/gomod:dx_gomod": {

@@ -12,6 +12,12 @@ use super::{PackageCache, QueryRunner, ResolveError, RuleGraph};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_path::label::Label;
 
+const ROOT_MODULE: &str = "MODULE.bazel";
+
+const ROOT_LOCK: &str = "MODULE.bazel.lock";
+
+const SHOWN_REPOS: usize = 5;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidenedScope {
     /// Scope that was widened.
@@ -41,6 +47,168 @@ pub struct AffectedSelection {
     pub aspect_widened: Vec<AspectWidening>,
     /// Rule graph the selection was built from, when loaded.
     pub graph: Option<RuleGraph>,
+}
+
+struct ModuleInputPaths {
+    paths: BTreeSet<String>,
+    routed: BTreeSet<String>,
+    readers: BTreeMap<String, BTreeSet<(String, String)>>,
+    fallback: bool,
+}
+
+impl ModuleInputPaths {
+    fn contains(&self, path: &str) -> bool {
+        self.paths.contains(path)
+            || (self.fallback && fallback_inputs().contains(&file_name_of(path)))
+    }
+}
+
+struct ModuleEdit {
+    path: String,
+    modules: BTreeSet<String>,
+    scopes: BTreeSet<Scope>,
+    loads: Vec<String>,
+}
+
+type ModuleFiles = (Vec<Option<String>>, Vec<dx_module_bazel::ModuleFile>);
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Fallback {
+    Keep,
+    Nearest,
+    Package { scope: String, reason: String },
+}
+
+type Extensions = BTreeMap<String, BTreeSet<String>>;
+
+struct Users<'a> {
+    workspace: &'a Path,
+    aspect_labels: &'a [String],
+    graph: &'a RuleGraph,
+}
+
+impl Users<'_> {
+    fn widen(
+        &self,
+        seeds: &[String],
+        reached: &[String],
+        what: &str,
+        widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
+        targets: &mut Vec<String>,
+    ) {
+        self.widen_toolchain(seeds, what, widened);
+        let implicit = match dx_adopt::implicit_dependencies(self.workspace, self.aspect_labels) {
+            Ok(implicit) => implicit,
+            Err(detail) => {
+                push_widened(
+                    widened,
+                    "//...".to_owned(),
+                    format!("cannot read load graph: {detail}"),
+                );
+                return;
+            }
+        };
+        if let Some(used) = reached
+            .iter()
+            .find(|label| implicit.global.contains(label.as_str()))
+        {
+            push_widened(
+                widened,
+                "//...".to_owned(),
+                format!("{what} reach {used}, which bazelrc flags use"),
+            );
+            return;
+        }
+        if let Some(used) = reached
+            .iter()
+            .find(|label| implicit.aspect_tools.contains_key(label.as_str()))
+        {
+            push_aspect_widened(
+                aspect_widened,
+                format!("{what} reach {used}, which aspects use"),
+                reached
+                    .iter()
+                    .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
+                    .flatten()
+                    .cloned(),
+            );
+        }
+        let reached: BTreeSet<&str> = reached.iter().map(String::as_str).collect();
+        for (value, settings) in implicit
+            .settings
+            .iter()
+            .filter(|(value, _)| reached.contains(value.as_str()))
+        {
+            let settings: Vec<String> = settings.iter().cloned().collect();
+            let readers = self.graph.readers_of(&settings);
+            self.widen_toolchain(&readers, &format!("readers of {value}"), widened);
+            targets.extend(readers);
+            widened.push(WidenedScope {
+                scope: rdeps_scope(&settings),
+                reason: format!("{what} reach {value}, the value of {}", settings.join(", ")),
+                repos: settings,
+            });
+        }
+    }
+
+    fn widen_implicit_users(
+        &self,
+        labels: &[String],
+        owners: &[String],
+        widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
+        targets: &mut Vec<String>,
+    ) {
+        let reached: Vec<String> = labels
+            .iter()
+            .cloned()
+            .chain(self.graph.reached_rules(owners))
+            .collect();
+        self.widen(
+            owners,
+            &reached,
+            "changed files",
+            widened,
+            aspect_widened,
+            targets,
+        );
+    }
+
+    fn widen_repo_users(
+        &self,
+        seeds: &[String],
+        what: &str,
+        widened: &mut Vec<WidenedScope>,
+        aspect_widened: &mut Vec<AspectWidening>,
+        targets: &mut Vec<String>,
+    ) {
+        if seeds.is_empty() {
+            return;
+        }
+        self.widen(
+            seeds,
+            &self.graph.reached_rules(seeds),
+            what,
+            widened,
+            aspect_widened,
+            targets,
+        );
+    }
+
+    fn widen_toolchain(&self, seeds: &[String], what: &str, widened: &mut Vec<WidenedScope>) {
+        if let Some(toolchain) = self
+            .graph
+            .reached_of_kind(seeds, |kind| kind == "toolchain")
+            .first()
+        {
+            push_widened(
+                widened,
+                "//...".to_owned(),
+                format!("{what} reach toolchain {toolchain}"),
+            );
+        }
+    }
 }
 
 fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
@@ -518,7 +686,6 @@ fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> bool {
         || (name.ends_with(".MODULE.bazel") && !name.starts_with('.'))
         || rc_files.contains(path)
 }
-
 fn rc_keeps_builds(
     path: &str,
     workspace: &Path,
@@ -572,20 +739,6 @@ fn fallback_inputs() -> [&'static str; 8] {
         Ecosystem::Maven.lockfile(),
         "requirements_lock.txt",
     ]
-}
-
-struct ModuleInputPaths {
-    paths: BTreeSet<String>,
-    routed: BTreeSet<String>,
-    readers: BTreeMap<String, BTreeSet<(String, String)>>,
-    fallback: bool,
-}
-
-impl ModuleInputPaths {
-    fn contains(&self, path: &str) -> bool {
-        self.paths.contains(path)
-            || (self.fallback && fallback_inputs().contains(&file_name_of(path)))
-    }
 }
 
 fn is_crate_lock_input(extension: Option<&(String, String)>, tag: &str) -> bool {
@@ -739,16 +892,6 @@ fn lock_change(
         .collect())
 }
 
-const ROOT_MODULE: &str = "MODULE.bazel";
-const ROOT_LOCK: &str = "MODULE.bazel.lock";
-
-struct ModuleEdit {
-    path: String,
-    modules: BTreeSet<String>,
-    scopes: BTreeSet<Scope>,
-    loads: Vec<String>,
-}
-
 fn module_text(
     path: &str,
     changed: bool,
@@ -772,8 +915,6 @@ fn module_text(
         .ok_or_else(workspace_input)?;
     Ok((before, head))
 }
-
-type ModuleFiles = (Vec<Option<String>>, Vec<dx_module_bazel::ModuleFile>);
 
 fn module_files(
     text: &str,
@@ -1105,8 +1246,6 @@ fn module_cache<'a>(
     }
 }
 
-const SHOWN_REPOS: usize = 5;
-
 fn rdeps_scope(repos: &[String]) -> String {
     if repos.len() > SHOWN_REPOS {
         format!("rdeps(//..., {} repos)", repos.len())
@@ -1131,13 +1270,6 @@ fn package_all(label: &str) -> String {
         Some(parsed) if !parsed.relative => format!("{}//{}:all", parsed.repo, parsed.package),
         _ => "//...".to_owned(),
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Fallback {
-    Keep,
-    Nearest,
-    Package { scope: String, reason: String },
 }
 
 fn unowned(
@@ -1221,8 +1353,6 @@ fn push_aspect_widened(
     }
 }
 
-type Extensions = BTreeMap<String, BTreeSet<String>>;
-
 fn widen_impact(
     impact: Result<BTreeMap<String, dx_adopt::BzlImpact>, dx_error::DxError>,
     prefix: &str,
@@ -1275,136 +1405,6 @@ fn widen_impact(
     }
     for (package, files) in loaders {
         push_widened(widened, package, format!("loads {}", files.join(", ")));
-    }
-}
-
-struct Users<'a> {
-    workspace: &'a Path,
-    aspect_labels: &'a [String],
-    graph: &'a RuleGraph,
-}
-
-impl Users<'_> {
-    fn widen_repo_users(
-        &self,
-        seeds: &[String],
-        what: &str,
-        widened: &mut Vec<WidenedScope>,
-        aspect_widened: &mut Vec<AspectWidening>,
-        targets: &mut Vec<String>,
-    ) {
-        if seeds.is_empty() {
-            return;
-        }
-        self.widen(
-            seeds,
-            &self.graph.reached_rules(seeds),
-            what,
-            widened,
-            aspect_widened,
-            targets,
-        );
-    }
-
-    fn widen_implicit_users(
-        &self,
-        labels: &[String],
-        owners: &[String],
-        widened: &mut Vec<WidenedScope>,
-        aspect_widened: &mut Vec<AspectWidening>,
-        targets: &mut Vec<String>,
-    ) {
-        let reached: Vec<String> = labels
-            .iter()
-            .cloned()
-            .chain(self.graph.reached_rules(owners))
-            .collect();
-        self.widen(
-            owners,
-            &reached,
-            "changed files",
-            widened,
-            aspect_widened,
-            targets,
-        );
-    }
-
-    fn widen(
-        &self,
-        seeds: &[String],
-        reached: &[String],
-        what: &str,
-        widened: &mut Vec<WidenedScope>,
-        aspect_widened: &mut Vec<AspectWidening>,
-        targets: &mut Vec<String>,
-    ) {
-        self.widen_toolchain(seeds, what, widened);
-        let implicit = match dx_adopt::implicit_dependencies(self.workspace, self.aspect_labels) {
-            Ok(implicit) => implicit,
-            Err(detail) => {
-                push_widened(
-                    widened,
-                    "//...".to_owned(),
-                    format!("cannot read load graph: {detail}"),
-                );
-                return;
-            }
-        };
-        if let Some(used) = reached
-            .iter()
-            .find(|label| implicit.global.contains(label.as_str()))
-        {
-            push_widened(
-                widened,
-                "//...".to_owned(),
-                format!("{what} reach {used}, which bazelrc flags use"),
-            );
-            return;
-        }
-        if let Some(used) = reached
-            .iter()
-            .find(|label| implicit.aspect_tools.contains_key(label.as_str()))
-        {
-            push_aspect_widened(
-                aspect_widened,
-                format!("{what} reach {used}, which aspects use"),
-                reached
-                    .iter()
-                    .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
-                    .flatten()
-                    .cloned(),
-            );
-        }
-        let reached: BTreeSet<&str> = reached.iter().map(String::as_str).collect();
-        for (value, settings) in implicit
-            .settings
-            .iter()
-            .filter(|(value, _)| reached.contains(value.as_str()))
-        {
-            let settings: Vec<String> = settings.iter().cloned().collect();
-            let readers = self.graph.readers_of(&settings);
-            self.widen_toolchain(&readers, &format!("readers of {value}"), widened);
-            targets.extend(readers);
-            widened.push(WidenedScope {
-                scope: rdeps_scope(&settings),
-                reason: format!("{what} reach {value}, the value of {}", settings.join(", ")),
-                repos: settings,
-            });
-        }
-    }
-
-    fn widen_toolchain(&self, seeds: &[String], what: &str, widened: &mut Vec<WidenedScope>) {
-        if let Some(toolchain) = self
-            .graph
-            .reached_of_kind(seeds, |kind| kind == "toolchain")
-            .first()
-        {
-            push_widened(
-                widened,
-                "//...".to_owned(),
-                format!("{what} reach toolchain {toolchain}"),
-            );
-        }
     }
 }
 
@@ -1891,13 +1891,74 @@ pub fn resolve_affected(
 mod tests {
     use dx_adopt::dependency_sets::Ecosystem;
 
+    use super::*;
+
+    use crate::resolve::{FakeQuery, NeverQuery, QueryFailure, QueryResult, resolve};
+    use dx_test_scratch::write;
+    use dx_testing::cli::strings;
+
+    const ROOT_BUILD: &str = "package(default_visibility = [\"//visibility:public\"])\n\
+filegroup(name = \"a\", srcs = [\"a.txt\"])\n\
+filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
+    const RULES_RUST: (&str, &str) = ("rules_rust", "module(name = \"rules_rust\")\n");
+
+    const LEAF_1_0: &str = "https://bcr.bazel.build/modules/leaf/1.0/MODULE.bazel";
+
+    const UPDATE: Update = Update {
+        leaf: "leaf",
+        leaf_extra: "",
+        user_extra: "",
+        other_extra: "",
+        root_extra: "",
+        lock_extra: serde_json::Value::Null,
+    };
+
+    const GO_MODULE: &str = "module(name = \"root\")\n\
+bazel_dep(name = \"gazelle\", version = \"0.54.0\")\n\
+go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
+go_deps.from_file(go_mod = \"//:go.mod\")\n\
+use_repo(go_deps, \"com_github_x_y\")\n\
+tools = use_extension(\"//tools:extensions.bzl\", \"tools\")\n\
+tools.pin(name = \"lint\", version = \"1\")\n\
+use_repo(tools, \"lint\")\n\
+register_toolchains(\"//tc:all\")\n";
+
+    const GAZELLE: (&str, &str) = ("gazelle", "module(name = \"gazelle\")\n");
+
+    const EVERY_GO_DEPS_USER: [&str; 2] = [
+        "@@gazelle++go_deps+com_github_rhysd_actionlint//cmd/actionlint:actionlint",
+        "@@gazelle++go_deps+com_github_x_y//:y",
+    ];
+
+    const RULES_GO: (&str, &str) = (
+        "rules_go",
+        "module(name = \"rules_go\")\n\
+bazel_dep(name = \"gazelle\", version = \"1.0\")\n\
+go_sdk = use_extension(\"//go:extensions.bzl\", \"go_sdk\")\n\
+use_repo(go_sdk, \"go_toolchains\")\n\
+register_toolchains(\"@go_toolchains//:all\")\n\
+go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
+use_repo(go_deps, \"org_golang_google_protobuf\")\n",
+    );
+
+    struct Update {
+        leaf: &'static str,
+        leaf_extra: &'static str,
+        user_extra: &'static str,
+        other_extra: &'static str,
+        root_extra: &'static str,
+        lock_extra: serde_json::Value,
+    }
+
+    struct EditWorkspace {
+        scratch: tempfile::TempDir,
+        base_module: String,
+        base_lock: String,
+    }
+
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
     }
-
-    use super::*;
-    use crate::resolve::{FakeQuery, NeverQuery, QueryFailure, QueryResult, resolve};
-    use dx_test_scratch::write;
 
     #[test]
     fn package_all_keeps_the_repo_and_drops_the_name() {
@@ -1913,7 +1974,6 @@ mod tests {
             assert_eq!(package_all(label), scope, "{label}");
         }
     }
-    use dx_testing::cli::strings;
 
     fn hub_label(ecosystem: &str, rest: &str) -> String {
         let hub =
@@ -2297,10 +2357,6 @@ mod tests {
         assert_eq!(selection.widened.len(), 1);
         assert_eq!(selection.widened[0].reason, "build file BUILD");
     }
-
-    const ROOT_BUILD: &str = "package(default_visibility = [\"//visibility:public\"])\n\
-filegroup(name = \"a\", srcs = [\"a.txt\"])\n\
-filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
 
     fn root_build_edit(prefix: &str, head: &str) -> AffectedSelection {
         let scratch = dx_test_scratch::scratch(prefix).unwrap();
@@ -2823,8 +2879,6 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
         scratch
     }
 
-    const RULES_RUST: (&str, &str) = ("rules_rust", "module(name = \"rules_rust\")\n");
-
     fn crate_graph() -> QueryResult {
         graph(&[
             ("//a:lib", &["@@rules_rust++crate+crates//:serde"]),
@@ -2906,32 +2960,6 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
                 &format!("base:./{}", Ecosystem::Cargo.lockfile())
             ])
         );
-    }
-
-    struct Update {
-        leaf: &'static str,
-        leaf_extra: &'static str,
-        user_extra: &'static str,
-        other_extra: &'static str,
-        root_extra: &'static str,
-        lock_extra: serde_json::Value,
-    }
-
-    const LEAF_1_0: &str = "https://bcr.bazel.build/modules/leaf/1.0/MODULE.bazel";
-
-    const UPDATE: Update = Update {
-        leaf: "leaf",
-        leaf_extra: "",
-        user_extra: "",
-        other_extra: "",
-        root_extra: "",
-        lock_extra: serde_json::Value::Null,
-    };
-
-    struct EditWorkspace {
-        scratch: tempfile::TempDir,
-        base_module: String,
-        base_lock: String,
     }
 
     fn cache_put(workspace: &Path, text: &str) -> String {
@@ -3381,16 +3409,6 @@ filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
         );
     }
 
-    const GO_MODULE: &str = "module(name = \"root\")\n\
-bazel_dep(name = \"gazelle\", version = \"0.54.0\")\n\
-go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
-go_deps.from_file(go_mod = \"//:go.mod\")\n\
-use_repo(go_deps, \"com_github_x_y\")\n\
-tools = use_extension(\"//tools:extensions.bzl\", \"tools\")\n\
-tools.pin(name = \"lint\", version = \"1\")\n\
-use_repo(tools, \"lint\")\n\
-register_toolchains(\"//tc:all\")\n";
-
     fn go_graph() -> QueryResult {
         graph_with_kinds(&[
             (
@@ -3407,8 +3425,6 @@ register_toolchains(\"//tc:all\")\n";
             ("//other:lib", "cc_library", &["@@rules_cc+//:x"]),
         ])
     }
-
-    const GAZELLE: (&str, &str) = ("gazelle", "module(name = \"gazelle\")\n");
 
     fn module_edit(prefix: &str, head: &str) -> (AffectedSelection, usize) {
         registry_edit(prefix, GO_MODULE, head, &[GAZELLE])
@@ -3466,11 +3482,6 @@ register_toolchains(\"//tc:all\")\n";
         (selection, query.calls().len())
     }
 
-    const EVERY_GO_DEPS_USER: [&str; 2] = [
-        "@@gazelle++go_deps+com_github_rhysd_actionlint//cmd/actionlint:actionlint",
-        "@@gazelle++go_deps+com_github_x_y//:y",
-    ];
-
     #[test]
     fn dev_go_deps_usage_selects_every_go_deps_user() {
         let head = format!(
@@ -3492,17 +3503,6 @@ use_repo(dev, \"com_github_rhysd_actionlint\")\n"
             }]
         );
     }
-
-    const RULES_GO: (&str, &str) = (
-        "rules_go",
-        "module(name = \"rules_go\")\n\
-bazel_dep(name = \"gazelle\", version = \"1.0\")\n\
-go_sdk = use_extension(\"//go:extensions.bzl\", \"go_sdk\")\n\
-use_repo(go_sdk, \"go_toolchains\")\n\
-register_toolchains(\"@go_toolchains//:all\")\n\
-go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
-use_repo(go_deps, \"org_golang_google_protobuf\")\n",
-    );
 
     #[test]
     fn go_sdk_edit_widens_because_rules_go_registers_its_toolchains() {

@@ -7,6 +7,13 @@ const FLAG_READONLY: &str = "isReadonly";
 const FLAG_STATIC: &str = "isStatic";
 const FLAG_ABSTRACT: &str = "isAbstract";
 
+#[derive(Clone, Copy, PartialEq)]
+enum Slot {
+    Intersection,
+    Postfix,
+    Union,
+}
+
 pub(crate) fn text<'input>(node: &'input Value, key: &str) -> &'input str {
     node.get(key).and_then(Value::as_str).unwrap_or("")
 }
@@ -103,13 +110,6 @@ pub(crate) fn render_type(node: &Value) -> Result<String, String> {
 fn field<'input>(node: &'input Value, key: &str) -> Result<&'input Value, String> {
     node.get(key)
         .ok_or_else(|| format!("TypeDoc type '{}' has no '{key}'", text(node, "type")))
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Slot {
-    Intersection,
-    Postfix,
-    Union,
 }
 
 fn wrapped(node: &Value, slot: Slot) -> Result<String, String> {

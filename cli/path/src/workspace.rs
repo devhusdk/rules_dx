@@ -5,6 +5,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// Leaves workspace.
+pub const LEAVES_WORKSPACE: &str = "path leaves the workspace";
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// Workspace relative path.
 pub struct WorkspaceRelativePath(String);
@@ -50,9 +53,6 @@ impl fmt::Display for WorkspaceRelativePath {
         f.write_str(&self.0)
     }
 }
-
-/// Leaves workspace.
-pub const LEAVES_WORKSPACE: &str = "path leaves the workspace";
 
 fn leaves_workspace() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, LEAVES_WORKSPACE)

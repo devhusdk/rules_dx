@@ -228,73 +228,6 @@ impl fmt::Display for InventoryError {
     }
 }
 
-fn write_duplicate(
-    formatter: &mut fmt::Formatter<'_>,
-    first: &str,
-    name: &str,
-    second: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} is listed twice ({first} and {second})"
-    )
-}
-
-fn write_no_manifest_license(
-    formatter: &mut fmt::Formatter<'_>,
-    label: &str,
-    name: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} ({label}) is not in cargo-bazel-lock.json and its {} declares no license",
-        Ecosystem::Cargo.manifest_name()
-    )
-}
-
-fn write_missing_notice(
-    formatter: &mut fmt::Formatter<'_>,
-    license: &str,
-    name: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
-    )
-}
-
-fn write_text_digest(
-    formatter: &mut fmt::Formatter<'_>,
-    got: &str,
-    name: &str,
-    url: &str,
-    version: &str,
-    want: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
-    )
-}
-
-fn write_inventory_license(
-    formatter: &mut fmt::Formatter<'_>,
-    inventory: &str,
-    license: &str,
-    name: &str,
-    version: &str,
-) -> fmt::Result {
-    write!(
-        formatter,
-        "inventory: {name}@{version} license.toml [[inventory]] license {} differs from the declared license {}",
-        quoted(inventory),
-        quoted(license)
-    )
-}
-
 impl Error for InventoryError {
     #[inline]
     fn cause(&self) -> Option<&dyn Error> {
@@ -383,6 +316,73 @@ impl From<PathIoError> for InventoryError {
     fn from(source: PathIoError) -> Self {
         Self::Io(source)
     }
+}
+
+fn write_duplicate(
+    formatter: &mut fmt::Formatter<'_>,
+    first: &str,
+    name: &str,
+    second: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} is listed twice ({first} and {second})"
+    )
+}
+
+fn write_no_manifest_license(
+    formatter: &mut fmt::Formatter<'_>,
+    label: &str,
+    name: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} ({label}) is not in cargo-bazel-lock.json and its {} declares no license",
+        Ecosystem::Cargo.manifest_name()
+    )
+}
+
+fn write_missing_notice(
+    formatter: &mut fmt::Formatter<'_>,
+    license: &str,
+    name: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
+    )
+}
+
+fn write_text_digest(
+    formatter: &mut fmt::Formatter<'_>,
+    got: &str,
+    name: &str,
+    url: &str,
+    version: &str,
+    want: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
+    )
+}
+
+fn write_inventory_license(
+    formatter: &mut fmt::Formatter<'_>,
+    inventory: &str,
+    license: &str,
+    name: &str,
+    version: &str,
+) -> fmt::Result {
+    write!(
+        formatter,
+        "inventory: {name}@{version} license.toml [[inventory]] license {} differs from the declared license {}",
+        quoted(inventory),
+        quoted(license)
+    )
 }
 
 fn quoted(text: &str) -> String {

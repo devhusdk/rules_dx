@@ -13,6 +13,10 @@ use dx_path::state;
 #[cfg(unix)]
 use std::ffi::OsStr;
 
+const ESRCH: i32 = 3;
+
+const DELETED_SUFFIX: &str = " (deleted)";
+
 /// `LiveHexes`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LiveHexes {
@@ -31,6 +35,35 @@ pub enum LiveObservation {
     Unavailable { reason: String },
     /// Unknown.
     Unknown { partial: LiveHexes, reason: String },
+}
+
+trait ProcFs {
+    fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>>;
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
+    fn read_link(&self, path: &Path) -> io::Result<PathBuf>;
+}
+
+struct RealProcFs;
+
+impl ProcFs for RealProcFs {
+    fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>> {
+        Ok(fs::read_dir(dir)?
+            .map(|result| result.map(|entry| entry.file_name()))
+            .collect())
+    }
+
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        fs::read(path)
+    }
+
+    fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
+        fs::read_link(path)
+    }
+}
+
+enum Stop {
+    Denied,
+    Failed(String),
 }
 
 fn classify_managed_path(
@@ -81,10 +114,6 @@ fn classify_managed_path(
     }
 }
 
-const ESRCH: i32 = 3;
-
-const DELETED_SUFFIX: &str = " (deleted)";
-
 #[cfg(unix)]
 fn mapped_path(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt as _;
@@ -102,35 +131,6 @@ fn gone(error: &io::Error) -> bool {
 
 fn denied(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::PermissionDenied
-}
-
-trait ProcFs {
-    fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>>;
-    fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
-    fn read_link(&self, path: &Path) -> io::Result<PathBuf>;
-}
-
-struct RealProcFs;
-
-impl ProcFs for RealProcFs {
-    fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>> {
-        Ok(fs::read_dir(dir)?
-            .map(|result| result.map(|entry| entry.file_name()))
-            .collect())
-    }
-
-    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        fs::read(path)
-    }
-
-    fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
-        fs::read_link(path)
-    }
-}
-
-enum Stop {
-    Denied,
-    Failed(String),
 }
 
 fn checked<T>(path: &Path, result: io::Result<T>) -> Result<Option<T>, Stop> {
@@ -346,6 +346,68 @@ mod tests {
     use dx_path::state;
     use std::collections::HashMap;
     use std::fs;
+
+    const EPERM: i32 = 1;
+
+    const EIO: i32 = 5;
+
+    const EACCES: i32 = 13;
+
+    const EINVAL: i32 = 22;
+
+    #[derive(Default)]
+    struct FakeProc {
+        dirs: HashMap<PathBuf, Vec<OsString>>,
+        errors: HashMap<PathBuf, i32>,
+        files: HashMap<PathBuf, Vec<u8>>,
+        links: HashMap<PathBuf, PathBuf>,
+    }
+
+    impl FakeProc {
+        fn error(&self, path: &Path) -> io::Result<()> {
+            match self.errors.get(path) {
+                Some(code) => Err(io::Error::from_raw_os_error(*code)),
+                None => Ok(()),
+            }
+        }
+
+        fn fail(&mut self, path: PathBuf, code: i32) {
+            self.errors.insert(path, code);
+        }
+
+        fn fd(&mut self, pid_dir: &Path, fd: &str, target: &Path) {
+            let fd_dir = pid_dir.join("fd");
+            self.dirs.entry(fd_dir.clone()).or_default().push(fd.into());
+            self.links.insert(fd_dir.join(fd), target.to_path_buf());
+        }
+
+        fn process(&mut self, pid: &str) -> PathBuf {
+            self.dirs.entry(Self::root()).or_default().push(pid.into());
+            Self::root().join(pid)
+        }
+
+        fn root() -> PathBuf {
+            PathBuf::from("/fake-proc")
+        }
+    }
+
+    impl ProcFs for FakeProc {
+        fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>> {
+            self.error(dir)?;
+            let names = self.dirs.get(dir).ok_or(io::ErrorKind::NotFound)?;
+            Ok(names.iter().cloned().map(Ok).collect())
+        }
+
+        fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+            self.error(path)?;
+            Ok(self.files.get(path).ok_or(io::ErrorKind::NotFound)?.clone())
+        }
+
+        fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
+            self.error(path)?;
+            Ok(self.links.get(path).ok_or(io::ErrorKind::NotFound)?.clone())
+        }
+    }
 
     fn stage_process(proc_root: &Path, pid: &str, cwd: Option<&Path>, fds: &[&Path]) {
         let dir = proc_root.join(pid);
@@ -654,7 +716,6 @@ mod tests {
             }
         }
     }
-
     #[test]
     fn scan_skips_processes_that_are_gone() {
         let scratch = dx_test_scratch::scratch("dx-prune-test-scan-gone-").unwrap();
@@ -669,7 +730,6 @@ mod tests {
             }
         }
     }
-
     #[test]
     fn unreadable_process_keeps_observed_state() {
         let scratch = dx_test_scratch::scratch("dx-prune-test-unreadable-prune-").unwrap();
@@ -693,7 +753,6 @@ mod tests {
         assert_eq!(plan.prune_setup_records, [] as [String; 0]);
         assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
     }
-
     #[cfg(target_os = "linux")]
     #[test]
     fn symlinked_dx_dir_still_sees_live_generation() {
@@ -804,68 +863,9 @@ mod tests {
         dx_atomic_fs::discard_dir(&root);
     }
 
-    const EPERM: i32 = 1;
-    const EIO: i32 = 5;
-    const EACCES: i32 = 13;
-    const EINVAL: i32 = 22;
-
     fn staged_root(scratch: &dx_test_scratch::TempDir) -> PathBuf {
         fs::create_dir_all(workspace_of(scratch.path())).expect("create workspace");
         scratch.path().to_path_buf()
-    }
-
-    #[derive(Default)]
-    struct FakeProc {
-        dirs: HashMap<PathBuf, Vec<OsString>>,
-        errors: HashMap<PathBuf, i32>,
-        files: HashMap<PathBuf, Vec<u8>>,
-        links: HashMap<PathBuf, PathBuf>,
-    }
-
-    impl FakeProc {
-        fn error(&self, path: &Path) -> io::Result<()> {
-            match self.errors.get(path) {
-                Some(code) => Err(io::Error::from_raw_os_error(*code)),
-                None => Ok(()),
-            }
-        }
-
-        fn fail(&mut self, path: PathBuf, code: i32) {
-            self.errors.insert(path, code);
-        }
-
-        fn fd(&mut self, pid_dir: &Path, fd: &str, target: &Path) {
-            let fd_dir = pid_dir.join("fd");
-            self.dirs.entry(fd_dir.clone()).or_default().push(fd.into());
-            self.links.insert(fd_dir.join(fd), target.to_path_buf());
-        }
-
-        fn process(&mut self, pid: &str) -> PathBuf {
-            self.dirs.entry(Self::root()).or_default().push(pid.into());
-            Self::root().join(pid)
-        }
-
-        fn root() -> PathBuf {
-            PathBuf::from("/fake-proc")
-        }
-    }
-
-    impl ProcFs for FakeProc {
-        fn list_names(&self, dir: &Path) -> io::Result<Vec<io::Result<OsString>>> {
-            self.error(dir)?;
-            let names = self.dirs.get(dir).ok_or(io::ErrorKind::NotFound)?;
-            Ok(names.iter().cloned().map(Ok).collect())
-        }
-
-        fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-            self.error(path)?;
-            Ok(self.files.get(path).ok_or(io::ErrorKind::NotFound)?.clone())
-        }
-
-        fn read_link(&self, path: &Path) -> io::Result<PathBuf> {
-            self.error(path)?;
-            Ok(self.links.get(path).ok_or(io::ErrorKind::NotFound)?.clone())
-        }
     }
 
     #[cfg(unix)]

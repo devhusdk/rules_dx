@@ -56,19 +56,19 @@ mod tests {
     use dx_adopt::LauncherState;
     use std::fs;
 
-    fn plan(root: &Path) -> Vec<InitFile> {
-        init_files::plan(root, "my_project", true, &Agent::ALL).expect("plan")
-    }
-
     use std::path::Path;
 
     use dx_plan::args::Agent;
 
     use dx_adopt::Applied;
-    use dx_error::{DxError, ErrorKind};
 
     use crate::adopt::init::CODE_INIT_FAILED;
+    use dx_error::{DxError, ErrorKind};
+
     use crate::adopt::test_support::{Truncated, invocation};
+    fn plan(root: &Path) -> Vec<InitFile> {
+        init_files::plan(root, "my_project", true, &Agent::ALL).expect("plan")
+    }
 
     fn applied(root: &Path, prefix: &str, code: &str, words: &[&str]) -> (i32, String, String) {
         let inv = invocation(words);

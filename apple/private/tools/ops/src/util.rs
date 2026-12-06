@@ -3,6 +3,13 @@ use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+/// The bundle limits.
+pub const BUNDLE_LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: 0x0004_0000,
+    max_entry_bytes: 4 << 30,
+    max_total_bytes: 16 << 30,
+};
+
 #[derive(Debug, PartialEq, Eq)]
 /// The failure.
 pub struct Failure {
@@ -17,47 +24,6 @@ pub type Outcome = Result<u8, Failure>;
 
 /// The env.
 pub type Env<'a> = &'a dyn Fn(&str) -> Option<String>;
-
-/// Implements usage.
-#[inline]
-pub fn usage(message: impl Into<String>) -> Failure {
-    Failure {
-        code: 2,
-        message: message.into(),
-    }
-}
-
-/// Implements reject.
-#[inline]
-pub fn reject(message: impl Into<String>) -> Failure {
-    Failure {
-        code: 1,
-        message: message.into(),
-    }
-}
-
-/// Implements missing.
-#[inline]
-pub fn missing(message: impl Into<String>) -> Failure {
-    Failure {
-        code: 127,
-        message: message.into(),
-    }
-}
-
-#[must_use]
-/// Implements process env.
-#[inline]
-pub fn process_env(name: &str) -> Option<String> {
-    env::var(name).ok().filter(|value| !value.is_empty())
-}
-
-#[must_use]
-/// Implements exit code.
-#[inline]
-pub fn exit_code(code: Option<i32>) -> u8 {
-    code.and_then(|code| u8::try_from(code).ok()).unwrap_or(1)
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// The cmd.
@@ -101,13 +67,6 @@ pub trait Runner {
 /// The system.
 pub struct System;
 
-fn command(cmd: &Cmd) -> Command {
-    let mut command = Command::new(&cmd.program);
-    let _unused1 = command.args(&cmd.args).envs(cmd.env.iter().cloned());
-    let _unused2 = command.stdin(Stdio::null());
-    command
-}
-
 impl Runner for System {
     #[inline]
     fn capture(&self, cmd: &Cmd) -> Output {
@@ -132,6 +91,54 @@ impl Runner for System {
     }
 }
 
+/// Implements usage.
+#[inline]
+pub fn usage(message: impl Into<String>) -> Failure {
+    Failure {
+        code: 2,
+        message: message.into(),
+    }
+}
+
+/// Implements reject.
+#[inline]
+pub fn reject(message: impl Into<String>) -> Failure {
+    Failure {
+        code: 1,
+        message: message.into(),
+    }
+}
+
+/// Implements missing.
+#[inline]
+pub fn missing(message: impl Into<String>) -> Failure {
+    Failure {
+        code: 127,
+        message: message.into(),
+    }
+}
+
+#[must_use]
+/// Implements process env.
+#[inline]
+pub fn process_env(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+#[must_use]
+/// Implements exit code.
+#[inline]
+pub fn exit_code(code: Option<i32>) -> u8 {
+    code.and_then(|code| u8::try_from(code).ok()).unwrap_or(1)
+}
+
+fn command(cmd: &Cmd) -> Command {
+    let mut command = Command::new(&cmd.program);
+    let _unused1 = command.args(&cmd.args).envs(cmd.env.iter().cloned());
+    let _unused2 = command.stdin(Stdio::null());
+    command
+}
+
 /// # Errors
 /// Returns a usage failure when `TMPDIR` is unset or the directory cannot be made.
 #[inline]
@@ -146,13 +153,6 @@ pub fn scratch(env: Env<'_>, name: &str) -> Result<tempfile::TempDir, Failure> {
             ))
         })
 }
-
-/// The bundle limits.
-pub const BUNDLE_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 0x0004_0000,
-    max_entry_bytes: 4 << 30,
-    max_total_bytes: 16 << 30,
-};
 
 /// # Errors
 /// Returns the error of a member that is unsafe, over [`BUNDLE_LIMITS`] or unreadable.

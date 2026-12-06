@@ -18,16 +18,6 @@ mod tests {
         "clippy::must_use_candidate",
     ];
 
-    struct Case {
-        name: &'static str,
-        dirty: bool,
-        times: usize,
-        host: &'static str,
-        debt: &'static str,
-        code: i32,
-        stderr: &'static [&'static str],
-    }
-
     const CASES: &[Case] = &[
         Case {
             name: "an unlisted dirty target fails",
@@ -148,6 +138,18 @@ mod tests {
         },
     ];
 
+    const OTHER: &str = "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host may add the findings only it sees.\"\"\"\n\nCLIPPY_DEBT = {\n    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n        },\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 3,\n        },\n    },\n}\n";
+
+    struct Case {
+        name: &'static str,
+        dirty: bool,
+        times: usize,
+        host: &'static str,
+        debt: &'static str,
+        code: i32,
+        stderr: &'static [&'static str],
+    }
+
     struct Lint {
         binary: std::path::PathBuf,
         diagnostics: String,
@@ -217,8 +219,6 @@ mod tests {
             }
         }
     }
-
-    const OTHER: &str = "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: linux_x86_64 counts must match exactly, every other host may add the findings only it sees.\"\"\"\n\nCLIPPY_DEBT = {\n    \"linux_x86_64\": {\n        \"cli/a:a\": {\n            \"clippy::panic\": 1,\n        },\n        \"rust/tests/conformance:lint_dirty\": {\n            \"clippy::len_zero\": 3,\n        },\n    },\n}\n";
 
     #[test]
     fn update_records_the_canonical_counts_and_the_host_extras() {

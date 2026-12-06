@@ -56,12 +56,6 @@ struct Probe {
     workspace: PathBuf,
 }
 
-fn dx_binary() -> PathBuf {
-    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    Path::new(&root).join(workspace).join("cli/cli/dx")
-}
-
 impl Probe {
     fn count(&self, prefix: &str) -> usize {
         self.log()
@@ -190,12 +184,12 @@ impl Probe {
         }
     }
 
-    fn stdout(&self) -> String {
-        fs::read_to_string(&self.stdout).unwrap_or_default()
-    }
-
     fn stderr(&self) -> String {
         fs::read_to_string(&self.stderr).unwrap_or_default()
+    }
+
+    fn stdout(&self) -> String {
+        fs::read_to_string(&self.stdout).unwrap_or_default()
     }
 
     fn stop(&mut self) -> ExitStatus {
@@ -234,13 +228,6 @@ impl Probe {
     }
 }
 
-fn assert_interrupted(status: ExitStatus) {
-    assert!(
-        status.code() == Some(130i32) || status.signal() == Some(SIGINT),
-        "not interrupted: {status:?}"
-    );
-}
-
 impl Drop for Probe {
     fn drop(&mut self) {
         if let Ok(None) = self.child.try_wait() {
@@ -253,6 +240,19 @@ impl Drop for Probe {
             }
         }
     }
+}
+
+fn dx_binary() -> PathBuf {
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    Path::new(&root).join(workspace).join("cli/cli/dx")
+}
+
+fn assert_interrupted(status: ExitStatus) {
+    assert!(
+        status.code() == Some(130i32) || status.signal() == Some(SIGINT),
+        "not interrupted: {status:?}"
+    );
 }
 
 fn alive(pid: i32) -> bool {

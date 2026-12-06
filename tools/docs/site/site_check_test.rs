@@ -16,21 +16,6 @@ mod tests {
     const ID: &str = "rust:docs_fixture:shapes.Circle.area";
     const PAGE: &str = "api/rust/docs_fixture/shapes.Circle.area.md";
 
-    fn shard(ids: &[&str]) -> Vec<u8> {
-        let shard = DocIr {
-            language: "rust".to_owned(),
-            package: "docs_fixture".to_owned(),
-            symbols: ids
-                .iter()
-                .map(|id| Symbol {
-                    id: id.to_string(),
-                    ..Symbol::default()
-                })
-                .collect(),
-        };
-        encode_shard(&shard).unwrap_or_else(|error| panic!("encode shard: {error:?}"))
-    }
-
     struct Run {
         code: i32,
         stderr: String,
@@ -133,6 +118,21 @@ mod tests {
             fs::write(&path, bytes)
                 .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
         }
+    }
+
+    fn shard(ids: &[&str]) -> Vec<u8> {
+        let shard = DocIr {
+            language: "rust".to_owned(),
+            package: "docs_fixture".to_owned(),
+            symbols: ids
+                .iter()
+                .map(|id| Symbol {
+                    id: id.to_string(),
+                    ..Symbol::default()
+                })
+                .collect(),
+        };
+        encode_shard(&shard).unwrap_or_else(|error| panic!("encode shard: {error:?}"))
     }
 
     #[test]

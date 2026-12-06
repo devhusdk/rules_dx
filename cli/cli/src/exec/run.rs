@@ -19,6 +19,31 @@ mod tests {
     use std::io;
     use std::path::PathBuf;
 
+    type Seen = Vec<(Vec<String>, bool, bool)>;
+
+    struct SlotRunner {
+        codes: Vec<i32>,
+        dir: PathBuf,
+        seen: RefCell<Seen>,
+    }
+
+    impl dx_process::Runner for SlotRunner {
+        fn run(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            let busy = !crate::test_support::slot_settles_free(&self.dir, 1);
+            let launch = self.seen.borrow().len();
+            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
+            self.seen.borrow_mut().push((argv.to_vec(), busy, marked));
+            Ok(dx_process::ChildStatus::exited(
+                self.codes[launch.min(self.codes.len() - 1)],
+            ))
+        }
+    }
+
     #[test]
     fn run_correlation_is_always_valid() {
         assert_eq!(run_correlation("//app:bin"), "run://app:bin");
@@ -121,31 +146,6 @@ mod tests {
         let run = harness.probe_with(&inv, &[Some(0i32)]);
         assert_eq!(run.code, 2i32, "{run:?}");
         assert!(run.argv.is_empty(), "{run:?}");
-    }
-
-    type Seen = Vec<(Vec<String>, bool, bool)>;
-
-    struct SlotRunner {
-        codes: Vec<i32>,
-        dir: PathBuf,
-        seen: RefCell<Seen>,
-    }
-
-    impl dx_process::Runner for SlotRunner {
-        fn run(
-            &self,
-            argv: &[String],
-            _cwd: &Path,
-            env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
-            let busy = !crate::test_support::slot_settles_free(&self.dir, 1);
-            let launch = self.seen.borrow().len();
-            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
-            self.seen.borrow_mut().push((argv.to_vec(), busy, marked));
-            Ok(dx_process::ChildStatus::exited(
-                self.codes[launch.min(self.codes.len() - 1)],
-            ))
-        }
     }
 
     fn run_under_gate(name: &str, words: &[&str], codes: &[i32]) -> (i32, Seen, String) {

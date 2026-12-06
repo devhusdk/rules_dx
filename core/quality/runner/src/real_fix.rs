@@ -11,48 +11,6 @@ use super::{
     Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_base, write_all,
 };
 
-#[cfg(test)]
-pub(super) fn placeholders(
-    path: &str,
-    known: &BTreeSet<String>,
-    extensions: &[&str],
-) -> BTreeMap<String, String> {
-    placeholders_except(&[path.to_owned()], known, extensions)
-}
-
-fn placeholders_except(
-    staged: &[String],
-    known: &BTreeSet<String>,
-    extensions: &[&str],
-) -> BTreeMap<String, String> {
-    known
-        .iter()
-        .filter(|candidate| !staged.contains(candidate))
-        .filter(|candidate| {
-            Path::new(candidate.as_str())
-                .extension()
-                .and_then(OsStr::to_str)
-                .is_some_and(|ext| extensions.contains(&ext))
-        })
-        .map(|candidate| (candidate.clone(), String::new()))
-        .collect()
-}
-
-enum FixConfig {
-    BiomeDir,
-    Buildifier,
-    None,
-    Optional,
-    Required,
-}
-
-struct FixSpec {
-    config: FixConfig,
-    crash: &'static [&'static str],
-    keep_exit_one: bool,
-    tool: &'static str,
-}
-
 /// Stderr lines that mean rubocop crashed in a cop; an inspecting line names the crash before a summary line does.
 const RUBOCOP_CRASH: &[&str] = &[
     "*An error occurred while * cop was inspecting *",
@@ -337,15 +295,19 @@ const FIX_SPECS: &[FixSpec] = &[
 
 const SINGLE_FILE_FIXERS: &[&str] = &["opa", "latexindent", "bicep"];
 
-fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {
-    if tool_id == "ruff" {
-        return Some(if format {
-            &RUFF_FORMAT_SPEC
-        } else {
-            &RUFF_LINT_SPEC
-        });
-    }
-    FIX_SPECS.iter().find(|spec| spec.tool == tool_id)
+enum FixConfig {
+    BiomeDir,
+    Buildifier,
+    None,
+    Optional,
+    Required,
+}
+
+struct FixSpec {
+    config: FixConfig,
+    crash: &'static [&'static str],
+    keep_exit_one: bool,
+    tool: &'static str,
 }
 
 #[derive(Clone, Copy)]
@@ -369,151 +331,6 @@ pub(super) enum Outcome {
     Failed(RunnerError),
     Fixed,
     Kept,
-}
-
-fn keeps_unchanged(tool_id: &str) -> bool {
-    matches!(
-        tool_id,
-        "vale"
-            | "markdown_check"
-            | "rustc"
-            | "ty"
-            | "pydoclint"
-            | "clippy"
-            | "roslyn"
-            | "csc"
-            | "fsc"
-            | "fsharplint"
-            | "fortitude"
-            | "dscanner"
-            | "pkl_lsp"
-            | "perlcritic"
-            | "jsonnet_lint"
-            | "pmd"
-            | "spotbugs"
-            | "qmllint"
-            | "clang_tidy"
-            | "staticcheck"
-            | "govet"
-            | "gplint"
-            | "errcheck"
-            | "stylelint"
-            | "yamllint"
-            | "shellcheck"
-            | "hadolint"
-            | "hlint"
-            | "redocly"
-            | "kubeconform"
-            | "helm"
-            | "capnp"
-            | "checkmake"
-            | "flatc"
-            | "tflint"
-            | "cfn_lint"
-            | "chktex"
-            | "cmakelint"
-            | "credo"
-            | "dialyzer"
-            | "elvis"
-            | "elixirc"
-            | "erlc"
-            | "gotype"
-            | "jet"
-            | "julialint"
-            | "luals"
-            | "phpcs"
-            | "phpstan"
-            | "regal"
-            | "sorbet"
-            | "tsc"
-            | "javac"
-            | "kotlinc"
-            | "scalac"
-            | "flang"
-            | "ghc"
-            | "ldc"
-            | "ocaml"
-            | "swiftc"
-            | "zig"
-            | "zig_ast_check"
-            | "swift_lint"
-            | "xml_check"
-            | "selene"
-            | "zanuda"
-            | "thrift"
-            | "avro_tools"
-            | "tinymist"
-            | "detekt"
-            | "lychee"
-            | "actionlint"
-            | "zizmor"
-            | "trivy_config"
-            | "trivy_image_config"
-            | "container_structure_test"
-            | "weeder"
-    )
-}
-
-fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, RunnerError> {
-    if capability == "audit" || capability == "typecheck" {
-        return Ok(Route::Keep);
-    }
-    let spec = |format: bool| -> Result<Route, RunnerError> {
-        match fix_spec(tool_id, format) {
-            Some(_) => Ok(Route::Spec {
-                format,
-                placeholders: &[],
-            }),
-            None => Err(execution(
-                tool_id,
-                format!("unsupported real tool: {tool_id}"),
-            )),
-        }
-    };
-    match tool_id {
-        _ if keeps_unchanged(tool_id) => Ok(Route::Keep),
-        "graphql_eslint" => match tool.config_rel {
-            Some(_) => Ok(Route::Keep),
-            None => Err(missing_base(tool_id)),
-        },
-        "rubocop" | "biome" => spec(capability == "format"),
-        "bicep" | "buf" | "djlint" | "psscriptanalyzer" | "prettier" | "remark" | "opa" => {
-            if capability == "format" {
-                spec(true)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        "dart" => {
-            if capability == "format" {
-                spec(false)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        "rustfmt" => Ok(Route::Rustfmt),
-        "notebook_outputs" => Ok(Route::Rewrite(commands::notebook_outputs_fix)),
-        "ruff" => Ok(Route::Spec {
-            format: capability == "format",
-            placeholders: &["py", "pyi"],
-        }),
-        "sqlfluff" if capability != "format" => Ok(Route::Keep),
-        "sqlfluff" => Ok(Route::Sqlfluff),
-        "scalafix" => Ok(Route::Scalafix),
-        "ansible_lint" => Ok(Route::AnsibleLint),
-        "erlfmt" => Ok(Route::Rewrite(commands::erlfmt_fix)),
-        "perltidy" => Ok(Route::Perltidy),
-        "swift_format" => Ok(Route::SwiftFormat),
-        "mix_format" => Ok(Route::MixFormat),
-        "keep_sorted" => {
-            if tool.upstream_diagnostics.is_empty() {
-                spec(false)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        _ => spec(false),
-    }
 }
 
 impl Route {
@@ -610,162 +427,6 @@ struct FixCall<'call> {
     route: Route,
     tool: &'call RealTool,
     tool_id: &'call str,
-}
-
-/// Whether a tool's notebook rewrite is spliced back into the notebook as cell sources.
-pub(super) fn splices_cells(tool_id: &str) -> bool {
-    tool_id == "ruff"
-}
-
-fn run_batches(
-    call: &FixCall<'_>,
-    session: &mut SessionScratch,
-    current: &BTreeMap<String, String>,
-    targets: &[String],
-    batches: Vec<Vec<&Path>>,
-    names: &[String],
-) -> Result<BTreeMap<String, String>, RunnerError> {
-    use core::slice;
-    let FixCall {
-        backend,
-        route,
-        tool,
-        tool_id,
-    } = *call;
-    let mut fixed = BTreeMap::new();
-    let mut offset = 0;
-    for batch in batches {
-        let Some(batch_targets) = targets.get(offset..offset + batch.len()) else {
-            return Err(execution(tool_id, "fix batch out of range".to_owned()));
-        };
-        offset += batch.len();
-        session.stage(current, batch_targets)?;
-        let files = FixFiles {
-            batch: &batch,
-            dirs: None,
-        };
-        let outcome = backend.spawn_fix(route, tool_id, tool, files, &session.scratch, names)?;
-        match outcome {
-            Outcome::Fixed => {
-                for (path, file) in batch_targets.iter().zip(&batch) {
-                    let reread = RealBackend::reread_fixed(tool_id, file)?;
-                    let before = text_of(current, path)?;
-                    fixed.insert(
-                        path.clone(),
-                        RealBackend::settle(tool_id, path, &before, reread)?,
-                    );
-                }
-            }
-            Outcome::Kept if batch.len() == 1 => {
-                for path in batch_targets {
-                    fixed.insert(path.clone(), text_of(current, path)?);
-                }
-            }
-            Outcome::Failed(err) if batch.len() == 1 => return Err(err),
-            Outcome::Kept | Outcome::Failed(_) => {
-                for (path, file) in batch_targets.iter().zip(&batch) {
-                    session.stage(current, slice::from_ref(path))?;
-                    let alone = [*file];
-                    let text = match backend.spawn_fix(
-                        route,
-                        tool_id,
-                        tool,
-                        FixFiles {
-                            batch: &alone,
-                            dirs: None,
-                        },
-                        &session.scratch,
-                        names,
-                    )? {
-                        Outcome::Fixed => {
-                            let reread = RealBackend::reread_fixed(tool_id, file)?;
-                            RealBackend::settle(tool_id, path, &text_of(current, path)?, reread)?
-                        }
-                        Outcome::Kept => text_of(current, path)?,
-                        Outcome::Failed(err) => return Err(err),
-                    };
-                    fixed.insert(path.clone(), text);
-                }
-            }
-        }
-    }
-    Ok(fixed)
-}
-
-/// Whether the tool writes CRLF on some hosts, so a source without carriage returns keeps none.
-pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
-    tool_id == "latexindent"
-}
-
-pub(super) fn split_fix(
-    backend: &RealBackend,
-    tool_id: &str,
-    tool: &RealTool,
-    capability: &str,
-    files: FixFiles<'_>,
-    known: &BTreeSet<String>,
-    scratch: &Scratch,
-) -> Result<Option<SplitFix>, RunnerError> {
-    let route = fix_route(tool_id, tool, capability)?;
-    let (accept, crash, extensions, quiet_stderr) = match route {
-        Route::Keep => return Ok(None),
-        Route::Rustfmt => (vec![0i32], &[][..], route.placeholder_extensions(), false),
-        Route::Rewrite(_) if tool_id == "notebook_outputs" => {
-            (vec![0i32], &[][..], route.placeholder_extensions(), false)
-        }
-        Route::Spec {
-            format,
-            placeholders,
-        } => match fix_spec(tool_id, format) {
-            Some(spec) if spec.keep_exit_one => (vec![0i32, 1i32], spec.crash, placeholders, false),
-            Some(spec) => (vec![0i32], spec.crash, placeholders, false),
-            None => {
-                return Err(execution(
-                    tool_id,
-                    format!("{tool_id} fixes have no split plan"),
-                ));
-            }
-        },
-        Route::Scalafix => (vec![0i32, 64i32], &[][..], &[][..], false),
-        Route::AnsibleLint => (vec![0i32, 2i32, 8i32], &[][..], &[][..], false),
-        Route::SwiftFormat | Route::Perltidy => (vec![0i32], &[][..], &[][..], false),
-        Route::MixFormat | Route::Rewrite(_) => (vec![0i32], &[][..], &[][..], true),
-        Route::Sqlfluff => {
-            return Err(execution(
-                tool_id,
-                format!("{tool_id} fixes have no split plan"),
-            ));
-        }
-    };
-    let invocation = backend.fix_invocation(route, tool_id, tool, files, scratch)?;
-    let batch_budget = if SINGLE_FILE_FIXERS.contains(&tool_id) {
-        0
-    } else {
-        invocation
-            .argv
-            .first()
-            .map_or(0, |program| commands::argv_budget(program))
-    };
-    Ok(Some(SplitFix {
-        accept,
-        batch_budget,
-        cell_sources: splices_cells(tool_id),
-        crash: crash.iter().map(|&line| line.to_owned()).collect(),
-        invocation,
-        match_newlines: keeps_source_newlines(tool_id),
-        outputs_only: tool_id == "notebook_outputs",
-        placeholders: placeholders_except(&[], known, extensions)
-            .into_keys()
-            .collect(),
-        quiet_stderr,
-    }))
-}
-
-fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, RunnerError> {
-    current
-        .get(path)
-        .cloned()
-        .ok_or(RunnerError::MissingFile { path: path.clone() })
 }
 
 pub(super) struct FixSession<'session> {
@@ -911,6 +572,29 @@ impl<'session> FixSession<'session> {
 }
 
 impl RealBackend {
+    fn ansible_fix_invocation(
+        &self,
+        tool_id: &str,
+        tool: &RealTool,
+        refs: &[&Path],
+        scratch: &Scratch,
+    ) -> Result<Invocation, RunnerError> {
+        let config = self.config_abs(tool_id, tool, scratch)?;
+        let collections = Self::ansible_collection_dirs(tool_id, tool, scratch)?;
+        let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
+        let context = commands::AnsibleLintContext {
+            config: config.as_deref(),
+            collections: &collection_refs,
+            project_dir: scratch.root(),
+        };
+        Ok(commands::ansible_lint_fix(
+            &tool.binary,
+            refs,
+            &context,
+            self.unsafe_fixes,
+        ))
+    }
+
     #[cfg(test)]
     pub(crate) fn apply_fix(
         &self,
@@ -943,29 +627,6 @@ impl RealBackend {
         fixed.remove(path).ok_or(RunnerError::MissingFile {
             path: path.to_owned(),
         })
-    }
-
-    fn ansible_fix_invocation(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        refs: &[&Path],
-        scratch: &Scratch,
-    ) -> Result<Invocation, RunnerError> {
-        let config = self.config_abs(tool_id, tool, scratch)?;
-        let collections = Self::ansible_collection_dirs(tool_id, tool, scratch)?;
-        let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
-        let context = commands::AnsibleLintContext {
-            config: config.as_deref(),
-            collections: &collection_refs,
-            project_dir: scratch.root(),
-        };
-        Ok(commands::ansible_lint_fix(
-            &tool.binary,
-            refs,
-            &context,
-            self.unsafe_fixes,
-        ))
     }
 
     fn build_fix_invocation(
@@ -1415,4 +1076,343 @@ impl RealBackend {
         }
         Ok(if fixed { Outcome::Fixed } else { Outcome::Kept })
     }
+}
+
+#[cfg(test)]
+pub(super) fn placeholders(
+    path: &str,
+    known: &BTreeSet<String>,
+    extensions: &[&str],
+) -> BTreeMap<String, String> {
+    placeholders_except(&[path.to_owned()], known, extensions)
+}
+
+fn placeholders_except(
+    staged: &[String],
+    known: &BTreeSet<String>,
+    extensions: &[&str],
+) -> BTreeMap<String, String> {
+    known
+        .iter()
+        .filter(|candidate| !staged.contains(candidate))
+        .filter(|candidate| {
+            Path::new(candidate.as_str())
+                .extension()
+                .and_then(OsStr::to_str)
+                .is_some_and(|ext| extensions.contains(&ext))
+        })
+        .map(|candidate| (candidate.clone(), String::new()))
+        .collect()
+}
+
+fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {
+    if tool_id == "ruff" {
+        return Some(if format {
+            &RUFF_FORMAT_SPEC
+        } else {
+            &RUFF_LINT_SPEC
+        });
+    }
+    FIX_SPECS.iter().find(|spec| spec.tool == tool_id)
+}
+
+fn keeps_unchanged(tool_id: &str) -> bool {
+    matches!(
+        tool_id,
+        "vale"
+            | "markdown_check"
+            | "rustc"
+            | "ty"
+            | "pydoclint"
+            | "clippy"
+            | "roslyn"
+            | "csc"
+            | "fsc"
+            | "fsharplint"
+            | "fortitude"
+            | "dscanner"
+            | "pkl_lsp"
+            | "perlcritic"
+            | "jsonnet_lint"
+            | "pmd"
+            | "spotbugs"
+            | "qmllint"
+            | "clang_tidy"
+            | "staticcheck"
+            | "govet"
+            | "gplint"
+            | "errcheck"
+            | "stylelint"
+            | "yamllint"
+            | "shellcheck"
+            | "hadolint"
+            | "hlint"
+            | "redocly"
+            | "kubeconform"
+            | "helm"
+            | "capnp"
+            | "checkmake"
+            | "flatc"
+            | "tflint"
+            | "cfn_lint"
+            | "chktex"
+            | "cmakelint"
+            | "credo"
+            | "dialyzer"
+            | "elvis"
+            | "elixirc"
+            | "erlc"
+            | "gotype"
+            | "jet"
+            | "julialint"
+            | "luals"
+            | "phpcs"
+            | "phpstan"
+            | "regal"
+            | "sorbet"
+            | "tsc"
+            | "javac"
+            | "kotlinc"
+            | "scalac"
+            | "flang"
+            | "ghc"
+            | "ldc"
+            | "ocaml"
+            | "swiftc"
+            | "zig"
+            | "zig_ast_check"
+            | "swift_lint"
+            | "xml_check"
+            | "selene"
+            | "zanuda"
+            | "thrift"
+            | "avro_tools"
+            | "tinymist"
+            | "detekt"
+            | "lychee"
+            | "actionlint"
+            | "zizmor"
+            | "trivy_config"
+            | "trivy_image_config"
+            | "container_structure_test"
+            | "weeder"
+    )
+}
+
+fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, RunnerError> {
+    if capability == "audit" || capability == "typecheck" {
+        return Ok(Route::Keep);
+    }
+    let spec = |format: bool| -> Result<Route, RunnerError> {
+        match fix_spec(tool_id, format) {
+            Some(_) => Ok(Route::Spec {
+                format,
+                placeholders: &[],
+            }),
+            None => Err(execution(
+                tool_id,
+                format!("unsupported real tool: {tool_id}"),
+            )),
+        }
+    };
+    match tool_id {
+        _ if keeps_unchanged(tool_id) => Ok(Route::Keep),
+        "graphql_eslint" => match tool.config_rel {
+            Some(_) => Ok(Route::Keep),
+            None => Err(missing_base(tool_id)),
+        },
+        "rubocop" | "biome" => spec(capability == "format"),
+        "bicep" | "buf" | "djlint" | "psscriptanalyzer" | "prettier" | "remark" | "opa" => {
+            if capability == "format" {
+                spec(true)
+            } else {
+                Ok(Route::Keep)
+            }
+        }
+        "dart" => {
+            if capability == "format" {
+                spec(false)
+            } else {
+                Ok(Route::Keep)
+            }
+        }
+        "rustfmt" => Ok(Route::Rustfmt),
+        "notebook_outputs" => Ok(Route::Rewrite(commands::notebook_outputs_fix)),
+        "ruff" => Ok(Route::Spec {
+            format: capability == "format",
+            placeholders: &["py", "pyi"],
+        }),
+        "sqlfluff" if capability != "format" => Ok(Route::Keep),
+        "sqlfluff" => Ok(Route::Sqlfluff),
+        "scalafix" => Ok(Route::Scalafix),
+        "ansible_lint" => Ok(Route::AnsibleLint),
+        "erlfmt" => Ok(Route::Rewrite(commands::erlfmt_fix)),
+        "perltidy" => Ok(Route::Perltidy),
+        "swift_format" => Ok(Route::SwiftFormat),
+        "mix_format" => Ok(Route::MixFormat),
+        "keep_sorted" => {
+            if tool.upstream_diagnostics.is_empty() {
+                spec(false)
+            } else {
+                Ok(Route::Keep)
+            }
+        }
+        _ => spec(false),
+    }
+}
+
+/// Whether a tool's notebook rewrite is spliced back into the notebook as cell sources.
+pub(super) fn splices_cells(tool_id: &str) -> bool {
+    tool_id == "ruff"
+}
+
+fn run_batches(
+    call: &FixCall<'_>,
+    session: &mut SessionScratch,
+    current: &BTreeMap<String, String>,
+    targets: &[String],
+    batches: Vec<Vec<&Path>>,
+    names: &[String],
+) -> Result<BTreeMap<String, String>, RunnerError> {
+    use core::slice;
+    let FixCall {
+        backend,
+        route,
+        tool,
+        tool_id,
+    } = *call;
+    let mut fixed = BTreeMap::new();
+    let mut offset = 0;
+    for batch in batches {
+        let Some(batch_targets) = targets.get(offset..offset + batch.len()) else {
+            return Err(execution(tool_id, "fix batch out of range".to_owned()));
+        };
+        offset += batch.len();
+        session.stage(current, batch_targets)?;
+        let files = FixFiles {
+            batch: &batch,
+            dirs: None,
+        };
+        let outcome = backend.spawn_fix(route, tool_id, tool, files, &session.scratch, names)?;
+        match outcome {
+            Outcome::Fixed => {
+                for (path, file) in batch_targets.iter().zip(&batch) {
+                    let reread = RealBackend::reread_fixed(tool_id, file)?;
+                    let before = text_of(current, path)?;
+                    fixed.insert(
+                        path.clone(),
+                        RealBackend::settle(tool_id, path, &before, reread)?,
+                    );
+                }
+            }
+            Outcome::Kept if batch.len() == 1 => {
+                for path in batch_targets {
+                    fixed.insert(path.clone(), text_of(current, path)?);
+                }
+            }
+            Outcome::Failed(err) if batch.len() == 1 => return Err(err),
+            Outcome::Kept | Outcome::Failed(_) => {
+                for (path, file) in batch_targets.iter().zip(&batch) {
+                    session.stage(current, slice::from_ref(path))?;
+                    let alone = [*file];
+                    let text = match backend.spawn_fix(
+                        route,
+                        tool_id,
+                        tool,
+                        FixFiles {
+                            batch: &alone,
+                            dirs: None,
+                        },
+                        &session.scratch,
+                        names,
+                    )? {
+                        Outcome::Fixed => {
+                            let reread = RealBackend::reread_fixed(tool_id, file)?;
+                            RealBackend::settle(tool_id, path, &text_of(current, path)?, reread)?
+                        }
+                        Outcome::Kept => text_of(current, path)?,
+                        Outcome::Failed(err) => return Err(err),
+                    };
+                    fixed.insert(path.clone(), text);
+                }
+            }
+        }
+    }
+    Ok(fixed)
+}
+
+/// Whether the tool writes CRLF on some hosts, so a source without carriage returns keeps none.
+pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
+    tool_id == "latexindent"
+}
+
+pub(super) fn split_fix(
+    backend: &RealBackend,
+    tool_id: &str,
+    tool: &RealTool,
+    capability: &str,
+    files: FixFiles<'_>,
+    known: &BTreeSet<String>,
+    scratch: &Scratch,
+) -> Result<Option<SplitFix>, RunnerError> {
+    let route = fix_route(tool_id, tool, capability)?;
+    let (accept, crash, extensions, quiet_stderr) = match route {
+        Route::Keep => return Ok(None),
+        Route::Rustfmt => (vec![0i32], &[][..], route.placeholder_extensions(), false),
+        Route::Rewrite(_) if tool_id == "notebook_outputs" => {
+            (vec![0i32], &[][..], route.placeholder_extensions(), false)
+        }
+        Route::Spec {
+            format,
+            placeholders,
+        } => match fix_spec(tool_id, format) {
+            Some(spec) if spec.keep_exit_one => (vec![0i32, 1i32], spec.crash, placeholders, false),
+            Some(spec) => (vec![0i32], spec.crash, placeholders, false),
+            None => {
+                return Err(execution(
+                    tool_id,
+                    format!("{tool_id} fixes have no split plan"),
+                ));
+            }
+        },
+        Route::Scalafix => (vec![0i32, 64i32], &[][..], &[][..], false),
+        Route::AnsibleLint => (vec![0i32, 2i32, 8i32], &[][..], &[][..], false),
+        Route::SwiftFormat | Route::Perltidy => (vec![0i32], &[][..], &[][..], false),
+        Route::MixFormat | Route::Rewrite(_) => (vec![0i32], &[][..], &[][..], true),
+        Route::Sqlfluff => {
+            return Err(execution(
+                tool_id,
+                format!("{tool_id} fixes have no split plan"),
+            ));
+        }
+    };
+    let invocation = backend.fix_invocation(route, tool_id, tool, files, scratch)?;
+    let batch_budget = if SINGLE_FILE_FIXERS.contains(&tool_id) {
+        0
+    } else {
+        invocation
+            .argv
+            .first()
+            .map_or(0, |program| commands::argv_budget(program))
+    };
+    Ok(Some(SplitFix {
+        accept,
+        batch_budget,
+        cell_sources: splices_cells(tool_id),
+        crash: crash.iter().map(|&line| line.to_owned()).collect(),
+        invocation,
+        match_newlines: keeps_source_newlines(tool_id),
+        outputs_only: tool_id == "notebook_outputs",
+        placeholders: placeholders_except(&[], known, extensions)
+            .into_keys()
+            .collect(),
+        quiet_stderr,
+    }))
+}
+
+fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, RunnerError> {
+    current
+        .get(path)
+        .cloned()
+        .ok_or(RunnerError::MissingFile { path: path.clone() })
 }

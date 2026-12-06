@@ -55,6 +55,55 @@ impl Runner for Recorder {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Unit {
+    Bytes,
+    Lines,
+}
+
+pub(crate) struct Truncated {
+    remaining: usize,
+    unit: Unit,
+}
+
+impl Truncated {
+    pub(crate) fn after_bytes(bytes: usize) -> Self {
+        Self {
+            remaining: bytes,
+            unit: Unit::Bytes,
+        }
+    }
+
+    pub(crate) fn after_lines(lines: usize) -> Self {
+        Self {
+            remaining: lines,
+            unit: Unit::Lines,
+        }
+    }
+}
+
+impl Write for Truncated {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    #[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.remaining == 0 {
+            return Err(io::Error::new(ErrorKind::BrokenPipe, "broken pipe"));
+        }
+        let spent = match self.unit {
+            Unit::Bytes => self.remaining.min(bytes.len()),
+            Unit::Lines => bytes.iter().filter(|byte| **byte == b'\n').count(),
+        };
+        self.remaining = self.remaining.saturating_sub(spent);
+        Ok(match self.unit {
+            Unit::Bytes => spent,
+            Unit::Lines => bytes.len(),
+        })
+    }
+}
+
 pub(crate) fn env<'a>(
     root: &'a Path,
     out: &'a mut dyn Write,
@@ -96,55 +145,6 @@ fn spoken(code: i32, out: Vec<u8>, err: Vec<u8>) -> (i32, String, String) {
         String::from_utf8(out).expect("stdout"),
         String::from_utf8(err).expect("stderr"),
     )
-}
-
-#[derive(Clone, Copy)]
-enum Unit {
-    Bytes,
-    Lines,
-}
-
-pub(crate) struct Truncated {
-    remaining: usize,
-    unit: Unit,
-}
-
-impl Truncated {
-    pub(crate) fn after_bytes(bytes: usize) -> Self {
-        Self {
-            remaining: bytes,
-            unit: Unit::Bytes,
-        }
-    }
-
-    pub(crate) fn after_lines(lines: usize) -> Self {
-        Self {
-            remaining: lines,
-            unit: Unit::Lines,
-        }
-    }
-}
-
-impl Write for Truncated {
-    #[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.remaining == 0 {
-            return Err(io::Error::new(ErrorKind::BrokenPipe, "broken pipe"));
-        }
-        let spent = match self.unit {
-            Unit::Bytes => self.remaining.min(bytes.len()),
-            Unit::Lines => bytes.iter().filter(|byte| **byte == b'\n').count(),
-        };
-        self.remaining = self.remaining.saturating_sub(spent);
-        Ok(match self.unit {
-            Unit::Bytes => spent,
-            Unit::Lines => bytes.len(),
-        })
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 pub(crate) fn drift_of(root: &Path) -> Drift {

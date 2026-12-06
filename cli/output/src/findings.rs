@@ -191,6 +191,72 @@ impl DiagnosticEvent {
     }
 }
 
+type PackageKey<'a> = Option<(
+    &'a str,
+    &'a str,
+    &'a Option<Vec<String>>,
+    &'a Option<String>,
+)>;
+
+type RelatedKey<'a> = (
+    &'a str,
+    &'a str,
+    &'a Option<String>,
+    &'a Option<(u64, u64)>,
+    &'a Option<String>,
+    &'a Option<String>,
+);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The notice event.
+pub struct NoticeEvent {
+    /// The code.
+    pub code: String,
+    /// The import.
+    pub import: Option<String>,
+    /// The language.
+    pub language: Option<String>,
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: Option<String>,
+    /// The related command.
+    pub related_command: Option<String>,
+    /// The scope.
+    pub scope: Option<Vec<String>>,
+    /// The severity.
+    pub severity: String,
+}
+
+impl NoticeEvent {
+    fn at_severity(severity: &str, code: &str, message: String) -> Self {
+        Self {
+            code: code.to_owned(),
+            import: None,
+            language: None,
+            message,
+            path: None,
+            related_command: None,
+            scope: None,
+            severity: severity.to_owned(),
+        }
+    }
+
+    #[must_use]
+    /// Implements info.
+    #[inline]
+    pub fn info<M: Into<String>>(code: &str, message: M) -> Self {
+        Self::at_severity("info", code, message.into())
+    }
+
+    #[must_use]
+    /// Implements warning.
+    #[inline]
+    pub fn warning<M: Into<String>>(code: &str, message: M) -> Self {
+        Self::at_severity("warning", code, message.into())
+    }
+}
+
 /// Implements diagnostic event.
 ///
 /// # Errors
@@ -431,28 +497,12 @@ pub fn sort_diagnostics(diagnostics: &mut [DiagnosticEvent]) {
     });
 }
 
-type PackageKey<'a> = Option<(
-    &'a str,
-    &'a str,
-    &'a Option<Vec<String>>,
-    &'a Option<String>,
-)>;
-
 fn package_key(event: &DiagnosticEvent) -> PackageKey<'_> {
     event
         .package
         .as_ref()
         .map(|p| (p.name.as_str(), p.version.as_str(), &p.fixed, &p.license))
 }
-
-type RelatedKey<'a> = (
-    &'a str,
-    &'a str,
-    &'a Option<String>,
-    &'a Option<(u64, u64)>,
-    &'a Option<String>,
-    &'a Option<String>,
-);
 
 fn related_key(event: &DiagnosticEvent) -> Vec<RelatedKey<'_>> {
     event
@@ -469,56 +519,6 @@ fn related_key(event: &DiagnosticEvent) -> Vec<RelatedKey<'_>> {
             )
         })
         .collect()
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The notice event.
-pub struct NoticeEvent {
-    /// The code.
-    pub code: String,
-    /// The import.
-    pub import: Option<String>,
-    /// The language.
-    pub language: Option<String>,
-    /// The message.
-    pub message: String,
-    /// The path.
-    pub path: Option<String>,
-    /// The related command.
-    pub related_command: Option<String>,
-    /// The scope.
-    pub scope: Option<Vec<String>>,
-    /// The severity.
-    pub severity: String,
-}
-
-impl NoticeEvent {
-    fn at_severity(severity: &str, code: &str, message: String) -> Self {
-        Self {
-            code: code.to_owned(),
-            import: None,
-            language: None,
-            message,
-            path: None,
-            related_command: None,
-            scope: None,
-            severity: severity.to_owned(),
-        }
-    }
-
-    #[must_use]
-    /// Implements info.
-    #[inline]
-    pub fn info<M: Into<String>>(code: &str, message: M) -> Self {
-        Self::at_severity("info", code, message.into())
-    }
-
-    #[must_use]
-    /// Implements warning.
-    #[inline]
-    pub fn warning<M: Into<String>>(code: &str, message: M) -> Self {
-        Self::at_severity("warning", code, message.into())
-    }
 }
 
 /// Implements notice event.

@@ -17,6 +17,13 @@ pub(crate) struct Proxies {
 }
 
 impl Proxies {
+    pub(crate) fn for_url(&self, url: &str) -> Result<Option<Proxy>, Error> {
+        let https = url
+            .split_once("://")
+            .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("https"));
+        if https { self.https.clone() } else { Ok(None) }
+    }
+
     pub(crate) fn from_env(env: &dyn Fn(&str) -> Option<String>) -> Self {
         let bypass = first(env, &["no_proxy", "NO_PROXY"])
             .map(|(_, value)| bypass_entries(&value))
@@ -26,13 +33,6 @@ impl Proxies {
                 .map(|(name, value)| proxy(name, &value, &bypass))
                 .transpose(),
         }
-    }
-
-    pub(crate) fn for_url(&self, url: &str) -> Result<Option<Proxy>, Error> {
-        let https = url
-            .split_once("://")
-            .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("https"));
-        if https { self.https.clone() } else { Ok(None) }
     }
 }
 

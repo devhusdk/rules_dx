@@ -13,6 +13,33 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// A consumer archive unpacked into a scratch directory that lives as long as this value.
+pub struct Unpacked {
+    _guard: Box<dyn Any>,
+    /// The dir.
+    pub dir: PathBuf,
+    /// The scratch.
+    pub scratch: PathBuf,
+}
+
+/// One GCC consumer archive and what it must hold, for one CPU architecture.
+pub struct GccArchive<'a> {
+    /// The app.
+    pub app: &'a str,
+    /// The `machine` name every ELF member must report.
+    pub machine: &'a str,
+    /// Every member the archive lists, sorted.
+    pub members: &'a [&'a str],
+    /// Runtimes IDENTITY must list as `(name, version, kind)`.
+    pub runtimes: &'a [[&'a str; 3]],
+    /// The scratch prefix.
+    pub scratch_prefix: &'a str,
+    /// Libraries the app must need and the archive must ship next to it.
+    pub shipped_libs: &'a [&'a str],
+    /// The stdout.
+    pub stdout: &'a str,
+}
+
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 fn must<T, E>(result: Result<T, E>, what: &str) -> T
@@ -30,15 +57,6 @@ pub fn listing(archive: &Path) -> Vec<String> {
         .into_iter()
         .map(|(name, _, _)| name)
         .collect()
-}
-
-/// A consumer archive unpacked into a scratch directory that lives as long as this value.
-pub struct Unpacked {
-    _guard: Box<dyn Any>,
-    /// The dir.
-    pub dir: PathBuf,
-    /// The scratch.
-    pub scratch: PathBuf,
 }
 
 /// Unpacks `archive` under a fresh scratch directory named after `prefix`.
@@ -71,24 +89,6 @@ pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
             })
         })
         .collect()
-}
-
-/// One GCC consumer archive and what it must hold, for one CPU architecture.
-pub struct GccArchive<'a> {
-    /// The app.
-    pub app: &'a str,
-    /// The `machine` name every ELF member must report.
-    pub machine: &'a str,
-    /// Every member the archive lists, sorted.
-    pub members: &'a [&'a str],
-    /// Runtimes IDENTITY must list as `(name, version, kind)`.
-    pub runtimes: &'a [[&'a str; 3]],
-    /// The scratch prefix.
-    pub scratch_prefix: &'a str,
-    /// Libraries the app must need and the archive must ship next to it.
-    pub shipped_libs: &'a [&'a str],
-    /// The stdout.
-    pub stdout: &'a str,
 }
 
 /// Checks that a GCC archive lists the expected members and runs on a clean environment.

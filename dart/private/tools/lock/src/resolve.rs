@@ -7,6 +7,12 @@ use dx_lock::{RESOLVER_TIMEOUT, Scratch};
 use std::env;
 use std::fs;
 
+/// MARKER.
+pub const MARKER: &str = "# dx inputs sha256: ";
+
+/// UPGRADE ALL.
+pub const UPGRADE_ALL: &str = "--upgrade-all";
+
 /// Request.
 pub struct Request {
     /// Check.
@@ -34,6 +40,19 @@ pub enum Outcome {
     Written,
 }
 
+/// Parsed.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Parsed {
+    /// Args.
+    pub args: dx_lock::Args,
+    /// Chmod.
+    pub chmod: PathBuf,
+    /// Dart.
+    pub dart: PathBuf,
+    /// Upgrade.
+    pub upgrade: Option<Vec<String>>,
+}
+
 /// Pub args.
 #[must_use]
 #[inline]
@@ -49,9 +68,6 @@ pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
     args.push("--no-precompile");
     args
 }
-
-/// MARKER.
-pub const MARKER: &str = "# dx inputs sha256: ";
 
 fn recorded(lock: &str) -> Option<&str> {
     lock.lines().find_map(|line| line.strip_prefix(MARKER))
@@ -126,22 +142,6 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let marked = with_marker(&without_marker(&resolved), &digest);
     fs::write(&lock_path, &marked).map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
-}
-
-/// UPGRADE ALL.
-pub const UPGRADE_ALL: &str = "--upgrade-all";
-
-/// Parsed.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Parsed {
-    /// Args.
-    pub args: dx_lock::Args,
-    /// Chmod.
-    pub chmod: PathBuf,
-    /// Dart.
-    pub dart: PathBuf,
-    /// Upgrade.
-    pub upgrade: Option<Vec<String>>,
 }
 
 /// # Errors

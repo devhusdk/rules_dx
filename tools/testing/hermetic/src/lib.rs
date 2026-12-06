@@ -5,6 +5,10 @@
 )]
 
 use core::mem;
+// LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
+
+#[cfg(test)]
+mod tests;
 use core::sync::atomic::AtomicU32;
 use core::sync::atomic::Ordering;
 use dx_nested::compose;
@@ -23,12 +27,13 @@ use std::path;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::process::Command;
-use std::time::Instant;
 
 use dx_nested::compose::{compose_module, write_user_patches};
-use serde_json::{Value, json};
+use std::time::Instant;
 
 use dx_digest::sha256_hex;
+use serde_json::{Value, json};
+
 use dx_process_core::shell::quote as shell_quote;
 
 /// The schema.
@@ -127,55 +132,6 @@ pub const SDK_DIR_PREFIXES: &[(&str, &str)] = &[
     ("/usr/lib", "nvidia-cuda-toolkit"),
 ];
 
-/// Lists the host SDK directories, including versioned LLVM trees.
-#[inline]
-pub fn sdk_candidates() -> Vec<PathBuf> {
-    if cfg!(windows) {
-        return windows_host_dirs();
-    }
-    let mut dirs: Vec<PathBuf> = SDK_DIRS.iter().map(PathBuf::from).collect();
-    for (parent, prefix) in SDK_DIR_PREFIXES {
-        let Ok(entries) = fs::read_dir(parent) else {
-            continue;
-        };
-        let mut found: Vec<PathBuf> = entries
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with(prefix))
-            .map(|entry| entry.path())
-            .collect();
-        found.sort();
-        dirs.extend(found);
-    }
-    dirs
-}
-
-/// The host locations `Isolation::plan_with` probes, so tests can supply fakes.
-#[derive(Debug, Clone)]
-pub struct HostPaths {
-    /// The ip candidates.
-    pub ip_candidates: Vec<PathBuf>,
-    /// The sdk candidates.
-    pub sdk_candidates: Vec<PathBuf>,
-    /// The tool dirs.
-    pub tool_dirs: Vec<PathBuf>,
-}
-
-impl HostPaths {
-    /// Reads the live host: the real iproute2, SDK and tool locations.
-    #[inline]
-    pub fn detect() -> Self {
-        Self {
-            ip_candidates: IP_CANDIDATES.iter().map(PathBuf::from).collect(),
-            sdk_candidates: sdk_candidates(),
-            tool_dirs: if cfg!(windows) {
-                windows_host_dirs()
-            } else {
-                TOOL_DIRS.iter().map(PathBuf::from).collect()
-            },
-        }
-    }
-}
-
 /// The home config.
 pub const HOME_CONFIG: &[&str] = &[
     ".bazelrc",
@@ -205,6 +161,1094 @@ pub const SHIM_NAME: &str = if cfg!(windows) {
 } else {
     "ambient-tool"
 };
+
+/// The ambient marker.
+pub const AMBIENT_MARKER: &str = "dx-hermetic: undeclared ambient tool";
+
+/// The network marker.
+pub const NETWORK_MARKER: &str = "Network is unreachable";
+
+/// The home marker.
+pub const HOME_MARKER: &str = "dx-hermetic: home config absent";
+
+/// Host variables a Windows action still needs: the system root and the Visual Studio locations Bazel reads.
+pub const WINDOWS_PASSTHROUGH: &[&str] = &[
+    "SystemRoot",
+    "windir",
+    "ComSpec",
+    "PATHEXT",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramData",
+    "BAZEL_VC",
+    "BAZEL_VC_FULL_VERSION",
+    "BAZEL_LLVM",
+];
+
+/// The appcontainer env.
+pub const APPCONTAINER_ENV: &str = "DX_HERMETIC_APPCONTAINER";
+
+/// The macos denied marker.
+pub const MACOS_DENIED_MARKER: &str = "Operation not permitted";
+
+/// WSAEACCES, which an `AppContainer` without network capabilities gets from connect.
+pub const WINDOWS_DENIED_MARKER: &str = "os error 10013";
+
+/// The miss marker.
+pub const MISS_MARKER: &str = "Unknown host";
+
+/// The bash Bazel's repository rules run `patch_cmds` with.
+pub const UNIX_BAZEL_SH: &str = "BAZEL_SH=/bin/bash";
+
+/// The arguments before the command a Unix probe records: `env -i`, its variables, `sh -c SCRIPT` and the workspace.
+const UNIX_ENV_PREFIX: usize = 11;
+
+/// The home rc.
+pub const HOME_RC: &str = "build --action_env=DX_HOME_CONFIG=present\n";
+
+/// The leaks package.
+pub const LEAKS_PACKAGE: &str = "dx_hermetic_leaks";
+
+/// The required probes.
+pub const REQUIRED_PROBES: &[&str] = &[
+    "fetch",
+    "hermetic_test",
+    "artifacts",
+    "ambient_tool",
+    "network",
+    "home_config",
+    "home_config_control",
+    "cache_miss",
+];
+
+/// Probes that run dx itself inside the isolation, once the manifest names coverage patterns.
+pub const DX_PROBES: &[&str] = &["dx_generate_check", "dx_coverage"];
+
+const COMMON_FLAGS: &[&str] = &["--noshow_progress", "--color=no", "--curses=no"];
+
+const ACTION_FLAGS: &[&str] = &[
+    "--incompatible_strict_action_env",
+    "--sandbox_default_allow_network=false",
+];
+
+static NULL: Value = Value::Null;
+
+const NATIVE_LANGUAGES: [&str; 6] = ["appimage", "c", "cpp", "cuda", "rust", "zig"];
+
+const APPLE_SUPPORT_SKIP: [(&str, &str); 1] = [("apple_support", "toolchains_gate.patch")];
+
+/// The longest command line a Windows run account accepts.
+pub const COMMAND_LINE_LIMIT: usize = 1024;
+
+/// The host locations `Isolation::plan_with` probes, so tests can supply fakes.
+#[derive(Debug, Clone)]
+pub struct HostPaths {
+    /// The ip candidates.
+    pub ip_candidates: Vec<PathBuf>,
+    /// The sdk candidates.
+    pub sdk_candidates: Vec<PathBuf>,
+    /// The tool dirs.
+    pub tool_dirs: Vec<PathBuf>,
+}
+
+impl HostPaths {
+    /// Reads the live host: the real iproute2, SDK and tool locations.
+    #[inline]
+    pub fn detect() -> Self {
+        Self {
+            ip_candidates: IP_CANDIDATES.iter().map(PathBuf::from).collect(),
+            sdk_candidates: sdk_candidates(),
+            tool_dirs: if cfg!(windows) {
+                windows_host_dirs()
+            } else {
+                TOOL_DIRS.iter().map(PathBuf::from).collect()
+            },
+        }
+    }
+}
+
+/// How a probe starts on Windows, where the environment and directory are set on the process instead of by `env` and `sh`.
+pub struct WindowsRun {
+    /// The env.
+    pub env: Vec<(String, String)>,
+    /// Where Bazel writes its `command-*.profile.gz` traces.
+    pub output_base: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The manifest.
+pub struct Manifest {
+    /// The bazelversion.
+    pub bazelversion: PathBuf,
+    /// The compiler.
+    pub compiler: Option<(String, String)>,
+    /// The coverage.
+    pub coverage: Vec<String>,
+    /// The covered.
+    pub covered: Vec<String>,
+    /// The dx.
+    pub dx: PathBuf,
+    /// The failures.
+    pub failures: Vec<(String, String)>,
+    /// The fetch fails.
+    pub fetch_fails: bool,
+    /// The files.
+    pub files: Vec<(PathBuf, String)>,
+    /// The generate.
+    pub generate: bool,
+    /// The label.
+    pub label: String,
+    /// The languages.
+    pub languages: Vec<String>,
+    /// The lint findings.
+    pub lint_findings: Vec<(String, u64)>,
+    /// The module.
+    pub module: String,
+    /// The module file.
+    pub module_file: PathBuf,
+    /// The module fragment.
+    pub module_fragment: Option<PathBuf>,
+    /// The patterns.
+    pub patterns: Vec<String>,
+    /// The platform.
+    pub platform: String,
+    /// The repo name.
+    pub repo_name: String,
+    /// The workspace dir.
+    pub workspace_dir: String,
+}
+
+impl Manifest {
+    /// Whether the qualification builds with the host's Visual Studio toolchain rules.
+    #[must_use]
+    #[inline]
+    pub fn is_msvc(&self) -> bool {
+        self.compiler
+            .as_ref()
+            .is_some_and(|(name, _)| name == "msvc")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The expect.
+pub enum Expect {
+    /// The fail case.
+    Fail(String),
+    /// Exit 0, or exit 1 when the linter reported findings.
+    Findings,
+    /// The pass case.
+    Pass,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The net.
+pub enum Net {
+    /// The allowed case.
+    Allowed,
+    /// The denied case.
+    Denied,
+}
+
+#[derive(Debug, Clone, Default)]
+/// The isolation.
+pub struct Isolation {
+    /// Paths the Windows user backend must not read, even where the account could.
+    pub denies: Vec<PathBuf>,
+    /// The gid.
+    pub gid: u32,
+    /// The paths the Windows run may use: everything the run itself needs.
+    pub grants: Vec<PathBuf>,
+    /// The local group that holds the grants and denies on Windows, set up once by `AclGroup`.
+    pub group: Option<String>,
+    /// The home dirs.
+    pub home_dirs: Vec<PathBuf>,
+    /// The home files.
+    pub home_files: Vec<PathBuf>,
+    /// The ip.
+    pub ip: PathBuf,
+    /// The Windows launcher, from `DX_HERMETIC_APPCONTAINER`.
+    pub launcher: PathBuf,
+    /// The sdk dirs.
+    pub sdk_dirs: Vec<PathBuf>,
+    /// The shim.
+    pub shim: PathBuf,
+    /// The tools.
+    pub tools: Vec<PathBuf>,
+    /// The uid.
+    pub uid: u32,
+}
+
+impl Isolation {
+    /// Wraps one command in fresh user, mount and, when denied, network namespaces.
+    #[must_use]
+    #[inline]
+    pub fn command(&self, net: Net, inner: &[String]) -> Command {
+        if cfg!(target_os = "macos") {
+            return self.macos_command(net, inner);
+        }
+        if cfg!(windows) {
+            return self.windows_command(net, inner);
+        }
+        let mut command = Command::new("/usr/bin/unshare");
+        let _unused3 = command.env_clear();
+        let _unused4 = command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
+        let _unused5 = command.args(["--user", "--map-root-user", "--mount"]);
+        if net == Net::Denied {
+            let _unused6 = command.arg("--net");
+        }
+        let _unused7 = command.args(["--", "/bin/sh", "-c", &self.script(net), "dx-hermetic"]);
+        let _unused8 = command.args(inner);
+        command
+    }
+
+    /// Plans the masks for the live host; see `plan_with` for the injectable form.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the operation fails.
+    #[inline]
+    pub fn plan(shim: &Path, keep: &[PathBuf], home: Option<&Path>) -> Result<Self, String> {
+        Self::plan_with(&HostPaths::detect(), shim, keep, home)
+    }
+
+    /// Plans the masks against the given host locations, keeping every path the run needs.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the operation fails.
+    #[inline]
+    pub fn plan_with(
+        host: &HostPaths,
+        shim: &Path,
+        keep: &[PathBuf],
+        home: Option<&Path>,
+    ) -> Result<Self, String> {
+        let (uid, gid) = real_ids()?;
+        let ip = if cfg!(any(target_os = "macos", windows)) {
+            PathBuf::new()
+        } else {
+            host.ip_candidates
+                .iter()
+                .find(|path| path.is_file())
+                .cloned()
+                .ok_or("namespace isolation needs ip from iproute2 to raise loopback")?
+        };
+        let kept = |path: &Path| keep.iter().any(|needed| covers(path, needed));
+        let sdk_dirs: Vec<PathBuf> = host
+            .sdk_candidates
+            .iter()
+            .filter(|dir| dir.is_dir() && !kept(dir))
+            .cloned()
+            .collect();
+        let tools = ambient_tools(&host.tool_dirs, AMBIENT_TOOLS)
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| !sdk_dirs.iter().any(|dir| covers(dir, path)) && !kept(path))
+            .collect();
+        let mut home_dirs = Vec::new();
+        let mut home_files = Vec::new();
+        if let Some(home) = home {
+            for entry in HOME_CONFIG {
+                let path = home.join(entry);
+                let Ok(meta) = fs::metadata(&path) else {
+                    continue;
+                };
+                if kept(&path) {
+                    continue;
+                }
+                if meta.is_dir() {
+                    home_dirs.push(path);
+                } else {
+                    home_files.push(path);
+                }
+            }
+        }
+        let mut isolation = Self {
+            denies: Vec::new(),
+            gid,
+            grants: keep.to_vec(),
+            group: None,
+            home_dirs,
+            home_files,
+            ip,
+            launcher: env::var_os(APPCONTAINER_ENV)
+                .map(PathBuf::from)
+                .unwrap_or_default(),
+            sdk_dirs,
+            shim: shim.to_path_buf(),
+            tools,
+            uid,
+        };
+        if cfg!(windows) {
+            isolation.denies = isolation.windows_denies();
+        }
+        Ok(isolation)
+    }
+
+    /// Returns the namespace setup script; "$@" is the command run as the real user.
+    #[must_use]
+    #[inline]
+    pub fn script(&self, net: Net) -> String {
+        let mut lines = vec!["set -eu".to_owned()];
+        if net == Net::Denied {
+            lines.push(format!(
+                "{} link set lo up",
+                shell_quote(&self.ip.to_string_lossy())
+            ));
+        }
+        for dir in self.sdk_dirs.iter().chain(&self.home_dirs) {
+            lines.push(format!(
+                "mount -t tmpfs dx-hermetic {}",
+                shell_quote(&dir.to_string_lossy())
+            ));
+        }
+        for file in &self.home_files {
+            lines.push(format!(
+                "mount --bind /dev/null {}",
+                shell_quote(&file.to_string_lossy())
+            ));
+        }
+        for tool in &self.tools {
+            lines.push(format!(
+                "mount --bind {} {}",
+                shell_quote(&self.shim.to_string_lossy()),
+                shell_quote(&tool.to_string_lossy())
+            ));
+        }
+        lines.push(format!(
+            "exec unshare --user --map-user={} --map-group={} -- \"$@\"",
+            self.uid, self.gid
+        ));
+        format!("{}\n", lines.join("\n"))
+    }
+
+    /// The planned SDK, home and tool paths the Windows run must not read, minus anything
+    /// that holds or sits inside a grant, since a deny beats any grant.
+    #[must_use]
+    #[inline]
+    pub fn windows_denies(&self) -> Vec<PathBuf> {
+        let mut denies: Vec<PathBuf> = Vec::new();
+        for path in self
+            .sdk_dirs
+            .iter()
+            .chain(&self.home_dirs)
+            .chain(&self.home_files)
+            .chain(&self.tools)
+        {
+            let touches_grant = self
+                .grants
+                .iter()
+                .any(|grant| covers(path, grant) || covers(grant, path));
+            if !touches_grant && !denies.iter().any(|deny| covers(deny, path)) {
+                denies.push(path.clone());
+            }
+        }
+        denies
+    }
+}
+
+impl Isolation {
+    fn deny_args(&self, command: &mut Command) {
+        for deny in &self.denies {
+            let _unused18 = command.arg("--deny");
+            let _unused19 = command.arg(dx_path::without_verbatim(deny));
+        }
+    }
+
+    fn grant_args(&self, command: &mut Command) {
+        for grant in &self.grants {
+            let _unused16 = command.arg("--grant");
+            let _unused17 = command.arg(dx_path::without_verbatim(grant));
+        }
+    }
+
+    /// Wraps one command in a macOS `sandbox-exec` profile.
+    #[must_use]
+    #[inline]
+    pub fn macos_command(&self, net: Net, inner: &[String]) -> Command {
+        let mut command = Command::new("/usr/bin/sandbox-exec");
+        let _unused20 = command.env_clear();
+        let _unused21 = command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
+        let _unused22 = command.args(["-p", &self.macos_profile(net), "--"]);
+        let _unused23 = command.args(inner);
+        command
+    }
+
+    /// The macOS sandbox profile: network denied except loopback when asked, planned paths hidden.
+    #[must_use]
+    #[inline]
+    pub fn macos_profile(&self, net: Net) -> String {
+        let mut profile = "(version 1)(allow default)".to_owned();
+        if net == Net::Denied {
+            profile.push_str("(deny network*)(allow network-outbound (remote ip \"localhost:*\"))(allow network-bind network-inbound (local ip \"localhost:*\"))(allow network* (remote unix-socket))(allow network* (local unix-socket))");
+        }
+        for dir in self.sdk_dirs.iter().chain(&self.home_dirs) {
+            profile.push_str(&format!(
+                "(deny file-read* (subpath \"{}\"))",
+                profile_path(dir)
+            ));
+        }
+        for file in &self.home_files {
+            profile.push_str(&format!(
+                "(deny file-read* (literal \"{}\"))",
+                profile_path(file)
+            ));
+        }
+        for tool in &self.tools {
+            profile.push_str(&format!(
+                "(deny process-exec (literal \"{}\"))",
+                profile_path(tool)
+            ));
+        }
+        profile
+    }
+
+    /// Wraps one command in a per-run throwaway Windows account made by the launcher.
+    #[inline]
+    pub fn windows_command(&self, net: Net, inner: &[String]) -> Command {
+        static RUNS: AtomicU32 = AtomicU32::new(0);
+        let run = RUNS.fetch_add(1, Ordering::Relaxed);
+        let mut command = Command::new(&self.launcher);
+        let _unused9 = command.args([
+            "--name",
+            &format!("dx-hermetic-{}-{run}", process::id()),
+            "--backend",
+            "user",
+        ]);
+        if net == Net::Allowed {
+            let _unused10 = command.arg("--net");
+        }
+        if let Some(group) = &self.group {
+            let _unused11 = command.args(["--group", group]);
+        } else {
+            self.grant_args(&mut command);
+            self.deny_args(&mut command);
+        }
+        let _unused12 = command.arg("--");
+        let _unused13 = command.args(inner);
+        command
+    }
+
+    /// The launcher command that gives the group its grants (`--setup-group`) or takes them away
+    /// and deletes it (`--teardown-group`).
+    #[must_use]
+    #[inline]
+    pub fn windows_group_command(&self, mode: &str, group: &str) -> Command {
+        let mut command = Command::new(&self.launcher);
+        let _unused14 = command.args(["--backend", "user", mode, group]);
+        self.grant_args(&mut command);
+        command
+    }
+
+    /// The launcher command that puts the denies on the shared `dxh-host` group
+    /// (`--ensure-host-denies`) or takes them off (`--remove-host-denies`).
+    #[must_use]
+    #[inline]
+    pub fn windows_host_command(&self, mode: &str) -> Command {
+        let mut command = Command::new(&self.launcher);
+        let _unused15 = command.args(["--backend", "user", mode]);
+        self.deny_args(&mut command);
+        command
+    }
+}
+
+/// A Windows local group holding the grants for every run of one qualification. Setting the
+/// inherited entries once, while the root is nearly empty, spares each run from rewriting the
+/// ACLs of whole trees. The denies go on the shared `dxh-host` group, which keeps them between
+/// qualifications, so a tree that already has them is not walked again. Dropping it removes the
+/// grants and the group.
+pub struct AclGroup {
+    isolation: Isolation,
+    name: String,
+    out: PathBuf,
+}
+
+impl AclGroup {
+    /// Creates the group and points `isolation` at it. The time spent on each path, at setup and
+    /// at teardown, goes to `out`'s timeline.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the operation fails.
+    #[inline]
+    pub fn setup(isolation: &mut Isolation, name: &str, out: &Path) -> Result<Self, String> {
+        for (command, group) in [
+            (
+                isolation.windows_host_command("--ensure-host-denies"),
+                "dxh-host",
+            ),
+            (isolation.windows_group_command("--setup-group", name), name),
+        ] {
+            let outcome = capture(command)?;
+            for line in outcome.stdout.lines() {
+                timeline(out, line);
+            }
+            if outcome.exit != 0i32 {
+                return Err(format!(
+                    "cannot set up the ACL group {group} (exit {}): {}",
+                    outcome.exit,
+                    outcome.stderr.trim()
+                ));
+            }
+        }
+        isolation.group = Some(name.to_owned());
+        Ok(Self {
+            isolation: isolation.clone(),
+            name: name.to_owned(),
+            out: out.to_owned(),
+        })
+    }
+}
+
+impl Drop for AclGroup {
+    #[inline]
+    fn drop(&mut self) {
+        let started = Instant::now();
+        let command = self
+            .isolation
+            .windows_group_command("--teardown-group", &self.name);
+        let outcome = capture(command);
+        if let Ok(outcome) = &outcome {
+            for line in outcome.stdout.lines() {
+                timeline(&self.out, line);
+            }
+        }
+        timeline(
+            &self.out,
+            &format!("acl teardown: {}s", started.elapsed().as_secs()),
+        );
+        match outcome {
+            Ok(outcome) if outcome.exit == 0i32 => {}
+            Ok(outcome) => eprintln!(
+                "cannot remove the ACL group {}: {}",
+                self.name,
+                outcome.stderr.trim()
+            ),
+            Err(err) => eprintln!("cannot remove the ACL group {}: {err}", self.name),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+/// The outcome.
+pub struct Outcome {
+    /// The exit.
+    pub exit: i32,
+    /// The stderr.
+    pub stderr: String,
+    /// The stdout.
+    pub stdout: String,
+}
+
+/// The probe.
+pub struct Probe<'a> {
+    /// The command.
+    pub command: &'static str,
+    /// The expect.
+    pub expect: Expect,
+    /// The extra.
+    pub extra: Vec<String>,
+    /// The home.
+    pub home: &'a Path,
+    /// The name.
+    pub name: String,
+    /// The net.
+    pub net: Net,
+    /// The output root.
+    pub output_root: &'a Path,
+    /// The repos.
+    pub repos: &'a Path,
+    /// The targets.
+    pub targets: Vec<String>,
+}
+
+/// The dx run.
+pub struct DxRun<'a> {
+    /// The command.
+    pub command: &'a str,
+    /// The home.
+    pub home: &'a Path,
+    /// The name.
+    pub name: &'a str,
+    /// The net.
+    pub net: Net,
+    /// The output root.
+    pub output_root: &'a Path,
+    /// The repos.
+    pub repos: &'a Path,
+    /// The targets.
+    pub targets: &'a [String],
+}
+
+struct Exec<'a> {
+    argv: &'a [String],
+    expect: &'a Expect,
+    home: &'a Path,
+    name: &'a str,
+    net: Net,
+    recorded: Vec<String>,
+    windows: Option<WindowsRun>,
+}
+
+/// The session.
+pub struct Session {
+    /// The absolute pinned coreutils applet directory; empty on Windows.
+    pub applets: PathBuf,
+    /// The MSYS bash the Windows Bazel runs genrules with.
+    pub bash: Option<PathBuf>,
+    /// The binary every probe runs: bazelisk, or on Windows the Bazel it resolved.
+    pub bazel: PathBuf,
+    /// The bazelisk.
+    pub bazelisk: PathBuf,
+    /// The bazelisk home.
+    pub bazelisk_home: PathBuf,
+    /// The isolation.
+    pub isolation: Isolation,
+    /// The manifest.
+    pub manifest: Manifest,
+    /// The out.
+    pub out: PathBuf,
+    /// The probes.
+    pub probes: Vec<Value>,
+    /// The root.
+    pub root: PathBuf,
+    /// The source.
+    pub source: PathBuf,
+    /// The workspace.
+    pub workspace: PathBuf,
+}
+
+impl Session {
+    fn action_path(&self) -> String {
+        action_path(
+            env::var("SystemRoot").ok().as_deref(),
+            Some(&self.root.join("bin").join("shims")),
+            &self.applets,
+        )
+    }
+
+    fn bazel_argv(&self, probe: &Probe<'_>) -> Vec<String> {
+        let mut argv = vec![
+            "/usr/bin/env".to_owned(),
+            "-i".to_owned(),
+            format!("HOME={}", probe.home.display()),
+            format!("PATH={}", self.applets.display()),
+            format!("BAZELISK_HOME={}", self.bazelisk_home.display()),
+            format!("XDG_CACHE_HOME={}", cache_home(probe.output_root).display()),
+            UNIX_BAZEL_SH.to_owned(),
+            "/bin/sh".to_owned(),
+            "-c".to_owned(),
+            "cd \"$0\" && \"$@\"; rc=$?; \"$1\" \"$2\" \"$3\" \"$4\" shutdown >/dev/null 2>&1; exit $rc"
+                .to_owned(),
+            self.workspace.to_string_lossy().into_owned(),
+        ];
+        argv.extend(self.bazel_tail(probe));
+        argv
+    }
+
+    // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
+    /// Puts a `bazel` that runs the resolved bazelisk on dx's PATH. On Windows it is the
+    /// bazelisk binary itself, since dx only finds `.exe` files there; `run_dx` passes the
+    /// startup flags instead.
+    fn bazel_bin(&self, output_root: &Path) -> Result<PathBuf, String> {
+        let dir = self.root.join("bin").join("path");
+        fs::create_dir_all(&dir)
+            .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
+        if cfg!(windows) {
+            let dest = dir.join("bazel.exe");
+            if !dest.exists() {
+                fs::hard_link(&self.bazel, &dest)
+                    .or_else(|_| fs::copy(&self.bazel, &dest).map(drop))
+                    .map_err(|err| format!("cannot link {}: {err}", dest.display()))?;
+            }
+            return Ok(dir);
+        }
+        let flags: Vec<String> = startup_flags(output_root)
+            .iter()
+            .map(|flag| shell_quote(flag))
+            .collect();
+        let script = format!(
+            "#!/bin/sh\nexec {} {} \"$@\"\n",
+            shell_quote(&self.bazel.to_string_lossy()),
+            flags.join(" ")
+        );
+        let bazel = dir.join("bazel");
+        write(&bazel, &script)?;
+        executable(&bazel)?;
+        Ok(dir)
+    }
+
+    /// The bazelisk command line of one probe, without the process wrapper. Build-like
+    /// verbs carry the settings and disk cache dx adds, so dx reuses the probe builds.
+    fn bazel_tail(&self, probe: &Probe<'_>) -> Vec<String> {
+        let mut argv = vec![self.bazel.to_string_lossy().into_owned()];
+        argv.extend(startup_flags(probe.output_root));
+        argv.extend([
+            "--max_idle_secs=60".to_owned(),
+            probe.command.to_owned(),
+            format!("--repository_cache={}", probe.repos.display()),
+        ]);
+        argv.extend(COMMON_FLAGS.iter().map(|flag| (*flag).to_owned()));
+        let analyzes = probe.command != "mod";
+        if analyzes {
+            argv.extend(ACTION_FLAGS.iter().map(|flag| (*flag).to_owned()));
+        }
+        if dx_process::takes_shared_settings(probe.command) && self.rust_settings() {
+            argv.extend(dx_process::head_settings(&self.manifest.repo_name));
+        }
+        argv.extend(self.dx_verb_options(probe.home, probe.output_root, probe.command));
+        if analyzes {
+            argv.extend(self.platform_flag());
+            argv.extend(self.shell_flag());
+        }
+        argv.extend(probe.extra.iter().cloned());
+        if !probe.targets.is_empty() {
+            argv.push("--".to_owned());
+            argv.extend(probe.targets.iter().cloned());
+        }
+        argv
+    }
+
+    /// The cache and gc flags dx adds after `command` for this home and output root.
+    fn dx_verb_options(&self, home: &Path, output_root: &Path, command: &str) -> Vec<String> {
+        use dx_process::rc;
+        let cache = cache_home(output_root);
+        let env_get = |key: &str| match key {
+            "HOME" => Some(home.to_string_lossy().into_owned()),
+            "XDG_CACHE_HOME" => Some(cache.to_string_lossy().into_owned()),
+            _ => None,
+        };
+        let read = |path: &Path| fs::read_to_string(path).ok();
+        rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
+            command,
+            None,
+            &[],
+        )
+    }
+
+    fn execute(&mut self, exec: Exec<'_>) -> Result<Outcome, String> {
+        let Exec {
+            name,
+            net,
+            home,
+            argv,
+            recorded,
+            expect,
+            windows,
+        } = exec;
+        let started = Instant::now();
+        let outcome = match windows {
+            Some(run) => {
+                let mut command = self.isolation.command(net, argv);
+                let _unused24 = command
+                    .env_clear()
+                    .envs(run.env)
+                    .current_dir(&self.workspace);
+                // The launcher's kill-on-close job ends the Bazel server, so no shutdown launch.
+                let outcome = capture(command)?;
+                timeline(
+                    &self.out,
+                    &format!("{name}: {}s", started.elapsed().as_secs()),
+                );
+                copy_latest_profile(
+                    &run.output_base,
+                    &self.out.join("logs").join(format!("{name}.profile.gz")),
+                );
+                outcome
+            }
+            None => capture(self.isolation.command(net, argv))?,
+        };
+        let seconds = started.elapsed().as_secs();
+        let log = format!("{}{}", outcome.stdout, outcome.stderr);
+        let logs = self.out.join("logs");
+        fs::create_dir_all(&logs).map_err(|err| format!("cannot create logs: {err}"))?;
+        let log_path = logs.join(format!("{name}.log"));
+        fs::write(&log_path, &log)
+            .map_err(|err| format!("cannot write {}: {err}", log_path.display()))?;
+        let checked = verdict(expect, outcome.exit, &log);
+        let (expected, marker) = match expect {
+            Expect::Pass | Expect::Findings => ("pass", ""),
+            Expect::Fail(marker) => ("fail", marker.as_str()),
+        };
+        self.probes.push(json!({
+            "name": name,
+            "network": if net == Net::Denied { "denied" } else { "allowed" },
+            "home": home.to_string_lossy(),
+            "argv": recorded,
+            "expect": expected,
+            "marker": marker,
+            "exit": outcome.exit,
+            "seconds": seconds,
+            "log": format!("logs/{name}.log"),
+            "verdict": if checked.is_ok() { "ok" } else { "wrong" },
+            "detail": checked.as_ref().err().cloned().unwrap_or_default(),
+        }));
+        checked.map_err(|err| {
+            let lines: Vec<&str> = log.lines().collect();
+            let log_tail = lines
+                .get(lines.len().saturating_sub(40)..)
+                .unwrap_or_default()
+                .join("\n");
+            let module =
+                fs::read_to_string(self.workspace.join("MODULE.bazel")).unwrap_or_default();
+            let testlogs = dx_testing::copy_test_logs(
+                &self.workspace.join("bazel-testlogs"),
+                &logs.join(name).join("testlogs"),
+            );
+            format!(
+                "probe {name} {err}; see {}\nlog tail:\n{}\nconsumer MODULE.bazel:\n{module}{testlogs}",
+                log_path.display(),
+                log_tail
+            )
+        })?;
+        Ok(outcome)
+    }
+
+    /// The targets of the `hermetic_test` probe. With coverage targets it also
+    /// builds the `generate_check` binary, so `dx_generate_check` only runs it.
+    #[must_use]
+    #[inline]
+    pub fn hermetic_test_targets(&self) -> Vec<String> {
+        let mut targets = self.manifest.patterns.clone();
+        if !self.manifest.coverage.is_empty() {
+            targets.push(format!("@{}//dx:generate_check", self.manifest.repo_name));
+        }
+        targets
+    }
+
+    fn platform_flag(&self) -> Option<String> {
+        Some(self.manifest.platform.as_str())
+            .filter(|platform| !platform.is_empty())
+            .map(|platform| format!("--platforms={platform}"))
+    }
+
+    /// Runs one probe, logs it and records its verdict.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the operation fails.
+    #[inline]
+    pub fn run(&mut self, probe: &Probe<'_>) -> Result<Outcome, String> {
+        if cfg!(windows) {
+            let argv = self.bazel_tail(probe);
+            let mut env = self.windows_env(probe.home, &self.action_path());
+            env.push(xdg_cache_home(probe.output_root));
+            let run = WindowsRun {
+                env,
+                output_base: PathBuf::from(windows_output_base(probe.output_root)),
+            };
+            return self.execute(Exec {
+                argv: &argv,
+                expect: &probe.expect,
+                home: probe.home,
+                name: &probe.name,
+                net: probe.net,
+                recorded: argv.clone(),
+                windows: Some(run),
+            });
+        }
+        let argv = self.bazel_argv(probe);
+        let recorded = argv.get(UNIX_ENV_PREFIX..).unwrap_or_default().to_vec();
+        self.execute(Exec {
+            argv: &argv,
+            expect: &probe.expect,
+            home: probe.home,
+            name: &probe.name,
+            net: probe.net,
+            recorded,
+            windows: None,
+        })
+    }
+
+    /// Runs the dx binary on `targets` with `bazel` on its PATH.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the operation fails.
+    #[inline]
+    pub fn run_dx(&mut self, run: &DxRun<'_>) -> Result<Outcome, String> {
+        let DxRun {
+            name,
+            net,
+            command,
+            targets,
+            home,
+            output_root,
+            repos,
+        } = *run;
+        let bin = self.bazel_bin(output_root)?;
+        let mut args = vec![command.to_owned()];
+        args.extend(targets.iter().cloned());
+        if command == "lint" {
+            args.extend(["--output".to_owned(), "json".to_owned()]);
+        }
+        if name == "dx_generate" {
+            args.push("--apply".to_owned());
+        }
+        if name == "dx_generate_check" {
+            args.push("--diff".to_owned());
+        }
+        args.extend(dx_startup_options(output_root, cfg!(windows)));
+        args.extend([
+            "--".to_owned(),
+            format!("--repository_cache={}", repos.display()),
+        ]);
+        if net == Net::Denied {
+            args.push("--repository_disable_download".to_owned());
+        }
+        args.extend(
+            COMMON_FLAGS
+                .iter()
+                .chain(ACTION_FLAGS)
+                .map(|flag| (*flag).to_owned()),
+        );
+        args.extend(self.platform_flag());
+        args.extend(self.shell_flag());
+        if cfg!(windows) {
+            let path = dx_windows_path(&bin, self.bash.as_deref(), &self.action_path());
+            let mut invocation = vec![self.manifest.dx.to_string_lossy().into_owned()];
+            invocation.extend(args);
+            let expect = if command == "lint" {
+                Expect::Findings
+            } else {
+                Expect::Pass
+            };
+            let mut env = self.windows_env(home, &path);
+            env.push(xdg_cache_home(output_root));
+            let windows_run = WindowsRun {
+                env,
+                output_base: PathBuf::from(windows_output_base(output_root)),
+            };
+            return self.execute(Exec {
+                argv: &invocation,
+                expect: &expect,
+                home,
+                name,
+                net,
+                recorded: invocation.clone(),
+                windows: Some(windows_run),
+            });
+        }
+        let mut invocation = vec![
+            "/usr/bin/env".to_owned(),
+            "-i".to_owned(),
+            format!("HOME={}", home.display()),
+            format!("PATH={}:{}", bin.display(), self.applets.display()),
+            format!("BAZELISK_HOME={}", self.bazelisk_home.display()),
+            format!("XDG_CACHE_HOME={}", cache_home(output_root).display()),
+            UNIX_BAZEL_SH.to_owned(),
+            "/bin/sh".to_owned(),
+            "-c".to_owned(),
+            "cd \"$0\" && \"$@\"; rc=$?; bazel --max_idle_secs=60 shutdown >/dev/null 2>&1; exit $rc"
+                .to_owned(),
+            self.workspace.to_string_lossy().into_owned(),
+            self.manifest.dx.to_string_lossy().into_owned(),
+        ];
+        invocation.extend(args);
+        let recorded = invocation
+            .get(UNIX_ENV_PREFIX..)
+            .unwrap_or_default()
+            .to_vec();
+        // Lint exits 1 when it reports findings, which the manifest then compares.
+        let expect = if command == "lint" {
+            Expect::Findings
+        } else {
+            Expect::Pass
+        };
+        self.execute(Exec {
+            argv: &invocation,
+            expect: &expect,
+            home,
+            name,
+            net,
+            recorded,
+            windows: None,
+        })
+    }
+
+    /// Whether the consumer's generated preset sets the shared settings, as dx reads it.
+    fn rust_settings(&self) -> bool {
+        fs::read_to_string(self.workspace.join(dx_preset::PRESET_FILE))
+            .is_ok_and(|text| dx_process::preset_sets_settings(&text, &self.manifest.repo_name))
+    }
+
+    fn shell_flag(&self) -> Option<String> {
+        self.bash
+            .as_ref()
+            .filter(|_| cfg!(windows))
+            .map(|bash| format!("--shell_executable={}", bash.display()))
+    }
+
+    /// The environment a Windows action gets: nothing inherited but the system and toolchain variables.
+    #[must_use]
+    #[inline]
+    pub fn windows_env(&self, home: &Path, path: &str) -> Vec<(String, String)> {
+        if !cfg!(windows) {
+            return Vec::new();
+        }
+        let temp = self.root.join("tmp");
+        if let Err(err) = fs::create_dir_all(&temp) {
+            eprintln!("cannot create {}: {err}", temp.display());
+        }
+        let mut env = vec![
+            ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+            (
+                "USERPROFILE".to_owned(),
+                home.to_string_lossy().into_owned(),
+            ),
+            ("PATH".to_owned(), path.to_owned()),
+            (
+                "BAZELISK_HOME".to_owned(),
+                self.bazelisk_home.to_string_lossy().into_owned(),
+            ),
+            ("TEMP".to_owned(), temp.to_string_lossy().into_owned()),
+            ("TMP".to_owned(), temp.to_string_lossy().into_owned()),
+        ];
+        for key in windows_passthrough(self.manifest.is_msvc()) {
+            if let Ok(value) = env::var(key) {
+                env.push((key.to_owned(), value));
+            }
+        }
+        if let Some(bash) = &self.bash {
+            env.push(("BAZEL_SH".to_owned(), bash.to_string_lossy().into_owned()));
+        }
+        env
+    }
+    // LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
+}
+
+/// One source file of a coverage report with its line counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoveredSource {
+    /// The lines found.
+    pub lines_found: u64,
+    /// The lines hit.
+    pub lines_hit: u64,
+    /// The path.
+    pub path: String,
+}
+
+/// Lists the host SDK directories, including versioned LLVM trees.
+#[inline]
+pub fn sdk_candidates() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return windows_host_dirs();
+    }
+    let mut dirs: Vec<PathBuf> = SDK_DIRS.iter().map(PathBuf::from).collect();
+    for (parent, prefix) in SDK_DIR_PREFIXES {
+        let Ok(entries) = fs::read_dir(parent) else {
+            continue;
+        };
+        let mut found: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(prefix))
+            .map(|entry| entry.path())
+            .collect();
+        found.sort();
+        dirs.extend(found);
+    }
+    dirs
+}
 
 /// The PATH of every action: the pinned coreutils applet directory on Unix, system directories only plus the shim directory on Windows.
 ///
@@ -326,15 +1370,6 @@ fn windows_host_dirs() -> Vec<PathBuf> {
     windows_tool_dirs(program_files.as_deref(), local.as_deref())
 }
 
-/// The ambient marker.
-pub const AMBIENT_MARKER: &str = "dx-hermetic: undeclared ambient tool";
-
-/// The network marker.
-pub const NETWORK_MARKER: &str = "Network is unreachable";
-
-/// The home marker.
-pub const HOME_MARKER: &str = "dx-hermetic: home config absent";
-
 /// Marker strings the probes expect, by host OS: (ambient tool, network, home config).
 #[must_use]
 #[inline]
@@ -348,20 +1383,6 @@ pub fn markers(os: &str) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// Host variables a Windows action still needs: the system root and the Visual Studio locations Bazel reads.
-pub const WINDOWS_PASSTHROUGH: &[&str] = &[
-    "SystemRoot",
-    "windir",
-    "ComSpec",
-    "PATHEXT",
-    "ProgramFiles",
-    "ProgramFiles(x86)",
-    "ProgramData",
-    "BAZEL_VC",
-    "BAZEL_VC_FULL_VERSION",
-    "BAZEL_LLVM",
-];
-
 /// The passthrough variables for a run: the Visual Studio ones go when that tree is denied.
 #[must_use]
 #[inline]
@@ -372,26 +1393,6 @@ pub fn windows_passthrough(vs_denied: bool) -> Vec<&'static str> {
         .filter(|key| !(vs_denied && key.starts_with("BAZEL_VC")))
         .collect()
 }
-
-/// How a probe starts on Windows, where the environment and directory are set on the process instead of by `env` and `sh`.
-pub struct WindowsRun {
-    /// The env.
-    pub env: Vec<(String, String)>,
-    /// Where Bazel writes its `command-*.profile.gz` traces.
-    pub output_base: PathBuf,
-}
-
-/// The appcontainer env.
-pub const APPCONTAINER_ENV: &str = "DX_HERMETIC_APPCONTAINER";
-
-/// The macos denied marker.
-pub const MACOS_DENIED_MARKER: &str = "Operation not permitted";
-
-/// WSAEACCES, which an `AppContainer` without network capabilities gets from connect.
-pub const WINDOWS_DENIED_MARKER: &str = "os error 10013";
-
-/// The miss marker.
-pub const MISS_MARKER: &str = "Unknown host";
 
 /// The sandbox denies the registry connection on macOS before DNS can fail. Linux and the
 /// Windows run account both fail at DNS.
@@ -404,96 +1405,6 @@ pub fn miss_marker(os: &str) -> &'static str {
         MISS_MARKER
     }
 }
-
-/// The bash Bazel's repository rules run `patch_cmds` with.
-pub const UNIX_BAZEL_SH: &str = "BAZEL_SH=/bin/bash";
-
-/// The arguments before the command a Unix probe records: `env -i`, its variables, `sh -c SCRIPT` and the workspace.
-const UNIX_ENV_PREFIX: usize = 11;
-
-/// The home rc.
-pub const HOME_RC: &str = "build --action_env=DX_HOME_CONFIG=present\n";
-
-/// The leaks package.
-pub const LEAKS_PACKAGE: &str = "dx_hermetic_leaks";
-
-/// The required probes.
-pub const REQUIRED_PROBES: &[&str] = &[
-    "fetch",
-    "hermetic_test",
-    "artifacts",
-    "ambient_tool",
-    "network",
-    "home_config",
-    "home_config_control",
-    "cache_miss",
-];
-
-/// Probes that run dx itself inside the isolation, once the manifest names coverage patterns.
-pub const DX_PROBES: &[&str] = &["dx_generate_check", "dx_coverage"];
-
-const COMMON_FLAGS: &[&str] = &["--noshow_progress", "--color=no", "--curses=no"];
-
-const ACTION_FLAGS: &[&str] = &[
-    "--incompatible_strict_action_env",
-    "--sandbox_default_allow_network=false",
-];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The manifest.
-pub struct Manifest {
-    /// The bazelversion.
-    pub bazelversion: PathBuf,
-    /// The compiler.
-    pub compiler: Option<(String, String)>,
-    /// The coverage.
-    pub coverage: Vec<String>,
-    /// The covered.
-    pub covered: Vec<String>,
-    /// The dx.
-    pub dx: PathBuf,
-    /// The failures.
-    pub failures: Vec<(String, String)>,
-    /// The fetch fails.
-    pub fetch_fails: bool,
-    /// The files.
-    pub files: Vec<(PathBuf, String)>,
-    /// The generate.
-    pub generate: bool,
-    /// The label.
-    pub label: String,
-    /// The languages.
-    pub languages: Vec<String>,
-    /// The lint findings.
-    pub lint_findings: Vec<(String, u64)>,
-    /// The module.
-    pub module: String,
-    /// The module file.
-    pub module_file: PathBuf,
-    /// The module fragment.
-    pub module_fragment: Option<PathBuf>,
-    /// The patterns.
-    pub patterns: Vec<String>,
-    /// The platform.
-    pub platform: String,
-    /// The repo name.
-    pub repo_name: String,
-    /// The workspace dir.
-    pub workspace_dir: String,
-}
-
-impl Manifest {
-    /// Whether the qualification builds with the host's Visual Studio toolchain rules.
-    #[must_use]
-    #[inline]
-    pub fn is_msvc(&self) -> bool {
-        self.compiler
-            .as_ref()
-            .is_some_and(|(name, _)| name == "msvc")
-    }
-}
-
-static NULL: Value = Value::Null;
 
 fn at<'a>(value: &'a Value, pointer: &str) -> &'a Value {
     value.pointer(pointer).unwrap_or(&NULL)
@@ -750,17 +1661,6 @@ pub fn leaks_build_host(tool: &str) -> String {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The expect.
-pub enum Expect {
-    /// The fail case.
-    Fail(String),
-    /// Exit 0, or exit 1 when the linter reported findings.
-    Findings,
-    /// The pass case.
-    Pass,
-}
-
 /// Reports whether one probe ended the way the qualification requires.
 ///
 /// # Errors
@@ -851,401 +1751,12 @@ fn covers(outer: &Path, inner: &Path) -> bool {
     inner.starts_with(outer)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The net.
-pub enum Net {
-    /// The allowed case.
-    Allowed,
-    /// The denied case.
-    Denied,
-}
-
-#[derive(Debug, Clone, Default)]
-/// The isolation.
-pub struct Isolation {
-    /// Paths the Windows user backend must not read, even where the account could.
-    pub denies: Vec<PathBuf>,
-    /// The gid.
-    pub gid: u32,
-    /// The paths the Windows run may use: everything the run itself needs.
-    pub grants: Vec<PathBuf>,
-    /// The local group that holds the grants and denies on Windows, set up once by `AclGroup`.
-    pub group: Option<String>,
-    /// The home dirs.
-    pub home_dirs: Vec<PathBuf>,
-    /// The home files.
-    pub home_files: Vec<PathBuf>,
-    /// The ip.
-    pub ip: PathBuf,
-    /// The Windows launcher, from `DX_HERMETIC_APPCONTAINER`.
-    pub launcher: PathBuf,
-    /// The sdk dirs.
-    pub sdk_dirs: Vec<PathBuf>,
-    /// The shim.
-    pub shim: PathBuf,
-    /// The tools.
-    pub tools: Vec<PathBuf>,
-    /// The uid.
-    pub uid: u32,
-}
-
-impl Isolation {
-    /// Plans the masks for the live host; see `plan_with` for the injectable form.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
-    #[inline]
-    pub fn plan(shim: &Path, keep: &[PathBuf], home: Option<&Path>) -> Result<Self, String> {
-        Self::plan_with(&HostPaths::detect(), shim, keep, home)
-    }
-
-    /// Plans the masks against the given host locations, keeping every path the run needs.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
-    #[inline]
-    pub fn plan_with(
-        host: &HostPaths,
-        shim: &Path,
-        keep: &[PathBuf],
-        home: Option<&Path>,
-    ) -> Result<Self, String> {
-        let (uid, gid) = real_ids()?;
-        let ip = if cfg!(any(target_os = "macos", windows)) {
-            PathBuf::new()
-        } else {
-            host.ip_candidates
-                .iter()
-                .find(|path| path.is_file())
-                .cloned()
-                .ok_or("namespace isolation needs ip from iproute2 to raise loopback")?
-        };
-        let kept = |path: &Path| keep.iter().any(|needed| covers(path, needed));
-        let sdk_dirs: Vec<PathBuf> = host
-            .sdk_candidates
-            .iter()
-            .filter(|dir| dir.is_dir() && !kept(dir))
-            .cloned()
-            .collect();
-        let tools = ambient_tools(&host.tool_dirs, AMBIENT_TOOLS)
-            .into_iter()
-            .map(|(_, path)| path)
-            .filter(|path| !sdk_dirs.iter().any(|dir| covers(dir, path)) && !kept(path))
-            .collect();
-        let mut home_dirs = Vec::new();
-        let mut home_files = Vec::new();
-        if let Some(home) = home {
-            for entry in HOME_CONFIG {
-                let path = home.join(entry);
-                let Ok(meta) = fs::metadata(&path) else {
-                    continue;
-                };
-                if kept(&path) {
-                    continue;
-                }
-                if meta.is_dir() {
-                    home_dirs.push(path);
-                } else {
-                    home_files.push(path);
-                }
-            }
-        }
-        let mut isolation = Self {
-            denies: Vec::new(),
-            gid,
-            grants: keep.to_vec(),
-            group: None,
-            home_dirs,
-            home_files,
-            ip,
-            launcher: env::var_os(APPCONTAINER_ENV)
-                .map(PathBuf::from)
-                .unwrap_or_default(),
-            sdk_dirs,
-            shim: shim.to_path_buf(),
-            tools,
-            uid,
-        };
-        if cfg!(windows) {
-            isolation.denies = isolation.windows_denies();
-        }
-        Ok(isolation)
-    }
-
-    /// The planned SDK, home and tool paths the Windows run must not read, minus anything
-    /// that holds or sits inside a grant, since a deny beats any grant.
-    #[must_use]
-    #[inline]
-    pub fn windows_denies(&self) -> Vec<PathBuf> {
-        let mut denies: Vec<PathBuf> = Vec::new();
-        for path in self
-            .sdk_dirs
-            .iter()
-            .chain(&self.home_dirs)
-            .chain(&self.home_files)
-            .chain(&self.tools)
-        {
-            let touches_grant = self
-                .grants
-                .iter()
-                .any(|grant| covers(path, grant) || covers(grant, path));
-            if !touches_grant && !denies.iter().any(|deny| covers(deny, path)) {
-                denies.push(path.clone());
-            }
-        }
-        denies
-    }
-
-    /// Returns the namespace setup script; "$@" is the command run as the real user.
-    #[must_use]
-    #[inline]
-    pub fn script(&self, net: Net) -> String {
-        let mut lines = vec!["set -eu".to_owned()];
-        if net == Net::Denied {
-            lines.push(format!(
-                "{} link set lo up",
-                shell_quote(&self.ip.to_string_lossy())
-            ));
-        }
-        for dir in self.sdk_dirs.iter().chain(&self.home_dirs) {
-            lines.push(format!(
-                "mount -t tmpfs dx-hermetic {}",
-                shell_quote(&dir.to_string_lossy())
-            ));
-        }
-        for file in &self.home_files {
-            lines.push(format!(
-                "mount --bind /dev/null {}",
-                shell_quote(&file.to_string_lossy())
-            ));
-        }
-        for tool in &self.tools {
-            lines.push(format!(
-                "mount --bind {} {}",
-                shell_quote(&self.shim.to_string_lossy()),
-                shell_quote(&tool.to_string_lossy())
-            ));
-        }
-        lines.push(format!(
-            "exec unshare --user --map-user={} --map-group={} -- \"$@\"",
-            self.uid, self.gid
-        ));
-        format!("{}\n", lines.join("\n"))
-    }
-
-    /// Wraps one command in fresh user, mount and, when denied, network namespaces.
-    #[must_use]
-    #[inline]
-    pub fn command(&self, net: Net, inner: &[String]) -> Command {
-        if cfg!(target_os = "macos") {
-            return self.macos_command(net, inner);
-        }
-        if cfg!(windows) {
-            return self.windows_command(net, inner);
-        }
-        let mut command = Command::new("/usr/bin/unshare");
-        let _unused3 = command.env_clear();
-        let _unused4 = command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
-        let _unused5 = command.args(["--user", "--map-root-user", "--mount"]);
-        if net == Net::Denied {
-            let _unused6 = command.arg("--net");
-        }
-        let _unused7 = command.args(["--", "/bin/sh", "-c", &self.script(net), "dx-hermetic"]);
-        let _unused8 = command.args(inner);
-        command
-    }
-}
-
 /// Quotes a path for a sandbox profile string, resolving symlinks like `/var`.
 fn profile_path(path: &Path) -> String {
     let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     real.to_string_lossy()
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
-}
-
-impl Isolation {
-    /// Wraps one command in a per-run throwaway Windows account made by the launcher.
-    #[inline]
-    pub fn windows_command(&self, net: Net, inner: &[String]) -> Command {
-        static RUNS: AtomicU32 = AtomicU32::new(0);
-        let run = RUNS.fetch_add(1, Ordering::Relaxed);
-        let mut command = Command::new(&self.launcher);
-        let _unused9 = command.args([
-            "--name",
-            &format!("dx-hermetic-{}-{run}", process::id()),
-            "--backend",
-            "user",
-        ]);
-        if net == Net::Allowed {
-            let _unused10 = command.arg("--net");
-        }
-        if let Some(group) = &self.group {
-            let _unused11 = command.args(["--group", group]);
-        } else {
-            self.grant_args(&mut command);
-            self.deny_args(&mut command);
-        }
-        let _unused12 = command.arg("--");
-        let _unused13 = command.args(inner);
-        command
-    }
-
-    /// The launcher command that gives the group its grants (`--setup-group`) or takes them away
-    /// and deletes it (`--teardown-group`).
-    #[must_use]
-    #[inline]
-    pub fn windows_group_command(&self, mode: &str, group: &str) -> Command {
-        let mut command = Command::new(&self.launcher);
-        let _unused14 = command.args(["--backend", "user", mode, group]);
-        self.grant_args(&mut command);
-        command
-    }
-
-    /// The launcher command that puts the denies on the shared `dxh-host` group
-    /// (`--ensure-host-denies`) or takes them off (`--remove-host-denies`).
-    #[must_use]
-    #[inline]
-    pub fn windows_host_command(&self, mode: &str) -> Command {
-        let mut command = Command::new(&self.launcher);
-        let _unused15 = command.args(["--backend", "user", mode]);
-        self.deny_args(&mut command);
-        command
-    }
-
-    fn grant_args(&self, command: &mut Command) {
-        for grant in &self.grants {
-            let _unused16 = command.arg("--grant");
-            let _unused17 = command.arg(dx_path::without_verbatim(grant));
-        }
-    }
-
-    fn deny_args(&self, command: &mut Command) {
-        for deny in &self.denies {
-            let _unused18 = command.arg("--deny");
-            let _unused19 = command.arg(dx_path::without_verbatim(deny));
-        }
-    }
-
-    /// The macOS sandbox profile: network denied except loopback when asked, planned paths hidden.
-    #[must_use]
-    #[inline]
-    pub fn macos_profile(&self, net: Net) -> String {
-        let mut profile = "(version 1)(allow default)".to_owned();
-        if net == Net::Denied {
-            profile.push_str("(deny network*)(allow network-outbound (remote ip \"localhost:*\"))(allow network-bind network-inbound (local ip \"localhost:*\"))(allow network* (remote unix-socket))(allow network* (local unix-socket))");
-        }
-        for dir in self.sdk_dirs.iter().chain(&self.home_dirs) {
-            profile.push_str(&format!(
-                "(deny file-read* (subpath \"{}\"))",
-                profile_path(dir)
-            ));
-        }
-        for file in &self.home_files {
-            profile.push_str(&format!(
-                "(deny file-read* (literal \"{}\"))",
-                profile_path(file)
-            ));
-        }
-        for tool in &self.tools {
-            profile.push_str(&format!(
-                "(deny process-exec (literal \"{}\"))",
-                profile_path(tool)
-            ));
-        }
-        profile
-    }
-
-    /// Wraps one command in a macOS `sandbox-exec` profile.
-    #[must_use]
-    #[inline]
-    pub fn macos_command(&self, net: Net, inner: &[String]) -> Command {
-        let mut command = Command::new("/usr/bin/sandbox-exec");
-        let _unused20 = command.env_clear();
-        let _unused21 = command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
-        let _unused22 = command.args(["-p", &self.macos_profile(net), "--"]);
-        let _unused23 = command.args(inner);
-        command
-    }
-}
-
-/// A Windows local group holding the grants for every run of one qualification. Setting the
-/// inherited entries once, while the root is nearly empty, spares each run from rewriting the
-/// ACLs of whole trees. The denies go on the shared `dxh-host` group, which keeps them between
-/// qualifications, so a tree that already has them is not walked again. Dropping it removes the
-/// grants and the group.
-pub struct AclGroup {
-    isolation: Isolation,
-    name: String,
-    out: PathBuf,
-}
-
-impl AclGroup {
-    /// Creates the group and points `isolation` at it. The time spent on each path, at setup and
-    /// at teardown, goes to `out`'s timeline.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
-    #[inline]
-    pub fn setup(isolation: &mut Isolation, name: &str, out: &Path) -> Result<Self, String> {
-        for (command, group) in [
-            (
-                isolation.windows_host_command("--ensure-host-denies"),
-                "dxh-host",
-            ),
-            (isolation.windows_group_command("--setup-group", name), name),
-        ] {
-            let outcome = capture(command)?;
-            for line in outcome.stdout.lines() {
-                timeline(out, line);
-            }
-            if outcome.exit != 0i32 {
-                return Err(format!(
-                    "cannot set up the ACL group {group} (exit {}): {}",
-                    outcome.exit,
-                    outcome.stderr.trim()
-                ));
-            }
-        }
-        isolation.group = Some(name.to_owned());
-        Ok(Self {
-            isolation: isolation.clone(),
-            name: name.to_owned(),
-            out: out.to_owned(),
-        })
-    }
-}
-
-impl Drop for AclGroup {
-    #[inline]
-    fn drop(&mut self) {
-        let started = Instant::now();
-        let command = self
-            .isolation
-            .windows_group_command("--teardown-group", &self.name);
-        let outcome = capture(command);
-        if let Ok(outcome) = &outcome {
-            for line in outcome.stdout.lines() {
-                timeline(&self.out, line);
-            }
-        }
-        timeline(
-            &self.out,
-            &format!("acl teardown: {}s", started.elapsed().as_secs()),
-        );
-        match outcome {
-            Ok(outcome) if outcome.exit == 0i32 => {}
-            Ok(outcome) => eprintln!(
-                "cannot remove the ACL group {}: {}",
-                self.name,
-                outcome.stderr.trim()
-            ),
-            Err(err) => eprintln!("cannot remove the ACL group {}: {err}", self.name),
-        }
-    }
 }
 
 /// Appends one line to `logs/timeline.log`, which survives a qualification killed by a timeout.
@@ -1312,17 +1823,6 @@ fn real_ids() -> Result<(u32, u32), String> {
     Ok((id("-u")?, id("-g")?))
 }
 
-#[derive(Debug, Clone)]
-/// The outcome.
-pub struct Outcome {
-    /// The exit.
-    pub exit: i32,
-    /// The stderr.
-    pub stderr: String,
-    /// The stdout.
-    pub stdout: String,
-}
-
 /// Runs one command, capturing its exit code and output.
 ///
 /// # Errors
@@ -1338,483 +1838,6 @@ pub fn capture(mut command: Command) -> Result<Outcome, String> {
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
     })
-}
-
-/// The probe.
-pub struct Probe<'a> {
-    /// The command.
-    pub command: &'static str,
-    /// The expect.
-    pub expect: Expect,
-    /// The extra.
-    pub extra: Vec<String>,
-    /// The home.
-    pub home: &'a Path,
-    /// The name.
-    pub name: String,
-    /// The net.
-    pub net: Net,
-    /// The output root.
-    pub output_root: &'a Path,
-    /// The repos.
-    pub repos: &'a Path,
-    /// The targets.
-    pub targets: Vec<String>,
-}
-
-/// The dx run.
-pub struct DxRun<'a> {
-    /// The command.
-    pub command: &'a str,
-    /// The home.
-    pub home: &'a Path,
-    /// The name.
-    pub name: &'a str,
-    /// The net.
-    pub net: Net,
-    /// The output root.
-    pub output_root: &'a Path,
-    /// The repos.
-    pub repos: &'a Path,
-    /// The targets.
-    pub targets: &'a [String],
-}
-
-struct Exec<'a> {
-    argv: &'a [String],
-    expect: &'a Expect,
-    home: &'a Path,
-    name: &'a str,
-    net: Net,
-    recorded: Vec<String>,
-    windows: Option<WindowsRun>,
-}
-
-/// The session.
-pub struct Session {
-    /// The absolute pinned coreutils applet directory; empty on Windows.
-    pub applets: PathBuf,
-    /// The MSYS bash the Windows Bazel runs genrules with.
-    pub bash: Option<PathBuf>,
-    /// The binary every probe runs: bazelisk, or on Windows the Bazel it resolved.
-    pub bazel: PathBuf,
-    /// The bazelisk.
-    pub bazelisk: PathBuf,
-    /// The bazelisk home.
-    pub bazelisk_home: PathBuf,
-    /// The isolation.
-    pub isolation: Isolation,
-    /// The manifest.
-    pub manifest: Manifest,
-    /// The out.
-    pub out: PathBuf,
-    /// The probes.
-    pub probes: Vec<Value>,
-    /// The root.
-    pub root: PathBuf,
-    /// The source.
-    pub source: PathBuf,
-    /// The workspace.
-    pub workspace: PathBuf,
-}
-
-impl Session {
-    fn platform_flag(&self) -> Option<String> {
-        Some(self.manifest.platform.as_str())
-            .filter(|platform| !platform.is_empty())
-            .map(|platform| format!("--platforms={platform}"))
-    }
-
-    fn shell_flag(&self) -> Option<String> {
-        self.bash
-            .as_ref()
-            .filter(|_| cfg!(windows))
-            .map(|bash| format!("--shell_executable={}", bash.display()))
-    }
-
-    fn action_path(&self) -> String {
-        action_path(
-            env::var("SystemRoot").ok().as_deref(),
-            Some(&self.root.join("bin").join("shims")),
-            &self.applets,
-        )
-    }
-
-    /// The environment a Windows action gets: nothing inherited but the system and toolchain variables.
-    #[must_use]
-    #[inline]
-    pub fn windows_env(&self, home: &Path, path: &str) -> Vec<(String, String)> {
-        if !cfg!(windows) {
-            return Vec::new();
-        }
-        let temp = self.root.join("tmp");
-        if let Err(err) = fs::create_dir_all(&temp) {
-            eprintln!("cannot create {}: {err}", temp.display());
-        }
-        let mut env = vec![
-            ("HOME".to_owned(), home.to_string_lossy().into_owned()),
-            (
-                "USERPROFILE".to_owned(),
-                home.to_string_lossy().into_owned(),
-            ),
-            ("PATH".to_owned(), path.to_owned()),
-            (
-                "BAZELISK_HOME".to_owned(),
-                self.bazelisk_home.to_string_lossy().into_owned(),
-            ),
-            ("TEMP".to_owned(), temp.to_string_lossy().into_owned()),
-            ("TMP".to_owned(), temp.to_string_lossy().into_owned()),
-        ];
-        for key in windows_passthrough(self.manifest.is_msvc()) {
-            if let Ok(value) = env::var(key) {
-                env.push((key.to_owned(), value));
-            }
-        }
-        if let Some(bash) = &self.bash {
-            env.push(("BAZEL_SH".to_owned(), bash.to_string_lossy().into_owned()));
-        }
-        env
-    }
-
-    /// The targets of the `hermetic_test` probe. With coverage targets it also
-    /// builds the `generate_check` binary, so `dx_generate_check` only runs it.
-    #[must_use]
-    #[inline]
-    pub fn hermetic_test_targets(&self) -> Vec<String> {
-        let mut targets = self.manifest.patterns.clone();
-        if !self.manifest.coverage.is_empty() {
-            targets.push(format!("@{}//dx:generate_check", self.manifest.repo_name));
-        }
-        targets
-    }
-
-    /// Whether the consumer's generated preset sets the shared settings, as dx reads it.
-    fn rust_settings(&self) -> bool {
-        fs::read_to_string(self.workspace.join(dx_preset::PRESET_FILE))
-            .is_ok_and(|text| dx_process::preset_sets_settings(&text, &self.manifest.repo_name))
-    }
-
-    /// The bazelisk command line of one probe, without the process wrapper. Build-like
-    /// verbs carry the settings and disk cache dx adds, so dx reuses the probe builds.
-    fn bazel_tail(&self, probe: &Probe<'_>) -> Vec<String> {
-        let mut argv = vec![self.bazel.to_string_lossy().into_owned()];
-        argv.extend(startup_flags(probe.output_root));
-        argv.extend([
-            "--max_idle_secs=60".to_owned(),
-            probe.command.to_owned(),
-            format!("--repository_cache={}", probe.repos.display()),
-        ]);
-        argv.extend(COMMON_FLAGS.iter().map(|flag| (*flag).to_owned()));
-        let analyzes = probe.command != "mod";
-        if analyzes {
-            argv.extend(ACTION_FLAGS.iter().map(|flag| (*flag).to_owned()));
-        }
-        if dx_process::takes_shared_settings(probe.command) && self.rust_settings() {
-            argv.extend(dx_process::head_settings(&self.manifest.repo_name));
-        }
-        argv.extend(self.dx_verb_options(probe.home, probe.output_root, probe.command));
-        if analyzes {
-            argv.extend(self.platform_flag());
-            argv.extend(self.shell_flag());
-        }
-        argv.extend(probe.extra.iter().cloned());
-        if !probe.targets.is_empty() {
-            argv.push("--".to_owned());
-            argv.extend(probe.targets.iter().cloned());
-        }
-        argv
-    }
-
-    /// The cache and gc flags dx adds after `command` for this home and output root.
-    fn dx_verb_options(&self, home: &Path, output_root: &Path, command: &str) -> Vec<String> {
-        use dx_process::rc;
-        let cache = cache_home(output_root);
-        let env_get = |key: &str| match key {
-            "HOME" => Some(home.to_string_lossy().into_owned()),
-            "XDG_CACHE_HOME" => Some(cache.to_string_lossy().into_owned()),
-            _ => None,
-        };
-        let read = |path: &Path| fs::read_to_string(path).ok();
-        rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
-            command,
-            None,
-            &[],
-        )
-    }
-
-    fn bazel_argv(&self, probe: &Probe<'_>) -> Vec<String> {
-        let mut argv = vec![
-            "/usr/bin/env".to_owned(),
-            "-i".to_owned(),
-            format!("HOME={}", probe.home.display()),
-            format!("PATH={}", self.applets.display()),
-            format!("BAZELISK_HOME={}", self.bazelisk_home.display()),
-            format!("XDG_CACHE_HOME={}", cache_home(probe.output_root).display()),
-            UNIX_BAZEL_SH.to_owned(),
-            "/bin/sh".to_owned(),
-            "-c".to_owned(),
-            "cd \"$0\" && \"$@\"; rc=$?; \"$1\" \"$2\" \"$3\" \"$4\" shutdown >/dev/null 2>&1; exit $rc"
-                .to_owned(),
-            self.workspace.to_string_lossy().into_owned(),
-        ];
-        argv.extend(self.bazel_tail(probe));
-        argv
-    }
-
-    // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
-    /// Puts a `bazel` that runs the resolved bazelisk on dx's PATH. On Windows it is the
-    /// bazelisk binary itself, since dx only finds `.exe` files there; `run_dx` passes the
-    /// startup flags instead.
-    fn bazel_bin(&self, output_root: &Path) -> Result<PathBuf, String> {
-        let dir = self.root.join("bin").join("path");
-        fs::create_dir_all(&dir)
-            .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-        if cfg!(windows) {
-            let dest = dir.join("bazel.exe");
-            if !dest.exists() {
-                fs::hard_link(&self.bazel, &dest)
-                    .or_else(|_| fs::copy(&self.bazel, &dest).map(drop))
-                    .map_err(|err| format!("cannot link {}: {err}", dest.display()))?;
-            }
-            return Ok(dir);
-        }
-        let flags: Vec<String> = startup_flags(output_root)
-            .iter()
-            .map(|flag| shell_quote(flag))
-            .collect();
-        let script = format!(
-            "#!/bin/sh\nexec {} {} \"$@\"\n",
-            shell_quote(&self.bazel.to_string_lossy()),
-            flags.join(" ")
-        );
-        let bazel = dir.join("bazel");
-        write(&bazel, &script)?;
-        executable(&bazel)?;
-        Ok(dir)
-    }
-
-    /// Runs the dx binary on `targets` with `bazel` on its PATH.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
-    #[inline]
-    pub fn run_dx(&mut self, run: &DxRun<'_>) -> Result<Outcome, String> {
-        let DxRun {
-            name,
-            net,
-            command,
-            targets,
-            home,
-            output_root,
-            repos,
-        } = *run;
-        let bin = self.bazel_bin(output_root)?;
-        let mut args = vec![command.to_owned()];
-        args.extend(targets.iter().cloned());
-        if command == "lint" {
-            args.extend(["--output".to_owned(), "json".to_owned()]);
-        }
-        if name == "dx_generate" {
-            args.push("--apply".to_owned());
-        }
-        if name == "dx_generate_check" {
-            args.push("--diff".to_owned());
-        }
-        args.extend(dx_startup_options(output_root, cfg!(windows)));
-        args.extend([
-            "--".to_owned(),
-            format!("--repository_cache={}", repos.display()),
-        ]);
-        if net == Net::Denied {
-            args.push("--repository_disable_download".to_owned());
-        }
-        args.extend(
-            COMMON_FLAGS
-                .iter()
-                .chain(ACTION_FLAGS)
-                .map(|flag| (*flag).to_owned()),
-        );
-        args.extend(self.platform_flag());
-        args.extend(self.shell_flag());
-        if cfg!(windows) {
-            let path = dx_windows_path(&bin, self.bash.as_deref(), &self.action_path());
-            let mut invocation = vec![self.manifest.dx.to_string_lossy().into_owned()];
-            invocation.extend(args);
-            let expect = if command == "lint" {
-                Expect::Findings
-            } else {
-                Expect::Pass
-            };
-            let mut env = self.windows_env(home, &path);
-            env.push(xdg_cache_home(output_root));
-            let windows_run = WindowsRun {
-                env,
-                output_base: PathBuf::from(windows_output_base(output_root)),
-            };
-            return self.execute(Exec {
-                argv: &invocation,
-                expect: &expect,
-                home,
-                name,
-                net,
-                recorded: invocation.clone(),
-                windows: Some(windows_run),
-            });
-        }
-        let mut invocation = vec![
-            "/usr/bin/env".to_owned(),
-            "-i".to_owned(),
-            format!("HOME={}", home.display()),
-            format!("PATH={}:{}", bin.display(), self.applets.display()),
-            format!("BAZELISK_HOME={}", self.bazelisk_home.display()),
-            format!("XDG_CACHE_HOME={}", cache_home(output_root).display()),
-            UNIX_BAZEL_SH.to_owned(),
-            "/bin/sh".to_owned(),
-            "-c".to_owned(),
-            "cd \"$0\" && \"$@\"; rc=$?; bazel --max_idle_secs=60 shutdown >/dev/null 2>&1; exit $rc"
-                .to_owned(),
-            self.workspace.to_string_lossy().into_owned(),
-            self.manifest.dx.to_string_lossy().into_owned(),
-        ];
-        invocation.extend(args);
-        let recorded = invocation
-            .get(UNIX_ENV_PREFIX..)
-            .unwrap_or_default()
-            .to_vec();
-        // Lint exits 1 when it reports findings, which the manifest then compares.
-        let expect = if command == "lint" {
-            Expect::Findings
-        } else {
-            Expect::Pass
-        };
-        self.execute(Exec {
-            argv: &invocation,
-            expect: &expect,
-            home,
-            name,
-            net,
-            recorded,
-            windows: None,
-        })
-    }
-
-    /// Runs one probe, logs it and records its verdict.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
-    #[inline]
-    pub fn run(&mut self, probe: &Probe<'_>) -> Result<Outcome, String> {
-        if cfg!(windows) {
-            let argv = self.bazel_tail(probe);
-            let mut env = self.windows_env(probe.home, &self.action_path());
-            env.push(xdg_cache_home(probe.output_root));
-            let run = WindowsRun {
-                env,
-                output_base: PathBuf::from(windows_output_base(probe.output_root)),
-            };
-            return self.execute(Exec {
-                argv: &argv,
-                expect: &probe.expect,
-                home: probe.home,
-                name: &probe.name,
-                net: probe.net,
-                recorded: argv.clone(),
-                windows: Some(run),
-            });
-        }
-        let argv = self.bazel_argv(probe);
-        let recorded = argv.get(UNIX_ENV_PREFIX..).unwrap_or_default().to_vec();
-        self.execute(Exec {
-            argv: &argv,
-            expect: &probe.expect,
-            home: probe.home,
-            name: &probe.name,
-            net: probe.net,
-            recorded,
-            windows: None,
-        })
-    }
-
-    fn execute(&mut self, exec: Exec<'_>) -> Result<Outcome, String> {
-        let Exec {
-            name,
-            net,
-            home,
-            argv,
-            recorded,
-            expect,
-            windows,
-        } = exec;
-        let started = Instant::now();
-        let outcome = match windows {
-            Some(run) => {
-                let mut command = self.isolation.command(net, argv);
-                let _unused24 = command
-                    .env_clear()
-                    .envs(run.env)
-                    .current_dir(&self.workspace);
-                // The launcher's kill-on-close job ends the Bazel server, so no shutdown launch.
-                let outcome = capture(command)?;
-                timeline(
-                    &self.out,
-                    &format!("{name}: {}s", started.elapsed().as_secs()),
-                );
-                copy_latest_profile(
-                    &run.output_base,
-                    &self.out.join("logs").join(format!("{name}.profile.gz")),
-                );
-                outcome
-            }
-            None => capture(self.isolation.command(net, argv))?,
-        };
-        let seconds = started.elapsed().as_secs();
-        let log = format!("{}{}", outcome.stdout, outcome.stderr);
-        let logs = self.out.join("logs");
-        fs::create_dir_all(&logs).map_err(|err| format!("cannot create logs: {err}"))?;
-        let log_path = logs.join(format!("{name}.log"));
-        fs::write(&log_path, &log)
-            .map_err(|err| format!("cannot write {}: {err}", log_path.display()))?;
-        let checked = verdict(expect, outcome.exit, &log);
-        let (expected, marker) = match expect {
-            Expect::Pass | Expect::Findings => ("pass", ""),
-            Expect::Fail(marker) => ("fail", marker.as_str()),
-        };
-        self.probes.push(json!({
-            "name": name,
-            "network": if net == Net::Denied { "denied" } else { "allowed" },
-            "home": home.to_string_lossy(),
-            "argv": recorded,
-            "expect": expected,
-            "marker": marker,
-            "exit": outcome.exit,
-            "seconds": seconds,
-            "log": format!("logs/{name}.log"),
-            "verdict": if checked.is_ok() { "ok" } else { "wrong" },
-            "detail": checked.as_ref().err().cloned().unwrap_or_default(),
-        }));
-        checked.map_err(|err| {
-            let lines: Vec<&str> = log.lines().collect();
-            let log_tail = lines
-                .get(lines.len().saturating_sub(40)..)
-                .unwrap_or_default()
-                .join("\n");
-            let module =
-                fs::read_to_string(self.workspace.join("MODULE.bazel")).unwrap_or_default();
-            let testlogs = dx_testing::copy_test_logs(
-                &self.workspace.join("bazel-testlogs"),
-                &logs.join(name).join("testlogs"),
-            );
-            format!(
-                "probe {name} {err}; see {}\nlog tail:\n{}\nconsumer MODULE.bazel:\n{module}{testlogs}",
-                log_path.display(),
-                log_tail
-            )
-        })?;
-        Ok(outcome)
-    }
-    // LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
 }
 
 /// Builds the cquery expression for the non-manual targets the patterns name.
@@ -1885,8 +1908,6 @@ fn probe_expectation(name: &str, os: &str) -> (&'static str, &'static str) {
     }
 }
 
-const NATIVE_LANGUAGES: [&str; 6] = ["appimage", "c", "cpp", "cuda", "rust", "zig"];
-
 fn unique_machines(artifacts: &[Value]) -> Vec<String> {
     let mut machines: Vec<String> = artifacts
         .iter()
@@ -1895,17 +1916,6 @@ fn unique_machines(artifacts: &[Value]) -> Vec<String> {
     machines.sort();
     machines.dedup();
     machines
-}
-
-/// One source file of a coverage report with its line counts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CoveredSource {
-    /// The lines found.
-    pub lines_found: u64,
-    /// The lines hit.
-    pub lines_hit: u64,
-    /// The path.
-    pub path: String,
 }
 
 /// Turns coverage patterns into the workspace path prefixes they own.
@@ -2521,8 +2531,6 @@ fn run_init(manifest: &Manifest, workspace: &Path) -> Result<(), String> {
     Ok(())
 }
 
-const APPLE_SUPPORT_SKIP: [(&str, &str); 1] = [("apple_support", "toolchains_gate.patch")];
-
 fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Result<(), String> {
     run_init(manifest, workspace)?;
     let snippet = fs::read_to_string(workspace.join("MODULE.bazel"))
@@ -2700,9 +2708,6 @@ pub fn refetch_candidates(contexts: Vec<String>, module: &str) -> Vec<String> {
         .filter(|context| !local.contains(context))
         .collect()
 }
-
-/// The longest command line a Windows run account accepts.
-pub const COMMAND_LINE_LIMIT: usize = 1024;
 
 /// The length of `arg` once quoted for `CommandLineToArgvW`.
 #[must_use]
@@ -3720,8 +3725,3 @@ fn run_all(
     })?;
     Ok(())
 }
-
-// LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
-
-#[cfg(test)]
-mod tests;

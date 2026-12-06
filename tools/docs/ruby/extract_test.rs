@@ -18,6 +18,102 @@ const GEOMETRY: &str = "tools/docs/ruby/fixture/lib/geometry.rb";
 const SHAPES: &str = "tools/docs/ruby/fixture/lib/geometry/shapes.rb";
 const CRLF_SHAPES: &str = "tools/docs/ruby/fixture/crlf/shapes.rb";
 
+struct Driver {
+    _scratch: dx_test_scratch::TempDir,
+    dir: PathBuf,
+    root: PathBuf,
+}
+
+impl Driver {
+    fn manifest(&self, name: &str, files: &[&str]) -> PathBuf {
+        let path = self.dir.join(name);
+        let mut text = String::new();
+        for rel in files {
+            writeln!(text, "{}\t{rel}\t0", self.root.join(rel).display())
+                .expect("write to a string");
+        }
+        fs::write(&path, text).expect("write the manifest");
+        path
+    }
+
+    fn new(name: &str) -> Self {
+        let dir_tmp = dx_test_scratch::scratch(name).unwrap();
+        let dir = dir_tmp.path().to_path_buf();
+        let broken = dx_testing::env_file("DX_TESTDATA_BROKEN");
+        let root = broken
+            .ancestors()
+            .nth(6)
+            .expect("the runfiles root")
+            .to_path_buf();
+        Self {
+            _scratch: dir_tmp,
+            dir,
+            root,
+        }
+    }
+
+    fn out(&self) -> PathBuf {
+        self.dir.join("out.json")
+    }
+
+    fn run(
+        &self,
+        yard_lib: &Path,
+        own: &Path,
+        cwd: &Path,
+        home: &Path,
+        plugin_lib: Option<&Path>,
+    ) -> (i32, String) {
+        let srcs = self.manifest("context.tsv", &[]);
+        let deps = self.dir.join("deps.tsv");
+        fs::write(&deps, "").expect("write the deps manifest");
+        self.run_with(yard_lib, own, &srcs, &deps, cwd, home, plugin_lib)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a distinct input of the call"
+    )]
+    fn run_with(
+        &self,
+        yard_lib: &Path,
+        own: &Path,
+        srcs: &Path,
+        deps: &Path,
+        cwd: &Path,
+        home: &Path,
+        plugin_lib: Option<&Path>,
+    ) -> (i32, String) {
+        let mut command = Command::new(dx_testing::env_file("DX_RUBY"));
+        command.arg("--disable-gems").arg("-I").arg(yard_lib);
+        if let Some(lib) = plugin_lib {
+            command.arg("-I").arg(lib);
+        }
+        let output = command
+            .arg(dx_testing::env_file("DX_YARD_DUMP"))
+            .arg("--own")
+            .arg(own)
+            .arg("--srcs")
+            .arg(srcs)
+            .arg("--deps")
+            .arg(deps)
+            .arg("--scratch")
+            .arg(self.dir.join("home"))
+            .arg("--out")
+            .arg(self.dir.join("out.json"))
+            .current_dir(cwd)
+            .env_clear()
+            .env("HOME", home)
+            .env("PATH", self.dir.join("bin"))
+            .output()
+            .expect("run ruby");
+        (
+            output.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    }
+}
+
 fn symbol<'a>(shard: &'a DocIr, name: &str) -> &'a Symbol {
     shard_test_support::symbol(shard, &format!("{PREFIX}{name}")).unwrap()
 }
@@ -293,102 +389,6 @@ fn crlf_sources_yield_the_same_shard() {
             source.file = SHAPES.to_owned();
         }
         assert_eq!(before, &after, "{}", before.id);
-    }
-}
-
-struct Driver {
-    _scratch: dx_test_scratch::TempDir,
-    dir: PathBuf,
-    root: PathBuf,
-}
-
-impl Driver {
-    fn new(name: &str) -> Self {
-        let dir_tmp = dx_test_scratch::scratch(name).unwrap();
-        let dir = dir_tmp.path().to_path_buf();
-        let broken = dx_testing::env_file("DX_TESTDATA_BROKEN");
-        let root = broken
-            .ancestors()
-            .nth(6)
-            .expect("the runfiles root")
-            .to_path_buf();
-        Self {
-            _scratch: dir_tmp,
-            dir,
-            root,
-        }
-    }
-
-    fn manifest(&self, name: &str, files: &[&str]) -> PathBuf {
-        let path = self.dir.join(name);
-        let mut text = String::new();
-        for rel in files {
-            writeln!(text, "{}\t{rel}\t0", self.root.join(rel).display())
-                .expect("write to a string");
-        }
-        fs::write(&path, text).expect("write the manifest");
-        path
-    }
-
-    fn run(
-        &self,
-        yard_lib: &Path,
-        own: &Path,
-        cwd: &Path,
-        home: &Path,
-        plugin_lib: Option<&Path>,
-    ) -> (i32, String) {
-        let srcs = self.manifest("context.tsv", &[]);
-        let deps = self.dir.join("deps.tsv");
-        fs::write(&deps, "").expect("write the deps manifest");
-        self.run_with(yard_lib, own, &srcs, &deps, cwd, home, plugin_lib)
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument is a distinct input of the call"
-    )]
-    fn run_with(
-        &self,
-        yard_lib: &Path,
-        own: &Path,
-        srcs: &Path,
-        deps: &Path,
-        cwd: &Path,
-        home: &Path,
-        plugin_lib: Option<&Path>,
-    ) -> (i32, String) {
-        let mut command = Command::new(dx_testing::env_file("DX_RUBY"));
-        command.arg("--disable-gems").arg("-I").arg(yard_lib);
-        if let Some(lib) = plugin_lib {
-            command.arg("-I").arg(lib);
-        }
-        let output = command
-            .arg(dx_testing::env_file("DX_YARD_DUMP"))
-            .arg("--own")
-            .arg(own)
-            .arg("--srcs")
-            .arg(srcs)
-            .arg("--deps")
-            .arg(deps)
-            .arg("--scratch")
-            .arg(self.dir.join("home"))
-            .arg("--out")
-            .arg(self.dir.join("out.json"))
-            .current_dir(cwd)
-            .env_clear()
-            .env("HOME", home)
-            .env("PATH", self.dir.join("bin"))
-            .output()
-            .expect("run ruby");
-        (
-            output.status.code().unwrap_or(-1),
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        )
-    }
-
-    fn out(&self) -> PathBuf {
-        self.dir.join("out.json")
     }
 }
 

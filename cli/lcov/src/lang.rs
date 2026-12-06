@@ -1,11 +1,6 @@
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum LineComment {
-    DashDash,
-    Hash,
-    ParenStar,
-    Percent,
-    SlashSlash,
-}
+#[cfg(test)]
+#[path = "lang_tests.rs"]
+mod lang_tests;
 
 pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
     (".rs", LineComment::SlashSlash),
@@ -53,6 +48,15 @@ pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
 
 const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LineComment {
+    DashDash,
+    Hash,
+    ParenStar,
+    Percent,
+    SlashSlash,
+}
+
 pub(crate) fn has_suffix(path: &str, suffix: &str) -> bool {
     path.len()
         .checked_sub(suffix.len())
@@ -79,7 +83,3 @@ pub(crate) fn line_comment_syntax(path: &str) -> Option<LineComment> {
 pub fn is_covered_language(path: &str) -> bool {
     line_comment_syntax(path).is_some()
 }
-
-#[cfg(test)]
-#[path = "lang_tests.rs"]
-mod lang_tests;

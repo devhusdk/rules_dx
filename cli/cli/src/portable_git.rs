@@ -1,6 +1,8 @@
+#[cfg(test)]
+#[path = "portable_git_tests.rs"]
+mod portable_git_tests;
 use std::ffi::OsString;
 use std::io::Cursor;
-use std::path::{Path, PathBuf};
 
 use dx_http::Client;
 use dx_http::Settings;
@@ -10,13 +12,33 @@ use dx_shim::protocol::EnvGet;
 use std::env;
 use std::env::consts::ARCH;
 use std::fs;
-use std::process;
+use std::path::{Path, PathBuf};
 
+use std::process;
 const SIGNATURE: [u8; 6] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 const MAX_SIGNATURE_CANDIDATES: usize = 16;
 const DOWNLOAD_LIMIT: u64 = 1 << 30;
 const MARKER: &str = ".dx-complete";
+
 const RELEASES: &str = "https://github.com/git-for-windows/git/releases/download";
+
+/// The pins constant.
+pub const PINS: [Pin; 2] = [
+    Pin {
+        arch: "x86_64",
+        asset: "PortableGit-2.56.1.2-64-bit.7z.exe",
+        sha256: "61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391",
+        tag: "v2.56.1.windows.2",
+        version: "2.56.1.2",
+    },
+    Pin {
+        arch: "aarch64",
+        asset: "PortableGit-2.56.1.2-arm64.7z.exe",
+        sha256: "6f417e0941afd7fb2db81ffea2984bb77b8df23e595cb183bc38fb3b6d43e30e",
+        tag: "v2.56.1.windows.2",
+        version: "2.56.1.2",
+    },
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The pin type.
@@ -40,31 +62,6 @@ impl Pin {
     pub fn url(&self) -> String {
         format!("{RELEASES}/{}/{}", self.tag, self.asset)
     }
-}
-
-/// The pins constant.
-pub const PINS: [Pin; 2] = [
-    Pin {
-        arch: "x86_64",
-        asset: "PortableGit-2.56.1.2-64-bit.7z.exe",
-        sha256: "61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391",
-        tag: "v2.56.1.windows.2",
-        version: "2.56.1.2",
-    },
-    Pin {
-        arch: "aarch64",
-        asset: "PortableGit-2.56.1.2-arm64.7z.exe",
-        sha256: "6f417e0941afd7fb2db81ffea2984bb77b8df23e595cb183bc38fb3b6d43e30e",
-        tag: "v2.56.1.windows.2",
-        version: "2.56.1.2",
-    },
-];
-
-#[must_use]
-/// Pin for.
-#[inline]
-pub fn pin_for(arch: &str) -> Option<&'static Pin> {
-    PINS.iter().find(|pin| pin.arch == arch)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +106,13 @@ impl PortableGit {
     pub fn git(&self) -> PathBuf {
         self.root.join("cmd").join("git.exe")
     }
+}
+
+#[must_use]
+/// Pin for.
+#[inline]
+pub fn pin_for(arch: &str) -> Option<&'static Pin> {
+    PINS.iter().find(|pin| pin.arch == arch)
 }
 
 /// Ensure.
@@ -235,7 +239,3 @@ fn fetch(pin: &Pin, dest: &Path) -> Result<String, String> {
         .download_to(&pin.url(), &[], dest, DOWNLOAD_LIMIT)
         .map_err(|error| error.to_string())
 }
-
-#[cfg(test)]
-#[path = "portable_git_tests.rs"]
-mod portable_git_tests;

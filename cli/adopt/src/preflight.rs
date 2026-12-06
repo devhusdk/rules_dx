@@ -534,6 +534,8 @@ mod tests {
     use super::*;
     use crate::version::repo_text;
 
+    const RUST_EXT: &str = "my = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\n";
+
     fn scratch(files: &[(&str, &str)]) -> TempDir {
         let dir = dx_test_scratch::scratch("dx-preflight-").unwrap();
         for &(path, content) in files {
@@ -748,8 +750,6 @@ mod tests {
             .filter(|finding| finding.kind == Kind::ToolchainConflict)
             .collect()
     }
-
-    const RUST_EXT: &str = "my = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\n";
 
     #[test]
     fn no_toolchains_no_findings() {

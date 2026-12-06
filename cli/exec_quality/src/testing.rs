@@ -12,16 +12,6 @@ use std::path::{Path, PathBuf};
 /// The `LAST_EVENT` constant.
 pub const LAST_EVENT: &str = r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#;
 
-/// The `temp_dir` function.
-#[must_use]
-#[inline]
-pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
-    must(
-        dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")),
-        "scratch dir",
-    )
-}
-
 /// The `FailingWrites` struct.
 pub struct FailingWrites {
     failing: Vec<PathBuf>,
@@ -111,6 +101,16 @@ impl QualityWorkspace {
     pub fn write_source(&self, path: &str, text: &str) {
         write_source(&self.workspace, path, text);
     }
+}
+
+/// The `temp_dir` function.
+#[must_use]
+#[inline]
+pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
+    must(
+        dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")),
+        "scratch dir",
+    )
 }
 
 /// The `write_source` function.

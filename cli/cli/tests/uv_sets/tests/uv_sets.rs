@@ -44,38 +44,6 @@ with zipfile.ZipFile(path, "w") as z:
     z.writestr(name + "-1.0.dist-info/RECORD", "")
 "#;
 
-    fn pyproject(name: &str, requires: &str, url: Option<&str>) -> String {
-        pyproject_with(name, requires, url, &[WHEEL])
-    }
-
-    fn pyproject_with(name: &str, requires: &str, url: Option<&str>, wheels: &[&str]) -> String {
-        let head = format!(
-            "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \"{requires}\"\n"
-        );
-        match url {
-            None => format!("{head}dependencies = []\n"),
-            Some(index_url) => {
-                let names: Vec<&str> = wheels
-                    .iter()
-                    .filter_map(|wheel| wheel.split('-').next())
-                    .collect();
-                let deps: Vec<String> = names.iter().map(|entry| format!("\"{entry}\"")).collect();
-                let sources: Vec<String> = wheels
-                    .iter()
-                    .zip(&names)
-                    .map(|(wheel, package)| {
-                        format!("{package} = {{ url = \"{index_url}/{wheel}\" }}")
-                    })
-                    .collect();
-                format!(
-                    "{head}dependencies = [{}]\n\n[tool.uv.sources]\n{}\n",
-                    deps.join(", "),
-                    sources.join("\n")
-                )
-            }
-        }
-    }
-
     struct Index {
         seen: RequestLog,
         url: String,
@@ -99,22 +67,6 @@ with zipfile.ZipFile(path, "w") as z:
             .unwrap_or_else(|error| panic!("serve: {error}"));
             Self { seen, url }
         }
-    }
-
-    fn runfile(var: &str) -> PathBuf {
-        let path = env_file(var);
-        fs::canonicalize(&path).unwrap_or_else(|error| panic!("{var} {}: {error}", path.display()))
-    }
-
-    fn write(path: &Path, text: &str) {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
-        }
-        fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
-    }
-
-    fn read(path: &Path) -> Option<Vec<u8>> {
-        fs::read(path).ok()
     }
 
     struct Consumer {
@@ -222,6 +174,54 @@ with zipfile.ZipFile(path, "w") as z:
                 root,
             }
         }
+    }
+
+    fn pyproject(name: &str, requires: &str, url: Option<&str>) -> String {
+        pyproject_with(name, requires, url, &[WHEEL])
+    }
+
+    fn pyproject_with(name: &str, requires: &str, url: Option<&str>, wheels: &[&str]) -> String {
+        let head = format!(
+            "[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \"{requires}\"\n"
+        );
+        match url {
+            None => format!("{head}dependencies = []\n"),
+            Some(index_url) => {
+                let names: Vec<&str> = wheels
+                    .iter()
+                    .filter_map(|wheel| wheel.split('-').next())
+                    .collect();
+                let deps: Vec<String> = names.iter().map(|entry| format!("\"{entry}\"")).collect();
+                let sources: Vec<String> = wheels
+                    .iter()
+                    .zip(&names)
+                    .map(|(wheel, package)| {
+                        format!("{package} = {{ url = \"{index_url}/{wheel}\" }}")
+                    })
+                    .collect();
+                format!(
+                    "{head}dependencies = [{}]\n\n[tool.uv.sources]\n{}\n",
+                    deps.join(", "),
+                    sources.join("\n")
+                )
+            }
+        }
+    }
+
+    fn runfile(var: &str) -> PathBuf {
+        let path = env_file(var);
+        fs::canonicalize(&path).unwrap_or_else(|error| panic!("{var} {}: {error}", path.display()))
+    }
+
+    fn write(path: &Path, text: &str) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
+        }
+        fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    }
+
+    fn read(path: &Path) -> Option<Vec<u8>> {
+        fs::read(path).ok()
     }
 
     fn assert_code(run: &Run, code: i32) {

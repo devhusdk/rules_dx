@@ -1,3 +1,13 @@
+#[cfg(test)]
+#[path = "xml_tests.rs"]
+mod xml_tests;
+
+const SKIPPED: [(&str, &str, &str); 3] = [
+    ("!--", "-->", "comment"),
+    ("![CDATA[", "]]>", "CDATA section"),
+    ("?", "?>", "processing instruction"),
+];
+
 pub(crate) struct Tag<'input> {
     pub attrs: &'input str,
     pub empty: bool,
@@ -7,16 +17,6 @@ pub(crate) struct Tag<'input> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Unterminated(pub &'static str);
-
-const SKIPPED: [(&str, &str, &str); 3] = [
-    ("!--", "-->", "comment"),
-    ("![CDATA[", "]]>", "CDATA section"),
-    ("?", "?>", "processing instruction"),
-];
-
-pub(crate) const fn tags(xml: &str) -> Tags<'_> {
-    Tags { rest: xml }
-}
 
 pub(crate) struct Tags<'input> {
     rest: &'input str,
@@ -56,6 +56,10 @@ impl<'input> Iterator for Tags<'input> {
             }));
         }
     }
+}
+
+pub(crate) const fn tags(xml: &str) -> Tags<'_> {
+    Tags { rest: xml }
 }
 
 fn split_at_tag_end(text: &str) -> Option<(&str, &str)> {
@@ -126,7 +130,3 @@ fn entity(name: &str) -> Option<char> {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "xml_tests.rs"]
-mod xml_tests;

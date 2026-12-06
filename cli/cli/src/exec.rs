@@ -1,19 +1,3 @@
-use crate::adopt;
-use crate::adopt::AdoptEnv;
-use crate::adopt::watch;
-use core::time::Duration;
-use dx_exec_core::common;
-use dx_exec_core::common::LatchedOut;
-use dx_generate::Mode;
-use dx_output::OutputMode;
-use dx_process::runner::Holding;
-use dx_worktree::pool::BusyHold;
-use dx_worktree::pool::POOL_LOCK_WAIT;
-use dx_worktree::pool::Who;
-use dx_worktree::pool::{hold_busy, lease_for_workspace};
-use std::env;
-use std::path::Path;
-
 mod affected;
 #[cfg(test)]
 mod audit_consumer_tests;
@@ -40,6 +24,7 @@ mod docs_tests;
 mod dx_asset;
 #[cfg(test)]
 mod failure_reports_tests;
+
 /// The first run module.
 pub mod first_run;
 mod fuzz;
@@ -102,6 +87,21 @@ mod update_version_tests;
 mod workflow;
 #[cfg(test)]
 mod worktree_tests;
+use crate::adopt;
+use crate::adopt::AdoptEnv;
+use crate::adopt::watch;
+use core::time::Duration;
+use dx_exec_core::common;
+use dx_exec_core::common::LatchedOut;
+use dx_generate::Mode;
+use dx_output::OutputMode;
+use dx_process::runner::Holding;
+use dx_worktree::pool::BusyHold;
+use dx_worktree::pool::POOL_LOCK_WAIT;
+use dx_worktree::pool::Who;
+use dx_worktree::pool::{hold_busy, lease_for_workspace};
+use std::env;
+use std::path::Path;
 
 use dx_exec_core::common::remove_scratch;
 use dx_plan::args::{Command, Invocation};
@@ -462,33 +462,6 @@ mod tests {
     use std::fs;
     use std::io::ErrorKind;
 
-    #[test]
-    fn execute_latches_stdout_for_every_command() {
-        for words in [&["clean", "--output=json"][..], &["clean"][..]] {
-            let harness = Harness::new("latch-every-command");
-            let inv = invocation(words);
-            let runner = harness.runner();
-            let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
-            let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
-            assert_eq!(code, 141i32, "{words:?}");
-            let mut ok_sink = Sink::new(Fault::None, 0);
-            let ok_code = harness.run_streams(&inv, &runner, &mut ok_sink, &mut Vec::new());
-            assert_eq!(ok_code, 0i32, "{words:?}");
-        }
-    }
-
-    #[test]
-    fn execute_passes_nonzero_codes_through_a_failed_sink() {
-        let harness = Harness::new("latch-nonzero");
-        let mut inv = invocation(&["status"]);
-        inv.here = true;
-        let runner = harness.runner();
-        let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
-        let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
-        assert_ne!(code, 0i32);
-        assert_ne!(code, 141i32);
-    }
-
     const QUIET_ROWS: [(Command, &[&str]); 13] = [
         (Command::Generate, &["generate"]),
         (Command::Docs, &["docs"]),
@@ -528,6 +501,33 @@ mod tests {
         Command::Config,
         Command::Fuzz,
     ];
+
+    #[test]
+    fn execute_latches_stdout_for_every_command() {
+        for words in [&["clean", "--output=json"][..], &["clean"][..]] {
+            let harness = Harness::new("latch-every-command");
+            let inv = invocation(words);
+            let runner = harness.runner();
+            let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
+            let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
+            assert_eq!(code, 141i32, "{words:?}");
+            let mut ok_sink = Sink::new(Fault::None, 0);
+            let ok_code = harness.run_streams(&inv, &runner, &mut ok_sink, &mut Vec::new());
+            assert_eq!(ok_code, 0i32, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn execute_passes_nonzero_codes_through_a_failed_sink() {
+        let harness = Harness::new("latch-nonzero");
+        let mut inv = invocation(&["status"]);
+        inv.here = true;
+        let runner = harness.runner();
+        let mut sink = Sink::new(Fault::FlushFails(ErrorKind::BrokenPipe), 0);
+        let code = harness.run_streams(&inv, &runner, &mut sink, &mut Vec::new());
+        assert_ne!(code, 0i32);
+        assert_ne!(code, 141i32);
+    }
 
     fn bazel_build_argvs(base: &[&str], agent: bool, output: &str) -> Vec<Vec<String>> {
         let mut words = base.to_vec();

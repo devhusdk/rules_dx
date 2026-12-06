@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "check_build_tests.rs"]
+mod tests;
 use crate::run_build;
 use alloc::collections::BTreeSet;
 use dx_bep::{Foreign, aspect_key, target_key};
@@ -11,6 +14,7 @@ use dx_plan::plan::{
 };
 use dx_plan::resolve::{ResolvedScope, resolve, widen_config_scopes};
 use std::path::PathBuf;
+
 use std::rc::Rc;
 
 /// The `SharedChecks` struct.
@@ -126,65 +130,6 @@ impl Drop for SharedChecks {
     fn drop(&mut self) {
         self.discard();
     }
-}
-
-fn same_build(left_value: &QualityRequest, second: &QualityRequest) -> bool {
-    left_value.mode == second.mode
-        && left_value.bazel_options == second.bazel_options
-        && left_value.bazel_startup_options == second.bazel_startup_options
-        && left_value.unsafe_fixes == second.unsafe_fixes
-        && left_value.online == second.online
-}
-
-fn member_scope(
-    pending: &QualityRequest,
-    request: &QualityRequest,
-    env: &Env<'_>,
-) -> Option<ResolvedScope> {
-    let startup = &request.bazel_startup_options;
-    let widened = widen_config_scopes(&pending.targets, env.workspace, env.query_runner, startup);
-    let targets = widened.as_deref().unwrap_or(&pending.targets);
-    resolve(targets, env.workspace, env.query_runner, startup).ok()
-}
-
-fn shares_build(scope: &ResolvedScope, leader: &ResolvedScope) -> bool {
-    scope == leader || (target_keys(scope).is_some() && target_keys(leader).is_some())
-}
-
-fn target_keys(resolved: &ResolvedScope) -> Option<BTreeSet<String>> {
-    if !resolved.excluded.is_empty() {
-        return None;
-    }
-    resolved
-        .targets
-        .iter()
-        .map(|target| target_key(target))
-        .collect()
-}
-
-fn union_scope(members: &[(Command, ResolvedScope)]) -> Option<ResolvedScope> {
-    let (_, first) = members.first()?;
-    if members.iter().all(|(_, resolved)| resolved == first) {
-        return Some(first.clone());
-    }
-    let mut targets: Vec<String> = members
-        .iter()
-        .flat_map(|(_, resolved)| resolved.targets.iter().cloned())
-        .collect();
-    targets.sort();
-    targets.dedup();
-    let mut kept: Vec<String> = members
-        .iter()
-        .flat_map(|(_, resolved)| resolved.kept.iter().cloned())
-        .collect();
-    kept.sort();
-    kept.dedup();
-    Some(ResolvedScope {
-        scope: dx_process::Scope::Labels(targets.clone()),
-        targets,
-        excluded: Vec::new(),
-        kept,
-    })
 }
 
 impl SharedBuild {
@@ -308,6 +253,65 @@ impl SharedBuild {
     }
 }
 
+fn same_build(left_value: &QualityRequest, second: &QualityRequest) -> bool {
+    left_value.mode == second.mode
+        && left_value.bazel_options == second.bazel_options
+        && left_value.bazel_startup_options == second.bazel_startup_options
+        && left_value.unsafe_fixes == second.unsafe_fixes
+        && left_value.online == second.online
+}
+
+fn member_scope(
+    pending: &QualityRequest,
+    request: &QualityRequest,
+    env: &Env<'_>,
+) -> Option<ResolvedScope> {
+    let startup = &request.bazel_startup_options;
+    let widened = widen_config_scopes(&pending.targets, env.workspace, env.query_runner, startup);
+    let targets = widened.as_deref().unwrap_or(&pending.targets);
+    resolve(targets, env.workspace, env.query_runner, startup).ok()
+}
+
+fn shares_build(scope: &ResolvedScope, leader: &ResolvedScope) -> bool {
+    scope == leader || (target_keys(scope).is_some() && target_keys(leader).is_some())
+}
+
+fn target_keys(resolved: &ResolvedScope) -> Option<BTreeSet<String>> {
+    if !resolved.excluded.is_empty() {
+        return None;
+    }
+    resolved
+        .targets
+        .iter()
+        .map(|target| target_key(target))
+        .collect()
+}
+
+fn union_scope(members: &[(Command, ResolvedScope)]) -> Option<ResolvedScope> {
+    let (_, first) = members.first()?;
+    if members.iter().all(|(_, resolved)| resolved == first) {
+        return Some(first.clone());
+    }
+    let mut targets: Vec<String> = members
+        .iter()
+        .flat_map(|(_, resolved)| resolved.targets.iter().cloned())
+        .collect();
+    targets.sort();
+    targets.dedup();
+    let mut kept: Vec<String> = members
+        .iter()
+        .flat_map(|(_, resolved)| resolved.kept.iter().cloned())
+        .collect();
+    kept.sort();
+    kept.dedup();
+    Some(ResolvedScope {
+        scope: dx_process::Scope::Labels(targets.clone()),
+        targets,
+        excluded: Vec::new(),
+        kept,
+    })
+}
+
 fn failing_targets(
     events: Option<&dx_bep::OutputEvents>,
     code: i32,
@@ -346,7 +350,3 @@ fn failing_targets(
         .collect();
     (!failing.is_empty()).then_some(failing)
 }
-
-#[cfg(test)]
-#[path = "check_build_tests.rs"]
-mod tests;

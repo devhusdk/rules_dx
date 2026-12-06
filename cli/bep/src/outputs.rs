@@ -72,6 +72,88 @@ pub struct OutputEvents {
     tail: Option<(u64, String)>,
 }
 
+impl OutputEvents {
+    /// Account.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn account(
+        &self,
+        config: &CollectorConfig,
+        artifacts: &dyn ArtifactReader,
+        workspace: Option<&Path>,
+    ) -> Result<OutputAccount, BepError> {
+        let mut pending: Vec<PendingTarget> = Vec::new();
+        let mut no_work: Vec<TargetOutput> = Vec::new();
+        for completion in &self.completions {
+            if config.is_foreign(Some(&completion.label), completion.aspect.as_deref()) {
+                continue;
+            }
+            let (set_ids, incomplete) = output_group_sets(completion, config)?;
+            if completion.success
+                && set_ids.is_empty()
+                && !mentions_group(completion.output_groups.as_ref(), config.output_group())
+            {
+                no_work.push(TargetOutput {
+                    label: completion.label.clone(),
+                    aspect: completion.aspect.clone(),
+                    configuration: completion.configuration.clone(),
+                    success: completion.success,
+                    declared: false,
+                    incomplete: false,
+                    artifacts: Vec::new(),
+                });
+                continue;
+            }
+            pending.push(PendingTarget {
+                aspect: completion.aspect.clone(),
+                configuration: completion.configuration.clone(),
+                declared: !set_ids.is_empty(),
+                incomplete,
+                label: completion.label.clone(),
+                line: completion.line,
+                set_ids,
+                success: completion.success,
+            });
+        }
+        if let Some(error) = self.error.as_ref() {
+            return Err(error.clone());
+        }
+        let mut outputs = Vec::with_capacity(pending.len());
+        for target in &pending {
+            let seen = referenced_files(&self.sets, target)?;
+            outputs.push(TargetOutput {
+                label: target.label.clone(),
+                aspect: target.aspect.clone(),
+                configuration: target.configuration.clone(),
+                success: target.success,
+                declared: target.declared,
+                incomplete: target.incomplete,
+                artifacts: target_artifacts(&seen, artifacts, workspace)?,
+            });
+        }
+        outputs.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
+        no_work.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
+        Ok(OutputAccount {
+            ended: self.ended,
+            gaps: self
+                .gaps
+                .iter()
+                .filter(|gap| !config.is_foreign(gap.label.as_deref(), gap.aspect.as_deref()))
+                .cloned()
+                .collect(),
+            no_work,
+            problem: self
+                .tail
+                .clone()
+                .map(|(line, reason)| format!("line {line}: {reason}")),
+            targets: outputs,
+        })
+    }
+}
+
 fn named_set_id(id: &serde_json::Map<String, Value>) -> Option<&str> {
     for key in ["namedSet", "namedSetOfFiles"] {
         if let Some(set_id) = id
@@ -276,88 +358,6 @@ fn read_completion(
         success,
     });
     Ok(())
-}
-
-impl OutputEvents {
-    /// Account.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn account(
-        &self,
-        config: &CollectorConfig,
-        artifacts: &dyn ArtifactReader,
-        workspace: Option<&Path>,
-    ) -> Result<OutputAccount, BepError> {
-        let mut pending: Vec<PendingTarget> = Vec::new();
-        let mut no_work: Vec<TargetOutput> = Vec::new();
-        for completion in &self.completions {
-            if config.is_foreign(Some(&completion.label), completion.aspect.as_deref()) {
-                continue;
-            }
-            let (set_ids, incomplete) = output_group_sets(completion, config)?;
-            if completion.success
-                && set_ids.is_empty()
-                && !mentions_group(completion.output_groups.as_ref(), config.output_group())
-            {
-                no_work.push(TargetOutput {
-                    label: completion.label.clone(),
-                    aspect: completion.aspect.clone(),
-                    configuration: completion.configuration.clone(),
-                    success: completion.success,
-                    declared: false,
-                    incomplete: false,
-                    artifacts: Vec::new(),
-                });
-                continue;
-            }
-            pending.push(PendingTarget {
-                aspect: completion.aspect.clone(),
-                configuration: completion.configuration.clone(),
-                declared: !set_ids.is_empty(),
-                incomplete,
-                label: completion.label.clone(),
-                line: completion.line,
-                set_ids,
-                success: completion.success,
-            });
-        }
-        if let Some(error) = self.error.as_ref() {
-            return Err(error.clone());
-        }
-        let mut outputs = Vec::with_capacity(pending.len());
-        for target in &pending {
-            let seen = referenced_files(&self.sets, target)?;
-            outputs.push(TargetOutput {
-                label: target.label.clone(),
-                aspect: target.aspect.clone(),
-                configuration: target.configuration.clone(),
-                success: target.success,
-                declared: target.declared,
-                incomplete: target.incomplete,
-                artifacts: target_artifacts(&seen, artifacts, workspace)?,
-            });
-        }
-        outputs.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
-        no_work.sort_by(|left, right| left.label.as_bytes().cmp(right.label.as_bytes()));
-        Ok(OutputAccount {
-            ended: self.ended,
-            gaps: self
-                .gaps
-                .iter()
-                .filter(|gap| !config.is_foreign(gap.label.as_deref(), gap.aspect.as_deref()))
-                .cloned()
-                .collect(),
-            no_work,
-            problem: self
-                .tail
-                .clone()
-                .map(|(line, reason)| format!("line {line}: {reason}")),
-            targets: outputs,
-        })
-    }
 }
 
 fn output_group_sets(

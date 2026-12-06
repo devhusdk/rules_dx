@@ -1,19 +1,29 @@
-use alloc::collections::{BTreeMap, BTreeSet};
+#[cfg(test)]
+#[path = "accounting_tests.rs"]
+mod accounting_tests;
 
 use crate::lang::{LineComment, has_suffix, line_comment_syntax};
 use crate::{
     FileHits, Ignores, LcovError, find_ignores, is_covered_language, is_ignored, merge_lcov_reports,
 };
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::DxError;
-use dx_path::state::DX_DIR;
 
+use dx_path::state::DX_DIR;
 /// The sources aspect constant.
 pub const SOURCES_ASPECT: &str = "core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
+
 /// The sources output group constant.
 pub const SOURCES_OUTPUT_GROUP: &str = "dx_coverage_sources";
-
 const MANIFEST_VERSION: &str = "v2";
+
 const UNKNOWN_CELL: &str = "unknown";
+
+const DART_ROOT_URI: &str = "org-dartlang-root:///";
+
+const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
+
+const HEADER_SUFFIXES: &[&str] = &[".h", ".hh", ".hpp", ".hxx"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The source row type.
@@ -130,6 +140,12 @@ pub(crate) struct LineCount {
     pub(crate) uncovered: Vec<u32>,
 }
 
+enum Resolved {
+    Dependency,
+    Other,
+    Path(String),
+}
+
 pub(crate) fn count_lines(hits: &FileHits, ignores: &Ignores) -> LineCount {
     let mut count = LineCount::default();
     let mut numbered: Vec<u32> = hits.lines.keys().copied().collect();
@@ -184,8 +200,6 @@ pub(crate) fn source_key(path: &str) -> String {
     normalized
 }
 
-const DART_ROOT_URI: &str = "org-dartlang-root:///";
-
 pub(crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> String {
     let mut out = String::with_capacity(document.len());
     let mut dropping = false;
@@ -210,13 +224,6 @@ pub(crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> Str
     }
     out
 }
-
-enum Resolved {
-    Dependency,
-    Other,
-    Path(String),
-}
-
 fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
     if let Some(path) = uri.strip_prefix(DART_ROOT_URI) {
         return Resolved::Path(path.to_owned());
@@ -237,7 +244,6 @@ fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
         _ => Resolved::Dependency,
     }
 }
-
 /// Parse source manifest.
 ///
 /// # Errors
@@ -326,8 +332,6 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
     }
 }
 
-const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
-const HEADER_SUFFIXES: &[&str] = &[".h", ".hh", ".hpp", ".hxx"];
 fn is_declaration_stub(path: &str) -> bool {
     DECLARATION_SUFFIXES
         .iter()
@@ -571,7 +575,3 @@ fn alias_errors(label: &str, paths: &[&str], errors: &mut Vec<String>) {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "accounting_tests.rs"]
-mod accounting_tests;

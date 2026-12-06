@@ -12,6 +12,17 @@ use std::process::{Child, ExitStatus};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+const RECHECK_EVERY: Duration = Duration::from_millis(50);
+
+/// How a child process ended in `exit_within`.
+#[derive(Debug)]
+pub enum Exit {
+    /// The child exited within the limit.
+    Exited(ExitStatus),
+    /// The child was still running at the limit and was killed.
+    Killed(ExitStatus),
+}
+
 /// Runs `work` on its own thread and waits at most `limit` for the result.
 /// The error names `what` when the work does not finish in time.
 #[inline]
@@ -38,8 +49,6 @@ pub fn path_appears(path: &Path, limit: Duration) -> Result<(), String> {
     let what = format!("{} appearing", path.display());
     watch_until(path, &what, limit, || path.exists())
 }
-
-const RECHECK_EVERY: Duration = Duration::from_millis(50);
 
 /// Waits at most `limit` for `done` to return true. Filesystem events under
 /// the nearest existing ancestor of `path` wake the check; it also rechecks
@@ -141,15 +150,6 @@ pub fn child_exits(child: &mut Child, limit: Duration) -> Result<ExitStatus, Str
         .map_err(|error| format!("reap process {}: {error}", child.id()))
 }
 
-/// How a child process ended in `exit_within`.
-#[derive(Debug)]
-pub enum Exit {
-    /// The child exited within the limit.
-    Exited(ExitStatus),
-    /// The child was still running at the limit and was killed.
-    Killed(ExitStatus),
-}
-
 /// Waits at most `limit` for `child` to exit on its own. A child still running
 /// after that is killed and reaped.
 #[inline]
@@ -166,14 +166,16 @@ pub fn exit_within(mut child: Child, limit: Duration) -> std::io::Result<Exit> {
 mod tests {
     use super::*;
 
+    const HOLD: &str = "DX_TEST_WAIT_HOLD";
+
+    const LONG: Duration = Duration::from_secs(60);
+
     fn scratch(prefix: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
             .prefix(prefix)
             .tempdir()
             .expect("scratch tempdir")
     }
-
-    const HOLD: &str = "DX_TEST_WAIT_HOLD";
 
     #[test]
     fn holds_until_stdin_closes() {
@@ -194,8 +196,6 @@ mod tests {
             .spawn()
             .expect("spawn")
     }
-
-    const LONG: Duration = Duration::from_secs(60);
 
     #[test]
     fn within_returns_the_work_or_names_what_never_finished() {

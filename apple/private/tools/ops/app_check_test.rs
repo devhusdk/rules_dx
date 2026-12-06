@@ -8,34 +8,14 @@ use dx_apple_ops::xcode::{CODESIGN, PLUTIL, Tools, XCRUN};
 use dx_test_scratch::scratch;
 use fake::{Fake, args, fail, ok};
 
-fn loads(extra: &str) -> String {
-    format!(
-        "Load command 9\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos 14.0\n      sdk 15.5\n{extra}"
-    )
-}
-
-fn load(name: &str) -> String {
-    format!(
-        "Load command 11\n          cmd LC_LOAD_DYLIB\n      cmdsize 56\n         name {name} (offset 24)\n"
-    )
-}
-
-fn rpath(path: &str) -> String {
-    format!(
-        "Load command 12\n          cmd LC_RPATH\n      cmdsize 40\n         path {path} (offset 12)\n"
-    )
-}
-
-fn mach_o(archs: &str, loads: &str) -> Vec<u8> {
-    format!("MACHO {archs}\n{loads}").into_bytes()
-}
-
-fn plist(bundle_id: &str, version: &str) -> Vec<u8> {
-    format!(
-        "CFBundleIdentifier={bundle_id}\nCFBundleExecutable=Ledger\nCFBundleShortVersionString={version}\nCFBundleVersion={version}\nLSMinimumSystemVersion=14.0\nCFBundlePackageType=APPL\nCFBundleSupportedPlatforms.0=MacOSX\n"
-    )
-    .into_bytes()
-}
+const WANT: Want = Want {
+    bundle_id: "com.example.ledger",
+    codesign: "Executable=/x/Ledger\nSignature=adhoc\n",
+    frameworks: "",
+    plugins: "",
+    resources: "rates.txt",
+    version: "1.0",
+};
 
 enum Entry {
     File(Vec<u8>),
@@ -119,14 +99,34 @@ struct Want<'a> {
     version: &'a str,
 }
 
-const WANT: Want = Want {
-    bundle_id: "com.example.ledger",
-    codesign: "Executable=/x/Ledger\nSignature=adhoc\n",
-    frameworks: "",
-    plugins: "",
-    resources: "rates.txt",
-    version: "1.0",
-};
+fn loads(extra: &str) -> String {
+    format!(
+        "Load command 9\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos 14.0\n      sdk 15.5\n{extra}"
+    )
+}
+
+fn load(name: &str) -> String {
+    format!(
+        "Load command 11\n          cmd LC_LOAD_DYLIB\n      cmdsize 56\n         name {name} (offset 24)\n"
+    )
+}
+
+fn rpath(path: &str) -> String {
+    format!(
+        "Load command 12\n          cmd LC_RPATH\n      cmdsize 40\n         path {path} (offset 12)\n"
+    )
+}
+
+fn mach_o(archs: &str, loads: &str) -> Vec<u8> {
+    format!("MACHO {archs}\n{loads}").into_bytes()
+}
+
+fn plist(bundle_id: &str, version: &str) -> Vec<u8> {
+    format!(
+        "CFBundleIdentifier={bundle_id}\nCFBundleExecutable=Ledger\nCFBundleShortVersionString={version}\nCFBundleVersion={version}\nLSMinimumSystemVersion=14.0\nCFBundlePackageType=APPL\nCFBundleSupportedPlatforms.0=MacOSX\n"
+    )
+    .into_bytes()
+}
 
 fn read(path: &str) -> Option<Vec<u8>> {
     std::fs::read(path).ok()

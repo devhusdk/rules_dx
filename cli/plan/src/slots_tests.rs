@@ -38,33 +38,6 @@ const HOLD_ENV: &str = "DX_SLOT_TEST_HOLD";
 const RECLAIMED: &str =
     "low disk: 5.0 GiB free; removed the output bases of free slot(s) 2; 30.0 GiB free now";
 
-#[test]
-fn take_runs_the_reclaimer_once_and_reports_it() {
-    for json in [true, false] {
-        let scratch = dx_test_scratch::scratch("dx-slots-reclaim-").unwrap();
-        let (calls, reclaim) = counting(Some(RECLAIMED));
-        let gate =
-            Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), json).reclaiming(reclaim);
-        let (_slot, err, events) = take_gate(&gate);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        assert_eq!(err, format!("dx: {RECLAIMED}\n"));
-        if !json {
-            assert!(events.is_empty(), "text mode writes no events");
-            continue;
-        }
-        let notices: Vec<serde_json::Value> = events
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("json"))
-            .collect();
-        assert_eq!(notices.len(), 1, "{events}");
-        assert_eq!(notices[0]["event"], "notice");
-        assert_eq!(notices[0]["severity"], "warning");
-        assert_eq!(notices[0]["code"], "disk_low");
-        assert_eq!(notices[0]["message"], RECLAIMED);
-        assert_eq!(notices[0]["related_command"], "test");
-    }
-}
-
 const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(30);
 
 const BASE: &str = "0123456789abcdef0123456789abcdef";
@@ -197,13 +170,17 @@ struct FakeWarm {
 impl Warm for FakeWarm {
     type Ping = ();
 
+    fn alive(&self, _pid: u32) -> bool {
+        !self.log.borrow().dead
+    }
+
+    fn finished(&self, _ping: &mut ()) -> bool {
+        !self.log.borrow().running
+    }
+
     fn own_server(&self) -> Option<(u32, Option<u64>)> {
         self.log.borrow_mut().lookups += 1;
         self.server
-    }
-
-    fn alive(&self, _pid: u32) -> bool {
-        !self.log.borrow().dead
     }
 
     fn ping(&self) -> Option<()> {
@@ -212,10 +189,6 @@ impl Warm for FakeWarm {
         log.pings += 1;
         log.running = true;
         Some(())
-    }
-
-    fn finished(&self, _ping: &mut ()) -> bool {
-        !self.log.borrow().running
     }
 
     fn stop(&self, _ping: ()) {
@@ -253,6 +226,33 @@ impl Warm for ReleasingWarm {
 
     fn stop(&self, ping: ()) {
         self.inner.stop(ping);
+    }
+}
+
+#[test]
+fn take_runs_the_reclaimer_once_and_reports_it() {
+    for json in [true, false] {
+        let scratch = dx_test_scratch::scratch("dx-slots-reclaim-").unwrap();
+        let (calls, reclaim) = counting(Some(RECLAIMED));
+        let gate =
+            Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), json).reclaiming(reclaim);
+        let (_slot, err, events) = take_gate(&gate);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(err, format!("dx: {RECLAIMED}\n"));
+        if !json {
+            assert!(events.is_empty(), "text mode writes no events");
+            continue;
+        }
+        let notices: Vec<serde_json::Value> = events
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json"))
+            .collect();
+        assert_eq!(notices.len(), 1, "{events}");
+        assert_eq!(notices[0]["event"], "notice");
+        assert_eq!(notices[0]["severity"], "warning");
+        assert_eq!(notices[0]["code"], "disk_low");
+        assert_eq!(notices[0]["message"], RECLAIMED);
+        assert_eq!(notices[0]["related_command"], "test");
     }
 }
 

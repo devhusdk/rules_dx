@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "sync_tests.rs"]
+mod sync_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
 use dx_atomic_fs::lease;
@@ -6,19 +9,15 @@ use dx_path::state;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
 use std::time::UNIX_EPOCH;
 
+use crate::tools_gen::TOOL_CONFIGS;
 use dx_config::LoadProblem;
 
-use crate::tools_gen::TOOL_CONFIGS;
 use crate::{GenerateError, Inputs, RootBuild, references, render};
 
 const VERSION: &str = "v1";
-
-fn shared_inputs() -> [&'static str; 4] {
-    let manifest = dx_families::hub("uv").map_or("", |hub| hub.manifest.as_str());
-    ["MODULE.bazel", manifest, "BUILD.bazel", "BUILD"]
-}
 
 const KEPT: [&str; 2] = ["local", "pins"];
 
@@ -61,6 +60,111 @@ pub enum SyncError {
     /// The `Unchanged` variant.
     #[error("{0}")]
     Unchanged(String),
+}
+
+struct Stale<'input> {
+    keep: &'input BTreeSet<&'input str>,
+    kept_dirs: &'input [String],
+}
+
+impl Stale<'_> {
+    fn keeps(&self, rel: &str) -> bool {
+        self.keep.contains(rel) || self.kept_dirs.iter().any(|dir| rel.starts_with(dir))
+    }
+}
+
+struct Snapshot {
+    config: Option<Vec<u8>>,
+    dx_refs: BTreeMap<String, Vec<String>>,
+    files: BTreeSet<String>,
+    pins: Option<Vec<u8>>,
+    root_build: Option<RootBuild>,
+    root_files: BTreeSet<String>,
+    root_texts: BTreeMap<String, String>,
+    stats: Vec<Option<(u64, u128)>>,
+}
+
+impl Snapshot {
+    fn take(root: &Path) -> Result<Self, SyncError> {
+        let stats = shared_inputs()
+            .iter()
+            .map(|rel| stat(&root.join(rel)))
+            .collect();
+        let config = read_optional(&root.join("dx.toml"))?;
+        let pins = read_optional(&state::dx_dir(root).join("pins"))?;
+        let root_files = root_names(root)?;
+        let root_build = ["BUILD.bazel", "BUILD"]
+            .into_iter()
+            .find(|name| root_files.contains(*name))
+            .map(|name| {
+                let path = root.join(name);
+                fs::read_to_string(&path)
+                    .map(|text| RootBuild {
+                        name: name.to_owned(),
+                        text,
+                    })
+                    .map_err(io_error(&path))
+            })
+            .transpose()?;
+        let mut root_texts = BTreeMap::new();
+        let mut targets = BTreeSet::new();
+        for config in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
+            let Some(name) = config
+                .files
+                .iter()
+                .filter(|name| config.suffixes.iter().any(|suffix| name.ends_with(suffix)))
+                .find(|name| root_files.contains(**name))
+            else {
+                continue;
+            };
+            let path = root.join(name);
+            match fs::read_to_string(&path) {
+                Ok(text) => {
+                    targets.extend(references::targets(config, &text));
+                    let _unused3 = root_texts.insert((*name).to_owned(), text);
+                }
+                Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
+                Err(error) => return Err(io_error(&path)(error)),
+            }
+        }
+        let mut dx_refs = BTreeMap::new();
+        for name in TOOL_CONFIGS
+            .iter()
+            .flat_map(|config| config.files.iter())
+            .filter(|name| !name.contains('*'))
+        {
+            let path = root.join(name);
+            if dx_refs.contains_key(*name) || !path.is_file() {
+                continue;
+            }
+            let paths = match root_texts.get(*name) {
+                Some(text) => references::dx_paths(text),
+                None => match fs::read_to_string(&path) {
+                    Ok(text) => references::dx_paths(&text),
+                    Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
+                    Err(error) => return Err(io_error(&path)(error)),
+                },
+            };
+            if !paths.is_empty() {
+                let _unused4 = dx_refs.insert((*name).to_owned(), paths);
+            }
+        }
+        Ok(Self {
+            config,
+            pins,
+            dx_refs,
+            files: reference_files(root, &targets),
+            root_files,
+            root_build,
+            root_texts,
+            stats,
+        })
+    }
+}
+
+fn shared_inputs() -> [&'static str; 4] {
+    let manifest = dx_families::hub("uv").map_or("", |hub| hub.manifest.as_str());
+    ["MODULE.bazel", manifest, "BUILD.bazel", "BUILD"]
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
@@ -252,17 +356,6 @@ fn user_owned(path: &str) -> bool {
     KEPT.contains(&top)
 }
 
-struct Stale<'input> {
-    keep: &'input BTreeSet<&'input str>,
-    kept_dirs: &'input [String],
-}
-
-impl Stale<'_> {
-    fn keeps(&self, rel: &str) -> bool {
-        self.keep.contains(rel) || self.kept_dirs.iter().any(|dir| rel.starts_with(dir))
-    }
-}
-
 fn header(digest: &[u8; 32]) -> String {
     format!("{VERSION} {}", dx_digest::to_hex(digest))
 }
@@ -329,95 +422,6 @@ fn remove_stale(
         };
     }
     Ok(false)
-}
-
-struct Snapshot {
-    config: Option<Vec<u8>>,
-    dx_refs: BTreeMap<String, Vec<String>>,
-    files: BTreeSet<String>,
-    pins: Option<Vec<u8>>,
-    root_build: Option<RootBuild>,
-    root_files: BTreeSet<String>,
-    root_texts: BTreeMap<String, String>,
-    stats: Vec<Option<(u64, u128)>>,
-}
-
-impl Snapshot {
-    fn take(root: &Path) -> Result<Self, SyncError> {
-        let stats = shared_inputs()
-            .iter()
-            .map(|rel| stat(&root.join(rel)))
-            .collect();
-        let config = read_optional(&root.join("dx.toml"))?;
-        let pins = read_optional(&state::dx_dir(root).join("pins"))?;
-        let root_files = root_names(root)?;
-        let root_build = ["BUILD.bazel", "BUILD"]
-            .into_iter()
-            .find(|name| root_files.contains(*name))
-            .map(|name| {
-                let path = root.join(name);
-                fs::read_to_string(&path)
-                    .map(|text| RootBuild {
-                        name: name.to_owned(),
-                        text,
-                    })
-                    .map_err(io_error(&path))
-            })
-            .transpose()?;
-        let mut root_texts = BTreeMap::new();
-        let mut targets = BTreeSet::new();
-        for config in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
-            let Some(name) = config
-                .files
-                .iter()
-                .filter(|name| config.suffixes.iter().any(|suffix| name.ends_with(suffix)))
-                .find(|name| root_files.contains(**name))
-            else {
-                continue;
-            };
-            let path = root.join(name);
-            match fs::read_to_string(&path) {
-                Ok(text) => {
-                    targets.extend(references::targets(config, &text));
-                    let _unused3 = root_texts.insert((*name).to_owned(), text);
-                }
-                Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
-                Err(error) => return Err(io_error(&path)(error)),
-            }
-        }
-        let mut dx_refs = BTreeMap::new();
-        for name in TOOL_CONFIGS
-            .iter()
-            .flat_map(|config| config.files.iter())
-            .filter(|name| !name.contains('*'))
-        {
-            let path = root.join(name);
-            if dx_refs.contains_key(*name) || !path.is_file() {
-                continue;
-            }
-            let paths = match root_texts.get(*name) {
-                Some(text) => references::dx_paths(text),
-                None => match fs::read_to_string(&path) {
-                    Ok(text) => references::dx_paths(&text),
-                    Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
-                    Err(error) => return Err(io_error(&path)(error)),
-                },
-            };
-            if !paths.is_empty() {
-                let _unused4 = dx_refs.insert((*name).to_owned(), paths);
-            }
-        }
-        Ok(Self {
-            config,
-            pins,
-            dx_refs,
-            files: reference_files(root, &targets),
-            root_files,
-            root_build,
-            root_texts,
-            stats,
-        })
-    }
 }
 
 fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, SyncError> {
@@ -558,7 +562,3 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     }
     dx_digest::blake3(&buf)
 }
-
-#[cfg(test)]
-#[path = "sync_tests.rs"]
-mod sync_tests;

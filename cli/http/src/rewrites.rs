@@ -15,56 +15,6 @@ pub struct Rewrites {
 }
 
 impl Rewrites {
-    /// Load.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn load(path: &Path) -> Result<Self, Error> {
-        let text = fs::read_to_string(path)
-            .map_err(|error| Error::Config(format!("{}: {error}", path.display())))?;
-        Self::parse(&text).map_err(|error| Error::Config(format!("{}: {error}", path.display())))
-    }
-
-    /// Parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn parse(text: &str) -> Result<Self, Error> {
-        let mut rewrites = Self::default();
-        for (index, raw) in text.lines().enumerate() {
-            let line = raw.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let bad = |reason: &str| Error::Config(format!("line {}: {reason}: {line}", index + 1));
-            let mut words = line.split_whitespace();
-            let directive = words.next().unwrap_or_default();
-            let args: Vec<&str> = words.collect();
-            match (directive, args.as_slice()) {
-                ("allow", [host]) => rewrites.allow.push((*host).to_owned()),
-                ("block", [host]) => rewrites.block.push((*host).to_owned()),
-                ("rewrite", [pattern, replacement]) => {
-                    let regex = Regex::new(&format!("^(?:{pattern})$"))
-                        .map_err(|error| bad(&error.to_string()))?;
-                    rewrites.add(regex, java_replacement(replacement));
-                }
-                ("all_blocked_message", [_, ..]) => {
-                    let message = line.strip_prefix(directive).unwrap_or_default().trim();
-                    rewrites.all_blocked_message = Some(message.to_owned());
-                }
-                ("allow" | "block" | "rewrite" | "all_blocked_message", _) => {
-                    return Err(bad("wrong number of arguments"));
-                }
-                _ => return Err(bad("unknown directive")),
-            }
-        }
-        Ok(rewrites)
-    }
-
     fn add(&mut self, regex: Regex, replacement: String) {
         let same = self
             .rewrites
@@ -123,6 +73,56 @@ impl Rewrites {
         let matches = |name: &String| host == name || host.ends_with(&format!(".{name}"));
         !self.allow.iter().any(matches)
             && self.block.iter().any(|name| name == "*" || matches(name))
+    }
+
+    /// Load.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn load(path: &Path) -> Result<Self, Error> {
+        let text = fs::read_to_string(path)
+            .map_err(|error| Error::Config(format!("{}: {error}", path.display())))?;
+        Self::parse(&text).map_err(|error| Error::Config(format!("{}: {error}", path.display())))
+    }
+
+    /// Parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let mut rewrites = Self::default();
+        for (index, raw) in text.lines().enumerate() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let bad = |reason: &str| Error::Config(format!("line {}: {reason}: {line}", index + 1));
+            let mut words = line.split_whitespace();
+            let directive = words.next().unwrap_or_default();
+            let args: Vec<&str> = words.collect();
+            match (directive, args.as_slice()) {
+                ("allow", [host]) => rewrites.allow.push((*host).to_owned()),
+                ("block", [host]) => rewrites.block.push((*host).to_owned()),
+                ("rewrite", [pattern, replacement]) => {
+                    let regex = Regex::new(&format!("^(?:{pattern})$"))
+                        .map_err(|error| bad(&error.to_string()))?;
+                    rewrites.add(regex, java_replacement(replacement));
+                }
+                ("all_blocked_message", [_, ..]) => {
+                    let message = line.strip_prefix(directive).unwrap_or_default().trim();
+                    rewrites.all_blocked_message = Some(message.to_owned());
+                }
+                ("allow" | "block" | "rewrite" | "all_blocked_message", _) => {
+                    return Err(bad("wrong number of arguments"));
+                }
+                _ => return Err(bad("unknown directive")),
+            }
+        }
+        Ok(rewrites)
     }
 }
 

@@ -1,6 +1,8 @@
 use alloc::collections::BTreeMap;
 use core::iter;
 
+const PUNCT: [&str; 10] = ["..", "{", "}", "[", "]", "(", ")", "=", ",", ";"];
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Value {
     Flag(bool),
@@ -17,18 +19,18 @@ pub(crate) struct Table {
 
 impl Value {
     #[must_use]
-    pub(crate) fn text(&self) -> Option<&str> {
-        match *self {
-            Self::Text(ref text) => Some(text),
-            Self::Flag(_) | Self::Nil | Self::Table(_) => None,
-        }
-    }
-
-    #[must_use]
     pub(crate) const fn table(&self) -> Option<&Table> {
         match *self {
             Self::Table(ref table) => Some(table),
             Self::Text(_) | Self::Flag(_) | Self::Nil => None,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn text(&self) -> Option<&str> {
+        match *self {
+            Self::Text(ref text) => Some(text),
+            Self::Flag(_) | Self::Nil | Self::Table(_) => None,
         }
     }
 }
@@ -41,7 +43,124 @@ enum Token {
     Text(String),
 }
 
-const PUNCT: [&str; 10] = ["..", "{", "}", "[", "]", "(", ")", "=", ",", ";"];
+struct Parser<'a> {
+    at: usize,
+    tokens: Vec<Token>,
+    vars: &'a mut BTreeMap<String, Value>,
+}
+
+impl Parser<'_> {
+    fn chunk(&mut self) -> Result<BTreeMap<String, Value>, String> {
+        let mut globals = BTreeMap::new();
+        while let Some(token) = self.peek().cloned() {
+            let local = token == Token::Name("local".to_owned());
+            if local {
+                self.at += 1;
+            }
+            let Some(Token::Name(name)) = self.peek().cloned() else {
+                return Err(format!("unsupported statement at {token:?}"));
+            };
+            self.at += 1;
+            self.expect("=")?;
+            let value = self.expression()?;
+            let _unused3 = self.vars.insert(name.clone(), value.clone());
+            if !local {
+                let _unused4 = globals.insert(name, value);
+            }
+            let _unused5 = self.eat(";");
+        }
+        Ok(globals)
+    }
+
+    fn eat(&mut self, punct: &str) -> bool {
+        if matches!(self.peek(), Some(&Token::Punct(found)) if found == punct) {
+            self.at += 1;
+            return true;
+        }
+        false
+    }
+
+    fn expect(&mut self, punct: &str) -> Result<(), String> {
+        if self.eat(punct) {
+            Ok(())
+        } else {
+            Err(format!("expected {punct:?}, found {:?}", self.peek()))
+        }
+    }
+
+    fn expression(&mut self) -> Result<Value, String> {
+        let mut value = self.primary()?;
+        while self.eat("..") {
+            let right = self.primary()?;
+            match (value.text(), right.text()) {
+                (Some(left), Some(right)) => value = Value::Text(format!("{left}{right}")),
+                _ => return Err("only strings are concatenated".to_owned()),
+            }
+        }
+        Ok(value)
+    }
+
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.at)
+    }
+
+    fn primary(&mut self) -> Result<Value, String> {
+        let token = self
+            .peek()
+            .cloned()
+            .ok_or("the file ends inside an expression")?;
+        match token {
+            Token::Text(text) | Token::Number(text) => {
+                self.at += 1;
+                Ok(Value::Text(text))
+            }
+            Token::Name(name) => {
+                self.at += 1;
+                match name.as_str() {
+                    "true" => Ok(Value::Flag(true)),
+                    "false" => Ok(Value::Flag(false)),
+                    "nil" => Ok(Value::Nil),
+                    _ => self.vars.get(&name).cloned().ok_or_else(|| {
+                        format!(
+                            "{name} is not a plain value; rockspecs may only use strings and tables"
+                        )
+                    }),
+                }
+            }
+            Token::Punct("{") => {
+                self.at += 1;
+                self.table()
+            }
+            other @ Token::Punct(_) => Err(format!("unsupported expression at {other:?}")),
+        }
+    }
+
+    fn table(&mut self) -> Result<Value, String> {
+        let mut table = Table::default();
+        while !self.eat("}") {
+            match (self.peek().cloned(), self.tokens.get(self.at + 1)) {
+                (Some(Token::Name(key)), Some(&Token::Punct("="))) => {
+                    self.at += 2;
+                    let _unused1 = table.map.insert(key, self.expression()?);
+                }
+                (Some(Token::Punct("[")), _) => {
+                    self.at += 1;
+                    let key = self.expression()?;
+                    self.expect("]")?;
+                    self.expect("=")?;
+                    let key = key.text().ok_or("a table key must be a string")?.to_owned();
+                    let _unused2 = table.map.insert(key, self.expression()?);
+                }
+                _ => table.list.push(self.expression()?),
+            }
+            if !self.eat(",") && !self.eat(";") {
+                self.expect("}")?;
+                break;
+            }
+        }
+        Ok(Value::Table(table))
+    }
+}
 
 fn long_bracket(chars: &[char], at: usize) -> Option<(usize, usize)> {
     if chars.get(at) != Some(&'[') {
@@ -158,125 +277,6 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
         }
     }
     Ok(tokens)
-}
-
-struct Parser<'a> {
-    at: usize,
-    tokens: Vec<Token>,
-    vars: &'a mut BTreeMap<String, Value>,
-}
-
-impl Parser<'_> {
-    fn peek(&self) -> Option<&Token> {
-        self.tokens.get(self.at)
-    }
-
-    fn eat(&mut self, punct: &str) -> bool {
-        if matches!(self.peek(), Some(&Token::Punct(found)) if found == punct) {
-            self.at += 1;
-            return true;
-        }
-        false
-    }
-
-    fn expect(&mut self, punct: &str) -> Result<(), String> {
-        if self.eat(punct) {
-            Ok(())
-        } else {
-            Err(format!("expected {punct:?}, found {:?}", self.peek()))
-        }
-    }
-
-    fn expression(&mut self) -> Result<Value, String> {
-        let mut value = self.primary()?;
-        while self.eat("..") {
-            let right = self.primary()?;
-            match (value.text(), right.text()) {
-                (Some(left), Some(right)) => value = Value::Text(format!("{left}{right}")),
-                _ => return Err("only strings are concatenated".to_owned()),
-            }
-        }
-        Ok(value)
-    }
-
-    fn primary(&mut self) -> Result<Value, String> {
-        let token = self
-            .peek()
-            .cloned()
-            .ok_or("the file ends inside an expression")?;
-        match token {
-            Token::Text(text) | Token::Number(text) => {
-                self.at += 1;
-                Ok(Value::Text(text))
-            }
-            Token::Name(name) => {
-                self.at += 1;
-                match name.as_str() {
-                    "true" => Ok(Value::Flag(true)),
-                    "false" => Ok(Value::Flag(false)),
-                    "nil" => Ok(Value::Nil),
-                    _ => self.vars.get(&name).cloned().ok_or_else(|| {
-                        format!(
-                            "{name} is not a plain value; rockspecs may only use strings and tables"
-                        )
-                    }),
-                }
-            }
-            Token::Punct("{") => {
-                self.at += 1;
-                self.table()
-            }
-            other @ Token::Punct(_) => Err(format!("unsupported expression at {other:?}")),
-        }
-    }
-
-    fn table(&mut self) -> Result<Value, String> {
-        let mut table = Table::default();
-        while !self.eat("}") {
-            match (self.peek().cloned(), self.tokens.get(self.at + 1)) {
-                (Some(Token::Name(key)), Some(&Token::Punct("="))) => {
-                    self.at += 2;
-                    let _unused1 = table.map.insert(key, self.expression()?);
-                }
-                (Some(Token::Punct("[")), _) => {
-                    self.at += 1;
-                    let key = self.expression()?;
-                    self.expect("]")?;
-                    self.expect("=")?;
-                    let key = key.text().ok_or("a table key must be a string")?.to_owned();
-                    let _unused2 = table.map.insert(key, self.expression()?);
-                }
-                _ => table.list.push(self.expression()?),
-            }
-            if !self.eat(",") && !self.eat(";") {
-                self.expect("}")?;
-                break;
-            }
-        }
-        Ok(Value::Table(table))
-    }
-
-    fn chunk(&mut self) -> Result<BTreeMap<String, Value>, String> {
-        let mut globals = BTreeMap::new();
-        while let Some(token) = self.peek().cloned() {
-            let local = token == Token::Name("local".to_owned());
-            if local {
-                self.at += 1;
-            }
-            let Some(Token::Name(name)) = self.peek().cloned() else {
-                return Err(format!("unsupported statement at {token:?}"));
-            };
-            self.at += 1;
-            self.expect("=")?;
-            let value = self.expression()?;
-            let _unused3 = self.vars.insert(name.clone(), value.clone());
-            if !local {
-                let _unused4 = globals.insert(name, value);
-            }
-            let _unused5 = self.eat(";");
-        }
-        Ok(globals)
-    }
 }
 
 /// # Errors

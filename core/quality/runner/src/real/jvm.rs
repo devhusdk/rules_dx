@@ -322,10 +322,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
 
 const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
 
-pub(super) fn detekt_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(DETEKT_REPORT_REL)
-}
-
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
@@ -394,3 +390,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
+
+pub(super) fn detekt_report(scratch_root: &Path) -> PathBuf {
+    scratch_root.join(DETEKT_REPORT_REL)
+}

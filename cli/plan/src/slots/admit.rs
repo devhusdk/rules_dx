@@ -59,22 +59,6 @@ pub trait Machine {
 pub(crate) struct SystemMachine;
 
 impl Machine for SystemMachine {
-    fn mem_available(&self) -> Option<u64> {
-        if !cfg!(target_os = "linux") {
-            return None;
-        }
-        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-        super::parse_mem_available(&text)
-    }
-
-    fn servers(&self) -> Vec<Server> {
-        SYSTEM.servers()
-    }
-
-    fn idle(&self, server: &Server) -> Option<bool> {
-        SYSTEM.server_idle(server)
-    }
-
     fn age(&self, server: &Server) -> Option<Duration> {
         let started = server
             .output_base
@@ -89,6 +73,18 @@ impl Machine for SystemMachine {
         SYSTEM.server_footprint(server)
     }
 
+    fn idle(&self, server: &Server) -> Option<bool> {
+        SYSTEM.server_idle(server)
+    }
+
+    fn mem_available(&self) -> Option<u64> {
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
+        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+        super::parse_mem_available(&text)
+    }
+
     fn now(&self) -> SystemTime {
         SystemTime::now()
     }
@@ -99,10 +95,21 @@ impl Machine for SystemMachine {
         dx_process_core::interrupted()
     }
 
+    fn servers(&self) -> Vec<Server> {
+        SYSTEM.servers()
+    }
+
     fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
         use dx_atomic_fs::lease;
         lease::try_lock_file(path, true)
     }
+}
+
+pub struct Wait<'a> {
+    /// Longest time to wait for a slot.
+    pub limit: Duration,
+    /// Reaps stale slots and returns how many were freed.
+    pub reap: &'a mut dyn FnMut() -> usize,
 }
 
 #[must_use]
@@ -188,13 +195,6 @@ fn free_after_growth(
     machine
         .mem_available()
         .map(|bytes| bytes.saturating_sub(growth).saturating_sub(pending))
-}
-
-pub struct Wait<'a> {
-    /// Longest time to wait for a slot.
-    pub limit: Duration,
-    /// Reaps stale slots and returns how many were freed.
-    pub reap: &'a mut dyn FnMut() -> usize,
 }
 
 /// Admits a build slot, waiting up to the configured limit.
@@ -317,6 +317,12 @@ mod tests {
 
     const GIB: u64 = 1 << 30;
 
+    const LIMITS: Limits = Limits {
+        slot: 3 * GIB,
+        free: 5 * GIB,
+        servers: 3,
+    };
+
     type Listed = Vec<(Server, u64)>;
 
     struct Fake {
@@ -329,11 +335,14 @@ mod tests {
         locked: Cell<bool>,
     }
 
-    fn server(pid: u32, workspace: &str, rss: u64) -> Server {
-        Server::new(pid, rss, Some(PathBuf::from(workspace)), None, None)
-    }
-
     impl Fake {
+        fn current<T>(steps: &RefCell<Vec<T>>) -> T
+        where
+            T: Clone,
+        {
+            steps.borrow().last().cloned().expect("a step")
+        }
+
         fn new(steps: Vec<(Option<u64>, Listed)>) -> Self {
             let (free, servers) = steps.into_iter().rev().unzip();
             Self {
@@ -346,31 +355,9 @@ mod tests {
                 locked: Cell::new(false),
             }
         }
-
-        fn current<T>(steps: &RefCell<Vec<T>>) -> T
-        where
-            T: Clone,
-        {
-            steps.borrow().last().cloned().expect("a step")
-        }
     }
 
     impl Machine for Fake {
-        fn mem_available(&self) -> Option<u64> {
-            Self::current(&self.free)
-        }
-
-        fn servers(&self) -> Vec<Server> {
-            Self::current(&self.servers)
-                .into_iter()
-                .map(|(server, _)| server)
-                .collect()
-        }
-
-        fn idle(&self, server: &Server) -> Option<bool> {
-            Some(self.idle.borrow().contains(&server.pid))
-        }
-
         fn age(&self, server: &Server) -> Option<Duration> {
             Self::current(&self.servers)
                 .into_iter()
@@ -380,6 +367,14 @@ mod tests {
 
         fn footprint(&self, server: &Server) -> u64 {
             server.rss_bytes
+        }
+
+        fn idle(&self, server: &Server) -> Option<bool> {
+            Some(self.idle.borrow().contains(&server.pid))
+        }
+
+        fn mem_available(&self) -> Option<u64> {
+            Self::current(&self.free)
         }
 
         fn now(&self) -> SystemTime {
@@ -403,6 +398,13 @@ mod tests {
             None
         }
 
+        fn servers(&self) -> Vec<Server> {
+            Self::current(&self.servers)
+                .into_iter()
+                .map(|(server, _)| server)
+                .collect()
+        }
+
         fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
             if self.locked.get() {
                 return Ok(None);
@@ -411,11 +413,9 @@ mod tests {
         }
     }
 
-    const LIMITS: Limits = Limits {
-        slot: 3 * GIB,
-        free: 5 * GIB,
-        servers: 3,
-    };
+    fn server(pid: u32, workspace: &str, rss: u64) -> Server {
+        Server::new(pid, rss, Some(PathBuf::from(workspace)), None, None)
+    }
 
     fn run(fake: &Fake, dir: &Path, workspace: &str) -> (Result<(), i32>, String) {
         run_for(fake, dir, workspace, Duration::from_secs(3600), &mut || 0)

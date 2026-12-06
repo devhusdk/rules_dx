@@ -1,5 +1,7 @@
 use core::fmt::Write as _;
 
+const VOID: [&str; 7] = ["br", "hr", "img", "meta", "link", "input", "wbr"];
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Node {
     attrs: Vec<(String, String)>,
@@ -7,8 +9,6 @@ pub(crate) struct Node {
     name: String,
     text: String,
 }
-
-const VOID: [&str; 7] = ["br", "hr", "img", "meta", "link", "input", "wbr"];
 
 impl Node {
     pub(crate) fn attr(&self, name: &str) -> Option<&str> {
@@ -18,13 +18,13 @@ impl Node {
             .map(|(_, value)| value.as_str())
     }
 
+    pub(crate) fn children(&self) -> &[Self] {
+        &self.children
+    }
+
     pub(crate) fn has_class(&self, class: &str) -> bool {
         self.attr("class")
             .is_some_and(|list| list.split_whitespace().any(|ch| ch == class))
-    }
-
-    pub(crate) fn children(&self) -> &[Self] {
-        &self.children
     }
 
     pub(crate) fn root(children: Vec<Self>) -> Self {

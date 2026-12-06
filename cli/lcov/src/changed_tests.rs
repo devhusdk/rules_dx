@@ -2,6 +2,8 @@ use super::*;
 use crate::{account, parse_source_manifest};
 use core::fmt::Write;
 
+const OWNS_A: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
+
 fn lines(values: &[u32]) -> BTreeSet<u32> {
     values.iter().copied().collect()
 }
@@ -45,8 +47,6 @@ fn gate(
     let cell = account(&manifests, report, &load);
     changed_account(&cell, report, changes, &load)
 }
-
-const OWNS_A: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
 
 #[test]
 fn hunk_with_count_adds_each_line() {

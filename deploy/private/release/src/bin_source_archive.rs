@@ -9,14 +9,14 @@ use dx_release_tools::candidate::{PINS_PATH, RUNTIMES_PATH};
 
 const TOOL: &str = "source_archive";
 
+const FLAGS: [(&str, &str); 2] = [("--pins", PINS_PATH), ("--runtimes", RUNTIMES_PATH)];
+
 struct SourceArchiveInputs<'a> {
     tag: &'a str,
     commit: &'a str,
     out_dir: PathBuf,
     overrides: Vec<(&'static str, PathBuf)>,
 }
-
-const FLAGS: [(&str, &str); 2] = [("--pins", PINS_PATH), ("--runtimes", RUNTIMES_PATH)];
 
 fn parse_source_archive_args(argv: &[String]) -> Option<SourceArchiveInputs<'_>> {
     let [_, tag, commit, out_dir, flags @ ..] = argv else {

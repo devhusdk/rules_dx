@@ -136,6 +136,8 @@ mod tests {
     use super::*;
     use std::fs;
 
+    use dx_test_scratch::scratch;
+
     #[test]
     fn refresh_leaves_an_absent_file_and_imports_into_an_existing_one() {
         let dir = scratch("dx-claude-md-refresh-").unwrap();
@@ -146,8 +148,6 @@ mod tests {
         let text = fs::read_to_string(dir.path().join(FILE)).expect("read");
         assert!(text.contains(IMPORT), "{text}");
     }
-
-    use dx_test_scratch::scratch;
 
     fn put(dir: &Path, rel: &str, text: &str) {
         let path = dir.join(rel);

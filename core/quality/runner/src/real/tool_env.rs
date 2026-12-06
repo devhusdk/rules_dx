@@ -8,47 +8,6 @@ use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-/// What one variable is set to.
-#[derive(Debug, Clone, Copy)]
-enum Value {
-    /// A path beside the scratch root, created as a directory.
-    BesideScratchDir(&'static str),
-    /// A path under the scratch root.
-    Scratch(&'static str),
-    /// A path under the scratch root, created as a directory first.
-    ScratchDir(&'static str),
-    /// A path under the scratch root, created as an empty file first.
-    ScratchFile(&'static str),
-    /// `%SystemRoot%\System32`, set only when the host has `SystemRoot`; only the full runner reads it.
-    System32,
-    /// The `texmf-dist/web2c` dir of the TeX Live tree the binary sits in.
-    TexLiveConfig,
-    /// Literal text.
-    Text(&'static str),
-}
-
-/// One change to the env.
-#[derive(Debug, Clone, Copy)]
-enum Op {
-    /// Makes a relative value of the variable absolute against the exec root.
-    Absolute(&'static str),
-    /// Creates a directory under the scratch root.
-    MakeDir(&'static str),
-    /// Replaces the variable.
-    Set(&'static str, Value),
-    /// Drops the variable.
-    Unset(&'static str),
-    /// Drops every variable whose name starts with the prefix.
-    UnsetPrefix(&'static str),
-    /// Replaces the variable on Windows hosts only.
-    WindowsSet(&'static str, Value),
-}
-
-struct Row {
-    ops: &'static [Op],
-    tool: &'static str,
-}
-
 /// The tools that read runfiles of their own; every other tool reads none.
 ///
 /// The Python bundles always get theirs, tree or manifest; the `js_binary` launchers take a manifest only when one sits beside them.
@@ -73,18 +32,11 @@ const RUNFILES: &[(&str, Runfiles)] = &[
     ("yamllint", Runfiles::Own),
 ];
 
-/// Which runfiles the tool reads, for the full runner and the split plan alike.
-pub(super) fn runfiles(tool_id: &str) -> Runfiles {
-    RUNFILES
-        .iter()
-        .find(|&&(tool, _)| tool == tool_id)
-        .map_or(Runfiles::None, |&(_, mode)| mode)
-}
-
 /// Where latexindent keeps its log and backups, under the scratch root.
 pub(super) const LATEXINDENT_CRUFT_REL: &str = ".dx-latexindent";
 
 const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));
+
 const SYSTEM32_PATH: Op = Op::Set("PATH", Value::System32);
 
 const ROWS: &[Row] = &[
@@ -210,6 +162,46 @@ const ROWS: &[Row] = &[
     },
 ];
 
+/// What one variable is set to.
+#[derive(Debug, Clone, Copy)]
+enum Value {
+    /// A path beside the scratch root, created as a directory.
+    BesideScratchDir(&'static str),
+    /// A path under the scratch root.
+    Scratch(&'static str),
+    /// A path under the scratch root, created as a directory first.
+    ScratchDir(&'static str),
+    /// A path under the scratch root, created as an empty file first.
+    ScratchFile(&'static str),
+    /// `%SystemRoot%\System32`, set only when the host has `SystemRoot`; only the full runner reads it.
+    System32,
+    /// The `texmf-dist/web2c` dir of the TeX Live tree the binary sits in.
+    TexLiveConfig,
+    /// Literal text.
+    Text(&'static str),
+}
+
+/// One change to the env.
+#[derive(Debug, Clone, Copy)]
+enum Op {
+    /// Makes a relative value of the variable absolute against the exec root.
+    Absolute(&'static str),
+    /// Creates a directory under the scratch root.
+    MakeDir(&'static str),
+    /// Replaces the variable.
+    Set(&'static str, Value),
+    /// Drops the variable.
+    Unset(&'static str),
+    /// Drops every variable whose name starts with the prefix.
+    UnsetPrefix(&'static str),
+    /// Replaces the variable on Windows hosts only.
+    WindowsSet(&'static str, Value),
+}
+struct Row {
+    ops: &'static [Op],
+    tool: &'static str,
+}
+
 /// One change with its value as a template; the value says what the full runner makes or resolves on the host.
 enum Change {
     Absolute(&'static str),
@@ -217,6 +209,22 @@ enum Change {
     Set(&'static str, Value, Option<String>),
     Unset(&'static str),
     UnsetPrefix(&'static str),
+}
+
+/// What a planned spawn has exec make first, as `${scratch}` and `${scratch_parent}` templates.
+#[derive(Debug, Default)]
+pub(super) struct Made {
+    pub dirs: Vec<String>,
+    pub files: Vec<(String, String)>,
+    pub outputs: Vec<String>,
+}
+
+/// Which runfiles the tool reads, for the full runner and the split plan alike.
+pub(super) fn runfiles(tool_id: &str) -> Runfiles {
+    RUNFILES
+        .iter()
+        .find(|&&(tool, _)| tool == tool_id)
+        .map_or(Runfiles::None, |&(_, mode)| mode)
 }
 
 /// The changes for one spawn: the tool's own row, and that of a path tool when the spawn runs it.
@@ -381,14 +389,6 @@ fn prepare(tool_id: &str, value: Value, path: &Path) -> Result<(), RunnerError> 
         Value::Scratch(_) | Value::System32 | Value::TexLiveConfig | Value::Text(_) => Ok(()),
     };
     made.map_err(|err| execution(tool_id, format!("{}: {err}", path.display())))
-}
-
-/// What a planned spawn has exec make first, as `${scratch}` and `${scratch_parent}` templates.
-#[derive(Debug, Default)]
-pub(super) struct Made {
-    pub dirs: Vec<String>,
-    pub files: Vec<(String, String)>,
-    pub outputs: Vec<String>,
 }
 
 /// Applies the tool's rows to a planned env as `${scratch}` and `${execroot}` templates, and lists what the spawn needs made first.

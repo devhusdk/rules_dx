@@ -18,32 +18,8 @@ pub const BENCH_MAX_REGRESSION_ENV: &str = "DX_BENCH_MAX_REGRESSION";
 /// One `platform runner` line per CI host. Every workflow and this crate read it, so a host is added in one place.
 pub const HOSTS_TXT: &str = include_str!("../hosts.txt");
 
-/// Every CI host platform with its GitHub-hosted runner label, in `hosts.txt` order.
-#[must_use]
-#[inline]
-pub fn hosts() -> Vec<(&'static str, &'static str)> {
-    HOSTS_TXT
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .collect()
-}
-
 /// The `DEFAULT_PLATFORM` constant.
 pub const DEFAULT_PLATFORM: &str = "linux_x86_64";
-
-/// The `MatrixCheck` struct.
-pub struct MatrixCheck {
-    /// The `args` field.
-    pub args: &'static [&'static str],
-    /// The `id` field.
-    pub id: &'static str,
-    /// The `passthrough` field.
-    pub passthrough: bool,
-    /// The `reports` field.
-    pub reports: &'static [&'static str],
-    /// The `timeout` field.
-    pub timeout: u32,
-}
 
 /// `check` runs generate, format, lint and typecheck in one dx invocation, so
 /// they share one Bazel analysis; its timeout is the four checks it replaced.
@@ -83,39 +59,28 @@ pub const MATRIX_CHECKS: [MatrixCheck; 4] = [
 ];
 
 const COVERAGE_TIMEOUT: u32 = 120;
+
 const MAX_TIMEOUT: u32 = 360;
 
-fn check_line(check: &MatrixCheck) -> String {
-    format!(
-        "{}|{}|{}|{}",
-        check.id,
-        check.args.join(" "),
-        check.reports.join(" "),
-        check.passthrough
-    )
+/// The `MatrixCheck` struct.
+pub struct MatrixCheck {
+    /// The `args` field.
+    pub args: &'static [&'static str],
+    /// The `id` field.
+    pub id: &'static str,
+    /// The `passthrough` field.
+    pub passthrough: bool,
+    /// The `reports` field.
+    pub reports: &'static [&'static str],
+    /// The `timeout` field.
+    pub timeout: u32,
 }
-
 /// The `Validated` struct.
 pub struct Validated {
     /// The `outputs` field.
     pub outputs: BTreeMap<String, String>,
     /// The `summary` field.
     pub summary: Vec<String>,
-}
-
-fn accepted(values: &[&str]) -> String {
-    values.join(", ")
-}
-
-fn platform_names() -> Vec<&'static str> {
-    hosts().into_iter().map(|(name, _)| name).collect()
-}
-
-fn platform_hint() -> String {
-    format!(
-        "Accepted: {}. Omit it to run {DEFAULT_PLATFORM}.",
-        accepted(&platform_names())
-    )
 }
 
 enum Json {
@@ -305,6 +270,41 @@ impl Parser<'_> {
             self.fail("unexpected value")
         }
     }
+}
+
+/// Every CI host platform with its GitHub-hosted runner label, in `hosts.txt` order.
+#[must_use]
+#[inline]
+pub fn hosts() -> Vec<(&'static str, &'static str)> {
+    HOSTS_TXT
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .collect()
+}
+
+fn check_line(check: &MatrixCheck) -> String {
+    format!(
+        "{}|{}|{}|{}",
+        check.id,
+        check.args.join(" "),
+        check.reports.join(" "),
+        check.passthrough
+    )
+}
+
+fn accepted(values: &[&str]) -> String {
+    values.join(", ")
+}
+
+fn platform_names() -> Vec<&'static str> {
+    hosts().into_iter().map(|(name, _)| name).collect()
+}
+
+fn platform_hint() -> String {
+    format!(
+        "Accepted: {}. Omit it to run {DEFAULT_PLATFORM}.",
+        accepted(&platform_names())
+    )
 }
 
 fn parse_json(text: &str) -> Result<Json, String> {

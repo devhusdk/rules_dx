@@ -15,6 +15,63 @@ mod tests {
     use std::path::PathBuf;
     use std::process::Command as Process;
 
+    const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
+
+    const OVERRIDE: &str = "module(name = \"x\")\nbazel_dep(name = \"lib\", version = \"0\")\nlocal_path_override(module_name = \"lib\", path = \"../lib\")\n";
+
+    struct GitRunner {
+        bazel: RefCell<Vec<String>>,
+        expressions: RefCell<Vec<String>>,
+    }
+
+    impl GitRunner {
+        fn new(answers: &[&str]) -> Self {
+            Self {
+                bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
+                expressions: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl QueryRunner for GitRunner {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            if argv[0] == "git" {
+                let out = Process::new("git")
+                    .args(&argv[1..])
+                    .current_dir(cwd)
+                    .output()?;
+                return Ok(QueryResult {
+                    code: out.status.code(),
+                    stderr: out.stderr,
+                    stdout: out.stdout,
+                });
+            }
+            let mut seen = argv.last().cloned().unwrap_or_default();
+            if let Some(path) = argv
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--query_file="))
+            {
+                seen = fs::read_to_string(path)?;
+            }
+            self.expressions.borrow_mut().push(seen);
+            let answer = self.bazel.borrow_mut().remove(0);
+            Ok(QueryResult {
+                code: Some(0),
+                stderr: Vec::new(),
+                stdout: answer.into_bytes(),
+            })
+        }
+    }
+
+    struct Case<'input> {
+        changed: &'input str,
+        format: &'input [&'input str],
+        lint: &'input [&'input str],
+        scope: LintScope,
+        tests: &'input [&'input str],
+        typecheck: &'input [&'input str],
+    }
+
     fn widened_plan(entries: &[(&str, &str)]) -> AffectedPlan {
         AffectedPlan {
             base: "1a2b3c4d5e6f7890".to_owned(),
@@ -113,50 +170,6 @@ mod tests {
             ),
             "{summary}"
         );
-    }
-
-    struct GitRunner {
-        bazel: RefCell<Vec<String>>,
-        expressions: RefCell<Vec<String>>,
-    }
-
-    impl GitRunner {
-        fn new(answers: &[&str]) -> Self {
-            Self {
-                bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
-                expressions: RefCell::new(Vec::new()),
-            }
-        }
-    }
-
-    impl QueryRunner for GitRunner {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            if argv[0] == "git" {
-                let out = Process::new("git")
-                    .args(&argv[1..])
-                    .current_dir(cwd)
-                    .output()?;
-                return Ok(QueryResult {
-                    code: out.status.code(),
-                    stderr: out.stderr,
-                    stdout: out.stdout,
-                });
-            }
-            let mut seen = argv.last().cloned().unwrap_or_default();
-            if let Some(path) = argv
-                .iter()
-                .find_map(|arg| arg.strip_prefix("--query_file="))
-            {
-                seen = fs::read_to_string(path)?;
-            }
-            self.expressions.borrow_mut().push(seen);
-            let answer = self.bazel.borrow_mut().remove(0);
-            Ok(QueryResult {
-                code: Some(0),
-                stderr: Vec::new(),
-                stdout: answer.into_bytes(),
-            })
-        }
     }
 
     fn repo() -> tempfile::TempDir {
@@ -480,8 +493,6 @@ mod tests {
             }
         }
     }
-
-    const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
 
     fn commits_repo(subject: &str) -> tempfile::TempDir {
         let dir = repo();
@@ -1049,15 +1060,6 @@ mod tests {
         assert_eq!(plan_10.format, ["//a:a"]);
         assert_eq!(plan_10.lint, ["//a:a", "//b:b", "//c:c"]);
         assert_eq!(plan_10.targets, ["//a:a", "//b:b", "//c:c"]);
-    }
-
-    struct Case<'input> {
-        changed: &'input str,
-        format: &'input [&'input str],
-        lint: &'input [&'input str],
-        scope: LintScope,
-        tests: &'input [&'input str],
-        typecheck: &'input [&'input str],
     }
 
     fn quality_graph() -> String {
@@ -1709,8 +1711,6 @@ mod tests {
         let workspace = root.join("sub");
         (dir, workspace)
     }
-
-    const OVERRIDE: &str = "module(name = \"x\")\nbazel_dep(name = \"lib\", version = \"0\")\nlocal_path_override(module_name = \"lib\", path = \"../lib\")\n";
 
     #[test]
     fn workspace_below_the_git_root_maps_changes_without_widening() {

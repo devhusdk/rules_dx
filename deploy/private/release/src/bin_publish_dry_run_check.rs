@@ -5,6 +5,11 @@ use std::path::{Path, PathBuf};
 use dx_release_tools::cell::Expected;
 use dx_release_tools::{PublishDryRunInputs, ReleaseError, publish_dry_run_check};
 
+struct ParsedInputs {
+    inputs: PublishDryRunInputs,
+    report_path: String,
+}
+
 fn flag_value(argv: &[String], name: &str) -> Option<String> {
     argv.windows(2).find_map(|pair| match pair {
         [key, value] if key == name => Some(value.clone()),
@@ -26,11 +31,6 @@ fn notice_texts_of(raw: &str) -> Vec<PathBuf> {
     } else {
         raw.split(':').map(PathBuf::from).collect()
     }
-}
-
-struct ParsedInputs {
-    inputs: PublishDryRunInputs,
-    report_path: String,
 }
 
 fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, ReleaseError> {

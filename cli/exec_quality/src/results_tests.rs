@@ -12,6 +12,10 @@ use quality_result::{encode_validated, proto};
 use std::fs;
 use std::path::Path;
 
+const ASPECT: &str = "//core/quality:families/core.bzl%real_lint_aspect";
+
+const TWO_DEPS: &str = "rust_library(\n    name = \"one\",\n    deps = [\"//a:a\"],\n)\n\nrust_library(\n    name = \"two\",\n    deps = [\"//b:b\"],\n)\n";
+
 #[test]
 fn keep_paths_drops_other_files() {
     let mut collected = Collected {
@@ -205,8 +209,6 @@ fn invalid_output_group_rejected() {
 fn events(bep: &Path) -> dx_bep::OutputEvents {
     read_output_events(bep).expect("events")
 }
-
-const ASPECT: &str = "//core/quality:families/core.bzl%real_lint_aspect";
 
 fn completion_id(label: &str) -> serde_json::Value {
     serde_json::json!({"targetCompleted": {
@@ -507,8 +509,6 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
     );
     assert!(!collected.tools.is_empty(), "{:?}", collected.tools);
 }
-
-const TWO_DEPS: &str = "rust_library(\n    name = \"one\",\n    deps = [\"//a:a\"],\n)\n\nrust_library(\n    name = \"two\",\n    deps = [\"//b:b\"],\n)\n";
 
 fn unused(target: &str, dependency: &str) -> proto::Diagnostic {
     let mut diagnostic = diagnostic("unused", false);

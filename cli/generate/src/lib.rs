@@ -11,89 +11,20 @@ mod references;
 mod root_block;
 mod sync;
 extern crate alloc;
+#[cfg(test)]
+#[path = "render_tests.rs"]
+mod render_tests;
 use core::iter;
+
 pub use dx_tool_configs as tools_gen;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
-use dx_config::{DxConfig, SelectionProblem};
-
 pub use crate::references::dx_paths;
 pub use crate::sync::{Mode, SyncError, SyncReport, plan, sync};
+use dx_config::{DxConfig, SelectionProblem};
+
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
-
-/// The `RootBuild` struct.
-pub struct RootBuild {
-    /// The `name` field.
-    pub name: String,
-    /// The `text` field.
-    pub text: String,
-}
-
-/// The `Inputs` struct.
-pub struct Inputs {
-    /// The `config` field.
-    pub config: Option<DxConfig>,
-    /// The `families` field.
-    pub families: BTreeSet<String>,
-    /// The `files` field.
-    pub files: BTreeSet<String>,
-    /// The `repo` field.
-    pub repo: String,
-    /// The `root_build` field.
-    pub root_build: Option<RootBuild>,
-    /// The `root_files` field.
-    pub root_files: BTreeSet<String>,
-    /// The `root_texts` field.
-    pub root_texts: BTreeMap<String, String>,
-}
-
-/// The `GenerateError` enum.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum GenerateError {
-    /// The `Selection` variant.
-    #[error(transparent)]
-    Selection(#[from] SelectionProblem),
-    /// The `NarrowExport` variant.
-    #[error(
-        "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
-         add \"//.dx:__pkg__\" to that visibility"
-    )]
-    NarrowExport {
-        /// The `build` field.
-        build: String,
-        /// The `file` field.
-        file: String,
-        /// The `visibility` field.
-        visibility: String,
-    },
-    /// The `NonLiteralExport` variant.
-    #[error(
-        "{build} has an exports_files call with a non-literal argument ({argument}); \
-         list its files and visibility as plain strings so dx can read them"
-    )]
-    NonLiteralExport { build: String, argument: String },
-    /// The `Reference` variant.
-    #[error("{file}: the {tool} reference `{path}` cannot be bound: {problem}")]
-    Reference {
-        /// The `tool` field.
-        tool: String,
-        /// The `file` field.
-        file: String,
-        /// The `path` field.
-        path: String,
-        /// The `problem` field.
-        problem: String,
-    },
-    /// The `Merge` variant.
-    #[error("{build}: {source}")]
-    Merge {
-        /// The `build` field.
-        build: String,
-        /// The `source` field.
-        source: dx_merge::Error,
-    },
-}
 
 /// The `GITLEAKS_BASE_PATH` constant.
 pub const GITLEAKS_BASE_PATH: &str = ".dx/config/gitleaks/base.toml";
@@ -215,6 +146,157 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("zizmor", &[]),
 ];
 
+/// The `RootBuild` struct.
+pub struct RootBuild {
+    /// The `name` field.
+    pub name: String,
+    /// The `text` field.
+    pub text: String,
+}
+
+/// The `Inputs` struct.
+pub struct Inputs {
+    /// The `config` field.
+    pub config: Option<DxConfig>,
+    /// The `families` field.
+    pub families: BTreeSet<String>,
+    /// The `files` field.
+    pub files: BTreeSet<String>,
+    /// The `repo` field.
+    pub repo: String,
+    /// The `root_build` field.
+    pub root_build: Option<RootBuild>,
+    /// The `root_files` field.
+    pub root_files: BTreeSet<String>,
+    /// The `root_texts` field.
+    pub root_texts: BTreeMap<String, String>,
+}
+
+/// The `GenerateError` enum.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum GenerateError {
+    /// The `Selection` variant.
+    #[error(transparent)]
+    Selection(#[from] SelectionProblem),
+    /// The `NarrowExport` variant.
+    #[error(
+        "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
+         add \"//.dx:__pkg__\" to that visibility"
+    )]
+    NarrowExport {
+        /// The `build` field.
+        build: String,
+        /// The `file` field.
+        file: String,
+        /// The `visibility` field.
+        visibility: String,
+    },
+    /// The `NonLiteralExport` variant.
+    #[error(
+        "{build} has an exports_files call with a non-literal argument ({argument}); \
+         list its files and visibility as plain strings so dx can read them"
+    )]
+    NonLiteralExport { build: String, argument: String },
+    /// The `Reference` variant.
+    #[error("{file}: the {tool} reference `{path}` cannot be bound: {problem}")]
+    Reference {
+        /// The `tool` field.
+        tool: String,
+        /// The `file` field.
+        file: String,
+        /// The `path` field.
+        path: String,
+        /// The `problem` field.
+        problem: String,
+    },
+    /// The `Merge` variant.
+    #[error("{build}: {source}")]
+    Merge {
+        /// The `build` field.
+        build: String,
+        /// The `source` field.
+        source: dx_merge::Error,
+    },
+}
+
+struct Tool {
+    config: &'static ToolConfig,
+}
+
+impl Tool {
+    fn base(&self) -> Option<String> {
+        base_path(self.config).map(|path| path.replacen(".dx/", "", 1))
+    }
+
+    fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
+        root_file(self.config, root_files)
+    }
+}
+
+enum Value {
+    Str(String),
+    List(Vec<Self>),
+    Dict(Vec<(String, Self)>),
+}
+
+struct Literal<'input> {
+    rest: &'input str,
+}
+
+impl Literal<'_> {
+    fn eat(&mut self, token: char) -> bool {
+        loop {
+            self.rest = self.rest.trim_start();
+            let Some(comment) = self.rest.strip_prefix('#') else {
+                break;
+            };
+            self.rest = comment.split_once('\n').map_or("", |(_, rest)| rest);
+        }
+        match self.rest.strip_prefix(token) {
+            Some(rest) => {
+                self.rest = rest;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn value(&mut self) -> Option<Value> {
+        if self.eat('"') {
+            let (text, rest) = self.rest.split_once('"')?;
+            self.rest = rest;
+            return Some(Value::Str(text.to_owned()));
+        }
+        if self.eat('[') {
+            let mut items = Vec::new();
+            while !self.eat(']') {
+                items.push(self.value()?);
+                if !self.eat(',') {
+                    return self.eat(']').then_some(Value::List(items));
+                }
+            }
+            return Some(Value::List(items));
+        }
+        if self.eat('{') {
+            let mut fields = Vec::new();
+            while !self.eat('}') {
+                let Value::Str(key) = self.value()? else {
+                    return None;
+                };
+                if !self.eat(':') {
+                    return None;
+                }
+                fields.push((key, self.value()?));
+                if !self.eat(',') {
+                    return self.eat('}').then_some(Value::Dict(fields));
+                }
+            }
+            return Some(Value::Dict(fields));
+        }
+        None
+    }
+}
+
 /// The `base_path` function.
 #[must_use]
 #[inline]
@@ -231,20 +313,6 @@ pub const fn config_dir(config: &ToolConfig) -> &str {
         config.id
     } else {
         config.config_dir
-    }
-}
-
-struct Tool {
-    config: &'static ToolConfig,
-}
-
-impl Tool {
-    fn base(&self) -> Option<String> {
-        base_path(self.config).map(|path| path.replacen(".dx/", "", 1))
-    }
-
-    fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
-        root_file(self.config, root_files)
     }
 }
 
@@ -563,70 +631,6 @@ pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<Stri
         .collect()
 }
 
-enum Value {
-    Str(String),
-    List(Vec<Self>),
-    Dict(Vec<(String, Self)>),
-}
-
-struct Literal<'input> {
-    rest: &'input str,
-}
-
-impl Literal<'_> {
-    fn eat(&mut self, token: char) -> bool {
-        loop {
-            self.rest = self.rest.trim_start();
-            let Some(comment) = self.rest.strip_prefix('#') else {
-                break;
-            };
-            self.rest = comment.split_once('\n').map_or("", |(_, rest)| rest);
-        }
-        match self.rest.strip_prefix(token) {
-            Some(rest) => {
-                self.rest = rest;
-                true
-            }
-            None => false,
-        }
-    }
-
-    fn value(&mut self) -> Option<Value> {
-        if self.eat('"') {
-            let (text, rest) = self.rest.split_once('"')?;
-            self.rest = rest;
-            return Some(Value::Str(text.to_owned()));
-        }
-        if self.eat('[') {
-            let mut items = Vec::new();
-            while !self.eat(']') {
-                items.push(self.value()?);
-                if !self.eat(',') {
-                    return self.eat(']').then_some(Value::List(items));
-                }
-            }
-            return Some(Value::List(items));
-        }
-        if self.eat('{') {
-            let mut fields = Vec::new();
-            while !self.eat('}') {
-                let Value::Str(key) = self.value()? else {
-                    return None;
-                };
-                if !self.eat(':') {
-                    return None;
-                }
-                fields.push((key, self.value()?));
-                if !self.eat(',') {
-                    return self.eat('}').then_some(Value::Dict(fields));
-                }
-            }
-            return Some(Value::Dict(fields));
-        }
-        None
-    }
-}
-
 fn bazelrc(
     repo: &str,
     tools: &[Tool],
@@ -680,7 +684,3 @@ fn bazelrc(
     }
     text
 }
-
-#[cfg(test)]
-#[path = "render_tests.rs"]
-mod render_tests;

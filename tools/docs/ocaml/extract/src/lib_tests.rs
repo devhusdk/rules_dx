@@ -1,11 +1,11 @@
 use super::*;
 use serde_json::json;
 
+const CONTENT: &str = r##"<div class="odoc-spec"><div class="spec type anchored" id="type-t"><a href="#type-t" class="anchor"></a><code><span><span class="keyword">type</span> t</span><span> = </span><span>{</span></code><ol><li id="type-t.radius" class="def record field anchored"><code><span>radius : float;</span></code><div class="def-doc"><span class="comment-delim">(*</span><p>The radius.</p><span class="comment-delim">*)</span></div></li></ol><code><span>}</span></code></div><div class="spec-doc"><p>A circle.</p></div></div><div class="odoc-spec"><div class="spec value anchored" id="val-area"><a href="#val-area" class="anchor"></a><code><span><span class="keyword">val</span> area : <span><a href="#type-t">t</a> <span class="arrow">&#45;&gt;</span></span> float</span></code></div><div class="spec-doc"><p>Area of a <code>t</code> &amp; more.</p></div></div><div class="odoc-spec"><div class="spec value anchored" id="val-t"><code><span>val t : int</span></code></div></div>"##;
+
 fn page(preamble: &str, content: &str) -> String {
     json!({"preamble": preamble, "content": content}).to_string()
 }
-
-const CONTENT: &str = r##"<div class="odoc-spec"><div class="spec type anchored" id="type-t"><a href="#type-t" class="anchor"></a><code><span><span class="keyword">type</span> t</span><span> = </span><span>{</span></code><ol><li id="type-t.radius" class="def record field anchored"><code><span>radius : float;</span></code><div class="def-doc"><span class="comment-delim">(*</span><p>The radius.</p><span class="comment-delim">*)</span></div></li></ol><code><span>}</span></code></div><div class="spec-doc"><p>A circle.</p></div></div><div class="odoc-spec"><div class="spec value anchored" id="val-area"><a href="#val-area" class="anchor"></a><code><span><span class="keyword">val</span> area : <span><a href="#type-t">t</a> <span class="arrow">&#45;&gt;</span></span> float</span></code></div><div class="spec-doc"><p>Area of a <code>t</code> &amp; more.</p></div></div><div class="odoc-spec"><div class="spec value anchored" id="val-t"><code><span>val t : int</span></code></div></div>"##;
 
 fn pages() -> Vec<(String, String)> {
     vec![

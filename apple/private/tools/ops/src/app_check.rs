@@ -29,74 +29,6 @@ pub struct Loads {
     pub rpaths: Vec<String>,
 }
 
-#[must_use]
-/// Implements parse loads.
-#[inline]
-pub fn parse_loads(text: &str) -> Loads {
-    let mut found = Loads::default();
-    let mut command = "";
-    for line in text.lines() {
-        let fields: Vec<&str> = line.split_whitespace().collect();
-        let [first, second, ..] = fields[..] else {
-            continue;
-        };
-        if first == "cmd" {
-            command = second;
-        }
-        match first {
-            "platform" => {
-                let _unused1 = found.platforms.insert(second.to_owned());
-            }
-            "minos" => found.minos.push(second.to_owned()),
-            "path" if command == "LC_RPATH" => found.rpaths.push(second.to_owned()),
-            "name" if LOAD_COMMANDS.contains(&command) => found.loads.push(second.to_owned()),
-            _ => {}
-        }
-    }
-    found
-}
-
-fn newest(versions: &[String]) -> &str {
-    versions.iter().fold("", |best, version| {
-        if best.is_empty() || components(version) > components(best) {
-            version
-        } else {
-            best
-        }
-    })
-}
-
-fn quote(text: &str) -> String {
-    serde_json::Value::from(text).to_string()
-}
-
-fn array<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
-    let quoted: Vec<String> = items
-        .into_iter()
-        .filter(|item| !item.is_empty())
-        .map(quote)
-        .collect();
-    format!("[{}]", quoted.join(", "))
-}
-
-fn names(list: &str) -> Vec<&str> {
-    list.lines().filter(|item| !item.is_empty()).collect()
-}
-
-fn files_below(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        match entry.file_type() {
-            Ok(kind) if kind.is_dir() => files_below(&path, found),
-            Ok(kind) if kind.is_file() => found.push(path),
-            _ => {}
-        }
-    }
-}
-
 struct Check<'a> {
     arch: &'a str,
     contents: PathBuf,
@@ -233,6 +165,74 @@ impl Check<'_> {
         );
         out.success()
             .then(|| out.stdout.trim_end_matches('\n').to_owned())
+    }
+}
+
+#[must_use]
+/// Implements parse loads.
+#[inline]
+pub fn parse_loads(text: &str) -> Loads {
+    let mut found = Loads::default();
+    let mut command = "";
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let [first, second, ..] = fields[..] else {
+            continue;
+        };
+        if first == "cmd" {
+            command = second;
+        }
+        match first {
+            "platform" => {
+                let _unused1 = found.platforms.insert(second.to_owned());
+            }
+            "minos" => found.minos.push(second.to_owned()),
+            "path" if command == "LC_RPATH" => found.rpaths.push(second.to_owned()),
+            "name" if LOAD_COMMANDS.contains(&command) => found.loads.push(second.to_owned()),
+            _ => {}
+        }
+    }
+    found
+}
+
+fn newest(versions: &[String]) -> &str {
+    versions.iter().fold("", |best, version| {
+        if best.is_empty() || components(version) > components(best) {
+            version
+        } else {
+            best
+        }
+    })
+}
+
+fn quote(text: &str) -> String {
+    serde_json::Value::from(text).to_string()
+}
+
+fn array<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
+    let quoted: Vec<String> = items
+        .into_iter()
+        .filter(|item| !item.is_empty())
+        .map(quote)
+        .collect();
+    format!("[{}]", quoted.join(", "))
+}
+
+fn names(list: &str) -> Vec<&str> {
+    list.lines().filter(|item| !item.is_empty()).collect()
+}
+
+fn files_below(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => files_below(&path, found),
+            Ok(kind) if kind.is_file() => found.push(path),
+            _ => {}
+        }
     }
 }
 

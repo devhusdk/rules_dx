@@ -34,6 +34,46 @@ mod tests {
         }
     }
 
+    struct Missing;
+
+    impl QueryRunner for Missing {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("no bazel"))
+        }
+    }
+
+    struct Fixed {
+        cquery: Answer,
+        info: Answer,
+    }
+
+    impl QueryRunner for Fixed {
+        fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Ok(QueryResult {
+                code: self.info.code,
+                stdout: self.info.stdout.as_bytes().to_vec(),
+                stderr: self.info.stderr.as_bytes().to_vec(),
+            })
+        }
+
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.cquery.run_query(argv, cwd)
+        }
+    }
+
+    struct Builds(i32);
+
+    impl dx_process::Runner for Builds {
+        fn run(
+            &self,
+            _argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            Ok(dx_process::ChildStatus::new(Some(self.0), None))
+        }
+    }
+
     fn head() -> BazelHead {
         keep_analysis_state(bare_head())
     }
@@ -138,46 +178,6 @@ mod tests {
             found.sort();
             assert_eq!(found, keys, "{name}");
             assert_eq!(probed.failure.as_deref(), failure, "{name}");
-        }
-    }
-
-    struct Missing;
-
-    impl QueryRunner for Missing {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Err(io::Error::other("no bazel"))
-        }
-    }
-
-    struct Fixed {
-        cquery: Answer,
-        info: Answer,
-    }
-
-    impl QueryRunner for Fixed {
-        fn run_info(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Ok(QueryResult {
-                code: self.info.code,
-                stdout: self.info.stdout.as_bytes().to_vec(),
-                stderr: self.info.stderr.as_bytes().to_vec(),
-            })
-        }
-
-        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-            self.cquery.run_query(argv, cwd)
-        }
-    }
-
-    struct Builds(i32);
-
-    impl dx_process::Runner for Builds {
-        fn run(
-            &self,
-            _argv: &[String],
-            _cwd: &Path,
-            _env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
-            Ok(dx_process::ChildStatus::new(Some(self.0), None))
         }
     }
 

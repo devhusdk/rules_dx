@@ -41,21 +41,6 @@ struct Settings {
     include: String,
 }
 
-fn field<'v>(value: &'v Value, key: &str) -> Result<&'v str, Error> {
-    value[key]
-        .as_str()
-        .ok_or_else(|| Error::new(format!("{key} is missing")))
-}
-
-fn strings(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.as_str().map(str::to_owned))
-        .collect()
-}
-
 impl<'a> Swift<'a> {
     fn api(&self, url: &str) -> Result<Value, Error> {
         let bytes = self
@@ -281,6 +266,54 @@ impl<'a> Swift<'a> {
     }
 }
 
+/// Targets and products of a described package.
+pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value>);
+
+impl Resolver for Swift<'_> {
+    #[inline]
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+        let mut kept = Vec::new();
+        let mut described = Vec::new();
+        for pin in self.pins(scratch)? {
+            match old.and_then(|lock| unchanged(lock, &pin)) {
+                Some(package) => kept.push(package.clone()),
+                None => described.push(self.describe(scratch, pin)?),
+            }
+        }
+        let owners = product_owners(&described, &kept);
+        check_kept_products(&kept, &owners)?;
+        let mut packages = Vec::new();
+        for entry in &described {
+            packages.push(package_of(entry, &owners)?);
+        }
+        packages.extend(kept);
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages,
+        })
+    }
+
+    #[inline]
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+fn field<'v>(value: &'v Value, key: &str) -> Result<&'v str, Error> {
+    value[key]
+        .as_str()
+        .ok_or_else(|| Error::new(format!("{key} is missing")))
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
 fn github_repository(location: &str) -> Option<(&str, &str)> {
     location
         .strip_prefix("https://github.com/")
@@ -361,9 +394,6 @@ fn target_settings(
     }
     Ok((all, conditional))
 }
-
-/// Targets and products of a described package.
-pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value>);
 
 /// # Errors
 ///
@@ -580,36 +610,6 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
         provides,
         version: entry.pin.version.clone(),
     })
-}
-
-impl Resolver for Swift<'_> {
-    #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let mut kept = Vec::new();
-        let mut described = Vec::new();
-        for pin in self.pins(scratch)? {
-            match old.and_then(|lock| unchanged(lock, &pin)) {
-                Some(package) => kept.push(package.clone()),
-                None => described.push(self.describe(scratch, pin)?),
-            }
-        }
-        let owners = product_owners(&described, &kept);
-        check_kept_products(&kept, &owners)?;
-        let mut packages = Vec::new();
-        for entry in &described {
-            packages.push(package_of(entry, &owners)?);
-        }
-        packages.extend(kept);
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 /// Runs the SwiftPM lock resolver for the given arguments.

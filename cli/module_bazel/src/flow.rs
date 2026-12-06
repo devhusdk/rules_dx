@@ -12,6 +12,52 @@ use starlark_syntax::syntax::ast::{
 
 use crate::{ModuleError, parse_starlark};
 
+const READ_METHODS: &[&str] = &[
+    "capitalize",
+    "codepoints",
+    "count",
+    "elems",
+    "endswith",
+    "extension_metadata",
+    "find",
+    "format",
+    "get",
+    "getenv",
+    "index",
+    "is_dev_dependency",
+    "isalnum",
+    "isalpha",
+    "isdigit",
+    "islower",
+    "isspace",
+    "istitle",
+    "isupper",
+    "items",
+    "join",
+    "keys",
+    "lower",
+    "lstrip",
+    "partition",
+    "path",
+    "read",
+    "removeprefix",
+    "removesuffix",
+    "replace",
+    "rfind",
+    "rindex",
+    "rpartition",
+    "rsplit",
+    "rstrip",
+    "split",
+    "splitlines",
+    "startswith",
+    "strip",
+    "title",
+    "upper",
+    "values",
+    "which",
+];
+
 /// The `Reads` struct.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Reads {
@@ -142,272 +188,6 @@ pub enum Binding {
     Other,
     /// The `Str` variant.
     Str(String),
-}
-
-const READ_METHODS: &[&str] = &[
-    "capitalize",
-    "codepoints",
-    "count",
-    "elems",
-    "endswith",
-    "extension_metadata",
-    "find",
-    "format",
-    "get",
-    "getenv",
-    "index",
-    "is_dev_dependency",
-    "isalnum",
-    "isalpha",
-    "isdigit",
-    "islower",
-    "isspace",
-    "istitle",
-    "isupper",
-    "items",
-    "join",
-    "keys",
-    "lower",
-    "lstrip",
-    "partition",
-    "path",
-    "read",
-    "removeprefix",
-    "removesuffix",
-    "replace",
-    "rfind",
-    "rindex",
-    "rpartition",
-    "rsplit",
-    "rstrip",
-    "split",
-    "splitlines",
-    "startswith",
-    "strip",
-    "title",
-    "upper",
-    "values",
-    "which",
-];
-
-/// The `bindings` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
-#[inline]
-pub fn bindings(source: &str) -> Result<BTreeMap<String, Binding>, ModuleError> {
-    let ast = parse_starlark(source)?;
-    let mut out = BTreeMap::new();
-    for load in ast.loads() {
-        for (local, symbol) in load.symbols {
-            let _unused1 = out.insert(
-                local.to_owned(),
-                Binding::Load {
-                    module: load.module_id.to_owned(),
-                    symbol: symbol.to_owned(),
-                },
-            );
-        }
-    }
-    for statement in top_statements(ast.statement()) {
-        match &statement.node {
-            StmtP::Def(def) => {
-                bind(&mut out, &def.name.node.ident, Binding::Def);
-            }
-            StmtP::Assign(assign) => match &assign.lhs.node {
-                AssignTargetP::Identifier(ident) => {
-                    bind(&mut out, &ident.node.ident, binding_of(&assign.rhs));
-                }
-                &(AssignTargetP::Tuple(_) | AssignTargetP::Index(_) | AssignTargetP::Dot(..)) => {
-                    let mut names = BTreeSet::new();
-                    roots(&assign.lhs, &mut names);
-                    for name in names {
-                        bind(&mut out, &name, Binding::Other);
-                    }
-                }
-            },
-            StmtP::AssignModify(target, _, _) => {
-                let mut names = BTreeSet::new();
-                roots(target, &mut names);
-                for name in names {
-                    let _unused2 = out.insert(name, Binding::Other);
-                }
-            }
-            &(StmtP::Break
-            | StmtP::Continue
-            | StmtP::Pass
-            | StmtP::Return(_)
-            | StmtP::Expression(_)
-            | StmtP::Statements(_)
-            | StmtP::If(..)
-            | StmtP::IfElse(..)
-            | StmtP::For(_)
-            | StmtP::Load(_)) => {}
-        }
-    }
-    Ok(out)
-}
-
-fn bind(out: &mut BTreeMap<String, Binding>, name: &str, binding: Binding) {
-    let entry = out.entry(name.to_owned()).or_insert(binding.clone());
-    if *entry != binding {
-        *entry = Binding::Other;
-    }
-}
-
-fn binding_of(expr: &AstExpr) -> Binding {
-    match &expr.node {
-        &ExprP::Literal(AstLiteral::String(ref literal)) => Binding::Str(literal.node.clone()),
-        ExprP::Identifier(ident) => Binding::Alias(ident.node.ident.clone()),
-        ExprP::Call(callee, args) => match &callee.node {
-            ExprP::Identifier(ident) => Binding::Call {
-                callee: ident.node.ident.clone(),
-                implementation: args.args.iter().find_map(|arg| match &arg.node {
-                    ArgumentP::Named(name, value) if name.node == "implementation" => {
-                        match &value.node {
-                            ExprP::Identifier(implementation) => {
-                                Some(implementation.node.ident.clone())
-                            }
-                            _ => None,
-                        }
-                    }
-                    _ => None,
-                }),
-            },
-            _ => Binding::Other,
-        },
-        _ => Binding::Other,
-    }
-}
-
-fn top_statements(statement: &AstStmt) -> Vec<&AstStmt> {
-    match &statement.node {
-        StmtP::Statements(statements) => statements.iter().collect(),
-        _ => vec![statement],
-    }
-}
-
-/// The `function` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
-#[inline]
-pub fn function(source: &str, name: &str) -> Result<Option<Function>, ModuleError> {
-    let ast = parse_starlark(source)?;
-    let Some(def) = top_statements(ast.statement())
-        .into_iter()
-        .find_map(|statement| match &statement.node {
-            StmtP::Def(def) if def.name.node.ident == name => Some(def),
-            _ => None,
-        })
-    else {
-        return Ok(None);
-    };
-    let mut walk = Walk::default();
-    let mut params = Vec::new();
-    for param in &def.params {
-        let (ident, kind, default) = match &param.node {
-            ParameterP::Normal(ident, _, default) => (ident, ParamKind::Normal, default.as_deref()),
-            ParameterP::Args(ident, _) => (ident, ParamKind::Args, None),
-            ParameterP::KwArgs(ident, _) => (ident, ParamKind::KwArgs, None),
-            &(ParameterP::Slash | ParameterP::NoArgs) => continue,
-        };
-        let _unused3 = walk.params.insert(ident.node.ident.clone());
-        params.push((ident.node.ident.clone(), kind, default));
-    }
-    locals(&def.body, &mut walk.locals);
-    for param in &walk.params {
-        let _unused4 = walk.locals.remove(param);
-    }
-    walk.statement(&def.body, &BTreeSet::new());
-    let module_scope = Walk::default();
-    let resolved = params
-        .into_iter()
-        .map(|(param_name, kind, default)| Param {
-            default: default.map(|expr| module_scope.arg(expr)),
-            kind,
-            name: param_name,
-        })
-        .collect();
-    Ok(Some(walk.finish(resolved)))
-}
-
-fn locals(statement: &AstStmt, out: &mut BTreeSet<String>) {
-    match &statement.node {
-        StmtP::Assign(assign) => assigned(&assign.lhs, out),
-        StmtP::AssignModify(target, _, _) => assigned(target, out),
-        StmtP::For(each) => assigned(&each.var, out),
-        StmtP::Def(def) => {
-            let _unused5 = out.insert(def.name.node.ident.clone());
-        }
-        &(StmtP::Break
-        | StmtP::Continue
-        | StmtP::Pass
-        | StmtP::Return(_)
-        | StmtP::Expression(_)
-        | StmtP::Statements(_)
-        | StmtP::If(..)
-        | StmtP::IfElse(..)
-        | StmtP::Load(_)) => {}
-    }
-    statement.visit_stmt(|child| locals(child, out));
-}
-
-fn assigned(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
-    match &target.node {
-        AssignTargetP::Identifier(ident) => {
-            let _unused6 = out.insert(ident.node.ident.clone());
-        }
-        AssignTargetP::Tuple(targets) => {
-            targets.iter().for_each(|child| assigned(child, out));
-        }
-        &(AssignTargetP::Index(_) | AssignTargetP::Dot(..)) => {}
-    }
-}
-
-fn roots(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
-    match &target.node {
-        AssignTargetP::Identifier(ident) => {
-            let _unused7 = out.insert(ident.node.ident.clone());
-        }
-        AssignTargetP::Tuple(targets) => {
-            targets.iter().for_each(|child| roots(child, out));
-        }
-        AssignTargetP::Index(pair) => root_names(&pair.0, out),
-        AssignTargetP::Dot(base, _) => root_names(base, out),
-    }
-}
-
-fn root_names(expr: &AstExpr, out: &mut BTreeSet<String>) {
-    match &expr.node {
-        ExprP::Identifier(ident) => {
-            let _unused8 = out.insert(ident.node.ident.clone());
-        }
-        ExprP::Dot(base, _) => root_names(base, out),
-        ExprP::Index(pair) => root_names(&pair.0, out),
-        _ => names(expr, out),
-    }
-}
-
-pub(crate) fn names(expr: &AstExpr, out: &mut BTreeSet<String>) {
-    if let ExprP::Identifier(ident) = &expr.node {
-        let _unused9 = out.insert(ident.node.ident.clone());
-    }
-    expr.visit_expr(|child| names(child, out));
-}
-
-fn target_reads(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
-    match &target.node {
-        &AssignTargetP::Identifier(_) => {}
-        AssignTargetP::Tuple(targets) => {
-            targets.iter().for_each(|child| target_reads(child, out));
-        }
-        AssignTargetP::Index(pair) => {
-            names(&pair.0, out);
-            names(&pair.1, out);
-        }
-        AssignTargetP::Dot(base, _) => names(base, out),
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -813,6 +593,226 @@ impl Walk {
             }
             Raw::Name(name) => Value::Global(name.clone()),
         }
+    }
+}
+
+/// The `bindings` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn bindings(source: &str) -> Result<BTreeMap<String, Binding>, ModuleError> {
+    let ast = parse_starlark(source)?;
+    let mut out = BTreeMap::new();
+    for load in ast.loads() {
+        for (local, symbol) in load.symbols {
+            let _unused1 = out.insert(
+                local.to_owned(),
+                Binding::Load {
+                    module: load.module_id.to_owned(),
+                    symbol: symbol.to_owned(),
+                },
+            );
+        }
+    }
+    for statement in top_statements(ast.statement()) {
+        match &statement.node {
+            StmtP::Def(def) => {
+                bind(&mut out, &def.name.node.ident, Binding::Def);
+            }
+            StmtP::Assign(assign) => match &assign.lhs.node {
+                AssignTargetP::Identifier(ident) => {
+                    bind(&mut out, &ident.node.ident, binding_of(&assign.rhs));
+                }
+                &(AssignTargetP::Tuple(_) | AssignTargetP::Index(_) | AssignTargetP::Dot(..)) => {
+                    let mut names = BTreeSet::new();
+                    roots(&assign.lhs, &mut names);
+                    for name in names {
+                        bind(&mut out, &name, Binding::Other);
+                    }
+                }
+            },
+            StmtP::AssignModify(target, _, _) => {
+                let mut names = BTreeSet::new();
+                roots(target, &mut names);
+                for name in names {
+                    let _unused2 = out.insert(name, Binding::Other);
+                }
+            }
+            &(StmtP::Break
+            | StmtP::Continue
+            | StmtP::Pass
+            | StmtP::Return(_)
+            | StmtP::Expression(_)
+            | StmtP::Statements(_)
+            | StmtP::If(..)
+            | StmtP::IfElse(..)
+            | StmtP::For(_)
+            | StmtP::Load(_)) => {}
+        }
+    }
+    Ok(out)
+}
+
+fn bind(out: &mut BTreeMap<String, Binding>, name: &str, binding: Binding) {
+    let entry = out.entry(name.to_owned()).or_insert(binding.clone());
+    if *entry != binding {
+        *entry = Binding::Other;
+    }
+}
+
+fn binding_of(expr: &AstExpr) -> Binding {
+    match &expr.node {
+        &ExprP::Literal(AstLiteral::String(ref literal)) => Binding::Str(literal.node.clone()),
+        ExprP::Identifier(ident) => Binding::Alias(ident.node.ident.clone()),
+        ExprP::Call(callee, args) => match &callee.node {
+            ExprP::Identifier(ident) => Binding::Call {
+                callee: ident.node.ident.clone(),
+                implementation: args.args.iter().find_map(|arg| match &arg.node {
+                    ArgumentP::Named(name, value) if name.node == "implementation" => {
+                        match &value.node {
+                            ExprP::Identifier(implementation) => {
+                                Some(implementation.node.ident.clone())
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                }),
+            },
+            _ => Binding::Other,
+        },
+        _ => Binding::Other,
+    }
+}
+
+fn top_statements(statement: &AstStmt) -> Vec<&AstStmt> {
+    match &statement.node {
+        StmtP::Statements(statements) => statements.iter().collect(),
+        _ => vec![statement],
+    }
+}
+
+/// The `function` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
+pub fn function(source: &str, name: &str) -> Result<Option<Function>, ModuleError> {
+    let ast = parse_starlark(source)?;
+    let Some(def) = top_statements(ast.statement())
+        .into_iter()
+        .find_map(|statement| match &statement.node {
+            StmtP::Def(def) if def.name.node.ident == name => Some(def),
+            _ => None,
+        })
+    else {
+        return Ok(None);
+    };
+    let mut walk = Walk::default();
+    let mut params = Vec::new();
+    for param in &def.params {
+        let (ident, kind, default) = match &param.node {
+            ParameterP::Normal(ident, _, default) => (ident, ParamKind::Normal, default.as_deref()),
+            ParameterP::Args(ident, _) => (ident, ParamKind::Args, None),
+            ParameterP::KwArgs(ident, _) => (ident, ParamKind::KwArgs, None),
+            &(ParameterP::Slash | ParameterP::NoArgs) => continue,
+        };
+        let _unused3 = walk.params.insert(ident.node.ident.clone());
+        params.push((ident.node.ident.clone(), kind, default));
+    }
+    locals(&def.body, &mut walk.locals);
+    for param in &walk.params {
+        let _unused4 = walk.locals.remove(param);
+    }
+    walk.statement(&def.body, &BTreeSet::new());
+    let module_scope = Walk::default();
+    let resolved = params
+        .into_iter()
+        .map(|(param_name, kind, default)| Param {
+            default: default.map(|expr| module_scope.arg(expr)),
+            kind,
+            name: param_name,
+        })
+        .collect();
+    Ok(Some(walk.finish(resolved)))
+}
+
+fn locals(statement: &AstStmt, out: &mut BTreeSet<String>) {
+    match &statement.node {
+        StmtP::Assign(assign) => assigned(&assign.lhs, out),
+        StmtP::AssignModify(target, _, _) => assigned(target, out),
+        StmtP::For(each) => assigned(&each.var, out),
+        StmtP::Def(def) => {
+            let _unused5 = out.insert(def.name.node.ident.clone());
+        }
+        &(StmtP::Break
+        | StmtP::Continue
+        | StmtP::Pass
+        | StmtP::Return(_)
+        | StmtP::Expression(_)
+        | StmtP::Statements(_)
+        | StmtP::If(..)
+        | StmtP::IfElse(..)
+        | StmtP::Load(_)) => {}
+    }
+    statement.visit_stmt(|child| locals(child, out));
+}
+
+fn assigned(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
+    match &target.node {
+        AssignTargetP::Identifier(ident) => {
+            let _unused6 = out.insert(ident.node.ident.clone());
+        }
+        AssignTargetP::Tuple(targets) => {
+            targets.iter().for_each(|child| assigned(child, out));
+        }
+        &(AssignTargetP::Index(_) | AssignTargetP::Dot(..)) => {}
+    }
+}
+
+fn roots(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
+    match &target.node {
+        AssignTargetP::Identifier(ident) => {
+            let _unused7 = out.insert(ident.node.ident.clone());
+        }
+        AssignTargetP::Tuple(targets) => {
+            targets.iter().for_each(|child| roots(child, out));
+        }
+        AssignTargetP::Index(pair) => root_names(&pair.0, out),
+        AssignTargetP::Dot(base, _) => root_names(base, out),
+    }
+}
+
+fn root_names(expr: &AstExpr, out: &mut BTreeSet<String>) {
+    match &expr.node {
+        ExprP::Identifier(ident) => {
+            let _unused8 = out.insert(ident.node.ident.clone());
+        }
+        ExprP::Dot(base, _) => root_names(base, out),
+        ExprP::Index(pair) => root_names(&pair.0, out),
+        _ => names(expr, out),
+    }
+}
+
+pub(crate) fn names(expr: &AstExpr, out: &mut BTreeSet<String>) {
+    if let ExprP::Identifier(ident) = &expr.node {
+        let _unused9 = out.insert(ident.node.ident.clone());
+    }
+    expr.visit_expr(|child| names(child, out));
+}
+
+fn target_reads(target: &AstAssignTarget, out: &mut BTreeSet<String>) {
+    match &target.node {
+        &AssignTargetP::Identifier(_) => {}
+        AssignTargetP::Tuple(targets) => {
+            targets.iter().for_each(|child| target_reads(child, out));
+        }
+        AssignTargetP::Index(pair) => {
+            names(&pair.0, out);
+            names(&pair.1, out);
+        }
+        AssignTargetP::Dot(base, _) => names(base, out),
     }
 }
 

@@ -19,10 +19,88 @@ const STDERR_LIMIT: u64 = 8 * 1024 * 1024;
 const LINK_PREFIX: &str = "linking with";
 const NOT_BUILT: &str = "target_not_built";
 
+const TARGETS_LISTED: usize = 20;
+
 struct Diagnostics {
     items: Vec<ActionDiagnostic>,
     status: &'static str,
     total: u64,
+}
+
+struct Described<'input>(&'input BuildFailureEvent);
+
+impl fmt::Display for Described<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let event = self.0;
+        let unknown = "unknown";
+        let mut listed = vec![event.target.as_deref().unwrap_or(unknown)];
+        listed.extend(event.targets.iter().map(String::as_str));
+        write!(
+            formatter,
+            "dx: build failure: {} ({}/{}",
+            listed.join(", "),
+            event.stage,
+            event.category
+        )?;
+        if let Some(mnemonic) = &event.mnemonic {
+            write!(formatter, ", {mnemonic}")?;
+        }
+        formatter.write_str(")")?;
+        if event.count > 1 {
+            write!(formatter, " x{}", event.count)?;
+        }
+        if let Some(message) = &event.message {
+            write!(formatter, ": {message}")?;
+        }
+        for diagnostic in &event.diagnostics {
+            write!(formatter, "\n  {}", diagnostic.severity)?;
+            if let Some(code) = &diagnostic.code {
+                write!(formatter, "[{code}]")?;
+            }
+            write!(formatter, ": {}", diagnostic.message)?;
+            if let Some(path) = &diagnostic.path {
+                write!(formatter, " ({path}")?;
+                if let Some(line) = diagnostic.line {
+                    write!(formatter, ":{line}")?;
+                    if let Some(column) = diagnostic.column {
+                        write!(formatter, ":{column}")?;
+                    }
+                }
+                formatter.write_str(")")?;
+            }
+            for related in &diagnostic.related {
+                write!(formatter, "\n    {}: {}", related.role, related.message)?;
+                if let Some(path) = &related.path {
+                    write!(formatter, " ({path}")?;
+                    if let Some(line) = related.line {
+                        write!(formatter, ":{line}")?;
+                        if let Some(column) = related.column {
+                            write!(formatter, ":{column}")?;
+                        }
+                    }
+                    formatter.write_str(")")?;
+                }
+                if let Some(replacement) = &related.replacement {
+                    write!(formatter, " suggests `{replacement}`")?;
+                    if let Some(applicability) = &related.applicability {
+                        write!(formatter, " [{applicability}]")?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The reported failures type.
+pub struct ReportedFailures {
+    /// The build stage field.
+    pub build_stage: bool,
+    /// The compile only field.
+    pub compile_only: bool,
+    /// The count field.
+    pub count: usize,
 }
 
 fn read_stderr(path: &Path) -> Option<Vec<u8>> {
@@ -164,8 +242,6 @@ pub(crate) fn to_event(failure: &BuildFailure) -> BuildFailureEvent {
     }
 }
 
-const TARGETS_LISTED: usize = 20;
-
 fn identity(event: &BuildFailureEvent) -> String {
     let items: Vec<String> = event
         .diagnostics
@@ -231,71 +307,6 @@ fn add_skip_reason(event: &mut BuildFailureEvent) {
     }
 }
 
-struct Described<'input>(&'input BuildFailureEvent);
-
-impl fmt::Display for Described<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let event = self.0;
-        let unknown = "unknown";
-        let mut listed = vec![event.target.as_deref().unwrap_or(unknown)];
-        listed.extend(event.targets.iter().map(String::as_str));
-        write!(
-            formatter,
-            "dx: build failure: {} ({}/{}",
-            listed.join(", "),
-            event.stage,
-            event.category
-        )?;
-        if let Some(mnemonic) = &event.mnemonic {
-            write!(formatter, ", {mnemonic}")?;
-        }
-        formatter.write_str(")")?;
-        if event.count > 1 {
-            write!(formatter, " x{}", event.count)?;
-        }
-        if let Some(message) = &event.message {
-            write!(formatter, ": {message}")?;
-        }
-        for diagnostic in &event.diagnostics {
-            write!(formatter, "\n  {}", diagnostic.severity)?;
-            if let Some(code) = &diagnostic.code {
-                write!(formatter, "[{code}]")?;
-            }
-            write!(formatter, ": {}", diagnostic.message)?;
-            if let Some(path) = &diagnostic.path {
-                write!(formatter, " ({path}")?;
-                if let Some(line) = diagnostic.line {
-                    write!(formatter, ":{line}")?;
-                    if let Some(column) = diagnostic.column {
-                        write!(formatter, ":{column}")?;
-                    }
-                }
-                formatter.write_str(")")?;
-            }
-            for related in &diagnostic.related {
-                write!(formatter, "\n    {}: {}", related.role, related.message)?;
-                if let Some(path) = &related.path {
-                    write!(formatter, " ({path}")?;
-                    if let Some(line) = related.line {
-                        write!(formatter, ":{line}")?;
-                        if let Some(column) = related.column {
-                            write!(formatter, ":{column}")?;
-                        }
-                    }
-                    formatter.write_str(")")?;
-                }
-                if let Some(replacement) = &related.replacement {
-                    write!(formatter, " suggests `{replacement}`")?;
-                    if let Some(applicability) = &related.applicability {
-                        write!(formatter, " [{applicability}]")?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
 fn unavailable(
     output: OutputMode,
     out: &mut dyn Write,
@@ -313,17 +324,6 @@ fn unavailable(
         }
         OutputMode::Diff => Ok(()),
     }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-/// The reported failures type.
-pub struct ReportedFailures {
-    /// The build stage field.
-    pub build_stage: bool,
-    /// The compile only field.
-    pub compile_only: bool,
-    /// The count field.
-    pub count: usize,
 }
 
 /// Report build failures.

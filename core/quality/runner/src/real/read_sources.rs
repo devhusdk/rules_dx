@@ -6,15 +6,15 @@ use quality_adapter::kubernetes_preflight;
 /// The tools whose plan reads the source files; the Starlark `reads_sources` table key adds those files to the plan action's inputs.
 const READERS: &[&str] = &["cfn_lint", "cue", "kubeconform", "pkl", "taplo"];
 
-pub(crate) fn reads_sources(tool_id: &str) -> bool {
-    READERS.contains(&tool_id)
-}
-
 /// What the plan derives from the sources of one stage: the files its spawn reads, the documents it writes for the spawn, and whether it spawns at all.
 pub(super) struct Facts {
     pub documents: Vec<String>,
     pub files: Vec<String>,
     pub spawns: bool,
+}
+
+pub(crate) fn reads_sources(tool_id: &str) -> bool {
+    READERS.contains(&tool_id)
 }
 
 pub(super) fn facts(

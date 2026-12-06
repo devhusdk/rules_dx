@@ -1,20 +1,23 @@
 //! The extract crate.
 
+#[cfg(test)]
+mod lib_tests;
 use core::error::Error;
 use documentation_ir::tool;
 use std::fmt;
-use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, boolean, number, string, strings};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
-use serde_json::{Map, Value};
+use std::path::Path;
 
+use serde_json::{Map, Value};
 const LANGUAGE: &str = "lua";
 const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "lua.config";
+
 const KEY_INCOMPLETE: &str = "lua.incomplete";
 
 #[derive(Debug)]
@@ -122,6 +125,16 @@ pub struct Options {
     pub out: String,
     /// The package.
     pub package: String,
+}
+
+struct Parent<'a> {
+    at: &'a str,
+    config: &'a str,
+    file: &'a str,
+    generated: bool,
+    id: &'a str,
+    name: &'a str,
+    prefix: &'a str,
 }
 
 #[must_use]
@@ -244,16 +257,6 @@ fn local_name<'a>(module: &str, name: &'a str) -> &'a str {
         .and_then(|rest| rest.strip_prefix('.'))
         .filter(|rest| !rest.is_empty())
         .unwrap_or(name)
-}
-
-struct Parent<'a> {
-    at: &'a str,
-    config: &'a str,
-    file: &'a str,
-    generated: bool,
-    id: &'a str,
-    name: &'a str,
-    prefix: &'a str,
 }
 
 fn member_symbol(
@@ -486,6 +489,3 @@ fn symbol(
         ..Symbol::default()
     }
 }
-
-#[cfg(test)]
-mod lib_tests;

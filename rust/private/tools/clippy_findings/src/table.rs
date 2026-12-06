@@ -2,12 +2,6 @@
 use alloc::collections::BTreeMap;
 use core::fmt::{self, Write as _};
 
-fn header(canonical_host: &str) -> String {
-    format!(
-        "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: {canonical_host} counts must match exactly, every other host records the findings only it sees and its record must match exactly.\"\"\"\n\n"
-    )
-}
-
 const OPEN: &str = "CLIPPY_DEBT = {";
 
 const EMPTY: &str = "CLIPPY_DEBT = {}";
@@ -17,6 +11,12 @@ pub(crate) type Counts = BTreeMap<String, u64>;
 
 /// Counts per host platform key, then per `pkg:name` target key.
 pub(crate) type Table = BTreeMap<String, BTreeMap<String, Counts>>;
+
+fn header(canonical_host: &str) -> String {
+    format!(
+        "\"\"\"Clippy findings per lint that each rules_dx Rust target may keep: {canonical_host} counts must match exactly, every other host records the findings only it sees and its record must match exactly.\"\"\"\n\n"
+    )
+}
 
 /// Renders the table as the generated `clippy_debt.bzl`.
 pub(crate) fn render(table: &Table, canonical_host: &str) -> String {

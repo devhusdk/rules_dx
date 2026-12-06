@@ -85,34 +85,6 @@ pub struct EventLedger {
     ended: bool,
 }
 
-fn canonical(value: &Value) -> String {
-    value.to_string()
-}
-
-fn single_kind(id: &Value) -> bool {
-    id.as_object().is_some_and(|object| object.len() == 1)
-}
-
-fn id_parts(id: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
-    let mut entries = id.iter();
-    let (kind, body) = entries.next()?;
-    if entries.next().is_some() {
-        return None;
-    }
-    Some((kind.clone(), body.as_object().cloned().unwrap_or_default()))
-}
-
-fn key_parts(key: &str) -> Option<(String, Map<String, Value>)> {
-    serde_json::from_str::<Value>(key)
-        .ok()?
-        .as_object()
-        .and_then(id_parts)
-}
-
-fn index_of(body: &Map<String, Value>, field: &str) -> Option<u32> {
-    u32::try_from(body.get(field)?.as_u64()?).ok()
-}
-
 impl EventLedger {
     #[must_use]
     /// Ended.
@@ -201,6 +173,34 @@ impl EventLedger {
             }
         }
     }
+}
+
+fn canonical(value: &Value) -> String {
+    value.to_string()
+}
+
+fn single_kind(id: &Value) -> bool {
+    id.as_object().is_some_and(|object| object.len() == 1)
+}
+
+fn id_parts(id: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
+    let mut entries = id.iter();
+    let (kind, body) = entries.next()?;
+    if entries.next().is_some() {
+        return None;
+    }
+    Some((kind.clone(), body.as_object().cloned().unwrap_or_default()))
+}
+
+fn key_parts(key: &str) -> Option<(String, Map<String, Value>)> {
+    serde_json::from_str::<Value>(key)
+        .ok()?
+        .as_object()
+        .and_then(id_parts)
+}
+
+fn index_of(body: &Map<String, Value>, field: &str) -> Option<u32> {
+    u32::try_from(body.get(field)?.as_u64()?).ok()
 }
 
 fn gap(kind: &str, body: &Map<String, Value>, aborted: Option<String>) -> EventGap {

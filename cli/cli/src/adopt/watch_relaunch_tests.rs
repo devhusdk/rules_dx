@@ -15,10 +15,6 @@ struct Watch {
     workspace: PathBuf,
 }
 
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
-}
-
 impl Watch {
     fn launch(&self, count: usize) -> String {
         fs::read_to_string(self.state.join(format!("start-{count}"))).unwrap_or_default()
@@ -131,6 +127,10 @@ impl Drop for Watch {
             eprintln!("wait watch: {error}");
         }
     }
+}
+
+fn dx_binary() -> PathBuf {
+    dx_testing::runfiles_root().join("cli/cli/dx")
 }
 
 fn path_with(bin: &Path) -> OsString {

@@ -3,15 +3,15 @@
 
 extern crate alloc;
 
+/// The build deps module.
+pub mod build_deps;
 use alloc::collections::BTreeSet;
 use clap as _;
 use core::fmt::Debug;
 use dx_path::proto_validate;
 use prost as _;
-use tracing as _;
 
-/// The build deps module.
-pub mod build_deps;
+use tracing as _;
 
 use proto::{
     Capability, Convergence, Diagnostic, Edit, FileEdits, FileSnapshot, QualityResult, Severity,
@@ -19,16 +19,11 @@ use proto::{
 };
 pub use result_proto::dx::quality::v1 as proto;
 
+pub use dx_digest::DIGEST_LEN;
 /// The max completed rounds.
 pub const MAX_COMPLETED_ROUNDS: u32 = 10;
-pub use dx_digest::DIGEST_LEN;
 
-#[must_use]
-/// Implements digest.
-#[inline]
-pub fn digest(bytes: &[u8]) -> [u8; 32] {
-    dx_digest::blake3(bytes)
-}
+const CONVERGENCE_PREFIX: &str = "CONVERGENCE_";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 /// The error.
@@ -207,6 +202,13 @@ pub enum Error {
     },
 }
 
+#[must_use]
+/// Implements digest.
+#[inline]
+pub fn digest(bytes: &[u8]) -> [u8; 32] {
+    dx_digest::blake3(bytes)
+}
+
 fn check_path(at: &str, path: &str) -> Result<(), Error> {
     match dx_path::reject_reason(path) {
         None => Ok(()),
@@ -238,8 +240,6 @@ fn known_convergence(value: i32) -> bool {
         Ok(Convergence::Unspecified) | Err(_)
     )
 }
-
-const CONVERGENCE_PREFIX: &str = "CONVERGENCE_";
 
 #[must_use]
 /// Returns the convergence name without its enum prefix.

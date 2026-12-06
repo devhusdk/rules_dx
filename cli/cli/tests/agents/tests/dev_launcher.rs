@@ -10,9 +10,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    fn state(root: &Path) -> PathBuf {
-        state::launcher_dir(root)
-    }
+    use dx_process::rc::BazelRcPolicy;
 
     const REMOTE_CACHE_ON: &str = "common --config=bb-ro\n";
 
@@ -28,45 +26,6 @@ mod tests {
         (&[("BUILDBUDDY_API_KEY", "k"), ("CI", "1")], None),
     ];
 
-    fn remote_cache_rc(root: &Path) -> PathBuf {
-        root.join(".dx/local/remote_cache.bazelrc")
-    }
-
-    fn remote_cache_text(root: &Path) -> Option<String> {
-        fs::read_to_string(remote_cache_rc(root))
-            .ok()
-            .map(|text| text.replace("\r\n", "\n"))
-    }
-
-    fn bazelisk_accepts_patched_version(version: &str) -> bool {
-        let Some((base, suffix)) = version.split_once('-') else {
-            return false;
-        };
-        let parts: Vec<&str> = base.split('.').collect();
-        parts.len() == 3
-            && parts
-                .iter()
-                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-            && !suffix.is_empty()
-            && suffix
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    }
-
-    #[test]
-    fn the_bazel_pin_matches_the_pattern_bazelisk_accepts() {
-        assert!(bazelisk_accepts_patched_version("9.4.0-dx6"));
-        assert!(!bazelisk_accepts_patched_version("9.4.0-dx.1"));
-        assert!(!bazelisk_accepts_patched_version("9.3-dx1"));
-        let text = fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
-        let pin = text.trim();
-        let version = pin.rsplit_once('/').map_or(pin, |(_, version)| version);
-        assert!(
-            !version.contains('-') || bazelisk_accepts_patched_version(version),
-            ".bazelversion pin {pin:?} would be rejected by Bazelisk: the version must match ^(\\d+\\.\\d+\\.\\d+)-([\\w\\d]+)$"
-        );
-    }
-
     const MAIN_CHECKOUT_LAYOUTS: [(&str, Option<&str>); 4] = [
         ("objects", None),
         (
@@ -76,58 +35,6 @@ mod tests {
         ("worktrees/1", None),
         ("config", None),
     ];
-
-    fn lay_out_git(root: &Path, entry: &str, text: Option<&str>) {
-        let path = root.join(".git").join(entry);
-        match text {
-            Some(contents) => {
-                fs::create_dir_all(root.join(".git")).expect("git dir");
-                fs::write(&path, contents)
-            }
-            None => fs::create_dir_all(&path),
-        }
-        .expect("git layout");
-    }
-
-    use dx_process::rc::BazelRcPolicy;
-
-    #[derive(Clone, Copy)]
-    enum Rc {
-        Extra(&'static str),
-        Home,
-        System,
-        Workspace,
-    }
-
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Expect {
-        Default,
-        Unset,
-        Xdg,
-    }
-
-    struct RcCase {
-        env: &'static [(&'static str, &'static str)],
-        expect: Expect,
-        files: &'static [(Rc, &'static str)],
-        name: &'static str,
-        rc_gc: bool,
-    }
-
-    const fn case(
-        name: &'static str,
-        env: &'static [(&'static str, &'static str)],
-        files: &'static [(Rc, &'static str)],
-        expect: Expect,
-    ) -> RcCase {
-        RcCase {
-            env,
-            expect,
-            files,
-            name,
-            rc_gc: false,
-        }
-    }
 
     const WS_USER: &str = "try-import %workspace%/user.bazelrc\n";
 
@@ -327,6 +234,99 @@ mod tests {
         },
     ];
 
+    #[derive(Clone, Copy)]
+    enum Rc {
+        Extra(&'static str),
+        Home,
+        System,
+        Workspace,
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Expect {
+        Default,
+        Unset,
+        Xdg,
+    }
+
+    struct RcCase {
+        env: &'static [(&'static str, &'static str)],
+        expect: Expect,
+        files: &'static [(Rc, &'static str)],
+        name: &'static str,
+        rc_gc: bool,
+    }
+
+    fn state(root: &Path) -> PathBuf {
+        state::launcher_dir(root)
+    }
+
+    fn remote_cache_rc(root: &Path) -> PathBuf {
+        root.join(".dx/local/remote_cache.bazelrc")
+    }
+
+    fn remote_cache_text(root: &Path) -> Option<String> {
+        fs::read_to_string(remote_cache_rc(root))
+            .ok()
+            .map(|text| text.replace("\r\n", "\n"))
+    }
+
+    fn bazelisk_accepts_patched_version(version: &str) -> bool {
+        let Some((base, suffix)) = version.split_once('-') else {
+            return false;
+        };
+        let parts: Vec<&str> = base.split('.').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            && !suffix.is_empty()
+            && suffix
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }
+
+    #[test]
+    fn the_bazel_pin_matches_the_pattern_bazelisk_accepts() {
+        assert!(bazelisk_accepts_patched_version("9.4.0-dx6"));
+        assert!(!bazelisk_accepts_patched_version("9.4.0-dx.1"));
+        assert!(!bazelisk_accepts_patched_version("9.3-dx1"));
+        let text = fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
+        let pin = text.trim();
+        let version = pin.rsplit_once('/').map_or(pin, |(_, version)| version);
+        assert!(
+            !version.contains('-') || bazelisk_accepts_patched_version(version),
+            ".bazelversion pin {pin:?} would be rejected by Bazelisk: the version must match ^(\\d+\\.\\d+\\.\\d+)-([\\w\\d]+)$"
+        );
+    }
+
+    fn lay_out_git(root: &Path, entry: &str, text: Option<&str>) {
+        let path = root.join(".git").join(entry);
+        match text {
+            Some(contents) => {
+                fs::create_dir_all(root.join(".git")).expect("git dir");
+                fs::write(&path, contents)
+            }
+            None => fs::create_dir_all(&path),
+        }
+        .expect("git layout");
+    }
+
+    const fn case(
+        name: &'static str,
+        env: &'static [(&'static str, &'static str)],
+        files: &'static [(Rc, &'static str)],
+        expect: Expect,
+    ) -> RcCase {
+        RcCase {
+            env,
+            expect,
+            files,
+            name,
+            rc_gc: false,
+        }
+    }
+
     fn rc_names() -> Vec<&'static str> {
         let mut names: Vec<&str> = RC_CASES
             .iter()
@@ -369,103 +369,12 @@ mod tests {
 
         const PAYLOAD: &str = "#!/bin/sh\necho ran \"$@\"\n";
 
-        fn spawn(cmd: &mut Command) -> Child {
-            cmd.stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .expect("launcher starts")
-        }
-
-        fn touch_later(path: &Path) {
-            if !path.exists() {
-                fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-                fs::write(path, "\n").expect("create");
-            }
-            let file = File::options().write(true).open(path).expect("open");
-            file.set_modified(SystemTime::now() + Duration::from_secs(3600))
-                .expect("touch");
-        }
-
-        fn edit_later(path: &Path) {
-            let mut text = fs::read_to_string(path).unwrap_or_default();
-            text.push_str("# edited\n");
-            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            fs::write(path, text).expect("edit");
-            touch_later(path);
-        }
-
-        fn backdate(path: &Path, ago: Duration) {
-            set_mtime(path, ago_from_now(ago));
-        }
-
-        fn ago_from_now(ago: Duration) -> SystemTime {
-            SystemTime::now()
-                .checked_sub(ago)
-                .expect("clock past epoch")
-        }
-
-        fn set_mtime(path: &Path, when: SystemTime) {
-            let file = File::options().write(true).open(path).expect("open");
-            file.set_modified(when).expect("backdate");
-        }
-
-        fn backdate_tree(dir: &Path, ago: Duration) {
-            set_tree_mtime(dir, ago_from_now(ago));
-        }
-
-        fn set_tree_mtime(dir: &Path, when: SystemTime) {
-            for entry in fs::read_dir(dir).expect("read_dir") {
-                let path = entry.expect("entry").path();
-                let kind = fs::symlink_metadata(&path).expect("metadata").file_type();
-                if kind.is_dir() {
-                    set_tree_mtime(&path, when);
-                } else if kind.is_file() {
-                    set_mtime(&path, when);
-                }
-            }
-        }
+        const LAUNCHER_FLAGS: [&str; 3] = ["--config=bb-ro", "--ui_event_filters=+info", "*"];
 
         struct SourceRepo {
             _guard: TempDir,
             base: PathBuf,
             root: PathBuf,
-        }
-
-        fn checkout(root: &Path) {
-            fs::create_dir_all(root.join("cli/cli")).expect("cli dir");
-            fs::create_dir_all(root.join(".dx")).expect("dx dir");
-            fs::create_dir_all(root.join("tools")).expect("tools dir");
-            fs::copy(env_file("DX_MODULE"), root.join("MODULE.bazel")).expect("module");
-            fs::write(root.join("cli/cli/BUILD.bazel"), "").expect("build file");
-            fs::write(root.join("BUILD.bazel"), "").expect("root build file");
-            fs::write(root.join(".dx/bazelrc"), "").expect("preset");
-            let launcher = root.join("tools/dx");
-            let text = fs::read_to_string(env_file("DX_LAUNCHER_SH")).expect("launcher");
-            dx_testing::executable_script(&launcher, &text);
-        }
-
-        fn source_repo(name: &str) -> SourceRepo {
-            source_repo_in(name, "repo")
-        }
-
-        fn source_repo_in(name: &str, dir: &str) -> SourceRepo {
-            let guard = scratch(name).unwrap();
-            let base = guard.path().to_path_buf();
-            let root = base.join(dir);
-            checkout(&root);
-            fs::create_dir_all(base.join("stub")).expect("stub dir");
-            fs::create_dir_all(base.join("home")).expect("home");
-            fs::write(base.join("payload"), PAYLOAD).expect("payload");
-            let stub = base.join("stub/bazel");
-            dx_testing::executable_script(
-                &stub,
-                "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      [ -z \"${STUB_BUILD_EDIT:-}\" ] || { echo '# edited during the build' >> \"$STUB_BUILD_EDIT\"; touch -t 203001010000 \"$STUB_BUILD_EDIT\"; }\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    cquery)\n      [ -z \"${STUB_NOTRACK:-}\" ] || case \"$*\" in *--track_incremental_state*) ;; *) echo 'ERROR: Queries based on analysis results are not allowed if incrementality state is not being kept' >&2; exit 2;; esac\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      case \"$*\" in *--jobs=*) echo 'Unrecognized option: --jobs=4' >&2; exit 2;; esac\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
-            );
-            SourceRepo {
-                _guard: guard,
-                base,
-                root,
-            }
         }
 
         impl SourceRepo {
@@ -634,6 +543,99 @@ mod tests {
 
             fn touch_root_build_file(&self) {
                 edit_later(&self.root().join("BUILD.bazel"));
+            }
+        }
+
+        fn spawn(cmd: &mut Command) -> Child {
+            cmd.stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("launcher starts")
+        }
+
+        fn touch_later(path: &Path) {
+            if !path.exists() {
+                fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+                fs::write(path, "\n").expect("create");
+            }
+            let file = File::options().write(true).open(path).expect("open");
+            file.set_modified(SystemTime::now() + Duration::from_secs(3600))
+                .expect("touch");
+        }
+
+        fn edit_later(path: &Path) {
+            let mut text = fs::read_to_string(path).unwrap_or_default();
+            text.push_str("# edited\n");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("edit");
+            touch_later(path);
+        }
+
+        fn backdate(path: &Path, ago: Duration) {
+            set_mtime(path, ago_from_now(ago));
+        }
+
+        fn ago_from_now(ago: Duration) -> SystemTime {
+            SystemTime::now()
+                .checked_sub(ago)
+                .expect("clock past epoch")
+        }
+
+        fn set_mtime(path: &Path, when: SystemTime) {
+            let file = File::options().write(true).open(path).expect("open");
+            file.set_modified(when).expect("backdate");
+        }
+
+        fn backdate_tree(dir: &Path, ago: Duration) {
+            set_tree_mtime(dir, ago_from_now(ago));
+        }
+
+        fn set_tree_mtime(dir: &Path, when: SystemTime) {
+            for entry in fs::read_dir(dir).expect("read_dir") {
+                let path = entry.expect("entry").path();
+                let kind = fs::symlink_metadata(&path).expect("metadata").file_type();
+                if kind.is_dir() {
+                    set_tree_mtime(&path, when);
+                } else if kind.is_file() {
+                    set_mtime(&path, when);
+                }
+            }
+        }
+
+        fn checkout(root: &Path) {
+            fs::create_dir_all(root.join("cli/cli")).expect("cli dir");
+            fs::create_dir_all(root.join(".dx")).expect("dx dir");
+            fs::create_dir_all(root.join("tools")).expect("tools dir");
+            fs::copy(env_file("DX_MODULE"), root.join("MODULE.bazel")).expect("module");
+            fs::write(root.join("cli/cli/BUILD.bazel"), "").expect("build file");
+            fs::write(root.join("BUILD.bazel"), "").expect("root build file");
+            fs::write(root.join(".dx/bazelrc"), "").expect("preset");
+            let launcher = root.join("tools/dx");
+            let text = fs::read_to_string(env_file("DX_LAUNCHER_SH")).expect("launcher");
+            dx_testing::executable_script(&launcher, &text);
+        }
+
+        fn source_repo(name: &str) -> SourceRepo {
+            source_repo_in(name, "repo")
+        }
+
+        fn source_repo_in(name: &str, dir: &str) -> SourceRepo {
+            let guard = scratch(name).unwrap();
+            let base = guard.path().to_path_buf();
+            let root = base.join(dir);
+            checkout(&root);
+            fs::create_dir_all(base.join("stub")).expect("stub dir");
+            fs::create_dir_all(base.join("home")).expect("home");
+            fs::write(base.join("payload"), PAYLOAD).expect("payload");
+            let stub = base.join("stub/bazel");
+            dx_testing::executable_script(
+                &stub,
+                "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      [ -z \"${STUB_BUILD_EDIT:-}\" ] || { echo '# edited during the build' >> \"$STUB_BUILD_EDIT\"; touch -t 203001010000 \"$STUB_BUILD_EDIT\"; }\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    cquery)\n      [ -z \"${STUB_NOTRACK:-}\" ] || case \"$*\" in *--track_incremental_state*) ;; *) echo 'ERROR: Queries based on analysis results are not allowed if incrementality state is not being kept' >&2; exit 2;; esac\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      case \"$*\" in *--jobs=*) echo 'Unrecognized option: --jobs=4' >&2; exit 2;; esac\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
+            );
+            SourceRepo {
+                _guard: guard,
+                base,
+                root,
             }
         }
 
@@ -1397,8 +1399,6 @@ mod tests {
                 }
             }
         }
-
-        const LAUNCHER_FLAGS: [&str; 3] = ["--config=bb-ro", "--ui_event_filters=+info", "*"];
 
         fn calls_of<'a>(logged: &'a str, verb: &str) -> Vec<Vec<&'a str>> {
             logged

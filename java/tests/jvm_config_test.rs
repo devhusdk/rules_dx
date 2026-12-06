@@ -9,8 +9,6 @@ use dx_testing::{env_file, env_files, resolve_runfiles};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
-type Set = BTreeSet<String>;
-
 /// PMD rules the config leaves out: incorrect next to another check, or against Java idiom.
 const PMD_EXCLUDED: &[(&str, &str)] = &[
     (
@@ -53,6 +51,8 @@ const WART_EXCLUDED: &[(&str, &[&str])] = &[
         &["Recursion"],
     ),
 ];
+
+type Set = BTreeSet<String>;
 
 fn config(path: &str) -> String {
     let file = resolve_runfiles(&format!("_main/core/quality/configs/{path}"));

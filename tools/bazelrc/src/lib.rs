@@ -17,8 +17,6 @@ pub const PRESET_FILE: &str = ".dx/bazelrc";
 
 const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
 
-type Flag = (&'static str, &'static str);
-
 const PATCHED_BAZEL_FLAGS: [Flag; 1] = [(
     "common --rules_dx_requires_patched_bazel",
     "Only the patched Bazel in .bazelversion knows this flag, so any other Bazel stops here.",
@@ -398,6 +396,56 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
 /// Repository name used when none is given.
 pub const DEFAULT_REPO: &str = "rules_dx";
 
+const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
+
+const CC_OFF_FLAGS: [&str; 5] = [
+    "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
+    "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
+    "common:macos --repo_env=DX_CC_TOOLCHAINS=off",
+    "common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
+    "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
+];
+
+const USER_BAZELRC: &str = "user.bazelrc";
+
+const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
+
+/// Comment written above the preset import.
+pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
+
+type Flag = (&'static str, &'static str);
+
+/// State of the preset import in bazelrc text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportState {
+    /// The preset import is missing.
+    Absent,
+    /// The preset import is active.
+    Active,
+    /// The preset import is commented out.
+    CommentedOut,
+}
+
+/// Errors from preset updates.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PresetError {
+    /// Root file repeats preset lines.
+    OwnedCollision { lines: String },
+}
+
+impl core::fmt::Display for PresetError {
+    #[inline]
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::OwnedCollision { lines } => write!(
+                formatter,
+                "preset.update: root .bazelrc duplicates preset lines; reconcile (remove owned duplicates, keep project overrides explicit): {lines}"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for PresetError {}
 /// Render the preset for the rules_dx repository.
 #[must_use]
 #[inline]
@@ -408,8 +456,6 @@ pub fn render(repo: &str) -> String {
 fn warnings_flag(repo: &str, on: bool) -> String {
     format!("common --@{repo}//config:warnings_as_errors={on}")
 }
-
-const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
 
 /// Render the preset for a repository, with an optional warnings pin.
 #[must_use]
@@ -435,14 +481,6 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     }
     out
 }
-
-const CC_OFF_FLAGS: [&str; 5] = [
-    "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
-];
 
 /// Render the lines that turn off C and C++ toolchains.
 #[must_use]
@@ -473,12 +511,6 @@ pub fn warnings_as_errors(text: &str) -> Option<bool> {
 pub fn import_line() -> String {
     format!("try-import %workspace%/{PRESET_FILE}")
 }
-
-const USER_BAZELRC: &str = "user.bazelrc";
-const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
-
-/// Comment written above the preset import.
-pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
 
 fn normalized(text: &str) -> String {
     text.strip_prefix('\u{feff}')
@@ -513,17 +545,6 @@ pub fn prepend_import(text: &str) -> String {
         out.push_str(eol);
     }
     out
-}
-
-/// State of the preset import in bazelrc text.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ImportState {
-    /// The preset import is missing.
-    Absent,
-    /// The preset import is active.
-    Active,
-    /// The preset import is commented out.
-    CommentedOut,
 }
 
 fn unquote(word: &str) -> &str {
@@ -648,30 +669,17 @@ pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<St
     collisions
 }
 
-/// Errors from preset updates.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum PresetError {
-    /// Root file repeats preset lines.
-    OwnedCollision { lines: String },
-}
-
-impl core::fmt::Display for PresetError {
-    #[inline]
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::OwnedCollision { lines } => write!(
-                formatter,
-                "preset.update: root .bazelrc duplicates preset lines; reconcile (remove owned duplicates, keep project overrides explicit): {lines}"
-            ),
-        }
-    }
-}
-
-impl core::error::Error for PresetError {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const EXECUTOR_OPTIONS: [&str; 5] = [
+        "remote_executor",
+        "remote_default_exec_properties",
+        "remote_default_platform_property",
+        "remote_exec_header",
+        "remote_execution_priority",
+    ];
 
     #[test]
     fn warnings_pin_is_rendered_read_back_and_absent_by_default() {
@@ -846,14 +854,6 @@ mod tests {
             "the preset sets a circuit breaker flag:\n{rendered}"
         );
     }
-
-    const EXECUTOR_OPTIONS: [&str; 5] = [
-        "remote_executor",
-        "remote_default_exec_properties",
-        "remote_default_platform_property",
-        "remote_exec_header",
-        "remote_execution_priority",
-    ];
 
     fn is_strategy_option(name: &str) -> bool {
         name == "strategy" || name == "strategy_regexp" || name.ends_with("_strategy")

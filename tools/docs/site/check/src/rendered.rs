@@ -1,8 +1,12 @@
 //! Checks that one rendered mdBook site holds together as a browsable website.
 
+#[cfg(test)]
+#[path = "rendered_tests.rs"]
+mod rendered_tests;
 use alloc::collections::BTreeMap;
 use core::error::Error;
 use core::fmt::{self, Write as _};
+
 use std::path::{Path, PathBuf};
 
 use documentation_ir::tool::{PathIoError, path_io};
@@ -43,6 +47,199 @@ pub struct Page {
     pub tables: usize,
     /// The title.
     pub title: String,
+}
+
+/// Why one logical asset does not resolve to a single file.
+#[derive(Debug)]
+pub enum AssetError {
+    /// The list case.
+    List {
+        /// The logical.
+        logical: String,
+        /// The source.
+        source: PathIoError,
+    },
+    /// The missing case.
+    Missing {
+        /// The logical.
+        logical: String,
+    },
+    /// The several case.
+    Several {
+        /// The logical.
+        logical: String,
+    },
+}
+
+impl fmt::Display for AssetError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::List {
+                ref logical,
+                ref source,
+            } => {
+                write!(f, "rendered site has no {logical}: {source}")
+            }
+            Self::Missing { ref logical } => write!(f, "rendered site has no {logical}"),
+            Self::Several { ref logical } => {
+                write!(f, "rendered site has several {logical} files")
+            }
+        }
+    }
+}
+
+impl Error for AssetError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::List { ref source, .. } => Some(source),
+            Self::Missing { .. } | Self::Several { .. } => None,
+        }
+    }
+}
+
+/// One reason a rendered site does not hold together.
+#[derive(Debug)]
+pub enum RenderedFinding {
+    /// The asset case.
+    Asset(AssetError),
+    /// The empty link.
+    EmptyLink {
+        /// The route.
+        route: String,
+    },
+    /// The malformed anchor.
+    MalformedAnchor {
+        /// The link.
+        link: String,
+        /// The route.
+        route: String,
+    },
+    /// The missing anchor.
+    MissingAnchor {
+        /// The link.
+        link: String,
+        /// The route.
+        route: String,
+    },
+    /// The missing asset.
+    MissingAsset {
+        /// The asset.
+        asset: String,
+        /// The route.
+        route: String,
+    },
+    /// The missing link.
+    MissingLink {
+        /// The link.
+        link: String,
+        /// The route.
+        route: String,
+    },
+    /// The no code block case.
+    NoCodeBlock,
+    /// The no heading.
+    NoHeading {
+        /// The route.
+        route: String,
+    },
+    /// The no highlighted code case.
+    NoHighlightedCode,
+    /// The no index case.
+    NoIndex,
+    /// The no list case.
+    NoList,
+    /// The no navigation.
+    NoNavigation {
+        /// The route.
+        route: String,
+    },
+    /// The no pages case.
+    NoPages,
+    /// The no print case.
+    NoPrint,
+    /// The no search object case.
+    NoSearchObject,
+    /// The no search toggle case.
+    NoSearchToggle,
+    /// The no sidebar toggle case.
+    NoSidebarToggle,
+    /// The no title.
+    NoTitle {
+        /// The route.
+        route: String,
+    },
+    /// The no viewport.
+    NoViewport {
+        /// The route.
+        route: String,
+    },
+    /// The publishes.
+    Publishes {
+        /// The needle.
+        needle: String,
+        /// The route.
+        route: String,
+    },
+    /// The read case.
+    Read(PathIoError),
+    /// The repeated route.
+    RepeatedRoute {
+        /// The route.
+        route: String,
+    },
+}
+
+impl fmt::Display for RenderedFinding {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Asset(ref error) => fmt::Display::fmt(error, f),
+            Self::EmptyLink { ref route } => write!(f, "{route} links to an empty target"),
+            Self::MalformedAnchor {
+                ref link,
+                ref route,
+            } => {
+                write!(f, "{route} links to malformed anchor encoding '{link}'")
+            }
+            Self::MissingAnchor {
+                ref link,
+                ref route,
+            } => {
+                write!(f, "{route} links to missing anchor '{link}'")
+            }
+            Self::MissingAsset {
+                ref asset,
+                ref route,
+            } => {
+                write!(f, "{route} references missing asset '{asset}'")
+            }
+            Self::MissingLink {
+                ref link,
+                ref route,
+            } => write!(f, "{route} links to missing '{link}'"),
+            Self::NoCodeBlock => f.write_str("index.html renders no code block"),
+            Self::NoHeading { ref route } => write!(f, "{route} has no heading"),
+            Self::NoHighlightedCode => f.write_str("index.html renders no highlighted code block"),
+            Self::NoIndex => f.write_str("rendered site has no index.html at its root"),
+            Self::NoList => f.write_str("index.html renders no list"),
+            Self::NoNavigation { ref route } => write!(f, "{route} has no navigation element"),
+            Self::NoPages => f.write_str("rendered site has no HTML page"),
+            Self::NoPrint => f.write_str("rendered site has no print.html"),
+            Self::NoSearchObject => f.write_str("the search index holds no search object"),
+            Self::NoSearchToggle => f.write_str("index.html has no search toggle"),
+            Self::NoSidebarToggle => f.write_str("index.html has no sidebar toggle"),
+            Self::NoTitle { ref route } => write!(f, "{route} has no <title>"),
+            Self::NoViewport { ref route } => write!(f, "{route} has no viewport meta tag"),
+            Self::Publishes {
+                ref needle,
+                ref route,
+            } => write!(f, "{route} publishes {needle:?}"),
+            Self::Read(ref error) => fmt::Display::fmt(error, f),
+            Self::RepeatedRoute { ref route } => write!(f, "{route} repeats a route"),
+        }
+    }
 }
 
 /// The usage line for one rendered-site inspection.
@@ -275,56 +472,6 @@ pub fn is_fragment(route: &str) -> bool {
     matches!(route, "toc.html" | "print.html" | "404.html")
 }
 
-/// Why one logical asset does not resolve to a single file.
-#[derive(Debug)]
-pub enum AssetError {
-    /// The list case.
-    List {
-        /// The logical.
-        logical: String,
-        /// The source.
-        source: PathIoError,
-    },
-    /// The missing case.
-    Missing {
-        /// The logical.
-        logical: String,
-    },
-    /// The several case.
-    Several {
-        /// The logical.
-        logical: String,
-    },
-}
-
-impl fmt::Display for AssetError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::List {
-                ref logical,
-                ref source,
-            } => {
-                write!(f, "rendered site has no {logical}: {source}")
-            }
-            Self::Missing { ref logical } => write!(f, "rendered site has no {logical}"),
-            Self::Several { ref logical } => {
-                write!(f, "rendered site has several {logical} files")
-            }
-        }
-    }
-}
-
-impl Error for AssetError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::List { ref source, .. } => Some(source),
-            Self::Missing { .. } | Self::Several { .. } => None,
-        }
-    }
-}
-
 /// Resolves one logical asset path such as `css/general.css` to the single exact or
 /// `<stem>-<hex>.<ext>` file under `root`.
 ///
@@ -364,149 +511,6 @@ pub fn asset(root: &Path, logical: &str) -> Result<PathBuf, AssetError> {
         _ => Err(AssetError::Several {
             logical: logical.to_owned(),
         }),
-    }
-}
-
-/// One reason a rendered site does not hold together.
-#[derive(Debug)]
-pub enum RenderedFinding {
-    /// The asset case.
-    Asset(AssetError),
-    /// The empty link.
-    EmptyLink {
-        /// The route.
-        route: String,
-    },
-    /// The malformed anchor.
-    MalformedAnchor {
-        /// The link.
-        link: String,
-        /// The route.
-        route: String,
-    },
-    /// The missing anchor.
-    MissingAnchor {
-        /// The link.
-        link: String,
-        /// The route.
-        route: String,
-    },
-    /// The missing asset.
-    MissingAsset {
-        /// The asset.
-        asset: String,
-        /// The route.
-        route: String,
-    },
-    /// The missing link.
-    MissingLink {
-        /// The link.
-        link: String,
-        /// The route.
-        route: String,
-    },
-    /// The no code block case.
-    NoCodeBlock,
-    /// The no heading.
-    NoHeading {
-        /// The route.
-        route: String,
-    },
-    /// The no highlighted code case.
-    NoHighlightedCode,
-    /// The no index case.
-    NoIndex,
-    /// The no list case.
-    NoList,
-    /// The no navigation.
-    NoNavigation {
-        /// The route.
-        route: String,
-    },
-    /// The no pages case.
-    NoPages,
-    /// The no print case.
-    NoPrint,
-    /// The no search object case.
-    NoSearchObject,
-    /// The no search toggle case.
-    NoSearchToggle,
-    /// The no sidebar toggle case.
-    NoSidebarToggle,
-    /// The no title.
-    NoTitle {
-        /// The route.
-        route: String,
-    },
-    /// The no viewport.
-    NoViewport {
-        /// The route.
-        route: String,
-    },
-    /// The publishes.
-    Publishes {
-        /// The needle.
-        needle: String,
-        /// The route.
-        route: String,
-    },
-    /// The read case.
-    Read(PathIoError),
-    /// The repeated route.
-    RepeatedRoute {
-        /// The route.
-        route: String,
-    },
-}
-
-impl fmt::Display for RenderedFinding {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Asset(ref error) => fmt::Display::fmt(error, f),
-            Self::EmptyLink { ref route } => write!(f, "{route} links to an empty target"),
-            Self::MalformedAnchor {
-                ref link,
-                ref route,
-            } => {
-                write!(f, "{route} links to malformed anchor encoding '{link}'")
-            }
-            Self::MissingAnchor {
-                ref link,
-                ref route,
-            } => {
-                write!(f, "{route} links to missing anchor '{link}'")
-            }
-            Self::MissingAsset {
-                ref asset,
-                ref route,
-            } => {
-                write!(f, "{route} references missing asset '{asset}'")
-            }
-            Self::MissingLink {
-                ref link,
-                ref route,
-            } => write!(f, "{route} links to missing '{link}'"),
-            Self::NoCodeBlock => f.write_str("index.html renders no code block"),
-            Self::NoHeading { ref route } => write!(f, "{route} has no heading"),
-            Self::NoHighlightedCode => f.write_str("index.html renders no highlighted code block"),
-            Self::NoIndex => f.write_str("rendered site has no index.html at its root"),
-            Self::NoList => f.write_str("index.html renders no list"),
-            Self::NoNavigation { ref route } => write!(f, "{route} has no navigation element"),
-            Self::NoPages => f.write_str("rendered site has no HTML page"),
-            Self::NoPrint => f.write_str("rendered site has no print.html"),
-            Self::NoSearchObject => f.write_str("the search index holds no search object"),
-            Self::NoSearchToggle => f.write_str("index.html has no search toggle"),
-            Self::NoSidebarToggle => f.write_str("index.html has no sidebar toggle"),
-            Self::NoTitle { ref route } => write!(f, "{route} has no <title>"),
-            Self::NoViewport { ref route } => write!(f, "{route} has no viewport meta tag"),
-            Self::Publishes {
-                ref needle,
-                ref route,
-            } => write!(f, "{route} publishes {needle:?}"),
-            Self::Read(ref error) => fmt::Display::fmt(error, f),
-            Self::RepeatedRoute { ref route } => write!(f, "{route} repeats a route"),
-        }
     }
 }
 
@@ -732,7 +736,3 @@ pub fn route_report(rendered: &Rendered) -> String {
     }
     text
 }
-
-#[cfg(test)]
-#[path = "rendered_tests.rs"]
-mod rendered_tests;

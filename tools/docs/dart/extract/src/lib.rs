@@ -2,18 +2,21 @@ extern crate alloc;
 
 pub mod doc;
 
+#[cfg(test)]
+mod lib_tests;
 use alloc::collections::BTreeMap;
 use core::fmt;
-use std::path::Path;
 
 use documentation_ir::json::{self, JsonError};
 use documentation_ir::proto::{DocIr, Extension, Relations, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
-use serde_json::Value;
+use std::path::Path;
 
+use serde_json::Value;
 const LANGUAGE: &str = "dart";
 const KEY_CONFIG: &str = "dart.config";
 const KEY_INCOMPLETE: &str = "dart.incomplete";
+
 const CONFIG: &str = "dartdoc=index.json";
 
 const OBJECT_MEMBERS: [&str; 5] = [
@@ -86,6 +89,14 @@ pub struct Options {
     pub package: String,
 }
 
+struct Entry {
+    desc: String,
+    href: String,
+    kind: u64,
+    name: String,
+    parent: Option<String>,
+}
+
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
@@ -116,14 +127,6 @@ pub fn run(options: &Options) -> Result<(), DartExtractError> {
     let json = path_io::read_to_string(Path::new(&options.index)).map_err(DartExtractError::Io)?;
     let shard = convert(&json, &options.package)?;
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(DartExtractError::Write)
-}
-
-struct Entry {
-    desc: String,
-    href: String,
-    kind: u64,
-    name: String,
-    parent: Option<String>,
 }
 
 fn entry(value: &Value, at: &str) -> Result<Entry, DartExtractError> {
@@ -267,6 +270,3 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
     documentation_ir::validate_shard(&shard).map_err(DartExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

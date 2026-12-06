@@ -70,6 +70,19 @@ struct Watches {
 
 impl notify::Watcher for ChangeWatcher {
     #[inline]
+    fn configure(&mut self, option: Config) -> notify::Result<bool> {
+        match self.0 {
+            Backend::Native(ref mut watcher) => watcher.configure(option),
+            Backend::Poll(ref mut watcher) => watcher.configure(option),
+        }
+    }
+
+    #[inline]
+    fn kind() -> notify::WatcherKind {
+        RecommendedWatcher::kind()
+    }
+
+    #[inline]
     fn new<F>(mut event_handler: F, config: Config) -> notify::Result<Self>
     where
         F: notify::EventHandler,
@@ -105,14 +118,6 @@ impl notify::Watcher for ChangeWatcher {
     }
 
     #[inline]
-    fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> notify::Result<()> {
-        match self.0 {
-            Backend::Native(ref mut watcher) => watcher.watch(path, recursive_mode),
-            Backend::Poll(ref mut watcher) => watcher.watch(path, recursive_mode),
-        }
-    }
-
-    #[inline]
     fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
         match self.0 {
             Backend::Native(ref mut watcher) => watcher.unwatch(path),
@@ -121,16 +126,11 @@ impl notify::Watcher for ChangeWatcher {
     }
 
     #[inline]
-    fn configure(&mut self, option: Config) -> notify::Result<bool> {
+    fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> notify::Result<()> {
         match self.0 {
-            Backend::Native(ref mut watcher) => watcher.configure(option),
-            Backend::Poll(ref mut watcher) => watcher.configure(option),
+            Backend::Native(ref mut watcher) => watcher.watch(path, recursive_mode),
+            Backend::Poll(ref mut watcher) => watcher.watch(path, recursive_mode),
         }
-    }
-
-    #[inline]
-    fn kind() -> notify::WatcherKind {
-        RecommendedWatcher::kind()
     }
 }
 
@@ -153,11 +153,85 @@ impl Watches {
 }
 
 impl WatchSession {
+    fn check_root(&self) -> Result<(), AdoptError> {
+        if self.root.is_dir() {
+            Ok(())
+        } else {
+            Err(AdoptError::WatchFailed {
+                detail: format!("watch root removed: {}", self.root.display()),
+            })
+        }
+    }
+
+    fn coalesce(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
+        let mut kept = coalesce_watch_paths(&[&self.root, &self.canonical_root], paths);
+        kept.retain(|path| !self.ignores(path));
+        kept
+    }
+
+    /// Drain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn drain(&self) -> Result<Vec<PathBuf>, AdoptError> {
+        let mut paths = Vec::new();
+        for batch in self.events.try_iter() {
+            paths.extend(self.receive(batch)?);
+        }
+        Ok(self.coalesce(paths))
+    }
+
+    fn ignores(&self, path: &Path) -> bool {
+        let Some(rel) = path
+            .strip_prefix(&self.root)
+            .or_else(|_| path.strip_prefix(&self.canonical_root))
+            .ok()
+        else {
+            return false;
+        };
+        self.bazelignore.iter().any(|dir| rel.starts_with(dir))
+            || self
+                .reports
+                .iter()
+                .any(|report| rel == report || dx_atomic_fs::is_staging_sibling(report, rel))
+    }
+
     /// Polling.
     #[must_use]
     #[inline]
     pub const fn polling(&self) -> bool {
         self.polling
+    }
+
+    fn receive(
+        &self,
+        batch: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
+    ) -> Result<Vec<PathBuf>, AdoptError> {
+        let paths = batch_paths(batch)?;
+        let mut watches = self.watches.lock().unwrap_or_else(PoisonError::into_inner);
+        for path in &paths {
+            let Ok(relative) = path.strip_prefix(&self.root) else {
+                continue;
+            };
+            let fresh = path
+                .parent()
+                .is_some_and(|parent| watches.shallow.contains(parent))
+                && fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+                && !is_ignored_dir(relative, &self.bazelignore);
+            if !fresh {
+                continue;
+            }
+            if let Err(error) = watches.add(&self.root, path, &self.bazelignore)
+                && matches!(error.kind, ErrorKind::MaxFilesWatch)
+            {
+                return Err(AdoptError::WatchFailed {
+                    detail: watch_error(&error),
+                });
+            }
+        }
+        Ok(paths)
     }
 
     /// Start.
@@ -299,80 +373,6 @@ impl WatchSession {
         }
         self.check_root()?;
         Ok(self.coalesce(paths))
-    }
-
-    fn check_root(&self) -> Result<(), AdoptError> {
-        if self.root.is_dir() {
-            Ok(())
-        } else {
-            Err(AdoptError::WatchFailed {
-                detail: format!("watch root removed: {}", self.root.display()),
-            })
-        }
-    }
-
-    /// Drain.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn drain(&self) -> Result<Vec<PathBuf>, AdoptError> {
-        let mut paths = Vec::new();
-        for batch in self.events.try_iter() {
-            paths.extend(self.receive(batch)?);
-        }
-        Ok(self.coalesce(paths))
-    }
-
-    fn receive(
-        &self,
-        batch: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
-    ) -> Result<Vec<PathBuf>, AdoptError> {
-        let paths = batch_paths(batch)?;
-        let mut watches = self.watches.lock().unwrap_or_else(PoisonError::into_inner);
-        for path in &paths {
-            let Ok(relative) = path.strip_prefix(&self.root) else {
-                continue;
-            };
-            let fresh = path
-                .parent()
-                .is_some_and(|parent| watches.shallow.contains(parent))
-                && fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
-                && !is_ignored_dir(relative, &self.bazelignore);
-            if !fresh {
-                continue;
-            }
-            if let Err(error) = watches.add(&self.root, path, &self.bazelignore)
-                && matches!(error.kind, ErrorKind::MaxFilesWatch)
-            {
-                return Err(AdoptError::WatchFailed {
-                    detail: watch_error(&error),
-                });
-            }
-        }
-        Ok(paths)
-    }
-
-    fn coalesce(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
-        let mut kept = coalesce_watch_paths(&[&self.root, &self.canonical_root], paths);
-        kept.retain(|path| !self.ignores(path));
-        kept
-    }
-
-    fn ignores(&self, path: &Path) -> bool {
-        let Some(rel) = path
-            .strip_prefix(&self.root)
-            .or_else(|_| path.strip_prefix(&self.canonical_root))
-            .ok()
-        else {
-            return false;
-        };
-        self.bazelignore.iter().any(|dir| rel.starts_with(dir))
-            || self
-                .reports
-                .iter()
-                .any(|report| rel == report || dx_atomic_fs::is_staging_sibling(report, rel))
     }
 }
 

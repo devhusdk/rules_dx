@@ -33,6 +33,27 @@ pub struct ChangeEvent {
     pub source_digest: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The change effect.
+pub enum ChangeEffect {
+    /// The applied case.
+    Applied,
+    /// The proposed case.
+    Proposed,
+    /// The refused case.
+    Refused,
+}
+
+impl ChangeEffect {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Applied => "applied",
+            Self::Refused => "refused",
+        }
+    }
+}
+
 fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
     check_path(&change.path)?;
     check_edits(&change.edits)?;
@@ -67,27 +88,6 @@ fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
         }
     }
     Ok(())
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The change effect.
-pub enum ChangeEffect {
-    /// The applied case.
-    Applied,
-    /// The proposed case.
-    Proposed,
-    /// The refused case.
-    Refused,
-}
-
-impl ChangeEffect {
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Proposed => "proposed",
-            Self::Applied => "applied",
-            Self::Refused => "refused",
-        }
-    }
 }
 
 fn check_effect(path: &str, effect: ChangeEffect, reason: Option<&str>) -> Result<(), OutputError> {

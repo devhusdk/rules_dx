@@ -15,6 +15,14 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// The max header bytes.
+pub const MAX_HEADER_BYTES: usize = 0x0001_0000;
+
+/// The max body bytes.
+pub const MAX_BODY_BYTES: usize = 1 << 30i32;
+
+const STDERR_KEEP_BYTES: usize = 64 * 1024;
+
 #[derive(Debug, PartialEq, Eq)]
 /// The error.
 pub enum Error {
@@ -33,7 +41,6 @@ pub enum Error {
     /// The unavailable case.
     Unavailable(String),
 }
-
 impl Display for Error {
     #[inline]
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
@@ -55,138 +62,6 @@ impl Display for Error {
 
 impl core::error::Error for Error {}
 
-/// The max header bytes.
-pub const MAX_HEADER_BYTES: usize = 0x0001_0000;
-/// The max body bytes.
-pub const MAX_BODY_BYTES: usize = 1 << 30i32;
-
-/// Implements encode.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn encode(message: &serde_json::Value) -> Result<Vec<u8>, Error> {
-    let body = serde_json::to_vec(message)
-        .map_err(|err| Error::Malformed(format!("lsp message does not serialize: {err}")))?;
-    let mut out = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
-    out.extend_from_slice(&body);
-    Ok(out)
-}
-
-/// Implements header length.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn header_length(head: &[u8]) -> Result<usize, Error> {
-    let fields = head
-        .strip_suffix(b"\r\n\r\n")
-        .ok_or_else(|| Error::Malformed("lsp headers lack the blank line".to_owned()))?;
-    let text = str::from_utf8(fields)
-        .map_err(|err| Error::Malformed(format!("lsp headers are not UTF-8: {err}")))?;
-    for line in text.split("\r\n") {
-        let (name, value) = line.split_once(':').unwrap_or((line, ""));
-        if name.trim().eq_ignore_ascii_case("content-length") {
-            return value.trim().parse::<usize>().map_err(|error| {
-                Error::Malformed(format!(
-                    "lsp content length is not a number: {}: {error}",
-                    value.trim()
-                ))
-            });
-        }
-    }
-    Err(Error::Malformed(
-        "lsp headers carry no Content-Length".to_owned(),
-    ))
-}
-
-/// Implements read message.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn read_message(reader: &mut impl BufRead) -> Result<serde_json::Value, Error> {
-    let mut head: Vec<u8> = Vec::new();
-    loop {
-        if head.len() > MAX_HEADER_BYTES {
-            return Err(Error::Malformed("lsp headers exceed 64 KiB".to_owned()));
-        }
-        let mut byte = [0u8; 1];
-        reader
-            .read_exact(&mut byte)
-            .map_err(|err| Error::Malformed(format!("lsp stream ended inside headers: {err}")))?;
-        head.extend_from_slice(&byte);
-        if head.ends_with(b"\r\n\r\n") {
-            break;
-        }
-    }
-    let length = header_length(&head)?;
-    if length > MAX_BODY_BYTES {
-        return Err(Error::Malformed(format!(
-            "lsp content length {length} exceeds 1 GiB"
-        )));
-    }
-    let mut body = vec![0u8; length];
-    reader.read_exact(&mut body).map_err(|error| {
-        Error::Malformed(format!(
-            "lsp body truncated: expected {length} bytes: {error}"
-        ))
-    })?;
-    serde_json::from_slice(&body)
-        .map_err(|err| Error::Malformed(format!("lsp body is not JSON: {err}")))
-}
-
-#[must_use]
-/// Implements is response for.
-#[inline]
-pub fn is_response_for(message: &serde_json::Value, id: i64) -> bool {
-    message.get("id") == Some(&serde_json::json!(id)) && message.get("method").is_none()
-}
-
-/// Implements ok result.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn ok_result(message: &serde_json::Value) -> Result<serde_json::Value, Error> {
-    if let Some(error) = message.get("error") {
-        let code = error
-            .get("code")
-            .and_then(serde_json::Value::as_i64)
-            .unwrap_or(-1);
-        let text = error
-            .get("message")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("unknown error");
-        return Err(Error::Server(code, text.to_owned()));
-    }
-    Ok(message
-        .get("result")
-        .cloned()
-        .unwrap_or(serde_json::Value::Null))
-}
-
-#[must_use]
-/// Implements diagnostics for.
-#[inline]
-pub fn diagnostics_for(message: &serde_json::Value, uri: &str) -> Option<serde_json::Value> {
-    if message.get("method")?.as_str()? != "textDocument/publishDiagnostics" {
-        return None;
-    }
-    if message.pointer("/params/uri")?.as_str()? != uri {
-        return None;
-    }
-    let diagnostics = message.pointer("/params/diagnostics")?;
-    if diagnostics.as_array().is_none_or(Vec::is_empty) {
-        return None;
-    }
-    Some(diagnostics.clone())
-}
-
 /// The session.
 pub struct Session {
     child: Child,
@@ -202,8 +77,6 @@ struct StderrLog {
     bytes: Mutex<Vec<u8>>,
     grew: Condvar,
 }
-
-const STDERR_KEEP_BYTES: usize = 64 * 1024;
 
 impl Session {
     /// Implements drain.
@@ -650,6 +523,133 @@ impl Drop for Session {
     fn drop(&mut self) {
         drop(self.child.kill());
     }
+}
+
+/// Implements encode.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn encode(message: &serde_json::Value) -> Result<Vec<u8>, Error> {
+    let body = serde_json::to_vec(message)
+        .map_err(|err| Error::Malformed(format!("lsp message does not serialize: {err}")))?;
+    let mut out = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
+    out.extend_from_slice(&body);
+    Ok(out)
+}
+
+/// Implements header length.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn header_length(head: &[u8]) -> Result<usize, Error> {
+    let fields = head
+        .strip_suffix(b"\r\n\r\n")
+        .ok_or_else(|| Error::Malformed("lsp headers lack the blank line".to_owned()))?;
+    let text = str::from_utf8(fields)
+        .map_err(|err| Error::Malformed(format!("lsp headers are not UTF-8: {err}")))?;
+    for line in text.split("\r\n") {
+        let (name, value) = line.split_once(':').unwrap_or((line, ""));
+        if name.trim().eq_ignore_ascii_case("content-length") {
+            return value.trim().parse::<usize>().map_err(|error| {
+                Error::Malformed(format!(
+                    "lsp content length is not a number: {}: {error}",
+                    value.trim()
+                ))
+            });
+        }
+    }
+    Err(Error::Malformed(
+        "lsp headers carry no Content-Length".to_owned(),
+    ))
+}
+
+/// Implements read message.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn read_message(reader: &mut impl BufRead) -> Result<serde_json::Value, Error> {
+    let mut head: Vec<u8> = Vec::new();
+    loop {
+        if head.len() > MAX_HEADER_BYTES {
+            return Err(Error::Malformed("lsp headers exceed 64 KiB".to_owned()));
+        }
+        let mut byte = [0u8; 1];
+        reader
+            .read_exact(&mut byte)
+            .map_err(|err| Error::Malformed(format!("lsp stream ended inside headers: {err}")))?;
+        head.extend_from_slice(&byte);
+        if head.ends_with(b"\r\n\r\n") {
+            break;
+        }
+    }
+    let length = header_length(&head)?;
+    if length > MAX_BODY_BYTES {
+        return Err(Error::Malformed(format!(
+            "lsp content length {length} exceeds 1 GiB"
+        )));
+    }
+    let mut body = vec![0u8; length];
+    reader.read_exact(&mut body).map_err(|error| {
+        Error::Malformed(format!(
+            "lsp body truncated: expected {length} bytes: {error}"
+        ))
+    })?;
+    serde_json::from_slice(&body)
+        .map_err(|err| Error::Malformed(format!("lsp body is not JSON: {err}")))
+}
+
+#[must_use]
+/// Implements is response for.
+#[inline]
+pub fn is_response_for(message: &serde_json::Value, id: i64) -> bool {
+    message.get("id") == Some(&serde_json::json!(id)) && message.get("method").is_none()
+}
+
+/// Implements ok result.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn ok_result(message: &serde_json::Value) -> Result<serde_json::Value, Error> {
+    if let Some(error) = message.get("error") {
+        let code = error
+            .get("code")
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(-1);
+        let text = error
+            .get("message")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown error");
+        return Err(Error::Server(code, text.to_owned()));
+    }
+    Ok(message
+        .get("result")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null))
+}
+
+#[must_use]
+/// Implements diagnostics for.
+#[inline]
+pub fn diagnostics_for(message: &serde_json::Value, uri: &str) -> Option<serde_json::Value> {
+    if message.get("method")?.as_str()? != "textDocument/publishDiagnostics" {
+        return None;
+    }
+    if message.pointer("/params/uri")?.as_str()? != uri {
+        return None;
+    }
+    let diagnostics = message.pointer("/params/diagnostics")?;
+    if diagnostics.as_array().is_none_or(Vec::is_empty) {
+        return None;
+    }
+    Some(diagnostics.clone())
 }
 
 /// Implements require context.

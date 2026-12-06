@@ -31,6 +31,14 @@ use std::path::Path;
 
 pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
+const BAZEL_WRAPPER_PS1_REL: &str = "tools/bazel.ps1";
+
+struct Bindings {
+    configs: Vec<ConfigFileEvent>,
+    tools: Vec<FamilyToolsEvent>,
+    problem: Option<dx_adopt::StatusCheck>,
+}
+
 fn effect_of(command: Command) -> &'static str {
     if command.supports_apply() {
         "apply"
@@ -170,8 +178,6 @@ fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
     }
 }
 
-const BAZEL_WRAPPER_PS1_REL: &str = "tools/bazel.ps1";
-
 fn bazel_wrapper_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
     let mut custom: Vec<&str> = [
         dx_adopt::BAZEL_WRAPPER_SH_REL,
@@ -240,12 +246,6 @@ fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxErro
             }
         })
         .collect())
-}
-
-struct Bindings {
-    configs: Vec<ConfigFileEvent>,
-    tools: Vec<FamilyToolsEvent>,
-    problem: Option<dx_adopt::StatusCheck>,
 }
 
 fn severity(status: &str) -> &str {

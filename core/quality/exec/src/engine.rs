@@ -80,6 +80,28 @@ impl Engine<'_> {
         Ok(batches)
     }
 
+    /// Reads the files a command's outputs name that the spawn left behind, tokenized like the standard output; a file it did not write is absent from the capture, so a parser sees the same missing file the full runner does.
+    fn captured(
+        tool: &str,
+        command: &Command,
+        root: &str,
+        exec_root: &str,
+    ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
+        let mut files = BTreeMap::new();
+        for template in &command.outputs {
+            let path = expanded(template, root, exec_root);
+            match fs::read(&path) {
+                Ok(bytes) => {
+                    let _unused =
+                        files.insert(path.replace(root, SCRATCH), tokenized(&bytes, root));
+                }
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(failed(tool, format!("read output {path}: {err}"))),
+            }
+        }
+        Ok(files)
+    }
+
     fn check(
         &self,
         index: usize,
@@ -127,43 +149,14 @@ impl Engine<'_> {
             let failing = self.steps(stage, &scratch, &batch_files, false, runs)?;
             if stage.per_file_on_failure && batch_files.len() >= 2 && failing {
                 for file in &batch_files {
-                    let _failing = self.steps(stage, &scratch, slice::from_ref(file), true, runs)?;
+                    let _failing =
+                        self.steps(stage, &scratch, slice::from_ref(file), true, runs)?;
                 }
             }
         }
         scratch
             .close()
             .map_err(|err| failed(tool, format!("scratch cleanup: {err}")))
-    }
-
-    /// Runs the stage's check steps in order over one batch and records each spawn; a step that wants a passing predecessor is skipped, and counts as failed, after a failure.
-    fn steps(
-        &self,
-        stage: &Stage,
-        scratch: &Scratch,
-        files: &[String],
-        optional: bool,
-        runs: &mut Vec<Run>,
-    ) -> Result<bool, ExecError> {
-        let tool = stage.tool.as_str();
-        let root = utf8_root(scratch)?;
-        let exec_root = path_text(&self.exec_root)?;
-        let mut failing = false;
-        let mut passed = true;
-        for step in &stage.checks {
-            if step.if_ok && !passed {
-                continue;
-            }
-            let (args, out) = self.spawn(tool, &step.command, scratch, files)?;
-            passed = out.code == Some(0i32);
-            failing |= !passed;
-            if let Some(template) = step.stdout_to.as_ref() {
-                write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
-            }
-            let files = Self::captured(tool, &step.command, root, &exec_root)?;
-            runs.push(Self::record(args, &out, files, root, optional));
-        }
-        Ok(failing)
     }
 
     fn check_all(&self, texts: &Texts, runs: &mut Vec<Run>) -> Result<(), ExecError> {
@@ -346,25 +339,25 @@ impl Engine<'_> {
         })
     }
 
-    /// Reads the files a command's outputs name that the spawn left behind, tokenized like the standard output; a file it did not write is absent from the capture, so a parser sees the same missing file the full runner does.
-    fn captured(
+    fn prepare(
         tool: &str,
         command: &Command,
         root: &str,
         exec_root: &str,
-    ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
-        let mut files = BTreeMap::new();
-        for template in &command.outputs {
-            let path = expanded(template, root, exec_root);
-            match fs::read(&path) {
-                Ok(bytes) => {
-                    let _unused = files.insert(path.replace(root, SCRATCH), tokenized(&bytes, root));
-                }
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(failed(tool, format!("read output {path}: {err}"))),
-            }
+    ) -> Result<(), ExecError> {
+        for dir in &command.make_dirs {
+            let path = expanded(dir, root, exec_root);
+            fs::create_dir_all(&path)
+                .map_err(|err| failed(tool, format!("create dir {path}: {err}")))?;
         }
-        Ok(files)
+        for (path, text) in &command.make_files {
+            write_made(
+                tool,
+                &expanded(path, root, exec_root),
+                expanded(text, root, exec_root).as_bytes(),
+            )?;
+        }
+        Ok(())
     }
 
     fn record(
@@ -505,58 +498,6 @@ impl Engine<'_> {
         Ok((recorded, out))
     }
 
-    fn prepare(
-        tool: &str,
-        command: &Command,
-        root: &str,
-        exec_root: &str,
-    ) -> Result<(), ExecError> {
-        for dir in &command.make_dirs {
-            let path = expanded(dir, root, exec_root);
-            fs::create_dir_all(&path)
-                .map_err(|err| failed(tool, format!("create dir {path}: {err}")))?;
-        }
-        for (path, text) in &command.make_files {
-            write_made(
-                tool,
-                &expanded(path, root, exec_root),
-                expanded(text, root, exec_root).as_bytes(),
-            )?;
-        }
-        Ok(())
-    }
-
-    fn write_path_tools(
-        &self,
-        tool: &str,
-        command: &Command,
-        scratch: &Scratch,
-    ) -> Result<PathBuf, ExecError> {
-        let dir = scratch.root().join(wrapper::PATH_TOOLS_DIR);
-        fs::create_dir_all(&dir).map_err(|err| failed(tool, format!("path tools dir: {err}")))?;
-        for helper in &command.path_tools {
-            let binary = self.exec_root.join(&helper.binary);
-            let env: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
-                .iter()
-                .map(|pair| {
-                    (
-                        pair.0.to_string_lossy().into_owned(),
-                        pair.1.to_string_lossy().into_owned(),
-                    )
-                })
-                .collect();
-            wrapper::write_path_wrapper(
-                &dir,
-                &helper.name,
-                &path_text(&binary)?,
-                &helper.args,
-                &env,
-            )
-            .map_err(|err| failed(tool, format!("path tool {}: {err}", helper.name)))?;
-        }
-        Ok(dir)
-    }
-
     fn spawn_fix(
         &self,
         tool: &str,
@@ -613,11 +554,72 @@ impl Engine<'_> {
         Ok(())
     }
 
+    /// Runs the stage's check steps in order over one batch and records each spawn; a step that wants a passing predecessor is skipped, and counts as failed, after a failure.
+    fn steps(
+        &self,
+        stage: &Stage,
+        scratch: &Scratch,
+        files: &[String],
+        optional: bool,
+        runs: &mut Vec<Run>,
+    ) -> Result<bool, ExecError> {
+        let tool = stage.tool.as_str();
+        let root = utf8_root(scratch)?;
+        let exec_root = path_text(&self.exec_root)?;
+        let mut failing = false;
+        let mut passed = true;
+        for step in &stage.checks {
+            if step.if_ok && !passed {
+                continue;
+            }
+            let (args, out) = self.spawn(tool, &step.command, scratch, files)?;
+            passed = out.code == Some(0i32);
+            failing |= !passed;
+            if let Some(template) = step.stdout_to.as_ref() {
+                write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
+            }
+            let files = Self::captured(tool, &step.command, root, &exec_root)?;
+            runs.push(Self::record(args, &out, files, root, optional));
+        }
+        Ok(failing)
+    }
+
     fn write(scratch: &Scratch, tool: &str, rel: &str, bytes: &[u8]) -> Result<String, ExecError> {
         let written = scratch
             .write(rel, bytes)
             .map_err(|err| failed(tool, format!("scratch file: {err}")))?;
         path_text(&written)
+    }
+
+    fn write_path_tools(
+        &self,
+        tool: &str,
+        command: &Command,
+        scratch: &Scratch,
+    ) -> Result<PathBuf, ExecError> {
+        let dir = scratch.root().join(wrapper::PATH_TOOLS_DIR);
+        fs::create_dir_all(&dir).map_err(|err| failed(tool, format!("path tools dir: {err}")))?;
+        for helper in &command.path_tools {
+            let binary = self.exec_root.join(&helper.binary);
+            let env: Vec<(String, String)> = launcher::runfiles_env(helper.runfiles, &binary)
+                .iter()
+                .map(|pair| {
+                    (
+                        pair.0.to_string_lossy().into_owned(),
+                        pair.1.to_string_lossy().into_owned(),
+                    )
+                })
+                .collect();
+            wrapper::write_path_wrapper(
+                &dir,
+                &helper.name,
+                &path_text(&binary)?,
+                &helper.args,
+                &env,
+            )
+            .map_err(|err| failed(tool, format!("path tool {}: {err}", helper.name)))?;
+        }
+        Ok(dir)
     }
 }
 
@@ -669,7 +671,9 @@ fn strip_ansi(line: &str) -> String {
 fn glob(pattern: &[char], text: &[char]) -> bool {
     match pattern.split_first() {
         None => text.is_empty(),
-        Some((&'*', rest)) => (0..=text.len()).any(|skip| text.get(skip..).is_some_and(|tail| glob(rest, tail))),
+        Some((&'*', rest)) => {
+            (0..=text.len()).any(|skip| text.get(skip..).is_some_and(|tail| glob(rest, tail)))
+        }
         Some((&'#', rest)) => {
             let digits = text.iter().take_while(|ch| ch.is_ascii_digit()).count();
             (1..=digits).any(|take| text.get(take..).is_some_and(|tail| glob(rest, tail)))

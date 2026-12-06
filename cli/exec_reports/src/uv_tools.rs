@@ -2,23 +2,6 @@ use crate::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned
 use dx_update::backend::UvClosure;
 use std::path::Path;
 
-/// Configured uv closure.
-#[inline]
-pub fn configured_uv_closure(
-    runner: &dyn dx_process::Runner,
-    query_runner: &dyn dx_plan::resolve::QueryRunner,
-    workspace: &Path,
-    startup: &[String],
-    offline: bool,
-) -> UvClosure {
-    let bazel = QueryBazel {
-        query_runner,
-        startup,
-        workspace,
-    };
-    UvTools::new(runner, &bazel, offline).closure()
-}
-
 type Resolved = (Option<String>, Option<String>);
 
 /// The uv tools type.
@@ -31,31 +14,6 @@ pub struct UvTools<'input> {
 }
 
 impl<'input> UvTools<'input> {
-    /// New.
-    #[inline]
-    pub fn new(
-        runner: &'input dyn dx_process::Runner,
-        bazel: &'input dyn dx_tool_resolve::Bazel,
-        offline: bool,
-    ) -> Self {
-        UvTools {
-            runner,
-            bazel,
-            offline,
-            uv: None,
-            python: None,
-        }
-    }
-
-    fn resolve(&self, var: &str, label: &str) -> Resolved {
-        let tool = PinnedTool { label, var };
-        match resolve_pinned(self.runner, self.bazel, &tool, self.offline) {
-            Ok(path) => (Some(path.to_string_lossy().into_owned()), None),
-            Err(PinnedToolError::Invalid) => (None, None),
-            Err(PinnedToolError::Unresolved { detail }) => (None, Some(detail)),
-        }
-    }
-
     /// Closure.
     #[inline]
     pub fn closure(&mut self) -> UvClosure {
@@ -98,6 +56,48 @@ impl<'input> UvTools<'input> {
             ..Default::default()
         }
     }
+
+    /// New.
+    #[inline]
+    pub fn new(
+        runner: &'input dyn dx_process::Runner,
+        bazel: &'input dyn dx_tool_resolve::Bazel,
+        offline: bool,
+    ) -> Self {
+        UvTools {
+            runner,
+            bazel,
+            offline,
+            uv: None,
+            python: None,
+        }
+    }
+
+    fn resolve(&self, var: &str, label: &str) -> Resolved {
+        let tool = PinnedTool { label, var };
+        match resolve_pinned(self.runner, self.bazel, &tool, self.offline) {
+            Ok(path) => (Some(path.to_string_lossy().into_owned()), None),
+            Err(PinnedToolError::Invalid) => (None, None),
+            Err(PinnedToolError::Unresolved { detail }) => (None, Some(detail)),
+        }
+    }
+}
+
+/// Configured uv closure.
+#[inline]
+pub fn configured_uv_closure(
+    runner: &dyn dx_process::Runner,
+    query_runner: &dyn dx_plan::resolve::QueryRunner,
+    workspace: &Path,
+    startup: &[String],
+    offline: bool,
+) -> UvClosure {
+    let bazel = QueryBazel {
+        query_runner,
+        startup,
+        workspace,
+    };
+    UvTools::new(runner, &bazel, offline).closure()
 }
 
 #[cfg(test)]
@@ -116,15 +116,15 @@ mod tests {
         root: String,
     }
 
-    fn ok(stdout: String) -> io::Result<QueryResult> {
-        Ok(QueryResult {
-            code: Some(0),
-            stdout: stdout.into_bytes(),
-            stderr: Vec::new(),
-        })
-    }
-
     impl QueryRunner for Calls {
+        fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            self.infos.borrow_mut().push(argv.to_vec());
+            ok(format!(
+                "output_base: {root}\nexecution_root: {root}\n",
+                root = self.root
+            ))
+        }
+
         fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.queries.borrow_mut().push(argv.to_vec());
             let python = argv.last().map(String::as_str) == be::uv_python_label();
@@ -133,14 +133,6 @@ mod tests {
             } else {
                 "external/uv/uv\n".to_owned()
             })
-        }
-
-        fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            self.infos.borrow_mut().push(argv.to_vec());
-            ok(format!(
-                "output_base: {root}\nexecution_root: {root}\n",
-                root = self.root
-            ))
         }
     }
 
@@ -159,6 +151,14 @@ mod tests {
         fn tool_version(&self, _path: &Path) -> Option<String> {
             Some(format!("{} (test)", be::UV_VERSION_LINE))
         }
+    }
+
+    fn ok(stdout: String) -> io::Result<QueryResult> {
+        Ok(QueryResult {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+        })
     }
 
     #[test]

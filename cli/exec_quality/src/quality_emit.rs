@@ -15,6 +15,8 @@ use dx_exec_core::common::{
 use dx_plan::args::QualityRequest;
 use dx_plan::reports::sarif::byte_to_line;
 
+const DEFAULT_MAX_FINDINGS: u32 = 50;
+
 pub(crate) struct EmitInputs<'input> {
     pub applied: &'input BTreeMap<String, bool>,
     pub changes: &'input [FileChange],
@@ -35,8 +37,6 @@ pub(crate) struct EmitCounts {
     pub findings_omitted: u64,
     pub not_applied_count: u64,
 }
-
-const DEFAULT_MAX_FINDINGS: u32 = 50;
 
 fn cap_per_tool(
     records: Vec<FindingRecord>,

@@ -9,6 +9,8 @@ pub const DEFAULT_LOG_FILTER: &str = "warn";
 /// The verbose log filter.
 pub const VERBOSE_LOG_FILTER: &str = "info";
 
+static COLOR_OVERRIDE: AtomicU8 = AtomicU8::new(0);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 /// The color mode.
 pub enum ColorMode {
@@ -51,7 +53,14 @@ impl ColorMode {
     }
 }
 
-static COLOR_OVERRIDE: AtomicU8 = AtomicU8::new(0);
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The excerpt.
+pub struct Excerpt {
+    /// The text.
+    pub text: String,
+    /// The truncated.
+    pub truncated: bool,
+}
 
 /// Implements set color override.
 #[inline]
@@ -167,15 +176,6 @@ pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> Stri
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The excerpt.
-pub struct Excerpt {
-    /// The text.
-    pub text: String,
-    /// The truncated.
-    pub truncated: bool,
-}
-
 #[must_use]
 /// Implements diagnostic excerpt.
 #[inline]
@@ -270,13 +270,8 @@ mod tests {
     use std::process;
     use std::process::Command;
 
-    fn discard(path: &Path) {
-        if let Err(error) = fs::remove_file(path)
-            && error.kind() != ErrorKind::NotFound
-        {
-            panic!("cannot remove {}: {error}", path.display());
-        }
-    }
+    const INIT_TEST_PATH: &str =
+        "diagnostics::tests::diagnostics_init_filters_levels_and_follows_color_gate";
 
     struct BrokenWriter;
 
@@ -287,6 +282,14 @@ mod tests {
 
         fn write(&mut self, _: &[u8]) -> Result<usize> {
             Err(Error::other("closed"))
+        }
+    }
+
+    fn discard(path: &Path) {
+        if let Err(error) = fs::remove_file(path)
+            && error.kind() != ErrorKind::NotFound
+        {
+            panic!("cannot remove {}: {error}", path.display());
         }
     }
 
@@ -488,9 +491,6 @@ mod tests {
         assert_eq!(diagnostic_excerpt(b"\n  \n", 20, 4096), None);
         assert_eq!(diagnostic_excerpt(b"x", 0, 4096), None);
     }
-
-    const INIT_TEST_PATH: &str =
-        "diagnostics::tests::diagnostics_init_filters_levels_and_follows_color_gate";
 
     #[test]
     fn diagnostics_init_filters_levels_and_follows_color_gate() {

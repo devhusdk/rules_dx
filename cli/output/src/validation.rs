@@ -127,6 +127,17 @@ impl From<Error> for OutputError {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+/// The edit.
+pub struct Edit {
+    /// The end.
+    pub end: u64,
+    /// The replacement.
+    pub replacement: String,
+    /// The start.
+    pub start: u64,
+}
+
 /// Implements check path.
 ///
 /// # Errors
@@ -179,17 +190,6 @@ pub fn check_correlation(value: &str) -> Result<(), OutputError> {
         });
     }
     Ok(())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-/// The edit.
-pub struct Edit {
-    /// The end.
-    pub end: u64,
-    /// The replacement.
-    pub replacement: String,
-    /// The start.
-    pub start: u64,
 }
 
 /// Implements check edits.

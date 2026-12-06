@@ -13,8 +13,6 @@ mod tests {
 
     use dx_testing::{Run, command_for, env_file, path_text, read, scratch_dir, write};
 
-    type Set = BTreeSet<u32>;
-
     const EXCLUDED: &[(u32, &str)] = &[
         (
             4,
@@ -57,6 +55,8 @@ mod tests {
     static RUNS: AtomicUsize = AtomicUsize::new(0);
 
     const CLEAN: &str = "let double x = x * 2\n";
+
+    type Set = BTreeSet<u32>;
 
     fn options() -> Vec<String> {
         let json = read(&env_file("WARNING_OPTS"));

@@ -33,8 +33,7 @@ use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines, deadnix_reports,
-    dependency_failure, execution, lychee_online, parsed, reanchor,
-    yamlfmt_document_start,
+    dependency_failure, execution, lychee_online, parsed, reanchor, yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -630,312 +629,15 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
 ];
 
-fn helm_chart_root(tool: &RealTool) -> Option<String> {
-    let bytes = &tool
-        .tool_files
-        .iter()
-        .find(|entry| entry.0 == "dx-helm/context.json")?
-        .1;
-    let doc: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-    Some(doc.get("chart_root")?.as_str()?.to_owned())
-}
-
-fn scan_chart(
-    backend: &RealBackend,
-    call: &super::check::CheckCall<'_>,
-    cache: &Path,
-    severities: &[&str],
-    chart_root: &str,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
-    let scratch = &call.staged.scratch;
-    let chart_abs = if chart_root.is_empty() {
-        scratch.root().to_path_buf()
-    } else {
-        scratch
-            .resolve(Path::new(chart_root))
-            .map_err(|err| execution(tool_id, format!("chart root: {err}")))?
-    };
-    let staged: Vec<(String, &Path)> = call
-        .staged
-        .pairs
-        .iter()
-        .filter_map(|pair| {
-            let rel = pair.1.strip_prefix(&chart_abs).ok()?;
-            Some((rel.to_string_lossy().replace('\\', "/"), pair.1.as_path()))
-        })
-        .collect();
-    let relative: Vec<&str> = staged.iter().map(|entry| entry.0.as_str()).collect();
-    let invocation = commands::trivy_config_check(&call.tool.binary, &chart_abs, cache, severities);
-    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &relative);
-    let mut findings = parsed(tool_id, report)?;
-    for found in &mut findings {
-        if let Some(entry) = staged.iter().find(|entry| entry.0 == found.file) {
-            found.file = entry.1.to_string_lossy().into_owned();
-        }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
-    }
-    Ok(findings)
-}
-
-fn terraform_module_problem(
-    tool_id: &str,
-    root: &Path,
-    name: &str,
-) -> Result<Option<FileFinding>, RunnerError> {
-    let path = Path::new(name);
-    if !terraform_preflight::is_terraform(path) {
-        return Ok(None);
-    }
-    let problem =
-        terraform_preflight::check_file(root, path).map_err(|err| execution(tool_id, err))?;
-    Ok(problem.map(|found| module_source_finding(tool_id, name, found)))
-}
-
-pub(super) fn terraform_init_problems(
-    tool_id: &str,
-    root: &Path,
-    dir: &Path,
-    owned: &[String],
-    fallback: &str,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    let problems =
-        terraform_preflight::check_init_dir(root, dir).map_err(|err| execution(tool_id, err))?;
-    let mut findings = Vec::new();
-    for (file, problem) in problems {
-        let finding = if let Some(name) = owned.iter().find(|name| Path::new(name.as_str()) == file)
-        {
-            module_source_finding(tool_id, name, problem)
-        } else {
-            let shown = file
-                .strip_prefix(root)
-                .unwrap_or(&file)
-                .display()
-                .to_string();
-            let message = format!("{shown}:{}: {}", problem.line, problem.message);
-            module_source_finding(
-                tool_id,
-                fallback,
-                terraform_preflight::Problem {
-                    line: 1,
-                    column: 1,
-                    message,
-                },
-            )
-        };
-        findings.push(finding);
-    }
-    Ok(findings)
-}
-
-fn module_source_finding(
-    tool_id: &str,
-    name: &str,
-    problem: terraform_preflight::Problem,
-) -> FileFinding {
-    FileFinding {
-        file: name.to_owned(),
-        finding: Finding {
-            tool_id: tool_id.to_owned(),
-            rule_id: terraform_preflight::RULE_MODULE_SOURCE.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
-}
-
-pub(super) fn yamlfmt_check_invocation(
-    tool: &RealTool,
-    refs: &[&Path],
-    config: Option<&Path>,
-) -> commands::Invocation {
-    commands::yamlfmt_check(&tool.binary, refs, config, yamlfmt_document_start(tool))
-}
-
-pub(super) fn zizmor_check_invocation(
-    tool: &RealTool,
-    refs: &[&Path],
-    config: Option<&Path>,
-) -> Result<commands::Invocation, RunnerError> {
-    let persona = config_lines("zizmor", config, ZIZMOR_DEFAULT_PERSONA)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| execution("zizmor", "zizmor config names no persona".to_owned()))?;
-    Ok(commands::zizmor_check(&tool.binary, refs, &persona))
-}
-
 const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
+
 const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
 
 const ARM_DIR_REL: &str = "dx-bicep-arm";
 
 const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
 
-fn invalid(detail: String) -> std::io::Error {
-    use std::io;
-    use std::io::ErrorKind;
-    io::Error::new(ErrorKind::InvalidData, detail)
-}
-
-fn layout_blob(layout: &Path, digest: &str) -> std::io::Result<(String, PathBuf)> {
-    let hex = digest
-        .strip_prefix("sha256:")
-        .filter(|hex| !hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .ok_or_else(|| invalid(format!("unsupported digest {digest:?}")))?;
-    Ok((
-        format!("blobs/sha256/{hex}"),
-        layout.join("blobs").join("sha256").join(hex),
-    ))
-}
-
-fn digest_of<'json>(value: &'json serde_json::Value, what: &str) -> std::io::Result<&'json str> {
-    value
-        .get("digest")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| invalid(format!("{what} has no digest")))
-}
-
-fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()> {
-    use std::fs;
-    use std::io;
-    let read_json = |path: &Path| -> std::io::Result<serde_json::Value> {
-        serde_json::from_slice(&fs::read(path)?)
-            .map_err(|err| invalid(format!("{}: {err}", path.display())))
-    };
-    let mut document = read_json(&layout.join("index.json"))?;
-    let manifest = loop {
-        let Some(next) = document
-            .get("manifests")
-            .and_then(serde_json::Value::as_array)
-        else {
-            break document;
-        };
-        let first = next
-            .first()
-            .ok_or_else(|| invalid("index lists no manifest".to_owned()))?;
-        let (_, path) = layout_blob(layout, digest_of(first, "index entry")?)?;
-        document = read_json(&path)?;
-    };
-    let config = manifest
-        .get("config")
-        .ok_or_else(|| invalid("manifest has no config".to_owned()))?;
-    let layers = manifest
-        .get("layers")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| invalid("manifest has no layers".to_owned()))?;
-    let config_member = layout_blob(layout, digest_of(config, "config")?)?;
-    let config_name = config_member.0.clone();
-    let mut members = vec![config_member];
-    for layer in layers {
-        let member = layout_blob(layout, digest_of(layer, "layer")?)?;
-        if !members.iter().any(|entry| entry.0 == member.0) {
-            members.push(member);
-        }
-    }
-    let listing = serde_json::json!([{
-        "Config": config_name,
-        "RepoTags": [],
-        "Layers": layers
-            .iter()
-            .map(|layer| digest_of(layer, "layer").and_then(|digest| layout_blob(layout, digest)))
-            .map(|member| member.map(|(name, _)| name))
-            .collect::<std::io::Result<Vec<_>>>()?,
-    }])
-    .to_string();
-    let mut out = dx_archive::TarStream::new(io::BufWriter::new(fs::File::create(archive)?));
-    out.add_file_from(
-        "manifest.json",
-        u64::try_from(listing.len()).map_err(|err| invalid(err.to_string()))?,
-        &mut listing.as_bytes(),
-        0o644,
-    )?;
-    for member in &members {
-        let (name, path) = (&member.0, &member.1);
-        let size = fs::metadata(path)?.len();
-        out.add_file_from(name, size, &mut fs::File::open(path)?, 0o644)?;
-    }
-    out.finish()?;
-    Ok(())
-}
-
 const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
-
-fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
-    use std::fs;
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if fs::metadata(entry.path())?.is_dir() {
-            copy_layout(&entry.path(), &target)?;
-        } else {
-            fs::copy(entry.path(), &target)?;
-        }
-    }
-    Ok(())
-}
-
-fn scan_bicep(
-    backend: &RealBackend,
-    call: &super::check::CheckCall<'_>,
-    cache: &Path,
-    severities: &[&str],
-    bicep: &Path,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    use std::fs;
-    let tool_id = call.tool_id;
-    let scratch = &call.staged.scratch;
-    let arm_dir = scratch.root().join(ARM_DIR_REL);
-    fs::create_dir_all(&arm_dir).map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
-    let mut built: Vec<(String, &Path)> = Vec::new();
-    for (index, pair) in call.staged.pairs.iter().enumerate() {
-        let (workspace, absolute) = (&pair.0, &pair.1);
-        let invocation = commands::bicep_build_stdout(bicep, absolute);
-        let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-        if out.code != Some(0i32) && bicep_build_compile_error(&out.stderr) {
-            continue;
-        }
-        if out.code != Some(0i32) {
-            return Err(execution(
-                tool_id,
-                format!(
-                    "bicep build {workspace} failed: {}",
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ),
-            ));
-        }
-        let name = format!("{index}.json");
-        std::fs::write(arm_dir.join(&name), &out.stdout)
-            .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
-        built.push((name, absolute.as_path()));
-    }
-    if built.is_empty() {
-        return Ok(Vec::new());
-    }
-    let names: Vec<&str> = built.iter().map(|entry| entry.0.as_str()).collect();
-    let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
-    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
-    let mut findings = parsed(tool_id, report)?;
-    for found in &mut findings {
-        if let Some(entry) = built.iter().find(|entry| entry.0 == found.file) {
-            found.file = entry.1.to_string_lossy().into_owned();
-        }
-        found.finding.start = TextPosition { line: 1, column: 1 };
-        found.finding.end = None;
-    }
-    Ok(findings)
-}
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
@@ -1076,3 +778,300 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
+
+fn helm_chart_root(tool: &RealTool) -> Option<String> {
+    let bytes = &tool
+        .tool_files
+        .iter()
+        .find(|entry| entry.0 == "dx-helm/context.json")?
+        .1;
+    let doc: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    Some(doc.get("chart_root")?.as_str()?.to_owned())
+}
+
+fn scan_chart(
+    backend: &RealBackend,
+    call: &super::check::CheckCall<'_>,
+    cache: &Path,
+    severities: &[&str],
+    chart_root: &str,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let tool_id = call.tool_id;
+    let scratch = &call.staged.scratch;
+    let chart_abs = if chart_root.is_empty() {
+        scratch.root().to_path_buf()
+    } else {
+        scratch
+            .resolve(Path::new(chart_root))
+            .map_err(|err| execution(tool_id, format!("chart root: {err}")))?
+    };
+    let staged: Vec<(String, &Path)> = call
+        .staged
+        .pairs
+        .iter()
+        .filter_map(|pair| {
+            let rel = pair.1.strip_prefix(&chart_abs).ok()?;
+            Some((rel.to_string_lossy().replace('\\', "/"), pair.1.as_path()))
+        })
+        .collect();
+    let relative: Vec<&str> = staged.iter().map(|entry| entry.0.as_str()).collect();
+    let invocation = commands::trivy_config_check(&call.tool.binary, &chart_abs, cache, severities);
+    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
+    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &relative);
+    let mut findings = parsed(tool_id, report)?;
+    for found in &mut findings {
+        if let Some(entry) = staged.iter().find(|entry| entry.0 == found.file) {
+            found.file = entry.1.to_string_lossy().into_owned();
+        }
+        found.finding.start = TextPosition { line: 1, column: 1 };
+        found.finding.end = None;
+    }
+    Ok(findings)
+}
+fn terraform_module_problem(
+    tool_id: &str,
+    root: &Path,
+    name: &str,
+) -> Result<Option<FileFinding>, RunnerError> {
+    let path = Path::new(name);
+    if !terraform_preflight::is_terraform(path) {
+        return Ok(None);
+    }
+    let problem =
+        terraform_preflight::check_file(root, path).map_err(|err| execution(tool_id, err))?;
+    Ok(problem.map(|found| module_source_finding(tool_id, name, found)))
+}
+
+pub(super) fn terraform_init_problems(
+    tool_id: &str,
+    root: &Path,
+    dir: &Path,
+    owned: &[String],
+    fallback: &str,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let problems =
+        terraform_preflight::check_init_dir(root, dir).map_err(|err| execution(tool_id, err))?;
+    let mut findings = Vec::new();
+    for (file, problem) in problems {
+        let finding = if let Some(name) = owned.iter().find(|name| Path::new(name.as_str()) == file)
+        {
+            module_source_finding(tool_id, name, problem)
+        } else {
+            let shown = file
+                .strip_prefix(root)
+                .unwrap_or(&file)
+                .display()
+                .to_string();
+            let message = format!("{shown}:{}: {}", problem.line, problem.message);
+            module_source_finding(
+                tool_id,
+                fallback,
+                terraform_preflight::Problem {
+                    line: 1,
+                    column: 1,
+                    message,
+                },
+            )
+        };
+        findings.push(finding);
+    }
+    Ok(findings)
+}
+
+fn module_source_finding(
+    tool_id: &str,
+    name: &str,
+    problem: terraform_preflight::Problem,
+) -> FileFinding {
+    FileFinding {
+        file: name.to_owned(),
+        finding: Finding {
+            tool_id: tool_id.to_owned(),
+            rule_id: terraform_preflight::RULE_MODULE_SOURCE.to_owned(),
+            message: problem.message,
+            severity: ToolSeverity::Error,
+            start: TextPosition {
+                line: problem.line,
+                column: problem.column,
+            },
+            end: None,
+            suggestions: Vec::new(),
+            encoding: ColumnEncoding::Scalars,
+            related: Vec::new(),
+        },
+    }
+}
+
+pub(super) fn yamlfmt_check_invocation(
+    tool: &RealTool,
+    refs: &[&Path],
+    config: Option<&Path>,
+) -> commands::Invocation {
+    commands::yamlfmt_check(&tool.binary, refs, config, yamlfmt_document_start(tool))
+}
+
+pub(super) fn zizmor_check_invocation(
+    tool: &RealTool,
+    refs: &[&Path],
+    config: Option<&Path>,
+) -> Result<commands::Invocation, RunnerError> {
+    let persona = config_lines("zizmor", config, ZIZMOR_DEFAULT_PERSONA)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| execution("zizmor", "zizmor config names no persona".to_owned()))?;
+    Ok(commands::zizmor_check(&tool.binary, refs, &persona))
+}
+
+fn invalid(detail: String) -> std::io::Error {
+    use std::io;
+    use std::io::ErrorKind;
+    io::Error::new(ErrorKind::InvalidData, detail)
+}
+
+fn layout_blob(layout: &Path, digest: &str) -> std::io::Result<(String, PathBuf)> {
+    let hex = digest
+        .strip_prefix("sha256:")
+        .filter(|hex| !hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(|| invalid(format!("unsupported digest {digest:?}")))?;
+    Ok((
+        format!("blobs/sha256/{hex}"),
+        layout.join("blobs").join("sha256").join(hex),
+    ))
+}
+
+fn digest_of<'json>(value: &'json serde_json::Value, what: &str) -> std::io::Result<&'json str> {
+    value
+        .get("digest")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| invalid(format!("{what} has no digest")))
+}
+
+fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()> {
+    use std::fs;
+    use std::io;
+    let read_json = |path: &Path| -> std::io::Result<serde_json::Value> {
+        serde_json::from_slice(&fs::read(path)?)
+            .map_err(|err| invalid(format!("{}: {err}", path.display())))
+    };
+    let mut document = read_json(&layout.join("index.json"))?;
+    let manifest = loop {
+        let Some(next) = document
+            .get("manifests")
+            .and_then(serde_json::Value::as_array)
+        else {
+            break document;
+        };
+        let first = next
+            .first()
+            .ok_or_else(|| invalid("index lists no manifest".to_owned()))?;
+        let (_, path) = layout_blob(layout, digest_of(first, "index entry")?)?;
+        document = read_json(&path)?;
+    };
+    let config = manifest
+        .get("config")
+        .ok_or_else(|| invalid("manifest has no config".to_owned()))?;
+    let layers = manifest
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| invalid("manifest has no layers".to_owned()))?;
+    let config_member = layout_blob(layout, digest_of(config, "config")?)?;
+    let config_name = config_member.0.clone();
+    let mut members = vec![config_member];
+    for layer in layers {
+        let member = layout_blob(layout, digest_of(layer, "layer")?)?;
+        if !members.iter().any(|entry| entry.0 == member.0) {
+            members.push(member);
+        }
+    }
+    let listing = serde_json::json!([{
+        "Config": config_name,
+        "RepoTags": [],
+        "Layers": layers
+            .iter()
+            .map(|layer| digest_of(layer, "layer").and_then(|digest| layout_blob(layout, digest)))
+            .map(|member| member.map(|(name, _)| name))
+            .collect::<std::io::Result<Vec<_>>>()?,
+    }])
+    .to_string();
+    let mut out = dx_archive::TarStream::new(io::BufWriter::new(fs::File::create(archive)?));
+    out.add_file_from(
+        "manifest.json",
+        u64::try_from(listing.len()).map_err(|err| invalid(err.to_string()))?,
+        &mut listing.as_bytes(),
+        0o644,
+    )?;
+    for member in &members {
+        let (name, path) = (&member.0, &member.1);
+        let size = fs::metadata(path)?.len();
+        out.add_file_from(name, size, &mut fs::File::open(path)?, 0o644)?;
+    }
+    out.finish()?;
+    Ok(())
+}
+
+fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::fs;
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if fs::metadata(entry.path())?.is_dir() {
+            copy_layout(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+fn scan_bicep(
+    backend: &RealBackend,
+    call: &super::check::CheckCall<'_>,
+    cache: &Path,
+    severities: &[&str],
+    bicep: &Path,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    use std::fs;
+    let tool_id = call.tool_id;
+    let scratch = &call.staged.scratch;
+    let arm_dir = scratch.root().join(ARM_DIR_REL);
+    fs::create_dir_all(&arm_dir).map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
+    let mut built: Vec<(String, &Path)> = Vec::new();
+    for (index, pair) in call.staged.pairs.iter().enumerate() {
+        let (workspace, absolute) = (&pair.0, &pair.1);
+        let invocation = commands::bicep_build_stdout(bicep, absolute);
+        let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
+        if out.code != Some(0i32) && bicep_build_compile_error(&out.stderr) {
+            continue;
+        }
+        if out.code != Some(0i32) {
+            return Err(execution(
+                tool_id,
+                format!(
+                    "bicep build {workspace} failed: {}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ),
+            ));
+        }
+        let name = format!("{index}.json");
+        std::fs::write(arm_dir.join(&name), &out.stdout)
+            .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
+        built.push((name, absolute.as_path()));
+    }
+    if built.is_empty() {
+        return Ok(Vec::new());
+    }
+    let names: Vec<&str> = built.iter().map(|entry| entry.0.as_str()).collect();
+    let invocation = commands::trivy_config_check(&call.tool.binary, &arm_dir, cache, severities);
+    let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
+    let report = parse_trivy_config(&out.stdout, &out.stderr, out.code, &names);
+    let mut findings = parsed(tool_id, report)?;
+    for found in &mut findings {
+        if let Some(entry) = built.iter().find(|entry| entry.0 == found.file) {
+            found.file = entry.1.to_string_lossy().into_owned();
+        }
+        found.finding.start = TextPosition { line: 1, column: 1 };
+        found.finding.end = None;
+    }
+    Ok(findings)
+}

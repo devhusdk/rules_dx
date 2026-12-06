@@ -45,6 +45,8 @@ const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\"
 
 const FOO_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx:foo.fix.patch\"],\n    version = \"2.0.0\",\n)\n";
 
+const DEV_ONLY: [&str; 2] = ["avro-cpp", "gcc_toolchain"];
+
 fn plan_for(module: &str, modules: &[Module]) -> (dx_test_scratch::TempDir, UserPatches) {
     let dir = scratch("user_patches").unwrap();
     write(dir.path(), MODULE_FILE, module).unwrap();
@@ -273,8 +275,6 @@ fn without_include_drops_only_the_include_line() {
     assert_eq!(without_include(INCLUDING), CONSUMER);
     assert_eq!(without_include(CONSUMER), CONSUMER);
 }
-
-const DEV_ONLY: [&str; 2] = ["avro-cpp", "gcc_toolchain"];
 
 fn shipped(name: &str) -> &'static Module {
     MODULES

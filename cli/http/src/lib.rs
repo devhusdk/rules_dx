@@ -107,90 +107,6 @@ pub struct Client {
 }
 
 impl Client {
-    /// New.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn new(settings: Settings) -> Result<Self, Error> {
-        Self::with_env(settings, |name| env::var(name).ok())
-    }
-
-    /// With env.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn with_env(
-        settings: Settings,
-        env: impl Fn(&str) -> Option<String>,
-    ) -> Result<Self, Error> {
-        let env = |name: &str| env(name).filter(|value| !value.trim().is_empty());
-        let proxies = Proxies::from_env(&env);
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .unversioned_rustls_crypto_provider(Arc::new(ring::default_provider()))
-            .root_certs(root_certs(&env)?)
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .https_only(settings.https_only)
-            .http_status_as_error(false)
-            .tls_config(tls)
-            .user_agent(settings.user_agent.as_str())
-            .timeout_resolve(Some(settings.connect_timeout))
-            .timeout_connect(Some(settings.connect_timeout))
-            .timeout_per_read(Some(settings.idle_timeout))
-            .timeout_per_write(Some(settings.idle_timeout))
-            .max_redirects(if settings.follow_redirects { 10 } else { 0 })
-            .build()
-            .into();
-        Ok(Self {
-            agent,
-            proxies,
-            settings,
-            rewrites: Rewrites::default(),
-        })
-    }
-
-    /// With rewrites.
-    #[must_use]
-    #[inline]
-    pub fn with_rewrites(self, rewrites: Rewrites) -> Self {
-        Self { rewrites, ..self }
-    }
-
-    fn each_url<T>(
-        &self,
-        url: &str,
-        mut attempt: impl FnMut(&str) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let mut last = None;
-        for candidate in self.rewrites.amend(url)? {
-            match attempt(&candidate) {
-                Ok(value) => return Ok(value),
-                Err(error) => last = Some(error),
-            }
-        }
-        Err(last.unwrap_or_else(|| Error::Blocked(url.to_owned())))
-    }
-
-    /// Head.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn head(&self, url: &str, headers: &[(&str, &str)]) -> Result<HeaderMap, Error> {
-        self.each_url(url, |url| {
-            self.retrying(|| {
-                self.call(Method::Head, url, headers)
-                    .map(|response| response.headers().clone())
-            })
-        })
-    }
-
     /// Bytes.
     ///
     /// # Errors
@@ -203,29 +119,26 @@ impl Client {
         Ok(body)
     }
 
-    /// Text.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn text(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
-        String::from_utf8(self.bytes(url, headers, limit)?).map_err(|error| Error::Transport {
+    fn call(
+        &self,
+        method: Method,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
+        let response = self.request(method, url, headers, Body::Empty)?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        let error = Error::Status {
             url: url.to_owned(),
-            message: format!("the body is not UTF-8 text: {error}"),
+            code: status.as_u16(),
+        };
+        Err(if retryable(status.as_u16()) {
+            Failure::Transient(error)
+        } else {
+            Failure::Final(error)
         })
-    }
-
-    /// Sha256.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn sha256(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
-        let mut sink = Sha256Writer::new();
-        self.stream(url, headers, limit, &mut sink)?;
-        Ok(sink.finish_hex())
     }
 
     /// Download into.
@@ -273,6 +186,109 @@ impl Client {
         Ok(sha)
     }
 
+    fn each_url<T>(
+        &self,
+        url: &str,
+        mut attempt: impl FnMut(&str) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut last = None;
+        for candidate in self.rewrites.amend(url)? {
+            match attempt(&candidate) {
+                Ok(value) => return Ok(value),
+                Err(error) => last = Some(error),
+            }
+        }
+        Err(last.unwrap_or_else(|| Error::Blocked(url.to_owned())))
+    }
+
+    fn exchange(
+        &self,
+        method: Method,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Body<'_>,
+        keep: u64,
+    ) -> Result<Response, Failure> {
+        let response = self.request(method, url, headers, body)?;
+        let status = response.status().as_u16();
+        let headers = response.headers().clone();
+        let mut body = Vec::new();
+        response
+            .into_body()
+            .into_reader()
+            .take(keep)
+            .read_to_end(&mut body)
+            .map_err(|error| classify(url, ureq::Error::from(error)))?;
+        Ok(Response {
+            status,
+            headers,
+            body,
+        })
+    }
+
+    /// Head.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn head(&self, url: &str, headers: &[(&str, &str)]) -> Result<HeaderMap, Error> {
+        self.each_url(url, |url| {
+            self.retrying(|| {
+                self.call(Method::Head, url, headers)
+                    .map(|response| response.headers().clone())
+            })
+        })
+    }
+
+    /// New.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn new(settings: Settings) -> Result<Self, Error> {
+        Self::with_env(settings, |name| env::var(name).ok())
+    }
+
+    fn request(
+        &self,
+        method: Method,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Body<'_>,
+    ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
+        let proxy = self.proxies.for_url(url).map_err(Failure::Final)?;
+        match method {
+            Method::Get => prepare(self.agent.get(url), headers, proxy).call(),
+            Method::Head => prepare(self.agent.head(url), headers, proxy).call(),
+            Method::Post => body.send(prepare(self.agent.post(url), headers, proxy)),
+            Method::Put => body.send(prepare(self.agent.put(url), headers, proxy)),
+            Method::Patch => body.send(prepare(self.agent.patch(url), headers, proxy)),
+            Method::Delete => prepare(self.agent.delete(url), headers, proxy).call(),
+        }
+        .map_err(|error| classify(url, error))
+    }
+
+    fn retrying<T>(&self, mut attempt: impl FnMut() -> Result<T, Failure>) -> Result<T, Error> {
+        let mut tries = 1;
+        let mut backoff = self.settings.first_backoff;
+        loop {
+            match attempt() {
+                Ok(value) => return Ok(value),
+                Err(Failure::Final(error)) => return Err(error),
+                Err(Failure::Transient(error)) if tries >= self.settings.attempts => {
+                    return Err(error);
+                }
+                Err(Failure::Transient(_)) => {
+                    thread::sleep(backoff);
+                    backoff = backoff.saturating_mul(2).min(self.settings.max_backoff);
+                    tries += 1;
+                }
+            }
+        }
+    }
+
     /// Send.
     ///
     /// # Errors
@@ -308,29 +324,16 @@ impl Client {
         }
     }
 
-    fn exchange(
-        &self,
-        method: Method,
-        url: &str,
-        headers: &[(&str, &str)],
-        body: Body<'_>,
-        keep: u64,
-    ) -> Result<Response, Failure> {
-        let response = self.request(method, url, headers, body)?;
-        let status = response.status().as_u16();
-        let headers = response.headers().clone();
-        let mut body = Vec::new();
-        response
-            .into_body()
-            .into_reader()
-            .take(keep)
-            .read_to_end(&mut body)
-            .map_err(|error| classify(url, ureq::Error::from(error)))?;
-        Ok(Response {
-            status,
-            headers,
-            body,
-        })
+    /// Sha256.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn sha256(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
+        let mut sink = Sha256Writer::new();
+        self.stream(url, headers, limit, &mut sink)?;
+        Ok(sink.finish_hex())
     }
 
     fn stream(
@@ -381,64 +384,61 @@ impl Client {
         })
     }
 
-    fn request(
-        &self,
-        method: Method,
-        url: &str,
-        headers: &[(&str, &str)],
-        body: Body<'_>,
-    ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
-        let proxy = self.proxies.for_url(url).map_err(Failure::Final)?;
-        match method {
-            Method::Get => prepare(self.agent.get(url), headers, proxy).call(),
-            Method::Head => prepare(self.agent.head(url), headers, proxy).call(),
-            Method::Post => body.send(prepare(self.agent.post(url), headers, proxy)),
-            Method::Put => body.send(prepare(self.agent.put(url), headers, proxy)),
-            Method::Patch => body.send(prepare(self.agent.patch(url), headers, proxy)),
-            Method::Delete => prepare(self.agent.delete(url), headers, proxy).call(),
-        }
-        .map_err(|error| classify(url, error))
-    }
-
-    fn call(
-        &self,
-        method: Method,
-        url: &str,
-        headers: &[(&str, &str)],
-    ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
-        let response = self.request(method, url, headers, Body::Empty)?;
-        let status = response.status();
-        if status.is_success() {
-            return Ok(response);
-        }
-        let error = Error::Status {
+    /// Text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn text(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
+        String::from_utf8(self.bytes(url, headers, limit)?).map_err(|error| Error::Transport {
             url: url.to_owned(),
-            code: status.as_u16(),
-        };
-        Err(if retryable(status.as_u16()) {
-            Failure::Transient(error)
-        } else {
-            Failure::Final(error)
+            message: format!("the body is not UTF-8 text: {error}"),
         })
     }
 
-    fn retrying<T>(&self, mut attempt: impl FnMut() -> Result<T, Failure>) -> Result<T, Error> {
-        let mut tries = 1;
-        let mut backoff = self.settings.first_backoff;
-        loop {
-            match attempt() {
-                Ok(value) => return Ok(value),
-                Err(Failure::Final(error)) => return Err(error),
-                Err(Failure::Transient(error)) if tries >= self.settings.attempts => {
-                    return Err(error);
-                }
-                Err(Failure::Transient(_)) => {
-                    thread::sleep(backoff);
-                    backoff = backoff.saturating_mul(2).min(self.settings.max_backoff);
-                    tries += 1;
-                }
-            }
-        }
+    /// With env.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn with_env(
+        settings: Settings,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, Error> {
+        let env = |name: &str| env(name).filter(|value| !value.trim().is_empty());
+        let proxies = Proxies::from_env(&env);
+        let tls = TlsConfig::builder()
+            .provider(TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(Arc::new(ring::default_provider()))
+            .root_certs(root_certs(&env)?)
+            .build();
+        let agent = ureq::Agent::config_builder()
+            .https_only(settings.https_only)
+            .http_status_as_error(false)
+            .tls_config(tls)
+            .user_agent(settings.user_agent.as_str())
+            .timeout_resolve(Some(settings.connect_timeout))
+            .timeout_connect(Some(settings.connect_timeout))
+            .timeout_per_read(Some(settings.idle_timeout))
+            .timeout_per_write(Some(settings.idle_timeout))
+            .max_redirects(if settings.follow_redirects { 10 } else { 0 })
+            .build()
+            .into();
+        Ok(Self {
+            agent,
+            proxies,
+            settings,
+            rewrites: Rewrites::default(),
+        })
+    }
+
+    /// With rewrites.
+    #[must_use]
+    #[inline]
+    pub fn with_rewrites(self, rewrites: Rewrites) -> Self {
+        Self { rewrites, ..self }
     }
 }
 
@@ -511,10 +511,6 @@ impl Response {
     }
 }
 
-const fn retryable(status: u16) -> bool {
-    matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
-}
-
 enum Failure {
     Transient(Error),
     Final(Error),
@@ -526,6 +522,57 @@ impl Failure {
             Self::Transient(error) | Self::Final(error) => error,
         }
     }
+}
+
+trait Sink: io::Write {
+    fn restart(&mut self) -> io::Result<()>;
+}
+
+impl Sink for Vec<u8> {
+    fn restart(&mut self) -> io::Result<()> {
+        self.clear();
+        Ok(())
+    }
+}
+
+impl Sink for Sha256Writer {
+    fn restart(&mut self) -> io::Result<()> {
+        *self = Self::new();
+        Ok(())
+    }
+}
+
+struct FileSink<'a> {
+    file: &'a mut File,
+    hash: Sha256Writer,
+}
+
+impl io::Write for FileSink<'_> {
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let written = self.file.write(buf)?;
+        let Some(chunk) = buf.get(..written) else {
+            return Err(io::ErrorKind::InvalidData.into());
+        };
+        self.hash.write_all(chunk)?;
+        Ok(written)
+    }
+}
+
+impl Sink for FileSink<'_> {
+    fn restart(&mut self) -> io::Result<()> {
+        self.file.set_len(0)?;
+        self.file.rewind()?;
+        self.hash = Sha256Writer::new();
+        Ok(())
+    }
+}
+
+const fn retryable(status: u16) -> bool {
+    matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
 }
 
 fn prepare<B>(
@@ -585,51 +632,4 @@ fn root_certs(env: &dyn Fn(&str) -> Option<String>) -> Result<RootCerts, Error> 
         return Err(unusable(&"the file holds no PEM certificate"));
     }
     Ok(RootCerts::from(certs))
-}
-
-trait Sink: io::Write {
-    fn restart(&mut self) -> io::Result<()>;
-}
-
-impl Sink for Vec<u8> {
-    fn restart(&mut self) -> io::Result<()> {
-        self.clear();
-        Ok(())
-    }
-}
-
-impl Sink for Sha256Writer {
-    fn restart(&mut self) -> io::Result<()> {
-        *self = Self::new();
-        Ok(())
-    }
-}
-
-struct FileSink<'a> {
-    file: &'a mut File,
-    hash: Sha256Writer,
-}
-
-impl io::Write for FileSink<'_> {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let written = self.file.write(buf)?;
-        let Some(chunk) = buf.get(..written) else {
-            return Err(io::ErrorKind::InvalidData.into());
-        };
-        self.hash.write_all(chunk)?;
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.file.flush()
-    }
-}
-
-impl Sink for FileSink<'_> {
-    fn restart(&mut self) -> io::Result<()> {
-        self.file.set_len(0)?;
-        self.file.rewind()?;
-        self.hash = Sha256Writer::new();
-        Ok(())
-    }
 }

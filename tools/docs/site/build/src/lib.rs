@@ -7,6 +7,9 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 use alloc::collections::BTreeSet;
 use core::error::Error;
 use core::fmt;
@@ -14,6 +17,7 @@ use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf, StripPrefixError};
+
 use std::process::{Command, ExitStatus};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -44,39 +48,6 @@ pub struct Options {
     pub api_tree: String,
     /// The api summary.
     pub api_summary: String,
-}
-
-/// Runs `site_build` with the arguments after its name and returns the exit code.
-#[must_use]
-#[inline]
-pub fn run_process(args: &[String]) -> i32 {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("{}", usage());
-        return 0;
-    }
-    let options = match parse(args) {
-        Ok(options) => options,
-        Err(detail) => {
-            eprintln!("site_build: {detail}\n{}", usage());
-            return 2;
-        }
-    };
-    match run(&options) {
-        Ok(()) => 0,
-        Err(error) => {
-            eprintln!("site_build: {error}");
-            1
-        }
-    }
-}
-
-/// The usage line shown for a rejected invocation.
-#[must_use]
-#[inline]
-pub fn usage() -> String {
-    let mut line = String::from("usage: site_build --mdbook FILE --book FILE --summary FILE");
-    line.push_str(" --manifest FILE --out DIR [--api-tree DIR --api-summary FILE]");
-    line
 }
 
 /// A rejected command line.
@@ -333,6 +304,39 @@ impl From<PathIoError> for BuildError {
     fn from(error: PathIoError) -> Self {
         Self::Io(error)
     }
+}
+
+/// Runs `site_build` with the arguments after its name and returns the exit code.
+#[must_use]
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{}", usage());
+        return 0;
+    }
+    let options = match parse(args) {
+        Ok(options) => options,
+        Err(detail) => {
+            eprintln!("site_build: {detail}\n{}", usage());
+            return 2;
+        }
+    };
+    match run(&options) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("site_build: {error}");
+            1
+        }
+    }
+}
+
+/// The usage line shown for a rejected invocation.
+#[must_use]
+#[inline]
+pub fn usage() -> String {
+    let mut line = String::from("usage: site_build --mdbook FILE --book FILE --summary FILE");
+    line.push_str(" --manifest FILE --out DIR [--api-tree DIR --api-summary FILE]");
+    line
 }
 
 /// Parses argv into inputs.
@@ -667,7 +671,3 @@ fn absolute(path: &str) -> PathBuf {
         Err(_) => candidate,
     }
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

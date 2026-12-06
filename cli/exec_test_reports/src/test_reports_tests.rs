@@ -19,6 +19,16 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Instant;
 
+const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
+
+struct EmptyReports;
+
+impl dx_bep::ArtifactReader for EmptyReports {
+    fn read_artifact(&self, _path: &Path) -> io::Result<Vec<u8>> {
+        Ok(b"\n".to_vec())
+    }
+}
+
 #[test]
 fn log_tail_keeps_last_forty_lines() {
     let text: String = (1i32..=50i32)
@@ -124,8 +134,6 @@ fn a_path_outside_the_build_directory_keeps_its_file_name() {
     );
     assert_eq!(stable_exec_path(Path::new("test.xml")), "test.xml");
 }
-
-const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
 
 #[test]
 fn a_testlogs_path_keeps_its_package_and_identity() {
@@ -362,14 +370,6 @@ fn an_outcome_that_fails_to_build_ends_the_stream_once() {
         .collect();
     assert_eq!(kinds, ["error", "command_finished"], "{events:?}");
     assert_eq!(events[0]["code"], "invalid_result");
-}
-
-struct EmptyReports;
-
-impl dx_bep::ArtifactReader for EmptyReports {
-    fn read_artifact(&self, _path: &Path) -> io::Result<Vec<u8>> {
-        Ok(b"\n".to_vec())
-    }
 }
 
 fn coverage_run(statuses: &[(&str, &str)]) -> TestEvents {

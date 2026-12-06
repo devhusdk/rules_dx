@@ -2,13 +2,17 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::fmt::Write as _;
-use std::fs;
 
 use alloc::collections::btree_map;
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool;
+use std::fs;
+
 use rustdoc_types::{
     Crate, FORMAT_VERSION, GenericArg, GenericArgs, GenericBound, GenericParamDef,
     GenericParamDefKind, Generics, Id, Item, ItemEnum, MacroKind, Path, StructKind, Term,
@@ -41,6 +45,536 @@ pub struct Source {
     pub file: String,
     /// Generated.
     pub generated: bool,
+}
+
+type Pos = (String, u64, u64);
+
+struct Ref {
+    id: Id,
+    fallback: String,
+}
+
+struct Entry {
+    base: String,
+    rank: u8,
+    tag: &'static str,
+    forced: bool,
+    pos: Pos,
+    symbol: Symbol,
+    owner: Option<Id>,
+    implements: Vec<Ref>,
+    relations: bool,
+}
+
+struct AliasCand {
+    base: String,
+    rank: u8,
+    tag: &'static str,
+    pos: Pos,
+    target: Id,
+    glob: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Cand<'x> {
+    Entry(usize, &'x Entry),
+    Alias(usize, &'x AliasCand),
+}
+
+type FinalIds = (BTreeMap<usize, String>, BTreeMap<usize, String>);
+
+struct Walker<'a> {
+    krate: &'a Crate,
+    prefix: String,
+    sources: &'a [Source],
+    canonical: BTreeMap<Id, usize>,
+    entries: Vec<Entry>,
+    uses: VecDeque<(Id, Vec<String>, bool)>,
+    globs: VecDeque<(Id, Vec<String>, bool)>,
+    seen: BTreeSet<(Id, Vec<String>)>,
+    aliases: Vec<AliasCand>,
+}
+
+impl<'a> Walker<'a> {
+    fn alias_or_define(
+        &mut self,
+        target: &'a Item,
+        path: &[String],
+        name: &str,
+        use_item: &Item,
+        glob: bool,
+    ) -> Result<(), String> {
+        if let Some(&idx) = self.canonical.get(&target.id) {
+            let canonical = self
+                .entries
+                .get(idx)
+                .ok_or_else(|| format!("entry index {idx} out of range"))?;
+            let bang = if canonical.base.ends_with('!') {
+                "!"
+            } else {
+                ""
+            };
+            let mut qualified = path.to_vec();
+            qualified.push(format!("{name}{bang}"));
+            let base = self.id(&qualified);
+            if base != canonical.base {
+                let alias = AliasCand {
+                    base,
+                    rank: canonical.rank,
+                    tag: canonical.tag,
+                    pos: self.pos(use_item),
+                    target: target.id,
+                    glob,
+                };
+                self.aliases.push(alias);
+            }
+            return Ok(());
+        }
+        if matches!(target.inner, ItemEnum::Variant(_)) {
+            return self.member(target, path, None, SymbolKind::EnumVariant);
+        }
+        self.define(target, path, name)
+    }
+
+    fn define(&mut self, item: &'a Item, path: &[String], name: &str) -> Result<(), String> {
+        if self.canonical.contains_key(&item.id) {
+            return Ok(());
+        }
+        let Some(kind) = kind_of(&item.inner) else {
+            return Ok(());
+        };
+        let segment = match item.inner {
+            ItemEnum::Macro(_) => format!("{name}!"),
+            ItemEnum::ProcMacro(ref proc_macro) if proc_macro.kind == MacroKind::Bang => {
+                format!("{name}!")
+            }
+            ItemEnum::Module(_)
+            | ItemEnum::ExternCrate { .. }
+            | ItemEnum::Use(_)
+            | ItemEnum::Union(_)
+            | ItemEnum::Struct(_)
+            | ItemEnum::StructField(_)
+            | ItemEnum::Enum(_)
+            | ItemEnum::Variant(_)
+            | ItemEnum::Function(_)
+            | ItemEnum::Trait(_)
+            | ItemEnum::TraitAlias(_)
+            | ItemEnum::Impl(_)
+            | ItemEnum::TypeAlias(_)
+            | ItemEnum::Constant { .. }
+            | ItemEnum::Static(_)
+            | ItemEnum::ExternType
+            | ItemEnum::ProcMacro(_)
+            | ItemEnum::Primitive(_)
+            | ItemEnum::AssocConst { .. }
+            | ItemEnum::AssocType { .. } => name.to_owned(),
+        };
+        let mut qualified = path.to_vec();
+        qualified.push(segment);
+        let (rank, tag) = item_namespace(&item.inner);
+        let base = self.id(&qualified);
+        let signature = signature(item, name);
+        let idx = self.push(item, base, (rank, tag), kind, signature, None)?;
+        self.canonical.insert(item.id, idx);
+        match item.inner {
+            ItemEnum::Module(_) => self.module(item.id, &qualified)?,
+            ItemEnum::Struct(ref data) => {
+                if let StructKind::Plain { fields, .. } = &data.kind {
+                    self.fields(fields, &qualified, item.id)?;
+                }
+                self.impls(&data.impls, &qualified, item.id)?;
+            }
+            ItemEnum::Union(ref data) => {
+                self.fields(&data.fields, &qualified, item.id)?;
+                self.impls(&data.impls, &qualified, item.id)?;
+            }
+            ItemEnum::Enum(ref data) => {
+                for variant in &data.variants {
+                    if let Some(variant) = self.item(*variant) {
+                        self.member(variant, &qualified, Some(item.id), SymbolKind::EnumVariant)?;
+                    }
+                }
+                self.impls(&data.impls, &qualified, item.id)?;
+            }
+            ItemEnum::Trait(ref data) => {
+                for child in &data.items {
+                    if let Some(child) = self.item(*child)
+                        && let Some(kind) = member_kind(&child.inner)
+                    {
+                        self.member(child, &qualified, Some(item.id), kind)?;
+                    }
+                }
+            }
+            ItemEnum::ExternCrate { .. }
+            | ItemEnum::Use(_)
+            | ItemEnum::StructField(_)
+            | ItemEnum::Variant(_)
+            | ItemEnum::Function(_)
+            | ItemEnum::TraitAlias(_)
+            | ItemEnum::Impl(_)
+            | ItemEnum::TypeAlias(_)
+            | ItemEnum::Constant { .. }
+            | ItemEnum::Static(_)
+            | ItemEnum::ExternType
+            | ItemEnum::Macro(_)
+            | ItemEnum::ProcMacro(_)
+            | ItemEnum::Primitive(_)
+            | ItemEnum::AssocConst { .. }
+            | ItemEnum::AssocType { .. } => {}
+        }
+        Ok(())
+    }
+
+    fn fields(&mut self, fields: &[Id], path: &[String], owner: Id) -> Result<(), String> {
+        for field in fields {
+            if let Some(field) = self.item(*field).filter(|field| is_public(field)) {
+                self.member(field, path, Some(owner), SymbolKind::Field)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Result<Vec<Symbol>, String> {
+        let Walker {
+            entries,
+            aliases,
+            canonical,
+            krate: _krate,
+            prefix: _prefix,
+            sources: _sources,
+            uses: _uses,
+            globs: _globs,
+            seen: _seen,
+        } = self;
+        let (final_entry, final_alias) = assign_ids(&entries, &aliases)?;
+        if final_entry.len() != entries.len() {
+            return Err("an entry was left without a final id".to_owned());
+        }
+        let resolve = |id: &Id| {
+            let index = canonical.get(id)?;
+            final_entry.get(index).cloned()
+        };
+        let mut reexported: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+        for (index, alias) in aliases.iter().enumerate() {
+            if let (Some(id), Some(&target)) =
+                (final_alias.get(&index), canonical.get(&alias.target))
+            {
+                reexported.entry(target).or_default().insert(id.clone());
+            }
+        }
+        let mut symbols = Vec::with_capacity(entries.len());
+        for (index, entry) in entries.into_iter().enumerate() {
+            let mut symbol = entry.symbol;
+            symbol.id = final_entry
+                .get(&index)
+                .cloned()
+                .ok_or_else(|| format!("entry {index} has no final id"))?;
+            let member_of: Vec<String> = entry.owner.iter().filter_map(&resolve).collect();
+            let implements: BTreeSet<String> = entry
+                .implements
+                .iter()
+                .map(|r| resolve(&r.id).unwrap_or_else(|| r.fallback.clone()))
+                .collect();
+            let reexported_as: Vec<String> = reexported
+                .remove(&index)
+                .map(|set| set.into_iter().collect())
+                .unwrap_or_default();
+            if entry.relations
+                || !member_of.is_empty()
+                || !implements.is_empty()
+                || !reexported_as.is_empty()
+            {
+                symbol.relations = Some(Relations {
+                    member_of,
+                    implements: implements.into_iter().collect(),
+                    reexported_as,
+                });
+            }
+            symbols.push(symbol);
+        }
+        symbols.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(symbols)
+    }
+
+    fn glob_symbol(
+        &mut self,
+        item: &'a Item,
+        import: &rustdoc_types::Use,
+        path: &[String],
+    ) -> Result<(), String> {
+        let source = import.source.trim_end_matches("::*");
+        let tail = source.rsplit("::").next().unwrap_or("");
+        let last = if tail.is_empty() { "glob" } else { tail };
+        let mut qualified = path.to_vec();
+        qualified.push(last.to_owned());
+        let base = self.id(&qualified);
+        let idx = self.push(
+            item,
+            base,
+            (3, "glob"),
+            SymbolKind::Unspecified,
+            format!("pub use {source}::*;"),
+            None,
+        )?;
+        self.entries
+            .get_mut(idx)
+            .ok_or_else(|| format!("entry index {idx} out of range"))?
+            .forced = true;
+        Ok(())
+    }
+
+    fn id(&self, qualified: &[String]) -> String {
+        format!("{}{}", self.prefix, qualified.join("."))
+    }
+
+    fn impls(&mut self, impls: &[Id], path: &[String], owner: Id) -> Result<(), String> {
+        let mut implements = Vec::new();
+        for id in impls {
+            let Some(ItemEnum::Impl(block)) = self.item(*id).map(|item| &item.inner) else {
+                continue;
+            };
+            if block.is_synthetic || block.blanket_impl.is_some() || block.is_negative {
+                continue;
+            }
+            if let Some(trait_) = block.trait_.as_ref() {
+                implements.push(self.path_ref(trait_));
+                continue;
+            }
+            for child in &block.items {
+                let Some(child) = self.item(*child).filter(|child| is_public(child)) else {
+                    continue;
+                };
+                if let Some(kind) = member_kind(&child.inner) {
+                    self.member(child, path, Some(owner), kind)?;
+                }
+            }
+        }
+        if let Some(&idx) = self.canonical.get(&owner) {
+            let entry = self
+                .entries
+                .get_mut(idx)
+                .ok_or_else(|| format!("entry index {idx} out of range"))?;
+            entry.implements = implements;
+            entry.relations = true;
+        }
+        Ok(())
+    }
+
+    fn item(&self, id: Id) -> Option<&'a Item> {
+        self.krate.index.get(&id)
+    }
+
+    fn member(
+        &mut self,
+        item: &'a Item,
+        path: &[String],
+        owner: Option<Id>,
+        kind: SymbolKind,
+    ) -> Result<(), String> {
+        let Some(name) = item.name.as_deref() else {
+            return Ok(());
+        };
+        if self.canonical.contains_key(&item.id) {
+            return Ok(());
+        }
+        let mut qualified = path.to_vec();
+        qualified.push(name.to_owned());
+        let base = self.id(&qualified);
+        let namespace = member_namespace(kind);
+        let idx = self.push(item, base, namespace, kind, signature(item, name), owner)?;
+        self.canonical.insert(item.id, idx);
+        Ok(())
+    }
+
+    fn module(&mut self, id: Id, path: &[String]) -> Result<(), String> {
+        let Some(ItemEnum::Module(module)) = self.item(id).map(|item| &item.inner) else {
+            return Ok(());
+        };
+        for child in &module.items {
+            let Some(item) = self.item(*child) else {
+                continue;
+            };
+            if !is_public(item) {
+                continue;
+            }
+            if matches!(item.inner, ItemEnum::Use(_)) {
+                self.queue_use(*child, path.to_vec(), false);
+            } else if let Some(name) = item.name.clone() {
+                self.define(item, path, &name)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn path_ref(&self, path: &Path) -> Ref {
+        let split = self.krate.paths.get(&path.id).and_then(|summary| {
+            summary
+                .path
+                .split_first()
+                .filter(|&(_, rest)| !rest.is_empty())
+                .map(|(first, rest)| (summary.crate_id, first, rest))
+        });
+        let fallback = match split {
+            Some((0, _, rest)) => format!("{}{}", self.prefix, rest.join(".")),
+            Some((_, first, rest)) => format!("rust:{first}:{}", rest.join(".")),
+            None => format!("rust::{}", path.path.replace("::", ".")),
+        };
+        Ref {
+            id: path.id,
+            fallback,
+        }
+    }
+
+    fn pos(&self, item: &Item) -> Pos {
+        match item.span.as_ref() {
+            Some(span) => {
+                let span_file = span.filename.to_string_lossy();
+                let file = map_source(self.sources, &span_file)
+                    .map_or_else(|| span_file.to_string(), |(mapped, _)| mapped);
+                (
+                    file,
+                    u64::try_from(span.begin.0).unwrap_or(u64::MAX),
+                    u64::try_from(span.begin.1).unwrap_or(u64::MAX),
+                )
+            }
+            None => (String::new(), 0, 0),
+        }
+    }
+
+    fn push(
+        &mut self,
+        item: &Item,
+        base: String,
+        (rank, tag): (u8, &'static str),
+        kind: SymbolKind,
+        signature_text: String,
+        owner: Option<Id>,
+    ) -> Result<usize, String> {
+        let source = self.source(item)?;
+        let symbol = Symbol {
+            kind: i32::from(kind),
+            signature_text,
+            doc_markdown: item.docs.clone().unwrap_or_default(),
+            source,
+            visibility: i32::from(Visibility::Public),
+            ..Symbol::default()
+        };
+        self.entries.push(Entry {
+            base,
+            rank,
+            tag,
+            forced: false,
+            pos: self.pos(item),
+            symbol,
+            owner,
+            implements: Vec::new(),
+            relations: false,
+        });
+        Ok(self.entries.len() - 1)
+    }
+
+    fn queue_use(&mut self, id: Id, path: Vec<String>, via_glob: bool) {
+        let Some(ItemEnum::Use(import)) = self.item(id).map(|item| &item.inner) else {
+            return;
+        };
+        if !self.seen.insert((id, path.clone())) {
+            return;
+        }
+        if import.is_glob {
+            self.globs.push_back((id, path, via_glob));
+        } else {
+            self.uses.push_back((id, path, via_glob));
+        }
+    }
+
+    fn resolve_uses(&mut self) -> Result<(), String> {
+        while let Some((use_id, path, via_glob)) =
+            self.uses.pop_front().or_else(|| self.globs.pop_front())
+        {
+            let Some(item) = self.item(use_id) else {
+                continue;
+            };
+            let ItemEnum::Use(import) = &item.inner else {
+                continue;
+            };
+            let target = import.id.and_then(|id| self.item(id));
+            if import.is_glob {
+                let local = target.filter(|target| target.crate_id == 0);
+                match local.map(|target| &target.inner) {
+                    Some(ItemEnum::Module(module)) => {
+                        for child in &module.items {
+                            let Some(child) = self.item(*child).filter(|child| is_public(child))
+                            else {
+                                continue;
+                            };
+                            if matches!(child.inner, ItemEnum::Use(_)) {
+                                self.queue_use(child.id, path.clone(), true);
+                            } else if let Some(name) = child.name.clone() {
+                                self.alias_or_define(child, &path, &name, item, true)?;
+                            }
+                        }
+                    }
+                    Some(ItemEnum::Enum(data)) => {
+                        for variant in &data.variants {
+                            let Some(variant) = self.item(*variant) else {
+                                continue;
+                            };
+                            if let Some(name) = variant.name.clone() {
+                                self.alias_or_define(variant, &path, &name, item, true)?;
+                            }
+                        }
+                    }
+                    _ => self.glob_symbol(item, import, &path)?,
+                }
+                continue;
+            }
+            match target {
+                Some(target) if target.crate_id == 0 => {
+                    self.alias_or_define(target, &path, &import.name, item, via_glob)?;
+                }
+                _ => {
+                    let mut qualified = path.clone();
+                    qualified.push(import.name.clone());
+                    let base = self.id(&qualified);
+                    let last = import.source.rsplit("::").next().unwrap_or("");
+                    let signature = if last == import.name {
+                        format!("pub use {};", import.source)
+                    } else {
+                        format!("pub use {} as {};", import.source, import.name)
+                    };
+                    let summary = import.id.and_then(|id| self.krate.paths.get(&id));
+                    let kind = summary.map_or(SymbolKind::Unspecified, |summary| {
+                        summary_kind(summary.kind)
+                    });
+                    let namespace =
+                        summary.map_or((3, "item"), |summary| summary_namespace(summary.kind));
+                    self.push(item, base, namespace, kind, signature, None)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn source(&self, item: &Item) -> Result<Option<SourceRef>, String> {
+        if item.crate_id != 0 {
+            return Ok(None);
+        }
+        let Some(span) = item.span.as_ref() else {
+            return Ok(None);
+        };
+        let span_file = span.filename.to_string_lossy();
+        let (file, generated) = map_source(self.sources, &span_file).ok_or_else(|| {
+            format!(
+                "source '{span_file}' of '{}' is not a crate source",
+                item_label(item)
+            )
+        })?;
+        Ok(Some(SourceRef {
+            file,
+            line: u64::try_from(span.begin.0).unwrap_or(u64::MAX),
+            generated,
+        }))
+    }
 }
 
 /// Runs `rust_extract` with the arguments after its name and returns the exit code.
@@ -246,40 +780,6 @@ pub fn extract(
     })
 }
 
-type Pos = (String, u64, u64);
-
-struct Ref {
-    id: Id,
-    fallback: String,
-}
-
-struct Entry {
-    base: String,
-    rank: u8,
-    tag: &'static str,
-    forced: bool,
-    pos: Pos,
-    symbol: Symbol,
-    owner: Option<Id>,
-    implements: Vec<Ref>,
-    relations: bool,
-}
-
-struct AliasCand {
-    base: String,
-    rank: u8,
-    tag: &'static str,
-    pos: Pos,
-    target: Id,
-    glob: bool,
-}
-
-#[derive(Clone, Copy)]
-enum Cand<'x> {
-    Entry(usize, &'x Entry),
-    Alias(usize, &'x AliasCand),
-}
-
 fn kept_aliases(aliases: &[AliasCand]) -> BTreeMap<(&str, Id), (usize, &AliasCand)> {
     let mut kept: BTreeMap<(&str, Id), (usize, &AliasCand)> = BTreeMap::new();
     for (index, alias) in aliases.iter().enumerate() {
@@ -336,8 +836,6 @@ fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, String>
     }
     Ok(survivors)
 }
-
-type FinalIds = (BTreeMap<usize, String>, BTreeMap<usize, String>);
 
 fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, String> {
     let kept = kept_aliases(aliases);
@@ -399,500 +897,6 @@ fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, Stri
         }
     }
     Ok((final_entry, final_alias))
-}
-
-struct Walker<'a> {
-    krate: &'a Crate,
-    prefix: String,
-    sources: &'a [Source],
-    canonical: BTreeMap<Id, usize>,
-    entries: Vec<Entry>,
-    uses: VecDeque<(Id, Vec<String>, bool)>,
-    globs: VecDeque<(Id, Vec<String>, bool)>,
-    seen: BTreeSet<(Id, Vec<String>)>,
-    aliases: Vec<AliasCand>,
-}
-
-impl<'a> Walker<'a> {
-    fn item(&self, id: Id) -> Option<&'a Item> {
-        self.krate.index.get(&id)
-    }
-
-    fn queue_use(&mut self, id: Id, path: Vec<String>, via_glob: bool) {
-        let Some(ItemEnum::Use(import)) = self.item(id).map(|item| &item.inner) else {
-            return;
-        };
-        if !self.seen.insert((id, path.clone())) {
-            return;
-        }
-        if import.is_glob {
-            self.globs.push_back((id, path, via_glob));
-        } else {
-            self.uses.push_back((id, path, via_glob));
-        }
-    }
-
-    fn module(&mut self, id: Id, path: &[String]) -> Result<(), String> {
-        let Some(ItemEnum::Module(module)) = self.item(id).map(|item| &item.inner) else {
-            return Ok(());
-        };
-        for child in &module.items {
-            let Some(item) = self.item(*child) else {
-                continue;
-            };
-            if !is_public(item) {
-                continue;
-            }
-            if matches!(item.inner, ItemEnum::Use(_)) {
-                self.queue_use(*child, path.to_vec(), false);
-            } else if let Some(name) = item.name.clone() {
-                self.define(item, path, &name)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn define(&mut self, item: &'a Item, path: &[String], name: &str) -> Result<(), String> {
-        if self.canonical.contains_key(&item.id) {
-            return Ok(());
-        }
-        let Some(kind) = kind_of(&item.inner) else {
-            return Ok(());
-        };
-        let segment = match item.inner {
-            ItemEnum::Macro(_) => format!("{name}!"),
-            ItemEnum::ProcMacro(ref proc_macro) if proc_macro.kind == MacroKind::Bang => {
-                format!("{name}!")
-            }
-            ItemEnum::Module(_)
-            | ItemEnum::ExternCrate { .. }
-            | ItemEnum::Use(_)
-            | ItemEnum::Union(_)
-            | ItemEnum::Struct(_)
-            | ItemEnum::StructField(_)
-            | ItemEnum::Enum(_)
-            | ItemEnum::Variant(_)
-            | ItemEnum::Function(_)
-            | ItemEnum::Trait(_)
-            | ItemEnum::TraitAlias(_)
-            | ItemEnum::Impl(_)
-            | ItemEnum::TypeAlias(_)
-            | ItemEnum::Constant { .. }
-            | ItemEnum::Static(_)
-            | ItemEnum::ExternType
-            | ItemEnum::ProcMacro(_)
-            | ItemEnum::Primitive(_)
-            | ItemEnum::AssocConst { .. }
-            | ItemEnum::AssocType { .. } => name.to_owned(),
-        };
-        let mut qualified = path.to_vec();
-        qualified.push(segment);
-        let (rank, tag) = item_namespace(&item.inner);
-        let base = self.id(&qualified);
-        let signature = signature(item, name);
-        let idx = self.push(item, base, (rank, tag), kind, signature, None)?;
-        self.canonical.insert(item.id, idx);
-        match item.inner {
-            ItemEnum::Module(_) => self.module(item.id, &qualified)?,
-            ItemEnum::Struct(ref data) => {
-                if let StructKind::Plain { fields, .. } = &data.kind {
-                    self.fields(fields, &qualified, item.id)?;
-                }
-                self.impls(&data.impls, &qualified, item.id)?;
-            }
-            ItemEnum::Union(ref data) => {
-                self.fields(&data.fields, &qualified, item.id)?;
-                self.impls(&data.impls, &qualified, item.id)?;
-            }
-            ItemEnum::Enum(ref data) => {
-                for variant in &data.variants {
-                    if let Some(variant) = self.item(*variant) {
-                        self.member(variant, &qualified, Some(item.id), SymbolKind::EnumVariant)?;
-                    }
-                }
-                self.impls(&data.impls, &qualified, item.id)?;
-            }
-            ItemEnum::Trait(ref data) => {
-                for child in &data.items {
-                    if let Some(child) = self.item(*child)
-                        && let Some(kind) = member_kind(&child.inner)
-                    {
-                        self.member(child, &qualified, Some(item.id), kind)?;
-                    }
-                }
-            }
-            ItemEnum::ExternCrate { .. }
-            | ItemEnum::Use(_)
-            | ItemEnum::StructField(_)
-            | ItemEnum::Variant(_)
-            | ItemEnum::Function(_)
-            | ItemEnum::TraitAlias(_)
-            | ItemEnum::Impl(_)
-            | ItemEnum::TypeAlias(_)
-            | ItemEnum::Constant { .. }
-            | ItemEnum::Static(_)
-            | ItemEnum::ExternType
-            | ItemEnum::Macro(_)
-            | ItemEnum::ProcMacro(_)
-            | ItemEnum::Primitive(_)
-            | ItemEnum::AssocConst { .. }
-            | ItemEnum::AssocType { .. } => {}
-        }
-        Ok(())
-    }
-
-    fn fields(&mut self, fields: &[Id], path: &[String], owner: Id) -> Result<(), String> {
-        for field in fields {
-            if let Some(field) = self.item(*field).filter(|field| is_public(field)) {
-                self.member(field, path, Some(owner), SymbolKind::Field)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn impls(&mut self, impls: &[Id], path: &[String], owner: Id) -> Result<(), String> {
-        let mut implements = Vec::new();
-        for id in impls {
-            let Some(ItemEnum::Impl(block)) = self.item(*id).map(|item| &item.inner) else {
-                continue;
-            };
-            if block.is_synthetic || block.blanket_impl.is_some() || block.is_negative {
-                continue;
-            }
-            if let Some(trait_) = block.trait_.as_ref() {
-                implements.push(self.path_ref(trait_));
-                continue;
-            }
-            for child in &block.items {
-                let Some(child) = self.item(*child).filter(|child| is_public(child)) else {
-                    continue;
-                };
-                if let Some(kind) = member_kind(&child.inner) {
-                    self.member(child, path, Some(owner), kind)?;
-                }
-            }
-        }
-        if let Some(&idx) = self.canonical.get(&owner) {
-            let entry = self
-                .entries
-                .get_mut(idx)
-                .ok_or_else(|| format!("entry index {idx} out of range"))?;
-            entry.implements = implements;
-            entry.relations = true;
-        }
-        Ok(())
-    }
-
-    fn member(
-        &mut self,
-        item: &'a Item,
-        path: &[String],
-        owner: Option<Id>,
-        kind: SymbolKind,
-    ) -> Result<(), String> {
-        let Some(name) = item.name.as_deref() else {
-            return Ok(());
-        };
-        if self.canonical.contains_key(&item.id) {
-            return Ok(());
-        }
-        let mut qualified = path.to_vec();
-        qualified.push(name.to_owned());
-        let base = self.id(&qualified);
-        let namespace = member_namespace(kind);
-        let idx = self.push(item, base, namespace, kind, signature(item, name), owner)?;
-        self.canonical.insert(item.id, idx);
-        Ok(())
-    }
-
-    fn push(
-        &mut self,
-        item: &Item,
-        base: String,
-        (rank, tag): (u8, &'static str),
-        kind: SymbolKind,
-        signature_text: String,
-        owner: Option<Id>,
-    ) -> Result<usize, String> {
-        let source = self.source(item)?;
-        let symbol = Symbol {
-            kind: i32::from(kind),
-            signature_text,
-            doc_markdown: item.docs.clone().unwrap_or_default(),
-            source,
-            visibility: i32::from(Visibility::Public),
-            ..Symbol::default()
-        };
-        self.entries.push(Entry {
-            base,
-            rank,
-            tag,
-            forced: false,
-            pos: self.pos(item),
-            symbol,
-            owner,
-            implements: Vec::new(),
-            relations: false,
-        });
-        Ok(self.entries.len() - 1)
-    }
-
-    fn pos(&self, item: &Item) -> Pos {
-        match item.span.as_ref() {
-            Some(span) => {
-                let span_file = span.filename.to_string_lossy();
-                let file = map_source(self.sources, &span_file)
-                    .map_or_else(|| span_file.to_string(), |(mapped, _)| mapped);
-                (
-                    file,
-                    u64::try_from(span.begin.0).unwrap_or(u64::MAX),
-                    u64::try_from(span.begin.1).unwrap_or(u64::MAX),
-                )
-            }
-            None => (String::new(), 0, 0),
-        }
-    }
-
-    fn source(&self, item: &Item) -> Result<Option<SourceRef>, String> {
-        if item.crate_id != 0 {
-            return Ok(None);
-        }
-        let Some(span) = item.span.as_ref() else {
-            return Ok(None);
-        };
-        let span_file = span.filename.to_string_lossy();
-        let (file, generated) = map_source(self.sources, &span_file).ok_or_else(|| {
-            format!(
-                "source '{span_file}' of '{}' is not a crate source",
-                item_label(item)
-            )
-        })?;
-        Ok(Some(SourceRef {
-            file,
-            line: u64::try_from(span.begin.0).unwrap_or(u64::MAX),
-            generated,
-        }))
-    }
-
-    fn resolve_uses(&mut self) -> Result<(), String> {
-        while let Some((use_id, path, via_glob)) =
-            self.uses.pop_front().or_else(|| self.globs.pop_front())
-        {
-            let Some(item) = self.item(use_id) else {
-                continue;
-            };
-            let ItemEnum::Use(import) = &item.inner else {
-                continue;
-            };
-            let target = import.id.and_then(|id| self.item(id));
-            if import.is_glob {
-                let local = target.filter(|target| target.crate_id == 0);
-                match local.map(|target| &target.inner) {
-                    Some(ItemEnum::Module(module)) => {
-                        for child in &module.items {
-                            let Some(child) = self.item(*child).filter(|child| is_public(child))
-                            else {
-                                continue;
-                            };
-                            if matches!(child.inner, ItemEnum::Use(_)) {
-                                self.queue_use(child.id, path.clone(), true);
-                            } else if let Some(name) = child.name.clone() {
-                                self.alias_or_define(child, &path, &name, item, true)?;
-                            }
-                        }
-                    }
-                    Some(ItemEnum::Enum(data)) => {
-                        for variant in &data.variants {
-                            let Some(variant) = self.item(*variant) else {
-                                continue;
-                            };
-                            if let Some(name) = variant.name.clone() {
-                                self.alias_or_define(variant, &path, &name, item, true)?;
-                            }
-                        }
-                    }
-                    _ => self.glob_symbol(item, import, &path)?,
-                }
-                continue;
-            }
-            match target {
-                Some(target) if target.crate_id == 0 => {
-                    self.alias_or_define(target, &path, &import.name, item, via_glob)?;
-                }
-                _ => {
-                    let mut qualified = path.clone();
-                    qualified.push(import.name.clone());
-                    let base = self.id(&qualified);
-                    let last = import.source.rsplit("::").next().unwrap_or("");
-                    let signature = if last == import.name {
-                        format!("pub use {};", import.source)
-                    } else {
-                        format!("pub use {} as {};", import.source, import.name)
-                    };
-                    let summary = import.id.and_then(|id| self.krate.paths.get(&id));
-                    let kind = summary.map_or(SymbolKind::Unspecified, |summary| {
-                        summary_kind(summary.kind)
-                    });
-                    let namespace =
-                        summary.map_or((3, "item"), |summary| summary_namespace(summary.kind));
-                    self.push(item, base, namespace, kind, signature, None)?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn glob_symbol(
-        &mut self,
-        item: &'a Item,
-        import: &rustdoc_types::Use,
-        path: &[String],
-    ) -> Result<(), String> {
-        let source = import.source.trim_end_matches("::*");
-        let tail = source.rsplit("::").next().unwrap_or("");
-        let last = if tail.is_empty() { "glob" } else { tail };
-        let mut qualified = path.to_vec();
-        qualified.push(last.to_owned());
-        let base = self.id(&qualified);
-        let idx = self.push(
-            item,
-            base,
-            (3, "glob"),
-            SymbolKind::Unspecified,
-            format!("pub use {source}::*;"),
-            None,
-        )?;
-        self.entries
-            .get_mut(idx)
-            .ok_or_else(|| format!("entry index {idx} out of range"))?
-            .forced = true;
-        Ok(())
-    }
-
-    fn alias_or_define(
-        &mut self,
-        target: &'a Item,
-        path: &[String],
-        name: &str,
-        use_item: &Item,
-        glob: bool,
-    ) -> Result<(), String> {
-        if let Some(&idx) = self.canonical.get(&target.id) {
-            let canonical = self
-                .entries
-                .get(idx)
-                .ok_or_else(|| format!("entry index {idx} out of range"))?;
-            let bang = if canonical.base.ends_with('!') {
-                "!"
-            } else {
-                ""
-            };
-            let mut qualified = path.to_vec();
-            qualified.push(format!("{name}{bang}"));
-            let base = self.id(&qualified);
-            if base != canonical.base {
-                let alias = AliasCand {
-                    base,
-                    rank: canonical.rank,
-                    tag: canonical.tag,
-                    pos: self.pos(use_item),
-                    target: target.id,
-                    glob,
-                };
-                self.aliases.push(alias);
-            }
-            return Ok(());
-        }
-        if matches!(target.inner, ItemEnum::Variant(_)) {
-            return self.member(target, path, None, SymbolKind::EnumVariant);
-        }
-        self.define(target, path, name)
-    }
-
-    fn id(&self, qualified: &[String]) -> String {
-        format!("{}{}", self.prefix, qualified.join("."))
-    }
-
-    fn path_ref(&self, path: &Path) -> Ref {
-        let split = self.krate.paths.get(&path.id).and_then(|summary| {
-            summary
-                .path
-                .split_first()
-                .filter(|&(_, rest)| !rest.is_empty())
-                .map(|(first, rest)| (summary.crate_id, first, rest))
-        });
-        let fallback = match split {
-            Some((0, _, rest)) => format!("{}{}", self.prefix, rest.join(".")),
-            Some((_, first, rest)) => format!("rust:{first}:{}", rest.join(".")),
-            None => format!("rust::{}", path.path.replace("::", ".")),
-        };
-        Ref {
-            id: path.id,
-            fallback,
-        }
-    }
-
-    fn finish(self) -> Result<Vec<Symbol>, String> {
-        let Walker {
-            entries,
-            aliases,
-            canonical,
-            krate: _krate,
-            prefix: _prefix,
-            sources: _sources,
-            uses: _uses,
-            globs: _globs,
-            seen: _seen,
-        } = self;
-        let (final_entry, final_alias) = assign_ids(&entries, &aliases)?;
-        if final_entry.len() != entries.len() {
-            return Err("an entry was left without a final id".to_owned());
-        }
-        let resolve = |id: &Id| {
-            let index = canonical.get(id)?;
-            final_entry.get(index).cloned()
-        };
-        let mut reexported: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
-        for (index, alias) in aliases.iter().enumerate() {
-            if let (Some(id), Some(&target)) =
-                (final_alias.get(&index), canonical.get(&alias.target))
-            {
-                reexported.entry(target).or_default().insert(id.clone());
-            }
-        }
-        let mut symbols = Vec::with_capacity(entries.len());
-        for (index, entry) in entries.into_iter().enumerate() {
-            let mut symbol = entry.symbol;
-            symbol.id = final_entry
-                .get(&index)
-                .cloned()
-                .ok_or_else(|| format!("entry {index} has no final id"))?;
-            let member_of: Vec<String> = entry.owner.iter().filter_map(&resolve).collect();
-            let implements: BTreeSet<String> = entry
-                .implements
-                .iter()
-                .map(|r| resolve(&r.id).unwrap_or_else(|| r.fallback.clone()))
-                .collect();
-            let reexported_as: Vec<String> = reexported
-                .remove(&index)
-                .map(|set| set.into_iter().collect())
-                .unwrap_or_default();
-            if entry.relations
-                || !member_of.is_empty()
-                || !implements.is_empty()
-                || !reexported_as.is_empty()
-            {
-                symbol.relations = Some(Relations {
-                    member_of,
-                    implements: implements.into_iter().collect(),
-                    reexported_as,
-                });
-            }
-            symbols.push(symbol);
-        }
-        symbols.sort_by(|a, b| a.id.cmp(&b.id));
-        Ok(symbols)
-    }
 }
 
 fn is_public(item: &Item) -> bool {
@@ -1564,7 +1568,3 @@ pub fn ty(type_: &Type) -> String {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

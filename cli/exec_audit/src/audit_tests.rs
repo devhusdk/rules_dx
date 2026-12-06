@@ -10,6 +10,11 @@ use std::path::Path;
 struct Recorder(RefCell<Vec<Vec<String>>>);
 
 impl QueryRunner for Recorder {
+    #[inline]
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
+
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.0.borrow_mut().push(argv.to_vec());
         Ok(QueryResult {
@@ -17,11 +22,6 @@ impl QueryRunner for Recorder {
             stdout: Vec::new(),
             stderr: Vec::new(),
         })
-    }
-
-    #[inline]
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
     }
 }
 

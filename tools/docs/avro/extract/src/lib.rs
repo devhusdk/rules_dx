@@ -1,15 +1,18 @@
+#[cfg(test)]
+mod lib_tests;
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
-use std::path::Path;
 
 use core::error::Error;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
-use serde_json::Value;
+use std::path::Path;
 
+use serde_json::Value;
 const LANGUAGE: &str = "avro";
+
 const KEY_INCOMPLETE: &str = "avro.incomplete";
 
 /// `ArgsError`.
@@ -123,154 +126,6 @@ pub struct Options {
     pub schema_dirs: Vec<(String, String)>,
     /// Schemas.
     pub schemas: Vec<(String, String)>,
-}
-
-/// Run process.
-#[must_use]
-#[inline]
-pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("avro_extract", usage(), parse, run, args)
-}
-
-/// Usage.
-#[must_use]
-#[inline]
-pub const fn usage() -> &'static str {
-    "usage: avro_extract --package NAME --out FILE (--schema FILE=SRC | --schema-dir DIR=SRC)... [--generated SRC]..."
-}
-
-fn pair(flag: &str, value: &str) -> Result<(String, String), ArgsError> {
-    match value.split_once('=') {
-        Some((left, right)) if !left.is_empty() && !right.is_empty() => {
-            Ok((left.to_owned(), right.to_owned()))
-        }
-        _ => Err(ArgsError::NotPair {
-            flag: flag.to_owned(),
-            value: value.to_owned(),
-        }),
-    }
-}
-
-/// Parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
-    let mut flags = documentation_ir::tool::flags(
-        args,
-        &[
-            "--schema",
-            "--schema-dir",
-            "--generated",
-            "--package",
-            "--out",
-        ],
-    )?;
-    let package = flags.one("--package")?;
-    let out = flags.one("--out")?;
-    let schemas: Vec<(String, String)> = flags
-        .many("--schema")
-        .iter()
-        .map(|value| pair("--schema", value))
-        .collect::<Result<_, _>>()?;
-    let schema_dirs: Vec<(String, String)> = flags
-        .many("--schema-dir")
-        .iter()
-        .map(|value| pair("--schema-dir", value))
-        .collect::<Result<_, _>>()?;
-    let generated = flags.many("--generated");
-    let options = Options {
-        generated,
-        out,
-        package,
-        schema_dirs,
-        schemas,
-    };
-    if options.schemas.is_empty() && options.schema_dirs.is_empty() {
-        return Err(ArgsError::NoSchema);
-    }
-    Ok(options)
-}
-
-/// Run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn run(options: &Options) -> Result<(), AvroExtractError> {
-    let mut inputs: Vec<(String, String, String)> = Vec::new();
-    for (file, source) in &options.schemas {
-        let text = path_io::read_to_string(Path::new(file)).map_err(AvroExtractError::Read)?;
-        inputs.push((text, source.clone(), file.clone()));
-    }
-    for (dir, source) in &options.schema_dirs {
-        let files = path_io::read_dir(Path::new(dir)).map_err(AvroExtractError::Read)?;
-        for path in files.iter().filter(|path| {
-            path.extension()
-                .is_some_and(|ext| ext == "avsc" || ext == "avpr")
-        }) {
-            let text = path_io::read_to_string(path).map_err(AvroExtractError::Read)?;
-            inputs.push((text, source.clone(), path.display().to_string()));
-        }
-    }
-    let shard = convert(&inputs, options)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(AvroExtractError::Write)
-}
-
-fn str_of<'a>(value: &'a Value, key: &str) -> &'a str {
-    value.get(key).and_then(Value::as_str).unwrap_or("")
-}
-
-fn split_name(value: &Value, enclosing: &str) -> (String, String) {
-    let name = str_of(value, "name");
-    if let Some((namespace, simple)) = name.rsplit_once('.') {
-        return (namespace.to_owned(), simple.to_owned());
-    }
-    match value.get("namespace").and_then(Value::as_str) {
-        Some(namespace) => (namespace.to_owned(), name.to_owned()),
-        None => (enclosing.to_owned(), name.to_owned()),
-    }
-}
-
-fn full_name(namespace: &str, simple: &str) -> String {
-    if namespace.is_empty() {
-        simple.to_owned()
-    } else {
-        format!("{namespace}.{simple}")
-    }
-}
-
-fn type_text(value: &Value, enclosing: &str) -> String {
-    match value {
-        Value::String(name) => name.clone(),
-        Value::Array(members) => members
-            .iter()
-            .map(|member| type_text(member, enclosing))
-            .collect::<Vec<_>>()
-            .join(" | "),
-        Value::Object(_) => match str_of(value, "type") {
-            "array" => format!(
-                "array<{}>",
-                type_text(value.get("items").unwrap_or(&Value::Null), enclosing)
-            ),
-            "map" => format!(
-                "map<string, {}>",
-                type_text(value.get("values").unwrap_or(&Value::Null), enclosing)
-            ),
-            "record" | "error" | "enum" | "fixed" => {
-                let (namespace, simple) = split_name(value, enclosing);
-                full_name(&namespace, &simple)
-            }
-            "" => value
-                .get("type")
-                .map_or_else(String::new, |inner| type_text(inner, enclosing)),
-            primitive => primitive.to_owned(),
-        },
-        Value::Null | Value::Bool(_) | Value::Number(_) => String::new(),
-    }
 }
 
 struct Builder<'a> {
@@ -594,6 +449,154 @@ impl Builder<'_> {
     }
 }
 
+/// Run process.
+#[must_use]
+#[inline]
+pub fn run_process(args: &[String]) -> i32 {
+    documentation_ir::tool::run_process("avro_extract", usage(), parse, run, args)
+}
+
+/// Usage.
+#[must_use]
+#[inline]
+pub const fn usage() -> &'static str {
+    "usage: avro_extract --package NAME --out FILE (--schema FILE=SRC | --schema-dir DIR=SRC)... [--generated SRC]..."
+}
+
+fn pair(flag: &str, value: &str) -> Result<(String, String), ArgsError> {
+    match value.split_once('=') {
+        Some((left, right)) if !left.is_empty() && !right.is_empty() => {
+            Ok((left.to_owned(), right.to_owned()))
+        }
+        _ => Err(ArgsError::NotPair {
+            flag: flag.to_owned(),
+            value: value.to_owned(),
+        }),
+    }
+}
+
+/// Parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
+    let mut flags = documentation_ir::tool::flags(
+        args,
+        &[
+            "--schema",
+            "--schema-dir",
+            "--generated",
+            "--package",
+            "--out",
+        ],
+    )?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    let schemas: Vec<(String, String)> = flags
+        .many("--schema")
+        .iter()
+        .map(|value| pair("--schema", value))
+        .collect::<Result<_, _>>()?;
+    let schema_dirs: Vec<(String, String)> = flags
+        .many("--schema-dir")
+        .iter()
+        .map(|value| pair("--schema-dir", value))
+        .collect::<Result<_, _>>()?;
+    let generated = flags.many("--generated");
+    let options = Options {
+        generated,
+        out,
+        package,
+        schema_dirs,
+        schemas,
+    };
+    if options.schemas.is_empty() && options.schema_dirs.is_empty() {
+        return Err(ArgsError::NoSchema);
+    }
+    Ok(options)
+}
+
+/// Run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn run(options: &Options) -> Result<(), AvroExtractError> {
+    let mut inputs: Vec<(String, String, String)> = Vec::new();
+    for (file, source) in &options.schemas {
+        let text = path_io::read_to_string(Path::new(file)).map_err(AvroExtractError::Read)?;
+        inputs.push((text, source.clone(), file.clone()));
+    }
+    for (dir, source) in &options.schema_dirs {
+        let files = path_io::read_dir(Path::new(dir)).map_err(AvroExtractError::Read)?;
+        for path in files.iter().filter(|path| {
+            path.extension()
+                .is_some_and(|ext| ext == "avsc" || ext == "avpr")
+        }) {
+            let text = path_io::read_to_string(path).map_err(AvroExtractError::Read)?;
+            inputs.push((text, source.clone(), path.display().to_string()));
+        }
+    }
+    let shard = convert(&inputs, options)?;
+    documentation_ir::tool::write_shard(&options.out, &shard).map_err(AvroExtractError::Write)
+}
+
+fn str_of<'a>(value: &'a Value, key: &str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn split_name(value: &Value, enclosing: &str) -> (String, String) {
+    let name = str_of(value, "name");
+    if let Some((namespace, simple)) = name.rsplit_once('.') {
+        return (namespace.to_owned(), simple.to_owned());
+    }
+    match value.get("namespace").and_then(Value::as_str) {
+        Some(namespace) => (namespace.to_owned(), name.to_owned()),
+        None => (enclosing.to_owned(), name.to_owned()),
+    }
+}
+
+fn full_name(namespace: &str, simple: &str) -> String {
+    if namespace.is_empty() {
+        simple.to_owned()
+    } else {
+        format!("{namespace}.{simple}")
+    }
+}
+
+fn type_text(value: &Value, enclosing: &str) -> String {
+    match value {
+        Value::String(name) => name.clone(),
+        Value::Array(members) => members
+            .iter()
+            .map(|member| type_text(member, enclosing))
+            .collect::<Vec<_>>()
+            .join(" | "),
+        Value::Object(_) => match str_of(value, "type") {
+            "array" => format!(
+                "array<{}>",
+                type_text(value.get("items").unwrap_or(&Value::Null), enclosing)
+            ),
+            "map" => format!(
+                "map<string, {}>",
+                type_text(value.get("values").unwrap_or(&Value::Null), enclosing)
+            ),
+            "record" | "error" | "enum" | "fixed" => {
+                let (namespace, simple) = split_name(value, enclosing);
+                full_name(&namespace, &simple)
+            }
+            "" => value
+                .get("type")
+                .map_or_else(String::new, |inner| type_text(inner, enclosing)),
+            primitive => primitive.to_owned(),
+        },
+        Value::Null | Value::Bool(_) | Value::Number(_) => String::new(),
+    }
+}
+
 /// Convert.
 ///
 /// # Errors
@@ -659,6 +662,3 @@ pub fn convert(
     documentation_ir::validate_shard(&shard).map_err(AvroExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

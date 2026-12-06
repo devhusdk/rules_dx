@@ -8,20 +8,20 @@ use std::path::{Path, PathBuf};
 use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
 use std::fs;
 
-fn manifest_line(key: &str, target: &Path) -> String {
-    if key.contains(' ') {
-        format!(" {} {}\n", key.replace(' ', "\\s"), target.display())
-    } else {
-        format!("{} {}\n", key, target.display())
-    }
-}
-
 struct Fixture {
     exe: PathBuf,
     entry: PathBuf,
     node: PathBuf,
     patches: PathBuf,
     wrapper: PathBuf,
+}
+
+fn manifest_line(key: &str, target: &Path) -> String {
+    if key.contains(' ') {
+        format!(" {} {}\n", key.replace(' ', "\\s"), target.display())
+    } else {
+        format!("{} {}\n", key, target.display())
+    }
 }
 
 fn staged(dir: &Path, name: &str, entry_key: &str) -> Fixture {
@@ -400,6 +400,19 @@ fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
     );
 }
 
+fn lossy(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let path = dir.join(name);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("parent");
+    }
+    fs::write(&path, body).expect("write");
+    path
+}
+
 #[cfg(unix)]
 mod probe {
     use std::env;
@@ -409,20 +422,6 @@ mod probe {
     use std::process::Command;
 
     use super::{staged, write};
-
-    fn declared(key: &str) -> PathBuf {
-        let value = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
-        let relative = Path::new(&value);
-        let mut candidates = vec![relative.to_path_buf()];
-        if let Ok(root) = env::var("TEST_SRCDIR") {
-            let workspace = env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
-            candidates.push(Path::new(&root).join(workspace).join(relative));
-        }
-        candidates
-            .into_iter()
-            .find(|candidate| candidate.is_file())
-            .unwrap_or_else(|| panic!("{key} names no built binary"))
-    }
 
     const SCRIPT: &str = r#"#!/bin/sh
 out="${PROBE_OUT:?}"
@@ -442,6 +441,20 @@ exit "${PROBE_EXIT:-0}"
         env: Vec<(String, String)>,
         path: String,
         status: i32,
+    }
+
+    fn declared(key: &str) -> PathBuf {
+        let value = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
+        let relative = Path::new(&value);
+        let mut candidates = vec![relative.to_path_buf()];
+        if let Ok(root) = env::var("TEST_SRCDIR") {
+            let workspace = env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
+            candidates.push(Path::new(&root).join(workspace).join(relative));
+        }
+        candidates
+            .into_iter()
+            .find(|candidate| candidate.is_file())
+            .unwrap_or_else(|| panic!("{key} names no built binary"))
     }
 
     fn run_launcher(
@@ -653,17 +666,4 @@ exit "${PROBE_EXIT:-0}"
             run.argv
         );
     }
-}
-
-fn lossy(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
-fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
-    let path = dir.join(name);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("parent");
-    }
-    fs::write(&path, body).expect("write");
-    path
 }

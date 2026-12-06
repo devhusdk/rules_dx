@@ -17,8 +17,6 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use dx_testing::{env_file, resolve_runfiles};
 use serde_json::{Value, json};
 
-type Set = BTreeSet<String>;
-
 /// Lints the config leaves out. The pinned analyzer reports each one as `incompatible_lint` next to a config lint.
 const EXCLUDED: &[(&str, &str)] = &[
     (
@@ -76,34 +74,7 @@ const BUG_DIRTY: &str = "/// Doc.\nlibrary;\n\n/// Doc.\nFuture<void> work() asy
 
 const CAST_DIRTY: &str = "/// Doc.\nlibrary;\n\n/// Doc.\nint first(List<dynamic> items) {\n  final int value = items.first;\n  return value;\n}\n";
 
-fn config_text() -> String {
-    let path = resolve_runfiles("_main/core/quality/configs/dart/config.yaml");
-    fs::read_to_string(&path).expect("the dart config is readable")
-}
-
-fn config_document() -> yaml_serde::Value {
-    yaml_serde::from_str(&config_text()).expect("the dart config parses")
-}
-
-fn config_rules() -> Vec<String> {
-    config_document()["linter"]["rules"]
-        .as_sequence()
-        .expect("linter.rules is a list")
-        .iter()
-        .map(|rule| rule.as_str().expect("rule is a string").to_owned())
-        .collect()
-}
-
-fn unique(rules: Vec<String>, what: &str) -> Set {
-    let count = rules.len();
-    let set: Set = rules.into_iter().collect();
-    assert_eq!(set.len(), count, "{what} lists a rule twice");
-    set
-}
-
-fn diff(left: &Set, right: &Set) -> Vec<String> {
-    left.difference(right).cloned().collect()
-}
+type Set = BTreeSet<String>;
 
 struct Server {
     child: Child,
@@ -176,6 +147,35 @@ impl Drop for Server {
         drop(self.child.kill());
         drop(self.child.wait());
     }
+}
+
+fn config_text() -> String {
+    let path = resolve_runfiles("_main/core/quality/configs/dart/config.yaml");
+    fs::read_to_string(&path).expect("the dart config is readable")
+}
+
+fn config_document() -> yaml_serde::Value {
+    yaml_serde::from_str(&config_text()).expect("the dart config parses")
+}
+
+fn config_rules() -> Vec<String> {
+    config_document()["linter"]["rules"]
+        .as_sequence()
+        .expect("linter.rules is a list")
+        .iter()
+        .map(|rule| rule.as_str().expect("rule is a string").to_owned())
+        .collect()
+}
+
+fn unique(rules: Vec<String>, what: &str) -> Set {
+    let count = rules.len();
+    let set: Set = rules.into_iter().collect();
+    assert_eq!(set.len(), count, "{what} lists a rule twice");
+    set
+}
+
+fn diff(left: &Set, right: &Set) -> Vec<String> {
+    left.difference(right).cloned().collect()
 }
 
 fn scratch(name: &str) -> PathBuf {

@@ -16,15 +16,6 @@ use dx_release_tools::{GitState, OpRecord, OpState, ReleaseError, ledger_exit, r
 const DRY_RUN_TAG: &str = "v0.0.0-dryrun";
 const DEFAULT_REPO: &str = "devhusdk/rules_dx";
 
-fn release_api(repo: Option<String>) -> String {
-    let repo = repo.filter(|r| !r.is_empty());
-    format!("repos/{}/releases", repo.as_deref().unwrap_or(DEFAULT_REPO))
-}
-
-fn resolve_assets(argv: &[String]) -> &[String] {
-    argv.get(3..).unwrap_or(&[])
-}
-
 const GH_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(300);
 
 struct GhBackend {
@@ -48,14 +39,11 @@ impl GhBackend {
     }
 }
 
-fn scrub(text: &str, secret: Option<&str>) -> String {
-    match secret {
-        Some(secret) if !secret.is_empty() => text.replace(secret, "***"),
-        _ => text.to_owned(),
-    }
-}
-
 impl ReleaseBackend for GhBackend {
+    fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError> {
+        self.call(&["release", "upload", tag, path])
+    }
+
     fn view(&self, tag: &str) -> Result<String, LedgerError> {
         let filter = format!(".[] | select(.tag_name == \"{tag}\")");
         let url = format!("{}?per_page=100", self.api);
@@ -66,10 +54,6 @@ impl ReleaseBackend for GhBackend {
             });
         }
         Ok(found)
-    }
-
-    fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError> {
-        self.call(&["release", "upload", tag, path])
     }
 }
 
@@ -109,6 +93,22 @@ impl core::error::Error for StageError {
                 asset: _asset,
             } => Some(source),
         }
+    }
+}
+
+fn release_api(repo: Option<String>) -> String {
+    let repo = repo.filter(|r| !r.is_empty());
+    format!("repos/{}/releases", repo.as_deref().unwrap_or(DEFAULT_REPO))
+}
+
+fn resolve_assets(argv: &[String]) -> &[String] {
+    argv.get(3..).unwrap_or(&[])
+}
+
+fn scrub(text: &str, secret: Option<&str>) -> String {
+    match secret {
+        Some(secret) if !secret.is_empty() => text.replace(secret, "***"),
+        _ => text.to_owned(),
     }
 }
 
@@ -278,6 +278,9 @@ mod tests {
     use super::*;
     use dx_release_tools::TagError;
 
+    const SHA: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1";
+
+    const OTHER: &str = "b948904f2f0f479b8f8197694b30184b0d2ed1c1";
     #[test]
     fn release_api_defaults_and_follows_the_fork() {
         let default = "repos/devhusdk/rules_dx/releases";
@@ -288,9 +291,6 @@ mod tests {
             "repos/me/rules_dx-forktest/releases"
         );
     }
-
-    const SHA: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1";
-    const OTHER: &str = "b948904f2f0f479b8f8197694b30184b0d2ed1c1";
 
     #[test]
     fn missing_tag_arg_falls_back_to_the_dry_run_placeholder() {

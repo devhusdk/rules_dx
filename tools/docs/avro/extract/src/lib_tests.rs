@@ -2,6 +2,23 @@ use super::*;
 
 const P: &str = "avro:shop:";
 
+const ORDER: &str = r#"{
+  "type": "record",
+  "name": "Order",
+  "namespace": "shop.v1",
+  "doc": "A customer order.",
+  "fields": [
+    {"name": "id", "type": "string", "doc": "The order id."},
+    {"name": "tags", "type": {"type": "array", "items": "string"}},
+    {"name": "note", "type": ["null", "string"], "default": null, "doc": "Free text."},
+    {"name": "status", "type": {
+      "type": "enum", "name": "Status", "doc": "Order state.", "symbols": ["OPEN", "SHIPPED"]
+    }},
+    {"name": "digest", "type": {"type": "fixed", "name": "Digest", "size": 16, "doc": "A hash."}},
+    {"name": "attrs", "type": {"type": "map", "values": "long"}}
+  ]
+}"#;
+
 fn options() -> Options {
     Options {
         out: "out.ir.pb".to_owned(),
@@ -32,23 +49,6 @@ fn symbol<'a>(shard: &'a DocIr, qualified: &str) -> &'a Symbol {
         .find(|s| s.id == id)
         .unwrap_or_else(|| panic!("{id} is missing"))
 }
-
-const ORDER: &str = r#"{
-  "type": "record",
-  "name": "Order",
-  "namespace": "shop.v1",
-  "doc": "A customer order.",
-  "fields": [
-    {"name": "id", "type": "string", "doc": "The order id."},
-    {"name": "tags", "type": {"type": "array", "items": "string"}},
-    {"name": "note", "type": ["null", "string"], "default": null, "doc": "Free text."},
-    {"name": "status", "type": {
-      "type": "enum", "name": "Status", "doc": "Order state.", "symbols": ["OPEN", "SHIPPED"]
-    }},
-    {"name": "digest", "type": {"type": "fixed", "name": "Digest", "size": 16, "doc": "A hash."}},
-    {"name": "attrs", "type": {"type": "map", "values": "long"}}
-  ]
-}"#;
 
 #[test]
 fn every_kind_maps_to_its_symbol_kind_with_its_doc() {

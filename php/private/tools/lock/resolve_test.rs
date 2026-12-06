@@ -18,6 +18,37 @@ mod tests {
 
     const MANIFEST: &str = "{\n    \"name\": \"rules-dx/app\",\n    \"require\": {\n        \"php\": \">=8.1\",\n        \"psr/http-factory\": \"^1.1\"\n    }\n}\n";
 
+    struct Remote(RefCell<Vec<String>>);
+
+    impl Download for Remote {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.0.borrow_mut().push(url.to_owned());
+            match url {
+                "https://repo.packagist.org/p2/psr/http-factory.json" => Ok(factory().into_bytes()),
+                "https://repo.packagist.org/p2/psr/http-message.json" => Ok(message().into_bytes()),
+                FACTORY_ZIP => read("FACTORY"),
+                MESSAGE_ZIP => read("MESSAGE"),
+                other => Err(Error::new(format!("unexpected download of {other}"))),
+            }
+        }
+    }
+
+    struct UnsafeArchive;
+
+    impl Download for UnsafeArchive {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            match url {
+                FACTORY_ZIP | MESSAGE_ZIP => {
+                    let failed = |error: io::Error| Error::new(error.to_string());
+                    let mut writer = dx_archive_testing::RawZip::new();
+                    writer.add_file("../composer.json", b"{}").map_err(failed)?;
+                    writer.finish().map_err(failed)
+                }
+                other => Remote(RefCell::default()).bytes(other),
+            }
+        }
+    }
+
     fn factory() -> String {
         format!(
             "{{\"minified\":\"composer/2.0\",\"packages\":{{\"psr/http-factory\":[\
@@ -37,21 +68,6 @@ mod tests {
 
     fn read(name: &str) -> Result<Vec<u8>, Error> {
         fs::read(dx_testing::env_file(name)).map_err(|error| Error::new(error.to_string()))
-    }
-
-    struct Remote(RefCell<Vec<String>>);
-
-    impl Download for Remote {
-        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-            self.0.borrow_mut().push(url.to_owned());
-            match url {
-                "https://repo.packagist.org/p2/psr/http-factory.json" => Ok(factory().into_bytes()),
-                "https://repo.packagist.org/p2/psr/http-message.json" => Ok(message().into_bytes()),
-                FACTORY_ZIP => read("FACTORY"),
-                MESSAGE_ZIP => read("MESSAGE"),
-                other => Err(Error::new(format!("unexpected download of {other}"))),
-            }
-        }
     }
 
     fn set(manifest: &str) -> tempfile::TempDir {
@@ -132,22 +148,6 @@ mod tests {
         let dir = set(&MANIFEST.replacen('{', "{\n    \"minimum-stability\": \"dev\",", 1));
         let error = lock(dir.path(), &Remote(RefCell::default())).expect_err("unsupported");
         assert!(error.to_string().contains("minimum-stability"), "{error}");
-    }
-
-    struct UnsafeArchive;
-
-    impl Download for UnsafeArchive {
-        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-            match url {
-                FACTORY_ZIP | MESSAGE_ZIP => {
-                    let failed = |error: io::Error| Error::new(error.to_string());
-                    let mut writer = dx_archive_testing::RawZip::new();
-                    writer.add_file("../composer.json", b"{}").map_err(failed)?;
-                    writer.finish().map_err(failed)
-                }
-                other => Remote(RefCell::default()).bytes(other),
-            }
-        }
     }
 
     #[test]

@@ -29,16 +29,16 @@ mod tests {
     struct Failing(io::ErrorKind);
 
     impl Write for Failing {
-        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-            Err(self.0.into())
+        fn by_ref(&mut self) -> &mut Self {
+            self
         }
 
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
 
-        fn by_ref(&mut self) -> &mut Self {
-            self
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(self.0.into())
         }
     }
 

@@ -12,6 +12,38 @@ mod tests {
     use std::fs;
     use std::io;
 
+    struct ModuleAtRefresh<'a> {
+        inner: FakeRunner,
+        seen: RefCell<Vec<BTreeSet<String>>>,
+        workspace: &'a Path,
+    }
+
+    impl dx_process::Runner for ModuleAtRefresh<'_> {
+        fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+            self.inner.free_disk_bytes(path)
+        }
+
+        fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+            self.inner.pinned_tool(var)
+        }
+
+        fn run(
+            &self,
+            argv: &[String],
+            cwd: &Path,
+            env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            if argv.iter().any(|arg| arg == "deps")
+                && argv.iter().any(|arg| arg == "--lockfile_mode=update")
+            {
+                self.seen
+                    .borrow_mut()
+                    .push(dx_adopt::module_deps(self.workspace));
+            }
+            self.inner.run(argv, cwd, env)
+        }
+    }
+
     #[test]
     fn generate_runs_repo_wide_and_preserves_bazel_status() {
         let harness = generate_witness("xyz\n", "generate-text");
@@ -891,38 +923,6 @@ mod tests {
         assert_eq!(code_7, 0i32, "{out_3}{err_6}");
         let again = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert_eq!(again, module);
-    }
-
-    struct ModuleAtRefresh<'a> {
-        inner: FakeRunner,
-        seen: RefCell<Vec<BTreeSet<String>>>,
-        workspace: &'a Path,
-    }
-
-    impl dx_process::Runner for ModuleAtRefresh<'_> {
-        fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-            self.inner.free_disk_bytes(path)
-        }
-
-        fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-            self.inner.pinned_tool(var)
-        }
-
-        fn run(
-            &self,
-            argv: &[String],
-            cwd: &Path,
-            env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
-            if argv.iter().any(|arg| arg == "deps")
-                && argv.iter().any(|arg| arg == "--lockfile_mode=update")
-            {
-                self.seen
-                    .borrow_mut()
-                    .push(dx_adopt::module_deps(self.workspace));
-            }
-            self.inner.run(argv, cwd, env)
-        }
     }
 
     #[test]

@@ -12,6 +12,9 @@ use super::{
     testlog_path, testlog_path_under,
 };
 
+/// No coverage collector tag.
+pub const NO_COVERAGE_COLLECTOR_TAG: &str = "dx-no-coverage-collector";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// Test result file.
 pub struct TestResultFile {
@@ -95,9 +98,6 @@ pub struct TestEvents {
     pub unbuilt: Vec<UnbuiltTest>,
 }
 
-/// No coverage collector tag.
-pub const NO_COVERAGE_COLLECTOR_TAG: &str = "dx-no-coverage-collector";
-
 struct TestResultId<'input> {
     attempt: u32,
     label: &'input str,
@@ -158,31 +158,6 @@ impl<'input> TestActionOutput<'input> {
     }
 }
 
-fn path_prefix(
-    file: &serde_json::Map<String, Value>,
-    line: u64,
-    base: &str,
-) -> Result<Vec<String>, BepError> {
-    let Some(value) = file.get("pathPrefix") else {
-        return Ok(Vec::new());
-    };
-    let values = value
-        .as_array()
-        .ok_or_else(|| malformed(line, &format!("{base}.pathPrefix"), "must be an array"))?;
-    values
-        .iter()
-        .map(|item| {
-            item.as_str().map(str::to_owned).ok_or_else(|| {
-                malformed(
-                    line,
-                    &format!("{base}.pathPrefix"),
-                    "entries must be strings",
-                )
-            })
-        })
-        .collect()
-}
-
 struct PendingFile {
     name: String,
     path_prefix: Vec<String>,
@@ -209,6 +184,44 @@ struct PendingSummary {
     overall_status: Option<String>,
     run_count: Option<u64>,
     total_num_cached: Option<u64>,
+}
+
+#[derive(Default)]
+struct TestScan {
+    failed_completions: Vec<UnbuiltTest>,
+    ledger: EventLedger,
+    mnemonics: HashMap<String, String>,
+    no_coverage_collector: BTreeMap<String, String>,
+    passed_completions: Vec<UnbuiltTest>,
+    pending: Vec<PendingResult>,
+    shard_counts: HashMap<String, u32>,
+    summaries: Vec<PendingSummary>,
+    test_labels: HashSet<String>,
+}
+
+fn path_prefix(
+    file: &serde_json::Map<String, Value>,
+    line: u64,
+    base: &str,
+) -> Result<Vec<String>, BepError> {
+    let Some(value) = file.get("pathPrefix") else {
+        return Ok(Vec::new());
+    };
+    let values = value
+        .as_array()
+        .ok_or_else(|| malformed(line, &format!("{base}.pathPrefix"), "must be an array"))?;
+    values
+        .iter()
+        .map(|item| {
+            item.as_str().map(str::to_owned).ok_or_else(|| {
+                malformed(
+                    line,
+                    &format!("{base}.pathPrefix"),
+                    "entries must be strings",
+                )
+            })
+        })
+        .collect()
 }
 
 fn opt_string(object: &serde_json::Map<String, Value>, field: &str) -> Option<String> {
@@ -248,19 +261,6 @@ where
     let (mut events, tail) = read_test_events(reader, locations)?;
     events.problem = tail.map(|(line, reason)| format!("line {line}: {reason}"));
     Ok(events)
-}
-
-#[derive(Default)]
-struct TestScan {
-    failed_completions: Vec<UnbuiltTest>,
-    ledger: EventLedger,
-    mnemonics: HashMap<String, String>,
-    no_coverage_collector: BTreeMap<String, String>,
-    passed_completions: Vec<UnbuiltTest>,
-    pending: Vec<PendingResult>,
-    shard_counts: HashMap<String, u32>,
-    summaries: Vec<PendingSummary>,
-    test_labels: HashSet<String>,
 }
 
 fn read_test_events<R, L>(

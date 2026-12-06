@@ -29,19 +29,6 @@ use std::path::PathBuf;
 
 pub(crate) const CODE_INIT_FAILED: &str = "init_failed";
 
-fn invalid_module_code(
-    invocation: &Invocation,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    error: &AdoptError,
-) -> i32 {
-    let failure = from_adopt("", error);
-    if failure.kind() == ErrorKind::Usage {
-        return refusal(invocation.output, out, err, failure.message());
-    }
-    report_dx_error(invocation.output, out, err, CODE_INIT_FAILED, &failure)
-}
-
 struct Target {
     agents: Vec<Agent>,
     blocker: Option<String>,
@@ -113,6 +100,19 @@ impl Target {
             root,
         })
     }
+}
+
+fn invalid_module_code(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &AdoptError,
+) -> i32 {
+    let failure = from_adopt("", error);
+    if failure.kind() == ErrorKind::Usage {
+        return refusal(invocation.output, out, err, failure.message());
+    }
+    report_dx_error(invocation.output, out, err, CODE_INIT_FAILED, &failure)
 }
 
 const fn ci_name(ci: Ci) -> &'static str {

@@ -15,35 +15,6 @@ use dx_adopt::scaffold;
 use std::fs;
 use std::io;
 
-fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
-    let mapped = from_adopt("", error);
-    DxError::new(
-        mapped.kind(),
-        format!("{what} not refreshed: {}", mapped.message()),
-    )
-}
-
-fn unparsable_notes(prefix: &str, paths: &[&str]) -> Vec<String> {
-    paths
-        .iter()
-        .map(|path| {
-            format!("{prefix}{path} is not a JSON object; fix or delete it so dx can add its hooks")
-        })
-        .collect()
-}
-
-fn io_refresh(what: &str, error: &io::Error) -> DxError {
-    DxError::from_io(format!("{what} not refreshed: {error}"), error)
-}
-
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "used as a map_err function pointer"
-)]
-fn io_error(error: io::Error) -> DxError {
-    DxError::from_io(error.to_string(), &error)
-}
-
 const ESSENTIAL: [&str; 6] = [
     ".dx/pins",
     ".gitignore",
@@ -98,6 +69,43 @@ impl InitFile {
             Kind::AgentsBlock => Ownership::Block,
         }
     }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Drift {
+    pub(super) absent: Vec<String>,
+    pub(super) missing: Vec<String>,
+    pub(super) other: Vec<String>,
+    pub(super) stale: Vec<String>,
+}
+
+fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
+    let mapped = from_adopt("", error);
+    DxError::new(
+        mapped.kind(),
+        format!("{what} not refreshed: {}", mapped.message()),
+    )
+}
+
+fn unparsable_notes(prefix: &str, paths: &[&str]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|path| {
+            format!("{prefix}{path} is not a JSON object; fix or delete it so dx can add its hooks")
+        })
+        .collect()
+}
+
+fn io_refresh(what: &str, error: &io::Error) -> DxError {
+    DxError::from_io(format!("{what} not refreshed: {error}"), error)
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used as a map_err function pointer"
+)]
+fn io_error(error: io::Error) -> DxError {
+    DxError::from_io(error.to_string(), &error)
 }
 
 const fn provider(ci: Ci) -> CiProvider {
@@ -526,14 +534,6 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
         && file.path != ".dx/pins"
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Drift {
-    pub(super) absent: Vec<String>,
-    pub(super) missing: Vec<String>,
-    pub(super) other: Vec<String>,
-    pub(super) stale: Vec<String>,
-}
-
 pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
     let mut drift = Drift::default();
     let stale_launchers = dx_adopt::stale_launchers(root);
@@ -622,6 +622,8 @@ mod tests {
     use dx_plan::args::{Agent, Ci};
     use std::fs;
     use std::slice;
+
+    const INIT_DOC: &str = include_str!("../../../../docs/cli/commands/init.md");
 
     #[test]
     fn init_refuses_when_module_bazel_is_ahead_of_the_binary() {
@@ -759,8 +761,6 @@ mod tests {
         other.close().expect("cleanup");
         scratch.close().expect("cleanup");
     }
-
-    const INIT_DOC: &str = include_str!("../../../../docs/cli/commands/init.md");
 
     fn doc_rows() -> Vec<(Vec<String>, String)> {
         let table = INIT_DOC

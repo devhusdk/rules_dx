@@ -10,6 +10,8 @@ mod tests {
         sbom_verify_files, write_bcr_source_for_archive,
     };
 
+    const CANDIDATE_VERSION: &str = "1.2.3-rc1";
+
     fn scratch() -> tempfile::TempDir {
         tempfile::Builder::new()
             .prefix("dx-release-verify-")
@@ -226,8 +228,6 @@ mod tests {
             "got {error}"
         );
     }
-
-    const CANDIDATE_VERSION: &str = "1.2.3-rc1";
 
     fn candidate_source(dir: &Path) -> (PathBuf, String) {
         let (artifact, _, _) = sbom_inputs();

@@ -5,6 +5,73 @@ use super::{
     Write, emit_built, notice_event, parse_test_xml, test_result_record,
 };
 
+pub(super) const BAZEL_TESTS_FAILED: i32 = 3;
+
+pub(super) const CASE_EVENT_LIMIT: usize = 1000;
+
+pub(super) const CASE_MESSAGE_LIMIT: usize = 4096;
+
+pub(super) const LOG_TAIL_LINES: usize = 40;
+
+pub(super) const LOG_TAIL_BYTES: usize = 8192;
+
+pub(super) const FILTERED_LABELS_SHOWN: usize = 3;
+
+/// The test reports request type.
+pub struct TestReportsRequest<'input> {
+    /// The actions field.
+    pub actions: Option<ActionCounts>,
+    /// The bazel code field.
+    pub bazel_code: i32,
+    /// The bep field.
+    pub bep: &'input Path,
+    /// The err field.
+    pub err: &'input mut dyn Write,
+    /// The failure reports field.
+    pub failure_reports: &'input [PlannedReport],
+    /// The invocation field.
+    pub invocation: &'input Invocation,
+    /// The out field.
+    pub out: &'input mut dyn Write,
+    /// The planned reports field.
+    pub planned_reports: &'input [PlannedReport],
+    /// The query runner field.
+    pub query_runner: &'input dyn QueryRunner,
+    /// The results complete field.
+    pub results_complete: &'input mut bool,
+    /// The results reports field.
+    pub results_reports: &'input [PlannedReport],
+    /// The run id field.
+    pub run_id: &'input str,
+    /// The stdout report field.
+    pub stdout_report: bool,
+    /// The streamed field.
+    pub streamed: &'input super::Streamed,
+    /// The verb field.
+    pub verb: WorkflowVerb,
+    /// The whole repo field.
+    pub whole_repo: bool,
+    /// The workspace field.
+    pub workspace: &'input Path,
+}
+
+#[derive(Default)]
+pub(super) struct Evidence {
+    pub(super) count: usize,
+    pub(super) first: String,
+}
+
+impl Evidence {
+    pub(super) fn record(&mut self, problem: String) {
+        self.count += 1;
+        if self.first.is_empty() {
+            self.first = problem;
+        }
+    }
+}
+
+pub(super) type Summaries<'input> = BTreeMap<(&'input str, Option<&'input str>), &'input str>;
+
 pub(super) fn stable_exec_path(exec_path: &Path) -> String {
     let text = dx_path::posix(exec_path);
     if let Some((_, rest)) = text.split_once("/bazel-testlogs/") {
@@ -27,8 +94,6 @@ pub(super) fn stable_exec_path(exec_path: &Path) -> String {
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or(text)
 }
-
-pub(super) const BAZEL_TESTS_FAILED: i32 = 3;
 
 pub(super) fn is_failed(outcome: &str) -> bool {
     matches!(outcome, "failed" | "timeout")
@@ -103,44 +168,6 @@ pub(super) fn mark_superseded_attempts(reported: &mut [TestOutcome]) {
     }
 }
 
-/// The test reports request type.
-pub struct TestReportsRequest<'input> {
-    /// The actions field.
-    pub actions: Option<ActionCounts>,
-    /// The bazel code field.
-    pub bazel_code: i32,
-    /// The bep field.
-    pub bep: &'input Path,
-    /// The err field.
-    pub err: &'input mut dyn Write,
-    /// The failure reports field.
-    pub failure_reports: &'input [PlannedReport],
-    /// The invocation field.
-    pub invocation: &'input Invocation,
-    /// The out field.
-    pub out: &'input mut dyn Write,
-    /// The planned reports field.
-    pub planned_reports: &'input [PlannedReport],
-    /// The query runner field.
-    pub query_runner: &'input dyn QueryRunner,
-    /// The results complete field.
-    pub results_complete: &'input mut bool,
-    /// The results reports field.
-    pub results_reports: &'input [PlannedReport],
-    /// The run id field.
-    pub run_id: &'input str,
-    /// The stdout report field.
-    pub stdout_report: bool,
-    /// The streamed field.
-    pub streamed: &'input super::Streamed,
-    /// The verb field.
-    pub verb: WorkflowVerb,
-    /// The whole repo field.
-    pub whole_repo: bool,
-    /// The workspace field.
-    pub workspace: &'input Path,
-}
-
 #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
 /// Output locations.
 #[inline]
@@ -201,14 +228,6 @@ pub(super) fn result_where(label: &str, name: &str, run: u32, shard: u32, attemp
     format!("{name} for {label} (run {run}, shard {shard}, attempt {attempt})")
 }
 
-pub(super) const CASE_EVENT_LIMIT: usize = 1000;
-
-pub(super) const CASE_MESSAGE_LIMIT: usize = 4096;
-
-pub(super) const LOG_TAIL_LINES: usize = 40;
-
-pub(super) const LOG_TAIL_BYTES: usize = 8192;
-
 pub(super) fn log_tail(bytes: &[u8]) -> Option<String> {
     dx_bep::log_tail(bytes, LOG_TAIL_LINES, LOG_TAIL_BYTES)
 }
@@ -258,21 +277,6 @@ pub(super) fn attach_log(
         .find(|file| file.name.ends_with("outputs.zip"))
     {
         outcome.outputs_path = Some(zip.exec_path.to_string_lossy().into_owned());
-    }
-}
-
-#[derive(Default)]
-pub(super) struct Evidence {
-    pub(super) count: usize,
-    pub(super) first: String,
-}
-
-impl Evidence {
-    pub(super) fn record(&mut self, problem: String) {
-        self.count += 1;
-        if self.first.is_empty() {
-            self.first = problem;
-        }
     }
 }
 
@@ -462,8 +466,6 @@ pub(super) fn account_stream(
     }
 }
 
-pub(super) const FILTERED_LABELS_SHOWN: usize = 3;
-
 pub(super) fn filtered_notice(
     output: OutputMode,
     out: &mut dyn Write,
@@ -522,8 +524,6 @@ pub(super) fn results_document(
     });
     Ok(serde_json::to_string_pretty(&document).unwrap_or_default())
 }
-
-pub(super) type Summaries<'input> = BTreeMap<(&'input str, Option<&'input str>), &'input str>;
 
 pub(super) fn outcome_for(result: &TestResultRecord, summaries: &Summaries<'_>) -> TestOutcome {
     let summary = summaries

@@ -23,6 +23,16 @@ pub struct Settings {
     pub source_prefix: String,
 }
 
+struct Draft<'input> {
+    display: String,
+    doc: String,
+    id: String,
+    kind: SymbolKind,
+    node: &'input Value,
+    parent: Option<String>,
+    signature: String,
+}
+
 /// Converts one metadata document into a shard, sorted by symbol id.
 ///
 /// # Errors
@@ -191,16 +201,6 @@ fn component_symbols(
         }
     }
     Ok(())
-}
-
-struct Draft<'input> {
-    display: String,
-    doc: String,
-    id: String,
-    kind: SymbolKind,
-    node: &'input Value,
-    parent: Option<String>,
-    signature: String,
 }
 
 fn doc(node: &Value) -> String {

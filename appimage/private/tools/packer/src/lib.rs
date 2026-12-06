@@ -453,6 +453,65 @@ fn run_tool(request: &Request, app: &Path, path: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    const WRITE_IMAGE: &str = r#"echo image > "$5""#;
+
+    struct Fixture {
+        dir: tempfile::TempDir,
+    }
+
+    impl Fixture {
+        fn new(tool_body: &str) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            fs::create_dir_all(root.join("tools")).unwrap();
+            let tool = root.join("tools/appimagetool");
+            fs::write(&tool, format!("#!/bin/sh\n{tool_body}\n")).unwrap();
+            fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::write(root.join("runtime"), "runtime").unwrap();
+            fs::write(
+                root.join("bin"),
+                b"\0/lib64/ld-linux-x86-64.so.2\0GLIBC_2.31\0",
+            )
+            .unwrap();
+            fs::write(root.join("app.desktop"), "[Desktop Entry]\nExec=app\n").unwrap();
+            fs::write(root.join("icon.svg"), "<svg/>").unwrap();
+            fs::write(root.join("liby.so"), b"GLIBC_2.34\0").unwrap();
+            fs::write(root.join("NOTICE"), "notice").unwrap();
+            fs::write(root.join("data.txt"), "data").unwrap();
+            Self { dir }
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.dir.path().join(name)
+        }
+
+        fn request(&self) -> Request {
+            Request {
+                arch: "x86_64".into(),
+                binary: self.path("bin"),
+                desktop: self.path("app.desktop"),
+                entries: vec![
+                    Entry::Lib(self.path("liby.so")),
+                    Entry::Notice(self.path("NOTICE")),
+                    Entry::Data {
+                        rel: "sub/data.txt".into(),
+                        src: self.path("data.txt"),
+                    },
+                ],
+                icon: self.path("icon.svg"),
+                identity: self.path("identity.json"),
+                image: self.path("out.AppImage"),
+                name: "app".into(),
+                runtime: self.path("runtime"),
+                runtime_version: "20240109".into(),
+                squashfs_version: "4.6".into(),
+                tool_version: "13".into(),
+                tools: self.path("tools"),
+                version: "1.0.0".into(),
+            }
+        }
+    }
+
     #[test]
     fn glibc_floor_is_the_highest_version() {
         let bytes = b"x GLIBC_2.2.5\0GLIBC_2.34\0GLIBC_2.4\0GLIBC_PRIVATE\0";
@@ -538,65 +597,6 @@ mod tests {
         assert!(error.ends_with("destination exists"), "{error}");
         assert_eq!(fs::read_to_string(&dest).unwrap(), "old");
     }
-
-    struct Fixture {
-        dir: tempfile::TempDir,
-    }
-
-    impl Fixture {
-        fn new(tool_body: &str) -> Self {
-            let dir = tempfile::tempdir().unwrap();
-            let root = dir.path();
-            fs::create_dir_all(root.join("tools")).unwrap();
-            let tool = root.join("tools/appimagetool");
-            fs::write(&tool, format!("#!/bin/sh\n{tool_body}\n")).unwrap();
-            fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
-            fs::write(root.join("runtime"), "runtime").unwrap();
-            fs::write(
-                root.join("bin"),
-                b"\0/lib64/ld-linux-x86-64.so.2\0GLIBC_2.31\0",
-            )
-            .unwrap();
-            fs::write(root.join("app.desktop"), "[Desktop Entry]\nExec=app\n").unwrap();
-            fs::write(root.join("icon.svg"), "<svg/>").unwrap();
-            fs::write(root.join("liby.so"), b"GLIBC_2.34\0").unwrap();
-            fs::write(root.join("NOTICE"), "notice").unwrap();
-            fs::write(root.join("data.txt"), "data").unwrap();
-            Self { dir }
-        }
-
-        fn path(&self, name: &str) -> PathBuf {
-            self.dir.path().join(name)
-        }
-
-        fn request(&self) -> Request {
-            Request {
-                arch: "x86_64".into(),
-                binary: self.path("bin"),
-                desktop: self.path("app.desktop"),
-                entries: vec![
-                    Entry::Lib(self.path("liby.so")),
-                    Entry::Notice(self.path("NOTICE")),
-                    Entry::Data {
-                        rel: "sub/data.txt".into(),
-                        src: self.path("data.txt"),
-                    },
-                ],
-                icon: self.path("icon.svg"),
-                identity: self.path("identity.json"),
-                image: self.path("out.AppImage"),
-                name: "app".into(),
-                runtime: self.path("runtime"),
-                runtime_version: "20240109".into(),
-                squashfs_version: "4.6".into(),
-                tool_version: "13".into(),
-                tools: self.path("tools"),
-                version: "1.0.0".into(),
-            }
-        }
-    }
-
-    const WRITE_IMAGE: &str = r#"echo image > "$5""#;
 
     fn fails(request: &Request, needle: &str) {
         let error = pack(request).unwrap_err();

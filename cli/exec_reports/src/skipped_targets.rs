@@ -315,6 +315,11 @@ mod tests {
     use std::fs;
     use std::process;
 
+    const JSON: &str = r#"{
+        "//core/platforms:php_unsupported": {"title": "PHP", "platforms": {"windows_arm64": "no PHP build"}},
+        "//core/platforms:dart_unsupported": {"title": "Dart", "platforms": {"a": "x", "b": "y"}}
+    }"#;
+
     fn skipped_line(label: &str) -> String {
         serde_json::json!({
             "id": {"targetCompleted": {"label": label, "configuration": {"id": "c"}}},
@@ -335,11 +340,6 @@ mod tests {
             aborted: Some("SKIPPED".to_owned()),
         }
     }
-
-    const JSON: &str = r#"{
-        "//core/platforms:php_unsupported": {"title": "PHP", "platforms": {"windows_arm64": "no PHP build"}},
-        "//core/platforms:dart_unsupported": {"title": "Dart", "platforms": {"a": "x", "b": "y"}}
-    }"#;
 
     fn fake_query(constraints: &[&str], _labels: &[String]) -> Option<Vec<String>> {
         constraints

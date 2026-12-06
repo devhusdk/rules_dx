@@ -278,6 +278,42 @@ pub enum Error {
     },
 }
 
+/// A byte-range edit replacing part of the original file with new text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Replacement<'a> {
+    /// Inclusive start offset of the replaced range, in bytes.
+    pub start_byte: u64,
+    /// Exclusive end offset of the replaced range, in bytes.
+    pub end_byte: u64,
+    /// Text written in place of the range.
+    pub text: &'a str,
+}
+
+/// A modified file: the original text, its edits and the resulting candidate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModificationText<'a> {
+    /// File content before the edits.
+    pub original: &'a str,
+    /// Digest the result recorded for the original content.
+    pub original_digest: &'a [u8],
+    /// Ordered, non-overlapping edits applied to the original.
+    pub edits: Vec<Replacement<'a>>,
+    /// File content after the edits.
+    pub candidate: String,
+}
+
+/// The text a result carries for one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileText<'a> {
+    /// A newly created file.
+    Created {
+        /// Full content of the new file.
+        content: &'a str,
+    },
+    /// An existing file changed by edits.
+    Modified(ModificationText<'a>),
+}
+
 /// Computes the content digest that results use to bind edits to their original file.
 #[must_use]
 #[inline]
@@ -324,42 +360,6 @@ fn validate_scopes(scopes: &[Scope]) -> Result<(), Error> {
         })?;
     }
     Ok(())
-}
-
-/// A byte-range edit replacing part of the original file with new text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Replacement<'a> {
-    /// Inclusive start offset of the replaced range, in bytes.
-    pub start_byte: u64,
-    /// Exclusive end offset of the replaced range, in bytes.
-    pub end_byte: u64,
-    /// Text written in place of the range.
-    pub text: &'a str,
-}
-
-/// A modified file: the original text, its edits and the resulting candidate.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModificationText<'a> {
-    /// File content before the edits.
-    pub original: &'a str,
-    /// Digest the result recorded for the original content.
-    pub original_digest: &'a [u8],
-    /// Ordered, non-overlapping edits applied to the original.
-    pub edits: Vec<Replacement<'a>>,
-    /// File content after the edits.
-    pub candidate: String,
-}
-
-/// The text a result carries for one file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FileText<'a> {
-    /// A newly created file.
-    Created {
-        /// Full content of the new file.
-        content: &'a str,
-    },
-    /// An existing file changed by edits.
-    Modified(ModificationText<'a>),
 }
 
 fn modification_text<'a>(

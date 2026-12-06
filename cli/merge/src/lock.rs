@@ -22,6 +22,8 @@ pub enum LockError {
     NotObject { side: &'static str },
 }
 
+type Members<'a> = Vec<(&'a str, &'a str)>;
+
 fn skip_space(text: &str, from: usize) -> usize {
     text.get(from..)
         .map_or(text.len(), |rest| text.len() - rest.trim_start().len())
@@ -76,8 +78,6 @@ fn value_end(text: &str, start: usize) -> Option<usize> {
         }
     }
 }
-
-type Members<'a> = Vec<(&'a str, &'a str)>;
 
 fn members(raw: &str) -> Option<Members<'_>> {
     let text = raw.trim();
@@ -305,6 +305,18 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    const BASE_HASHES: [(&str, &str); 2] = [("a/MODULE.bazel", "h1"), ("c/MODULE.bazel", "h3")];
+
+    const BASE_EXT: [(&str, &[(&str, &str)]); 2] = [
+        ("@@x//:e.bzl%x", &[("general", "d1")]),
+        ("@@y//:e.bzl%y", &[("general", "d2")]),
+    ];
+
+    const ZIG: &str = "@@rules_zig+//zig:extensions.bzl%zig";
+
+    const ZLS: &str = "@@rules_zig+//zig/zls:extensions.bzl%zls";
+    const APPLE: &str = "@@apple_support+//crosstool:setup.bzl%apple_cc_configure_extension";
+
     fn lock(hashes: &[(&str, &str)], extensions: &[(&str, &[(&str, &str)])]) -> String {
         let entries = |pairs: Vec<String>| {
             if pairs.is_empty() {
@@ -345,17 +357,9 @@ mod tests {
     fn value(text: &str) -> serde_json::Value {
         serde_json::from_str(text).unwrap()
     }
-
-    const BASE_HASHES: [(&str, &str); 2] = [("a/MODULE.bazel", "h1"), ("c/MODULE.bazel", "h3")];
-    const BASE_EXT: [(&str, &[(&str, &str)]); 2] = [
-        ("@@x//:e.bzl%x", &[("general", "d1")]),
-        ("@@y//:e.bzl%y", &[("general", "d2")]),
-    ];
-
     fn base() -> String {
         lock(&BASE_HASHES, &BASE_EXT)
     }
-
     #[test]
     fn edits_of_different_entries_merge() {
         let ours = lock(
@@ -387,10 +391,6 @@ mod tests {
         assert_eq!(merged(&base(), &ours, &theirs), Ok((want.clone(), 0)));
         assert_eq!(merged(&base(), &theirs, &ours), Ok((want, 0)));
     }
-
-    const ZIG: &str = "@@rules_zig+//zig:extensions.bzl%zig";
-    const ZLS: &str = "@@rules_zig+//zig/zls:extensions.bzl%zls";
-    const APPLE: &str = "@@apple_support+//crosstool:setup.bzl%apple_cc_configure_extension";
 
     #[test]
     fn disjoint_edits_keep_the_order_the_refresh_writes() {

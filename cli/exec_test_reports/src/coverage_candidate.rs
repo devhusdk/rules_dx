@@ -144,12 +144,12 @@ mod tests {
             self.push(code, stdout, "");
         }
 
-        fn script_graph(&self, rules: &[String]) {
-            self.push(0, &cli::graph_stdout(rules), "");
-        }
-
         fn script_failure(&self, code: i32, stderr: &str) {
             self.push(code, "", stderr);
+        }
+
+        fn script_graph(&self, rules: &[String]) {
+            self.push(0, &cli::graph_stdout(rules), "");
         }
     }
 

@@ -1,8 +1,8 @@
 """The Ruby gem hub: one Bundler tree built from the dx lock of one gem set."""
 
-load("//core:pins.bzl", "lock_problems")
-load("//core:repo.bzl", "fetch_pinned")
 load("//core/private/pins:dx_ruby.bzl", "DATA")
+load("//core:fetch.bzl", "fetch_pinned")
+load("//core:pins.bzl", "lock_problems")
 
 _BUNDLER = DATA["archives"]["bundler"]
 

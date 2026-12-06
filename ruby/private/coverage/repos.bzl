@@ -1,6 +1,6 @@
 """Pinned SimpleCov gems that Ruby tests load under `bazel coverage`."""
 
-load("//core:repo.bzl", "gem_extract")
+load("//core:fetch.bzl", "gem_extract")
 load(":pins.bzl", "RUBY_BENCH_GEMS", "RUBY_COVERAGE_GEMS", "gem_dir")
 
 def _build_file(gems):

@@ -1,9 +1,9 @@
 """Opt-in hermetic Qt SDK acquisition."""
 
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core:repo.bzl", "fetch_pinned")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(
     ":pins.bzl",
     "CELLS",

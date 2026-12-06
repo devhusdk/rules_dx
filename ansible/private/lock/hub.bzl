@@ -1,7 +1,7 @@
 """The ansible hub: one repository whose collections are the locked Galaxy archives."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
-load("//core:repo.bzl", "fetch_pinned")
 
 _NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 

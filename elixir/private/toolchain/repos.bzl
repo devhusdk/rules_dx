@@ -1,6 +1,6 @@
 """Hermetic Elixir acquisition and toolchain registration."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 load("//elixir/private:hex.bzl", "hex_extract")
 load(":pins.bzl", "CREDO_PACKAGES", "DIALYZER_PLT_ELIXIR", "ELIXIR_APPLICATIONS", "ELIXIR_SHA256", "ELIXIR_URLS", "ELIXIR_VERSION")
 

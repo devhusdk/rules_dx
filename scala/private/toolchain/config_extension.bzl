@@ -1,7 +1,7 @@
 """The `scala_config` extension: writes `@rules_scala_config` and the Scala toolchain hub for the root module's Scala versions."""
 
 load("//core:hub.bzl", "render_select")
-load("//core:toolchain.bzl", "toolchain_target")
+load("//core:toolchain_hub.bzl", "toolchain_target")
 
 SCALA_VERSION = "2.13.18"
 SCALA_VERSIONS = [SCALA_VERSION, "3.3.9"]

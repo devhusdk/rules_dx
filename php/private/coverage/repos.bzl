@@ -1,6 +1,6 @@
 """The Windows coverage PHP: a dynamic PHP with PCOV and the MSVC runtime it links."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 VC_REDIST_VERSION = "14.50.35710"
 

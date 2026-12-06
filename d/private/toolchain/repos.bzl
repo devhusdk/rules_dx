@@ -2,8 +2,8 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:deb_closure.bzl", "deb_closure")
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
-load("//core:repo.bzl", "fetch_pinned")
 load("//qt/private/toolchain:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
 load(":pins.bzl", "LDC_CELLS", "LDC_VERSION")
 

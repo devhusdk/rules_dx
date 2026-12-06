@@ -1,8 +1,8 @@
 """Hermetic OCaml acquisition and toolchain registration."""
 
 load("//core:cell_archive.bzl", "cell_repo")
-load("//core:repo.bzl", "fetch_pinned")
-load("//core:toolchain.bzl", "exec_alias_hub", "pins_hub")
+load("//core:fetch.bzl", "fetch_pinned")
+load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 
 HUB_NAME = "dx_ocaml_toolchains"

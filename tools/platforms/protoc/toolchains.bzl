@@ -1,7 +1,7 @@
 """The protoc package of the dx_toolchains hub: protobuf's prebuilt protoc for every exec platform, ungated as protobuf registered it."""
 
-load("//core:toolchain.bzl", "toolchain_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core:toolchain_hub.bzl", "toolchain_target")
 
 _UPSTREAM_ONLY = [
     ("linux_ppc64le", ["@platforms//os:linux", "@platforms//cpu:ppc64le"], "linux_ppcle_64"),

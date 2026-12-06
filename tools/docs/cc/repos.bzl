@@ -1,6 +1,6 @@
 """Doxygen acquisition for C, C++ and CUDA API reference shards, pinned in tools/docs/cc/pins.json."""
 
-load("//core:toolchain.bzl", "exec_alias_hub")
+load("//core:toolchain_hub.bzl", "exec_alias_hub")
 
 UNSUPPORTED_REASON = "Doxygen publishes no official build for this host"
 

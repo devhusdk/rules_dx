@@ -22,7 +22,7 @@
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_user_netrc", "use_netrc")
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 _AUTO_BINARY_PREFIX = "auto"
 
@@ -513,8 +513,8 @@ toolchain(
 
 _TOOLCHAIN_BUILD_FILE_CONTENT = """\
 load("@rules_cc//cc:defs.bzl", "cc_toolchain", "cc_library")
-load("{cc_toolchain_config_bzl}", "cc_toolchain_config")
 load("//:tool_paths.bzl", "tool_paths")
+load("{cc_toolchain_config_bzl}", "cc_toolchain_config")
 
 package(default_visibility = ["//visibility:public"])
 

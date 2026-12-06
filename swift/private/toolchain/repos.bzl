@@ -1,7 +1,7 @@
 """Repository rules for the Swift Linux toolchain and the stub of the Windows one."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
-load("//core:repo.bzl", "fetch_pinned")
 
 SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
 

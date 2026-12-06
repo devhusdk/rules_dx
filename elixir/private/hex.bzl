@@ -1,6 +1,6 @@
 """Pinned Hex package repositories."""
 
-load("//core:repo.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 HEX_REPO = "https://repo.hex.pm/tarballs/"
 

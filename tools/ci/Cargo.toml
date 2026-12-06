@@ -68,3 +68,7 @@ path = "tool_policy_test.rs"
 [[test]]
 name = "workflow_pins_test"
 path = "workflow_pins_test.rs"
+
+[[test]]
+name = "setup_bazel_startup_test"
+path = "setup_bazel_startup_test.rs"

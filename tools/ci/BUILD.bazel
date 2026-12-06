@@ -269,6 +269,35 @@ rust_test(
 )
 
 rust_test(
+    name = "setup_bazel_startup_test",
+    size = "small",
+    srcs = ["setup_bazel_startup_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "setup_bazel_startup_test",
+    crate_root = "setup_bazel_startup_test.rs",
+    data = [
+        "//.github:actions/setup-bazel/action.yml",
+        "//.github:actions/setup-bazel/startup.sh",
+        "//.github:actions/setup-bazel/windows.sh",
+    ],
+    env = {
+        "DX_SETUP_STARTUP_SH": "$(rootpath //.github:actions/setup-bazel/startup.sh)",
+        "DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_test(
     name = "setup_bazel_windows_test",
     size = "small",
     srcs = ["setup_bazel_windows_test.rs"],

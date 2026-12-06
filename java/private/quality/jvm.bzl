@@ -41,6 +41,7 @@ TOOLS = {
     },
     "spotbugs": {
         "attr": attr.label(default = "//config:tool_spotbugs", cfg = "exec", executable = True),
+        "engine": "split",
         "capabilities": ["lint"],
         "kind": "executable",
         "resources": "heavy",

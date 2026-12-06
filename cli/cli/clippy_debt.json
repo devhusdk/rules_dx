@@ -16,7 +16,7 @@
       "unused_results": 1
     },
     "dx_cli": {
-      "clippy::absolute_paths": 21,
+      "clippy::absolute_paths": 20,
       "clippy::arithmetic_side_effects": 10,
       "clippy::as_conversions": 3,
       "clippy::branches_sharing_code": 1,
@@ -45,18 +45,16 @@
       "clippy::similar_names": 4,
       "clippy::single_char_lifetime_names": 14,
       "clippy::std_instead_of_alloc": 3,
-      "clippy::std_instead_of_core": 1,
       "clippy::struct_excessive_bools": 2,
       "clippy::too_many_lines": 3,
       "clippy::unneeded_field_pattern": 3,
       "clippy::wildcard_enum_match_arm": 2,
       "missing_debug_implementations": 1,
       "trivial_casts": 1,
-      "unused_qualifications": 1,
       "unused_results": 8
     },
     "dx_cli_test": {
-      "clippy::absolute_paths": 144,
+      "clippy::absolute_paths": 143,
       "clippy::arithmetic_side_effects": 23,
       "clippy::as_conversions": 6,
       "clippy::assert_is_empty": 10,
@@ -105,7 +103,7 @@
       "clippy::similar_names": 5,
       "clippy::single_char_lifetime_names": 18,
       "clippy::std_instead_of_alloc": 6,
-      "clippy::std_instead_of_core": 4,
+      "clippy::std_instead_of_core": 3,
       "clippy::str_to_string": 1,
       "clippy::string_lit_as_bytes": 1,
       "clippy::struct_excessive_bools": 2,
@@ -119,7 +117,6 @@
       "clippy::wildcard_enum_match_arm": 2,
       "missing_debug_implementations": 1,
       "trivial_casts": 1,
-      "unused_qualifications": 1,
       "unused_results": 53
     }
   },

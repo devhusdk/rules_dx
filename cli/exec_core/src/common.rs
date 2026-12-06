@@ -3,7 +3,6 @@
 mod tests;
 use crate::bazel_hint;
 use crate::guidance;
-use core::cell::Cell;
 use core::cell::RefCell;
 use core::fmt;
 use core::fmt::Display;
@@ -398,19 +397,20 @@ pub struct Env<'a> {
 }
 #[derive(Debug, Default)]
 /// The action tally.
-pub struct ActionTally(Cell<Option<ActionCounts>>);
+pub struct ActionTally(RefCell<Option<ActionCounts>>);
 impl ActionTally {
     /// Implements record.
     #[inline]
     pub fn record(&self, counts: ActionCounts) {
-        let total = self.0.get().map_or(counts, |total| total + counts);
-        self.0.set(Some(total));
+        let mut held = self.0.borrow_mut();
+        let total = held.take().unwrap_or_default() + counts;
+        *held = Some(total);
     }
 
     /// Implements total.
     #[inline]
-    pub const fn total(&self) -> Option<ActionCounts> {
-        self.0.get()
+    pub fn total(&self) -> Option<ActionCounts> {
+        self.0.borrow().clone()
     }
 }
 /// The fs artifacts.
@@ -666,8 +666,10 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
         disk: summary.disk_cache_hits,
         remote: summary.remote_cache_hits,
         local: summary.local_cache_hits,
+        process_kinds: summary.process_kinds,
+        process_total: summary.process_total,
     };
-    tally.record(counts);
+    tally.record(counts.clone());
     Some(counts)
 }
 
@@ -677,9 +679,13 @@ pub fn print_actions(output: OutputMode, tally: &ActionTally, err: &mut dyn Writ
     if !dx_output::dx_text_visible(&output) {
         return;
     }
-    if let Some(line) = tally.total().map(|counts| actions_line(&counts)) {
-        dx_output::write_stderr(err, format_args!("{line}\n"));
+    let Some(counts) = tally.total() else {
+        return;
+    };
+    if let Some(line) = counts.processes_line() {
+        dx_output::write_stderr(err, format_args!("dx: {line}\n"));
     }
+    dx_output::write_stderr(err, format_args!("{}\n", actions_line(&counts)));
 }
 
 fn actions_line(counts: &ActionCounts) -> String {

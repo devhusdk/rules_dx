@@ -151,7 +151,7 @@ fn quality_json_reports_action_counts() {
     assert_eq!(
         finished_actions(&out_2),
         Some(
-            serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}})
+            serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}, "processes": {"total": 9i32, "by_kind": {"disk cache hit": 2i32, "linux-sandbox": 4i32, "remote cache hit": 3i32}}})
         )
     );
 }

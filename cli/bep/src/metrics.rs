@@ -1,3 +1,4 @@
+use alloc::collections::BTreeMap;
 use std::io::BufRead;
 
 use serde_json::Value;
@@ -7,7 +8,7 @@ const DISK_RUNNER: &str = "disk cache hit";
 const REMOTE_RUNNER: &str = "remote cache hit";
 const TOTAL_RUNNER: &str = "total";
 const INTERNAL_RUNNER: &str = "internal";
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 /// Action summary.
 pub struct ActionSummary {
     /// The created.
@@ -18,6 +19,10 @@ pub struct ActionSummary {
     pub executed: u64,
     /// The local cache hits.
     pub local_cache_hits: u64,
+    /// The process count by kind, as in Bazel's process summary line.
+    pub process_kinds: BTreeMap<String, u64>,
+    /// The total process count of Bazel's process summary line.
+    pub process_total: u64,
     /// The remote cache hits.
     pub remote_cache_hits: u64,
 }
@@ -158,10 +163,21 @@ fn parse_summary(summary: &Value) -> ActionSummary {
     let mut disk = 0u64;
     let mut remote = 0u64;
     let mut spawned = 0u64;
+    let mut kinds = BTreeMap::new();
+    let mut total = None;
     if let Some(runners) = summary.get("runnerCount").and_then(Value::as_array) {
         for runner in runners {
             let count = count_of(runner.get("count"));
-            match runner.get("name").and_then(Value::as_str) {
+            let name = runner.get("name").and_then(Value::as_str);
+            match name {
+                Some(TOTAL_RUNNER) => total = Some(count),
+                Some(kind) => {
+                    let seen = kinds.entry(kind.to_owned()).or_insert(0u64);
+                    *seen = seen.saturating_add(count);
+                }
+                None => {}
+            }
+            match name {
                 Some(DISK_RUNNER) => disk = disk.saturating_add(count),
                 Some(REMOTE_RUNNER) => remote = remote.saturating_add(count),
                 Some(TOTAL_RUNNER | INTERNAL_RUNNER) | None => {}
@@ -169,11 +185,18 @@ fn parse_summary(summary: &Value) -> ActionSummary {
             }
         }
     }
+    let process_total = total.unwrap_or_else(|| {
+        kinds
+            .values()
+            .fold(0u64, |sum, count| sum.saturating_add(*count))
+    });
     ActionSummary {
         created: count_of(summary.get("actionsCreated")),
         disk_cache_hits: disk,
         executed: spawned,
         local_cache_hits: count_of(summary.pointer("/actionCacheStatistics/hits")),
+        process_kinds: kinds,
+        process_total,
         remote_cache_hits: remote,
     }
 }
@@ -225,9 +248,60 @@ mod tests {
                 disk_cache_hits: 2,
                 executed: 4,
                 local_cache_hits: 5,
+                process_kinds: [
+                    ("disk cache hit", 2),
+                    ("internal", 4),
+                    ("linux-sandbox", 4),
+                    ("remote cache hit", 3),
+                ]
+                .map(|(kind, count)| (kind.to_owned(), count))
+                .into(),
+                process_total: 13,
                 remote_cache_hits: 3,
             })
         );
+    }
+
+    fn bep_with_runners(runners: &str) -> String {
+        format!(
+            r#"{{"id":{{"buildMetrics":{{}}}},"buildMetrics":{{"actionSummary":{{"runnerCount":[{runners}]}}}}}}"#
+        )
+    }
+
+    #[test]
+    fn metrics_reads_every_process_kind_of_the_summary_line() {
+        let line = bep_with_runners(
+            r#"{"name":"total","count":1234},{"name":"disk cache hit","count":500},{"name":"remote cache hit","count":300},{"name":"internal","count":20},{"name":"linux-sandbox","count":300},{"name":"darwin-sandbox","count":50},{"name":"local","count":30},{"name":"worker","count":34}"#,
+        );
+        let summary = collect_action_summary(line.as_bytes()).expect("summary");
+        assert_eq!(summary.process_total, 1234);
+        let kinds: Vec<(&str, u64)> = summary
+            .process_kinds
+            .iter()
+            .map(|(kind, count)| (kind.as_str(), *count))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("darwin-sandbox", 50),
+                ("disk cache hit", 500),
+                ("internal", 20),
+                ("linux-sandbox", 300),
+                ("local", 30),
+                ("remote cache hit", 300),
+                ("worker", 34),
+            ]
+        );
+    }
+
+    #[test]
+    fn metrics_sums_the_kinds_when_total_is_missing() {
+        let line = bep_with_runners(
+            r#"{"name":"internal","count":4},{"name":"worker","count":3},{"name":"worker","count":1}"#,
+        );
+        let summary = collect_action_summary(line.as_bytes()).expect("summary");
+        assert_eq!(summary.process_total, 8);
+        assert_eq!(summary.process_kinds.get("worker"), Some(&4));
     }
 
     #[test]

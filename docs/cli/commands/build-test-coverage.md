@@ -161,7 +161,9 @@ dx sets these Bazel flags. If you pass another value after `--`, dx exits `2` be
 
 ## Output
 
-Text output ends with `dx: <total> actions, <executed> executed, <cached> cached` on stderr. `<executed>` counts processes Bazel ran, locally or remotely. `--quiet` hides it.
+Text output ends with two lines on stderr. The first is the process summary, such as `dx: 1234 processes: 500 disk cache hit, 300 remote cache hit, 400 linux-sandbox, 34 worker.`. It counts processes by where they ran, most first. The second is `dx: <total> actions, <executed> executed, <cached> cached`. `<executed>` counts processes Bazel ran, locally or remotely. `--quiet` hides both.
+
+JSON carries the process counts as `actions.processes` in `command_finished`: `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`. It is absent when Bazel reports no processes.
 
 Each Bazel failure prints a `dx: build failure:` line with its compiler diagnostics. dx reads rustc, clippy, and the gcc-style output of cc, javac, go, kotlinc, scalac, tsc, csc and swiftc. JSON adds a `build_failure` event per failure.
 

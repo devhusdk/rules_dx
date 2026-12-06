@@ -317,7 +317,7 @@ fn launch_plan(
             err,
             profile,
             Some(bep),
-            action_counts,
+            action_counts.clone(),
         )
     {
         super::remove_scratch(bep);
@@ -335,7 +335,7 @@ fn launch_plan(
             query_runner,
             workspace,
         };
-        return finish_build(invocation, out, err, &tail);
+        return finish_build(invocation, out, err, tail);
     }
     execute_test_reports(TestReportsRequest {
         actions: action_counts,
@@ -589,7 +589,7 @@ fn finish_build(
     invocation: &Invocation,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    tail: &BuildTail<'_>,
+    tail: BuildTail<'_>,
 ) -> i32 {
     let BuildTail {
         workspace,
@@ -598,7 +598,7 @@ fn finish_build(
         bazel_code,
         actions,
         failure_reports,
-    } = *tail;
+    } = tail;
     if bazel_code != 0i32
         && let Err(exit) = report_build_failures(bep, invocation.output, out, err)
     {
@@ -760,11 +760,13 @@ fn emit_build_completion(
 
 #[cfg(test)]
 mod tests {
+    use super::super::print_actions;
     use super::super::test_support::{
         Harness, build_metrics_line, finished_actions, graph_rule, graph_rule_of_kind, invocation,
         test_result_full_line, test_result_line, write_bep_artifact,
     };
     use dx_config::CoverageConfig;
+    use dx_output::OutputMode;
     use dx_plan::args;
     use dx_plan::args::AGENT_QUIET_FLAGS;
     use dx_plan::args::AffectedHandoff;
@@ -1419,9 +1421,37 @@ mod tests {
         assert_eq!(
             finished_actions(&second_out),
             Some(
-                serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}})
+                serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}, "processes": {"total": 9i32, "by_kind": {"disk cache hit": 2i32, "linux-sandbox": 4i32, "remote cache hit": 3i32}}})
             )
         );
+    }
+
+    #[test]
+    fn build_text_prints_the_process_summary() {
+        let mut harness = Harness::new("wf-build-processes");
+        harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
+        let (code, _, err) = harness.run(&["build", "--output=text"]);
+        assert_eq!(code, 0i32, "{err}");
+        let mut printed = Vec::new();
+        print_actions(
+            OutputMode::Text { quiet: false },
+            &harness.actions,
+            &mut printed,
+        );
+        let text = String::from_utf8(printed).expect("utf8");
+        assert!(
+            text.starts_with(
+                "dx: 9 processes: 4 linux-sandbox, 3 remote cache hit, 2 disk cache hit.\n"
+            ),
+            "{text}"
+        );
+        let mut quiet = Vec::new();
+        print_actions(
+            OutputMode::Text { quiet: true },
+            &harness.actions,
+            &mut quiet,
+        );
+        assert!(quiet.is_empty(), "{quiet:?}");
     }
 
     #[test]
@@ -1448,7 +1478,7 @@ mod tests {
         assert_eq!(
             finished_actions(&second_out),
             Some(
-                serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}})
+                serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}, "processes": {"total": 9i32, "by_kind": {"disk cache hit": 2i32, "linux-sandbox": 4i32, "remote cache hit": 3i32}}})
             )
         );
     }

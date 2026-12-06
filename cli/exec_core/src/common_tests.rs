@@ -180,8 +180,9 @@ fn actions_line_formats_action_counts() {
         disk: 1,
         remote: 2,
         local: 4,
+        ..ActionCounts::default()
     };
-    tally.record(counts);
+    tally.record(counts.clone());
     tally.record(counts);
     print_actions(OutputMode::Json, &tally, &mut err);
     print_actions(OutputMode::Text { quiet: true }, &tally, &mut err);

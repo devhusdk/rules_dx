@@ -459,7 +459,7 @@ pub struct FindingCounts {
     pub omitted: u64,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 /// The action counts.
 pub struct ActionCounts {
     /// The created.
@@ -470,6 +470,10 @@ pub struct ActionCounts {
     pub executed: u64,
     /// The local.
     pub local: u64,
+    /// The process count by kind, as in Bazel's process summary line.
+    pub process_kinds: BTreeMap<String, u64>,
+    /// The total process count of Bazel's process summary line.
+    pub process_total: u64,
     /// The remote.
     pub remote: u64,
 }
@@ -479,11 +483,18 @@ impl Add for ActionCounts {
 
     #[inline]
     fn add(self, other: Self) -> Self {
+        let mut process_kinds = self.process_kinds;
+        for (kind, count) in other.process_kinds {
+            let seen = process_kinds.entry(kind).or_insert(0);
+            *seen = seen.saturating_add(count);
+        }
         Self {
             created: self.created.saturating_add(other.created),
             disk: self.disk.saturating_add(other.disk),
             executed: self.executed.saturating_add(other.executed),
             local: self.local.saturating_add(other.local),
+            process_kinds,
+            process_total: self.process_total.saturating_add(other.process_total),
             remote: self.remote.saturating_add(other.remote),
         }
     }
@@ -497,6 +508,31 @@ impl ActionCounts {
         self.disk
             .saturating_add(self.remote)
             .saturating_add(self.local)
+    }
+
+    #[must_use]
+    /// Bazel's process summary line, such as `12 processes: 5 internal, 7 linux-sandbox.`.
+    #[inline]
+    pub fn processes_line(&self) -> Option<String> {
+        if self.process_total == 0 {
+            return None;
+        }
+        let mut kinds: Vec<_> = self.process_kinds.iter().collect();
+        kinds.sort_by(|left, right| right.1.cmp(left.1).then_with(|| left.0.cmp(right.0)));
+        let parts: Vec<String> = kinds
+            .into_iter()
+            .map(|(kind, count)| format!("{count} {kind}"))
+            .collect();
+        let noun = if self.process_total == 1 {
+            "process"
+        } else {
+            "processes"
+        };
+        Some(format!(
+            "{} {noun}: {}.",
+            self.process_total,
+            parts.join(", ")
+        ))
     }
 }
 
@@ -1540,10 +1576,16 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
         );
     }
     if let Some(actions) = counts.actions.as_ref() {
-        let _unused146 = map.insert(
-            "actions".to_owned(),
-            json!({"created": actions.created, "executed": actions.executed, "cache_hits": {"disk": actions.disk, "remote": actions.remote, "local": actions.local}}),
-        );
+        let mut value = json!({"created": actions.created, "executed": actions.executed, "cache_hits": {"disk": actions.disk, "remote": actions.remote, "local": actions.local}});
+        if actions.process_total > 0
+            && let Some(fields) = value.as_object_mut()
+        {
+            let _unused149 = fields.insert(
+                "processes".to_owned(),
+                json!({"total": actions.process_total, "by_kind": actions.process_kinds}),
+            );
+        }
+        let _unused146 = map.insert("actions".to_owned(), value);
     }
     Value::Object(map)
 }
@@ -1791,6 +1833,7 @@ mod tests {
                 executed: 4,
                 local: 3,
                 remote: 2,
+                ..ActionCounts::default()
             }),
             ..FinishedCounts::default()
         };
@@ -1809,15 +1852,68 @@ mod tests {
             executed: 2,
             local: 5,
             remote: 4,
+            ..ActionCounts::default()
         } + ActionCounts {
             created: 1,
             disk: 1,
             executed: 1,
             local: 1,
             remote: 1,
+            ..ActionCounts::default()
         };
         assert_eq!(sum.executed, 3);
         assert_eq!(sum.cached(), 15);
+    }
+
+    #[test]
+    fn processes_line_orders_kinds_by_count_and_sums_across_runs() {
+        let kinds = |pairs: &[(&str, u64)]| {
+            pairs
+                .iter()
+                .map(|pair| (pair.0.to_owned(), pair.1))
+                .collect::<BTreeMap<_, _>>()
+        };
+        let first = ActionCounts {
+            process_kinds: kinds(&[
+                ("disk cache hit", 500),
+                ("linux-sandbox", 400),
+                ("worker", 34),
+            ]),
+            process_total: 934,
+            ..ActionCounts::default()
+        };
+        assert_eq!(
+            first.processes_line().as_deref(),
+            Some("934 processes: 500 disk cache hit, 400 linux-sandbox, 34 worker.")
+        );
+        let second = ActionCounts {
+            process_kinds: kinds(&[("internal", 6), ("worker", 6)]),
+            process_total: 12,
+            ..ActionCounts::default()
+        };
+        let sum = first + second;
+        assert_eq!(
+            sum.processes_line().as_deref(),
+            Some("946 processes: 500 disk cache hit, 400 linux-sandbox, 40 worker, 6 internal.")
+        );
+        assert_eq!(ActionCounts::default().processes_line(), None);
+        let single = ActionCounts {
+            process_kinds: kinds(&[("internal", 1)]),
+            process_total: 1,
+            ..ActionCounts::default()
+        };
+        assert_eq!(
+            single.processes_line().as_deref(),
+            Some("1 process: 1 internal.")
+        );
+        let finished = FinishedCounts {
+            actions: Some(sum),
+            ..FinishedCounts::default()
+        };
+        assert_eq!(
+            command_finished(0, &finished)["actions"]["processes"],
+            serde_json::json!({"total": 946u64, "by_kind": {"disk cache hit": 500u64, "internal": 6u64, "linux-sandbox": 400u64, "worker": 40u64}})
+        );
     }
 
     #[test]

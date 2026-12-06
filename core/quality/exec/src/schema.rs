@@ -140,12 +140,24 @@ pub struct Fix {
     pub command: Command,
     /// Line patterns that mean the fixer crashed, so the stage fails; `*` matches any text and `#` a run of digits, and the first pattern some stderr line matches (ANSI escapes removed, trimmed) names the crash.
     pub crash: Vec<String>,
+    /// The fix spawns that each take only some of the files, run in order over a batch instead of `command`; empty when `command` takes the whole batch.
+    pub groups: Vec<FixGroup>,
     /// Whether a rewrite of a file without carriage returns has its `\r\n` line ends turned back into `\n`.
     pub match_newlines: bool,
     /// Whether the fixer may only strip notebook outputs and execution counts, so any other rewrite or a rejected exit fails the stage.
     pub outputs_only: bool,
     /// Whether any stderr output makes an accepted exit a refusal that keeps the files.
     pub quiet_stderr: bool,
+}
+
+/// A fix spawn that takes only the batch files named here, as when each file needs its own config or dialect.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct FixGroup {
+    /// The spawn; `${files}` stands for the batch files this group names.
+    pub command: Command,
+    /// The stage files this group's spawn takes, by workspace path.
+    pub files: Vec<String>,
 }
 
 /// One spawn of a stage's check, run once per batch after the steps before it.
@@ -338,6 +350,12 @@ impl Fix {
             command: Command::from_value(field(doc, "command")?)?,
             crash: texts(field(doc, "crash")?, "crash")?,
             match_newlines: flag(field(doc, "match_newlines")?, "match_newlines")?,
+            groups: field(doc, "groups")?
+                .as_array()
+                .ok_or_else(|| bad("groups is not an array"))?
+                .iter()
+                .map(FixGroup::from_value)
+                .collect::<Result<_, _>>()?,
             outputs_only: flag(field(doc, "outputs_only")?, "outputs_only")?,
             quiet_stderr: flag(field(doc, "quiet_stderr")?, "quiet_stderr")?,
         })
@@ -353,9 +371,30 @@ impl Fix {
             ("cell_sources", Value::Bool(self.cell_sources)),
             ("command", self.command.to_value()),
             ("crash", string_array(&self.crash)),
+            (
+                "groups",
+                Value::Array(self.groups.iter().map(FixGroup::to_value).collect()),
+            ),
             ("match_newlines", Value::Bool(self.match_newlines)),
             ("outputs_only", Value::Bool(self.outputs_only)),
             ("quiet_stderr", Value::Bool(self.quiet_stderr)),
+        ])
+    }
+}
+
+impl FixGroup {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "fix group")?;
+        Ok(Self {
+            command: Command::from_value(field(doc, "command")?)?,
+            files: texts(field(doc, "files")?, "files")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("command", self.command.to_value()),
+            ("files", string_array(&self.files)),
         ])
     }
 }

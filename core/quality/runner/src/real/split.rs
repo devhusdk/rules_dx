@@ -7,7 +7,7 @@ use super::{
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::schema::{
-    Command, FILE_DIRS, FILES, Fix, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
+    Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
 };
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -500,6 +500,7 @@ fn split_stage_in(
     let fix_files = FixFiles {
         batch: &refs,
         dirs: Some(FILE_DIRS),
+        names: &files,
     };
     let mut placeholders = Vec::new();
     let fix = match split_fix(
@@ -519,6 +520,18 @@ fn split_stage_in(
             fix.quiet_stderr = fixer.quiet_stderr;
             fix.command = planned_command(tool_id, tool, &fixer.invocation, root)?;
             fix.command.make_files.extend(made_configs.iter().cloned());
+            for group in &fixer.groups {
+                let mut spawn = FixGroup::default();
+                spawn.command = planned_command(tool_id, tool, &group.invocation, root)?;
+                if let Some(merged) = group.merged.as_ref() {
+                    spawn.command.make_files.push((
+                        tokenized(tool_id, root, merged.0.as_os_str())?,
+                        merged.1.clone(),
+                    ));
+                }
+                spawn.files.clone_from(&group.files);
+                fix.groups.push(spawn);
+            }
             if tool_id == "scalafix" {
                 fix.command.make_extracts =
                     explicit_steps::scalafix_extracts(&staged, scratch.root(), root)?;

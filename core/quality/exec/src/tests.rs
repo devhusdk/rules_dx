@@ -1,6 +1,7 @@
 use crate::engine::{ExecError, file_units};
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, PathTool, Plan,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, PathTool,
+    Plan,
     Run, Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
 };
 use crate::scratch::{SHORT_PREFIX, Scratch, ShortTmp};
@@ -96,6 +97,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         cell_sources: false,
         command: command(mode),
         crash: Vec::new(),
+        groups: Vec::new(),
         match_newlines: false,
         outputs_only: false,
         quiet_stderr: false,
@@ -401,6 +403,40 @@ fn a_rejected_batch_retries_each_file_alone() {
         BTreeMap::from([
             ("a.toml".to_owned(), "A".to_owned()),
             ("b.toml".to_owned(), "B".to_owned())
+        ])
+    );
+}
+
+#[test]
+fn each_fix_group_takes_only_the_batch_files_it_names() {
+    let root = temp("groups");
+    let mut grouped = fix("upper", 24_000);
+    grouped.groups = vec![
+        FixGroup {
+            command: command("upper"),
+            files: vec!["a.toml".to_owned()],
+        },
+        // `single` rejects a spawn that lists several files, so the batch is retried file by file.
+        FixGroup {
+            command: command("single"),
+            files: vec!["b.toml".to_owned(), "c.toml".to_owned()],
+        },
+    ];
+    let names = ["a.toml", "b.toml", "c.toml", "d.toml"];
+    let capture = run_plan(
+        &root,
+        &plan(
+            &root,
+            &[("a.toml", "a"), ("b.toml", "b"), ("c.toml", "c"), ("d.toml", "d")],
+            vec![stage(&names, Some(grouped))],
+        ),
+    );
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([
+            ("a.toml".to_owned(), "A".to_owned()),
+            ("b.toml".to_owned(), "B".to_owned()),
+            ("c.toml".to_owned(), "C".to_owned()),
         ])
     );
 }

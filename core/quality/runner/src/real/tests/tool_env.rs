@@ -84,6 +84,26 @@ const CASES: &[Case] = &[
         path_tools: &[],
     },
     Case {
+        capability: "format",
+        clean_run: sqlfluff_clean,
+        config: Some(".sqlfluff"),
+        edition: None,
+        file: "db/a.sql",
+        key: "TMPDIR",
+        tool_id: "sqlfluff",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: sqlfluff_clean,
+        config: Some(".sqlfluff"),
+        edition: None,
+        file: "db/a.sql",
+        key: "TMPDIR",
+        tool_id: "sqlfluff",
+        path_tools: &[],
+    },
+    Case {
         capability: "lint",
         clean_run: tflint_clean,
         config: Some("infra/.tflint.hcl"),
@@ -1064,6 +1084,7 @@ fn case_text(tool_id: &str) -> &'static str {
         "pkl" => "x = 1\n",
         "taplo" => "a = 1\n",
         "kubeconform" => "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
+        "sqlfluff" => "SELECT 1\n",
         _ => "",
     }
 }
@@ -1071,6 +1092,7 @@ fn case_text(tool_id: &str) -> &'static str {
 fn case_config(tool_id: &str) -> &'static [u8] {
     match tool_id {
         "kubeconform" => br#"{"kubernetes_version":"1.31.0","core_dir":"k.kubeconform/core","crd_dir":"k.kubeconform/crd"}"#,
+        "sqlfluff" => b"[sqlfluff]\nmax_line_length = 120\n",
         _ => b"{}\n",
     }
 }
@@ -1248,6 +1270,17 @@ fn redocly_clean(_argv: &[OsString]) -> (String, String) {
 
 fn tflint_clean(_argv: &[OsString]) -> (String, String) {
     (r#"{"issues":[],"errors":[]}"#.to_owned(), String::new())
+}
+
+/// `sqlfluff lint` reports each `.sql` file it was given as clean.
+fn sqlfluff_clean(argv: &[OsString]) -> (String, String) {
+    let entries: Vec<String> = argv
+        .iter()
+        .filter_map(|arg| arg.to_str())
+        .filter(|arg| Path::new(arg).extension().is_some_and(|ext| ext == "sql"))
+        .map(|file| format!(r#"{{"filepath":{file:?},"violations":[]}}"#))
+        .collect();
+    (format!("[{}]", entries.join(",")), String::new())
 }
 
 /// `terraform validate -json` reports a valid module; init and the preflight print nothing.
@@ -1487,6 +1520,15 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
             "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
             "spotbugs" => vec![("dx-spotbugs/owned/a.jar".to_owned(), Vec::new())],
             "scalafix" => scalafix_jars(),
+            // A nested config makes the plan merge it and write the result beside the files.
+            "sqlfluff" => {
+                let mut files = configured.tool_files;
+                files.push((
+                    "db/.sqlfluff".to_owned(),
+                    b"[sqlfluff]\nmax_line_length = 80\n".to_vec(),
+                ));
+                files
+            }
             _ => configured.tool_files,
         },
         ..configured

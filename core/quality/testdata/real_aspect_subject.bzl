@@ -392,6 +392,7 @@ REAL_SUBJECT_BY_CLASS = {
     "java": real_jvm_aspect_subject,
     "kotlin": real_kotlin_aspect_subject,
     "objc": real_cc_aspect_subject,
+    "oci_image": _real_aspect_subject,
     "ocaml": real_ocaml_aspect_subject,
     "perl": _real_aspect_subject,
     "php": _real_aspect_subject,

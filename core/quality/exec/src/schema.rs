@@ -5,7 +5,7 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 12;
+pub const SCHEMA_VERSION: u64 = 13;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
 /// Stands for the exec root, the directory exec runs in, in argv and env templates.
@@ -63,6 +63,10 @@ pub struct Command {
     pub env: Vec<(String, String)>,
     /// Ambient variables passed through when the env does not set them.
     pub inherit: Vec<String>,
+    /// OCI image layout directory and docker archive path templates; the archive is written, with its parents, before every spawn.
+    pub make_archives: Vec<(String, String)>,
+    /// Source and destination path templates of the files or directory trees copied, with their parents, before every spawn; a source is usually under `${execroot}`.
+    pub make_copies: Vec<(String, String)>,
     /// Directory templates created, with their parents, before every spawn.
     pub make_dirs: Vec<String>,
     /// Path and content templates of the files written, with their parent directories, before every spawn.
@@ -243,6 +247,8 @@ impl Command {
             cwd: text(field(doc, "cwd")?, "cwd")?,
             env: pairs(field(doc, "env")?, "env")?,
             inherit: texts(field(doc, "inherit")?, "inherit")?,
+            make_archives: pairs(field(doc, "make_archives")?, "make_archives")?,
+            make_copies: pairs(field(doc, "make_copies")?, "make_copies")?,
             make_dirs: texts(field(doc, "make_dirs")?, "make_dirs")?,
             make_files: pairs(field(doc, "make_files")?, "make_files")?,
             outputs: texts(field(doc, "outputs")?, "outputs")?,
@@ -266,6 +272,8 @@ impl Command {
             ("cwd", Value::String(self.cwd.clone())),
             ("env", pair_array(&self.env)),
             ("inherit", string_array(&self.inherit)),
+            ("make_archives", pair_array(&self.make_archives)),
+            ("make_copies", pair_array(&self.make_copies)),
             ("make_dirs", string_array(&self.make_dirs)),
             ("make_files", pair_array(&self.make_files)),
             ("outputs", string_array(&self.outputs)),

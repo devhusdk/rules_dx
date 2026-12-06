@@ -366,6 +366,14 @@ fn thrift_clean(argv: &[OsString]) -> (String, String) {
     )
 }
 
+fn trivy_image_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"Results":[]}"#.to_owned(), String::new())
+}
+
+fn structure_test_clean(_argv: &[OsString]) -> (String, String) {
+    (r#"{"Results":[]}"#.to_owned(), String::new())
+}
+
 fn kubeconform_clean(_argv: &[OsString]) -> (String, String) {
     (r#"{"resources":[]}"#.to_owned(), String::new())
 }
@@ -512,6 +520,26 @@ const CASES: &[Case] = &[
         file: "lua/a.lua",
         key: "TMPDIR",
         tool_id: "luals",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: trivy_image_clean,
+        config: None,
+        edition: None,
+        file: "deploy/BUILD.bazel",
+        key: "TMPDIR",
+        tool_id: "trivy_image_config",
+        path_tools: &[],
+    },
+    Case {
+        capability: "typecheck",
+        clean_run: structure_test_clean,
+        config: None,
+        edition: None,
+        file: "deploy/BUILD.bazel",
+        key: "TMPDIR",
+        tool_id: "container_structure_test",
         path_tools: &[],
     },
     Case {
@@ -1190,7 +1218,37 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
             .config
             .map_or_else(plain_tool, |rel| bound_tool(rel, case_config(case.tool_id)))
     };
+    let args = match case.tool_id {
+        "trivy_image_config" | "container_structure_test" => {
+            use std::fs;
+            let layout = root.join("image-layout");
+            fs::create_dir_all(layout.join("blobs").join("sha256")).expect("layout dir");
+            let blob = |name: &str, text: String| {
+                fs::write(layout.join("blobs").join("sha256").join(name), text).expect("blob");
+            };
+            let (config, manifest) = ("aa".repeat(32), "bb".repeat(32));
+            blob(&config, "{}".to_owned());
+            blob(
+                &manifest,
+                format!(r#"{{"config":{{"digest":"sha256:{config}"}},"layers":[]}}"#),
+            );
+            fs::write(
+                layout.join("index.json"),
+                format!(r#"{{"manifests":[{{"digest":"sha256:{manifest}"}}]}}"#),
+            )
+            .expect("layout index");
+            let test = root.join("structure.yaml");
+            fs::write(&test, "schemaVersion: 2.0.0\n").expect("structure test");
+            let mut args = vec![text_of(layout.as_os_str())];
+            if case.tool_id == "container_structure_test" {
+                args.push(text_of(test.as_os_str()));
+            }
+            args
+        }
+        _ => configured.args,
+    };
     let configured = RealTool {
+        args,
         tool_files: match case.tool_id {
             "weeder" => vec![("weeder.hie/A.hie".to_owned(), Vec::new())],
             "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
@@ -1367,6 +1425,22 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
                 assert!(
                     made_dirs.contains(&PathBuf::from(expand(dir))),
                     "{label} makes {dir} before the spawn: {made_dirs:?}"
+                );
+            }
+            for tree in command.make_copies.iter().chain(&command.make_archives) {
+                let target = PathBuf::from(expand(&tree.1));
+                assert!(
+                    made_dirs.contains(&target)
+                        || target
+                            .parent()
+                            .is_some_and(|parent| made_dirs.contains(&parent.to_path_buf())),
+                    "{label} copies to {} before the spawn: {made_dirs:?}",
+                    tree.1
+                );
+                assert!(
+                    Path::new(&expand(&tree.0)).exists(),
+                    "{label} copies a path that exists: {}",
+                    tree.0
                 );
             }
             let configs = CONFIGS

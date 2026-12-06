@@ -1,6 +1,7 @@
 use crate::schema::{
     Capture, Command, Convergence, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Run, SCRATCH, Stage,
 };
+use crate::oci;
 use crate::scratch::Scratch;
 use crate::spawn::{self, Output};
 use crate::{expanded, launcher, quoted_parent_dirs, tokenized, wrapper};
@@ -357,6 +358,24 @@ impl Engine<'_> {
                 expanded(text, root, exec_root).as_bytes(),
             )?;
         }
+        for copy in &command.make_copies {
+            copy_path(
+                tool,
+                Path::new(&expanded(&copy.0, root, exec_root)),
+                Path::new(&expanded(&copy.1, root, exec_root)),
+            )?;
+        }
+        for archive in &command.make_archives {
+            let layout = expanded(&archive.0, root, exec_root);
+            let target = expanded(&archive.1, root, exec_root);
+            if let Some(parent) = Path::new(&target).parent() {
+                fs::create_dir_all(parent).map_err(|err| {
+                    failed(tool, format!("create dir {}: {err}", parent.display()))
+                })?;
+            }
+            oci::docker_archive(Path::new(&layout), Path::new(&target))
+                .map_err(|err| failed(tool, format!("archive {layout}: {err}")))?;
+        }
         Ok(())
     }
 
@@ -631,6 +650,36 @@ fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
             .map_err(|err| failed(tool, format!("create dir {}: {err}", parent.display())))?;
     }
     fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
+}
+
+/// Copies the file or directory tree at `from` to `to`, following symlinks as the full runner's copy does, so a runfiles tree of links lands as plain files.
+fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
+    let is_dir = fs::metadata(from)
+        .map_err(|err| failed(tool, format!("stat {}: {err}", from.display())))?
+        .is_dir();
+    if !is_dir {
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|err| failed(tool, format!("create dir {}: {err}", parent.display())))?;
+        }
+        let _bytes = fs::copy(from, to).map_err(|err| {
+            failed(
+                tool,
+                format!("copy {} to {}: {err}", from.display(), to.display()),
+            )
+        })?;
+        return Ok(());
+    }
+    fs::create_dir_all(to)
+        .map_err(|err| failed(tool, format!("create dir {}: {err}", to.display())))?;
+    let entries = fs::read_dir(from)
+        .map_err(|err| failed(tool, format!("read dir {}: {err}", from.display())))?;
+    for listed in entries {
+        let entry =
+            listed.map_err(|err| failed(tool, format!("read dir {}: {err}", from.display())))?;
+        copy_path(tool, &entry.path(), &to.join(entry.file_name()))?;
+    }
+    Ok(())
 }
 
 /// The first pattern, in order, that a stderr line matches, as that trimmed line without ANSI escapes.

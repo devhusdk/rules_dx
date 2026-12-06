@@ -41,6 +41,8 @@ fn command(mode: &str) -> Command {
         cwd: String::new(),
         env: vec![("TMPDIR".to_owned(), SCRATCH.to_owned())],
         inherit: vec!["SystemRoot".to_owned()],
+        make_archives: Vec::new(),
+        make_copies: Vec::new(),
         make_dirs: Vec::new(),
         make_files: Vec::new(),
         outputs: Vec::new(),
@@ -727,7 +729,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 12");
+    assert_eq!(older.0, "schema_version 6 is not 13");
 }
 
 #[test]
@@ -1105,4 +1107,92 @@ fn a_command_without_outputs_captures_no_files() {
     let root = temp("no_outputs");
     let capture = copying(&root, Vec::new());
     assert!(capture.runs[0].files.is_empty(), "{:?}", capture.runs[0]);
+}
+
+#[test]
+fn a_command_reads_the_tree_the_plan_copied_into_the_scratch() {
+    let root = temp("trees");
+    let sep = MAIN_SEPARATOR;
+    let source = root.join("layout");
+    fs::create_dir_all(source.join("blobs")).expect("source tree");
+    fs::write(source.join("blobs").join("layer"), "bytes").expect("source file");
+    let report = format!("{SCRATCH}{sep}out{sep}report.txt");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}in{sep}blobs{sep}layer"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_copies = vec![(source.display().to_string(), format!("{SCRATCH}{sep}in"))];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    assert_eq!(
+        capture.runs[0].files,
+        BTreeMap::from([(report, b"bytes".to_vec())])
+    );
+}
+
+#[test]
+fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
+    let root = temp("archives");
+    let sep = MAIN_SEPARATOR;
+    let layout = root.join("layout");
+    let blobs = layout.join("blobs").join("sha256");
+    fs::create_dir_all(&blobs).expect("blobs");
+    let config = "aa".repeat(32);
+    let layer = "bb".repeat(32);
+    let manifest = "cc".repeat(32);
+    fs::write(blobs.join(&config), "{}").expect("config");
+    fs::write(blobs.join(&layer), "layer bytes").expect("layer");
+    fs::write(
+        blobs.join(&manifest),
+        format!(
+            r#"{{"config":{{"digest":"sha256:{config}"}},"layers":[{{"digest":"sha256:{layer}"}}]}}"#
+        ),
+    )
+    .expect("manifest");
+    fs::write(
+        layout.join("index.json"),
+        format!(r#"{{"manifests":[{{"digest":"sha256:{manifest}"}}]}}"#),
+    )
+    .expect("index");
+    let report = format!("{SCRATCH}{sep}out{sep}report.tar");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}{sep}in{sep}image.tar"),
+        report.clone(),
+    ]);
+    check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
+    check.make_archives = vec![(
+        layout.display().to_string(),
+        format!("{SCRATCH}{sep}in{sep}image.tar"),
+    )];
+    check.outputs = vec![report.clone()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let tar = capture.runs[0].files.get(&report).expect("archive captured");
+    let name = |at: usize| {
+        let field = &tar[at..at + 100];
+        String::from_utf8_lossy(field.split(|&byte| byte == 0).next().unwrap_or(&[])).into_owned()
+    };
+    assert_eq!(name(0), "manifest.json");
+    let listing_size = usize::from_str_radix(
+        String::from_utf8_lossy(&tar[124..135]).trim_end_matches('\0'),
+        8,
+    )
+    .expect("octal size");
+    let listing = String::from_utf8_lossy(&tar[512..512 + listing_size]).into_owned();
+    assert_eq!(
+        listing,
+        format!(r#"[{{"Config":"blobs/sha256/{config}","Layers":["blobs/sha256/{layer}"],"RepoTags":[]}}]"#)
+    );
+    let next = 512 + listing_size.div_ceil(512) * 512;
+    assert_eq!(name(next), format!("blobs/sha256/{config}"));
+    assert!(tar.len().is_multiple_of(512), "whole blocks");
+    assert!(tar.ends_with(&[0u8; 1024]), "two zero blocks end the archive");
 }

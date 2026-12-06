@@ -1,0 +1,35 @@
+load("//deploy:defs.bzl", "oci_image_quality")
+load(":layout.bzl", "fixture_oci_layout")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+fixture_oci_layout(
+    name = "clean_layout",
+    srcs = glob(["clean/**"]),
+    root = "clean",
+)
+
+fixture_oci_layout(
+    name = "dirty_layout",
+    srcs = glob(["dirty/**"]),
+    root = "dirty",
+)
+
+oci_image_quality(
+    name = "clean",
+    build_files = ["BUILD.bazel"],
+    image = ":clean_layout",
+    structure_tests = ["clean.structure.yaml"],
+    tags = ["manual"],
+)
+
+oci_image_quality(
+    name = "dirty",
+    build_files = ["BUILD.bazel"],
+    image = ":dirty_layout",
+    structure_tests = ["dirty.structure.yaml"],
+    tags = ["manual"],
+)

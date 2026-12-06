@@ -515,7 +515,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "latexindent",
         run: |backend, call| {
-            let cruft = RealBackend::latexindent_cruft(call.tool_id, &call.staged.scratch)?;
+            let cruft = RealBackend::latexindent_cruft(call.staged.scratch.root());
             per_file(
                 backend,
                 call,
@@ -593,6 +593,25 @@ fn clamp_to_text(found: &mut FileFinding) {
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
+        each_file: true,
+        id: "latexindent",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution(
+                    "latexindent",
+                    "latexindent checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::latexindent_check(
+                &input.tool.binary,
+                file,
+                &RealBackend::latexindent_cruft(input.scratch_root),
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         each_file: false,
         id: "buildifier",
         invocation: Some(|input| Ok(buildifier_check_invocation(input.tool, input.refs))),
@@ -659,7 +678,8 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
             ))
         }),
         per_file_on_failure: |_| false,
-    },    SplitCheck {
+    },
+    SplitCheck {
         each_file: false,
         id: "mbake",
         invocation: Some(|input| {

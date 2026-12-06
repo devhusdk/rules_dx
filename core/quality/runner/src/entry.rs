@@ -219,6 +219,33 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
+/// The dependency files a tool stages from its dep lists, as `rel`, `exec` pairs.
+///
+/// A dependency that is a source, was staged already (`staged` holds those rels) or shares an exec path with an earlier one is left out.
+pub(crate) fn dep_entries(
+    tool_id: &str,
+    entry: &RequestTool,
+    sources: &SourcePaths<'_>,
+    staged: &mut BTreeSet<String>,
+) -> Result<Vec<(String, String)>, RunnerError> {
+    let mut dep_execs: BTreeSet<String> = BTreeSet::new();
+    let mut out = Vec::new();
+    for list in &entry.dep_lists {
+        for (rel, exec) in read_tool_list(tool_id, list)? {
+            if sources.rels.contains(rel.as_str())
+                || sources.execs.contains(exec.as_str())
+                || dep_execs.contains(&exec)
+                || !staged.insert(rel.clone())
+            {
+                continue;
+            }
+            let _unused = dep_execs.insert(exec.clone());
+            out.push((rel, exec));
+        }
+    }
+    Ok(out)
+}
+
 fn real_tool(
     tool_id: &str,
     entry: &RequestTool,
@@ -244,19 +271,8 @@ fn real_tool(
             stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
         }
     }
-    let mut dep_execs: BTreeSet<String> = BTreeSet::new();
-    for list in &entry.dep_lists {
-        for (rel, exec) in read_tool_list(tool_id, list)? {
-            if sources.rels.contains(rel.as_str())
-                || sources.execs.contains(exec.as_str())
-                || dep_execs.contains(&exec)
-                || !staged.insert(rel.clone())
-            {
-                continue;
-            }
-            stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
-            let _unused = dep_execs.insert(exec);
-        }
+    for (rel, exec) in dep_entries(tool_id, entry, sources, &mut staged)? {
+        stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
     }
     Ok(RealTool {
         binary,

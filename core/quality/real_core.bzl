@@ -766,7 +766,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         tools = [ftr for (_, ftr) in run_tools],
     )
     if all([_runs_split(cfg.tools[tool], capability) for tool in stage_tools]):
-        _split_actions(ctx, shard, request_file, list_files + config_inputs, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs, out)
+        _split_actions(ctx, shard, request_file, list_files + config_inputs, depset(inputs, transitive = staged_inputs), source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + dep_lists, out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

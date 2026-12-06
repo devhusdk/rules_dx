@@ -18,14 +18,13 @@ fn bad(detail: impl Into<String>) -> RunnerError {
     }
 }
 
+/// A tool for planning or parsing; a parse reads only the names of the dependencies, which is all a replayed spawn's argv needs.
 fn split_tool(
     tool_id: &str,
     entry: &RequestTool,
+    sources: &SourcePaths<'_>,
     parsing: bool,
 ) -> Result<RealTool, RunnerError> {
-    if !entry.dep_lists.is_empty() {
-        return Err(bad(format!("{tool_id}: split shards take no dep_lists")));
-    }
     let mut tool_files = Vec::new();
     if parsing && !entry.upstream.is_empty() {
         for pair in &entry.files {
@@ -35,6 +34,12 @@ fn split_tool(
         && let Some(bound) = entry.files.iter().find(|pair| pair.0 == rel)
     {
         entry::stage_tool_file(tool_id, rel, &bound.1, &mut tool_files)?;
+    }
+    if parsing {
+        let mut staged: BTreeSet<String> = entry.files.iter().map(|pair| pair.0.clone()).collect();
+        for (rel, _) in entry::dep_entries(tool_id, entry, sources, &mut staged)? {
+            tool_files.push((rel, Vec::new()));
+        }
     }
     Ok(RealTool {
         args: entry.args.clone(),
@@ -51,9 +56,13 @@ fn split_tool(
 }
 
 fn split_backend(request: &RealRequest, parsing: bool) -> Result<RealBackend, RunnerError> {
+    let sources = SourcePaths::of(&request.sources);
     let mut tools = BTreeMap::new();
     for (tool_id, entry) in &request.tools {
-        let _unused = tools.insert(tool_id.clone(), split_tool(tool_id, entry, parsing)?);
+        let _unused = tools.insert(
+            tool_id.clone(),
+            split_tool(tool_id, entry, &sources, parsing)?,
+        );
     }
     let scratch_parent = request
         .scratch_parent
@@ -80,6 +89,7 @@ fn tool_paths(
             }
         }
     }
+    out.extend(entry::dep_entries(tool_id, entry, sources, &mut staged)?);
     Ok(out)
 }
 

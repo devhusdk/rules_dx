@@ -581,6 +581,7 @@ pub(super) struct SplitFix {
     pub batch_budget: usize,
     pub cell_sources: bool,
     pub invocation: Invocation,
+    pub match_newlines: bool,
     pub outputs_only: bool,
     pub placeholders: Vec<String>,
 }
@@ -678,6 +679,11 @@ fn run_batches(
     Ok(fixed)
 }
 
+/// Whether the tool writes CRLF on some hosts, so a source without carriage returns keeps none.
+pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
+    tool_id == "latexindent"
+}
+
 pub(super) fn split_fix(
     backend: &RealBackend,
     tool_id: &str,
@@ -734,6 +740,7 @@ pub(super) fn split_fix(
         batch_budget,
         cell_sources: splices_cells(tool_id),
         invocation,
+        match_newlines: keeps_source_newlines(tool_id),
         outputs_only: tool_id == "notebook_outputs",
         placeholders: placeholders_except(&[], known, extensions)
             .into_keys()
@@ -1135,7 +1142,7 @@ impl RealBackend {
                 &[file] => Ok(commands::latexindent_fix(
                     &tool.binary,
                     file,
-                    &Self::latexindent_cruft(tool_id, scratch)?,
+                    &Self::latexindent_cruft(scratch.root()),
                     config,
                 )),
                 _ => Err(execution(
@@ -1276,7 +1283,7 @@ impl RealBackend {
         before: &str,
         fixed: String,
     ) -> Result<String, RunnerError> {
-        if tool_id == "latexindent" && !before.contains('\r') {
+        if keeps_source_newlines(tool_id) && !before.contains('\r') {
             return Ok(fixed.replace("\r\n", "\n"));
         }
         if !super::has_extension(path, "ipynb") {

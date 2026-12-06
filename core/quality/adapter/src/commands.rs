@@ -1451,8 +1451,8 @@ pub fn phpstan_check(
     }
 }
 
-/// The generated `PHPStan` config: the consumer's, when there is one, is included first so the
-/// values below (the cache directory, the scan directories, one process) always win.
+/// The generated `PHPStan` config, with single-quoted paths so a Windows path needs no escaping.
+/// The consumer's, when there is one, is included first so the values below (the cache directory, the scan directories, one process) always win.
 /// Without a consumer config the analysis runs at `level`, with the unused-public extension from
 /// `extension` when it is staged.
 #[must_use]
@@ -1464,11 +1464,8 @@ pub fn phpstan_neon(
     extension: Option<&Path>,
 ) -> String {
     let quote = |path: &Path| {
-        let text = path
-            .to_string_lossy()
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"");
-        format!("\"{text}\"")
+        let text = path.to_string_lossy().replace('\'', "''");
+        format!("'{text}'")
     };
     let extension = extension.filter(|_| consumer.is_none());
     let mut out = String::new();

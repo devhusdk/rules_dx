@@ -25,6 +25,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("capnp"),
     row("container_structure_test"),
     row("credo"),
+    row("dialyzer"),
     row("elvis"),
     row("flatc"),
     row("jet"),
@@ -165,6 +166,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "capnp"
                 | "container_structure_test"
                 | "cue"
+                | "dialyzer"
                 | "flatc"
                 | "jet"
                 | "luals"
@@ -202,7 +204,7 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
 
 /// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
 pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
-    matches!(tool_id, "spotbugs" | "weeder" | "zanuda")
+    matches!(tool_id, "dialyzer" | "spotbugs" | "weeder" | "zanuda")
 }
 
 /// Whether the parse may skip a spawn the plan wrote. Redocly's parse checks each root's references first and spawns only the roots that pass, which needs documents the plan does not read, so the plan spawns every root and the parse takes the runs it needs.
@@ -294,6 +296,7 @@ pub(super) fn plan(
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "weeder" => weeder_step(input, root, &mut made)?,
+        "dialyzer" => dialyzer_steps(input, root, &mut made)?,
         "spotbugs" => vec![spotbugs_step(tool_id, input)?],
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
@@ -545,6 +548,27 @@ fn spotbugs_step(tool_id: &str, input: &CheckInput<'_>) -> Result<Invocation, Ru
         input.config,
     )
     .map_err(|err| execution(tool_id, err.to_string()))
+}
+
+/// One `dialyzer` over the staged beams, which it reads from the input list the plan writes first; an app with no owned beam spawns nothing.
+fn dialyzer_steps(
+    input: &CheckInput<'_>,
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "dialyzer";
+    let Some(setup) = super::scripting::dialyzer_setup(
+        &input.tool.binary,
+        input.staged,
+        input.scratch_root,
+    ) else {
+        return Ok(Vec::new());
+    };
+    made.files.push((
+        tokenized(TOOL, root, setup.input_list.as_os_str())?,
+        tokenized(TOOL, root, OsStr::new(&setup.input_text))?,
+    ));
+    Ok(vec![setup.invocation])
 }
 
 fn weeder_step(

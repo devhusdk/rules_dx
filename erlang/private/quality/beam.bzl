@@ -17,6 +17,7 @@ TOOLS = {
     },
     "dialyzer": {
         "attr": attr.label(default = "//config:tool_dialyzer", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@rules_dx//erlang/private/tools:dialyzer",
         "kind": "setting",
         "resources": "heavy",

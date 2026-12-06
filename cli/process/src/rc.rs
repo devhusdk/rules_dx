@@ -33,7 +33,7 @@ pub const DISK_CACHE_GC_MAX_SIZE: &str = "20G";
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 
 /// Contents cache gc max age.
-pub const CONTENTS_CACHE_GC_MAX_AGE: &str = "1d";
+pub const CONTENTS_CACHE_GC_MAX_AGE: &str = "8h";
 
 const CONTENTS_MAX_AGE_FLAG: &str = "--repo_contents_cache_gc_max_age";
 const GC_MAX_SIZE_FLAG: &str = "--experimental_disk_cache_gc_max_size";

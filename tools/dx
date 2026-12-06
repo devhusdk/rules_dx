@@ -683,7 +683,7 @@ if stale; then
     rc_has gc "$found" || gc="--experimental_disk_cache_gc_max_size=20G --experimental_disk_cache_gc_max_age=14d"
   fi
   # Keep in sync with CONTENTS_CACHE_GC_MAX_AGE in cli/process/src/rc.rs.
-  if [ -z "$rc" ] && ! is_ci && ! rc_has cgc "$found"; then gc="$gc --repo_contents_cache_gc_max_age=1d"; fi
+  if [ -z "$rc" ] && ! is_ci && ! rc_has cgc "$found"; then gc="$gc --repo_contents_cache_gc_max_age=8h"; fi
   if [ -z "$rc" ] && ! is_ci && ! rc_has rgc "$found"; then gc="$gc --experimental_repository_cache_gc_max_size=40G --experimental_repository_cache_gc_max_age=30d"; fi
   echo "dx: building //cli/cli:dx" >&2
   built=

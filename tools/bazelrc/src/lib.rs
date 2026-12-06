@@ -284,8 +284,8 @@ const RESOURCE_FLAGS: [Flag; 14] = [
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --repo_contents_cache_gc_max_age=1d",
-        "Drop repository contents cache entries unused for 1 day.",
+        "common --repo_contents_cache_gc_max_age=8h",
+        "Drop repository contents cache entries unused for 8 hours.",
     ),
     (
         "build --experimental_shrink_worker_pool",

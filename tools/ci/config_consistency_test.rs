@@ -772,6 +772,27 @@ mod tests {
     }
 
     #[test]
+    fn ci_sends_build_events_to_the_host_of_the_remote_cache() {
+        let rc = read_runfiles(".bazelrc");
+        let value = |flag: &str| {
+            rc.lines()
+                .find_map(|line| line.trim().strip_prefix(&format!("common:ci --{flag}=")))
+                .map(str::to_owned)
+        };
+        let cache = value("remote_cache").expect("common:ci sets a remote cache");
+        assert_eq!(
+            value("bes_backend"),
+            Some(cache),
+            "BES shares the cache host"
+        );
+        assert!(
+            value("bes_results_url")
+                .is_some_and(|url| url.starts_with("https://app.buildbuddy.io/")),
+            "common:ci links results to BuildBuddy"
+        );
+    }
+
+    #[test]
     fn ci_cov_is_applied_only_under_coverage_ci() {
         let rc = read_runfiles(".bazelrc");
         let applied: Vec<String> = rc

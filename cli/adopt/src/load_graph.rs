@@ -12,6 +12,11 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+const MULTI_CHAR_OPS: [&str; 19] = [
+    "//=", ">>=", "<<=", "**=", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "|=", "&=",
+    "^=", "//", "**", "->",
+];
+const READ_FOLLOWERS: [&str; 7] = [")", ",", "]", "}", "+", "==", "!="];
 const UNSCANNED_CALLS: &[&str] = &[
     "module",
     "bazel_dep",
@@ -52,6 +57,14 @@ pub enum BzlImpact {
     Global(String),
     /// Packages.
     Packages(BTreeSet<String>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tok<'src> {
+    Newline,
+    Op(&'src str),
+    Str,
+    Word(&'src str, bool),
 }
 
 struct BazelrcRoots {
@@ -175,6 +188,12 @@ struct Parsed {
     closures: Memo<(String, String, String), BTreeSet<String>>,
     functions: Memo<(String, String), Option<Rc<Function>>>,
     globals: Memo<String, Option<Rc<Globals>>>,
+}
+
+struct Span {
+    body_len: usize,
+    start: usize,
+    width: usize,
 }
 
 impl LoadGraph<'_> {
@@ -457,6 +476,18 @@ impl ImpactGraph<'_> {
     }
 }
 
+impl Span {
+    const fn body_start(&self) -> usize {
+        self.start.saturating_add(self.width)
+    }
+
+    const fn end(&self) -> usize {
+        self.body_start()
+            .saturating_add(self.body_len)
+            .saturating_add(self.width)
+    }
+}
+
 fn aspect_file(aspect: &str) -> &str {
     aspect.split('%').next().unwrap_or(aspect)
 }
@@ -466,6 +497,21 @@ fn aspect_file(aspect: &str) -> &str {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+fn assigns_name(segment: &[Tok<'_>], name: &str) -> bool {
+    if matches!(segment, [Tok::Word(word, true), Tok::Op("="), Tok::Str] if *word == name) {
+        return false;
+    }
+    let mut depth = 0u32;
+    let mut last = None;
+    for (index, tok) in segment.iter().copied().enumerate() {
+        if depth == 0 && matches!(tok, Tok::Op(op) if is_assignment(op)) {
+            last = Some(index);
+        }
+        depth = depth_after(depth, tok);
+    }
+    last.is_some_and(|end| names_in(segment.get(..end).unwrap_or_default(), name))
+}
+
 #[inline]
 pub fn bazelrc_flag_targets(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = module_roots(workspace)?.names;
@@ -574,6 +620,30 @@ fn binding_arg(call: &Call, index: usize, key: &str) -> Option<String> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+fn binds_after(
+    toks: &[Tok<'_>],
+    keyword: &str,
+    name: &str,
+    stops: fn(Tok<'_>, u32) -> bool,
+) -> bool {
+    toks.iter().copied().enumerate().any(|(index, tok)| {
+        if !matches!(tok, Tok::Word(word, _) if word == keyword) {
+            return false;
+        }
+        let tail = toks.get(index.saturating_add(1)..).unwrap_or_default();
+        let mut depth = 0u32;
+        let end = tail
+            .iter()
+            .copied()
+            .position(|each| {
+                depth = depth_after(depth, each);
+                stops(each, depth)
+            })
+            .unwrap_or(tail.len());
+        names_in(tail.get(..end).unwrap_or_default(), name)
+    })
+}
+
 #[inline]
 pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
     let names = module_roots(workspace)?.names;
@@ -662,6 +732,14 @@ pub fn bzl_impact(
         let _inserted = impact.insert(path.clone(), effect);
     }
     Ok(impact)
+}
+
+fn depth_after(depth: u32, tok: Tok<'_>) -> u32 {
+    match tok {
+        Tok::Op("(" | "[" | "{") => depth.saturating_add(1),
+        Tok::Op(")" | "]" | "}") => depth.saturating_sub(1),
+        Tok::Newline | Tok::Op(_) | Tok::Str | Tok::Word(..) => depth,
+    }
 }
 
 fn extension_repo(name: &str, imports: &BTreeSet<String>, repo: &str) -> bool {
@@ -816,6 +894,15 @@ fn global_inputs(
             return Ok(Some(files));
         }
     }
+}
+
+fn has_unmatched_closer(toks: &[Tok<'_>]) -> bool {
+    let mut depth = 0u32;
+    toks.iter().copied().any(|tok| {
+        let unmatched = depth == 0 && matches!(tok, Tok::Op(")" | "]" | "}"));
+        depth = depth_after(depth, tok);
+        unmatched
+    })
 }
 
 fn impact_graph<'a>(
@@ -1025,6 +1112,65 @@ fn extension_closures(
         .collect()
 }
 
+fn is_assignment(op: &str) -> bool {
+    op.ends_with('=') && !matches!(op, "==" | "!=" | "<=" | ">=")
+}
+
+fn is_binding_statement(from_name: &[Tok<'_>]) -> bool {
+    matches!(
+        from_name,
+        [Tok::Word(_, true), Tok::Op("="), Tok::Str]
+            | [Tok::Word(_, true), Tok::Op("="), Tok::Str, Tok::Newline, ..]
+    )
+}
+
+fn is_name(tok: Option<Tok<'_>>, name: &str) -> bool {
+    matches!(tok, Some(Tok::Word(word, _)) if word == name)
+}
+
+fn is_shadowed(source: &str, name: &str) -> bool {
+    let normalized = source.replace("\r\n", "\n");
+    let toks = tokens(&normalized);
+    if has_unmatched_closer(&toks) {
+        return true;
+    }
+    let signature: fn(Tok<'_>, u32) -> bool = |tok, depth| depth == 0 && tok == Tok::Op(")");
+    let lambda: fn(Tok<'_>, u32) -> bool =
+        |tok, depth| depth == 0 && matches!(tok, Tok::Newline | Tok::Op(":"));
+    let target: fn(Tok<'_>, u32) -> bool =
+        |tok, _| matches!(tok, Tok::Newline | Tok::Op(":") | Tok::Word("in", _));
+    if binds_after(&toks, "def", name, signature)
+        || binds_after(&toks, "lambda", name, lambda)
+        || binds_after(&toks, "for", name, target)
+    {
+        return true;
+    }
+    let mut depth = 0u32;
+    let mut start = 0;
+    for (index, tok) in toks.iter().copied().enumerate() {
+        depth = depth_after(depth, tok);
+        if depth == 0 && matches!(tok, Tok::Newline | Tok::Op(";" | ":")) {
+            if assigns_name(toks.get(start..index).unwrap_or_default(), name) {
+                return true;
+            }
+            start = index.saturating_add(1);
+        }
+    }
+    assigns_name(toks.get(start..).unwrap_or_default(), name)
+        || toks.iter().copied().enumerate().any(|(index, tok)| {
+            let Tok::Word(word, _) = tok else {
+                return false;
+            };
+            let next = toks.get(index.saturating_add(1)).copied();
+            let read = match next {
+                None | Some(Tok::Newline) => true,
+                Some(Tok::Op(op)) => READ_FOLLOWERS.contains(&op),
+                Some(Tok::Str | Tok::Word(..)) => false,
+            };
+            word == name && !read && !is_binding_statement(toks.get(index..).unwrap_or_default())
+        })
+}
+
 fn loaders_of(graph: &LoadGraph<'_>) -> BTreeMap<String, Vec<String>> {
     let mut loaders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (rel, targets) in &graph.loads {
@@ -1033,6 +1179,143 @@ fn loaders_of(graph: &LoadGraph<'_>) -> BTreeMap<String, Vec<String>> {
         }
     }
     loaders
+}
+
+fn names_in(toks: &[Tok<'_>], name: &str) -> bool {
+    toks.iter().any(|tok| is_name(Some(*tok), name))
+}
+
+fn next_token<'src>(source: &'src str, pos: usize, spans: &[Span]) -> (Option<Tok<'src>>, usize) {
+    let rest = source.get(pos..).unwrap_or_default();
+    let Some(ch) = rest.chars().next() else {
+        return (None, source.len());
+    };
+    let after = pos.saturating_add(ch.len_utf8());
+    if ch == '"' || ch == '\'' {
+        return spans
+            .iter()
+            .find(|span| span.start == pos)
+            .map_or((None, after), |span| (Some(Tok::Str), span.end()));
+    }
+    if ch == '\\' && rest.starts_with("\\\n") {
+        return (None, pos.saturating_add(2));
+    }
+    if ch == '#' {
+        return (
+            None,
+            pos.saturating_add(rest.find('\n').unwrap_or(rest.len())),
+        );
+    }
+    if ch == '\n' {
+        return (Some(Tok::Newline), after);
+    }
+    if ch.is_whitespace() {
+        return (None, after);
+    }
+    let word = ch.is_alphanumeric() || ch == '_';
+    let len = if word {
+        rest.find(|each: char| !(each.is_alphanumeric() || each == '_'))
+            .unwrap_or(rest.len())
+    } else {
+        MULTI_CHAR_OPS
+            .iter()
+            .find(|op| rest.starts_with(**op))
+            .map_or_else(|| ch.len_utf8(), |op| op.len())
+    };
+    let text = rest.get(..len).unwrap_or_default();
+    let tok = if word {
+        let at_line_start = source
+            .get(..pos)
+            .is_none_or(|before| before.is_empty() || before.ends_with('\n'));
+        Tok::Word(text, at_line_start)
+    } else {
+        Tok::Op(text)
+    };
+    (Some(tok), pos.saturating_add(len))
+}
+
+fn string_literals(source: &str) -> Vec<&str> {
+    string_spans(source)
+        .iter()
+        .filter_map(|span| {
+            source.get(span.body_start()..span.body_start().saturating_add(span.body_len))
+        })
+        .collect()
+}
+
+fn string_spans(source: &str) -> Vec<Span> {
+    let mut found = Vec::new();
+    let mut pos = 0;
+    while let Some(rest) = source.get(pos..) {
+        let Some(offset) = rest.find(['#', '"', '\'']) else {
+            break;
+        };
+        let at = pos.saturating_add(offset);
+        let tail = source.get(at..).unwrap_or_default();
+        let Some(opener) = tail.chars().next() else {
+            break;
+        };
+        if opener == '#' {
+            pos = at.saturating_add(tail.find('\n').unwrap_or(tail.len()));
+            continue;
+        }
+        let triple = tail.starts_with(&opener.to_string().repeat(3));
+        let width = if triple { 3 } else { 1 };
+        let quote = tail.get(..width).unwrap_or_default();
+        let body_start = at.saturating_add(width);
+        let body = source.get(body_start..).unwrap_or_default();
+        let mut escaped = false;
+        let mut closing = None;
+        for (index, each) in body.char_indices() {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            if each == '\\' {
+                escaped = true;
+                continue;
+            }
+            if each == '\n' && !triple {
+                break;
+            }
+            if body
+                .get(index..)
+                .is_some_and(|text| text.starts_with(quote))
+            {
+                closing = Some(index);
+                break;
+            }
+        }
+        let Some(end) = closing else {
+            pos = body_start;
+            continue;
+        };
+        found.push(Span {
+            start: at,
+            width,
+            body_len: end,
+        });
+        pos = body_start.saturating_add(end).saturating_add(width);
+    }
+    found
+}
+
+fn tokens(source: &str) -> Vec<Tok<'_>> {
+    let spans = string_spans(source);
+    let mut toks = Vec::new();
+    let mut depth = 0u32;
+    let mut pos = 0;
+    while pos < source.len() {
+        let (tok, next) = next_token(source, pos, &spans);
+        if let Some(each) = tok {
+            depth = depth_after(depth, each);
+            if each != Tok::Newline || depth == 0 {
+                toks.push(each);
+            }
+        }
+        pos = next;
+    }
+    toks
 }
 
 fn toolchain_build_roots(
@@ -1560,7 +1843,7 @@ fn literal_constant(source: &str, tail: &str) -> bool {
     let closes = trimmed
         .strip_prefix(name.as_str())
         .is_some_and(|rest| rest.trim_start().starts_with(')'));
-    if name.is_empty() || !closes {
+    if name.is_empty() || !closes || is_shadowed(source, &name) {
         return false;
     }
     let mut bound = source.lines().filter(|line| {
@@ -1579,7 +1862,7 @@ fn literal_constant(source: &str, tail: &str) -> bool {
 
 fn computed_prefixes(text: &str) -> BTreeSet<String> {
     let scanned = text
-        .replace("use_param_file(\"@%s\"", "")
+        .replace("use_param_file(\"@%s\"", "use_param_file(0")
         .replace("startswith(\"@@\")", "")
         .replace("startswith(\"@\")", "");
     let mut prefixes = BTreeSet::new();
@@ -1893,59 +2176,6 @@ fn scan_inputs(file: &ModuleFile, package: &str, names: &[String], inputs: &mut 
             }
         }
     }
-}
-
-fn string_literals(source: &str) -> Vec<&str> {
-    let mut found = Vec::new();
-    let mut pos = 0;
-    while let Some(rest) = source.get(pos..) {
-        let Some(offset) = rest.find(['#', '"', '\'']) else {
-            break;
-        };
-        let at = pos.saturating_add(offset);
-        let tail = source.get(at..).unwrap_or_default();
-        let Some(opener) = tail.chars().next() else {
-            break;
-        };
-        if opener == '#' {
-            pos = at.saturating_add(tail.find('\n').unwrap_or(tail.len()));
-            continue;
-        }
-        let triple = tail.starts_with(&opener.to_string().repeat(3));
-        let width = if triple { 3 } else { 1 };
-        let quote = tail.get(..width).unwrap_or_default();
-        let body_start = at.saturating_add(width);
-        let body = source.get(body_start..).unwrap_or_default();
-        let mut escaped = false;
-        let mut closing = None;
-        for (index, each) in body.char_indices() {
-            if escaped {
-                escaped = false;
-                continue;
-            }
-            if each == '\\' {
-                escaped = true;
-                continue;
-            }
-            if each == '\n' && !triple {
-                break;
-            }
-            if body
-                .get(index..)
-                .is_some_and(|text| text.starts_with(quote))
-            {
-                closing = Some(index);
-                break;
-            }
-        }
-        let Some(end) = closing else {
-            pos = body_start;
-            continue;
-        };
-        found.push(body.get(..end).unwrap_or_default());
-        pos = body_start.saturating_add(end).saturating_add(width);
-    }
-    found
 }
 
 fn toolchain_attr_labels(source: &str) -> Vec<&str> {
@@ -3203,6 +3433,8 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
         for (load, widens) in [
             ("@rules_dx//q:helper.bzl", true),
             ("@dx_py_linux//:helper.bzl", true),
+            ("@@+nobody+repo//q:helper.bzl", true),
+            ("@@~nobody~repo//q:helper.bzl", true),
             ("@third_party//q:helper.bzl", false),
         ] {
             let scratch = dx_test_scratch::scratch("dx-ext-prefix-load-").unwrap();
@@ -3234,6 +3466,124 @@ py = use_extension(\"//e:py.bzl\", \"py\")\nuse_repo(py, \"dx_py_linux\")\n",
             impact(root, &["e/go.bzl"], &[]),
             [extension("e/go.bzl", &["go"], &[])]
         );
+    }
+
+    #[test]
+    fn bazelrc_aspects_loading_our_repos_make_every_extension_global() {
+        let scratch = dx_test_scratch::scratch("dx-ext-bazelrc-ours-").unwrap();
+        let root = scratch.path();
+        prefix_workspace(
+            root,
+            "load(\"@rules_dx//q:helper.bzl\", \"t\")\nlint = aspect(attrs = {})\n",
+        );
+        write(root, ".bazelrc", "build --aspects=//q:aspect.bzl%lint\n").unwrap();
+        for name in ["go", "gold", "py"] {
+            let changed = format!("e/{name}.bzl");
+            assert_eq!(
+                impact(root, &[&changed], &[]),
+                [global(&changed, "module extension input")]
+            );
+        }
+        write(
+            root,
+            "q/aspect.bzl",
+            "load(\"@third_party//q:helper.bzl\", \"t\")\nlint = aspect(attrs = {})\n",
+        )
+        .unwrap();
+        assert_eq!(
+            impact(root, &["e/go.bzl"], &[]),
+            [extension("e/go.bzl", &["go"], &[])]
+        );
+    }
+
+    #[test]
+    fn comments_and_unterminated_single_quotes_hide_no_literals() {
+        assert_eq!(string_literals("# \"@dx_%s\"\nx = 1\n"), Vec::<&str>::new());
+        assert_eq!(computed_prefixes("# \"@dx_%s\"\nx = 1\n"), BTreeSet::new());
+        assert_eq!(
+            string_literals("x = 'abc\ny = \"@dx_%s//:t\"\nz = 'q'\n"),
+            ["@dx_%s//:t", "q"]
+        );
+    }
+
+    #[test]
+    fn a_name_rebound_below_the_top_level_is_not_a_literal() {
+        let constant = "X = \"//a:b\"\n";
+        for (tail, literal) in [
+            ("ok = X == \"y\"\nLabel(X)\n", true),
+            ("Label(X)\n[X] = g()", false),
+            (
+                "def f():\r\n    a, X, \\\r\n        b = g()\r\n    return Label(X)\r\n",
+                false,
+            ),
+            (
+                "def _impl(ctx):\n    args = ctx.actions.args()\n    fs = [args.use_param_file(\"@%s\"), lambda a,\n          X, b: Label(X)]\n",
+                false,
+            ),
+            (
+                "def _impl(ctx):\n    ctx.actions.args().use_param_file(\"@%s\")\n    return Label(X)\n",
+                true,
+            ),
+            ("fs = [f(a))), lambda a,\n      X, b: Label(X)]\n", false),
+            ("ys = [Label(X) for (a,\n      X) in xs]\n", false),
+            (
+                "def f(xs):\n    for (a,\n         X) in xs:\n        Label(X)\n",
+                false,
+            ),
+            (
+                "def f(xs):\n    for a, \\\n         X, b in xs:\n        Label(X)\n",
+                false,
+            ),
+            ("g = f(lambda a,\n      X, b: Label(X))\n", false),
+            ("g = lambda a, \\\n    X, b: Label(X)\n", false),
+            (
+                "def f():\n    a, X, \\\n        b = g()\n    return Label(X)\n",
+                false,
+            ),
+            (
+                "def f(c):\n    if c: a, X, \\\n  b = g()\n    return Label(X)\n",
+                false,
+            ),
+            ("def f():\n    X, \\\n  = g()\n    return Label(X)\n", false),
+            ("def f(d):\n    d[X] += 1\n    return Label(X)\n", false),
+            ("Label(X); y = 1\n", true),
+            ("if (X): y = 1\nLabel(X)\n", true),
+            ("def f(X):\n    return Label(X)\n", false),
+            ("g = lambda X, a: Label(X)\n", false),
+            ("for X, a in xs:\n    pass\nLabel(X)\n", false),
+            ("def f():\n    a, X = g()\n    return Label(X)\n", false),
+            ("def f():\n    [X] = g()\n    return Label(X)\n", false),
+            ("def f(c):\n    if c: X = g()\n    return Label(X)\n", false),
+            ("def f(): X = g(); return Label(X)\n", false),
+            ("def f(a = \")\", X = None):\n    return Label(X)\n", false),
+            ("g = lambda a = {\"k\": 1}, X = None: Label(X)\n", false),
+            ("def f():\n    X += 1\n    return Label(X)\n", false),
+            ("load(\"//a:b.bzl\", X = \"Y\")\nLabel(X)\n", false),
+            ("Label(X)\n", true),
+            (
+                "r = rule(\n    attrs = {\n        \"t\": attr.label(\n            default = Label(X),\n        ),\n    },\n)\n",
+                true,
+            ),
+            ("def f(a, X = None, *rest):\n    return Label(X)\n", false),
+            (
+                "def f(\n    a,\n    X = None,\n):\n    return Label(X)\n",
+                false,
+            ),
+            ("def f(a = struct(), X = None): return Label(X)\n", false),
+            ("g = lambda X: Label(X)\n", false),
+            ("for X in xs:\n    Label(X)\n", false),
+            ("ys = [Label(X) for X in xs]\n", false),
+            ("def f():\n    X = y\n    return Label(X)\n", false),
+        ] {
+            let expected: &[&str] = if literal { &[] } else { &[""] };
+            assert_eq!(
+                computed_prefixes(&format!("{constant}{tail}"))
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                expected,
+                "{tail}"
+            );
+        }
     }
 
     #[test]

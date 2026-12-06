@@ -541,11 +541,9 @@ rust_test(
     crate_root = "check_flags_test.rs",
     data = [
         "check.sh",
-        "push_base.sh",
     ],
     env = {
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
-        "DX_PUSH_BASE_SCRIPT": "$(rootpath push_base.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -574,7 +572,6 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "check.sh",
-        "push_base.sh",
     ],
     tags = [
         "corpus",

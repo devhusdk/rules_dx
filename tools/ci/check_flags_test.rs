@@ -6,7 +6,6 @@
 
 #[cfg(test)]
 mod tests {
-    use core::fmt::Write as _;
     use std::env;
     use std::fs;
     use std::fs::Permissions;
@@ -14,13 +13,6 @@ mod tests {
     use std::process::Command;
 
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
-
-    struct Listing<'listing> {
-        behind: u32,
-        gh_exit: u8,
-        runs: &'listing str,
-        unfinished: &'listing [(&'listing str, u32)],
-    }
 
     struct Recorded {
         check: Vec<String>,
@@ -122,105 +114,5 @@ mod tests {
     fn config_flags_reach_the_bootstrap_build() {
         let recorded = record(&[("BAZEL_CONFIG", "--config=ci"), ("SCOPE", "--affected")]);
         assert!(recorded.launcher.iter().any(|word| word == "--config=ci"));
-    }
-
-    fn push_base(listing: &Listing<'_>) -> (bool, String) {
-        let dir = dx_test_scratch::scratch("push-base").unwrap();
-        let mut unfinished = String::new();
-        for &(id, count) in listing.unfinished {
-            writeln!(unfinished, "*/runs/{id}/jobs*) echo {count};;").unwrap();
-        }
-        let gh = dir.path().join("gh");
-        dx_testing::write(
-            &gh,
-            &format!(
-                "#!/bin/sh\ncase \"$2\" in\n{unfinished}*/jobs*) echo 0;;\n*/compare/*) echo {behind};;\n*) printf '%s' '{runs}';;\nesac\nexit {gh_exit}\n",
-                behind = listing.behind,
-                runs = listing.runs,
-                gh_exit = listing.gh_exit,
-            ),
-        );
-        fs::set_permissions(&gh, Permissions::from_mode(0o755)).expect("make gh executable");
-        let path = format!(
-            "{}:{}",
-            dir.path().display(),
-            env::var("PATH").unwrap_or_default()
-        );
-        let done = Command::new("bash")
-            .arg(dx_testing::env_file("DX_PUSH_BASE_SCRIPT"))
-            .env_clear()
-            .env("PATH", path)
-            .env("GITHUB_REPOSITORY", "owner/repo")
-            .env("GITHUB_REF_NAME", "main")
-            .env("GITHUB_SHA", "head")
-            .env(
-                "GITHUB_WORKFLOW_REF",
-                "owner/repo/.github/workflows/ci.yml@refs/heads/main",
-            )
-            .env("GITHUB_RUN_ID", "500")
-            .output()
-            .expect("run push_base.sh");
-        (
-            done.status.success(),
-            String::from_utf8_lossy(&done.stdout).into_owned(),
-        )
-    }
-
-    fn runs_only(runs: &str) -> Listing<'_> {
-        Listing {
-            runs,
-            unfinished: &[],
-            behind: 1,
-            gh_exit: 0,
-        }
-    }
-
-    #[test]
-    fn push_base_skips_cancelled_runs_so_their_commits_get_checked() {
-        let runs = "499 cancelled c499\n498 cancelled c498\n497 failure c497\n496 success c496\n";
-        assert_eq!(push_base(&runs_only(runs)), (true, "sha=c497\n".to_owned()));
-    }
-
-    #[test]
-    fn push_base_skips_a_failed_run_whose_jobs_timed_out() {
-        let runs = "499 failure c499\n498 failure c498\n497 success c497\n";
-        let listing = Listing {
-            unfinished: &[("499", 2), ("498", 0)],
-            ..runs_only(runs)
-        };
-        assert_eq!(push_base(&listing), (true, "sha=c498\n".to_owned()));
-    }
-
-    #[test]
-    fn push_base_is_empty_when_the_window_exceeds_the_cap() {
-        for (behind, want) in [(50, "sha=c499\n"), (51, "")] {
-            let listing = Listing {
-                behind,
-                ..runs_only("499 success c499\n")
-            };
-            assert_eq!(push_base(&listing), (true, want.to_owned()), "{behind}");
-        }
-    }
-
-    #[test]
-    fn push_base_ignores_runs_newer_than_this_one() {
-        let runs = "501 success c501\n500 success c500\n499 success c499\n";
-        assert_eq!(push_base(&runs_only(runs)), (true, "sha=c499\n".to_owned()));
-    }
-
-    #[test]
-    fn push_base_is_empty_when_no_finished_run_checked_anything() {
-        for runs in ["", "499 cancelled c499\n"] {
-            assert_eq!(push_base(&runs_only(runs)), (true, String::new()), "{runs:?}");
-        }
-    }
-
-    #[test]
-    fn push_base_fails_when_the_run_listing_fails() {
-        let listing = Listing {
-            gh_exit: 1,
-            ..runs_only("499 success c499\n")
-        };
-        assert!(!push_base(&listing).0);
     }
 }

@@ -6,11 +6,11 @@ load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "TOOLCHAINS")
 load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
-load(":cell_archive.bzl", "cell_archive_rule")
+load(":cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
 load(":repo.bzl", "ARCHIVE_TYPES", "hub_repo", "output_error", "pinned_archive")
 load(":root_only.bzl", "warn_dropped_tags")
-load(":toolchain.bzl", "cell_repo", "exec_alias_hub")
+load(":toolchain.bzl", "exec_alias_hub")
 
 _FILE_BUILD = """package(default_visibility = ["//visibility:public"])
 

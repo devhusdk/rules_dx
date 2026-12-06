@@ -1,6 +1,6 @@
 """The haskell module extension."""
 
-load("//core:toolchain.bzl", "cell_repo")
+load("//core:cell_archive.bzl", "cell_repo")
 load(":packages.bzl", "declare_packages")
 load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS")
 load(":repos.bzl", "HUB_NAME", "ghc_repo", "haskell_hub")

@@ -32,6 +32,12 @@ const DATA_NAMES: &str = "PINS_DATA_NAMES in core/modules/BUILD.bazel";
 
 const BINDINGS: [&str; 2] = ["dx_pins.", "dx_pins_dev."];
 
+struct Rendered {
+    data: BTreeMap<String, String>,
+    main: String,
+    quality: String,
+}
+
 struct Tables {
     archives: BTreeMap<String, Value>,
     data: BTreeMap<String, Value>,
@@ -166,12 +172,6 @@ fn tables(module: &ModuleFile, files: &BTreeMap<String, Value>) -> Result<Tables
         }
     }
     Ok(tables)
-}
-
-struct Rendered {
-    data: BTreeMap<String, String>,
-    main: String,
-    quality: String,
 }
 
 fn header() -> String {
@@ -351,11 +351,10 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
     #[test]
     fn data_outputs_must_match_the_data_tags() {
         let rendered = rendered();
-        let missing = write_data(&rendered, &[]).err().expect("error");
+        let missing = write_data(&rendered, &[]).expect_err("error");
         assert!(missing.contains("dx_pins.data dx_data: add it to"), "{missing}");
         let extra = write_data(&rendered, &["out/dx_data.bzl".to_owned(), "out/dx_gone.bzl".to_owned()])
-            .err()
-            .expect("error");
+            .expect_err("error");
         assert!(extra.contains("dx_gone is no dx_pins.data tag"), "{extra}");
     }
 

@@ -7,7 +7,11 @@ file it loads: the hub and check code there changes far more often than the down
 load(":ghcr.bzl", "ghcr_headers")
 load(":repo.bzl", "fetch_pinned", "gem_extract")
 
-visibility(["//core/...", "//tools/..."])
+visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//ocaml/...", "//tools/..."])
+
+def cell_repo(name, cell):
+    """Returns the name of the repository holding one cell of a pin."""
+    return name + "__" + cell
 
 def _fetch(rctx, tool, pin, build):
     build = build or rctx.read(rctx.attr.build_file)

@@ -2,6 +2,7 @@
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
+load(":cell_archive.bzl", "cell_repo")
 load(":pins.bzl", "is_sha256")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
 
@@ -64,10 +65,6 @@ def hub_checks(hub, toolchain_type, count, forbidden = []):
         expect_true("hub names the toolchain type", toolchain_type in hub),
         expect_equal("hub toolchain count", hub.count("toolchain("), count),
     ] + [expect_true("hub does not name " + repo, repo not in hub) for repo in forbidden]
-
-def cell_repo(name, cell):
-    """Returns the name of the repository holding one cell of a pin."""
-    return name + "__" + cell
 
 def _exec_constraints(cells, os_constraints, cell_constraints):
     return {

@@ -1,8 +1,7 @@
 """Module extension for tools/docs/cc."""
 
-load("//core:cell_archive.bzl", "cell_archive_rule")
+load("//core:cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load("//core:repo.bzl", "hub_repo")
-load("//core:toolchain.bzl", "cell_repo")
 load(":repos.bzl", "CELL_BUILD", "REPOSITORY_NAME", "hub_files")
 
 def _doxygen_impl(module_ctx):

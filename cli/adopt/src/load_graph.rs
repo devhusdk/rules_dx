@@ -84,8 +84,16 @@ struct ExtensionSlice {
     inputs: BTreeSet<String>,
 }
 
+/// Labels sharing one aspect file, its load closure, the repos it names, and whether it builds repo labels dynamically.
+struct AspectClosure {
+    dynamic: bool,
+    inputs: BTreeSet<String>,
+    labels: BTreeSet<String>,
+    repos: BTreeSet<String>,
+}
+
 struct ImpactGraph<'a> {
-    aspect_closures: Vec<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>)>,
+    aspect_closures: Vec<AspectClosure>,
     aspect_inputs: BTreeSet<String>,
     aspect_repos: BTreeSet<String>,
     aspects: Vec<String>,
@@ -305,7 +313,7 @@ impl ImpactGraph<'_> {
         let closed: BTreeSet<&String> = self
             .aspect_closures
             .iter()
-            .flat_map(|entry| &entry.0)
+            .flat_map(|entry| &entry.labels)
             .collect();
         let mut aspects: BTreeSet<String> = self
             .aspects
@@ -318,12 +326,13 @@ impl ImpactGraph<'_> {
                 continue;
             };
             for entry in &self.aspect_closures {
-                if entry
-                    .2
-                    .iter()
-                    .any(|repo| extension_repo(name, &extension.imports, repo))
+                if entry.dynamic
+                    || entry
+                        .repos
+                        .iter()
+                        .any(|repo| extension_repo(name, &extension.imports, repo))
                 {
-                    aspects.extend(entry.0.iter().cloned());
+                    aspects.extend(entry.labels.iter().cloned());
                 }
             }
         }
@@ -333,14 +342,8 @@ impl ImpactGraph<'_> {
     fn aspects_whose(&self, uses: impl Fn(&BTreeSet<String>) -> bool) -> BTreeSet<String> {
         self.aspect_closures
             .iter()
-            .filter(|entry| {
-                let inputs = &entry.1;
-                uses(inputs)
-            })
-            .flat_map(|entry| {
-                let labels = &entry.0;
-                labels.iter().cloned()
-            })
+            .filter(|entry| uses(&entry.inputs))
+            .flat_map(|entry| entry.labels.iter().cloned())
             .collect()
     }
 
@@ -866,7 +869,7 @@ fn impact_graph<'a>(
     for (label, rel) in aspect_files {
         let _inserted = labels_by_file.entry(rel).or_default().insert(label);
     }
-    let aspect_closures = labels_by_file
+    let aspect_closures: Vec<AspectClosure> = labels_by_file
         .into_iter()
         .map(|(rel, labels)| {
             let inputs = graph.closure(slice::from_ref(&rel));
@@ -884,9 +887,16 @@ fn impact_graph<'a>(
                     .flatten()
                     .cloned(),
             );
-            Ok((labels, inputs, repos))
+            let dynamic = builds_repo_labels(&graph, &inputs)?;
+            Ok(AspectClosure {
+                dynamic,
+                inputs,
+                labels,
+                repos,
+            })
         })
         .collect::<Result<_, DxError>>()?;
+    let aspects_compute_repos = aspect_closures.iter().any(|entry| entry.dynamic);
     let bazelrc_aspect_roots: Vec<String> = bazelrc
         .aspects
         .iter()
@@ -935,6 +945,7 @@ fn impact_graph<'a>(
         slices,
         &global_repos,
         &aspect_used_repos,
+        aspects_compute_repos,
         module_repos.is_some(),
     )?;
     let loaders = loaders_of(&graph);
@@ -964,6 +975,7 @@ fn extension_closures(
     slices: Vec<ExtensionSlice>,
     global_repos: &BTreeSet<String>,
     aspect_repos: &BTreeSet<String>,
+    aspects_compute_repos: bool,
     named: bool,
 ) -> Result<Vec<ExtensionClosure>, DxError> {
     roots
@@ -983,10 +995,11 @@ fn extension_closures(
                 _ => BTreeSet::new(),
             };
             Ok(ExtensionClosure {
-                aspect: root
-                    .name
-                    .as_ref()
-                    .is_some_and(|name| makes(aspect_repos, name)),
+                aspect: aspects_compute_repos
+                    || root
+                        .name
+                        .as_ref()
+                        .is_some_and(|name| makes(aspect_repos, name)),
                 global,
                 imports: root.imports,
                 inputs: slice.inputs,
@@ -1478,6 +1491,34 @@ fn named_repos(
         );
     }
     Ok(repos)
+}
+
+/// True when any file builds an `@repo` label at run time, which no literal scan can attribute to a repo.
+fn builds_repo_labels(graph: &LoadGraph<'_>, rels: &BTreeSet<String>) -> Result<bool, DxError> {
+    for rel in rels {
+        let Some(text) = read(graph.workspace, rel)? else {
+            continue;
+        };
+        if computes_repo_label(&text) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn computes_repo_label(text: &str) -> bool {
+    let scanned = text.replace("use_param_file(\"@%s\"", "");
+    let computed_literal = string_literals(&scanned).into_iter().any(|literal| {
+        literal.starts_with('@')
+            && (literal.contains(['%', '{']) || literal.trim_start_matches('@').is_empty())
+    });
+    let dynamic_label = scanned.split("Label(").skip(1).any(|tail| {
+        tail.trim_start()
+            .chars()
+            .next()
+            .is_some_and(|first| first != '"' && first != '\'')
+    });
+    computed_literal || dynamic_label || scanned.contains("'@")
 }
 
 fn names_repo(literals: &BTreeSet<String>, repo: &str) -> bool {
@@ -2936,6 +2977,104 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
                 )
             )],
             "the lint aspect must stay widened when a docs-only match also exists"
+        );
+    }
+
+    #[test]
+    fn computed_repo_labels_widen_the_aspect_to_every_extension_repo() {
+        let scratch = dx_test_scratch::scratch("dx-ext-aspect-computed-").unwrap();
+        let root = scratch.path();
+        write(
+            root,
+            "MODULE.bazel",
+            "module(name = \"demo\")\n\
+trim = use_extension(\"//e:trim.bzl\", \"trim\")\nuse_repo(trim, \"trim.tool\")\n\
+plain = use_extension(\"//e:plain.bzl\", \"plain\")\nuse_repo(plain, \"plain_repo\")\n",
+        )
+        .unwrap();
+        write(root, "e/trim.bzl", "X = 1\n").unwrap();
+        write(root, "e/plain.bzl", "X = 1\n").unwrap();
+        write(
+            root,
+            "q/helper.bzl",
+            "def tool(name):\n    return Label(\"@%s//x\" % name)\n",
+        )
+        .unwrap();
+        write(
+            root,
+            "q/aspect.bzl",
+            "load(\"//q:helper.bzl\", \"tool\")\nlint = aspect(attrs = {})\n",
+        )
+        .unwrap();
+        write(root, "q/fixed.bzl", "fixed = aspect(attrs = {})\n").unwrap();
+        let aspects = ["//q:aspect.bzl%lint", "//q:fixed.bzl%fixed"];
+        for name in ["trim", "plain"] {
+            let changed = format!("e/{name}.bzl");
+            assert_eq!(
+                impact(root, &[&changed], &aspects),
+                [(
+                    changed.clone(),
+                    aspect(
+                        &format!("aspects use repos of module extension {name}"),
+                        &["//q:aspect.bzl%lint"],
+                        &[name],
+                        &[]
+                    )
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn literal_repo_labels_are_not_computed() {
+        for text in [
+            "x = \"@trim.tool//tool:files\"\ny = Label(\"@r//x\")\n",
+            "x = \"//q:own\" % ()\n",
+            "args.use_param_file(\"@%s\", use_always = True)\n",
+        ] {
+            assert!(!computes_repo_label(text), "{text}");
+        }
+        for text in [
+            "Label(\"@%s//x\" % name)",
+            "\"@\" + name + \"//x\"",
+            "\"@{}//x\".format(name)",
+            "Label(target)",
+            "'@' + name",
+        ] {
+            assert!(computes_repo_label(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn aspects_without_a_local_closure_follow_every_extension_widening() {
+        let scratch = dx_test_scratch::scratch("dx-ext-aspect-open-").unwrap();
+        let root = scratch.path();
+        write(
+            root,
+            "MODULE.bazel",
+            "module(name = \"demo\")\n\
+trim = use_extension(\"//e:trim.bzl\", \"trim\")\nuse_repo(trim, \"trim.tool\")\n",
+        )
+        .unwrap();
+        write(root, "e/trim.bzl", "X = 1\n").unwrap();
+        write(
+            root,
+            "q/aspect.bzl",
+            "lint = aspect(attrs = {\"_tool\": attr.label(default = \"@trim.tool//tool:files\")})\n",
+        )
+        .unwrap();
+        let aspects = ["@vendor//q:remote.bzl%remote", "//q:aspect.bzl%lint"];
+        assert_eq!(
+            impact(root, &["e/trim.bzl"], &aspects),
+            [(
+                "e/trim.bzl".to_owned(),
+                aspect(
+                    "aspects use repos of module extension trim",
+                    &["//q:aspect.bzl%lint", "@vendor//q:remote.bzl%remote"],
+                    &["trim"],
+                    &[]
+                )
+            )]
         );
     }
 

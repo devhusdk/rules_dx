@@ -381,7 +381,7 @@ impl RealBackend {
         let cwd = scratch.root().join(&invocation.cwd_rel);
         let mut env = base_env(tool_id, tool, scratch)?;
         let socket_dir = if cfg!(unix) && tool_env::short_tmp(tool_id) {
-            let short = quality_exec::ShortTmp::create()
+            let short = quality_exec::scratch::ShortTmp::create()
                 .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
             for &mut (ref key, ref mut value) in &mut env {
                 if key == "TMPDIR" || key == "TEMP" || key == "TMP" {
@@ -536,11 +536,11 @@ mod tool_env;
 mod web;
 mod weeder;
 
+pub(crate) use explicit_steps::{Surroundings, checks_staged_names, reads_tool_files};
 #[cfg(test)]
 pub(crate) use pipeline::{run_real_pipeline, run_real_pipeline_with_siblings};
 pub(crate) use pipeline::{run_real_pipeline_with_resolve, run_replayed_pipeline};
 pub(crate) use read_sources::reads_sources;
-pub(crate) use explicit_steps::{Surroundings, checks_staged_names, reads_tool_files};
 pub(crate) use split::split_stage;
 #[cfg(test)]
 pub(crate) use split::split_tool_ids;

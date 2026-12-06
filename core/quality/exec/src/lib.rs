@@ -8,14 +8,14 @@ mod engine;
 pub mod launcher;
 pub mod oci;
 pub mod schema;
-mod scratch;
+/// The scratch directories a spawn runs in.
+pub mod scratch;
 mod spawn;
 #[cfg(test)]
 mod tests;
 pub mod wrapper;
 
 pub use engine::{ExecError, crash_line};
-pub use scratch::{SHORT_PREFIX, ShortTmp};
 use engine::{TIMEOUT, execute};
 use std::env;
 use std::fs;
@@ -98,11 +98,11 @@ pub fn tokenized(bytes: &[u8], root: &str) -> Vec<u8> {
         replaced(&with_slashes, &escaped, schema::SCRATCH_JSON)
     };
     let twice = replaced(&once, root, schema::SCRATCH);
-    let slashed = root.replace('\\', "/");
-    if slashed == root {
+    let forward = root.replace('\\', "/");
+    if forward == root {
         twice
     } else {
-        replaced(&twice, &slashed, schema::SCRATCH)
+        replaced(&twice, &forward, schema::SCRATCH)
     }
 }
 

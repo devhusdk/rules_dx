@@ -2,21 +2,36 @@
 select = ["ALL"]
 # Each ignore names its reason class from docs/design/quality-config.md.
 ignore = [
-  "COM812",  # formatter conflict
-  "COM819",  # formatter conflict
-  "CPY001",  # preview
-  "D203",  # contradicting pair with D211
-  "D213",  # contradicting pair with D212
-  "D206",  # formatter conflict
-  "D300",  # formatter conflict
-  "INP001",  # project input: namespace packages depend on the project layout
-  "Q000",  # formatter conflict
-  "Q001",  # formatter conflict
-  "Q002",  # formatter conflict
-  "Q003",  # formatter conflict
-  "Q004",  # formatter conflict
-  "S603",  # project input: whether an argv is trusted depends on where its values come from
-  "W191",  # formatter conflict
+  # formatter conflict
+  "COM812",
+  # formatter conflict
+  "COM819",
+  # preview
+  "CPY001",
+  # contradicting pair with D211
+  "D203",
+  # contradicting pair with D212
+  "D213",
+  # formatter conflict
+  "D206",
+  # formatter conflict
+  "D300",
+  # project input: namespace packages depend on the project layout
+  "INP001",
+  # formatter conflict
+  "Q000",
+  # formatter conflict
+  "Q001",
+  # formatter conflict
+  "Q002",
+  # formatter conflict
+  "Q003",
+  # formatter conflict
+  "Q004",
+  # project input: whether an argv is trusted depends on where its values come from
+  "S603",
+  # formatter conflict
+  "W191",
 ]
 preview = false
 

@@ -424,6 +424,8 @@ REAL_RESULT_CASES = [
     _typecheck_case("pkl", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:mismatch", ["mismatch.pkl", "Int"], ["Fatal error"]),
     _split_case("pkl_lsp", "lint", "pkl", "clean", "//core/quality/tests/fixtures/consumer_policy:clean_pkl", "main.pkl", "unused"),
     _split_case("pkl_lsp", "lint", "pkl", "dirty", "//core/quality/testdata/pkl_dirty:unused", "unused.pkl", "unused"),
+    _typecheck_case("ty", "python", "clean", "//core/quality/testdata/ty_typecheck:clean", ["ty_typecheck/clean.py"], ["Fatal error", "invalid-assignment"]),
+    _typecheck_case("ty", "python", "dirty", "//core/quality/testdata/ty_typecheck:mismatch", ["ty_typecheck/mismatch.py", "invalid-assignment"], ["Fatal error"]),
     _split_clean_case("jsonnetfmt", "jsonnet", "//core/quality/tests/fixtures/consumer_policy:clean_jsonnet", ["main.jsonnet", "settings.libsonnet"]),
     _split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
     _go_case("errcheck", "lint", "clean", "//go/tests/fixtures/errcheck:clean", ["errcheck"], ["unchecked error"]),

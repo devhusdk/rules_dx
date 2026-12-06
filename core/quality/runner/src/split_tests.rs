@@ -57,6 +57,14 @@ const SORBET: Tool = Tool {
     id: "sorbet",
 };
 
+const TY: Tool = Tool {
+    class: "python",
+    file: "app/a.py",
+    id: "ty",
+};
+
+const TY_NOTEBOOK: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": null, \"metadata\": {}, \"outputs\": [], \"source\": [\"x = 1\"]}], \"metadata\": {\"language_info\": {\"name\": \"python\"}}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
+
 const FIX_ROUTES: &[FixRoute] = &[
     FixRoute {
         accept: &[0, 2, 8],
@@ -363,7 +371,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "buf",
     "fsharplint",
     "helm",
-    "ty",
 ];
 
 const CUE: Tool = Tool {
@@ -1744,6 +1751,99 @@ fn pkl_lsp_without_a_companion_has_no_plan() {
         format!("{err:?}").contains("pkl_lsp needs the pkl-lsp-natives.jar companion"),
         "{err:?}"
     );
+}
+
+fn argv_pairs(argv: &[String], flag: &str) -> Vec<String> {
+    argv.windows(2)
+        .filter(|pair| pair[0] == flag)
+        .map(|pair| pair[1].clone())
+        .collect()
+}
+
+#[test]
+fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
+    let (dir, root, request) = tool_request(&TY, "typecheck", "x: int = 1\n");
+    let helper = root.join("lib/b.py");
+    fs::create_dir_all(helper.parent().unwrap()).unwrap();
+    fs::write(&helper, "y = 2\n").unwrap();
+    let wheel = root.join("wheels/click.install");
+    let site = wheel.join("lib/python3.12/site-packages");
+    fs::create_dir_all(&site).unwrap();
+    edited(&request, |doc| {
+        doc["resolves"] = json!([{"workspace": "lib/b.py", "exec": helper.to_str().unwrap()}]);
+        doc["tools"]["ty"]["search_paths"] = json!([wheel.to_str().unwrap(), "no/such.install"]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let step = &planned.stages[0].checks[0].command;
+    let searched = argv_pairs(&step.argv, "--extra-search-path");
+    let tool_paths = [
+        Path::new(EXECROOT).join(&site).to_str().unwrap().to_owned(),
+        Path::new(EXECROOT).join("no/such.install").to_str().unwrap().to_owned(),
+    ];
+    let mut wanted = vec![format!("{SCRATCH}/app"), format!("{SCRATCH}/lib")];
+    wanted.extend(tool_paths);
+    assert_eq!(searched, wanted, "{:?}", step.argv);
+    assert_eq!(step.argv.last().unwrap(), &format!("{SCRATCH}/app/a.py"));
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let finding = "app/a.py:1:5: error[invalid-assignment] bad\n".to_owned();
+    let mut checked = run(step.argv[1..].to_vec(), 1i32, Vec::new());
+    checked.stdout = finding.into_bytes();
+    let mut capture = capture(vec![checked]);
+    capture.convergence = Convergence::Stable;
+    capture.rounds = 1;
+    let result = parsed(&fixture, &capture).unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1);
+}
+
+#[test]
+fn ty_checks_a_notebook_as_the_cell_script_exec_writes() {
+    let notebook = Tool {
+        class: "python",
+        file: "app/n.ipynb",
+        id: "ty",
+    };
+    let (dir, root, request) = tool_request(&notebook, "typecheck", TY_NOTEBOOK);
+    let (plan_path, planned) = planned_from(&root, &request);
+    let step = &planned.stages[0].checks[0].command;
+    let script = format!("{SCRATCH}/app/n.ipynb.py");
+    assert_eq!(step.argv.last().unwrap(), &script);
+    assert_eq!(step.make_files.len(), 1);
+    assert_eq!(step.make_files[0].0, script);
+    assert!(step.make_files[0].1.contains("x = 1"), "{:?}", step.make_files);
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(step.argv[1..].to_vec(), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn ty_refuses_a_notebook_the_full_runner_refuses() {
+    let notebook = Tool {
+        class: "python",
+        file: "app/n.ipynb",
+        id: "ty",
+    };
+    let (_dir, root, request) = tool_request(&notebook, "typecheck", "not json");
+    let err = plan(
+        request.to_str().unwrap(),
+        root.join("plan.json").to_str().unwrap(),
+    )
+    .unwrap_err();
+    assert!(format!("{err:?}").contains("app/n.ipynb"), "{err:?}");
 }
 
 #[test]

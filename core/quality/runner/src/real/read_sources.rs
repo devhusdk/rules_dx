@@ -4,7 +4,7 @@ use quality_adapter::cloudformation_preflight;
 use quality_adapter::kubernetes_preflight;
 
 /// The tools whose plan reads the source files; the Starlark `reads_sources` table key adds those files to the plan action's inputs.
-const READERS: &[&str] = &["cfn_lint", "cue", "kubeconform", "pkl", "taplo"];
+const READERS: &[&str] = &["cfn_lint", "cue", "kubeconform", "pkl", "taplo", "ty"];
 
 /// The tools whose plan also reads the resolve files, as qmllint reads the `qmldir` files that name its import roots.
 const RESOLVE_READERS: &[&str] = &["qmllint"];
@@ -18,6 +18,11 @@ pub(super) struct Facts {
 
 pub(crate) fn reads_resolves(tool_id: &str) -> bool {
     RESOLVE_READERS.contains(&tool_id)
+}
+
+/// The tools whose search paths are install trees the plan and the parse look into, as ty finds the `site-packages` directory of a wheel install.
+pub(crate) fn reads_search_paths(tool_id: &str) -> bool {
+    tool_id == "ty"
 }
 
 pub(crate) fn reads_sources(tool_id: &str) -> bool {

@@ -160,6 +160,8 @@ def real_tool_table_shape_error(table):
             return prefix + "sets reads_sources without the split engine"
         if spec.get("reads_resolves", False) and spec.get("engine") != "split":
             return prefix + "sets reads_resolves without the split engine"
+        if spec.get("reads_search_paths", False) and spec.get("engine") != "split":
+            return prefix + "sets reads_search_paths without the split engine"
     return ""
 
 _SPLIT_CAPABILITIES = ["format", "lint"]
@@ -785,7 +787,11 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         reads_resolves = any([cfg.tools[tool].get("reads_resolves", False) for tool in stage_tools])
         plan_resolves = resolve_pairs.values() if reads_resolves else []
         plan_depsets = resolve_depsets if reads_resolves else []
-        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources + plan_resolves, plan_depsets, depset(inputs, transitive = staged_inputs), _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values(), resolve_depsets), out)
+        search_inputs = []
+        for tool in stage_tools:
+            if cfg.tools[tool].get("reads_search_paths", False) and contexts.get(tool) != None:
+                search_inputs.extend(contexts[tool].early_inputs)
+        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_sources + plan_resolves + search_inputs, plan_depsets, depset(inputs, transitive = staged_inputs), _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets), out)
         inputs.append(request_file)
     else:
         inputs.append(request_file)

@@ -54,6 +54,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("thrift"),
     row("trivy_config"),
     row("trivy_image_config"),
+    row("ty"),
     row("weeder"),
     row("zanuda"),
 ];
@@ -206,6 +207,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "taplo"
                 | "terraform"
                 | "thrift"
+                | "ty"
         ),
         "lint" => matches!(
             tool_id,
@@ -348,6 +350,7 @@ pub(super) fn plan(
         "pkl_lsp" => pkl_lsp_steps(input, files, root, &mut made)?,
         "qmllint" => qmllint_steps(input, files, around.sources, root, &mut made)?,
         "tflint" => tflint_steps(input, files)?,
+        "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
@@ -472,6 +475,76 @@ fn fortitude_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> 
         &refs,
         input.config,
     )]
+}
+
+/// One ty spawn over the staged files, each notebook as the cell script exec writes beside it, with the directories of the checked files and the resolves as extra search paths.
+fn ty_steps(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+    root: &str,
+    made: &mut Made,
+) -> Result<Vec<Invocation>, RunnerError> {
+    const TOOL: &str = "ty";
+    let mut checked: Vec<PathBuf> = Vec::with_capacity(files.len());
+    for name in files {
+        let file = staged_path(input.scratch_root, name);
+        if file.extension().and_then(OsStr::to_str) != Some("ipynb") {
+            checked.push(file);
+            continue;
+        }
+        let bytes = around
+            .sources
+            .iter()
+            .find(|source| source.path == *name)
+            .map(|source| source.bytes.as_slice())
+            .ok_or_else(|| execution(TOOL, format!("{name}: the plan has no source text")))?;
+        let body = from_utf8(bytes)
+            .map_err(|err| execution(TOOL, format!("{name}: notebook is not UTF-8: {err}")))?;
+        let _validated = quality_notebook::validate(body)
+            .map_err(|err| execution(TOOL, format!("{name}: {err}")))?;
+        let script = quality_notebook::Notebook::parse(body)
+            .map_err(|err| execution(TOOL, format!("{name}: {err}")))?
+            .python_script()
+            .ok_or_else(|| execution(TOOL, format!("{name}: unreadable cell source")))?;
+        let mut script_name = file.into_os_string();
+        script_name.push(".py");
+        let script_path = PathBuf::from(script_name);
+        made.files.push((
+            tokenized(TOOL, root, script_path.as_os_str())?,
+            script.source,
+        ));
+        checked.push(script_path);
+    }
+    if checked.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let resolved: Vec<PathBuf> = around
+        .resolves
+        .iter()
+        .map(|name| staged_path(input.scratch_root, name))
+        .collect();
+    for known in checked.iter().chain(resolved.iter()) {
+        if let Some(parent) = known.parent()
+            && !dirs.iter().any(|dir| dir == parent)
+        {
+            dirs.push(parent.to_path_buf());
+        }
+    }
+    for extra in &input.tool.search_paths {
+        if !dirs.contains(extra) {
+            dirs.push(extra.clone());
+        }
+    }
+    let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
+    let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
+    Ok(vec![commands::ty_check(
+        &input.tool.binary,
+        &refs,
+        &dir_refs,
+        input.config,
+    )])
 }
 
 /// One pkl-lsp spawn over the staged files, with the home directory it writes its caches to made first.

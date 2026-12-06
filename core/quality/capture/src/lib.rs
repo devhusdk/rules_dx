@@ -17,7 +17,7 @@ use std::process::{Command, ExitStatus, Stdio};
 mod tests;
 
 /// Usage text printed with every argument error.
-pub const USAGE: &str = "usage: dx capture [--stdout FILE] [--stderr FILE] [--status FILE] [--ignore-exit] [--expand-bazel] -- PROGRAM [ARG]...\n       dx capture --fail MESSAGE";
+pub const USAGE: &str = "usage: dx capture [--stdout FILE] [--stderr FILE] [--status FILE] [--ignore-exit] [--expand-bazel] [--relativize] -- PROGRAM [ARG]...\n       dx capture --fail MESSAGE";
 
 const EXECUTION_ROOT: &str = "__BAZEL_EXECUTION_ROOT__";
 const XCODE_PREFIX: &str = "__BAZEL_XCODE_";
@@ -36,6 +36,8 @@ pub struct Request {
     pub fail: Option<String>,
     /// Exit zero whatever the program exits with.
     pub ignore_exit: bool,
+    /// Strip the working-directory prefix from the captured output, so it does not depend on where the action ran.
+    pub relativize: bool,
     /// File that receives the exit code instead of the process exit.
     pub status: Option<PathBuf>,
     /// File that receives the program's standard error.
@@ -79,6 +81,7 @@ pub fn parse(arguments: Vec<String>) -> Result<Request, String> {
             "--fail" => request.fail = Some(value(&arg, &mut args)?),
             "--ignore-exit" => request.ignore_exit = true,
             "--expand-bazel" => request.expand_bazel = true,
+            "--relativize" => request.relativize = true,
             "--" => {
                 separated = true;
                 break;
@@ -124,6 +127,70 @@ pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<St
         out.push(arg);
     }
     Ok(out)
+}
+
+/// Spellings of `root` followed by a separator that a tool may print, on any host.
+fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
+    let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
+    let windows = bare.contains('\\')
+        || matches!(bare.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    let mut spellings = vec![bare.replace('\\', "/")];
+    if windows {
+        spellings.push(bare.replace('/', "\\"));
+    }
+    let mut prefixes = Vec::new();
+    for spelling in spellings {
+        let trimmed = spelling.trim_end_matches(['/', '\\']);
+        if trimmed.is_empty() {
+            continue;
+        }
+        for separator in ["/", "\\"] {
+            let prefix = format!("{trimmed}{separator}").into_bytes();
+            if !prefixes.contains(&prefix) {
+                prefixes.push(prefix);
+            }
+        }
+    }
+    let verbatim = prefixes
+        .iter()
+        .map(|prefix| [br"\\?\".as_slice(), prefix].concat())
+        .collect::<Vec<_>>();
+    // A verbatim spelling goes first so it wins over the plain one it contains.
+    [verbatim, prefixes].concat()
+}
+
+/// Removes every `root` plus separator from `text`; a drive-letter root matches in any letter case.
+#[must_use]
+#[inline]
+pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
+    let prefixes = root_prefixes(root);
+    let drive = matches!(root.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((first, tail)) = rest.split_first() {
+        let hit = prefixes.iter().find(|prefix| {
+            rest.get(..prefix.len()).is_some_and(|head| {
+                if drive {
+                    head.eq_ignore_ascii_case(prefix)
+                } else {
+                    head == prefix.as_slice()
+                }
+            })
+        });
+        if let Some(prefix) = hit {
+            rest = rest.get(prefix.len()..).unwrap_or_default();
+        } else {
+            out.push(*first);
+            rest = tail;
+        }
+    }
+    out
+}
+
+fn relativize_file(path: &Path, root: &str) -> Result<(), String> {
+    let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    fs::write(path, relativize(&bytes, root))
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 fn create(path: &Path) -> Result<File, String> {
@@ -218,6 +285,20 @@ pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> 
         request.command.clone()
     };
     let code = spawn(request, &command)?;
+    if request.relativize {
+        let mut logs = Vec::new();
+        for path in [request.stdout.as_ref(), request.stderr.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            if !logs.contains(&path) {
+                logs.push(path);
+            }
+        }
+        for path in logs {
+            relativize_file(path, values.execution_root)?;
+        }
+    }
     if let Some(path) = request.status.as_ref() {
         fs::write(path, format!("{code}\n"))
             .map_err(|error| format!("{}: {error}", path.display()))?;

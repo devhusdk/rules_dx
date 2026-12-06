@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 
 const NO_XCODE: Placeholders<'_> = Placeholders {
     developer_dir: None,
@@ -31,6 +32,7 @@ fn parse_reads_every_option_and_the_command() {
         "s",
         "--ignore-exit",
         "--expand-bazel",
+        "--relativize",
         "--",
         "tool",
         "--stdout",
@@ -44,6 +46,7 @@ fn parse_reads_every_option_and_the_command() {
             expand_bazel: true,
             fail: None,
             ignore_exit: true,
+            relativize: true,
             status: Some(PathBuf::from("s")),
             stderr: Some(PathBuf::from("e")),
             stdout: Some(PathBuf::from("o")),
@@ -277,4 +280,58 @@ fn missing_program_is_status_127_with_the_error_in_the_log() {
 fn fail_exits_one_without_running_anything() {
     let request = parse(strings(&["--fail", "no config"])).expect("valid arguments");
     assert_eq!(run(&request, &NO_XCODE), Ok(1i32));
+}
+
+fn relativized_log(name: &str, root: &str, tool_args: &[&str]) -> Vec<u8> {
+    let dir = dx_test_scratch::scratch(name).unwrap();
+    let log = dir.path().join("t.log");
+    let mut command = vec![
+        fake_tool(),
+        "1".to_owned(),
+        "from stderr at ROOT/b.cc".replace("ROOT", root),
+    ];
+    command.extend(tool_args.iter().map(|arg| arg.replace("ROOT", root)));
+    let request = Request {
+        command,
+        ignore_exit: true,
+        relativize: true,
+        stderr: Some(log.clone()),
+        stdout: Some(log.clone()),
+        ..Request::default()
+    };
+    let values = Placeholders {
+        developer_dir: None,
+        execution_root: root,
+        sdkroot: None,
+    };
+    assert_eq!(run(&request, &values), Ok(0i32));
+    fs::read(&log).unwrap()
+}
+
+#[test]
+fn relativize_makes_the_log_independent_of_the_execution_root() {
+    let args = ["ROOT/a.cc:3:1: warning: x", "keep /other/a.cc"];
+    let first = relativized_log("capture-rel-a", "/work/one/execroot", &args);
+    let second = relativized_log("capture-rel-b", "/work/two/sandbox/7/execroot", &args);
+    assert_eq!(first, second);
+    assert_eq!(
+        String::from_utf8(first).unwrap(),
+        "ARG:a.cc:3:1: warning: x\nARG:keep /other/a.cc\nfrom stderr at b.cc\n"
+    );
+}
+
+#[test]
+fn relativize_keeps_a_path_that_only_shares_the_root_as_a_prefix() {
+    let out = relativize(b"/w/root2/a.cc /w/root/a.cc", "/w/root");
+    assert_eq!(out, b"/w/root2/a.cc a.cc");
+}
+
+#[test]
+fn relativize_handles_windows_roots_in_both_slash_styles_and_any_drive_case() {
+    let root = r"C:\w\exec";
+    let text = br"C:\w\exec\src\a.cs(1,2) C:/w/exec/src/b.cs c:\w\exec\c.cs \\?\C:\w\exec\d.cs";
+    assert_eq!(
+        String::from_utf8(relativize(text, root)).unwrap(),
+        r"src\a.cs(1,2) src/b.cs c.cs d.cs"
+    );
 }

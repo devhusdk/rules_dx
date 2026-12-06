@@ -85,8 +85,12 @@ fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
             .get("uri")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        if !uri.starts_with("file:") || artifact.get("uriBaseId").is_some() {
+        if artifact.get("uriBaseId").is_some() {
             return true;
+        }
+        if !uri.starts_with("file:") {
+            // The worker writes execroot-relative URIs; generated and external files are not owned.
+            return !outside_the_main_repository(uri);
         }
         match owned_file(uri, files) {
             Some(file) => {
@@ -473,6 +477,21 @@ mod tests {
         assert_eq!(findings[0].file, "core/Greeter.cs");
         assert_eq!(findings[0].finding.rule_id, "CA1822");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
+    }
+
+    #[test]
+    fn roslyn_keeps_execroot_relative_paths_and_skips_generated_and_external_ones() {
+        let log = warnings_at(&[
+            "core/Greeter.cs",
+            "bazel-out/k8-fastbuild/bin/core/Greeter.cs",
+            "external/foo/Greeter.cs",
+        ]);
+        let findings = parse_exit_zero(log.as_bytes(), &["core/Greeter.cs"]).expect("parsed");
+        assert_eq!(files_of(&findings), vec!["core/Greeter.cs"]);
+        let broken = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS0103","level":"error","message":{"text":"no name"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"bazel-out/k8/bin/gen/Other.cs"},"region":{"startLine":1,"startColumn":1}}}]}]}]}"#;
+        let error =
+            parse_exit_zero(broken.as_bytes(), &["core/Greeter.cs"]).expect_err("incomplete");
+        assert!(error.to_string().contains("CS0103"), "{error}");
     }
 
     #[test]

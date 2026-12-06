@@ -18,6 +18,7 @@ TOOLS = {
     },
     "fantomas": {
         "attr": attr.label(default = "//config:tool_fantomas", cfg = "exec", executable = True),
+        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "dotnet",

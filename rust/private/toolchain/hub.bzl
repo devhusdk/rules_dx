@@ -79,15 +79,22 @@ def musl_toolchains(constraints, version):
     own = {PLATFORM_TRIPLES[cell]: triple for cell, triple in MUSL_TRIPLES.items()}
     return _hub_toolchains(constraints, version, lambda exec_triple, target: own.get(exec_triple) == target and target in constraints)
 
+# Bazel cannot filter toolchains by an alias type, so the real types are named.
+_REAL_TYPES = {
+    "cargo_toolchain": "//rust/toolchain:cargo",
+    "clippy_toolchain": "//rust/toolchain:clippy",
+    "rustdoc_toolchain": "//rust/toolchain:rustdoc",
+}
+
 def _toolchain_with_companions(name, prefix, rust_toolchain, toolchain, target_settings):
     constraints = dict(
         exec_compatible_with = toolchain.exec_compatible_with,
         target_compatible_with = toolchain.target_compatible_with,
         target_settings = [str(Label("@rules_rust//rust/toolchain/channel:" + toolchain.channel))] + target_settings,
     )
-    parts = [toolchain_target(name = name, toolchain = rust_toolchain, toolchain_type = str(Label("@rules_rust//rust:toolchain_type")), **constraints)]
-    for companion, companion_type in COMPANION_TOOLCHAIN_TYPES.items():
-        parts.append(toolchain_target(name = prefix + "__" + companion, toolchain = "@{}_tools//:{}".format(prefix, companion), toolchain_type = str(Label(companion_type)), **constraints))
+    parts = [toolchain_target(name = name, toolchain = rust_toolchain, toolchain_type = str(Label("//rust/toolchain:rust")), **constraints)]
+    for companion in COMPANION_TOOLCHAIN_TYPES:
+        parts.append(toolchain_target(name = prefix + "__" + companion, toolchain = "@{}_tools//:{}".format(prefix, companion), toolchain_type = str(Label(_REAL_TYPES[companion])), **constraints))
     return "\n".join(parts)
 
 _RUST_LLD_TOOLCHAIN = """
@@ -122,7 +129,7 @@ def rustfmt_build(version):
         toolchain_target(
             name = "rustfmt_" + cell,
             toolchain = "@{}//:rustfmt_toolchain".format(rustfmt_repo(version, cell)),
-            toolchain_type = str(Label("@rules_rust//rust/rustfmt:toolchain_type")),
+            toolchain_type = str(Label("//rust/toolchain:rustfmt")),
             exec_compatible_with = triple_to_constraint_set(PLATFORM_TRIPLES[cell]),
         )
         for cell in HOST_PLATFORMS

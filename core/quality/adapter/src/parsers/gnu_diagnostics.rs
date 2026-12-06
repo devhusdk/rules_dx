@@ -45,7 +45,7 @@ fn header(line: &str) -> Option<Header<'_>> {
         if severity.is_empty()
             || !severity
                 .chars()
-                .all(|c| c.is_ascii_alphabetic() || c == ' ')
+                .all(|ch| ch.is_ascii_alphabetic() || ch == ' ')
             || severity.starts_with(' ')
             || severity.ends_with(' ')
         {
@@ -120,7 +120,7 @@ pub(super) fn read(
     if code != Some(0i32)
         && !findings
             .iter()
-            .any(|f| f.finding.severity == ToolSeverity::Error)
+            .any(|entry| entry.finding.severity == ToolSeverity::Error)
     {
         return Err(ParseError::shape(
             tool,

@@ -800,8 +800,8 @@ fn kept_aliases(aliases: &[AliasCand]) -> BTreeMap<(&str, Id), (usize, &AliasCan
 
 const fn rank_of(cand: &Cand<'_>) -> u8 {
     match *cand {
-        Cand::Entry(_, e) => e.rank,
-        Cand::Alias(_, a) => a.rank,
+        Cand::Entry(_, entry) => entry.rank,
+        Cand::Alias(_, alias) => alias.rank,
     }
 }
 
@@ -812,7 +812,7 @@ fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, String>
             let rivals: Vec<&Cand<'_>> = live
                 .iter()
                 .filter(|other| {
-                    !matches!((cand, *other), (&Cand::Alias(a, _), &Cand::Alias(b, _)) if a == b)
+                    !matches!((cand, *other), (&Cand::Alias(left, _), &Cand::Alias(right, _)) if left == right)
                         && rank_of(other) == rank_of(cand)
                 })
                 .collect();
@@ -822,11 +822,11 @@ fn surviving<'x>(base: &str, live: &[Cand<'x>]) -> Result<Vec<Cand<'x>>, String>
                 }
             } else if let Some(rival) = rivals
                 .iter()
-                .find(|item| !matches!(item, &&&Cand::Alias(_, a) if a.glob))
+                .find(|item| !matches!(item, &&&Cand::Alias(_, candidate) if candidate.glob))
             {
                 let other = match **rival {
-                    Cand::Entry(_, e) => e.symbol.signature_text.clone(),
-                    Cand::Alias(_, a) => format!("a re-export of {}", a.base),
+                    Cand::Entry(_, other_entry) => other_entry.symbol.signature_text.clone(),
+                    Cand::Alias(_, other_alias) => format!("a re-export of {}", other_alias.base),
                 };
                 return Err(format!(
                     "re-export name '{base}' collides with '{other}' in the same namespace"
@@ -854,8 +854,8 @@ fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, Stri
             .push(Cand::Alias(index, alias));
     }
     let key_of = |cand: &Cand<'_>| match *cand {
-        Cand::Entry(_, e) => (e.rank, e.pos.clone(), e.tag),
-        Cand::Alias(_, a) => (a.rank, a.pos.clone(), a.tag),
+        Cand::Entry(_, entry) => (entry.rank, entry.pos.clone(), entry.tag),
+        Cand::Alias(_, alias) => (alias.rank, alias.pos.clone(), alias.tag),
     };
     let mut final_entry: BTreeMap<usize, String> = BTreeMap::new();
     let mut final_alias: BTreeMap<usize, String> = BTreeMap::new();
@@ -864,7 +864,7 @@ fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, Stri
         let mut live = Vec::new();
         for cand in &cands {
             match *cand {
-                Cand::Entry(_, e) if e.forced => forced.push(*cand),
+                Cand::Entry(_, entry) if entry.forced => forced.push(*cand),
                 Cand::Entry(..) | Cand::Alias(..) => live.push(*cand),
             }
         }
@@ -1009,52 +1009,52 @@ const fn member_namespace(kind: SymbolKind) -> (u8, &'static str) {
 }
 
 const fn summary_namespace(kind: rustdoc_types::ItemKind) -> (u8, &'static str) {
-    use rustdoc_types::ItemKind as K;
+    use rustdoc_types::ItemKind as Kind;
     match kind {
-        K::Module => (0, "mod"),
-        K::Struct => (0, "struct"),
-        K::Union => (0, "union"),
-        K::Enum => (0, "enum"),
-        K::Trait | K::TraitAlias => (0, "trait"),
-        K::TypeAlias | K::ExternType => (0, "type"),
-        K::Function => (1, "fn"),
-        K::Constant => (1, "const"),
-        K::Static => (1, "static"),
-        K::Macro => (2, "macro"),
-        K::ProcAttribute => (2, "attr"),
-        K::ProcDerive => (2, "derive"),
-        K::ExternCrate
-        | K::Use
-        | K::StructField
-        | K::Variant
-        | K::Impl
-        | K::AssocConst
-        | K::AssocType
-        | K::Primitive
-        | K::Keyword
-        | K::Attribute => (3, "item"),
+        Kind::Module => (0, "mod"),
+        Kind::Struct => (0, "struct"),
+        Kind::Union => (0, "union"),
+        Kind::Enum => (0, "enum"),
+        Kind::Trait | Kind::TraitAlias => (0, "trait"),
+        Kind::TypeAlias | Kind::ExternType => (0, "type"),
+        Kind::Function => (1, "fn"),
+        Kind::Constant => (1, "const"),
+        Kind::Static => (1, "static"),
+        Kind::Macro => (2, "macro"),
+        Kind::ProcAttribute => (2, "attr"),
+        Kind::ProcDerive => (2, "derive"),
+        Kind::ExternCrate
+        | Kind::Use
+        | Kind::StructField
+        | Kind::Variant
+        | Kind::Impl
+        | Kind::AssocConst
+        | Kind::AssocType
+        | Kind::Primitive
+        | Kind::Keyword
+        | Kind::Attribute => (3, "item"),
     }
 }
 
 const fn summary_kind(kind: rustdoc_types::ItemKind) -> SymbolKind {
-    use rustdoc_types::ItemKind as K;
+    use rustdoc_types::ItemKind as Kind;
     match kind {
-        K::Module => SymbolKind::Module,
-        K::Struct | K::Union | K::ExternType => SymbolKind::Class,
-        K::Enum => SymbolKind::Enum,
-        K::Variant => SymbolKind::EnumVariant,
-        K::Function => SymbolKind::Function,
-        K::Trait | K::TraitAlias => SymbolKind::Interface,
-        K::TypeAlias | K::AssocType => SymbolKind::TypeAlias,
-        K::Constant | K::Static | K::AssocConst => SymbolKind::Constant,
-        K::Macro | K::ProcAttribute | K::ProcDerive => SymbolKind::Macro,
-        K::ExternCrate
-        | K::Use
-        | K::StructField
-        | K::Impl
-        | K::Primitive
-        | K::Keyword
-        | K::Attribute => SymbolKind::Unspecified,
+        Kind::Module => SymbolKind::Module,
+        Kind::Struct | Kind::Union | Kind::ExternType => SymbolKind::Class,
+        Kind::Enum => SymbolKind::Enum,
+        Kind::Variant => SymbolKind::EnumVariant,
+        Kind::Function => SymbolKind::Function,
+        Kind::Trait | Kind::TraitAlias => SymbolKind::Interface,
+        Kind::TypeAlias | Kind::AssocType => SymbolKind::TypeAlias,
+        Kind::Constant | Kind::Static | Kind::AssocConst => SymbolKind::Constant,
+        Kind::Macro | Kind::ProcAttribute | Kind::ProcDerive => SymbolKind::Macro,
+        Kind::ExternCrate
+        | Kind::Use
+        | Kind::StructField
+        | Kind::Impl
+        | Kind::Primitive
+        | Kind::Keyword
+        | Kind::Attribute => SymbolKind::Unspecified,
     }
 }
 
@@ -1240,18 +1240,18 @@ fn tuple_fields(visible: Vec<bool>) -> String {
 }
 
 fn abi(abi: &rustdoc_types::Abi) -> Option<String> {
-    use rustdoc_types::Abi as A;
+    use rustdoc_types::Abi as AbiKind;
     let (name, unwind) = match *abi {
-        A::Rust => return None,
-        A::C { unwind } => ("C", unwind),
-        A::Cdecl { unwind } => ("cdecl", unwind),
-        A::Stdcall { unwind } => ("stdcall", unwind),
-        A::Fastcall { unwind } => ("fastcall", unwind),
-        A::Aapcs { unwind } => ("aapcs", unwind),
-        A::Win64 { unwind } => ("win64", unwind),
-        A::SysV64 { unwind } => ("sysv64", unwind),
-        A::System { unwind } => ("system", unwind),
-        A::Other(ref name) => return Some(name.clone()),
+        AbiKind::Rust => return None,
+        AbiKind::C { unwind } => ("C", unwind),
+        AbiKind::Cdecl { unwind } => ("cdecl", unwind),
+        AbiKind::Stdcall { unwind } => ("stdcall", unwind),
+        AbiKind::Fastcall { unwind } => ("fastcall", unwind),
+        AbiKind::Aapcs { unwind } => ("aapcs", unwind),
+        AbiKind::Win64 { unwind } => ("win64", unwind),
+        AbiKind::SysV64 { unwind } => ("sysv64", unwind),
+        AbiKind::System { unwind } => ("system", unwind),
+        AbiKind::Other(ref name) => return Some(name.clone()),
     };
     Some(if unwind {
         format!("{name}-unwind")
@@ -1268,7 +1268,7 @@ fn input(name: &str, type_: &Type) -> String {
                 ref lifetime,
                 ref is_mutable,
                 type_: ref inner,
-            } if matches!(inner.as_ref(), Type::Generic(g) if g == "Self") => {
+            } if matches!(inner.as_ref(), Type::Generic(generic) if generic == "Self") => {
                 let lifetime_text = lifetime
                     .as_ref()
                     .map(|item| format!("{item} "))

@@ -101,8 +101,7 @@ impl<'input> FileIndex<'input> {
 
 fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, ParseError> {
     let mut chars = text.chars();
-    let drive_like =
-        matches!((chars.next(), chars.next()), (Some(c), Some(':')) if c.is_ascii_alphabetic());
+    let drive_like = matches!((chars.next(), chars.next()), (Some(letter), Some(':')) if letter.is_ascii_alphabetic());
     let reference = if drive_like {
         format!("./{text}")
     } else {
@@ -288,7 +287,7 @@ fn error_notifications(invocation: &Invocation) -> Vec<String> {
         .flatten()
         .flatten()
         .filter(|note: &&Notification| {
-            note.level.as_ref().and_then(|v| v.as_str()) == Some("error")
+            note.level.as_ref().and_then(|value| value.as_str()) == Some("error")
         })
         .map(|note| note.message.text.clone().unwrap_or_default())
         .collect()
@@ -1172,7 +1171,7 @@ mod tests {
             related[0]
                 .location
                 .as_ref()
-                .map(|l| (l.file.as_str(), l.start.line)),
+                .map(|line| (line.file.as_str(), line.start.line)),
             Some(("/s/b.java", 3))
         );
         assert_eq!(related[1].message, "outside");

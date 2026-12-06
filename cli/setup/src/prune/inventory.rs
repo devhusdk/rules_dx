@@ -120,10 +120,10 @@ pub fn collect_inventory(
 
     let current_link = setups_dir.join(CURRENT_LINK_NAME);
     match fs::symlink_metadata(&current_link) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => {
             return Err(Failure::CurrentInvalid {
-                reason: format!("cannot inspect {}: {e}", current_link.display()),
+                reason: format!("cannot inspect {}: {err}", current_link.display()),
             });
         }
         Ok(meta) => {

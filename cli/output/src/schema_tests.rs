@@ -62,28 +62,28 @@ fn finished() -> Value {
 }
 
 fn diagnostic() -> DiagnosticEvent {
-    let mut d = DiagnosticEvent::new(Severity::Warning, "tool", "message");
-    d.path = Some("a.rs".to_owned());
-    d.range = Some((1, 2));
-    d
+    let mut event = DiagnosticEvent::new(Severity::Warning, "tool", "message");
+    event.path = Some("a.rs".to_owned());
+    event.range = Some((1, 2));
+    event
 }
 
 fn full_diagnostic() -> Value {
-    let mut d = diagnostic();
-    d.rule = Some("rule".to_owned());
-    d.unfixable_reason = Some("why".to_owned());
-    d.origins = vec![Origin {
+    let mut event = diagnostic();
+    event.rule = Some("rule".to_owned());
+    event.unfixable_reason = Some("why".to_owned());
+    event.origins = vec![Origin {
         configuration: None,
         producer: "p".to_owned(),
         target: "//a:b".to_owned(),
     }];
-    d.package = Some(PackageRef {
+    event.package = Some(PackageRef {
         fixed: Some(vec!["2".to_owned()]),
         license: Some("MIT".to_owned()),
         name: "n".to_owned(),
         version: "1".to_owned(),
     });
-    d.related = vec![RelatedEvent {
+    event.related = vec![RelatedEvent {
         applicability: Some("safe".to_owned()),
         message: "m".to_owned(),
         path: Some("a.rs".to_owned()),
@@ -91,7 +91,7 @@ fn full_diagnostic() -> Value {
         replacement: Some("x".to_owned()),
         role: "fix".to_owned(),
     }];
-    let mut record = FindingRecord::single(d);
+    let mut record = FindingRecord::single(event);
     record.span = Some((
         Position { column: 1, line: 1 },
         Position { column: 2, line: 1 },
@@ -136,33 +136,33 @@ fn coverage(full: bool) -> CoverageEvent {
 }
 
 fn outcome(full: bool) -> TestOutcome {
-    let mut t = TestOutcome {
+    let mut built = TestOutcome {
         evidence_complete: true,
         outcome: "passed".to_owned(),
         target: "//a:t".to_owned(),
         ..TestOutcome::default()
     };
     if full {
-        t.configuration = Some("c".to_owned());
-        t.status = Some("PASSED".to_owned());
-        t.cached = Some(true);
-        t.run = Some(1);
-        t.shard = Some(1);
-        t.attempt = Some(1);
-        t.superseded = true;
-        t.duration_millis = Some(5);
-        t.cases_total = Some(2);
-        t.cases_failed = Some(1);
-        t.cases_error = Some(1);
-        t.cases_skipped = Some(1);
-        t.artifacts_missing = 1;
-        t.artifacts_invalid = 1;
-        t.cases_omitted = 1;
-        t.evidence_complete = false;
-        t.log_path = Some("l".to_owned());
-        t.log_tail = Some("tail".to_owned());
-        t.outputs_path = Some("o".to_owned());
-        t.cases = vec![TestCase {
+        built.configuration = Some("c".to_owned());
+        built.status = Some("PASSED".to_owned());
+        built.cached = Some(true);
+        built.run = Some(1);
+        built.shard = Some(1);
+        built.attempt = Some(1);
+        built.superseded = true;
+        built.duration_millis = Some(5);
+        built.cases_total = Some(2);
+        built.cases_failed = Some(1);
+        built.cases_error = Some(1);
+        built.cases_skipped = Some(1);
+        built.artifacts_missing = 1;
+        built.artifacts_invalid = 1;
+        built.cases_omitted = 1;
+        built.evidence_complete = false;
+        built.log_path = Some("l".to_owned());
+        built.log_tail = Some("tail".to_owned());
+        built.outputs_path = Some("o".to_owned());
+        built.cases = vec![TestCase {
             classname: Some("C".to_owned()),
             file: Some("f.rs".to_owned()),
             line: Some(3),
@@ -171,7 +171,7 @@ fn outcome(full: bool) -> TestOutcome {
             outcome: "failed".to_owned(),
         }];
     }
-    t
+    built
 }
 
 fn failure(full: bool) -> BuildFailureEvent {

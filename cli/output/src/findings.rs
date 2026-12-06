@@ -480,33 +480,33 @@ fn related_value(item: &RelatedEvent, span: Option<Span>) -> Value {
 /// Implements sort diagnostics.
 #[inline]
 pub fn sort_diagnostics(diagnostics: &mut [DiagnosticEvent]) {
-    diagnostics.sort_by(|a, right| {
-        a.snapshot
+    diagnostics.sort_by(|left, right| {
+        left.snapshot
             .cmp(&right.snapshot)
-            .then_with(|| a.path.is_none().cmp(&right.path.is_none()))
-            .then_with(|| a.path.cmp(&right.path))
-            .then_with(|| a.range.is_none().cmp(&right.range.is_none()))
+            .then_with(|| left.path.is_none().cmp(&right.path.is_none()))
+            .then_with(|| left.path.cmp(&right.path))
+            .then_with(|| left.range.is_none().cmp(&right.range.is_none()))
             .then_with(|| {
-                a.range
+                left.range
                     .map(|item| item.0)
                     .cmp(&right.range.map(|item| item.0))
             })
             .then_with(|| {
-                a.range
+                left.range
                     .map(|item| item.1)
                     .cmp(&right.range.map(|item| item.1))
             })
-            .then_with(|| a.severity.rank().cmp(&right.severity.rank()))
-            .then_with(|| a.tool.cmp(&right.tool))
-            .then_with(|| a.rule.is_none().cmp(&right.rule.is_none()))
-            .then_with(|| a.rule.cmp(&right.rule))
-            .then_with(|| a.message.cmp(&right.message))
-            .then_with(|| a.origins.cmp(&right.origins))
-            .then_with(|| a.fixable.cmp(&right.fixable))
-            .then_with(|| a.unfixable_reason.cmp(&right.unfixable_reason))
-            .then_with(|| a.resolution.cmp(&right.resolution))
-            .then_with(|| package_key(a).cmp(&package_key(right)))
-            .then_with(|| related_key(a).cmp(&related_key(right)))
+            .then_with(|| left.severity.rank().cmp(&right.severity.rank()))
+            .then_with(|| left.tool.cmp(&right.tool))
+            .then_with(|| left.rule.is_none().cmp(&right.rule.is_none()))
+            .then_with(|| left.rule.cmp(&right.rule))
+            .then_with(|| left.message.cmp(&right.message))
+            .then_with(|| left.origins.cmp(&right.origins))
+            .then_with(|| left.fixable.cmp(&right.fixable))
+            .then_with(|| left.unfixable_reason.cmp(&right.unfixable_reason))
+            .then_with(|| left.resolution.cmp(&right.resolution))
+            .then_with(|| package_key(left).cmp(&package_key(right)))
+            .then_with(|| related_key(left).cmp(&related_key(right)))
     });
 }
 

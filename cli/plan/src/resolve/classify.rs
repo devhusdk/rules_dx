@@ -233,13 +233,13 @@ fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
         .collect()
 }
 
-fn edit_distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
+fn edit_distance(source: &str, target: &str) -> usize {
+    let target_chars: Vec<char> = target.chars().collect();
+    let mut row: Vec<usize> = (0..=target_chars.len()).collect();
+    for (i, ca) in source.chars().enumerate() {
         let mut next = Vec::with_capacity(row.len());
         next.push(i + 1);
-        for (cb, pair) in b.iter().zip(row.windows(2)) {
+        for (cb, pair) in target_chars.iter().zip(row.windows(2)) {
             let &[diagonal, above] = pair else {
                 continue;
             };

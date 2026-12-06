@@ -76,18 +76,18 @@ pub fn parse_dialyzer(
             last.finding.message.push_str(line.trim());
         }
     }
-    findings.sort_by(|a, b| {
+    findings.sort_by(|left, right| {
         (
-            &a.file,
-            a.finding.start.line,
-            a.finding.start.column,
-            &a.finding.rule_id,
+            &left.file,
+            left.finding.start.line,
+            left.finding.start.column,
+            &left.finding.rule_id,
         )
             .cmp(&(
-                &b.file,
-                b.finding.start.line,
-                b.finding.start.column,
-                &b.finding.rule_id,
+                &right.file,
+                right.finding.start.line,
+                right.finding.start.column,
+                &right.finding.rule_id,
             ))
     });
     Ok(findings)
@@ -198,11 +198,11 @@ mod tests {
         let found = parse_dialyzer(WARNINGS.as_bytes(), Some(2i32), &["bad.erl"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.finding.start.line,
-                    f.finding.start.column,
-                    f.finding.rule_id.as_str(),
+                    entry.finding.start.line,
+                    entry.finding.start.column,
+                    entry.finding.rule_id.as_str(),
                 )
             })
             .collect();
@@ -223,7 +223,7 @@ mod tests {
                 .contains("But the spec is bad:g(integer()) -> atom()")
         );
         assert_eq!(found[3].finding.message, "Unknown function foo:bar/1");
-        assert!(found.iter().all(|f| f.file == "bad.erl"));
+        assert!(found.iter().all(|entry| entry.file == "bad.erl"));
     }
 
     #[test]
@@ -267,7 +267,7 @@ mod tests {
         let found = parse_dialyzer(out.as_bytes(), Some(2i32), &owned).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| (f.file.as_str(), f.finding.start.line))
+            .map(|entry| (entry.file.as_str(), entry.finding.start.line))
             .collect();
         assert_eq!(
             seen,

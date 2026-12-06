@@ -173,7 +173,7 @@ fn dependency_failure(
         .filter(|&&(_, ref absolute)| {
             reported
                 .iter()
-                .any(|r| r.as_str() == absolute.to_string_lossy())
+                .any(|reported_name| reported_name.as_str() == absolute.to_string_lossy())
         })
         .map(|&(ref workspace, _)| workspace.clone())
         .collect();

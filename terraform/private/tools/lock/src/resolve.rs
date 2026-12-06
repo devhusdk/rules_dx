@@ -114,7 +114,9 @@ impl<'a> Terraform<'a> {
             }
             let platform = PLATFORMS
                 .iter()
-                .find_map(|&(o, item, platform)| (o == os && item == arch).then_some(platform))
+                .find_map(|&(candidate_os, item, platform)| {
+                    (candidate_os == os && item == arch).then_some(platform)
+                })
                 .unwrap_or_default();
             archives.push(Archive {
                 platform: platform.to_owned(),
@@ -174,7 +176,7 @@ impl<'a> Terraform<'a> {
                     let arch = platform.get("arch")?.as_str()?;
                     PLATFORMS
                         .iter()
-                        .any(|&(o, item, _)| o == os && item == arch)
+                        .any(|&(candidate_os, item, _)| candidate_os == os && item == arch)
                         .then(|| (os.to_owned(), arch.to_owned()))
                 })
                 .collect();
@@ -279,8 +281,8 @@ fn skip_line(chars: &mut impl Iterator<Item = char>, out: &mut String) {
 fn tokens(text: &str) -> Vec<Token> {
     let mut out = Vec::new();
     let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(token_char) = chars.next() {
+        match token_char {
             '{' => out.push(Token::Open),
             '}' => out.push(Token::Close),
             '=' => out.push(Token::Equals),

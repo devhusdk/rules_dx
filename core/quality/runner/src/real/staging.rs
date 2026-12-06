@@ -383,26 +383,26 @@ fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
     let mut i = 0;
     let mut in_string = false;
     while i < bytes.len() {
-        let Some(&b) = bytes.get(i) else {
+        let Some(&byte) = bytes.get(i) else {
             break;
         };
         if in_string {
-            out.push(b);
-            if let (b'\\', Some(&next)) = (b, bytes.get(i + 1)) {
+            out.push(byte);
+            if let (b'\\', Some(&next)) = (byte, bytes.get(i + 1)) {
                 out.push(next);
                 i += 1;
-            } else if b == b'"' {
+            } else if byte == b'"' {
                 in_string = false;
             }
-        } else if b == b'"' {
+        } else if byte == b'"' {
             in_string = true;
-            out.push(b);
-        } else if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            out.push(byte);
+        } else if byte == b'/' && bytes.get(i + 1) == Some(&b'/') {
             while bytes.get(i).is_some_and(|ch| *ch != b'\n') {
                 i += 1;
             }
             continue;
-        } else if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+        } else if byte == b'/' && bytes.get(i + 1) == Some(&b'*') {
             i += 2;
             while i + 1 < bytes.len() && bytes.get(i..i + 2) != Some(b"*/".as_slice()) {
                 i += 1;
@@ -411,7 +411,7 @@ fn strip_json_comments(bytes: &[u8]) -> Vec<u8> {
             out.push(b' ');
             continue;
         } else {
-            out.push(b);
+            out.push(byte);
         }
         i += 1;
     }

@@ -450,7 +450,7 @@ mod tests {
             parse_qmllint(both.as_bytes(), Some(255i32), &["a.qml"], view)
                 .expect("parsed")
                 .into_iter()
-                .map(|f| f.finding.rule_id)
+                .map(|entry| entry.finding.rule_id)
                 .collect::<Vec<_>>()
         };
         assert_eq!(ids(QmllintView::Lint), ["unqualified", "brand-new"]);

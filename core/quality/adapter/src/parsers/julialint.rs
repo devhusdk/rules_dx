@@ -102,12 +102,12 @@ mod tests {
         let found = parse_julialint(REPORT.as_bytes(), Some(0i32), &["a.jl"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.finding.rule_id.as_str(),
-                    f.finding.start.line,
-                    f.finding.start.column,
-                    f.finding.severity,
+                    entry.finding.rule_id.as_str(),
+                    entry.finding.start.line,
+                    entry.finding.start.column,
+                    entry.finding.severity,
                 )
             })
             .collect();

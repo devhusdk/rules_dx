@@ -1898,9 +1898,9 @@ fn reaped_suffix(reaped: usize) -> String {
 
 /// Sets gate.
 #[inline]
-pub fn with_gate<R>(gate: Option<Gate>, f: impl FnOnce() -> R) -> R {
+pub fn with_gate<R>(gate: Option<Gate>, body: impl FnOnce() -> R) -> R {
     let _restore = Restore(GATE.with(|cell| cell.replace(gate)));
-    f()
+    body()
 }
 
 fn take(

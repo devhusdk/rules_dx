@@ -31,19 +31,23 @@ fn is_driver_warning(line: &str) -> bool {
 }
 
 fn is_absolute(path: &str) -> bool {
-    path.starts_with('/') || path.get(1..3).is_some_and(|s| s == ":\\" || s == ":/")
+    path.starts_with('/')
+        || path
+            .get(1..3)
+            .is_some_and(|drive| drive == ":\\" || drive == ":/")
 }
 
 fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str> {
-    if let Some(file) = files.iter().copied().find(|f| *f == path) {
+    if let Some(file) = files.iter().copied().find(|candidate| *candidate == path) {
         return Some(file);
     }
     if !is_absolute(path) {
         return None;
     }
     let normalized = path.replace('\\', "/");
-    files.iter().copied().find(|f| {
-        !f.starts_with('/') && normalized.ends_with(&format!("/{}", f.replace('\\', "/")))
+    files.iter().copied().find(|candidate| {
+        !candidate.starts_with('/')
+            && normalized.ends_with(&format!("/{}", candidate.replace('\\', "/")))
     })
 }
 
@@ -52,10 +56,10 @@ fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str
 /// `_virtual_includes` is a copy of a user's own header, so it stays reported.
 fn outside_user_sources(path: &str) -> bool {
     let normalized = path.replace('\\', "/");
-    let components: Vec<&str> = normalized.split('/').filter(|c| !c.is_empty()).collect();
+    let components: Vec<&str> = normalized.split('/').filter(|ch| !ch.is_empty()).collect();
     // An absolute path is classified by its part below `execroot/<workspace>/`.
     let exec = if is_absolute(&normalized) {
-        match components.iter().position(|c| *c == "execroot") {
+        match components.iter().position(|ch| *ch == "execroot") {
             Some(at) => components.get(at + 2..).unwrap_or_default(),
             None => return false,
         }

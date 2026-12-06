@@ -51,12 +51,20 @@ pub(super) fn locate<'input>(
     files: &[&'input str],
 ) -> Option<(&'input str, u64, u64, String)> {
     let relative = file.strip_prefix("./").unwrap_or(file);
-    if let Some(owned) = files.iter().copied().find(|f| *f == relative) {
+    if let Some(owned) = files
+        .iter()
+        .copied()
+        .find(|candidate| *candidate == relative)
+    {
         return Some((owned, line_no, column, message.to_owned()));
     }
     let (outer, outer_line) = included_from.iter().find_map(|(path, at)| {
         let rel = path.strip_prefix("./").unwrap_or(path);
-        files.iter().copied().find(|f| *f == rel).map(|f| (f, *at))
+        files
+            .iter()
+            .copied()
+            .find(|candidate| *candidate == rel)
+            .map(|candidate| (candidate, *at))
     })?;
     Some((
         outer,

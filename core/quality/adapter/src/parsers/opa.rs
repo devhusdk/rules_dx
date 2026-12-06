@@ -56,15 +56,15 @@ pub fn parse_opa_fmt(
             return Ok(Vec::new());
         }
         let line = stdout
-            .split(|b| *b == b'\n')
-            .zip(input.split(|b| *b == b'\n'))
+            .split(|byte| *byte == b'\n')
+            .zip(input.split(|byte| *byte == b'\n'))
             .position(|(formatted, original)| formatted != original)
             .map_or_else(
                 || {
                     stdout
-                        .split(|b| *b == b'\n')
+                        .split(|byte| *byte == b'\n')
                         .count()
-                        .min(input.split(|b| *b == b'\n').count())
+                        .min(input.split(|byte| *byte == b'\n').count())
                 },
                 |index| index + 1,
             );

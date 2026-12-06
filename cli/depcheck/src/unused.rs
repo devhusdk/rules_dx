@@ -152,7 +152,7 @@ fn native_ignores(eco: Language, text: &str) -> Result<BTreeSet<String>, Depchec
         | Language::Elixir
         | Language::Erlang
         | Language::Fortran
-        | Language::D
+        | Language::Dlang
         | Language::Haskell
         | Language::Swift
         | Language::Powershell

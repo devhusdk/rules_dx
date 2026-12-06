@@ -34,7 +34,7 @@ fn clean(message: &str, targets: &[KubeconformTarget<'_>]) -> String {
     while let Some((before, tail)) = rest.split_once(FILE_URL) {
         out.push_str(before);
         let end = tail
-            .find(|c: char| c.is_whitespace() || matches!(c, '\'' | '"' | '#' | ','))
+            .find(|ch: char| ch.is_whitespace() || matches!(ch, '\'' | '"' | '#' | ','))
             .unwrap_or(tail.len());
         let (url, after) = tail.split_at_checked(end).unwrap_or((tail, ""));
         out.push_str(url.rsplit(['/', '\\']).next().unwrap_or(url));
@@ -285,9 +285,16 @@ mod tests {
         let findings = parse_kubeconform(INVALID.as_bytes(), b"", Some(1i32), &target(&documents))
             .expect("parsed");
         assert_eq!(findings.len(), 4);
-        assert!(findings.iter().all(|f| f.file == "/s/k8s/m.yaml"));
-        assert!(findings.iter().all(|f| f.finding.rule_id == "invalid"));
-        let lines: Vec<u64> = findings.iter().map(|f| f.finding.start.line).collect();
+        assert!(findings.iter().all(|entry| entry.file == "/s/k8s/m.yaml"));
+        assert!(
+            findings
+                .iter()
+                .all(|entry| entry.finding.rule_id == "invalid")
+        );
+        let lines: Vec<u64> = findings
+            .iter()
+            .map(|entry| entry.finding.start.line)
+            .collect();
         assert_eq!(lines, vec![6, 9, 5, 1]);
         assert_eq!(
             findings[0].finding.message,

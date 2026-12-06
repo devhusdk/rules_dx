@@ -132,10 +132,10 @@ fn closest(name: &str, candidates: impl Iterator<Item = &'static str>) -> Option
         .map(|(_, candidate)| candidate.to_owned())
 }
 
-fn distance(a: &str, b: &str) -> usize {
-    let b_chars: Vec<char> = b.chars().collect();
+fn distance(source: &str, target: &str) -> usize {
+    let b_chars: Vec<char> = target.chars().collect();
     let mut row: Vec<usize> = (0..=b_chars.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
+    for (i, ca) in source.chars().enumerate() {
         let mut previous = i;
         let mut left = i + 1;
         for (cell, cb) in row.iter_mut().skip(1).zip(&b_chars) {
@@ -287,8 +287,12 @@ fn check_overlaps(families: &BTreeMap<String, FamilySelection>) -> Result<(), Se
             continue;
         };
         let [(first, first_capability), (second, second_capability)] = overlap.tools;
-        let selected =
-            |tool: &str, capability: &str| family.capability(capability).iter().any(|t| t == tool);
+        let selected = |tool: &str, capability: &str| {
+            family
+                .capability(capability)
+                .iter()
+                .any(|candidate| candidate == tool)
+        };
         if selected(first, first_capability) && selected(second, second_capability) {
             return Err(SelectionProblem::OverlappingTools {
                 class: overlap.class.to_owned(),

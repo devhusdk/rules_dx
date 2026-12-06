@@ -32,31 +32,31 @@ fn backend_error_codes_match_the_shared_constants() {
 #[test]
 fn backend_and_runner_failures_pick_status_and_lead() {
     use dx_process::ChildStatus;
-    use dx_update::backend::BackendError as E;
-    use dx_update::outcome::SetStatus as S;
+    use dx_update::backend::BackendError as BackendFailure;
+    use dx_update::outcome::SetStatus as SetOutcome;
 
     let errors = vec![
         (
-            E::Unsupported {
+            BackendFailure::Unsupported {
                 set: "go".to_owned(),
                 reason: "nope",
             },
             false,
         ),
         (
-            E::OfflineRequired {
+            BackendFailure::OfflineRequired {
                 set: "go".to_owned(),
             },
             true,
         ),
         (
-            E::FrozenLocked {
+            BackendFailure::FrozenLocked {
                 set: "go".to_owned(),
             },
             true,
         ),
         (
-            E::BackendUnavailable {
+            BackendFailure::BackendUnavailable {
                 set: "go".to_owned(),
                 tool: "uv",
                 var: "DX_UV_BIN",
@@ -71,9 +71,9 @@ fn backend_and_runner_failures_pick_status_and_lead() {
         for verb in ["update", "check"] {
             let (status, message) = super::backend_error_status(error, verb, "go");
             let (want_status, lead) = if *failed {
-                (S::Failed, "failed to")
+                (SetOutcome::Failed, "failed to")
             } else {
-                (S::Unsupported, "cannot")
+                (SetOutcome::Unsupported, "cannot")
             };
             assert_eq!(status, want_status);
             assert!(
@@ -84,12 +84,12 @@ fn backend_and_runner_failures_pick_status_and_lead() {
         }
     }
 
-    let ok = || (S::Updated, "ok".to_owned());
+    let ok = || (SetOutcome::Updated, "ok".to_owned());
     let launch = Err(io::Error::other("boom"));
     assert_eq!(
         super::runner_status(launch, "check", "go", ok()),
         (
-            S::Failed,
+            SetOutcome::Failed,
             "failed to check go: failed to launch updater: boom".to_owned()
         )
     );
@@ -100,14 +100,14 @@ fn backend_and_runner_failures_pick_status_and_lead() {
     assert_eq!(
         super::runner_status(Ok(ChildStatus::exited(3)), "update", "go", ok()),
         (
-            S::Failed,
+            SetOutcome::Failed,
             "failed to update go: updater exited 3".to_owned()
         )
     );
     assert_eq!(
         super::runner_status(Ok(ChildStatus::signalled(None)), "check", "go", ok()),
         (
-            S::Failed,
+            SetOutcome::Failed,
             "failed to check go: updater terminated by signal".to_owned()
         )
     );

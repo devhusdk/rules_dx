@@ -134,7 +134,7 @@ fn is_clean_package(package: &str) -> bool {
 fn parse_pattern(text: &str) -> Option<ParsedPattern<'_>> {
     if text
         .chars()
-        .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+        .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '\\')
     {
         return None;
     }

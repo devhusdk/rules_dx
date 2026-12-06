@@ -69,11 +69,11 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
 }
 
 fn u64_at(bytes: &[u8], at: usize) -> Result<u64, String> {
-    let b = bytes
+    let word_bytes = bytes
         .get(at..at + 8)
         .ok_or_else(|| format!("truncated u64 at offset {at}"))?;
     let mut word = [0u8; 8];
-    word.copy_from_slice(b);
+    word.copy_from_slice(word_bytes);
     Ok(u64::from_le_bytes(word))
 }
 

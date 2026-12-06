@@ -115,8 +115,9 @@ pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
             "{" => {
                 let head = brace_head(&lexed.tokens, i, last_paren_open);
                 let expression = opens_expression(head, statement_fn);
-                let opens_type =
-                    head.is_some_and(|h| h.kind == Kind::Word && TYPE_KEYWORDS.contains(&h.text));
+                let opens_type = head.is_some_and(|brace| {
+                    brace.kind == Kind::Word && TYPE_KEYWORDS.contains(&brace.text)
+                });
                 let in_header = statement_fn && !opens_fn_body(head);
                 frames.push(Frame {
                     continues: expression || opens_type || in_header || !parens.is_empty(),
@@ -135,9 +136,9 @@ pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
                 if test_depth == Some(frames.len()) {
                     test_depth = None;
                 }
-                let outer = frames.pop().filter(|f| f.continues);
-                statement_line = outer.as_ref().map(|f| f.start);
-                statement_fn = outer.is_some_and(|f| f.header_fn);
+                let outer = frames.pop().filter(|frame| frame.continues);
+                statement_line = outer.as_ref().map(|frame| frame.start);
+                statement_fn = outer.is_some_and(|frame| frame.header_fn);
             }
             ";" => {
                 statement_line = None;
@@ -152,7 +153,10 @@ pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
 fn catch_rule(tokens: &[Token<'_>]) -> Option<(&'static str, String)> {
     let mut rest = tokens;
     if is_punct(rest.first(), "|") {
-        let close = rest.iter().skip(1).position(|t| is_punct(Some(t), "|"))?;
+        let close = rest
+            .iter()
+            .skip(1)
+            .position(|token| is_punct(Some(token), "|"))?;
         rest = rest.get(close + 2..)?;
     }
     let first = rest.first()?;
@@ -179,15 +183,15 @@ fn is_todo(rest: &[Token<'_>]) -> bool {
     is_punct(rest.first(), "(")
         && rest
             .get(1)
-            .is_some_and(|t| t.kind == Kind::Text && t.text.starts_with("\"TODO"))
+            .is_some_and(|token| token.kind == Kind::Text && token.text.starts_with("\"TODO"))
 }
 
 fn is_punct(token: Option<&Token<'_>>, text: &str) -> bool {
-    token.is_some_and(|t| t.kind == Kind::Punct && t.text == text)
+    token.is_some_and(|inner| inner.kind == Kind::Punct && inner.text == text)
 }
 
 fn is_word(token: Option<&Token<'_>>, text: &str) -> bool {
-    token.is_some_and(|t| t.kind == Kind::Word && t.text == text)
+    token.is_some_and(|inner| inner.kind == Kind::Word && inner.text == text)
 }
 
 fn brace_head<'t, 'a>(
@@ -203,12 +207,12 @@ fn brace_head<'t, 'a>(
 }
 
 fn opens_fn_body(head: Option<&Token<'_>>) -> bool {
-    head.is_some_and(|h| match h.kind {
-        Kind::Punct => h.text == "}",
+    head.is_some_and(|token| match token.kind {
+        Kind::Punct => token.text == "}",
         Kind::Word => {
-            h.text != "switch"
-                && !BLOCK_KEYWORDS.contains(&h.text)
-                && !TYPE_KEYWORDS.contains(&h.text)
+            token.text != "switch"
+                && !BLOCK_KEYWORDS.contains(&token.text)
+                && !TYPE_KEYWORDS.contains(&token.text)
         }
         Kind::Builtin => true,
         Kind::Text => false,
@@ -216,9 +220,9 @@ fn opens_fn_body(head: Option<&Token<'_>>) -> bool {
 }
 
 fn opens_expression(head: Option<&Token<'_>>, header_fn: bool) -> bool {
-    head.is_some_and(|h| match h.kind {
-        Kind::Punct => h.text == ".",
-        Kind::Word | Kind::Builtin => !header_fn && !BLOCK_KEYWORDS.contains(&h.text),
+    head.is_some_and(|token| match token.kind {
+        Kind::Punct => token.text == ".",
+        Kind::Word | Kind::Builtin => !header_fn && !BLOCK_KEYWORDS.contains(&token.text),
         Kind::Text => false,
     })
 }
@@ -274,7 +278,7 @@ impl<'a> StdNames<'a> {
 
     fn is_debug_print(&self, tokens: &[Token<'_>], i: usize) -> bool {
         if i.checked_sub(1)
-            .is_some_and(|p| is_punct(tokens.get(p), "."))
+            .is_some_and(|index| is_punct(tokens.get(index), "."))
         {
             return false;
         }
@@ -293,7 +297,7 @@ impl<'a> StdNames<'a> {
             && is_punct(tokens.get(1), "(")
             && tokens
                 .get(2)
-                .is_some_and(|t| t.kind == Kind::Text && t.text == "\"std\"")
+                .is_some_and(|token| token.kind == Kind::Text && token.text == "\"std\"")
             && is_punct(tokens.get(3), ")");
         import.then_some(4)
     }
@@ -303,11 +307,11 @@ fn cast_documented(lexed: &Lexed<'_>, frames: &[Frame], start: u64, line: u64) -
     let enclosing = frames
         .iter()
         .rev()
-        .take_while(|f| f.expression)
-        .map(|f| f.start);
+        .take_while(|frame| frame.expression)
+        .map(|frame| frame.start);
     core::iter::once(start)
         .chain(enclosing)
-        .any(|s| has_safety(lexed, s, line))
+        .any(|candidate| has_safety(lexed, candidate, line))
 }
 
 fn has_safety(lexed: &Lexed<'_>, start: u64, line: u64) -> bool {
@@ -359,10 +363,10 @@ fn lex(source: &str) -> Lexed<'_> {
     let mut tokens = Vec::new();
     let mut comments = BTreeMap::new();
     let (mut i, mut line, mut line_start) = (0usize, 1u64, 0usize);
-    while let Some(&b) = bytes.get(i) {
+    while let Some(&byte) = bytes.get(i) {
         let start = i;
         let next = bytes.get(i + 1).copied();
-        let kind = match b {
+        let kind = match byte {
             b'\n' => {
                 i += 1;
                 line += 1;
@@ -383,7 +387,7 @@ fn lex(source: &str) -> Lexed<'_> {
                 Kind::Text
             }
             b'"' | b'\'' => {
-                i = quoted_end(bytes, i, b);
+                i = quoted_end(bytes, i, byte);
                 Kind::Text
             }
             b'@' if next == Some(b'"') => {
@@ -394,7 +398,7 @@ fn lex(source: &str) -> Lexed<'_> {
                 i = word_end(bytes, i + 1);
                 Kind::Builtin
             }
-            _ if is_word_byte(b) => {
+            _ if is_word_byte(byte) => {
                 i = word_end(bytes, i);
                 Kind::Word
             }
@@ -410,7 +414,7 @@ fn lex(source: &str) -> Lexed<'_> {
             text: source.get(start..i).unwrap_or_default(),
         });
     }
-    let code_lines = tokens.iter().map(|t| t.line).collect();
+    let code_lines = tokens.iter().map(|token| token.line).collect();
     Lexed {
         code_lines,
         comments,
@@ -418,8 +422,8 @@ fn lex(source: &str) -> Lexed<'_> {
     }
 }
 
-fn is_word_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
+fn is_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
 fn word_end(bytes: &[u8], from: usize) -> usize {
@@ -427,7 +431,7 @@ fn word_end(bytes: &[u8], from: usize) -> usize {
         .get(from..)
         .unwrap_or_default()
         .iter()
-        .take_while(|b| is_word_byte(**b))
+        .take_while(|byte| is_word_byte(**byte))
         .count()
 }
 
@@ -436,7 +440,7 @@ fn line_end(bytes: &[u8], from: usize) -> usize {
         .get(from..)
         .unwrap_or_default()
         .iter()
-        .take_while(|b| **b != b'\n')
+        .take_while(|byte| **byte != b'\n')
         .count()
 }
 
@@ -447,11 +451,11 @@ fn quoted_end(bytes: &[u8], open: usize, quote: u8) -> usize {
             None | Some(b'\n') => return j,
             Some(b'\\') => {
                 j += 1;
-                if bytes.get(j).is_some_and(|b| *b != b'\n') {
+                if bytes.get(j).is_some_and(|byte| *byte != b'\n') {
                     j += 1;
                 }
             }
-            Some(b) if b == quote => return j + 1,
+            Some(byte) if byte == quote => return j + 1,
             Some(_) => j += 1,
         }
     }
@@ -464,11 +468,11 @@ mod tests {
     fn rules(source: &str) -> Vec<(String, u64, u64)> {
         zig_guard("a.zig", source)
             .into_iter()
-            .map(|f| {
+            .map(|frame| {
                 (
-                    f.finding.rule_id,
-                    f.finding.start.line,
-                    f.finding.start.column,
+                    frame.finding.rule_id,
+                    frame.finding.start.line,
+                    frame.finding.start.column,
                 )
             })
             .collect()

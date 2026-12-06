@@ -50,7 +50,7 @@ fn records(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError>
                 close(&mut open, &mut findings);
                 match next {
                     Header::Unformatted(file) => {
-                        if !findings.iter().any(|f| f.file == file) {
+                        if !findings.iter().any(|entry| entry.file == file) {
                             findings.push(unformatted_at(
                                 TOOL,
                                 file,

@@ -282,34 +282,34 @@ mod tests {
     }
 
     const CLEAN: &str = r#"{"status":"ok","errors":[],"checked_paths":["/s/b.json","/s/a.json"]}"#;
-    const A: &[u8] = b"{\n  \"n\": 1\n}\n";
+    const SOURCE: &[u8] = b"{\n  \"n\": 1\n}\n";
 
     #[test]
     fn clean_run_has_no_findings() {
-        assert_eq!(run(CLEAN, 0, A).expect("clean"), vec![]);
+        assert_eq!(run(CLEAN, 0, SOURCE).expect("clean"), vec![]);
     }
 
     #[test]
     fn clean_must_cover_every_file() {
         let short = r#"{"status":"ok","errors":[],"checked_paths":["/s/a.json"]}"#;
         assert!(matches!(
-            run(short, 0, A),
+            run(short, 0, SOURCE),
             Err(ParseError::Incomplete { .. })
         ));
         let extra =
             r#"{"status":"ok","errors":[],"checked_paths":["/s/a.json","/s/b.json","/s/c.json"]}"#;
         assert!(matches!(
-            run(extra, 0, A),
+            run(extra, 0, SOURCE),
             Err(ParseError::UnknownFile { .. })
         ));
         let no_paths = r#"{"status":"ok","errors":[]}"#;
-        assert!(run(no_paths, 0, A).err().is_some());
+        assert!(run(no_paths, 0, SOURCE).err().is_some());
     }
 
     #[test]
     fn dirty_run_places_the_finding() {
         let dirty = r#"{"status":"fail","successes":["/s/b.json"],"errors":[{"filename":"/s/a.json","path":"$.n","message":"1 is not of type 'string'","has_sub_errors":false}],"parse_errors":[]}"#;
-        let found = run(dirty, 1, A).expect("dirty");
+        let found = run(dirty, 1, SOURCE).expect("dirty");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "a.json");
         assert_eq!(found[0].finding.rule_id, RULE_VALIDATION);
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn sub_errors_use_the_best_deep_match() {
         let dirty = r#"{"status":"fail","successes":["/s/b.json"],"errors":[{"filename":"/s/a.json","path":"$","message":"no match","has_sub_errors":true,"best_deep_match":{"path":"$.n","message":"deep"}}],"parse_errors":[]}"#;
-        let found = run(dirty, 1, A).expect("dirty");
+        let found = run(dirty, 1, SOURCE).expect("dirty");
         assert_eq!(found[0].finding.message, "$.n: deep");
         assert_eq!(found[0].finding.start.line, 2);
     }
@@ -341,21 +341,21 @@ mod tests {
     fn malformed_and_dropped_files_fail_closed() {
         let dropped = r#"{"status":"fail","successes":[],"errors":[{"filename":"/s/a.json","path":"$","message":"m","has_sub_errors":false}],"parse_errors":[]}"#;
         assert!(matches!(
-            run(dropped, 1, A),
+            run(dropped, 1, SOURCE),
             Err(ParseError::Incomplete { .. })
         ));
         let unknown = r#"{"status":"fail","successes":["/s/b.json"],"errors":[{"filename":"/s/zzz.json","path":"$","message":"m","has_sub_errors":false}],"parse_errors":[]}"#;
         assert!(matches!(
-            run(unknown, 1, A),
+            run(unknown, 1, SOURCE),
             Err(ParseError::UnknownFile { .. })
         ));
         let none = r#"{"status":"fail","successes":["/s/a.json","/s/b.json"],"errors":[],"parse_errors":[]}"#;
-        assert!(run(none, 1, A).err().is_some());
-        assert!(run(CLEAN, 1, A).err().is_some());
+        assert!(run(none, 1, SOURCE).err().is_some());
+        assert!(run(CLEAN, 1, SOURCE).err().is_some());
         let dirty_zero = r#"{"status":"fail","successes":[],"errors":[],"parse_errors":[]}"#;
-        assert!(run(dirty_zero, 0, A).err().is_some());
-        assert!(run("{not json", 0, A).err().is_some());
-        assert!(run("[]", 0, A).err().is_some());
+        assert!(run(dirty_zero, 0, SOURCE).err().is_some());
+        assert!(run("{not json", 0, SOURCE).err().is_some());
+        assert!(run("[]", 0, SOURCE).err().is_some());
     }
 
     #[test]
@@ -364,18 +364,18 @@ mod tests {
             b"",
             b"Failure resolving $ref within schema\n",
             Some(1i32),
-            &targets(A),
+            &targets(SOURCE),
         )
         .unwrap_err();
         assert!(err.to_string().contains("Failure resolving $ref"), "{err}");
         assert!(
-            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2i32), &targets(A))
+            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2i32), &targets(SOURCE))
                 .unwrap_err()
                 .to_string()
                 .contains("boom")
         );
         assert!(
-            parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(A))
+            parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(SOURCE))
                 .err()
                 .is_some()
         );
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn non_utf8_output_is_rejected() {
         assert!(
-            parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0i32), &targets(A))
+            parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0i32), &targets(SOURCE))
                 .err()
                 .is_some()
         );

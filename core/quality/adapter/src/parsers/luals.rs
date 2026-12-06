@@ -44,12 +44,17 @@ pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pa
             findings.push(one(path, entry)?);
         }
     }
-    findings.sort_by(|a, b| {
-        (&a.file, a.finding.start.line, a.finding.start.column).cmp(&(
-            &b.file,
-            b.finding.start.line,
-            b.finding.start.column,
-        ))
+    findings.sort_by(|left, right| {
+        (
+            &left.file,
+            left.finding.start.line,
+            left.finding.start.column,
+        )
+            .cmp(&(
+                &right.file,
+                right.finding.start.line,
+                right.finding.start.column,
+            ))
     });
     Ok(findings)
 }
@@ -141,13 +146,13 @@ mod tests {
         let found = parse_luals(REPORT.as_bytes(), &["/s/a.lua"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.file.as_str(),
-                    f.finding.start.line,
-                    f.finding.start.column,
-                    f.finding.rule_id.as_str(),
-                    f.finding.severity,
+                    entry.file.as_str(),
+                    entry.finding.start.line,
+                    entry.finding.start.column,
+                    entry.finding.rule_id.as_str(),
+                    entry.finding.severity,
                 )
             })
             .collect();
@@ -189,7 +194,7 @@ mod tests {
             parse_luals(report.as_bytes(), &["/s/my dir/a.lua", "C:/w/b.lua"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| (f.file.as_str(), f.finding.rule_id.as_str()))
+            .map(|entry| (entry.file.as_str(), entry.finding.rule_id.as_str()))
             .collect();
         assert_eq!(
             seen,
@@ -201,7 +206,7 @@ mod tests {
         assert!(
             found
                 .iter()
-                .all(|f| f.finding.severity == ToolSeverity::Info)
+                .all(|entry| entry.finding.severity == ToolSeverity::Info)
         );
     }
 
@@ -209,7 +214,7 @@ mod tests {
     fn luals_matches_a_windows_uri_to_the_backslash_path_it_was_given() {
         let report = r#"{"file:///c%3A/w/lib/b.lua":[{"message":"m","range":{"start":{"line":0,"character":0}},"severity":4}]}"#;
         let found = parse_luals(report.as_bytes(), &["C:\\w\\lib\\b.lua"]).expect("parsed");
-        let seen: Vec<_> = found.iter().map(|f| f.file.as_str()).collect();
+        let seen: Vec<_> = found.iter().map(|entry| entry.file.as_str()).collect();
         assert_eq!(seen, vec!["C:\\w\\lib\\b.lua"]);
     }
 

@@ -58,7 +58,11 @@ pub fn parse_pkl(
 fn format_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
     let mut findings = Vec::new();
     let mut closed = false;
-    for line in stderr.lines().map(str::trim_end).filter(|l| !l.is_empty()) {
+    for line in stderr
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty())
+    {
         if closed {
             return Err(ParseError::shape(
                 TOOL,
@@ -199,7 +203,7 @@ fn frame_location(frame: &str) -> Option<(String, u64)> {
         }
         _ => decoded,
     };
-    if !path.starts_with('/') && path.as_bytes().get(1).is_none_or(|c| *c != b':') {
+    if !path.starts_with('/') && path.as_bytes().get(1).is_none_or(|ch| *ch != b':') {
         return None;
     }
     Some((path, row.parse().ok()?))

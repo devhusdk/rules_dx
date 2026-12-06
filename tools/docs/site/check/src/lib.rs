@@ -221,7 +221,7 @@ impl Site {
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         println!("{}", usage());
         return 0;
     }

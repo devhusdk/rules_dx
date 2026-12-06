@@ -300,7 +300,7 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
         .map_err(|error| format!("chmod {}: {error}", exe.display()))?;
     let desktop = app.join(format!("{name}.desktop"));
     copy(&request.desktop, &desktop)?;
-    let extension = if request.icon.extension().is_some_and(|e| e == "svg") {
+    let extension = if request.icon.extension().is_some_and(|ext| ext == "svg") {
         "svg"
     } else {
         "png"

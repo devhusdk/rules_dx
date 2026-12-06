@@ -23,6 +23,7 @@ use How::{Arg, NoAutoConfig, Staged};
 fn table() -> Vec<(&'static str, How)> {
     let mut rows = table_head();
     rows.extend(table_tail());
+    rows.extend(table_last());
     rows
 }
 
@@ -33,55 +34,93 @@ fn table_head() -> Vec<(&'static str, How)> {
         ("biome", Staged),
         ("buf", Staged),
         ("buildifier", Staged),
-        ("cfn_lint", Arg(|b, f, c| cfn_lint_check(b, &[f], c))),
-        ("checkmake", Arg(|b, f, c| checkmake_check(b, &[f], c))),
+        (
+            "cfn_lint",
+            Arg(|binary, file, config| cfn_lint_check(binary, &[file], config)),
+        ),
+        (
+            "checkmake",
+            Arg(|binary, file, config| checkmake_check(binary, &[file], config)),
+        ),
         (
             "clang_format",
-            Arg(|b, f, c| clang_format_check(b, &[f], Some(c))),
+            Arg(|binary, file, config| clang_format_check(binary, &[file], Some(config))),
         ),
         ("clang_tidy", Staged),
         ("clippy", Staged),
-        ("cmakelint", Arg(|b, f, c| cmakelint_check(b, &[f], c))),
-        ("credo", Arg(|b, f, c| credo_check(b, &[f], c))),
+        (
+            "cmakelint",
+            Arg(|binary, file, config| cmakelint_check(binary, &[file], config)),
+        ),
+        (
+            "credo",
+            Arg(|binary, file, config| credo_check(binary, &[file], config)),
+        ),
         (
             "csharpier",
-            Arg(|b, f, c| csharpier_check(b, &[f], Some(c))),
+            Arg(|binary, file, config| csharpier_check(binary, &[file], Some(config))),
         ),
         ("dart", Staged),
         ("deadnix", Staged),
         (
             "detekt",
-            Arg(|b, f, c| detekt_check(b, &[f], c, Path::new("/scratch/report"))),
+            Arg(|binary, file, config| {
+                detekt_check(binary, &[file], config, Path::new("/scratch/report"))
+            }),
         ),
-        ("djlint", Arg(|b, f, c| djlint_check(b, &[f], Some(c)))),
-        ("dscanner", Arg(|b, f, c| dscanner_check(b, &[f], c))),
-        ("elvis", Arg(|b, f, c| elvis_check(b, &[f], c))),
+        (
+            "djlint",
+            Arg(|binary, file, config| djlint_check(binary, &[file], Some(config))),
+        ),
+        (
+            "dscanner",
+            Arg(|binary, file, config| dscanner_check(binary, &[file], config)),
+        ),
+        (
+            "elvis",
+            Arg(|binary, file, config| elvis_check(binary, &[file], config)),
+        ),
         ("errcheck", Staged),
         ("eslint", Staged),
         (
             "fortitude",
-            Arg(|b, f, c| fortitude_check(b, &[f], Some(c))),
+            Arg(|binary, file, config| fortitude_check(binary, &[file], Some(config))),
         ),
         ("fsharplint", Staged),
-        ("gersemi", Arg(|b, f, c| gersemi_check(b, &[f], c))),
+        (
+            "gersemi",
+            Arg(|binary, file, config| gersemi_check(binary, &[file], config)),
+        ),
         ("govet", Staged),
         ("gplint", Staged),
         ("graphql_eslint", Staged),
-        ("hadolint", Arg(|b, f, c| hadolint_check(b, &[f], c))),
-        ("hlint", Arg(|b, f, c| hlint_check(b, &[f], c))),
+        (
+            "hadolint",
+            Arg(|binary, file, config| hadolint_check(binary, &[file], config)),
+        ),
+        (
+            "hlint",
+            Arg(|binary, file, config| hlint_check(binary, &[file], config)),
+        ),
         (
             "julialint",
-            Arg(|b, f, c| julialint_check(b, Path::new("/s"), Path::new("/r"), c, &[f])),
+            Arg(|binary, file, config| {
+                julialint_check(binary, Path::new("/s"), Path::new("/r"), config, &[file])
+            }),
         ),
         ("kubeconform", Staged),
         (
             "latexindent",
-            Arg(|b, f, c| latexindent_check(b, f, Path::new("/scratch/cruft"), Some(c))),
+            Arg(|binary, file, config| {
+                latexindent_check(binary, file, Path::new("/scratch/cruft"), Some(config))
+            }),
         ),
         ("luals", Staged),
         (
             "lychee",
-            Arg(|b, f, c| lychee_check(b, &[f], Path::new("/scratch"), false, Some(c))),
+            Arg(|binary, file, config| {
+                lychee_check(binary, &[file], Path::new("/scratch"), false, Some(config))
+            }),
         ),
         ("markdown_check", Staged),
     ]
@@ -89,17 +128,32 @@ fn table_head() -> Vec<(&'static str, How)> {
 
 fn table_tail() -> Vec<(&'static str, How)> {
     vec![
-        ("docstrfmt", Arg(|b, f, c| docstrfmt_check(b, &[f], c))),
-        ("mbake", Arg(|b, f, c| mbake_check(b, &[f], c))),
+        (
+            "docstrfmt",
+            Arg(|binary, file, config| docstrfmt_check(binary, &[file], config)),
+        ),
+        (
+            "mbake",
+            Arg(|binary, file, config| mbake_check(binary, &[file], config)),
+        ),
         (
             "mix_format",
-            Arg(|b, f, c| mix_format_check(b, &[f], Some(c))),
+            Arg(|binary, file, config| mix_format_check(binary, &[file], Some(config))),
         ),
-        ("perlcritic", Arg(|b, f, c| perlcritic_check(b, &[f], c))),
-        ("perltidy", Arg(|b, f, c| perltidy_check(b, f, Some(c)))),
+        (
+            "perlcritic",
+            Arg(|binary, file, config| perlcritic_check(binary, &[file], config)),
+        ),
+        (
+            "perltidy",
+            Arg(|binary, file, config| perltidy_check(binary, file, Some(config))),
+        ),
         ("phpcs", Staged),
         ("phpstan", Staged),
-        ("pmd", Arg(|b, f, c| pmd_check(b, &[f], c))),
+        (
+            "pmd",
+            Arg(|binary, file, config| pmd_check(binary, &[file], config)),
+        ),
         (
             "prettier",
             NoAutoConfig(prettier_flags, "--no-editorconfig"),
@@ -107,67 +161,105 @@ fn table_tail() -> Vec<(&'static str, How)> {
         ("psscriptanalyzer", Staged),
         (
             "pydoclint",
-            Arg(|b, f, c| pydoclint_check(b, &[f], Some(c))),
+            Arg(|binary, file, config| pydoclint_check(binary, &[file], Some(config))),
         ),
         (
             "qmlformat",
-            Arg(|b, f, c| qmlformat_check(b, &[f], Some(c))),
+            Arg(|binary, file, config| qmlformat_check(binary, &[file], Some(config))),
         ),
         ("qmllint", Staged),
         ("redocly", Staged),
-        ("regal", Arg(|b, f, c| regal_lint(b, &[f], c))),
+        (
+            "regal",
+            Arg(|binary, file, config| regal_lint(binary, &[file], config)),
+        ),
         ("remark", Staged),
         ("roslyn", Staged),
-        ("rubocop", Arg(|b, f, c| rubocop_check(b, &[f], Some(c)))),
-        ("rustfmt", Arg(|b, f, c| rustfmt(b, &[f], c, "2021", true))),
+        (
+            "rubocop",
+            Arg(|binary, file, config| rubocop_check(binary, &[file], Some(config))),
+        ),
+        (
+            "rustfmt",
+            Arg(|binary, file, config| rustfmt(binary, &[file], config, "2021", true)),
+        ),
         ("scalafix", Staged),
-        ("scalafmt", Arg(|b, f, c| scalafmt_check(b, &[f], Some(c)))),
-        ("selene", Arg(|b, f, c| selene_check(b, &[f], Some(c)))),
+        (
+            "scalafmt",
+            Arg(|binary, file, config| scalafmt_check(binary, &[file], Some(config))),
+        ),
+        (
+            "selene",
+            Arg(|binary, file, config| selene_check(binary, &[file], Some(config))),
+        ),
         (
             "shellcheck",
-            Arg(|b, f, c| shellcheck_check(b, &[f], Some(c))),
+            Arg(|binary, file, config| shellcheck_check(binary, &[file], Some(config))),
         ),
+    ]
+}
+
+fn table_last() -> Vec<(&'static str, How)> {
+    vec![
         ("shfmt", Staged),
         ("spotbugs", Staged),
         (
             "sqlfluff",
-            Arg(|b, f, c| sqlfluff_check(b, &[f], c, "ansi")),
+            Arg(|binary, file, config| sqlfluff_check(binary, &[file], config, "ansi")),
         ),
         ("staticcheck", Staged),
         ("stylelint", Staged),
         (
             "stylua",
-            NoAutoConfig(|b, f| stylua_check(b, &[f], None), "--no-editorconfig"),
+            NoAutoConfig(
+                |binary, file| stylua_check(binary, &[file], None),
+                "--no-editorconfig",
+            ),
         ),
         (
             "swift_format",
-            Arg(|b, f, c| swift_format_check(b, f, Some(c))),
+            Arg(|binary, file, config| swift_format_check(binary, file, Some(config))),
         ),
-        ("swift_lint", Arg(|b, f, c| swift_lint(b, &[f], Some(c)))),
+        (
+            "swift_lint",
+            Arg(|binary, file, config| swift_lint(binary, &[file], Some(config))),
+        ),
         (
             "taplo",
             NoAutoConfig(
-                |b, f| taplo_lint(b, &[f], None, Path::new("/s")),
+                |binary, file| taplo_lint(binary, &[file], None, Path::new("/s")),
                 "--no-auto-config",
             ),
         ),
-        ("tflint", Arg(|b, f, c| tflint_check(b, "src", &[f], c))),
+        (
+            "tflint",
+            Arg(|binary, file, config| tflint_check(binary, "src", &[file], config)),
+        ),
         ("tombi", Staged),
         ("trivy_config", Staged),
         ("tsc", Staged),
-        ("ty", Arg(|b, f, c| ty_check(b, &[f], &[], Some(c)))),
-        ("typos", Arg(|b, f, c| typos_check(b, &[f], Some(c)))),
+        (
+            "ty",
+            Arg(|binary, file, config| ty_check(binary, &[file], &[], Some(config))),
+        ),
+        (
+            "typos",
+            Arg(|binary, file, config| typos_check(binary, &[file], Some(config))),
+        ),
         ("vale", Staged),
         (
             "yamlfmt",
-            Arg(|b, f, c| yamlfmt_check(b, &[f], Some(c), false)),
+            Arg(|binary, file, config| yamlfmt_check(binary, &[file], Some(config), false)),
         ),
-        ("yamllint", Arg(|b, f, c| yamllint_check(b, &[f], Some(c)))),
+        (
+            "yamllint",
+            Arg(|binary, file, config| yamllint_check(binary, &[file], Some(config))),
+        ),
         ("zanuda", Staged),
         ("zizmor", Staged),
         (
             "ruff",
-            Arg(|b, f, c| ruff_check(b, &[f], Some(c), None, "")),
+            Arg(|binary, file, config| ruff_check(binary, &[file], Some(config), None, "")),
         ),
     ]
 }

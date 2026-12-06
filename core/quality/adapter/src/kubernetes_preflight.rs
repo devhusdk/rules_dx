@@ -200,7 +200,8 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Preflight {
         .extension()
         .is_some_and(|ext| ext == "json")
     {
-        json_document(text, bom).map(|document| document.map(|d| (d, false)).into_iter().collect())
+        json_document(text, bom)
+            .map(|document| document.map(|doc| (doc, false)).into_iter().collect())
     } else {
         yaml_documents(text, bom)
     };

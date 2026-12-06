@@ -74,7 +74,7 @@ pub fn find_missing(
         Language::Elixir => Ecosystem::Hex.manifest_name(),
         Language::Erlang => "rebar.config",
         Language::Fortran => Ecosystem::Fpm.manifest_name(),
-        Language::D => Ecosystem::Dub.manifest_name(),
+        Language::Dlang => Ecosystem::Dub.manifest_name(),
         Language::Haskell => "package.cabal",
         Language::Swift => Ecosystem::SwiftPm.manifest_name(),
         Language::Lua => Ecosystem::LuaRocks
@@ -224,7 +224,7 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
             Ok(beam::parse_hex_lock(lock)?.into_keys().collect())
         }
         Language::Fortran => Ok(crate::parse_fortran_lock(lock)?.into_keys().collect()),
-        Language::D => Ok(crate::parse_d_lock(lock)?.into_keys().collect()),
+        Language::Dlang => Ok(crate::parse_d_lock(lock)?.into_keys().collect()),
         Language::Haskell => Ok(crate::parse_haskell_lock(lock)?
             .into_keys()
             .filter(|name| name != "base")

@@ -188,9 +188,12 @@ mod tests {
         let findings =
             parse_deadnix(SYNTAX.as_bytes(), b"", Some(0i32), &["syntax.nix"]).expect("parsed");
         assert_eq!(findings.len(), 2);
-        assert!(findings
-            .iter()
-            .all(|f| f.finding.rule_id == "syntax" && f.finding.severity == ToolSeverity::Error));
+        assert!(
+            findings
+                .iter()
+                .all(|entry| entry.finding.rule_id == "syntax"
+                    && entry.finding.severity == ToolSeverity::Error)
+        );
         let both = format!("{DIRTY}\n{SYNTAX}\n");
         let combined = parse_deadnix(
             both.as_bytes(),

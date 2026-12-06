@@ -92,7 +92,7 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
             PLUTIL => ok(""),
             OPENSSL if arg(0) == "rand" => ok("aabbcc\n"),
             OPENSSL if arg(0) == "pkcs12" => {
-                if let Some(at) = cmd.args.iter().position(|a| a == "-out") {
+                if let Some(at) = cmd.args.iter().position(|candidate| candidate == "-out") {
                     std::fs::write(&cmd.args[at + 1], "data").unwrap();
                 }
                 ok("")

@@ -39,28 +39,28 @@ pub struct AdoptEnv<'input> {
 }
 
 pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
-    use dx_adopt::AdoptError as E;
+    use dx_adopt::AdoptError as AdoptFailure;
     let message = match *error {
-        E::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
+        AdoptFailure::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
         _ => error.to_string(),
     };
     match *error {
-        E::InitInvalidDir { .. }
-        | E::InitInvalidModule { .. }
-        | E::UnknownShell { .. }
-        | E::NotWatchable { .. }
-        | E::WatchRefusesCi
-        | E::EmptyVersion
-        | E::InvalidDefaults { .. } => DxError::usage(message),
-        E::CreateParent { .. }
-        | E::WriteFile { .. }
-        | E::ReadFile { .. }
-        | E::ReadVersionPin { .. }
-        | E::ReadModuleFile { .. }
-        | E::CreateDxDir { .. }
-        | E::WriteVersionPin { .. }
-        | E::WatchSpawn { .. }
-        | E::WorkspaceScan { .. } => DxError::infra(message),
+        AdoptFailure::InitInvalidDir { .. }
+        | AdoptFailure::InitInvalidModule { .. }
+        | AdoptFailure::UnknownShell { .. }
+        | AdoptFailure::NotWatchable { .. }
+        | AdoptFailure::WatchRefusesCi
+        | AdoptFailure::EmptyVersion
+        | AdoptFailure::InvalidDefaults { .. } => DxError::usage(message),
+        AdoptFailure::CreateParent { .. }
+        | AdoptFailure::WriteFile { .. }
+        | AdoptFailure::ReadFile { .. }
+        | AdoptFailure::ReadVersionPin { .. }
+        | AdoptFailure::ReadModuleFile { .. }
+        | AdoptFailure::CreateDxDir { .. }
+        | AdoptFailure::WriteVersionPin { .. }
+        | AdoptFailure::WatchSpawn { .. }
+        | AdoptFailure::WorkspaceScan { .. } => DxError::infra(message),
         _ => DxError::failure(message),
     }
 }
@@ -122,24 +122,24 @@ mod tests {
 
     #[test]
     fn from_adopt_classifies_by_cause() {
-        use dx_adopt::AdoptError as E;
+        use dx_adopt::AdoptError as AdoptFailure;
         use dx_error::ErrorKind;
-        let kind = |error: E| from_adopt("", &error).kind();
+        let kind = |error: AdoptFailure| from_adopt("", &error).kind();
         assert_eq!(
-            kind(E::InitInvalidDir {
+            kind(AdoptFailure::InitInvalidDir {
                 dir: "x".to_owned(),
                 reason: "r".to_owned()
             }),
             ErrorKind::Usage
         );
         assert_eq!(
-            kind(E::InvalidVersionPin {
+            kind(AdoptFailure::InvalidVersionPin {
                 version: "x".to_owned()
             }),
             ErrorKind::Failure
         );
         assert_eq!(
-            kind(E::WriteFile {
+            kind(AdoptFailure::WriteFile {
                 path: "p".to_owned(),
                 detail: "d".to_owned()
             }),
@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(
             from_adopt(
                 "d/",
-                &E::NotADirectory {
+                &AdoptFailure::NotADirectory {
                     path: "p".to_owned()
                 }
             )

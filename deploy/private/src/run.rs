@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn package_version_check_orders_package_before_version() {
         let actual = ("pkg".to_owned(), "1.0".to_owned());
-        let same = |a: &str, item: &str| a == item;
+        let same = |arg: &str, item: &str| arg == item;
         assert!(check_package_version(&actual, "", "", same).is_ok());
         assert!(check_package_version(&actual, "pkg", "1.0", same).is_ok());
         assert!(matches!(

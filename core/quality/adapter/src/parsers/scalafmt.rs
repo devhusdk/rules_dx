@@ -35,7 +35,7 @@ pub fn parse_scalafmt(
             let lines: Vec<&str> = text
                 .lines()
                 .map(str::trim)
-                .filter(|l| !l.is_empty())
+                .filter(|line| !line.is_empty())
                 .take(5)
                 .collect();
             let mut detail = format!("exit {} (a parse, file or config error)", code_name(other));

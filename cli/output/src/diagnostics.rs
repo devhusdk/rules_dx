@@ -202,8 +202,8 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
             (n > max_lines && item + head_len < tail_start).then_some((item, head_len, tail_start))
         });
     let (mut head, mut tail, mut truncated) = match split {
-        Some((e, head_len, tail_start)) => (
-            lines.get(e..e + head_len).unwrap_or_default().to_vec(),
+        Some((end, head_len, tail_start)) => (
+            lines.get(end..end + head_len).unwrap_or_default().to_vec(),
             lines.get(tail_start..).unwrap_or_default().to_vec(),
             true,
         ),
@@ -514,8 +514,8 @@ mod tests {
                 let _unused4 = cmd.env_remove(key);
             }
             let _unused5 = cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
-            for &(k, v) in envs {
-                let _unused6 = cmd.env(k, v);
+            for &(key, value) in envs {
+                let _unused6 = cmd.env(key, value);
             }
             let output = cmd.output().expect("spawn diagnostics child");
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();

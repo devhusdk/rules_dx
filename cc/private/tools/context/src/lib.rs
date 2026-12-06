@@ -583,7 +583,7 @@ pub fn rsp_quoting(arguments: &[String], driver: Driver) -> Option<Quoting> {
             _ => {}
         }
     }
-    if arguments.iter().any(|a| a == "--driver-mode=cl") {
+    if arguments.iter().any(|arg| arg == "--driver-mode=cl") {
         return Some(Quoting::Windows);
     }
     match driver {

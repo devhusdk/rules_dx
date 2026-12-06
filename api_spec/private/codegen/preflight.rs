@@ -112,21 +112,21 @@ mod tests {
 
     #[test]
     fn clean_root_with_fragment_passes() {
-        let d = docs(&[
+        let documents = docs(&[
             (
                 "a/root.yaml",
                 "openapi: 3.1.0\ncomponents:\n  schemas:\n    P:\n      $ref: refs/p.yaml\n",
             ),
             ("a/refs/p.yaml", "type: object\n"),
         ]);
-        assert_eq!(problems("a/root.yaml", &d), Vec::<String>::new());
+        assert_eq!(problems("a/root.yaml", &documents), Vec::<String>::new());
     }
 
     #[test]
     fn asyncapi_and_swagger_roots_fail() {
         for text in ["asyncapi: 3.0.0\n", "swagger: '2.0'\n"] {
-            let d = docs(&[("r.yaml", text)]);
-            assert_eq!(rules(&problems("r.yaml", &d)), ["dx/api-spec-root"]);
+            let documents = docs(&[("r.yaml", text)]);
+            assert_eq!(rules(&problems("r.yaml", &documents)), ["dx/api-spec-root"]);
         }
     }
 
@@ -149,8 +149,11 @@ mod tests {
 
     #[test]
     fn syntax_error_fails_once() {
-        let d = docs(&[("r.yaml", "openapi: [\n")]);
-        assert_eq!(rules(&problems("r.yaml", &d)), ["dx/api-spec-syntax"]);
+        let documents = docs(&[("r.yaml", "openapi: [\n")]);
+        assert_eq!(
+            rules(&problems("r.yaml", &documents)),
+            ["dx/api-spec-syntax"]
+        );
     }
 
     #[test]

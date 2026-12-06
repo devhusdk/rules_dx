@@ -1192,14 +1192,14 @@ mod tests {
         assert_eq!(code, 0i32);
         let logged = fs::read_to_string(&log).expect("gh log");
         let calls: Vec<&str> = logged.lines().collect();
-        let a = runfiles.join("a.tar.gz").display().to_string();
-        let b = runfiles.join("b.tar.gz").display().to_string();
+        let first = runfiles.join("a.tar.gz").display().to_string();
+        let second = runfiles.join("b.tar.gz").display().to_string();
         let want = [
             "release",
             "create",
             "v1.2.3",
-            &b,
-            &a,
+            &second,
+            &first,
             "--draft",
             "--verify-tag",
         ];
@@ -1209,10 +1209,10 @@ mod tests {
     #[test]
     fn github_asset_lines_name_each_asset_with_its_sha256() {
         let scratch = scratch_dir();
-        let a = scratch.path().join("a.tar.gz");
-        fs::write(&a, b"ay").expect("write a");
-        let lines = github_asset_lines(&[&a], &["a.tar.gz".to_owned()]).expect("lines");
-        let digest = dx_digest::sha256_file_hex(&a).expect("digest");
+        let first = scratch.path().join("a.tar.gz");
+        fs::write(&first, b"ay").expect("write a");
+        let lines = github_asset_lines(&[&first], &["a.tar.gz".to_owned()]).expect("lines");
+        let digest = dx_digest::sha256_file_hex(&first).expect("digest");
         assert_eq!(lines, [format!("  asset: a.tar.gz sha256:{digest}")]);
     }
 

@@ -130,8 +130,10 @@ pub fn parse_djlint_format(
 }
 
 fn is_rule(text: &str) -> bool {
-    let digits = text.trim_start_matches(|c: char| c.is_ascii_uppercase());
-    digits.len() < text.len() && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    let digits = text.trim_start_matches(|ch: char| ch.is_ascii_uppercase());
+    digits.len() < text.len()
+        && !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn split_location(line: &str) -> Option<(&str, u64, u64, &str)> {

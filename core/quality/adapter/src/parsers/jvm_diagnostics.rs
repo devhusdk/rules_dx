@@ -54,7 +54,7 @@ fn check_name(tool: &str, code: &str, message: &str) -> Option<String> {
     let valid = !name.is_empty()
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == ':' || c == '_');
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == ':' || ch == '_');
     valid.then(|| name.to_owned())
 }
 
@@ -278,11 +278,11 @@ mod tests {
             parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
         let shape: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.finding.start.line,
-                    f.finding.rule_id.as_str(),
-                    f.finding.severity,
+                    entry.finding.start.line,
+                    entry.finding.rule_id.as_str(),
+                    entry.finding.severity,
                 )
             })
             .collect();
@@ -334,12 +334,12 @@ mod tests {
             parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
         let shape: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.file.as_str(),
-                    f.finding.rule_id.as_str(),
-                    f.finding.severity,
-                    f.finding.start.line,
+                    entry.file.as_str(),
+                    entry.finding.rule_id.as_str(),
+                    entry.finding.severity,
+                    entry.finding.start.line,
                 )
             })
             .collect();

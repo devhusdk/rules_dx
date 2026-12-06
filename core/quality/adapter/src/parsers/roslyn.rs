@@ -153,8 +153,9 @@ fn is_compiler_rule(run: &Value, result: &Value) -> bool {
             .is_some_and(|tags| tags.iter().any(|tag| tag.as_str() == Some("Compiler")));
         return category || tagged;
     }
-    rule.strip_prefix("CS")
-        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+    rule.strip_prefix("CS").is_some_and(|digits| {
+        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 /// Parses roslyn.

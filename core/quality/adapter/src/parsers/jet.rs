@@ -76,11 +76,11 @@ pub fn parse_jet(report: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pars
             ));
         }
     }
-    findings.sort_by(|a, b| {
-        (&a.file, a.finding.start.line, &a.finding.rule_id).cmp(&(
-            &b.file,
-            b.finding.start.line,
-            &b.finding.rule_id,
+    findings.sort_by(|left, right| {
+        (&left.file, left.finding.start.line, &left.finding.rule_id).cmp(&(
+            &right.file,
+            right.finding.start.line,
+            &right.finding.rule_id,
         ))
     });
     Ok(findings)
@@ -104,12 +104,12 @@ mod tests {
         let found = parse_jet(REPORT.as_bytes(), &["/s/a.jl", "/s/b.jl"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
-            .map(|f| {
+            .map(|entry| {
                 (
-                    f.file.as_str(),
-                    f.finding.start.line,
-                    f.finding.rule_id.as_str(),
-                    f.finding.severity,
+                    entry.file.as_str(),
+                    entry.finding.start.line,
+                    entry.finding.rule_id.as_str(),
+                    entry.finding.severity,
                 )
             })
             .collect();

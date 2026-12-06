@@ -199,7 +199,7 @@ pub fn parse_scalac_unused_dependencies(
     for diagnostic in scalac_log
         .diagnostics
         .iter()
-        .filter(|d| d.code == SCALAC_UNUSED_DEP_CODE)
+        .filter(|diagnostic| diagnostic.code == SCALAC_UNUSED_DEP_CODE)
     {
         let Some(rest) = diagnostic.message.strip_prefix("Target '") else {
             continue;
@@ -251,7 +251,7 @@ pub fn parse_scalac_missing_dependencies(
     for diagnostic in scalac_log
         .diagnostics
         .iter()
-        .filter(|d| d.code == SCALAC_MISSING_DEP_CODE)
+        .filter(|diagnostic| diagnostic.code == SCALAC_MISSING_DEP_CODE)
     {
         let Some((label, _)) = diagnostic
             .message

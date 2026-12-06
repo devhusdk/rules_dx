@@ -85,9 +85,9 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
                     String::new(),
                 ));
             }
-            Event::Text(t) | Event::Code(t) => {
+            Event::Text(content) | Event::Code(content) => {
                 if let Some(&mut (_, _, _, ref mut buf)) = open.as_mut() {
-                    buf.push_str(&t);
+                    buf.push_str(&content);
                 }
             }
             Event::SoftBreak | Event::HardBreak => {
@@ -150,8 +150,13 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                         .get(range.start..)
                         .unwrap_or_default()
                         .trim_start_matches([' ', '\t', '>']);
-                    if let Some(c) = rest.chars().next().filter(|ch| *ch == '`' || *ch == '~') {
-                        fence = Some((c, rest.chars().take_while(|x| *x == c).count()));
+                    if let Some(fence_start) =
+                        rest.chars().next().filter(|ch| *ch == '`' || *ch == '~')
+                    {
+                        fence = Some((
+                            fence_start,
+                            rest.chars().take_while(|x| *x == fence_start).count(),
+                        ));
                     }
                     open_end = text
                         .get(range.start..range.end)
@@ -168,8 +173,8 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                 ));
             }
             Event::Text(_) => {
-                if let Some(o) = open.as_mut() {
-                    o.4 = o.4.max(range.end.min(text.len()));
+                if let Some(fence) = open.as_mut() {
+                    fence.4 = fence.4.max(range.end.min(text.len()));
                 }
             }
             Event::End(TagEnd::CodeBlock) => {

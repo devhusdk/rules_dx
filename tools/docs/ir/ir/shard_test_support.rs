@@ -39,7 +39,7 @@ pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, S
         .extensions
         .iter()
         .find(|item| item.key == key)
-        .map(|e| str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}")))
+        .map(|err| str::from_utf8(&err.value).map_err(|error| format!("extension {key}: {error}")))
         .transpose()
 }
 

@@ -458,10 +458,13 @@ fn is_xml_char(ch: char) -> bool {
 }
 
 fn illegal_char(text: &str) -> Option<Located> {
-    let (offset, c) = text.char_indices().find(|&(_, ch)| !is_xml_char(ch))?;
+    let (offset, illegal) = text.char_indices().find(|&(_, ch)| !is_xml_char(ch))?;
     Some(syntax(
         offset,
-        format!("character U+{:04X} is not allowed in XML", u32::from(c)),
+        format!(
+            "character U+{:04X} is not allowed in XML",
+            u32::from(illegal)
+        ),
     ))
 }
 

@@ -807,22 +807,22 @@ mod tests {
         };
         assert_error(
             sample(Mode::Check),
-            |m| m.ancestor_owned = vec![item("", "//:r")],
+            |result| result.ancestor_owned = vec![item("", "//:r")],
             Error::EmptyAncestorPackage { index: 0 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.ancestor_owned = vec![item("a", "")],
+            |result| result.ancestor_owned = vec![item("a", "")],
             Error::EmptyAncestorRule { index: 0 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.ancestor_owned = vec![item("b", "//:r"), item("a", "//:r")],
+            |result| result.ancestor_owned = vec![item("b", "//:r"), item("a", "//:r")],
             Error::AncestorOrder { index: 1 },
         );
         assert_error(
             sample(Mode::Check),
-            |m| m.ancestor_owned = vec![item("a", "//:r"), item("a", "//:r")],
+            |result| result.ancestor_owned = vec![item("a", "//:r"), item("a", "//:r")],
             Error::DuplicateAncestor { index: 1 },
         );
         let mut ok = sample(Mode::Check);
@@ -861,14 +861,14 @@ mod tests {
     #[test]
     fn error_package_path_checked() {
         let result = validate(&{
-            let mut m = failed(Mode::Default);
-            m.errors[1].package = Some("/abs".into());
-            m
+            let mut broken = failed(Mode::Default);
+            broken.errors[1].package = Some("/abs".into());
+            broken
         });
         assert!(matches!(result, Err(Error::BadPath { .. })), "{result:?}");
-        let mut m = failed(Mode::Default);
-        m.errors[1].package = Some(String::new());
-        assert_eq!(validate(&m), Ok(()));
+        let mut emptied = failed(Mode::Default);
+        emptied.errors[1].package = Some(String::new());
+        assert_eq!(validate(&emptied), Ok(()));
     }
 
     #[test]

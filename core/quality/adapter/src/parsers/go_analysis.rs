@@ -198,13 +198,13 @@ mod tests {
             parse_gotype("gotype", TYPED.as_bytes(), Some(0i32), &["go/a.go"]).expect("parsed");
         let ids: Vec<_> = findings
             .iter()
-            .map(|f| f.finding.rule_id.as_str())
+            .map(|entry| entry.finding.rule_id.as_str())
             .collect();
         assert_eq!(ids, ["syntax", "typecheck"]);
         assert!(
             findings
                 .iter()
-                .all(|f| matches!(f.finding.severity, ToolSeverity::Error))
+                .all(|entry| matches!(entry.finding.severity, ToolSeverity::Error))
         );
     }
 

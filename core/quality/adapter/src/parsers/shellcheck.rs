@@ -105,7 +105,10 @@ mod tests {
     fn shellcheck_info_and_style_are_warnings() {
         let text = "a.sh:1:1: info: Use x [SC2001]\na.sh:2:1: style: Use y [SC2250]\na.sh:3:1: error: Bad [SC1000]\n";
         let findings = parse_shellcheck(text.as_bytes(), Some(1i32), &["a.sh"]).expect("parsed");
-        let levels: Vec<_> = findings.iter().map(|f| f.finding.severity).collect();
+        let levels: Vec<_> = findings
+            .iter()
+            .map(|entry| entry.finding.severity)
+            .collect();
         assert_eq!(
             levels,
             [

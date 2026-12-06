@@ -33,7 +33,7 @@ pub fn parse_zig_ast_check(
         Some(1) => {
             let first = as_text(TOOL, stderr)?
                 .lines()
-                .find(|l| !l.trim().is_empty())
+                .find(|line| !line.trim().is_empty())
                 .unwrap_or("no output");
             Err(ParseError::shape(
                 TOOL,

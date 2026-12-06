@@ -357,7 +357,7 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
                 r"(?mi)^\s*use\s*(?:,\s*(?:non_)?intrinsic\s*)?(?:::\s*)?{module}(?:_\w+)?\b"
             )]
         }
-        Language::D => {
+        Language::Dlang => {
             let roots: Vec<String> = module_forms(eco, dep)
                 .iter()
                 .map(|root| regex_escape(root))
@@ -617,7 +617,7 @@ pub fn is_test_file(eco: Language, path: &Path) -> bool {
         Language::Php => {
             name.ends_with("Test.php") || text.contains("/tests/") || text.contains("/Tests/")
         }
-        Language::Fortran | Language::D => {
+        Language::Fortran | Language::Dlang => {
             text.contains("/test/") || text.contains("/tests/") || name.contains("_test.")
         }
         Language::Haskell => {
@@ -682,7 +682,7 @@ fn lua_module_alias(rock: &str) -> Option<&'static str> {
 }
 
 fn module_forms(eco: Language, dep: &str) -> Vec<String> {
-    if eco != Language::D {
+    if eco != Language::Dlang {
         return Vec::new();
     }
     let root = dep.replace('-', "_");

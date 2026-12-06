@@ -72,7 +72,7 @@ fn is_advisory(files: &[&str], line: &str) -> bool {
             .and_then(|rest| rest.strip_prefix(':'))
             .and_then(|rest| rest.split_once(": Warning: "))
             .is_some_and(|(number, _)| {
-                !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
             })
     })
 }

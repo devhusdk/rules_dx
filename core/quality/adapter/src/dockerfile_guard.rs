@@ -167,7 +167,7 @@ fn heredoc_ends(text: &str) -> Vec<String> {
             let word: String = tail
                 .trim_start_matches(['"', '\''])
                 .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
                 .collect();
             (!word.is_empty()).then_some(word)
         })
@@ -183,7 +183,7 @@ fn reasonless_ignore(comment: &str) -> bool {
     let Some(rules) = rest.strip_prefix("ignore=") else {
         return false;
     };
-    let after = rules.trim_start_matches(|c: char| !c.is_whitespace() && c != '#');
+    let after = rules.trim_start_matches(|ch: char| !ch.is_whitespace() && ch != '#');
     after
         .trim_start()
         .strip_prefix('#')
@@ -212,7 +212,7 @@ fn expand(word: &str, args: &BTreeMap<String, String>) -> String {
                 .map_or((body, None), |(name, value)| (name, Some(value)));
             (name, fallback, after)
         } else {
-            let after = tail.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            let after = tail.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_');
             let name = tail.strip_suffix(after).unwrap_or(tail);
             (name, None, after)
         };
@@ -294,7 +294,7 @@ mod tests {
     fn rules(source: &str) -> Vec<(String, u64)> {
         dockerfile_guard("Dockerfile", source)
             .into_iter()
-            .map(|f| (f.finding.rule_id, f.finding.start.line))
+            .map(|entry| (entry.finding.rule_id, entry.finding.start.line))
             .collect()
     }
 

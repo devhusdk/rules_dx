@@ -288,10 +288,10 @@ mod tests {
             }
             let mut requested = root.init_requested_files(files.len() as u32);
             for (index, (name, imports)) in files.iter().enumerate() {
-                let mut f = requested.reborrow().get(index as u32);
-                f.set_id(1000 + index as u64);
-                f.set_filename(name);
-                let mut list = f.init_imports(imports.len() as u32);
+                let mut field = requested.reborrow().get(index as u32);
+                field.set_id(1000 + index as u64);
+                field.set_filename(name);
+                let mut list = field.init_imports(imports.len() as u32);
                 for (j, (iname, iid)) in imports.iter().enumerate() {
                     let mut i = list.reborrow().get(j as u32);
                     i.set_id(*iid);

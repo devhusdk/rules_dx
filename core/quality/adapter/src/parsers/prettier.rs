@@ -90,8 +90,8 @@ fn syntax_error(
         let message = [*file, native.as_str()].into_iter().find_map(|spelling| {
             text.strip_prefix(spelling)
                 .or_else(|| {
-                    let t = text.strip_prefix("./")?;
-                    t.strip_prefix(spelling)
+                    let stripped = text.strip_prefix("./")?;
+                    stripped.strip_prefix(spelling)
                 })?
                 .strip_prefix(": ")
         })?;
@@ -182,7 +182,7 @@ fn svelte_frame(raw: &str, frame: &mut Option<SvelteFrame>, findings: &[FileFind
         return true;
     }
     let body = raw.trim_start();
-    let rest = body.trim_start_matches(|c: char| c.is_ascii_digit());
+    let rest = body.trim_start_matches(|ch: char| ch.is_ascii_digit());
     let digits = body.len() - rest.len();
     if digits == 0 {
         return false;
@@ -302,7 +302,7 @@ fn is_frame(text: &str) -> bool {
     }
     let unmarked = text.strip_prefix('>').unwrap_or(text).trim_start();
     let rest = unmarked
-        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .trim_start_matches(|ch: char| ch.is_ascii_digit())
         .trim_start();
     rest.starts_with('|')
 }

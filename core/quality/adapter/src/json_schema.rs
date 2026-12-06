@@ -137,7 +137,7 @@ pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
         match resources.iter().find(|known| known.path == resource.path) {
             Some(known) if known.url != resource.url => {
                 if known.url.is_none() {
-                    resources.retain(|r| r.path != resource.path);
+                    resources.retain(|existing| existing.path != resource.path);
                     resources.push(resource);
                     Ok(())
                 } else if resource.url.is_none() {
@@ -247,7 +247,7 @@ fn marker_value<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
 }
 
 fn unquote(text: &str) -> &str {
-    text.trim().trim_matches(|c| c == '"' || c == '\'')
+    text.trim().trim_matches(|ch| ch == '"' || ch == '\'')
 }
 
 /// Returns the schema URL the document names itself, if it names one.
@@ -485,7 +485,7 @@ pub fn prepare(
         let draft4 = value
             .get("$schema")
             .and_then(Value::as_str)
-            .is_some_and(|s| s.starts_with("http://json-schema.org/draft-04/schema"));
+            .is_some_and(|schema| schema.starts_with("http://json-schema.org/draft-04/schema"));
         let mut walk = Walk {
             draft4,
             ids: Vec::new(),
@@ -543,7 +543,7 @@ pub fn pointer_of(json_path: &str) -> Option<String> {
             }
             let end = after
                 .char_indices()
-                .find(|(_, c)| !(c.is_ascii_alphanumeric() || *c == '_'))
+                .find(|(_, ch)| !(ch.is_ascii_alphanumeric() || *ch == '_'))
                 .map_or(after.len(), |(at, _)| at);
             pointer.push('/');
             let (name, tail) = after.split_at_checked(end)?;
@@ -553,8 +553,8 @@ pub fn pointer_of(json_path: &str) -> Option<String> {
             let mut name = String::new();
             let mut chars = after.char_indices();
             let end = loop {
-                let (at, c) = chars.next()?;
-                match c {
+                let (at, ch) = chars.next()?;
+                match ch {
                     '\\' => {
                         let (_, next) = chars.next()?;
                         if next != '\\' && next != '\'' {
@@ -572,7 +572,7 @@ pub fn pointer_of(json_path: &str) -> Option<String> {
         } else {
             let after = rest.strip_prefix('[')?;
             let (digits, tail) = after.split_once(']')?;
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
                 return None;
             }
             pointer.push('/');
@@ -661,18 +661,21 @@ mod tests {
 
     #[test]
     fn config_paths_join_the_config_directory() {
-        let c = config(
+        let parsed = config(
             r#"{"schemas":[{"schema":"r/a.json","files":["c/*.json"],"url":"https://e.test/a.json"}],"resources":[{"schema":"r/b.json"}]}"#,
         );
-        assert_eq!(c.schemas[0].path, Path::new("cfg/r/a.json"));
-        assert_eq!(c.resources.len(), 2);
-        assert_eq!(c.resources[0].url.as_deref(), Some("https://e.test/a.json"));
+        assert_eq!(parsed.schemas[0].path, Path::new("cfg/r/a.json"));
+        assert_eq!(parsed.resources.len(), 2);
+        assert_eq!(
+            parsed.resources[0].url.as_deref(),
+            Some("https://e.test/a.json")
+        );
     }
 
     #[test]
     fn stand_in_url_names_the_staged_copy_of_a_declared_url() {
         let root = std::env::current_dir().expect("cwd").join("cfg");
-        let c = parse_config(
+        let parsed = parse_config(
             &root.join("x.schemas.json"),
             br#"{"schemas":[{"schema":"r/a.json","url":"https://e.test/a.json"}],"resources":[{"schema":"r/b.json","url":"https://e.test/b.json"}]}"#,
         )
@@ -681,14 +684,14 @@ mod tests {
             ("https://e.test/a.json", "r/a.json"),
             ("https://e.test/b.json", "r/b.json"),
         ] {
-            let found = stand_in_url(&c, url).expect("stand-in");
+            let found = stand_in_url(&parsed, url).expect("stand-in");
             let path = Url::parse(&found)
                 .expect("url")
                 .to_file_path()
                 .expect("file url");
             assert_eq!(path, root.join(staged));
         }
-        assert_eq!(stand_in_url(&c, "https://e.test/c.json"), None);
+        assert_eq!(stand_in_url(&parsed, "https://e.test/c.json"), None);
     }
 
     #[test]
@@ -703,7 +706,7 @@ mod tests {
 
     #[test]
     fn globs_respect_separators() {
-        let c =
+        let parsed =
             config(r#"{"schemas":[{"schema":"a.json","files":["conf/*.json","deep/**/*.yaml"]}]}"#);
         let files = [
             cand("conf/a.json", b"{}"),
@@ -712,7 +715,7 @@ mod tests {
             cand("deep/z.yaml", b"a: 1"),
             cand("other/z.yaml", b"a: 1"),
         ];
-        let groups = select(&c, &files);
+        let groups = select(&parsed, &files);
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].files, ["conf/a.json"]);
         assert_eq!(groups[1].filetype, Filetype::Yaml);
@@ -721,7 +724,7 @@ mod tests {
 
     #[test]
     fn schema_pickup_needs_a_declared_url_and_counts_once() {
-        let c = config(
+        let parsed = config(
             r#"{"schemas":[{"schema":"a.json","files":["a/*.json"],"url":"https://e.test/a.json"}]}"#,
         );
         let json = br#"{"$schema":"https://e.test/a.json"}"#;
@@ -733,7 +736,7 @@ mod tests {
             cand("z/other.json", other),
             cand("z/relative.json", relative),
         ];
-        let groups = select(&c, &files);
+        let groups = select(&parsed, &files);
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].files, ["a/both.json", "z/by-url.json"]);
     }
@@ -794,15 +797,15 @@ mod tests {
     }
 
     fn prep(config_json: &str, files: &[(&str, &str)]) -> Result<RefMap, String> {
-        let c = config(config_json);
+        let parsed = config(config_json);
         let store: BTreeMap<PathBuf, String> = files
             .iter()
-            .map(|(p, b)| (PathBuf::from(p), (*b).to_owned()))
+            .map(|(path, body)| (PathBuf::from(path), (*body).to_owned()))
             .collect();
-        prepare(&c, &|path| {
+        prepare(&parsed, &|path| {
             store
                 .get(path)
-                .map(|b| b.clone().into_bytes())
+                .map(|body| body.clone().into_bytes())
                 .ok_or_else(|| std::io::Error::other("missing"))
         })
     }
@@ -811,9 +814,13 @@ mod tests {
 
     #[test]
     fn id_relative_ref_to_a_pinned_dep_is_allowed() {
-        let a =
+        let schema_a =
             r#"{"$id":"https://e.test/s/a.json","properties":{"n":{"$ref":"dep.json#/defs/x"}}}"#;
-        let map = prep(ID_CONFIG, &[("cfg/a.json", a), ("cfg/dep.json", "{}")]).expect("ok");
+        let map = prep(
+            ID_CONFIG,
+            &[("cfg/a.json", schema_a), ("cfg/dep.json", "{}")],
+        )
+        .expect("ok");
         assert_eq!(
             map.map["https://e.test/s/dep.json"],
             Path::new("cfg/dep.json")
@@ -824,24 +831,39 @@ mod tests {
 
     #[test]
     fn id_relative_ref_to_an_unpinned_url_is_rejected() {
-        let a = r#"{"$id":"https://e.test/s/a.json","properties":{"n":{"$ref":"other.json"}}}"#;
-        let err = prep(ID_CONFIG, &[("cfg/a.json", a), ("cfg/dep.json", "{}")]).unwrap_err();
+        let schema_a =
+            r#"{"$id":"https://e.test/s/a.json","properties":{"n":{"$ref":"other.json"}}}"#;
+        let err = prep(
+            ID_CONFIG,
+            &[("cfg/a.json", schema_a), ("cfg/dep.json", "{}")],
+        )
+        .unwrap_err();
         assert!(err.contains("https://e.test/s/other.json"), "{err}");
         assert!(err.contains("json_schema(url ="), "{err}");
     }
 
     #[test]
     fn nested_ids_and_data_keywords_are_understood() {
-        let a = r##"{"$id":"https://e.test/s/a.json","$defs":{"inner":{"$id":"https://e.test/s/inner.json","type":"string"}},
+        let schema_a = r##"{"$id":"https://e.test/s/a.json","$defs":{"inner":{"$id":"https://e.test/s/inner.json","type":"string"}},
           "properties":{"n":{"$ref":"https://e.test/s/inner.json"},"m":{"$ref":"#/$defs/inner"}},
           "default":{"$ref":"https://nowhere.test/x"},"enum":[{"$ref":"https://nowhere.test/y"}]}"##;
-        assert!(prep(ID_CONFIG, &[("cfg/a.json", a), ("cfg/dep.json", "{}")]).is_ok());
+        assert!(
+            prep(
+                ID_CONFIG,
+                &[("cfg/a.json", schema_a), ("cfg/dep.json", "{}")]
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn dynamic_and_local_refs() {
-        let a = r#"{"properties":{"n":{"$ref":"dep.json"},"m":{"$dynamicRef":"https://nowhere.test/z"}}}"#;
-        let err = prep(ID_CONFIG, &[("cfg/a.json", a), ("cfg/dep.json", "{}")]).unwrap_err();
+        let schema_a = r#"{"properties":{"n":{"$ref":"dep.json"},"m":{"$dynamicRef":"https://nowhere.test/z"}}}"#;
+        let err = prep(
+            ID_CONFIG,
+            &[("cfg/a.json", schema_a), ("cfg/dep.json", "{}")],
+        )
+        .unwrap_err();
         assert!(err.contains("https://nowhere.test/z"), "{err}");
         let ok = r##"{"properties":{"n":{"$ref":"dep.json"},"m":{"$ref":"#/properties/n"}}}"##;
         assert!(prep(ID_CONFIG, &[("cfg/a.json", ok), ("cfg/dep.json", "{}")]).is_ok());
@@ -884,7 +906,7 @@ mod tests {
         assert_eq!(locate(yaml, Filetype::Yaml, "$.a.b[1].y"), (5, 7));
         assert_eq!(locate(yaml, Filetype::Yaml, "$.a['d.e']"), (6, 3));
         let toml = "title = 1\n[srv]\nport = 1\n[[hosts]]\nname = \"a\"\n[[hosts]]\nname = \"b\"\n[t]\nx.y = 2\ninl = { k = 1, j = [1, 2] }\nm = \"\"\"\nl1\nl2\"\"\"\nn = 3\n";
-        let at = |p: &str| locate(toml.as_bytes(), Filetype::Toml, p);
+        let at = |path: &str| locate(toml.as_bytes(), Filetype::Toml, path);
         assert_eq!(at("$.srv.port"), (3, 1));
         assert_eq!(at("$.hosts[1].name"), (7, 1));
         assert_eq!(at("$.hosts[0]").0, 4);

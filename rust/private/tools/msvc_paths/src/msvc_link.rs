@@ -24,10 +24,23 @@ fn main() -> ExitCode {
 }
 
 fn run() -> io::Result<ExitCode> {
-    let rewriter = Rewriter::from_cwd()?;
+    let cwd = env::current_dir()?;
+    let mut rewriter = Rewriter::from_cwd()?;
     let mut args: Vec<String> = env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "-flavor") {
         drop(args.drain(..args.len().min(2)));
+    }
+
+    let mut seen = Vec::new();
+    edit_args(&mut args, |arg| {
+        seen.push(arg.to_owned());
+        Ok(arg.to_owned())
+    })?;
+    for arg in &seen {
+        let (_, value) = split_option(arg);
+        if value.starts_with("bazel-out/") || value.starts_with(r"bazel-out\") {
+            rewriter.learn_resolved_root(&cwd, value);
+        }
     }
 
     let mut out = None;

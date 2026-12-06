@@ -91,6 +91,36 @@ pub(crate) struct Collected {
 }
 
 impl Collected {
+    pub(crate) fn absorb(&mut self, other: Self) {
+        for change in other.changes {
+            let held = self
+                .changes
+                .iter()
+                .any(|kept| kept.path == change.path && kept.edits == change.edits);
+            if !held {
+                self.changes.push(change);
+            }
+        }
+        self.complete = self.complete && other.complete;
+        self.conflicts.extend(other.conflicts);
+        self.initial.extend(other.initial);
+        for (path, digest) in other.original_digests {
+            let _unused12 = self.original_digests.entry(path).or_insert(digest);
+        }
+        self.problems.extend(other.problems);
+        self.targets = self.targets.saturating_add(other.targets);
+        self.terminal.extend(other.terminal);
+        for (path, digest) in other.terminal_digests {
+            let _unused13 = self.terminal_digests.entry(path).or_insert(digest);
+        }
+        for tool in other.tools {
+            if !self.tools.contains(&tool) {
+                self.tools.push(tool);
+            }
+        }
+        self.unstable.extend(other.unstable);
+    }
+
     pub(crate) fn absorb_host_result(&mut self, bytes: &[u8], label: &str, workspace: &Path) {
         let Some(mut staged) = stage_artifact(bytes, workspace) else {
             self.problems

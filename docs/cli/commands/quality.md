@@ -7,6 +7,7 @@ Use `dx lint`, `dx typecheck` and `dx format` to find and fix code problems befo
 ```sh
 tools/dx lint //...
 tools/dx lint --affected
+tools/dx lint --platforms=windows_x86_64,macos_arm64 //cli/...
 tools/dx lint --apply //cli/...
 tools/dx typecheck --fail-on error //cli/...
 tools/dx format --here
@@ -29,6 +30,7 @@ dx format [flags] [scope...] [-- bazel-options ...]
 | `--unsafe` | With `--apply` or `--diff`, also include the fixes a tool marks unsafe (ruff unsafe fixes, clippy `MaybeIncorrect`). Without either, exit `2`. JSON `command_started` carries `"unsafe_fixes": true`. A tool whose adapter does not map unsafe fixes yet still applies only its safe fixes. |
 | `--breaking-against[=REF]` | `lint` only. Also run `buf breaking` against the merge base of `HEAD` and `REF` (default `origin/HEAD`). `dx` builds the base image with the pinned `buf` and passes it to the lint action as the `//config:buf_breaking_against` label; the action stays sandboxed and cached. |
 | `--online` | `lint` only. Check external links too. After the build, `dx` runs the `lychee` stage of each lint request on the host with `http` and `https` links enabled; the build stays offline and cached. Needs network. |
+| `--platforms <host,...>` | `lint` only. Lint the selected targets for each listed host from this host: `linux_x86_64`, `linux_arm64`, `macos_x86_64`, `macos_arm64`, `windows_x86_64` or `windows_arm64`. Repeatable; comma separated. `dx` runs one build per host with `--platforms=@rules_dx//tools/platforms:<host>` and reports the findings of all hosts together, with the usual policy filtering. A finding that every host reports prints once. It covers Rust (clippy), Go (the `nogo` analyzers) and C and C++ (clang-tidy and compiler diagnostics). Check only: with `--apply` or `--diff`, exit `2`. A host whose build fails makes the result incomplete and exits with Bazel's code. |
 | `--diff` | Print a unified patch of the proposed fixes instead of findings. |
 | `--fail-on info\|warning\|error` | Severity that fails the run. Default `warning`. |
 | `--report sarif=<dest>` | Write a SARIF report. Repeatable. `lint` and `typecheck` only; `format` has no report. |
@@ -96,6 +98,8 @@ Failures:
 Several targets that fix the same file apply identical fixes once. Fixes that disagree leave the file unchanged and print a `Conflict:` line.
 
 `--apply` removes unused `deps` entries and adds missing direct deps in one write per BUILD file. Missing deps are added only for main-repo labels; a finding for an external repository stays reported.
+
+With `--platforms`, a finding's JSON `origins` list the Bazel configuration of each host that reported it.
 
 `dx lint` without `--apply` also fails with exit `1` when the checkout holds build output or a file over 1 MiB, as `dx check` does.
 

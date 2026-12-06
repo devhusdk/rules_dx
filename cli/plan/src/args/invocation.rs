@@ -128,6 +128,8 @@ pub struct QualityRequest {
     pub online: bool,
     /// Origin.
     pub origin: Option<UmbrellaOrigin>,
+    /// Host platform keys to lint for; empty lints for this host.
+    pub platforms: Vec<String>,
     /// Targets.
     pub targets: Vec<String>,
     /// Unsafe fixes.
@@ -364,6 +366,7 @@ impl UmbrellaRequest {
             common: self.common_with(reports),
             fail_on: self.fail_on,
             origin: Some(self.origin()),
+            platforms: Vec::new(),
             unsafe_fixes: self.unsafe_fixes,
             online: false,
             writable: self.writable.clone(),
@@ -528,6 +531,8 @@ pub struct Invocation {
     pub path_only: bool,
     /// Piped.
     pub piped: bool,
+    /// Platforms.
+    pub platforms: Vec<String>,
     /// Poll.
     pub poll: bool,
     /// Port.
@@ -755,6 +760,7 @@ impl Invocation {
             common: self.common_options(),
             fail_on: self.fail_on,
             origin: None,
+            platforms: self.platforms.clone(),
             unsafe_fixes: self.unsafe_fixes,
             online: self.online,
             writable: self.writable(),
@@ -1123,6 +1129,7 @@ mod tests {
             max_findings: None,
             unsafe_fixes: false,
             online: false,
+            platforms: Vec::new(),
             coverage_minimums: dx_config::CoverageConfig::default(),
             targets: targets.iter().map(ToString::to_string).collect(),
             bazel_options: Vec::new(),

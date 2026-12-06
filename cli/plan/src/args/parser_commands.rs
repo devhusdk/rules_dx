@@ -7,7 +7,7 @@ use core::iter;
 use dx_output::{OutputMode, Threshold};
 use dx_testing::cli::strings;
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 8] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 9] = [
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
         "--lint-scope",
@@ -15,6 +15,7 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 8] = [
         &["lint", "check"],
     ),
     ("--online", &["--online"], &["lint"]),
+    ("--platforms", &["--platforms=linux_x86_64"], &["lint"]),
     (
         "--include-edits",
         &["--include-edits", "--output=json"],
@@ -1469,4 +1470,30 @@ fn value_flags_accept_a_space_or_equals() {
         assert_eq!(spaced.command, joined.command, "{space:?}");
     }
     drop(parse(&strings(&["fuzz", "--time", "5m"])).unwrap_err());
+}
+
+#[test]
+fn platforms_lists_hosts_once_each_and_only_for_lint() {
+    let invocation = parse(&strings(&[
+        "lint",
+        "--platforms=windows_x86_64,linux_arm64",
+        "--platforms=windows_x86_64",
+    ]))
+    .expect("hosts parse");
+    assert_eq!(invocation.platforms, ["windows_x86_64", "linux_arm64"]);
+    let request = invocation.quality_request().expect("lint request");
+    assert_eq!(request.platforms, invocation.platforms);
+    let plain = parse(&strings(&["lint"])).expect("plain lint");
+    assert_eq!(plain.platforms, Vec::<String>::new());
+}
+
+#[test]
+fn platforms_reject_unknown_hosts_and_fixes() {
+    drop(parse(&strings(&["lint", "--platforms=plan9_x86_64"])).expect_err("unknown host"));
+    for fixes in ["--apply", "--diff"] {
+        assert!(matches!(
+            parse(&strings(&["lint", "--platforms=linux_arm64", fixes])),
+            Err(ArgsError::PlatformsNeedCheck)
+        ));
+    }
 }

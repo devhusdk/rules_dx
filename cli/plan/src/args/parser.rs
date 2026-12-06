@@ -395,6 +395,7 @@ where
         apply,
         unsafe_fixes,
         online,
+        platforms,
         breaking_against,
         debug,
         release,
@@ -814,6 +815,9 @@ where
             option: "--include-edits",
         });
     }
+    if !platforms.is_empty() && (apply || diff) {
+        return Err(ArgsError::PlatformsNeedCheck);
+    }
     if unsafe_fixes && !apply && !diff {
         return Err(ArgsError::UnsafeNeedsFixes);
     }
@@ -824,6 +828,12 @@ where
         }
     }
     let agents_second = once;
+    let mut listed_platforms: Vec<String> = Vec::new();
+    for key in platforms {
+        if !listed_platforms.contains(&key) {
+            listed_platforms.push(key);
+        }
+    }
     Ok(Invocation {
         command,
         apply,
@@ -843,6 +853,7 @@ where
         max_findings,
         unsafe_fixes,
         online,
+        platforms: listed_platforms,
         coverage_minimums: dx_config::CoverageConfig::default(),
         targets,
         bazel_options,

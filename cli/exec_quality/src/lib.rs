@@ -48,7 +48,9 @@ use dx_output::{
     Severity, command_finished, meets_threshold, notice_event, quality_started,
 };
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
-use dx_plan::plan::{BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with};
+use dx_plan::plan::{
+    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
+};
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{
     MemoizedGraphQuery, ResolveError, ResolvedScope, path_filter, resolve, widen_config_scopes,
@@ -88,6 +90,36 @@ struct BuildRun {
     build_stage: bool,
     code: i32,
     compile_only: bool,
+}
+
+struct Round<'round> {
+    bep: &'round Path,
+    bep_text: &'round str,
+    consumer: Option<Consumer<'round>>,
+    resolved: &'round ResolvedScope,
+    stdout_report: bool,
+}
+
+impl BuildRun {
+    fn absorb(&self, other: &Self) -> Self {
+        Self {
+            actions: add_actions(self.actions, other.actions),
+            build_stage: self.build_stage || other.build_stage,
+            code: if self.code == 0i32 {
+                other.code
+            } else {
+                self.code
+            },
+            compile_only: self.compile_only || other.compile_only,
+        }
+    }
+}
+
+fn add_actions(before: Option<ActionCounts>, now: Option<ActionCounts>) -> Option<ActionCounts> {
+    match (before, now) {
+        (Some(before), Some(now)) => Some(before + now),
+        (before, now) => before.or(now),
+    }
 }
 
 /// The `execute_quality` function.
@@ -304,7 +336,7 @@ fn run_quality_request(
     fs: &dyn FileSystem,
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
-    mut shared: Option<&mut SharedChecks>,
+    shared: Option<&mut SharedChecks>,
 ) -> i32 {
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
@@ -360,65 +392,24 @@ fn run_quality_request(
     let consumer = Some(Consumer {
         extensions: &extensions,
     });
-    let planned = plan_quality_build(
-        request,
-        &mut env,
-        kind,
-        (&resolved, consumer),
+    let round = Round {
+        resolved: &resolved,
+        consumer,
+        bep: &bep,
         bep_text,
         stdout_report,
-    );
-    let build = match planned {
-        Ok(planned) => planned,
-        Err(exit) => return exit,
     };
-    let shared_read = match shared.as_deref_mut() {
-        Some(shared) => match shared.read(raw, request, &resolved, &mut env, kind) {
-            Ok(read) => read,
-            Err(exit) => return exit,
-        },
-        None => None,
-    };
-    let (build_run, events) = match shared_read {
-        Some(read) => match shared_build_run(request, &mut env, &read) {
-            Ok(run) => (
-                run,
-                BepRead {
-                    path: read.bep,
-                    foreign: read.foreign,
-                    owned: false,
-                    events: read.events,
-                },
-            ),
-            Err(exit) => return exit,
-        },
-        None => match run_quality_build(request, &mut env, kind, &build, &bep) {
-            Ok((run, foreign, events)) => (
-                run,
-                BepRead {
-                    path: bep.clone(),
-                    foreign,
-                    owned: true,
-                    events,
-                },
-            ),
-            Err(exit) => return exit,
-        },
-    };
-    let bazel_code = build_run.code;
-    let compile_only = build_run.compile_only;
-    let action_counts = build_run.actions;
-    let collected = collect_run(request, &mut env, kind, &events);
-    if let Some(shared) = shared {
-        shared.finish_read();
-    }
-    let mut collected = match collected {
-        Ok(collected) => collected,
+    let (mut collected, build_run) = match run_rounds(request, raw, &mut env, kind, &round, shared)
+    {
+        Ok(done) => done,
         Err(exit) => return exit,
     };
     if let Err(exit) = report_bazel_failure(request, &mut env, &build_run) {
         return exit;
     }
+    let bazel_code = build_run.code;
+    let compile_only = build_run.compile_only;
+    let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
     let apply = request.applies();
     let settled = settle_changes(request, &mut env, fs, &mut collected, effects);
@@ -476,6 +467,95 @@ fn run_quality_request(
     }
     *kind = quality_phase(&collected, bazel_code, compile_only, reports_ok, *failed);
     exit_code
+}
+
+fn platform_option(key: &str) -> String {
+    format!(
+        "--platforms={}",
+        rules_dx_label(&format!("tools/platforms:{key}"))
+    )
+}
+
+fn run_rounds(
+    request: &QualityRequest,
+    raw: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    round: &Round<'_>,
+    shared: Option<&mut SharedChecks>,
+) -> Result<(Collected, BuildRun), i32> {
+    let Some((head, tail)) = request.platforms.split_first() else {
+        return run_round(request, raw, env, kind, round, (shared, true));
+    };
+    let hosted = |key: &String| {
+        let mut hosted = request.clone();
+        hosted.bazel_options.push(platform_option(key));
+        hosted
+    };
+    let (mut collected, mut run) = run_round(&hosted(head), raw, env, kind, round, (None, true))?;
+    for key in tail {
+        let (next, next_run) = run_round(&hosted(key), raw, env, kind, round, (None, false))?;
+        collected.absorb(next);
+        run = run.absorb(&next_run);
+    }
+    Ok((collected, run))
+}
+
+fn run_round(
+    request: &QualityRequest,
+    raw: &QualityRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    round: &Round<'_>,
+    (mut shared, announce): (Option<&mut SharedChecks>, bool),
+) -> Result<(Collected, BuildRun), i32> {
+    let build = plan_quality_build(
+        request,
+        env,
+        kind,
+        (round.resolved, round.consumer),
+        round.bep_text,
+    )?;
+    if announce {
+        announce_quality_start(
+            request,
+            env,
+            round.resolved,
+            &build.summary,
+            round.stdout_report,
+        )?;
+    }
+    let shared_read = match shared.as_mut() {
+        Some(checks) => checks.read(raw, request, round.resolved, env, kind)?,
+        None => None,
+    };
+    let (build_run, events) = if let Some(read) = shared_read {
+        (
+            shared_build_run(request, env, &read)?,
+            BepRead {
+                path: read.bep,
+                foreign: read.foreign,
+                owned: false,
+                events: read.events,
+            },
+        )
+    } else {
+        let (run, foreign, events) = run_quality_build(request, env, kind, &build, round.bep)?;
+        (
+            run,
+            BepRead {
+                path: round.bep.to_path_buf(),
+                foreign,
+                owned: true,
+                events,
+            },
+        )
+    };
+    let collected = collect_run(request, env, kind, &events);
+    if let Some(checks) = shared {
+        checks.finish_read();
+    }
+    Ok((collected?, build_run))
 }
 
 fn run_quality_build(
@@ -545,10 +625,7 @@ pub(crate) fn run_build(
         remove_scratch(bep);
         *kind = PhaseKind::Host;
     })?;
-    *actions = match (actions.take(), read_actions(bep, env.actions)) {
-        (Some(before), Some(now)) => Some(before + now),
-        (before, now) => before.or(now),
-    };
+    *actions = add_actions(actions.take(), read_actions(bep, env.actions));
     Ok(checked)
 }
 
@@ -663,7 +740,6 @@ fn plan_quality_build(
     kind: &mut PhaseKind,
     (resolved, consumer): (&ResolvedScope, Option<Consumer<'_>>),
     bep_text: &str,
-    stdout_report: bool,
 ) -> Result<BuildPlan, i32> {
     let build = match plan_build_with(
         request.command,
@@ -683,7 +759,6 @@ fn plan_quality_build(
         Err(message) => return Err(pre_exec(request.common.output, env.out, env.err, &message)),
     };
     *kind = PhaseKind::Tool;
-    announce_quality_start(request, env, resolved, &build.summary, stdout_report)?;
     Ok(build)
 }
 

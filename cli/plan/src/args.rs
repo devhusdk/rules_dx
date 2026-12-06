@@ -148,6 +148,9 @@ pub enum ArgsError {
         /// The option.
         option: &'static str,
     },
+    #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
+    /// The platforms need check variant.
+    PlatformsNeedCheck,
     #[error(
         "unsupported scope {scope:?}: package-relative labels resolve against the current directory; spell the workspace label starting with //"
     )]

@@ -5,6 +5,7 @@ use clap::{Args, Parser, ValueEnum};
 
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
+use crate::platform::supported_execution_keys;
 use std::env;
 use std::io;
 use std::path::PathBuf;
@@ -212,6 +213,7 @@ pub(crate) struct Flags {
     pub outdated: bool,
     pub output: Option<String>,
     pub path_only: bool,
+    pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
     pub pr: bool,
@@ -512,6 +514,19 @@ flag_group! {
     UnsafeFlag, {
         #[arg(long = "unsafe", overrides_with = "unsafe_fixes")]
         unsafe_fixes: bool,
+    }
+}
+
+flag_group! {
+    /// Lint for each listed host from this host.
+    PlatformsFlag, {
+        #[arg(
+            long,
+            value_delimiter = ',',
+            value_name = "LIST",
+            value_parser = host_key
+        )]
+        platforms: Vec<String>,
     }
 }
 
@@ -1025,6 +1040,7 @@ command_args! {
         apply: ApplyFlag,
         unsafe_fixes: UnsafeFlag,
         online: OnlineFlag,
+        platforms: PlatformsFlag,
         breaking_against: BreakingAgainstFlag,
         fail_on: FailOnFlag,
         report: ReportFlag,
@@ -1227,6 +1243,18 @@ fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
         _ => Err(dx_error::DxError::usage(format!(
             "want <format>=<destination>, got {raw:?}"
         ))),
+    }
+}
+
+fn host_key(raw: &str) -> Result<String, dx_error::DxError> {
+    let keys = supported_execution_keys();
+    if keys.iter().any(|key| key == raw) {
+        Ok(raw.to_owned())
+    } else {
+        Err(dx_error::DxError::usage(format!(
+            "unknown host {raw:?}: want {}",
+            keys.join("|")
+        )))
     }
 }
 

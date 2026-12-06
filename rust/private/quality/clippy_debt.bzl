@@ -5170,12 +5170,10 @@ CLIPPY_DEBT = {
             "clippy::missing_const_for_fn": 1,
         },
         "cli/worktree:dx_worktree": {
-            "clippy::absolute_paths": 2,
-            "clippy::missing_const_for_fn": 2,
-            "unused_qualifications": 1,
+            "clippy::missing_const_for_fn": 1,
         },
         "cli/worktree:dx_worktree_test": {
-            "clippy::missing_const_for_fn": 2,
+            "clippy::missing_const_for_fn": 1,
         },
         "core/quality/adapter:quality_adapter_test": {
             "clippy::default_numeric_fallback": 5,
@@ -5591,12 +5589,10 @@ CLIPPY_DEBT = {
             "clippy::missing_const_for_fn": 1,
         },
         "cli/worktree:dx_worktree": {
-            "clippy::absolute_paths": 2,
-            "clippy::missing_const_for_fn": 2,
-            "unused_qualifications": 1,
+            "clippy::missing_const_for_fn": 1,
         },
         "cli/worktree:dx_worktree_test": {
-            "clippy::missing_const_for_fn": 2,
+            "clippy::missing_const_for_fn": 1,
         },
         "core/quality/adapter:quality_adapter_test": {
             "clippy::default_numeric_fallback": 5,

@@ -93,6 +93,7 @@ pub(crate) struct FakeHost {
     pub ps_missing: AtomicBool,
     pub root_scans: AtomicU64,
     pub roots: Mutex<Vec<PathBuf>>,
+    #[cfg(target_os = "linux")]
     pub scan_as: Mutex<Option<u32>>,
     pub scans: AtomicU64,
     pub servers: Mutex<Vec<Server>>,
@@ -147,6 +148,7 @@ impl FakeHost {
             space: Mutex::new(Vec::new()),
             disks: Mutex::new(Vec::new()),
             doubtful: AtomicBool::new(false),
+            #[cfg(target_os = "linux")]
             scan_as: Mutex::new(None),
             scans: AtomicU64::new(0),
             roots: Mutex::new(Vec::new()),

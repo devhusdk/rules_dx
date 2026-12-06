@@ -4,19 +4,6 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 
-HOST_ONLY = {
-    "@@//cli/os_sys:dx_os_sys_test": {
-        "macos_arm64": "blake3, a dev dependency through dx_digest, runs a cc-rs build script that cannot archive C for this host from Linux: the minimal LLVM toolchain has no llvm-libtool-darwin",
-        "macos_x86_64": "blake3, a dev dependency through dx_digest, runs a cc-rs build script that cannot archive C for this host from Linux: the minimal LLVM toolchain has no llvm-libtool-darwin",
-        "windows_arm64": "blake3, a dev dependency through dx_digest, runs a cc-rs build script that cannot archive C for this host from Linux: msvc_lib is not in the build-script sandbox",
-        "windows_x86_64": "blake3, a dev dependency through dx_digest, runs a cc-rs build script that cannot archive C for this host from Linux: msvc_lib is not in the build-script sandbox",
-    },
-}
-
-def _cross_hosts(label):
-    skipped = HOST_ONLY.get(str(label), {})
-    return [platform for platform in HOST_PLATFORMS if platform not in skipped]
-
 def _host_build_test_impl(name, visibility, targets):
     tests = []
     for platform in HOST_PLATFORMS:
@@ -24,7 +11,7 @@ def _host_build_test_impl(name, visibility, targets):
         platform_transition_filegroup(
             name = build,
             testonly = True,
-            srcs = [target for target in targets if platform in _cross_hosts(target)],
+            srcs = targets,
             target_compatible_with = ["@platforms//os:linux"],
             target_platform = Label("//tools/platforms:" + platform),
         )
@@ -42,7 +29,7 @@ def _host_build_test_impl(name, visibility, targets):
     )
 
 host_build_test = macro(
-    doc = "Builds targets for every host platform; HOST_ONLY lists the target and platform pairs that cannot cross-build, with the reason.",
+    doc = "Builds targets for every host platform.",
     implementation = _host_build_test_impl,
     attrs = {
         "targets": attr.label_list(configurable = False, mandatory = True),

@@ -16,8 +16,6 @@ use crate::table::Counts;
 
 const LINTED_ENV: &str = "DX_CLIPPY_LINTED";
 
-const CI_ONLY_ENV: &str = "DX_CLIPPY_CI_ONLY";
-
 const DEBT_ENV: &str = "DX_CLIPPY_DEBT";
 
 const UPDATE_COMMAND_ENV: &str = "DX_CLIPPY_UPDATE_COMMAND";
@@ -78,13 +76,6 @@ fn outcome(args: &[String]) -> Result<(bool, String), String> {
         host_update_command: env::var(HOST_UPDATE_COMMAND_ENV).unwrap_or_default(),
         update_command: required(UPDATE_COMMAND_ENV)?,
     };
-    for (host, build_scripts) in ci_only(&env::var(CI_ONLY_ENV).unwrap_or_default())? {
-        let _ignored: io::Result<()> = writeln!(
-            io::stderr(),
-            "clippy_findings: {host}: left to its own CI, as cc-rs cannot run for it from this host in {}",
-            build_scripts.join(", ")
-        );
-    }
     if update {
         let batch = env::var(BATCH_ENV)
             .ok()
@@ -129,23 +120,6 @@ fn debt(spec: &str) -> Result<BTreeMap<String, Counts>, String> {
             .insert(lint.to_owned(), count);
     }
     Ok(parsed)
-}
-
-fn ci_only(spec: &str) -> Result<Vec<(String, Vec<String>)>, String> {
-    spec.split(' ')
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| {
-            entry
-                .split_once('=')
-                .map(|(host, labels)| {
-                    (
-                        host.to_owned(),
-                        labels.split(',').map(str::to_owned).collect(),
-                    )
-                })
-                .ok_or_else(|| format!("{CI_ONLY_ENV}: {entry:?} is not host=labels"))
-        })
-        .collect()
 }
 
 fn targets(spec: &str) -> Result<Vec<Target>, String> {

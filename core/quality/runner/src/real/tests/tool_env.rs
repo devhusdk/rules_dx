@@ -291,6 +291,13 @@ fn tflint_clean(_argv: &[OsString]) -> (String, String) {
     (r#"{"issues":[],"errors":[]}"#.to_owned(), String::new())
 }
 
+fn phpcs_clean(_argv: &[OsString]) -> (String, String) {
+    (
+        r#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":[]}"#.to_owned(),
+        String::new(),
+    )
+}
+
 fn regal_clean(_argv: &[OsString]) -> (String, String) {
     (
         r#"{"violations":[],"summary":{"files_scanned":1,"files_failed":0,"num_violations":0}}"#
@@ -473,6 +480,16 @@ const CASES: &[Case] = &[
         file: "docs/a.md",
         key: "TMPDIR",
         tool_id: "markdown_check",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
+        clean_run: phpcs_clean,
+        config: Some("phpcs.xml"),
+        edition: None,
+        file: "src/A.php",
+        key: "TMPDIR",
+        tool_id: "phpcs",
         path_tools: &[],
     },
     Case {

@@ -71,21 +71,31 @@ pub fn expanded(template: &str, scratch: &str, exec_root: &str) -> String {
         .replace(schema::EXECROOT, exec_root)
 }
 
+fn slash_escaped(text: &str) -> String {
+    json_escaped(text).replace('/', "\\/")
+}
+
 fn json_escaped(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// Returns captured tool output with the scratch `root` replaced by `${scratch}`, and by `${scratch_json}` where a JSON string holds it escaped.
+/// Returns captured tool output with the scratch `root` replaced by `${scratch}`, and by `${scratch_json}` or `${scratch_json_slashes}` where a JSON string holds it escaped.
 ///
 /// A Windows root is also replaced in its forward-slash form, which some tools (flatc's `-M` output) print; it detokenizes to the root's own separators, which Windows reads as the same path.
 #[inline]
 #[must_use]
 pub fn tokenized(bytes: &[u8], root: &str) -> Vec<u8> {
     let escaped = json_escaped(root);
-    let once = if escaped == root {
+    let slashed = slash_escaped(root);
+    let with_slashes = if slashed == escaped {
         bytes.to_vec()
     } else {
-        replaced(bytes, &escaped, schema::SCRATCH_JSON)
+        replaced(bytes, &slashed, schema::SCRATCH_JSON_SLASHES)
+    };
+    let once = if escaped == root {
+        with_slashes
+    } else {
+        replaced(&with_slashes, &escaped, schema::SCRATCH_JSON)
     };
     let twice = replaced(&once, root, schema::SCRATCH);
     let slashed = root.replace('\\', "/");
@@ -100,7 +110,8 @@ pub fn tokenized(bytes: &[u8], root: &str) -> Vec<u8> {
 #[inline]
 #[must_use]
 pub fn detokenized(bytes: &[u8], root: &str) -> Vec<u8> {
-    let once = replaced(bytes, schema::SCRATCH_JSON, &json_escaped(root));
+    let with_slashes = replaced(bytes, schema::SCRATCH_JSON_SLASHES, &slash_escaped(root));
+    let once = replaced(&with_slashes, schema::SCRATCH_JSON, &json_escaped(root));
     replaced(&once, schema::SCRATCH, root)
 }
 

@@ -10,6 +10,7 @@ visibility("public")
 TOOLS = {
     "phpcs": {
         "attr": attr.label(default = "//config:tool_phpcs", allow_files = True, cfg = "exec"),
+        "engine": "split",
         "fallback": "=@rules_dx//php/private/tools:phpcs",
         "kind": "setting",
         "resources": "medium",

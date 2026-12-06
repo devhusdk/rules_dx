@@ -1,8 +1,5 @@
 {
   "linux_x86_64": {
-    "actionlint_test": {
-      "clippy::shadow_unrelated": 10
-    },
     "cargo_deny_advisories_test": {
       "clippy::needless_borrowed_reference": 3
     },

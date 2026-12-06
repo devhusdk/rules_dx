@@ -434,6 +434,7 @@ single_version_override(
         "//patches/grpc:no_checked_in_upb_includes.patch",
         "//patches/grpc:upb_reflection_cc.patch",
         "//patches/grpc:register_toolchains_dev.patch",
+        "//patches/grpc:native_proto_plugins.patch",
     ],
     version = "1.85.4",
 )

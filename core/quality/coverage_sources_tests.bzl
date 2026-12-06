@@ -15,6 +15,11 @@ _ZIG_COVERAGE_COMPATIBLE_WITH = select({
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
+_KCOV_COVERAGE_COMPATIBLE_WITH = select({
+    "@platforms//os:linux": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
 def _coverage_fixture_impl(ctx):
     """Reports its srcs as instrumented files."""
     return [coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["deps"])]
@@ -109,7 +114,7 @@ def coverage_sources_analysis_tests(name):
         ({}, "rust_test", "split_lib_test", _owned(split)),
         (tests_on, "self_contained", "self_contained_test", _owned(["self_contained.rs"]) + _rows("test", ["unit.rs"])),
         ({"target_compatible_with": _ZIG_COVERAGE_COMPATIBLE_WITH}, "zig_test", "calc_test", _owned(["calc.zig"])),
-        ({}, "fortran_test", "fcalc_test", _owned(["calc.f90"])),
+        ({"target_compatible_with": _KCOV_COVERAGE_COMPATIBLE_WITH}, "fortran_test", "fcalc_test", _owned(["calc.f90"])),
         ({}, "header", "header_lib", _owned(["header.cc", "header.h"])),
         ({}, "testonly", "helper_lib", _rows("test", ["helper.cc"])),
         ({}, "dep_test", "dep_test", _owned(["dep.cc"]) + _rows("test", ["helper.cc", "dep_test.cc"])),

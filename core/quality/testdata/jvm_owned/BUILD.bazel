@@ -52,6 +52,7 @@ kotlin_library(
     name = "kotlin_associate_dep",
     srcs = ["KotlinAssociateDep.kt"],
     associates = [":kt_kept_helper"],
+    tags = ["manual"],
 )
 
 kotlin_library(

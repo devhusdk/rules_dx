@@ -6,7 +6,7 @@ through Bazel.
 
 ## Install
 
-Bazelisk downloads the Bazel version a project asks for. `tools/dx` fetches a
+Bazelisk downloads the Bazel version a project asks for. `dx` fetches a
 pinned Bazelisk when `bazel` is not on your `PATH`, so installing it is
 optional. Install `dx` from the latest release.
 
@@ -31,7 +31,7 @@ cd my-app
 `dx init --apply my-app` creates the `my-app` directory and makes it a
 Bazel workspace: a directory with a `MODULE.bazel` file. That file declares
 a module, the unit Bazel builds and other modules depend on. Init also
-writes `.bazelversion`, the `tools/dx` launcher, `.gitignore`, and CI and
+writes `.bazelversion`, the `dx` launcher, `.gitignore`, and CI and
 editor files.
 
 ## Add a hello package

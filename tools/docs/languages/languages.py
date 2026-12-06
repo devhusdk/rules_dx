@@ -516,7 +516,7 @@ def api_docs(
     )
     path = source if owner is not None or not core_exports(root, shard) else CORE_DEFS
     out.append(
-        f"`tools/dx docs` builds the API docs with `{row['doc']}`; "
+        f"`dx docs` builds the API docs with `{row['doc']}`; "
         "see [docs](../cli/commands/docs.md).\n"
     )
     out.append("To declare a docs target yourself, load the rule behind it:\n")
@@ -572,7 +572,7 @@ def quick_start(root: Path, lang: str, title: str) -> list[str]:
     out.append(
         "Build and test everything. `//...` means every target in the repository:\n"
     )
-    out.append("```sh\ntools/dx test //...\n```\n")
+    out.append("```sh\ndx test //...\n```\n")
     return out
 
 

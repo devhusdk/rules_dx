@@ -19,8 +19,6 @@ Then import the CA into a Java trust store for Bazel, and install it in the OS t
 | Download | Proxy | CA trust |
 | --- | --- | --- |
 | Bazel | `HTTPS_PROXY`, `NO_PROXY` | Java trust store |
-| `tools/dx` | curl or wget settings | curl or wget settings |
-| `tools/dx.cmd` | PowerShell and Windows settings | Windows certificate store |
 | `dx` shim | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 | `dx update` and lock tools | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
 | `dx audit` advisory downloads | `HTTPS_PROXY`, `NO_PROXY` | OS trust store, or `SSL_CERT_FILE` |
@@ -60,9 +58,9 @@ rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) bcr.cloudflarem
 rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) codeload.github.com/$1/$2/$3/$4
 ```
 
-## tools/dx
+## dx
 
-`tools/dx` downloads the pinned `dx` binary with `curl`, or with `wget` when `curl` is missing. Both read `HTTPS_PROXY` and `NO_PROXY`.
+`dx` downloads the pinned `dx` binary with `curl`, or with `wget` when `curl` is missing. Both read `HTTPS_PROXY` and `NO_PROXY`.
 
 Add a company CA with the tool's own setting. For curl:
 
@@ -71,16 +69,6 @@ export CURL_CA_BUNDLE=/etc/ssl/company-ca.pem
 ```
 
 For wget, set `ca_certificate` in `~/.wgetrc`.
-
-When the download fails, `tools/dx` prints why on stderr and runs your command through `bazel run @rules_dx//dx/launch:dx` instead.
-
-## tools/dx.cmd
-
-`tools/dx.cmd` downloads with PowerShell `Invoke-WebRequest`. It uses the Windows proxy settings and the Windows certificate store, so install the company CA there.
-
-When the proxy asks for NTLM or Kerberos sign-in, the download answers with your Windows credentials. A proxy that needs basic auth still needs `HTTPS_PROXY` or another route.
-
-When the download fails, `tools/dx.cmd` runs your command through Bazel instead.
 
 ## The dx shim
 

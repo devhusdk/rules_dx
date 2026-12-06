@@ -294,6 +294,12 @@ javascript_library(
     visibility = ["//visibility:public"],
 )
 
+alias(
+    name = "dx",
+    actual = "//dx/launch:dx",
+    visibility = ["//visibility:public"],
+)
+
 npm_link_all_packages(name = "node_modules")
 
 exports_files([
@@ -635,8 +641,8 @@ filegroup(
         "//core/quality/configs/zizmor:module_srcs",
         "//core/quality/exec:module_srcs",
         "//core/quality/lsp_check:module_srcs",
-        "//core/quality/markdown:module_srcs",
         "//core/quality/manifest:module_srcs",
+        "//core/quality/markdown:module_srcs",
         "//core/quality/notebook:module_srcs",
         "//core/quality/parse:module_srcs",
         "//core/quality/plan:module_srcs",

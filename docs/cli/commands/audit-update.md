@@ -3,12 +3,12 @@
 Use `dx security`, `dx license` and `dx update` to check your dependencies for vulnerabilities, leaked secrets and license problems, and to update them.
 
 ```sh
-tools/dx security
-tools/dx security --affected
-tools/dx license
-tools/dx update --outdated
-tools/dx update --apply
-tools/dx update --pr
+dx security
+dx security --affected
+dx license
+dx update --outdated
+dx update --apply
+dx update --pr
 ```
 
 All three commands work on dependency sets. A dependency set is one lock file plus the manifests it locks, such as `Cargo.lock` and `Cargo.toml`. You declare it in `MODULE.bazel`, the file where a Bazel workspace lists its modules, through a hub: a module extension call such as `crate.from_cargo` that turns the lock into one external repository. [Dependency Sets](#dependency-sets) lists every hub dx reads.
@@ -18,12 +18,12 @@ All three commands work on dependency sets. A dependency set is one lock file pl
 `dx security` checks secrets and dependency vulnerabilities. `dx license` checks dependency licenses. Neither changes files, except with `--accept`.
 
 ```sh
-tools/dx security
-tools/dx security --affected
-tools/dx security --offline --fail-on warning
-tools/dx security --report sarif=security.sarif //apps/web/...
-tools/dx license --fail-on error //...
-tools/dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
+dx security
+dx security --affected
+dx security --offline --fail-on warning
+dx security --report sarif=security.sarif //apps/web/...
+dx license --fail-on error //...
+dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ```
 
 ```text
@@ -156,7 +156,7 @@ When the scope holds `oci_deploy` targets, `dx security` builds each image and s
 - Critical and high findings are errors, medium findings are warnings and low findings are info. `--fail-on` decides which fail the run.
 - An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
-- Options after `--` go to that image build, such as `tools/dx security -- --config=ci`. They do not combine with `--verify`.
+- Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.
 - Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `advisory_refresh_failed`.
 
 ### `security.toml`
@@ -228,9 +228,9 @@ Expiry and the advisory cache day use today's UTC date. Set `DX_AUDIT_TODAY=YYYY
 ### Accept a finding
 
 ```sh
-tools/dx security --accept GHSA-aaaa-bbbb-cccc:some-package --reason "Reviewed; no reachable code path." --expires 2027-03-01
-tools/dx security --accept uncovered:powershell --reason "No advisory source." --expires 2027-03-01
-tools/dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
+dx security --accept GHSA-aaaa-bbbb-cccc:some-package --reason "Reviewed; no reachable code path." --expires 2027-03-01
+dx security --accept uncovered:powershell --reason "No advisory source." --expires 2027-03-01
+dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
 ```
 
 `--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<set>` appends an `[[uncovered]]` entry.
@@ -243,7 +243,7 @@ tools/dx license --accept some-package --reason "Reviewed by legal." --expires 2
 ### Verify a downloaded asset
 
 ```sh
-tools/dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
+dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
 ```
 
 `dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--affected`, `--report` or `--accept`.
@@ -295,13 +295,13 @@ A failure prints `tool_resolve_failed: <reason>` and exports nothing. Exit `0` o
 `dx update` checks your dependency sets by default. `--apply` writes the updates.
 
 ```sh
-tools/dx update
-tools/dx update --apply
-tools/dx update --apply go
-tools/dx update --outdated
-tools/dx update --apply --prune --add-missing crates
-tools/dx update --pr crates
-tools/dx update --apply crates:anyhow 1.0.100
+dx update
+dx update --apply
+dx update --apply go
+dx update --outdated
+dx update --apply --prune --add-missing crates
+dx update --pr crates
+dx update --apply crates:anyhow 1.0.100
 ```
 
 ```text
@@ -355,7 +355,7 @@ A check validates the selected sets and writes nothing. It takes no [build slot]
 - Checks that run Bazel (`npm`, `cargo`, `maven`) restore any manifest or lock they changed and fail the set with `check_wrote: <paths>`.
 - A check with `--offline` adds `--repository_disable_download` for Bazel sets, or the tool's offline flag.
 - For every set, `--apply --offline` fails with `offline_required` and `--apply --frozen` fails with `frozen_locked`, unless [Dependency Sets](#dependency-sets) says otherwise.
-- In a rules_dx checkout, `tools/dx update --apply dx_crates` repins the lock when `//dx/launch:dx` fails to build against it.
+- In a rules_dx checkout, `dx update --apply dx_crates` repins the lock when `//dx/launch:dx` fails to build against it.
 
 `--prune` deletes the one-line declarations that `--outdated` lists as `unused:` from `cargo`, `npm`, `uv`, `go` and `ruby` manifests, then refreshes the locks. Multi-line and table declarations stay. Each removal prints on stderr:
 
@@ -389,9 +389,9 @@ A missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit J
 ### Outdated
 
 ```sh
-tools/dx update --outdated
-tools/dx update --outdated crates
-tools/dx update --outdated github-actions bazel:.bazelversion
+dx update --outdated
+dx update --outdated crates
+dx update --outdated github-actions bazel:.bazelversion
 ```
 
 `--outdated` reads registries, writes nothing and starts no Bazel build. It ignores yanked versions and prereleases. It skips path, git, workspace and renamed entries; the npm specs `workspace:`, `file:`, `link:`, `portal:`, `catalog:`, `npm:`, `git`, `github:`, `http` and `owner/repo`; and PyPI direct references or requirements without a version specifier.
@@ -458,8 +458,8 @@ Unused and missing dependencies:
 ### Pull requests
 
 ```sh
-tools/dx update --pr
-tools/dx update --pr --automerge=none --max-prs=2
+dx update --pr
+dx update --pr --automerge=none --max-prs=2
 ```
 
 `--pr` needs `git`, a GitHub token in `GITHUB_TOKEN` or `GH_TOKEN`, a clean working tree and a checked-out branch. That branch is the pull request base. It talks to GitHub through its API, at `GITHUB_API_URL` when set, and reads the repository from `GITHUB_REPOSITORY` or the `origin` remote. It covers the same sets as `--outdated`, including GitHub Actions pins and `.bazelversion`.
@@ -469,7 +469,7 @@ Each dependency set gets one pull request on `dx-update/<set>`, such as `dx-upda
 A `<set>:<package>` selector gives each picked package its own pull request on `dx-update/<set>--<package>`, such as `dx-update/bazel--rules_php`. A run over the whole set leaves out a package while its own pull request is open, and never closes that pull request:
 
 ```bash
-tools/dx update --pr --allow-major --automerge=none bazel:rules_php
+dx update --pr --allow-major --automerge=none bazel:rules_php
 ```
 
 For each set, dx:
@@ -530,11 +530,11 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 ### Widen or add one package
 
 ```sh
-tools/dx update --apply crates:anyhow 1.0.100
-tools/dx update --apply go:github.com/google/go-cmp 0.7.0
-tools/dx update --apply bazel:rules_cc 0.3.0
-tools/dx update --apply web:vue 3.5.42
-tools/dx update --apply web:left-pad
+dx update --apply crates:anyhow 1.0.100
+dx update --apply go:github.com/google/go-cmp 0.7.0
+dx update --apply bazel:rules_cc 0.3.0
+dx update --apply web:vue 3.5.42
+dx update --apply web:left-pad
 ```
 
 One `set:package` and one version widen that requirement, or declare the package when the set lacks it. A version starts with a digit, or with `v` and a digit, or is a commit SHA. The set is a [dependency set](#dependency-sets) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. Any other set exits `2` and lists the valid names.

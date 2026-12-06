@@ -134,7 +134,8 @@ def _consumer_fixtures_impl(rctx):
         if lang_json.exists and consumer.is_dir:
             roots.append(entry.name + "/tests/consumer")
     template = rctx.read(Label("//tools/testing/consumer:consumer_module.tmpl"), watch = "yes")
-    version = rctx.read(root.get_child(".dx", "pins"), watch = "yes").split(" ")[0].strip()
+    # The module() call comes first in MODULE.bazel, so its version is the first one.
+    version = rctx.read(root.get_child("MODULE.bazel"), watch = "yes").split(" version = \"", 1)[1].split("\"")[0]
     everything = {}
     exported = ["consumer.json"]
     for lang, paths in consumer_fixture_paths(walk({}, readdir, roots).files).items():

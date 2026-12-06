@@ -142,7 +142,7 @@ fn consumer_status_findings_use_their_own_error_code() {
     assert_eq!(bare.error_code(), Some("status_check_failed"));
     assert_eq!(bare.check("module")["severity"], "error");
     assert_eq!(bare.check("module")["hint"], "dx init");
-    assert_eq!(bare.check("pin")["severity"], "info");
+    assert_eq!(bare.check("pin")["severity"], "warning");
     let skew = status_run("DX_STATUS_SKEW");
     assert_eq!(skew.exit, 1i32);
     assert_eq!(skew.error_code(), Some("status_check_failed"));
@@ -151,9 +151,6 @@ fn consumer_status_findings_use_their_own_error_code() {
         module["detail"].as_str().expect("detail").contains("9.9.9"),
         "{module}"
     );
-    let pin = status_run("DX_STATUS_PIN");
-    assert_eq!(pin.exit, 0i32);
-    assert_eq!(pin.check("pin")["severity"], "warning");
 }
 
 #[test]
@@ -261,8 +258,6 @@ fn consumer_init_creates_a_new_directory() {
     for path in [
         "wrote myproj/MODULE.bazel\n",
         "wrote myproj/.bazelversion\n",
-        "wrote myproj/.dx/pins\n",
-        "wrote myproj/tools/dx\n",
     ] {
         assert!(apply.contains(path), "apply lacks {path}: {apply}");
     }
@@ -287,10 +282,6 @@ fn consumer_init_creates_a_new_directory() {
         !read("DX_SCAFFOLD_BAZELVERSION").trim().is_empty(),
         "a fresh directory pins Bazel"
     );
-    assert!(
-        !read("DX_SCAFFOLD_VERSION").trim().is_empty(),
-        "the new directory pins a dx version"
-    );
     let reapply = read("DX_INIT_DIR_REAPPLY");
     assert!(
         reapply.contains("exit=0"),
@@ -307,7 +298,6 @@ fn consumer_init_applies_and_rechecks_a_foreign_tree() {
     let apply = read("DX_INIT_APPLY");
     for file in [
         ".bazelignore",
-        "tools/dx",
         ".envrc",
         ".vscode/settings.json",
         ".github/workflows/ci.yml",
@@ -348,10 +338,6 @@ fn consumer_init_applies_and_rechecks_a_foreign_tree() {
         "a directory outside the workspace fails: {bad}"
     );
     assert!(bad.contains("exit=2"), "usage errors exit 2: {bad}");
-    assert!(
-        !read("DX_INIT_VERSION").trim().is_empty(),
-        "the wired tree pins a dx version"
-    );
 }
 
 #[test]

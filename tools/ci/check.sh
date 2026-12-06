@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-dx=${DX_CHECK_BIN:-tools/dx}
+dx=${DX_CHECK_BIN:-dx}
 read -ra scope <<< "${SCOPE-}"
 read -ra build <<< "--lockfile_mode=error --allow_analysis_cache_discard=false ${BAZEL_CONFIG-} ${BB_ARGS-}"
 read -ra select <<< "${TESTS-} --keep_going"

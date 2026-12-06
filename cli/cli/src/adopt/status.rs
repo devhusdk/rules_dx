@@ -539,7 +539,6 @@ mod tests {
     use super::*;
     use crate::adopt::test_support;
     use crate::adopt::test_support::{event, event_kinds, invocation, json_events, run};
-    use dx_adopt::Applied;
     use dx_adopt::Ownership;
     use dx_adopt::{DX_VERSION, MODULE_VERSION};
     use dx_plan::args::Agent;
@@ -558,7 +557,7 @@ mod tests {
             .into_iter()
             .map(|file| file.path)
             .collect();
-        for path in ["tools/dx", "tools/dx.cmd", "tools/bazel", "tools/bazel.bat"] {
+        for path in ["dx", "tools/dx.cmd", "tools/bazel", "tools/bazel.bat"] {
             assert!(!owned.iter().any(|path_item| path_item == path), "{path}");
         }
         for path in dx_adopt::preset_paths() {
@@ -640,7 +639,7 @@ mod tests {
             (first.name.as_str(), first.status.as_str()),
             ("init", "warn")
         );
-        assert!(first.detail.contains("tools/dx"), "{}", first.detail);
+        assert!(first.detail.contains("dx"), "{}", first.detail);
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
@@ -701,33 +700,6 @@ mod tests {
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
         assert!(out.contains("pin: ok"));
-    }
-
-    #[test]
-    fn status_fails_on_a_stale_launcher() {
-        let inv = invocation(&["status"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-launcher-").unwrap();
-        let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx")).expect("dx");
-        fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
-        write_module(&root);
-        dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
-        let (code, out, _err) = run(&inv, &root);
-        assert_eq!(code, 0i32, "{out}");
-        assert!(!out.contains("init: error"), "{out}");
-        fs::write(
-            root.join("tools/dx"),
-            "#!/bin/sh\nset -eu\nDX_PINS=.dx/pins\n",
-        )
-        .expect("stale");
-        let (stale_code, stale_out, stale_err) = run(&inv, &root);
-        assert_eq!(stale_code, 1i32, "{stale_out}");
-        assert!(
-            stale_out.contains("init: error (") && stale_out.contains("stale tools/dx"),
-            "{stale_out}"
-        );
-        assert!(stale_err.contains("status_check_failed"), "{stale_err}");
-        assert!(stale_err.contains("failed checks: init"), "{stale_err}");
     }
 
     #[test]

@@ -6,12 +6,12 @@ Bazel server is the background process that keeps build state in memory. The out
 base is the directory where Bazel keeps build outputs.
 
 ```sh
-tools/dx worktree add feature-x
-tools/dx worktree add feature-x --create=origin/main
-tools/dx worktree add feature-x --path-only
-tools/dx worktree release
-tools/dx worktree list --disk
-tools/dx worktree prune --apply
+dx worktree add feature-x
+dx worktree add feature-x --create=origin/main
+dx worktree add feature-x --path-only
+dx worktree release
+dx worktree list --disk
+dx worktree prune --apply
 ```
 
 ## Usage
@@ -147,8 +147,7 @@ dx keeps a checkout, in every delete, release and reuse, when it has no
 `.git`, a rebase, merge, cherry-pick, revert or bisect is in progress, the tree
 has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
-state in `.dx/local/` that dx rebuilds (what `dx clean` removes, its locks and
-the launcher; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
+state in `.dx/local/` that dx rebuilds (what `dx clean` removes and its locks; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
 there is kept), and files `.worktreeinclude` copies from the main checkout that
 still match the main checkout's file. `add` checks every free slot this way
 before it reuses it. `add` checks the oldest few slots and checks
@@ -232,7 +231,7 @@ The main checkout and every slot share one Bazel disk cache at
 `CI=true` and inside Bazel tests no disk cache is added. Turn it off for one run:
 
 ```sh
-tools/dx build //... -- --disk_cache=
+dx build //... -- --disk_cache=
 ```
 
 dx also adds `--experimental_disk_cache_gc_max_size=20G` and
@@ -254,8 +253,8 @@ Cursor or Gemini CLI. They ignore `DX_*` variables and print text.
 | `create` | `name`, `cwd` | Leases a slot on branch `worktree-<name>` and prints the path. |
 | `remove` | `worktree_path` | Releases that slot. Paths outside the pool are ignored. |
 | `stop` | `agent_id` | Marks the slots that agent holds as held by a gone holder and stops their Bazel servers. |
-| `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. Otherwise waits for [memory admission](#memory-admission). The [Bazel wrapper](init.md#bazel-wrapper) runs it before every Bazel call. |
-| `guard` | `tool_input.command` | Exits `2` for `git worktree add`, `remove` or `prune`. Exits `2` for `git checkout`, `switch`, `reset`, `rebase`, `fetch`, `pull`, `stash` or `commit`, `bazel`, and `dx build`, `test` or `check` in a slot another agent holds. For the same commands in the main checkout, lets them run and prints `hookSpecificOutput.additionalContext` set to `tip: tools/dx worktree add <branch> gives you an isolated slot`. Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed. |
+| `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. Otherwise waits for [memory admission](#memory-admission). `dx` runs it before its own Bazel calls. |
+| `guard` | `tool_input.command` | Exits `2` for `git worktree add`, `remove` or `prune`. Exits `2` for `git checkout`, `switch`, `reset`, `rebase`, `fetch`, `pull`, `stash` or `commit`, `bazel`, and `dx build`, `test` or `check` in a slot another agent holds. For the same commands in the main checkout, lets them run and prints `hookSpecificOutput.additionalContext` set to `tip: dx worktree add <branch> gives you an isolated slot`. Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed. |
 
 `create`, `remove` and `stop` exit `1` on any failure, including empty or
 invalid stdin. `guard` exits `0` on empty or invalid stdin. For Cursor and
@@ -263,23 +262,22 @@ Gemini CLI, `guard` prefixes a `dx` command with
 `export DX_WORKTREE_SESSION=<id>`. It also exports `DX_WORKTREE_HOLDER=<agent_id>`
 when the input has an `agent_id`.
 
-Commit `.claude/settings.json`. The hooks run the repo launcher, so `dx` does
-not need to be on `PATH`:
+Commit `.claude/settings.json`. The hooks run `dx`, so it must be on `PATH`:
 
 ```json
 {
   "hooks": {
-    "WorktreeCreate": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook create"}]}],
-    "WorktreeRemove": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook remove"}]}],
-    "SubagentStop": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook stop"}]}],
-    "PreToolUse": [{"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx worktree hook guard"}]}]
+    "WorktreeCreate": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook create"}]}],
+    "WorktreeRemove": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook remove"}]}],
+    "SubagentStop": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook stop"}]}],
+    "PreToolUse": [{"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/dx worktree hook guard"}]}]
   },
   "permissions": {
     "allow": [
-      "Bash(tools/dx check *)",
-      "Bash(tools/dx test *)",
-      "Bash(tools/dx build *)",
-      "Bash(tools/dx status *)",
+      "Bash(dx check *)",
+      "Bash(dx test *)",
+      "Bash(dx build *)",
+      "Bash(dx status *)",
       "Bash(export DX_WORKTREE_SESSION=*)",
       "Bash(export DX_WORKTREE_HOLDER=*)"
     ]
@@ -305,7 +303,7 @@ and matcher `Bash`; a hook that exits 2 denies the command.
 
 `dx init --apply --agents <list>` writes the file of each named agent when it
 is absent and never overwrites one. If a file exists, it prints the missing
-hook entries. It also writes the launcher and the agent commands block in
+hook entries. It also writes the agent commands block in
 `AGENTS.md`; see the [fixed file set](init.md#fixed-file-set). `dx status`
 reports the `agents` check as `warn` when a hook is missing or `CLAUDE.md` does
 not import `AGENTS.md`.

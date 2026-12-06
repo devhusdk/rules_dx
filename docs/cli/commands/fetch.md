@@ -12,8 +12,6 @@ A *target* is one thing Bazel can build or test. A *repository* is a dependency 
 
 `dx fetch` runs `bazel fetch` with the same `.bazelrc`, cache settings and build mode as `dx build`. The repositories land in the repository cache. Afterwards, `dx build` and `dx test` with their [offline flag](build-test-coverage.md#flags) use only that cache, with no network.
 
-After Bazel succeeds, `dx fetch` also puts the prebuilt dx binary that `tools/dx` runs into the dx cache: `$DX_CACHE_DIR/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows). Without `DX_CACHE_DIR` the cache is `$XDG_CACHE_HOME/dx`, else `~/.cache/dx`. dx copies the running binary there only when its sha256 matches the pin in `.dx/pins`. When the file is already there, nothing changes.
-
 ## Usage
 
 ```text

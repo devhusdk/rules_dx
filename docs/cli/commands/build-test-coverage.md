@@ -209,7 +209,7 @@ The `failures` file has `record_version`, `exit_code`, `complete`, `truncated`, 
 After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx checks whether any of these changed since the last sync:
 
 - the generated files the selected setup links to;
-- `MODULE.bazel`, `MODULE.bazel.lock`, `.bazelversion`, `.bazelrc`, `dx.toml` or `.dx/pins`.
+- `MODULE.bazel`, `MODULE.bazel.lock`, `.bazelversion`, `.bazelrc`, or `dx.toml`.
 
 This check makes no Bazel call. When something changed, dx runs `dx sync` with the same scope and prints `dx: synced .dx/local (codegen changed)` on stderr.
 

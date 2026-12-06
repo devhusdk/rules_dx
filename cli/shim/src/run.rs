@@ -15,11 +15,18 @@ use std::io;
 use std::io::ErrorKind;
 use std::process::Command;
 
-const DX: &str = "@rules_dx//dx/launch:dx";
+const DX: &str = "@rules_dx//:dx";
+const OWN_DX: &str = "//cli/cli:dx";
+const FAST_BIN: &str = "bazel-bin/cli/cli/dx";
+
+pub(crate) enum Launch {
+    Bazel { own: bool },
+    Release(Resolved),
+}
 
 pub(crate) struct Resolved {
     bin: PathBuf,
-    checksum: Option<ChecksumSource>,
+    checksum: ChecksumSource,
     platform: Platform,
     source: VersionSource,
     version: String,
@@ -38,7 +45,7 @@ impl Resolved {
 pub(crate) fn resolve(
     env_get: protocol::EnvGet<'_>,
     cwd: &Path,
-) -> Result<Option<Resolved>, LaunchError> {
+) -> Result<Launch, LaunchError> {
     resolve_on(env_get, cwd, protocol::host_platform())
 }
 
@@ -46,16 +53,13 @@ pub(crate) fn resolve_on(
     env_get: protocol::EnvGet<'_>,
     cwd: &Path,
     (os, arch): (&str, &str),
-) -> Result<Option<Resolved>, LaunchError> {
-    let (version, source, pins) = match protocol::resolve_version(env_get, cwd)? {
-        Route::Bazel => return Ok(None),
-        Route::Env(version) => (version, VersionSource::Env, None),
-        Route::Module { version, pins } => (version, VersionSource::ModuleBazel, Some(pins)),
+) -> Result<Launch, LaunchError> {
+    let (version, source) = match protocol::resolve_version(env_get, cwd)? {
+        Route::Bazel { own } => return Ok(Launch::Bazel { own }),
+        Route::Env(version) => (version, VersionSource::Env),
+        Route::Module { version } => (version, VersionSource::ModuleBazel),
     };
     let Some(platform) = protocol::platform(os, arch) else {
-        if pins.is_some() {
-            return Ok(None);
-        }
         return Err(protocol::unsupported_platform(&version, os, arch));
     };
     let windows = platform.os == "windows";
@@ -67,21 +71,9 @@ pub(crate) fn resolve_on(
         })
     })?;
     let bin = protocol::bin_path(&root, &version, platform);
-    let checksum = match pins {
-        None => Some(ChecksumSource::Sidecar),
-        Some(pin_file) => {
-            let asset = protocol::asset_name(platform);
-            let pinned = pin_file.and_then(|text| protocol::pinned_hash(&text, &version, &asset));
-            match pinned {
-                Some(hash) => Some(ChecksumSource::Pinned(hash)),
-                None if bin.is_file() => None,
-                None => return Ok(None),
-            }
-        }
-    };
-    Ok(Some(Resolved {
+    Ok(Launch::Release(Resolved {
         bin,
-        checksum,
+        checksum: ChecksumSource::Sidecar,
         platform,
         source,
         version,
@@ -92,12 +84,9 @@ pub(crate) fn fetch(
     env_get: protocol::EnvGet<'_>,
     resolved: &Resolved,
 ) -> Result<PathBuf, LaunchError> {
-    if fetch::cached(resolved.bin(), resolved.checksum.as_ref()) {
+    if fetch::cached(resolved.bin(), Some(&resolved.checksum)) {
         return Ok(resolved.bin().to_path_buf());
     }
-    let Some(checksum) = resolved.checksum.as_ref() else {
-        return Err(LaunchError::failure("no pinned checksum for the download"));
-    };
     let base = protocol::release_base(env_get)?;
     let asset = protocol::asset_name(resolved.platform());
     let url = protocol::release_url(&base, &resolved.version, &asset);
@@ -106,7 +95,7 @@ pub(crate) fn fetch(
         &asset,
         &url,
         resolved.bin(),
-        checksum,
+        &resolved.checksum,
     ))
 }
 
@@ -136,11 +125,13 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
     let cwd = env::current_dir().map_err(|error| {
         LaunchError::failure(format!("cannot read the current directory: {error}"))
     })?;
-    let Some(resolved) = resolve(&env_get, &cwd)? else {
-        return via_bazel(args);
-    };
-    let bin = fetch(&env_get, &resolved)?;
-    exec(&bin, args)
+    match resolve(&env_get, &cwd)? {
+        Launch::Bazel { own } => from_source(&cwd, own, args),
+        Launch::Release(resolved) => {
+            let bin = fetch(&env_get, &resolved)?;
+            exec(&bin, args)
+        }
+    }
 }
 
 fn emit(out: &mut dyn Write, text: Arguments<'_>) -> Result<(), LaunchError> {
@@ -175,7 +166,7 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
             let cwd = env::current_dir().map_err(|error| {
                 LaunchError::failure(format!("cannot read the current directory: {error}"))
             })?;
-            let Some(resolved) = resolve(&env_get, &cwd)? else {
+            let Launch::Release(resolved) = resolve(&env_get, &cwd)? else {
                 emit(out, format_args!("source: {}", VersionSource::Bazel))?;
                 return Ok(0);
             };
@@ -210,8 +201,30 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
     }
 }
 
-fn via_bazel(args: Vec<OsString>) -> Result<i32, LaunchError> {
-    let mut full: Vec<OsString> = vec!["run".into(), DX.into(), "--".into()];
+fn is_bare_fast_command(args: &[OsString]) -> bool {
+    let word = |index: usize| -> Option<&str> { args.get(index)?.to_str() };
+    match word(0) {
+        Some("--help" | "-h" | "version" | "--version") => args.len() == 1,
+        Some("worktree") => matches!(word(1), Some("hook" | "add" | "release")),
+        Some(_) => args.iter().skip(1).any(|arg| arg == "--help" || arg == "-h"),
+        None => false,
+    }
+}
+
+fn from_source(cwd: &Path, own: bool, args: Vec<OsString>) -> Result<i32, LaunchError> {
+    if own
+        && is_bare_fast_command(&args)
+        && let Some(root) = protocol::find_module_file(cwd).and_then(|module| {
+            module.parent().map(Path::to_path_buf)
+        })
+    {
+        let built = root.join(FAST_BIN);
+        if built.is_file() {
+            return exec(&built, args);
+        }
+    }
+    let target = if own { OWN_DX } else { DX };
+    let mut full: Vec<OsString> = vec!["run".into(), target.into(), "--".into()];
     full.extend(args);
     exec(Path::new("bazel"), full)
 }
@@ -257,8 +270,27 @@ mod tests {
     use std::io::Read as _;
 
     #[test]
-    fn bazel_runs_the_dx_command_target() {
-        assert_eq!(DX, dx_families::DX);
+    fn bazel_runs_the_root_dx_alias_or_the_own_binary() {
+        assert_eq!(DX, "@rules_dx//:dx");
+        assert_eq!(OWN_DX, "//cli/cli:dx");
+    }
+
+    #[test]
+    fn fast_commands_need_no_build() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        for words in [
+            &["--help"][..],
+            &["version"],
+            &["check", "--help"],
+            &["worktree", "hook", "bazel"],
+            &["worktree", "add", "x"],
+            &["worktree", "release", "/p"],
+        ] {
+            assert!(is_bare_fast_command(&args(words)), "{words:?}");
+        }
+        for words in [&["check"][..], &["worktree", "list"], &["version", "x"], &[]] {
+            assert!(!is_bare_fast_command(&args(words)), "{words:?}");
+        }
     }
 
     #[test]

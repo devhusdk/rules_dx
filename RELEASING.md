@@ -56,8 +56,8 @@ The `source` job also fails when `MODULE.bazel` overrides a `bazel_dep`, such as
 ## 4. Create the draft release
 
 ```sh
-tools/dx deploy //cli/cli:github_draft -- v0.0.1
-GITHUB_PUBLISH_APPROVED=1 tools/dx deploy --apply //cli/cli:github_draft -- v0.0.1
+dx deploy //cli/cli:github_draft -- v0.0.1
+GITHUB_PUBLISH_APPROVED=1 dx deploy --apply //cli/cli:github_draft -- v0.0.1
 ```
 
 The first command is a dry run: it stages the draft and prints what it would do. The second creates a draft release with the release notes and no files. The tag must already be on GitHub.

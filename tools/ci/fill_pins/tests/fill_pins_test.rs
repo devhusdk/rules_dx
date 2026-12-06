@@ -7,11 +7,19 @@ mod tests {
     use alloc::collections::BTreeMap;
     use core::cell::RefCell;
     use core::fmt::Write as _;
-    use dx_adopt::RELEASE_ASSETS;
     use dx_test_scratch::scratch;
     use std::fs;
     use std::path::Path;
     use tempfile::TempDir;
+
+    const RELEASE_ASSETS: [&str; 6] = [
+        "dx-linux-x86_64",
+        "dx-linux-arm64",
+        "dx-macos-arm64",
+        "dx-macos-x86_64",
+        "dx-windows-x86_64",
+        "dx-windows-arm64",
+    ];
 
     const PLATFORM_TOOLS: [&str; 8] = [
         "capnp",
@@ -791,7 +799,7 @@ mod tests {
         let all = manifests(&manifest(), &gazelle_manifest());
         let error = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "{}", REPO).unwrap_err();
         assert!(
-            error.contains("run tools/dx run //cli/prebuilt:update_inputs"),
+            error.contains("run dx run //cli/prebuilt:update_inputs"),
             "{error}"
         );
     }

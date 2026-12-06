@@ -109,7 +109,7 @@ mod tests {
             let expected = [
                 format!("clippy_findings: {host}: {lint}: 1 finding(s), 0 allowed"),
                 format!(
-                    "clippy_findings: findings only {host} sees can be recorded on {host} with `tools/dx run //rust/tests/conformance:lint_host_gated_lint_test -- --update`, or from this host with `tools/dx run --bazel-option --config=clippy_all_hosts //rust/tests:lint_host_gated_{host} -- --update`"
+                    "clippy_findings: findings only {host} sees can be recorded on {host} with `dx run //rust/tests/conformance:lint_host_gated_lint_test -- --update`, or from this host with `dx run --bazel-option --config=clippy_all_hosts //rust/tests:lint_host_gated_{host} -- --update`"
                 ),
             ];
             for line in expected {

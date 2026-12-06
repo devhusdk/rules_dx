@@ -28,6 +28,18 @@ rust_binary(
     deps = [],
 )
 
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)
+
 rust_test(
     name = "wrapper_test",
     size = "small",
@@ -39,29 +51,5 @@ rust_test(
     ),
     crate_name = "wrapper_test",
     crate_root = "wrapper_test.rs",
-    data = [
-        ":fake_bazel",
-        "//tools:bazel.ps1",
-    ],
-    env = {
-        "DX_FAKE_BAZEL": "$(rlocationpath :fake_bazel)",
-        "DX_BAZEL_WRAPPER": "$(rlocationpath //tools:bazel.ps1)",
-    },
-    target_compatible_with = ["@platforms//os:windows"],
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
-filegroup(
-    name = "module_srcs",
-    srcs = module_srcs_glob(),
-    visibility = ["//:__subpackages__"],
+    deps = [],
 )

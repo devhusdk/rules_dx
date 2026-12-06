@@ -1,5 +1,5 @@
 # Vendored Bazel execution preset -- GENERATED, do not edit.
-# Regenerate: `tools/dx init --apply`.
+# Regenerate: `dx init --apply`.
 
 # Correctness: flags that change what a build or test produces.
 

@@ -8,7 +8,7 @@ mod tests {
 
     const DIRTY: &str = "rust/tests/conformance:lint_dirty";
 
-    const UPDATE: &str = "tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update";
+    const UPDATE: &str = "dx run //rust/tests/conformance:lint_dirty_lint_test -- --update";
 
     const DEBT_FILE: &str = "rust/private/quality/clippy_debt.bzl";
 
@@ -52,7 +52,7 @@ mod tests {
             code: 1,
             stderr: &[
                 "clippy::len_zero: 1 finding(s), 0 allowed",
-                "findings only macos_arm64 sees can be recorded on macos_arm64 with `tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`\n",
+                "findings only macos_arm64 sees can be recorded on macos_arm64 with `dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`\n",
             ],
         },
         Case {
@@ -65,7 +65,7 @@ mod tests {
             code: 1,
             stderr: &[
                 "clippy::len_zero: 1 finding(s), 0 allowed",
-                "findings only windows_arm64 sees can be recorded on windows_arm64 with `tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`, or from this host with `tools/dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_windows_arm64_lint_test -- --update`",
+                "findings only windows_arm64 sees can be recorded on windows_arm64 with `dx run //rust/tests/conformance:lint_dirty_lint_test -- --update`, or from this host with `dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_windows_arm64_lint_test -- --update`",
             ],
         },
         Case {
@@ -138,7 +138,7 @@ mod tests {
             code: 1,
             stderr: &[
                 "clippy::len_zero: 1 finding(s), 2 listed",
-                "tools/dx run //rust/tests/conformance:lint_dirty_lint_test -- --update",
+                "dx run //rust/tests/conformance:lint_dirty_lint_test -- --update",
             ],
         },
         Case {
@@ -217,7 +217,7 @@ mod tests {
         let (update, host_update) = if cross {
             (
                 format!(
-                    "tools/dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_{host}_lint_test -- --update"
+                    "dx run --bazel-option --config=clippy_all_hosts //rust/tests/conformance:lint_dirty_{host}_lint_test -- --update"
                 ),
                 UPDATE,
             )

@@ -178,7 +178,7 @@ fn a_deleted_output_is_restored() {
 }
 
 #[test]
-fn local_and_pins_survive_and_strays_go() {
+fn local_survives_and_a_stale_pins_file_and_strays_go() {
     let dir = synced();
     write(dir.path(), ".dx/pins", "dx = \"1.0.0\"\n").unwrap();
     write(dir.path(), ".dx/local/setups/keep", "x").unwrap();
@@ -190,10 +190,11 @@ fn local_and_pins_survive_and_strays_go() {
         report.deleted,
         vec![
             ".dx/config/local".to_owned(),
+            ".dx/pins".to_owned(),
             ".dx/stray/old.txt".to_owned()
         ]
     );
-    assert!(dir.path().join(".dx/pins").exists());
+    assert!(!dir.path().join(".dx/pins").exists());
     assert!(dir.path().join(".dx/local/setups/keep").exists());
     assert!(!dir.path().join(".dx/stray").exists());
     assert!(dir.path().join("notes.txt").exists());

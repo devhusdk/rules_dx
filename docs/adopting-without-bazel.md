@@ -39,7 +39,7 @@ in place of `cargo`, `pytest`, `ruff`, `ty`, `tsc` or `biome`.
   the packages that lock file pins.
 - `.bazelversion`: the Bazel version Bazelisk runs.
 - `.bazelrc`: Bazel's settings file.
-- `tools/dx`: the launcher that runs the pinned `dx`.
+- `dx`: the launcher that runs the pinned `dx`.
 
 It ends with `dx generate --apply`, which writes the `BUILD.bazel` files from
 your manifests. A `BUILD.bazel` file tells Bazel what to build in its
@@ -84,8 +84,7 @@ discover and flycheck launchers that `dx sync` copies to
 
 ## What to commit
 
-- `tools/dx*`
-- `.dx/pins`
+- `dx*`
 - `MODULE.bazel` and `MODULE.bazel.lock`
 - `.bazelrc`
 - `AGENTS.md`

@@ -1,5 +1,5 @@
 extends: existence
-message: "Use 'tools/dx.cmd', not 'tools/dx.bat'."
+message: "Do not name 'tools/dx.bat'; dx is a global command."
 level: error
 tokens:
-  - 'tools/dx\.bat'
+  - 'dx\.bat'

@@ -27,7 +27,7 @@ static INTERRUPT_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ChecksumSource {
-    /// A hash pinned in `.dx/pins`.
+    /// A hash the caller already trusts.
     Pinned(String),
     /// The `.sha256` file published next to the release asset.
     Sidecar,

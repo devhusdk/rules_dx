@@ -12,7 +12,7 @@ setup, every rule and the tools dx runs.
 Run the AppImage tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //appimage/...
+dx test //appimage/...
 ```
 
 ## Packaging
@@ -69,7 +69,7 @@ Outputs:
 Inside the image, `AppRun` is a link to `usr/bin/<app_name>`. The
 runtime sets `$APPDIR`.
 
-`dx init` and `tools/dx generate` write a `<name>_appimage` target with
+`dx init` and `dx generate` write a `<name>_appimage` target with
 `version = "1.0"` for you when a directory holds:
 
 - `<name>.desktop`;
@@ -150,7 +150,7 @@ app that is built, relocated and run without FUSE in its tests.
 | type 2 runtime (x86_64, aarch64) | MIT |
 | mksquashfs | GPL-2.0-or-later |
 
-Versions are in `pins.json`. `dx update` regenerates the pin data. After editing it by hand, run `tools/dx run //core/modules:update_pins_data`.
+Versions are in `pins.json`. `dx update` regenerates the pin data. After editing it by hand, run `dx run //core/modules:update_pins_data`.
 
 ## Platforms
 

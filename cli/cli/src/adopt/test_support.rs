@@ -180,7 +180,7 @@ mod tests {
         assert_eq!(code, 0i32);
         assert!(out.contains(".dx/pins"), "{out}");
         assert_eq!(err.lines().count(), 1, "{err}");
-        assert!(err.contains("next: run `tools/dx sync`"), "{err}");
+        assert!(err.contains("next: run `dx sync`"), "{err}");
 
         let scratch = dx_test_scratch::scratch("dx-adopt-run-refused-").unwrap();
         let (code, out, err) = run(&invocation(&["init", "../escape"]), scratch.path());

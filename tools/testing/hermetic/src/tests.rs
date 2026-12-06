@@ -731,8 +731,8 @@ fn the_consumer_materializes_from_dx_init() {
         );
     }
     assert!(
-        workspace.join(".dx/pins").is_file(),
-        "dx init pins the version"
+        !workspace.join(".dx/pins").exists(),
+        "dx init writes no version pin"
     );
     assert_eq!(
         fs::read(workspace.join(".bazelversion")).unwrap(),

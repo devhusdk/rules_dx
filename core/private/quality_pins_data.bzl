@@ -1,4 +1,4 @@
-"""Generated from every dx_pins tag by //core/modules:pins_data; refresh with tools/dx run //core/modules:update_pins_data."""
+"""Generated from every dx_pins tag by //core/modules:pins_data; refresh with dx run //core/modules:update_pins_data."""
 
 # buildifier: disable=attr-licenses
 QUALITY_DATA = {

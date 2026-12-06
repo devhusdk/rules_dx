@@ -109,7 +109,7 @@ On pull requests, `check` and `build` run with `--affected`, which picks only th
 
 ## Read a failure
 
-1. Open the run summary. Each check has a line like `<check>: passed (exit 0), ran: tools/dx <check> ... <scope>` or `<check>: failed (exit N), ran: ...`. A scoped check with nothing affected adds `(nothing affected)`. A failed `check` adds its `dx: phases:` line, such as `check phases: generate clean, format clean, lint findings, typecheck clean`, up to 10 annotations on the affected lines, and a table of the first 50 findings.
+1. Open the run summary. Each check has a line like `<check>: passed (exit 0), ran: dx <check> ... <scope>` or `<check>: failed (exit N), ran: ...`. A scoped check with nothing affected adds `(nothing affected)`. A failed `check` adds its `dx: phases:` line, such as `check phases: generate clean, format clean, lint findings, typecheck clean`, up to 10 annotations on the affected lines, and a table of the first 50 findings.
 2. Open the failed job log.
 3. Download the reports with the GitHub CLI:
 
@@ -170,7 +170,7 @@ The workflows write a credential helper that reads the key from the environment 
    common:ci --experimental_remote_downloader_local_fallback
    ```
 
-`tools/dx init --apply` writes the rest of the `ci` and `ci-pr` configs to `.dx/bazelrc`:
+`dx init --apply` writes the rest of the `ci` and `ci-pr` configs to `.dx/bazelrc`:
 
 - compression, timeouts, retries and local fallback
 - no circuit breaker, because Bazel counts remote downloader failures toward it and would then stop all action cache lookups for the rest of the command
@@ -270,7 +270,7 @@ jobs:
 
 ## Dependency updates
 
-`dx-update.yml` runs `tools/dx update --pr --allow-major --automerge=all` every day at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
+`dx-update.yml` runs `dx update --pr --allow-major --automerge=all` every day at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
 
 Every update, major ones included, auto-merges once CI is green.
 

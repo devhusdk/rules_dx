@@ -6,7 +6,7 @@ In an empty directory, with `dx` installed as in the [tutorial](../../tutorial.m
 
 ```sh
 dx init --apply
-tools/dx test //...
+dx test //...
 ```
 
 In an existing tree, check first, then write:
@@ -19,7 +19,7 @@ dx init --apply --agents claude --ci github
 dx init --apply --accept-license visual-studio-build-tools
 ```
 
-Once the launcher exists, run `tools/dx init` to see drift.
+Run `dx init` again to see drift.
 
 ## Usage
 
@@ -112,11 +112,11 @@ Each agent gets the `dx worktree` hooks:
 | Gemini CLI (`gemini`) | `.gemini/settings.json` | `guard`, in a trusted folder |
 | GitHub Copilot (`copilot`) | `.github/copilot-instructions.md`, and `.github/hooks/dx.json` | `guard` |
 
-See [Hooks](worktree.md#hooks). The hooks run `tools/dx`. On Windows, that also works in a Git Bash or MSYS2 shell.
+See [Hooks](worktree.md#hooks). The hooks run `dx`. On Windows, that also works in a Git Bash or MSYS2 shell.
 
 Init also writes a marked block to `AGENTS.md` and creates the file when it is missing; see [Agent commands block](#agent-commands-block). With `--agents claude`, it writes `CLAUDE.md` with an `@AGENTS.md` import when the import is missing.
 
-A new `.claude/settings.json` also carries a `permissions.allow` list for the read-only commands `tools/dx check *`, `test *`, `build *` and `status *`. When a hooks file already exists, the missing hook and allow entries are added in place, and your other entries stay.
+A new `.claude/settings.json` also carries a `permissions.allow` list for the read-only commands `dx check *`, `test *`, `build *` and `status *`. When a hooks file already exists, the missing hook and allow entries are added in place, and your other entries stay.
 
 ## Ignore files and editor settings
 
@@ -135,17 +135,16 @@ The editor settings point at the managed interpreter and tools, with host-native
 Without `--apply`, init checks every file it would write. It flags:
 
 - a missing preset import;
-- a dx-written launcher that differs from the current launcher text;
-- an empty or non-semver `.dx/pins`;
+- a non-semver `rules_dx` version in `MODULE.bazel`;
 - an `AGENTS.md` without the current dx block;
 - a hooks file that lacks dx hooks;
 - a `CLAUDE.md` without the `@AGENTS.md` import.
 
 It looks at the agent tool files only when they exist or `--agents` names their agent, so a deleted tool file is not drift.
 
-A missing `.dx/pins`, `.gitignore`, `.bazelignore`, `MODULE.bazel`, `tools/dx` or `tools/dx.cmd`, or a missing file of an agent named with `--agents`, is missing drift. Any other planned file that is gone, such as `AGENTS.md`, `.vscode/settings.json` or `.github/workflows/ci.yml`, is absent.
+A missing `.gitignore`, `.bazelignore` or `MODULE.bazel`, or a missing file of an agent named with `--agents`, is missing drift. Any other planned file that is gone, such as `AGENTS.md`, `.vscode/settings.json` or `.github/workflows/ci.yml`, is absent.
 
-When nothing is missing, stale, absent or invalid and the pin is valid, the check prints `init current: <module>` to stdout.
+When nothing is missing, stale, absent or invalid and the `rules_dx` version is valid, the check prints `init current: <module>` to stdout.
 
 When only absent paths remain, it prints this to stderr and exits `0`:
 
@@ -156,14 +155,14 @@ init absent: <paths> (run `dx init --apply` to recreate)
 Otherwise it prints the parts that apply of this line to stderr, then the `dx init --apply` command to run, or `dx init <dir> --apply` when you gave a directory:
 
 ```text
-dx: init_failed: init drift: missing <paths>; stale <paths>; absent <paths>; <path> lacks hooks: <hooks>; CLAUDE.md lacks @AGENTS.md; invalid .dx/pins ("<pin>")
+dx: init_failed: init drift: missing <paths>; stale <paths>; absent <paths>; <path> lacks hooks: <hooks>; CLAUDE.md lacks @AGENTS.md; invalid rules_dx version in MODULE.bazel ("<pin>")
 ```
 
-`--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid pin: write the module version to `.dx/pins`, which the message names.
+`--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: write a semver version in `MODULE.bazel`.
 
 `--apply` checks every destination before the first write. These fail with `init_failed` and write nothing: a path whose parent is a file, such as a `.vscode` file; an unreadable hooks file; an `AGENTS.md` with a begin marker and no end marker.
 
-`--apply` then writes every file. It prints `wrote <path>` to stdout for each file it creates or refreshes, including `wrote AGENTS.md` when the block changes and `wrote CLAUDE.md` when the import is added. For each scaffold or launcher file that already exists and is kept, it prints this to stderr:
+`--apply` then writes every file. It prints `wrote <path>` to stdout for each file it creates or refreshes, including `wrote AGENTS.md` when the block changes and `wrote CLAUDE.md` when the import is added. For each scaffold file that already exists and is kept, it prints this to stderr:
 
 ```text
 dx: <path> (absent-only, left untouched)
@@ -200,13 +199,10 @@ touches after you edit the file:
 
 `dx status --files` lists every planned file with its label and state.
 
-A file that dx creates and whose format has comments starts with a one-line `dx:` comment that says what dx does to it. JSON and Markdown files, `.bazelversion` and `.dx/pins` have none. A file that already exists keeps its bytes.
+A file that dx creates and whose format has comments starts with a one-line `dx:` comment that says what dx does to it. JSON and Markdown files and `.bazelversion` have none. A file that already exists keeps its bytes.
 
 | Path | dx owns | What `dx init --apply` updates |
 | --- | --- | --- |
-| `.dx/pins` | whole | Generated. One `<version> <sha256> <asset>` line per release binary, for the current version only. `dx init --apply` and `dx upgrade --apply` rewrite it when it differs. Edit the `MODULE.bazel` version, not this file. |
-| `tools/dx`, `tools/dx.cmd` | whole | Written when missing. Rewritten when it differs from the current launcher text. A launcher dx did not write is kept. On Linux the launcher needs glibc 2.28 or newer and stops with a message on musl (Alpine) or older glibc. |
-| `tools/bazel`, `tools/bazel.bat` | whole | Written when missing. Rewritten when it differs from the current [Bazel wrapper](#bazel-wrapper) text. A wrapper dx did not write is kept, and `dx status` warns about it. |
 | `.dx/bazelrc` | whole | Generated from `dx.toml`, not committed. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`. It sets `--@rules_dx//config:tool_<tool>=@rules_dx//config:off_tool` for each tool no selected family runs, so Bazel never fetches it. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
@@ -279,14 +275,14 @@ with code `init_plan_partial`.
 
 ```text
 <!-- dx:begin -->
-- Start: `tools/dx worktree add <branch>`. Finish: `tools/dx worktree release`. Work in the slot it prints, not in the main checkout.
-- Fix first: `tools/dx check --apply --affected`.
-- Then verify: `tools/dx test --affected`.
-- Before a PR: `tools/dx check --affected`. It is the gate.
-- One file: `tools/dx test <file>`.
-- One test: `tools/dx test <label> -- --test_filter=<name>`.
+- Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
+- Fix first: `dx check --apply --affected`.
+- Then verify: `dx test --affected`.
+- Before a PR: `dx check --affected`. It is the gate.
+- One file: `dx test <file>`.
+- One test: `dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.
-- Lint config: edit the tool's own root file; for tools without extends, run `tools/dx config override <tool>`; never edit `.dx/` (generated, drift-checked).
+- Lint config: edit the tool's own root file; for tools without extends, run `dx config override <tool>`; never edit `.dx/` (generated, drift-checked).
 <!-- dx:end -->
 ```
 
@@ -298,98 +294,28 @@ import, and a missing hook in its `init` check.
 
 ## Launcher
 
-`tools/dx` (sh) and `tools/dx.cmd` run dx without Bazel. They read `.dx/pins`,
-download the matching standalone binary from the GitHub release into
-`<cache>/bin/<version>/`, check it against the sha256 pinned in `.dx/pins` for
-that platform, and run it. The launcher never downloads a hash file, so a
-swapped release asset and its `.sha256` cannot pass. A cached binary is only
-run. No Bazel server starts.
+`dx init` writes no launcher, wrapper or pin file: no `dx`, `tools/dx.cmd`, `tools/bazel`, `tools/bazel.bat` and no `.dx/pins`.
 
-`<cache>` is `DX_CACHE_DIR`, else `$XDG_CACHE_HOME/dx`, else `~/.cache/dx`
-(`%USERPROFILE%\.cache\dx` on Windows). The [global shim](README.md#global-shim)
-uses the same cache, so each runs binaries the other downloaded.
+Install `dx` once. At start it reads the version of the one top-level `bazel_dep` named `rules_dx` in `MODULE.bazel`, downloads that release into `<cache>/bin/<version>/`, checks it against the `.sha256` file published next to the asset, and runs it. A cached binary is only run. No Bazel server starts.
+
+`<cache>` is `DX_CACHE_DIR`, else `$XDG_CACHE_HOME/dx`, else `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows).
 
 ```text
-tools/dx --version
-tools/dx check //...
+dx --version
+dx check //...
 ```
 
-Binaries exist for Linux, macOS and Windows, each on x86_64 and
-arm64. The download launcher exits `1` and prints the `bazel run @rules_dx//dx/launch:dx -- ...`
-command to use instead when the download fails or the platform has no binary.
-A binary that does not match its pinned sha256 is deleted and never run.
+Binaries exist for Linux, macOS and Windows, each on x86_64 and arm64.
 
-The launchers are the same for every dx version. `.dx/pins` holds the
-version on line 1, then one `<sha256>  dx-<os>-<arch>` line per release binary:
+`DX_VERSION` sets the version and wins over `MODULE.bazel`.
 
-```text
-1.2.3
-<sha256>  dx-linux-x86_64
-<sha256>  dx-macos-arm64
-```
+The `MODULE.bazel` dep may carry only a literal version. With no such dep, two of them, or a non-literal version, `dx` runs through Bazel.
 
-The version may only use `0-9`, `A-Z`, `a-z`, `.`, `+` and `-`, and may not
-start with `.`. `dx init` writes no hash lines.
-Without a line for the platform the launcher does not download: it exits `1`
-with the `bazel run @rules_dx//dx/launch:dx -- ...` command. A binary already in the
-cache still runs.
+In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. In the rules_dx repository `dx --help`, `dx version` and `dx worktree hook|add|release` run the last built `bazel-bin/cli/cli/dx` when it exists.
 
-The launchers read the version from the one top-level `bazel_dep` named
-`rules_dx` in `MODULE.bazel`. It may span several lines and carry `repo_name`,
-a trailing comma or `#` comments. With no such dep, two of them, or an override
-of `rules_dx`, dx runs through Bazel instead.
+With nothing installed, `bazel run @rules_dx//:dx -- <args>` runs dx.
 
-Set `DX_RELEASE_BASE_URL` to download from a mirror, as with the
-[shim](README.md): `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://`
-to `127.0.0.1`, `[::1]` or `localhost`. The pinned sha256 still applies. The
-Windows launcher also takes only plain URL characters there.
-
-Run from another checkout of the same git repo (a `dx worktree` slot or a
-`git worktree`), the launcher first runs that checkout's own `tools/dx`, so that
-checkout's `.dx/pins` pin applies. `worktree hook` commands never hand off.
-Separate clones, other repos, and machines without `git` are not handed off.
-
-When `.dx/pins` is missing or has an invalid version, the launcher exits `1`
-and prints:
-
-```text
-dx: .dx/pins is missing; refresh it: bazel run @rules_dx//dx/launch:dx -- init --apply
-dx: .dx/pins has an invalid version '<v>'; refresh it: bazel run @rules_dx//dx/launch:dx -- init --apply
-```
-
-`dx init --apply` writes a missing launcher and rewrites a dx launcher that
-differs from the current text. dx treats a launcher as its own when it starts
-with the template's first three lines (`#!/bin/sh`, `set -eu`,
-`DX_PINS=.dx/pins`, or `@echo off`, `setlocal`, `set "DX_PINS=.dx\pins"`),
-or the older `VERSION=` form. Any other launcher is yours and is never
-touched. A dx launcher is rewritten when stale, so hand edits to it are lost.
-When `.dx/pins` is not semver, `dx init --apply` fails with `init_failed`
-before writing any file. It also fails when `MODULE.bazel` pins a different
-`rules_dx` than the running `dx`. `dx upgrade --apply` refreshes existing launchers the same way.
-
-## Bazel wrapper
-
-Bazelisk runs `tools/bazel` on Linux and macOS and `tools/bazel.bat` on Windows
-in place of Bazel. The wrapper first runs
-`tools/dx worktree hook bazel -- <args>`, which refuses a Bazel `clean` in a
-slot and applies [memory admission](worktree.md#memory-admission). Then it runs `$BAZEL_REAL`
-with the same arguments. The hook's output goes to stderr.
-
-Only a refusal (exit `77`) or a stop (exit `130` or `143`) from the hook stops
-Bazel, and the wrapper exits with that code. On any other failure the wrapper
-prints a warning to stderr and runs Bazel anyway. Such failures include a
-`tools/dx` that is missing, a dx too old for the hook, and a launcher that
-cannot run dx (unsupported libc, `HOME` unset).
-
-The wrapper skips the hook when `DX_BAZEL_CHILD` is set. dx sets
-`DX_BAZEL_CHILD=1` on every Bazel it starts. The wrapper exits non-zero when
-`BAZEL_REAL` is unset, as it is without Bazelisk.
-
-dx treats a wrapper as its own when it starts with the template's first three
-lines. `dx status` warns about a `tools/bazel` or `tools/bazel.bat` dx did not
-write. On Windows, Bazelisk runs a `tools/bazel.ps1` in place of
-`tools/bazel.bat`, so `dx status` also warns about a `tools/bazel.ps1` that does
-not run `worktree hook bazel`.
+Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
 
 ## Git hooks
 
@@ -397,7 +323,7 @@ Init and `dx worktree add` do not install Git hooks. For a commit or push hook, 
 run:
 
 ```sh
-tools/dx check //...
+dx check //...
 ```
 
 Enforce the same check in CI. See [GitHub CI](../../github-ci.md).

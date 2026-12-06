@@ -57,7 +57,7 @@ A plain executable target that is not a deploy rule is only built in a dry run.
 With `--apply`, dx runs the launcher with `DX_DEPLOY_LIVE=1`. The launcher also needs its approval variable, such as `NPM_PUBLISH_APPROVED=1`, and its registry credentials from your shell or CI. The deploy rules reference lists both for each rule.
 
 ```sh
-NPM_PUBLISH_APPROVED=1 tools/dx deploy --apply //pkg:npm
+NPM_PUBLISH_APPROVED=1 dx deploy --apply //pkg:npm
 ```
 
 `--apply` on a plain executable target runs it with `DX_DEPLOY_LIVE=1`.
@@ -70,7 +70,7 @@ NPM_PUBLISH_APPROVED=1 tools/dx deploy --apply //pkg:npm
 
 In an AI agent session, such as Claude Code or Codex, `--apply` fails with `deploy_needs_human` unless `CI=true` is set. A human or CI publishes. Run the dry run instead.
 
-- `dx init` for Claude Code adds `permissions.ask` rules for `tools/dx deploy --apply` to `.claude/settings.json`.
+- `dx init` for Claude Code adds `permissions.ask` rules for `dx deploy --apply` to `.claude/settings.json`.
 - The dx agent hook asks you first in Claude Code and Copilot. It refuses in Codex, Gemini and Cursor.
 
 ## Registries released by tag

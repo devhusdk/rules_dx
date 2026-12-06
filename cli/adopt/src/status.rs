@@ -908,7 +908,7 @@ node.toolchain(node_version = pinned)
 
     #[test]
     fn pin_check_reports_a_missing_module_pin() {
-        let check = pin_check(Err(AdoptError::MissingVersionPin {
+        let check = pin_check(Err(crate::AdoptError::MissingVersionPin {
             command: "dx init --apply".to_owned(),
         }));
         assert_eq!(check.status, "warn");

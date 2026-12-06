@@ -9,11 +9,11 @@ All three files live in the workspace root, the directory that holds `MODULE.baz
 Lists the config file each tool reads and the base dx writes for it under `.dx/config/`.
 
 ```sh
-tools/dx config
-tools/dx config hlint
-tools/dx config diff hlint
-tools/dx config override hlint
-tools/dx config --output json
+dx config
+dx config hlint
+dx config diff hlint
+dx config override hlint
+dx config --output json
 ```
 
 ```text

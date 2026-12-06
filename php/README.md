@@ -12,7 +12,7 @@ setup, every rule and the tools dx runs.
 Run the PHP tests from a rules_dx checkout:
 
 ```sh
-tools/dx test //php/...
+dx test //php/...
 ```
 
 ## Dependencies
@@ -193,7 +193,7 @@ php.from_source()
 
 1. Download each archive from `dl.static-php.dev` and check its SHA-256 against the upstream `.sha256` sidecar.
 2. Update `php/pins.json` with the `dl.static-php.dev` URLs only.
-3. Run `tools/dx run //core/modules:update_pins_data`. `dx update` does this itself, but a hand edit does not.
+3. Run `dx run //core/modules:update_pins_data`. `dx update` does this itself, but a hand edit does not.
 
 ## License
 

@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::io::Write;
 
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, refusal, report_dx_error};
@@ -21,7 +20,6 @@ use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
 use dx_error::DxError;
-use dx_path::lookup;
 use dx_plan::args::Ci;
 use std::fs;
 use std::path::Path;
@@ -880,7 +878,7 @@ mod tests {
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
         for path in [
-            "tools/dx",
+            "dx",
             "tools/dx.cmd",
             "tools/bazel",
             "tools/bazel.bat",

@@ -52,4 +52,4 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          tools/dx update --pr --allow-major --automerge=all
+          dx update --pr --allow-major --automerge=all

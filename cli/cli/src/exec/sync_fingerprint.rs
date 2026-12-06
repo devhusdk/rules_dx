@@ -6,13 +6,12 @@ use std::time::UNIX_EPOCH;
 
 const VERSION: &str = "v2";
 
-const INPUTS: [&str; 6] = [
+const INPUTS: [&str; 5] = [
     "MODULE.bazel",
     "MODULE.bazel.lock",
     ".bazelversion",
     ".bazelrc",
     "dx.toml",
-    ".dx/pins",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

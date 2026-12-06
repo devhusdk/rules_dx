@@ -5,10 +5,6 @@ package(default_visibility = VIS_TOOLS)
 
 exports_files(
     [
-        "bazel",
-        "bazel.ps1",
-        "dx",
-        "dx.cmd",
         "lock-merge",
     ],
     visibility = VIS_TOOLS_CLI_TEST,
@@ -22,18 +18,10 @@ real_source_target(
     tags = ["corpus"],
 )
 
-genrule(
-    name = "dx_sh",
-    srcs = ["dx"],
-    outs = ["dx.sh"],
-    cmd = "cp $(SRCS) $@",
-)
-
 real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         ":buildbuddy-credential-helper.sh",
-        ":dx.sh",
     ],
     tags = [
         "corpus",

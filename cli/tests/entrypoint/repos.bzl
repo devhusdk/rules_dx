@@ -10,7 +10,6 @@ _BUILD_BAZEL = '''genrule(
         "public_help.txt",
         "public_status.txt",
         "public_version.txt",
-        "workspace/.dx/pins",
         "workspace/MODULE.bazel",
     ],
     cmd = """
@@ -22,7 +21,6 @@ crate="$(location @rules_dx//cli/cli:dx)"
 cmp "$(location public_help.txt)" "$(location crate_help.txt)"
 echo 'module(name = "consumer", version = "0.0.0")' > "$(location workspace/MODULE.bazel)"
 echo 'bazel_dep(name = "rules_dx", version = "@@DX_VERSION@@")' >> "$(location workspace/MODULE.bazel)"
-echo '@@DX_VERSION@@' > "$(location workspace/.dx/pins)"
 ws="$$(dirname "$(location workspace/MODULE.bazel)")"
 "$$public" status --workspace "$$ws" > "$(location public_status.txt)"
 "$$public" --version > "$(location public_version.txt)"
@@ -42,7 +40,6 @@ genrule(
         "status_corrupt_tool.txt",
         "status_healthy.txt",
         "status_missing_tool.txt",
-        "status_pin.txt",
         "status_skew.txt",
         "status_unselected.txt",
     ],
@@ -57,11 +54,10 @@ env=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 gen=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 setup=3b047baa3764c0439825877a47aabce13030571807c14b34ba597ca402021770
 workspace() {
-  mkdir -p "$$root/$$1/.dx"
-  echo "$$2" > "$$root/$$1/.dx/pins"
+  mkdir -p "$$root/$$1"
   echo 'module(name = "consumer_status", version = "0.0.0")' > "$$root/$$1/MODULE.bazel"
-  if [ -n "$$3" ]; then
-    echo 'bazel_dep(name = "rules_dx", version = "'"$$3"'")' >> "$$root/$$1/MODULE.bazel"
+  if [ -n "$$2" ]; then
+    echo 'bazel_dep(name = "rules_dx", version = "'"$$2"'")' >> "$$root/$$1/MODULE.bazel"
   fi
 }
 select_tool() {
@@ -89,29 +85,27 @@ status() {
     exit 1
   fi
 }
-workspace healthy @@DX_VERSION@@ @@DX_VERSION@@
+workspace healthy @@DX_VERSION@@
 select_tool healthy
 (cd "$$root/healthy" && find . | LC_ALL=C sort) > "$$root/healthy.before"
 status healthy 0
 (cd "$$root/healthy" && find . | LC_ALL=C sort) > "$$root/healthy.after"
 cmp "$$root/healthy.before" "$$root/healthy.after"
-workspace unselected @@DX_VERSION@@ @@DX_VERSION@@
+workspace unselected @@DX_VERSION@@
 status unselected 0
-workspace bare @@DX_VERSION@@ ""
+workspace bare ""
 status bare 1
-workspace skew @@DX_VERSION@@ 9.9.9
+workspace skew 9.9.9
 status skew 1
-workspace missing_tool @@DX_VERSION@@ @@DX_VERSION@@
+workspace missing_tool @@DX_VERSION@@
 select_tool missing_tool
 rm "$$root/missing_tool/bazel-out/tool"
 status missing_tool 1
-workspace corrupt_tool @@DX_VERSION@@ @@DX_VERSION@@
+workspace corrupt_tool @@DX_VERSION@@
 select_tool corrupt_tool
 rm "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
 echo 'not the pinned tool' > "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
 status corrupt_tool 1
-workspace pin 9.9.9 @@DX_VERSION@@
-status pin 0
 """,
     tools = ["@rules_dx//dx/launch:dx"],
     visibility = ["//visibility:public"],

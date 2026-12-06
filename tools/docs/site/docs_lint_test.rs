@@ -56,7 +56,7 @@ mod tests {
         assert!(results > 0, "{RESULTS} names no lint result");
         assert!(
             found.is_empty(),
-            "dx lint finds problems in the docs; run tools/dx check --apply //docs/... //tools/docs/...:\n{}",
+            "dx lint finds problems in the docs; run dx check --apply //docs/... //tools/docs/...:\n{}",
             found.join("\n")
         );
     }

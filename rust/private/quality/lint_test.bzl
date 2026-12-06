@@ -25,7 +25,7 @@ DxLintInfo = provider(
 def update_command(label, config = ""):
     """Returns the dx command that records the clippy debt of the lint test or lint_update label, built under the .bazelrc config when one is given."""
     option = "--bazel-option --config=%s " % config if config else ""
-    return "tools/dx run %s%s -- --update" % (option, label)
+    return "dx run %s%s -- --update" % (option, label)
 
 def _test_label(label):
     return "//{}:{}".format(label.package, label.name)

@@ -19,7 +19,6 @@ genrule(
         "security_swiftpm_json.txt",
         "update_ruby.txt",
         "sets_ok/MODULE.bazel",
-        "sets_ok/.dx/pins",
         "sets_ok/apps/frontend/pyproject.toml",
         "sets_ok/apps/frontend/uv.lock",
         "sets_ok/services/worker/pyproject.toml",
@@ -46,9 +45,7 @@ genrule(
         "sets_ok/apps/ml/ocaml_app.opam.locked",
         "sets_ok/apps/ml/opam.lock.json",
         "sets_bad/MODULE.bazel",
-        "sets_bad/.dx/pins",
         "sets_nolock/MODULE.bazel",
-        "sets_nolock/.dx/pins",
         "sets_nolock/apps/frontend/pyproject.toml",
     ],
     cmd = """
@@ -61,8 +58,6 @@ orig="$$(mktemp -d)"
 trap 'rm -rf "$$orig"' EXIT
 for ws in "$$ok" "$$bad" "$$nolock"; do
   echo 'module(name = "consumer_sets", version = "0.0.0")' > "$$ws/MODULE.bazel"
-  mkdir -p "$$ws/.dx"
-  "$$public" --version | cut -d' ' -f2 > "$$ws/.dx/pins"
 done
 cat >> "$(location sets_ok/MODULE.bazel)" <<'EOF'
 uv = use_extension("@rules_py//uv:extensions.bzl", "uv")

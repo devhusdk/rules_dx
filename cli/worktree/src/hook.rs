@@ -41,7 +41,7 @@ const DX_MUTATING: &[&str] = &["build", "test", "check"];
 
 /// The `MAIN_CHECKOUT_TIP` constant.
 pub const MAIN_CHECKOUT_TIP: &str =
-    "tip: tools/dx worktree add <branch> gives you an isolated slot";
+    "tip: dx worktree add <branch> gives you an isolated slot";
 
 /// The `Dialect` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

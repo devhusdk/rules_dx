@@ -263,8 +263,8 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
     let Preview {
         workspace,
         to,
-        pin,
-        rerun,
+        pin: _,
+        rerun: _,
         edit,
         invocation: _,
     } = *preview;
@@ -816,7 +816,7 @@ mod tests {
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert_ne!(agents, STALE_AGENTS);
         assert!(agents.starts_with("# Mine\n") && agents.ends_with("Tail.\n"));
-        assert!(!root.join("tools/dx").exists(), "launcher created");
+        assert!(!root.join("dx").exists(), "launcher created");
     }
 
     #[test]
@@ -1064,6 +1064,7 @@ mod tests {
         let before = snapshot(&root);
         let (code, out, err) = run(&upgrade(&["--to=9.9.9"]), &root);
         assert_eq!(code, 1i32, "{err}");
+        assert!(!out.contains("tools/dx"), "{out}");
         assert_eq!(snapshot(&root), before);
     }
 
@@ -1097,7 +1098,7 @@ mod tests {
         let before = snapshot(&root);
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
-        assert!(!out.contains("wrote tools/dx"), "{out}");
+        assert!(!out.contains("wrote dx"), "{out}");
         let changed: Vec<PathBuf> = snapshot(&root)
             .into_iter()
             .filter(|entry| !before.contains(entry))

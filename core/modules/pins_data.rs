@@ -23,7 +23,7 @@ use dx_module_bazel::{Call, ModuleFile};
 use serde_json::Value;
 
 const REFRESH: &str =
-    "by //core/modules:pins_data; refresh with tools/dx run //core/modules:update_pins_data.";
+    "by //core/modules:pins_data; refresh with dx run //core/modules:update_pins_data.";
 
 const AGGREGATE: &str = "Generated from every dx_pins tag";
 

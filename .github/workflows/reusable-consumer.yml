@@ -228,20 +228,11 @@ jobs:
         uses: devhusdk/rules_dx/.github/actions/free-disk-report@bc34dc821bd34f237c54ec29b4ef85b0e5c2f800 # main
       - &preset-layers
         name: Write the Bazel preset layers
-        # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
+        # dx writes the gitignored .dx/bazelrc.
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BB_ARGS
-          if [ -s .dx/pins ] && [ -f tools/dx ]; then
-            export DX_LAUNCHER_BAZEL_FLAGS="$* $BAZEL_CONFIG"
-            launcher=(tools/dx)
-            if [ "$RUNNER_OS" = Windows ]; then
-              launcher=(env MSYS2_ARG_CONV_EXCL='*' cmd.exe /c 'tools\dx.cmd')
-            fi
-            "${launcher[@]}" completion bash > /dev/null
-          else
-            bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
-          fi
+          bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -285,7 +276,7 @@ jobs:
             logs="${RUNNER_TEMP:-/tmp}/dx-logs"
             mkdir -p "$reports" "$logs"
             read -ra args <<< "$dx_args"
-            ran="tools/dx $dx_args"
+            ran="dx $dx_args"
             read -ra tokens <<< "$dx_reports"
             for token in "${tokens[@]}"; do
               args+=(--report "${token%%=*}=$reports/${token#*=}")

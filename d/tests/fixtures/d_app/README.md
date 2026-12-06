@@ -5,7 +5,7 @@ A D command line program with three module directories and one DUB package,
 once the package is fetched.
 
 ```sh
-tools/dx test //d/tests/fixtures/d_app/...
+dx test //d/tests/fixtures/d_app/...
 bazel run //d/tests/fixtures/d_app/source
 ```
 

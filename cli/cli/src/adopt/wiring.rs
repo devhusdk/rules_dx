@@ -154,7 +154,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-wiring-preset-").unwrap();
         let root = scratch.path();
         let drift = test_support::drift_of(root);
-        assert!(drift.missing.contains(&"tools/dx".to_owned()), "{drift:?}");
+        assert!(drift.missing.contains(&"dx".to_owned()), "{drift:?}");
         assert_eq!(full_init(root).0, 0i32);
         assert!(
             test_support::drift_of(root).missing.is_empty(),
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(rerun_code, 0i32);
         assert_eq!(rerun_out, "wrote demo/.claude/settings.json\n");
         assert!(
-            rerun_err.contains("dx: demo/tools/dx (absent-only, left untouched)"),
+            rerun_err.contains("dx: demo/dx (absent-only, left untouched)"),
             "{rerun_err}"
         );
         assert!(!rerun_err.contains("add these hooks"), "{rerun_err}");
@@ -221,7 +221,7 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let applied = Applied {
             refused: vec![".envrc".to_owned()],
-            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
+            wrote: vec!["dx".to_owned(), "AGENTS.md".to_owned()],
         };
         let notes = vec!["a note".to_owned()];
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -256,7 +256,7 @@ mod tests {
         let inv = invocation(&["init", "--apply"]);
         let applied = Applied {
             refused: Vec::new(),
-            wrote: vec!["tools/dx".to_owned(), "AGENTS.md".to_owned()],
+            wrote: vec!["dx".to_owned(), "AGENTS.md".to_owned()],
         };
         let report = |result: Result<(), DxError>| {
             super::report(
@@ -279,7 +279,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-wiring-drift-").unwrap();
         let root = scratch.path();
         let fresh = test_support::drift_of(root);
-        assert!(fresh.missing.contains(&"tools/dx".to_owned()), "{fresh:?}");
+        assert!(fresh.missing.contains(&"dx".to_owned()), "{fresh:?}");
         for path in [".claude/settings.json", "AGENTS.md", "CLAUDE.md"] {
             assert!(
                 !fresh.missing.iter().any(|module| module == path),

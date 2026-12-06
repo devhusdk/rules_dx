@@ -9,29 +9,29 @@ Use `dx docs` to build your documentation site or the API reference of your libr
 Build every docs site, doc shard and API target in the repository:
 
 ```sh
-tools/dx docs
+dx docs
 ```
 
 Build one site, or everything under the current directory:
 
 ```sh
-tools/dx docs //lib:site
-tools/dx docs --here
+dx docs //lib:site
+dx docs --here
 ```
 
 Build and preview a site in your browser:
 
 ```sh
-tools/dx docs --serve --open
-tools/dx docs --serve --port 8080
-tools/dx docs --serve --host 0.0.0.0 --open //tools/docs/site:user_site
+dx docs --serve --open
+dx docs --serve --port 8080
+dx docs --serve --host 0.0.0.0 --open //tools/docs/site:user_site
 ```
 
 Stream JSON events, or pass options to Bazel after `--`:
 
 ```sh
-tools/dx docs --output=json
-tools/dx docs -- --config=ci
+dx docs --output=json
+dx docs -- --config=ci
 ```
 
 ## Usage
@@ -115,7 +115,7 @@ rust_docs_site(
 For other languages, declare a shard with the rule from the table, list it in `libraries` of `docs_site` from `@rules_dx//core:defs.bzl`, then build the site:
 
 ```sh
-tools/dx docs //lib:site
+dx docs //lib:site
 ```
 
 | Language | Load | Rule | Attributes |

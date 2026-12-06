@@ -105,7 +105,7 @@ jobs:
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name != 'push' || steps.base.outputs.sha != '') }}
         env:
           SINCE: ${{ github.event_name == 'push' && format('--since={0}', steps.base.outputs.sha) || '--base=HEAD^1' }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx build --affected "$SINCE" --output=json //... -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected "$SINCE" --output=json //... -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
       - name: List the lint tests of the affected targets, or all of them without a change list; dx leaves them out of wildcards for the other hosts
         run: |
           read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"
@@ -127,7 +127,7 @@ jobs:
           fi
           read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"
           mapfile -t targets < "$RUNNER_TEMP/lint_tests.txt"
-          DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx test "${targets[@]}" -- "${options[@]}" --config=clippy_lint --config=clippy_all_hosts --keep_going < /dev/null
+          DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx test "${targets[@]}" -- "${options[@]}" --config=clippy_lint --config=clippy_all_hosts --keep_going < /dev/null
   e2e-scope:
     name: e2e scope
     if: ${{ github.event.action != 'closed' }}
@@ -148,7 +148,7 @@ jobs:
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
       - name: List the changes that reach the files the consumer reads
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" tools/dx build --affected --base=HEAD^1 --output=json //:module_srcs -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //:module_srcs -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
       - name: Decide whether the consumer runs
         id: decide
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
@@ -177,7 +177,7 @@ jobs:
       - name: Use the Bazel version of this checkout
         run: echo "USE_BAZEL_VERSION=$(cat ../.bazelversion)" >> "$GITHUB_ENV"
       - name: Write the consumer's .dx and rules_dx wiring with the dx of this checkout
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
       - name: Fail if dx generate changed or added a consumer file git keeps
         uses: ./.github/actions/assert-clean-tree
         with:
@@ -185,9 +185,9 @@ jobs:
       - name: Test every target
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel test "${options[@]}" --remote_download_outputs=minimal //...
       - name: Fail when a consumer loads an internal .bzl
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd internal_bzl && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- fails "is not visible for loading" internal_bzl build //:all && (cd internal_bzl && bazel shutdown)
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd internal_bzl && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- fails "is not visible for loading" internal_bzl build //:all && (cd internal_bzl && bazel shutdown)
       - name: Warn once when a dependency sets a root-only tag
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd root_only_tag && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- warns-once "module 'mid' sets python.toolchain(...), which is ignored" root_only_tag query --color=no --curses=no @@rules_dx++python+dx_python_toolchains//:all && (cd root_only_tag && bazel shutdown)
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd root_only_tag && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- warns-once "module 'mid' sets python.toolchain(...), which is ignored" root_only_tag query --color=no --curses=no @@rules_dx++python+dx_python_toolchains//:all && (cd root_only_tag && bazel shutdown)
       - name: Run dx check
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//dx/launch:dx -- check -- "${options[@]}"
   nightly-failed:

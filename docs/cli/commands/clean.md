@@ -58,7 +58,7 @@ It keeps:
 - `fuzz/`: your crash reproducers.
 - `bench/`: your benchmark baselines.
 - `advisory/`: it keeps `dx security --offline` working. Delete it by hand if you want it gone.
-- `launcher/`: the running `tools/dx` may be using it.
+- `launcher/`: the running `dx` may be using it.
 
 dx waits up to 10 seconds for the commit lock, `.dx/local/.commit.lock`. If another dx command still holds it, `dx clean` exits `1` and names that command. With `--bazel` or `--expunge`, dx runs Bazel after it removes the local entries.
 

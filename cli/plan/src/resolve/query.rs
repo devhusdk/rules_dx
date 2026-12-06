@@ -282,14 +282,14 @@ mod tests {
             ResolveError::QueryFailed {
                 label: "owners".to_owned(),
                 failure: QueryFailure::Launch {
-                    detail: "bazel: not found; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status"
+                    detail: "bazel: not found; install Bazelisk as `bazel`, then run dx status"
                         .to_owned(),
                 },
             }
         );
         assert_eq!(
             err.to_string(),
-            "query owners failed: could not launch Bazel: bazel: not found; run dx through tools/dx, which fetches a pinned Bazelisk, then run dx status"
+            "query owners failed: could not launch Bazel: bazel: not found; install Bazelisk as `bazel`, then run dx status"
         );
     }
 

@@ -405,6 +405,7 @@ REAL_SUBJECT_BY_CLASS = {
     "powershell": _real_aspect_subject,
     "rego": _real_aspect_subject,
     "rst": real_core_aspect_subject,
+    "shell": _real_aspect_subject,
     "ruby": real_ruby_aspect_subject,
     "rust": real_rust_aspect_subject,
     "scala": real_scala_aspect_subject,

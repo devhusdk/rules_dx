@@ -27,15 +27,19 @@ pub(crate) fn findings(
     ) else {
         return Vec::new();
     };
-    let tracked_paths: BTreeSet<String> = tracked
-        .split(|byte| *byte == 0)
-        .filter(|raw| !raw.is_empty())
-        .map(|raw| String::from_utf8_lossy(raw).into_owned())
-        .collect();
+    let tracked_paths = paths(&tracked);
     let mut found = pin_mismatch(workspace, &tracked_paths);
     let Ok(planned) = dx_generate::plan(workspace, &mut dx_adopt::detected_families) else {
         return found;
     };
+    let unstaged = git_output(
+        runner,
+        workspace,
+        "diff",
+        &["diff", "--relative", "--name-only", "-z", "--", ".dx"],
+    )
+    .ok()
+    .map(|out| paths(&out));
     for path in &tracked_paths {
         let Some(bytes) = planned.get(path) else {
             if rewritten.contains(path) {
@@ -43,16 +47,23 @@ pub(crate) fn findings(
             }
             continue;
         };
-        let staged = git_output(runner, workspace, "show", &["show", &format!(":./{path}")]).ok();
+        let staged = unstaged
+            .as_ref()
+            .is_some_and(|listed| !listed.contains(path));
         let on_disk = fs::read(workspace.join(path)).ok();
-        if staged.as_ref() != Some(bytes)
-            || on_disk.as_ref() != Some(bytes)
-            || rewritten.contains(path)
-        {
+        if !staged || on_disk.as_ref() != Some(bytes) || rewritten.contains(path) {
             found.push(drift(path, "differs from the generator output"));
         }
     }
     found
+}
+
+fn paths(listing: &[u8]) -> BTreeSet<String> {
+    listing
+        .split(|byte| *byte == 0)
+        .filter(|raw| !raw.is_empty())
+        .map(|raw| String::from_utf8_lossy(raw).into_owned())
+        .collect()
 }
 
 fn drift(path: &str, what: &str) -> DiagnosticEvent {
@@ -89,6 +100,7 @@ fn pin_mismatch(workspace: &Path, tracked: &BTreeSet<String>) -> Vec<DiagnosticE
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
     use core::time::Duration;
     use dx_plan::resolve::QueryResult;
     use dx_process_core::capture;
@@ -97,10 +109,16 @@ mod tests {
 
     const BASE: &str = ".dx/config/ruff/base.toml";
 
-    struct Git;
+    #[derive(Default)]
+    struct Git {
+        verbs: RefCell<Vec<String>>,
+    }
 
     impl QueryRunner for Git {
         fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.verbs
+                .borrow_mut()
+                .push(argv.get(1).cloned().unwrap_or_default());
             let mut command = Command::new(&argv[0]);
             let _unused1 = command.args(&argv[1..]).current_dir(cwd);
             let output = capture::run_captured(&mut command, Duration::from_secs(60))
@@ -138,7 +156,7 @@ mod tests {
     }
 
     fn rules(root: &Path, rewritten: &[String]) -> Vec<(Option<String>, Option<String>)> {
-        findings(root, &Git, rewritten)
+        findings(root, &Git::default(), rewritten)
             .into_iter()
             .map(|found| (found.rule, found.path))
             .collect()
@@ -176,6 +194,30 @@ mod tests {
         dx_test_scratch::write(root, BASE, "edited\n").unwrap();
         let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
         assert_eq!(rules(root, &[]), want);
+    }
+
+    #[test]
+    fn a_staged_edit_the_disk_no_longer_shows_is_drift() {
+        let scratch = committed();
+        let root = scratch.path();
+        let planned = fs::read(root.join(BASE)).unwrap();
+        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
+        let _unused12 = dx_test_scratch::git(root, root, &["add", BASE]).unwrap();
+        fs::write(root.join(BASE), planned).unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        assert_eq!(rules(root, &[]), want);
+    }
+
+    #[test]
+    fn the_check_runs_git_twice_whatever_the_file_count() {
+        let scratch = committed();
+        let root = scratch.path();
+        let runner = Git::default();
+        let found = findings(root, &runner, &[]);
+        assert!(found.is_empty(), "{found:?}");
+        let tracked = dx_test_scratch::git(root, root, &["ls-files", "--", ".dx"]).unwrap();
+        assert!(tracked.lines().count() > 2, "{tracked}");
+        assert_eq!(*runner.verbs.borrow(), ["ls-files", "diff"]);
     }
 
     #[test]

@@ -88,6 +88,16 @@ fn run(args: &[String]) -> io::Result<i32> {
         "check" => check(files),
         "single" if files.len() > 1 => Ok(2),
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
+        "noisy" => {
+            writeln!(io::stderr(), "warning: noisy")?;
+            rewrite(files, str::to_ascii_uppercase)
+        }
+        "crash" => {
+            let mut err = io::stderr().lock();
+            writeln!(err, "\u{1b}[1mAn error occurred while Style/Foo cop was inspecting a.toml.\u{1b}[0m")?;
+            writeln!(err, "  3 errors occurred:  ")?;
+            Ok(1)
+        }
         "flip" => rewrite(files, flip),
         "list" => list(files),
         "stat" => stat(files),

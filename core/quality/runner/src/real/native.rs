@@ -613,6 +613,24 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
     SplitCheck {
         each_file: true,
+        id: "swift_format",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution(
+                    "swift_format",
+                    "swift_format checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::swift_format_check(
+                &input.tool.binary,
+                file,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
         id: "latexindent",
         invocation: Some(|input| {
             let [file] = input.refs else {

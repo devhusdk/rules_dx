@@ -2,7 +2,6 @@ use std::ffi::OsStr;
 
 use quality_adapter::commands;
 use quality_adapter::exec::MirrorContents;
-use quality_adapter::parsers::common::rubocop_crash;
 
 use crate::StageSpec;
 use quality_adapter::launch::ResolvedTool;
@@ -47,25 +46,30 @@ enum FixConfig {
     Required,
 }
 
-type CrashFinder = fn(&[u8]) -> Option<String>;
-
 struct FixSpec {
     config: FixConfig,
-    crash_stderr: Option<CrashFinder>,
+    crash: &'static [&'static str],
     keep_exit_one: bool,
     tool: &'static str,
 }
 
+/// Stderr lines that mean rubocop crashed in a cop; an inspecting line names the crash before a summary line does.
+const RUBOCOP_CRASH: &[&str] = &[
+    "*An error occurred while * cop was inspecting *",
+    "# error occurred:",
+    "# errors occurred:",
+];
+
 const RUFF_LINT_SPEC: FixSpec = FixSpec {
     config: FixConfig::Optional,
-    crash_stderr: None,
+    crash: &[],
     keep_exit_one: true,
     tool: "ruff",
 };
 
 const RUFF_FORMAT_SPEC: FixSpec = FixSpec {
     config: FixConfig::Optional,
-    crash_stderr: None,
+    crash: &[],
     keep_exit_one: false,
     tool: "ruff",
 };
@@ -73,259 +77,259 @@ const RUFF_FORMAT_SPEC: FixSpec = FixSpec {
 const FIX_SPECS: &[FixSpec] = &[
     FixSpec {
         config: FixConfig::Buildifier,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "buildifier",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "taplo",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "tombi",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "google_java_format",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "ktfmt",
     },
     FixSpec {
         config: FixConfig::BiomeDir,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "biome",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "prettier",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "remark",
     },
     FixSpec {
         config: FixConfig::Required,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: true,
         tool: "eslint",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "scalafmt",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "csharpier",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "fantomas",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "buf",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "clang_format",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "gofumpt",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "qmlformat",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "cue",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "jsonnetfmt",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "latexindent",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "topiary",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "typstyle",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "dart",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "julia_format",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "zig_fmt",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "nixfmt",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "ormolu",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "bicep",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "opa",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "pkl",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "modfmt",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "terraform",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "gersemi",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "docstrfmt",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "mbake",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "stylua",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "yamlfmt",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "shfmt",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: Some(rubocop_crash),
+        crash: RUBOCOP_CRASH,
         keep_exit_one: true,
         tool: "rubocop",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: true,
         tool: "djlint",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "psscriptanalyzer",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "deadnix",
     },
     FixSpec {
         config: FixConfig::None,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "keep_sorted",
     },
     FixSpec {
         config: FixConfig::Optional,
-        crash_stderr: None,
+        crash: &[],
         keep_exit_one: false,
         tool: "typos",
     },
@@ -580,10 +584,12 @@ pub(super) struct SplitFix {
     pub accept: Vec<i32>,
     pub batch_budget: usize,
     pub cell_sources: bool,
+    pub crash: Vec<String>,
     pub invocation: Invocation,
     pub match_newlines: bool,
     pub outputs_only: bool,
     pub placeholders: Vec<String>,
+    pub quiet_stderr: bool,
 }
 
 /// The files one fixer spawn rewrites; `dirs` stands in for the source roots a fixer otherwise derives from `batch`.
@@ -694,18 +700,18 @@ pub(super) fn split_fix(
     scratch: &Scratch,
 ) -> Result<Option<SplitFix>, RunnerError> {
     let route = fix_route(tool_id, tool, capability)?;
-    let (accept, extensions) = match route {
+    let (accept, crash, extensions, quiet_stderr) = match route {
         Route::Keep => return Ok(None),
-        Route::Rustfmt => (vec![0i32], route.placeholder_extensions()),
+        Route::Rustfmt => (vec![0i32], &[][..], route.placeholder_extensions(), false),
         Route::Rewrite(_) if tool_id == "notebook_outputs" => {
-            (vec![0i32], route.placeholder_extensions())
+            (vec![0i32], &[][..], route.placeholder_extensions(), false)
         }
         Route::Spec {
             format,
             placeholders,
-        } => match fix_spec(tool_id, format).filter(|spec| spec.crash_stderr.is_none()) {
-            Some(spec) if spec.keep_exit_one => (vec![0i32, 1i32], placeholders),
-            Some(_) => (vec![0i32], placeholders),
+        } => match fix_spec(tool_id, format) {
+            Some(spec) if spec.keep_exit_one => (vec![0i32, 1i32], spec.crash, placeholders, false),
+            Some(spec) => (vec![0i32], spec.crash, placeholders, false),
             None => {
                 return Err(execution(
                     tool_id,
@@ -713,13 +719,11 @@ pub(super) fn split_fix(
                 ));
             }
         },
-        Route::Scalafix
-        | Route::AnsibleLint
-        | Route::Sqlfluff
-        | Route::SwiftFormat
-        | Route::Perltidy
-        | Route::MixFormat
-        | Route::Rewrite(_) => {
+        Route::Scalafix => (vec![0i32, 64i32], &[][..], &[][..], false),
+        Route::AnsibleLint => (vec![0i32, 2i32, 8i32], &[][..], &[][..], false),
+        Route::SwiftFormat | Route::Perltidy => (vec![0i32], &[][..], &[][..], false),
+        Route::MixFormat | Route::Rewrite(_) => (vec![0i32], &[][..], &[][..], true),
+        Route::Sqlfluff => {
             return Err(execution(
                 tool_id,
                 format!("{tool_id} fixes have no split plan"),
@@ -739,12 +743,14 @@ pub(super) fn split_fix(
         accept,
         batch_budget,
         cell_sources: splices_cells(tool_id),
+        crash: crash.iter().map(|&line| line.to_owned()).collect(),
         invocation,
         match_newlines: keeps_source_newlines(tool_id),
         outputs_only: tool_id == "notebook_outputs",
         placeholders: placeholders_except(&[], known, extensions)
             .into_keys()
             .collect(),
+        quiet_stderr,
     }))
 }
 
@@ -940,20 +946,7 @@ impl RealBackend {
         scratch: &Scratch,
     ) -> Result<Invocation, RunnerError> {
         let config = self.config_abs(tool_id, tool, scratch)?;
-        let roots = super::staging::ansible_collections_roots(
-            tool.tool_files.iter().map(|(rel, _)| rel.as_str()),
-        )
-        .map_err(|detail| execution(tool_id, detail))?;
-        let mut collections = Vec::with_capacity(roots.len());
-        for root in &roots {
-            collections.push(if root.is_empty() {
-                scratch.root().to_path_buf()
-            } else {
-                scratch
-                    .resolve(Path::new(root))
-                    .map_err(|err| execution(tool_id, format!("collections root: {err}")))?
-            });
-        }
+        let collections = Self::ansible_collection_dirs(tool_id, tool, scratch)?;
         let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
         let context = commands::AnsibleLintContext {
             config: config.as_deref(),
@@ -1328,8 +1321,7 @@ impl RealBackend {
             Route::Keep | Route::Sqlfluff => Outcome::Kept,
             Route::Spec { format, .. } => {
                 let crash = fix_spec(tool_id, format)
-                    .and_then(|spec| spec.crash_stderr)
-                    .and_then(|find| find(&out.stderr));
+                    .and_then(|spec| quality_exec::crash_line(spec.crash, &out.stderr));
                 let keep_exit_one =
                     fix_spec(tool_id, format).is_some_and(|spec| spec.keep_exit_one);
                 if let Some(crash) = crash {

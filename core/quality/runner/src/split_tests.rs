@@ -842,6 +842,121 @@ fn lychee_stages_markdown_siblings_as_context() {
     );
 }
 
+struct FixRoute {
+    accept: &'static [i32],
+    capability: &'static str,
+    class: &'static str,
+    file: &'static str,
+    id: &'static str,
+    quiet_stderr: bool,
+}
+
+const FIX_ROUTES: &[FixRoute] = &[
+    FixRoute {
+        accept: &[0, 2, 8],
+        capability: "lint",
+        class: "ansible",
+        file: "a.yml",
+        id: "ansible_lint",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "erlang",
+        file: "a.erl",
+        id: "erlfmt",
+        quiet_stderr: true,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "elixir",
+        file: "a.ex",
+        id: "mix_format",
+        quiet_stderr: true,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "perl",
+        file: "a.pl",
+        id: "perltidy",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0, 1],
+        capability: "format",
+        class: "ruby",
+        file: "a.rb",
+        id: "rubocop",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0, 1],
+        capability: "lint",
+        class: "ruby",
+        file: "a.rb",
+        id: "rubocop",
+        quiet_stderr: false,
+    },
+    FixRoute {
+        accept: &[0],
+        capability: "format",
+        class: "swift",
+        file: "a.swift",
+        id: "swift_format",
+        quiet_stderr: false,
+    },
+];
+
+#[test]
+fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
+    for route in FIX_ROUTES {
+        let tool = Tool {
+            class: route.class,
+            file: route.file,
+            id: route.id,
+        };
+        let (_dir, root, request) = tool_request(&tool, route.capability, "");
+        let (_plan, planned) = planned_from(&root, &request);
+        let fix = planned.stages[0].fix.as_ref().unwrap();
+        let label = format!("{} {}", route.id, route.capability);
+        assert_eq!(fix.accept, route.accept, "{label} accept");
+        assert_eq!(fix.quiet_stderr, route.quiet_stderr, "{label} quiet_stderr");
+        assert_eq!(!fix.crash.is_empty(), route.id == "rubocop", "{label} crash");
+    }
+}
+
+#[test]
+fn the_planned_rubocop_crash_patterns_find_what_the_check_parser_finds() {
+    let tool = Tool {
+        class: "ruby",
+        file: "a.rb",
+        id: "rubocop",
+    };
+    let (_dir, root, request) = tool_request(&tool, "format", "");
+    let (_plan, planned) = planned_from(&root, &request);
+    let crash = &planned.stages[0].fix.as_ref().unwrap().crash;
+    let samples: &[&[u8]] = &[
+        b"",
+        b"warning: nothing wrong\n",
+        b"\x1b[1mAn error occurred while Style/Foo cop was inspecting a.rb:3:1.\x1b[0m\n2 errors occurred:\n",
+        b"  1 error occurred:  \nAn error occurred while Layout/Bar cop was inspecting b.rb.\n",
+        b"3 errors occurred:\n",
+        b"x errors occurred:\n10 errors found\n",
+        b"An error occurred while loading config\n",
+    ];
+    for sample in samples {
+        assert_eq!(
+            quality_exec::crash_line(crash, sample),
+            quality_adapter::parsers::common::rubocop_crash(sample),
+            "{}",
+            String::from_utf8_lossy(sample)
+        );
+    }
+}
+
 #[test]
 fn notebook_outputs_plans_an_outputs_only_fix_and_parses_a_clean_check() {
     let clean_notebook =
@@ -1260,7 +1375,6 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
 }
 
 const FULL_RUNNER_ONLY: &[&str] = &[
-    "ansible_lint",
     "avro_tools",
     "buf",
     "capnp",
@@ -1270,7 +1384,6 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "detekt",
     "dialyzer",
     "elvis",
-    "erlfmt",
     "fantomas",
     "flatc",
     "fortitude",
@@ -1281,19 +1394,15 @@ const FULL_RUNNER_ONLY: &[&str] = &[
     "kubeconform",
     "luals",
     "markdown_check",
-    "mix_format",
-    "perltidy",
     "phpcs",
     "pkl_lsp",
     "psscriptanalyzer",
     "qmllint",
     "redocly",
     "regal",
-    "rubocop",
     "scalafix",
     "spotbugs",
     "sqlfluff",
-    "swift_format",
     "terraform",
     "tflint",
     "thrift",

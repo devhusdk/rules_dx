@@ -841,6 +841,54 @@ fn lint_family(
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     SplitCheck {
         each_file: false,
+        id: "erlfmt",
+        invocation: Some(|input| Ok(commands::erlfmt_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "mix_format",
+        invocation: Some(|input| {
+            Ok(commands::mix_format_check(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: true,
+        id: "perltidy",
+        invocation: Some(|input| {
+            let [file] = input.refs else {
+                return Err(execution(
+                    "perltidy",
+                    "perltidy checks one file per spawn".to_owned(),
+                ));
+            };
+            Ok(commands::perltidy_check(
+                &input.tool.binary,
+                file,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
+        id: "rubocop",
+        invocation: Some(|input| {
+            Ok(if input.capability == "format" {
+                commands::rubocop_format_check(&input.tool.binary, input.refs, input.config)
+            } else {
+                commands::rubocop_check(&input.tool.binary, input.refs, input.config)
+            })
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
+        each_file: false,
         id: "phpstan",
         invocation: Some(|input| {
             Ok(phpstan_setup(

@@ -563,7 +563,11 @@ impl Engine<'_> {
         files: &[String],
     ) -> Result<bool, ExecError> {
         let (_args, out) = self.spawn(tool, &fix.command, &session.scratch, files)?;
-        let accepted = out.code.is_some_and(|code| fix.accept.contains(&code));
+        if let Some(line) = crash_line(&fix.crash, &out.stderr) {
+            return Err(failed(tool, format!("fixer crashed: {line}")));
+        }
+        let accepted = out.code.is_some_and(|code| fix.accept.contains(&code))
+            && !(fix.quiet_stderr && !out.stderr.is_empty());
         if fix.outputs_only && !accepted {
             return Err(failed(
                 tool,
@@ -623,6 +627,55 @@ fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
             .map_err(|err| failed(tool, format!("create dir {}: {err}", parent.display())))?;
     }
     fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
+}
+
+/// The first pattern, in order, that a stderr line matches, as that trimmed line without ANSI escapes.
+#[inline]
+#[must_use]
+pub fn crash_line<P: AsRef<str>>(patterns: &[P], stderr: &[u8]) -> Option<String> {
+    let lines: Vec<Vec<char>> = String::from_utf8_lossy(stderr)
+        .lines()
+        .map(|line| strip_ansi(line).trim().chars().collect())
+        .collect();
+    patterns.iter().find_map(|pattern| {
+        let pattern: Vec<char> = pattern.as_ref().chars().collect();
+        lines
+            .iter()
+            .find(|line| glob(&pattern, line))
+            .map(|line| line.iter().collect())
+    })
+}
+
+fn strip_ansi(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
+            let _bracket = chars.next();
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn glob(pattern: &[char], text: &[char]) -> bool {
+    match pattern.split_first() {
+        None => text.is_empty(),
+        Some((&'*', rest)) => (0..=text.len()).any(|skip| text.get(skip..).is_some_and(|tail| glob(rest, tail))),
+        Some((&'#', rest)) => {
+            let digits = text.iter().take_while(|ch| ch.is_ascii_digit()).count();
+            (1..=digits).any(|take| text.get(take..).is_some_and(|tail| glob(rest, tail)))
+        }
+        Some((want, rest)) => text
+            .split_first()
+            .is_some_and(|(have, tail)| have == want && glob(rest, tail)),
+    }
 }
 
 fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {

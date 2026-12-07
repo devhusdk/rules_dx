@@ -16,7 +16,6 @@ load("//zig:defs.bzl", "zig_binary")
 rust_binary(
     name = "hello",
     srcs = ["hello.rs"],
-    tags = ["manual"],
 )
 
 oci_image_from_binary(
@@ -43,7 +42,6 @@ oci_image_from_binary(
 go_binary(
     name = "hello_go",
     srcs = ["hello.go"],
-    tags = ["manual"],
 )
 
 oci_image_from_binary(
@@ -54,21 +52,19 @@ oci_image_from_binary(
 cc_binary(
     name = "hello_cc",
     srcs = ["hello.c"],
-    tags = ["manual"],
 )
 
 oci_image_from_binary(
     name = "image_cc",
     base = "cc",
     binary = ":hello_cc",
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 zig_binary(
     name = "hello_zig",
     srcs = ["hello.zig"],
     main = "hello.zig",
-    tags = ["manual"],
 )
 
 oci_image_from_binary(
@@ -80,7 +76,6 @@ python_binary(
     name = "hello_py",
     srcs = ["hello.py"],
     main = "hello.py",
-    tags = ["manual"],
 )
 
 oci_image_from_binary(
@@ -93,8 +88,7 @@ oci_image_from_binary(
 java_binary(
     name = "hello_java",
     srcs = ["Hello.java"],
-    main_class = "Hello",
-    tags = ["manual"],
+    main_class = "image_demo.Hello",
 )
 
 oci_image_from_binary(
@@ -106,7 +100,6 @@ oci_image_from_binary(
 js_binary(
     name = "hello_node",
     entry_point = "hello.js",
-    tags = ["manual"],
 )
 
 oci_image_from_binary(
@@ -119,7 +112,6 @@ oci_image_from_binary(
 csharp_binary(
     name = "hello_dotnet",
     srcs = ["Hello.cs"],
-    tags = ["manual"],
     target_frameworks = ["net10.0"],
 )
 
@@ -127,7 +119,7 @@ oci_image_from_binary(
     name = "image_dotnet",
     base = "dotnet",
     binary = ":hello_dotnet",
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -136,7 +128,7 @@ oci_image_from_binary(
     binary = ":hello_py",
     main = "deploy/private/image_demo/hello.py",
     runtime = True,
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -144,7 +136,7 @@ oci_image_from_binary(
     base = "java",
     binary = ":hello_java",
     runtime = True,
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -153,7 +145,7 @@ oci_image_from_binary(
     binary = ":hello_node",
     main = "deploy/private/image_demo/hello.js",
     runtime = True,
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 oci_image_from_binary(
@@ -161,7 +153,7 @@ oci_image_from_binary(
     base = "dotnet",
     binary = ":hello_dotnet",
     runtime = True,
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 real_source_target(

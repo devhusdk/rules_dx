@@ -5,7 +5,11 @@ swift_library(
     name = "phone",
     srcs = ["PhoneApp.swift"],
     module_name = "phone",
-    tags = ["manual"],
+    target_compatible_with = select({
+        "@platforms//os:ios": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     visibility = ["//visibility:public"],
 )
 
@@ -14,6 +18,10 @@ apple_ios_app(
     bundle_id = "com.example.phone",
     entry = ":phone",
     platform = "@rules_dx//apple:ios_sim_arm64",
-    tags = ["manual"],
+    target_compatible_with = select({
+        "@platforms//os:ios": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     version = "1.0",
 )

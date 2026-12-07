@@ -5,7 +5,7 @@ swift_library(
     name = "desk",
     srcs = ["DeskApp.swift"],
     module_name = "desk",
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//visibility:public"],
 )
 
@@ -13,6 +13,6 @@ apple_macos_app(
     name = "desk_app",
     bundle_id = "com.example.desk",
     entry = ":desk",
-    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
     version = "1.0",
 )

@@ -195,7 +195,7 @@ _jars_for_platform = rule(
     },
 )
 
-def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx//deploy:linux_amd64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None):
+def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx//deploy:linux_amd64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
     """Builds an OCI image holding binary and its runfiles under /app."""
     if not main and type(binary) == "string":
         main = image_default_main(base, binary, native.package_name())
@@ -273,6 +273,7 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
             env = env,
             tags = tags or [],
             tars = layers,
+            target_compatible_with = target_compatible_with,
             testonly = testonly,
             user = "65532",
             visibility = visibility if single else None,
@@ -283,6 +284,7 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
             image = image,
             structure_tests = structure_tests,
             tags = tags,
+            target_compatible_with = target_compatible_with,
             testonly = testonly,
         )
         images.append(image)
@@ -292,6 +294,7 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
         image = images[0],
         repo_tags = [name + ":latest"],
         tags = tags or [],
+        target_compatible_with = target_compatible_with,
         testonly = testonly,
         visibility = visibility,
     )
@@ -303,6 +306,7 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
         name = name,
         images = images,
         tags = tags or [],
+        target_compatible_with = target_compatible_with,
         testonly = testonly,
         visibility = visibility,
     )

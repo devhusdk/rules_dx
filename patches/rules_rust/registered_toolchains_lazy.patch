@@ -94,3 +94,32 @@ diff --git a/rust/rustfmt/BUILD.bazel b/rust/rustfmt/BUILD.bazel
 +    actual = "@@//rust/toolchain:rustfmt",
 +    visibility = ["//visibility:public"],
  )
+diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.bzl
+--- a/rust/private/repository_utils.bzl
++++ b/rust/private/repository_utils.bzl
+@@ -600,6 +600,17 @@ def BUILD_for_rustdoc_toolchain(name, rustdoc, rust_toolchain):
+         rust_toolchain = rust_toolchain,
+     )
+ 
++# Bazel cannot filter toolchains by an alias type, so those naming one land in every type's list.
++REAL_TOOLCHAIN_TYPES = {
++    "@rules_rust//cargo:toolchain_type": "@@//rust/toolchain:cargo",
++    "@rules_rust//rust:toolchain": "@@//rust/toolchain:rust",
++    "@rules_rust//rust:toolchain_type": "@@//rust/toolchain:rust",
++    "@rules_rust//rust/clippy:toolchain_type": "@@//rust/toolchain:clippy",
++    "@rules_rust//rust/rust_analyzer:toolchain_type": "@@//rust/toolchain:rust_analyzer",
++    "@rules_rust//rust/rustdoc:toolchain_type": "@@//rust/toolchain:rustdoc",
++    "@rules_rust//rust/rustfmt:toolchain_type": "@@//rust/toolchain:rustfmt",
++}
++
+ _build_file_for_toolchain_template = """\
+ toolchain(
+     name = "{name}",
+@@ -620,6 +631,7 @@ def BUILD_for_toolchain(
+         target_compatible_with,
+         exec_compatible_with):
+     target_settings_value = "target_settings = {},".format(json.encode(target_settings)) if target_settings else "# target_settings = []"
++    toolchain_type = REAL_TOOLCHAIN_TYPES.get(toolchain_type, toolchain_type)
+ 
+     return _build_file_for_toolchain_template.format(
+         name = name,

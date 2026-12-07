@@ -35,7 +35,6 @@ rust_library(
         normal = True,
     ) + [
         "//cli/ecosystems:dx_ecosystems",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//tools/docs/ir/ir:documentation_ir",
         "@crates//:serde_json",
@@ -83,7 +82,6 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/ecosystems:dx_ecosystems",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",

@@ -2,7 +2,7 @@ use crate::{
     ActionCounts, BuildFailureEvent, CapabilityEvent, ChangeEffect, ChangeEvent, ChangeKind,
     ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, DiagnosticEvent, EVENTS, Edit,
     Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FindingRecord,
-    FinishedCounts, GenerationDetail, NoticeEvent, Origin, OwnedFileEvent, PackageRef,
+    FinishedCounts, GenerationDetail, NoticeEvent, Origin, OwnedFileEvent, PackageRef, PhaseWall,
     PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, Severity, SlotEvent,
     StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, build_failure_event,
     capability_event, change_event, changed_line_coverage_event, command_finished, command_started,
@@ -50,10 +50,16 @@ fn started() -> Value {
 fn finished() -> Value {
     let counts = FinishedCounts {
         actions: Some(ActionCounts::default()),
+        bes_url: Some("https://app.example.com/i/abc".to_owned()),
         changes: Some([1, 2]),
         diagnostics: Some([1, 2, 3]),
         effects: Some([1, 0]),
         findings: None,
+        phases: vec![PhaseWall {
+            actions: Some(ActionCounts::default()),
+            phase: "test".to_owned(),
+            wall_ms: 1500,
+        }],
         results_complete: Some(true),
         run_id: Some("r1".to_owned()),
         tests: Some(TestCounts::default()),

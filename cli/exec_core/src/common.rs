@@ -3,11 +3,12 @@
 mod tests;
 use crate::bazel_hint;
 use crate::guidance;
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use core::fmt;
 use core::fmt::Display;
 use core::fmt::Formatter;
 use core::str;
+use core::time::Duration;
 use dx_apply::{FileSystem as _, RealFileSystem};
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
@@ -397,20 +398,60 @@ pub struct Env<'a> {
 }
 #[derive(Debug, Default)]
 /// The action tally.
-pub struct ActionTally(RefCell<Option<ActionCounts>>);
+pub struct ActionTally {
+    bes_shown: Cell<bool>,
+    bes_url: RefCell<Option<String>>,
+    phase: RefCell<Option<ActionCounts>>,
+    total: RefCell<Option<ActionCounts>>,
+}
 impl ActionTally {
+    /// The BES results URL, when a build reported one.
+    #[inline]
+    pub fn bes_url(&self) -> Option<String> {
+        self.bes_url.borrow().clone()
+    }
+
     /// Implements record.
     #[inline]
-    pub fn record(&self, counts: ActionCounts) {
-        let mut held = self.0.borrow_mut();
-        let total = held.take().unwrap_or_default() + counts;
-        *held = Some(total);
+    pub fn record(&self, counts: &ActionCounts) {
+        for cell in [&self.phase, &self.total] {
+            let mut held = cell.borrow_mut();
+            let sum = held.take().unwrap_or_default() + counts.clone();
+            *held = Some(sum);
+        }
+    }
+
+    /// Keeps the first BES results URL a build reports.
+    #[inline]
+    pub fn record_bes_url(&self, url: String) {
+        let mut held = self.bes_url.borrow_mut();
+        if held.is_none() {
+            *held = Some(url);
+        }
+    }
+
+    /// The counts recorded since the last call.
+    #[inline]
+    pub fn take_phase(&self) -> Option<ActionCounts> {
+        self.phase.borrow_mut().take()
+    }
+
+    /// The BES results URL, once: the first call after a build reported it.
+    #[inline]
+    pub fn take_unshown_bes_url(&self) -> Option<String> {
+        let url = self
+            .bes_url
+            .borrow()
+            .clone()
+            .filter(|_| !self.bes_shown.get());
+        self.bes_shown.set(self.bes_shown.get() || url.is_some());
+        url
     }
 
     /// Implements total.
     #[inline]
     pub fn total(&self) -> Option<ActionCounts> {
-        self.0.borrow().clone()
+        self.total.borrow().clone()
     }
 }
 /// The fs artifacts.
@@ -658,6 +699,13 @@ pub fn windows_env() -> Vec<(&'static str, String)> {
 /// Implements read actions.
 #[inline]
 pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
+    if tally.bes_url().is_none()
+        && let Some(url) = File::open(bep)
+            .ok()
+            .and_then(|file| dx_bep::collect_bes_url(BufReader::new(file)))
+    {
+        tally.record_bes_url(url);
+    }
     let file = File::open(bep).ok()?;
     let summary = dx_bep::collect_action_summary(BufReader::new(file))?;
     let counts = ActionCounts {
@@ -669,7 +717,7 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
         process_kinds: summary.process_kinds,
         process_total: summary.process_total,
     };
-    tally.record(counts.clone());
+    tally.record(&counts);
     Some(counts)
 }
 
@@ -686,6 +734,59 @@ pub fn print_actions(output: OutputMode, tally: &ActionTally, err: &mut dyn Writ
         dx_output::write_stderr(err, format_args!("dx: {line}\n"));
     }
     dx_output::write_stderr(err, format_args!("{}\n", actions_line(&counts)));
+}
+
+/// Wall time as `12.3s`, `2m14s` or `1h02m03s`.
+#[must_use]
+#[inline]
+pub fn wall_time(elapsed: Duration) -> String {
+    let seconds = elapsed.as_secs();
+    let minutes_total = seconds.div_euclid(60);
+    match (
+        minutes_total.div_euclid(60),
+        minutes_total.rem_euclid(60),
+        seconds.rem_euclid(60),
+    ) {
+        (0, 0, _) => format!("{:.1}s", elapsed.as_secs_f64()),
+        (0, minutes, rest) => format!("{minutes}m{rest:02}s"),
+        (hours, minutes, rest) => format!("{hours}h{minutes:02}m{rest:02}s"),
+    }
+}
+
+/// One line for a finished phase: `phase test: 2m14s, 12 processes: 10 remote cache hit, 2 local.`.
+#[must_use]
+#[inline]
+pub fn phase_line(label: &str, elapsed: Duration, counts: Option<&ActionCounts>) -> String {
+    let processes = counts
+        .and_then(ActionCounts::processes_line)
+        .map(|line| format!(", {}", line.trim_end_matches('.')))
+        .unwrap_or_default();
+    format!("dx: phase {label}: {}{processes}", wall_time(elapsed))
+}
+
+/// Prints the BES results URL once, then the phase line, unless output is quiet or JSON.
+///
+/// Returns the process counts of the phase.
+#[inline]
+pub fn print_phase(
+    output: OutputMode,
+    tally: &ActionTally,
+    (label, elapsed): (&str, Duration),
+    err: &mut dyn Write,
+) -> Option<ActionCounts> {
+    let counts = tally.take_phase();
+    let unshown = tally.take_unshown_bes_url();
+    if !dx_output::dx_text_visible(&output) {
+        return counts;
+    }
+    if let Some(url) = unshown {
+        dx_output::write_stderr(err, format_args!("dx: BES results: {url}\n"));
+    }
+    dx_output::write_stderr(
+        err,
+        format_args!("{}\n", phase_line(label, elapsed, counts.as_ref())),
+    );
+    counts
 }
 
 fn actions_line(counts: &ActionCounts) -> String {

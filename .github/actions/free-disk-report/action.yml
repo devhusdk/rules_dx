@@ -9,6 +9,8 @@ runs:
         state="$RUNNER_TEMP/dx-free-disk"
         [ -f "$state/pid" ] || exit 0
         pid="$(cat "$state/pid")"
+        echo "disk at the end of the main step"
+        df -h /
         while kill -0 "$pid" 2>/dev/null; do sleep 1; done
         cat "$state/log"
         status="$(cat "$state/status" 2>/dev/null || echo "no status")"

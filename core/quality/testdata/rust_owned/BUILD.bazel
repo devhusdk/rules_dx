@@ -34,6 +34,7 @@ rust_library(
     name = "pedantic",
     srcs = ["pedantic.rs"],
     edition = "2021",
+    tags = ["manual"],
 )
 
 rust_library(

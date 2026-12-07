@@ -1,9 +1,7 @@
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_syntax::parse_clang_syntax;
 use quality_adapter::parsers::clang_tidy::parse_clang_tidy;
-use quality_adapter::parsers::common::{FileFinding, ParseError};
 use quality_adapter::parsers::deadnix::parse_deadnix;
-use quality_adapter::parsers::djlint::parse_djlint;
 use quality_adapter::parsers::elixirc::parse_elixirc;
 use quality_adapter::parsers::erlc::parse_erlc;
 use quality_adapter::parsers::flang::parse_flang;
@@ -23,15 +21,17 @@ use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint_report};
 use quality_adapter::parsers::roslyn::{
     UNUSED_REFERENCE_RULE, parse_csc, parse_roslyn, parse_unused_references,
 };
-use quality_adapter::parsers::rubocop::parse_rubocop;
 use quality_adapter::parsers::rust::{parse_clippy, parse_rustc};
-use quality_adapter::parsers::shellcheck::parse_shellcheck;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swiftc::parse_swiftc;
-use quality_adapter::parsers::tsc::parse_tsc;
-use quality_adapter::parsers::yamllint::parse_yamllint;
 use quality_adapter::parsers::zig_compile::parse_zig_compile;
 use quality_adapter::parsers::{jvm_unused_deps, rust_unused_deps};
+use quality_finding::common::{FileFinding, ParseError};
+use quality_parsers_markup::djlint::parse_djlint;
+use quality_parsers_markup::tsc::parse_tsc;
+use quality_parsers_markup::yamllint::parse_yamllint;
+use quality_parsers_scripting::rubocop::parse_rubocop;
+use quality_parsers_scripting::shellcheck::parse_shellcheck;
 
 use quality_result::proto::{BuildDep, Diagnostic, Severity};
 

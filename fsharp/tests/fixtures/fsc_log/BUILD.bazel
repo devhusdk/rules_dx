@@ -1,0 +1,40 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//fsharp:defs.bzl", "fsharp_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
+)
+
+fsc_logs(
+    name = "unused_logs",
+    dep = ":fsc_log",
+)
+
+rust_test(
+    name = "fsc_log_test",
+    srcs = ["fsc_log_test.rs"],
+    data = [":unused_logs"],
+    env = {"DX_FSC_LOG": "$(rootpath :unused_logs)"},
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@rules_dx//tools/testing:dx_testing"],
+)
+
+fsharp_library(
+    name = "fsc_log",
+    testonly = True,
+    # do not sort: F# compile order, dependencies first
+    srcs = ["Unused.fs"],
+)

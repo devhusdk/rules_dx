@@ -1,2 +1,4 @@
-all:
+all: build
+
+build:
 	@echo all

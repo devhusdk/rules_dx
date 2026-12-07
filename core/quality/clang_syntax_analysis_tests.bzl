@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/quality/testdata:all_languages.bzl", "real_cc_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 
@@ -25,7 +26,7 @@ def _windows_argv_impl(ctx):
         asserts.true(env, source != "", "empty source")
     return analysistest.end(env)
 
-_windows_argv_test = analysistest.make(
+_windows_argv_test = platform_analysistest(
     _windows_argv_impl,
     config_settings = {"//command_line_option:platforms": str(Label("@llvm//platforms:windows_x86_64"))},
     extra_target_under_test_aspects = [clang_syntax_aspect],
@@ -40,7 +41,7 @@ def _no_tidy_config_impl(ctx):
     asserts.true(env, "has no clang_tidy config" in info.tidy_error, info.tidy_error)
     return analysistest.end(env)
 
-_no_tidy_config_test = analysistest.make(
+_no_tidy_config_test = platform_analysistest(
     _no_tidy_config_impl,
 )
 
@@ -63,7 +64,7 @@ def _sourceless_impl(ctx):
     asserts.false(env, ClangSyntaxInfo in analysistest.target_under_test(env), "want no replay")
     return analysistest.end(env)
 
-_sourceless_test = analysistest.make(
+_sourceless_test = platform_analysistest(
     _sourceless_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -78,7 +79,7 @@ def _header_only_impl(ctx):
     asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
     return analysistest.end(env)
 
-_header_only_test = analysistest.make(
+_header_only_test = platform_analysistest(
     _header_only_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -92,7 +93,7 @@ def _header_only_cpp_impl(ctx):
     asserts.false(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want no C header parse in " + str(info.argv[0]))
     return analysistest.end(env)
 
-_header_only_cpp_test = analysistest.make(
+_header_only_cpp_test = platform_analysistest(
     _header_only_cpp_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -106,7 +107,7 @@ def _header_only_cpp_std_impl(ctx):
     asserts.true(env, ("-std=c++17" in info.argv[0] or "/std:c++17" in info.argv[0]), "want the target's C++ standard in " + str(info.argv[0]))
     return analysistest.end(env)
 
-_header_only_cpp_std_test = analysistest.make(
+_header_only_cpp_std_test = platform_analysistest(
     _header_only_cpp_std_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -120,7 +121,7 @@ def _header_only_c_api_impl(ctx):
     asserts.false(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want no C++ header parse in " + str(info.argv[0]))
     return analysistest.end(env)
 
-_header_only_c_api_test = analysistest.make(
+_header_only_c_api_test = platform_analysistest(
     _header_only_c_api_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -134,7 +135,7 @@ def _forwarded_impl(ctx):
         asserts.false(env, source.endswith("generated.h"), "generated header replayed in " + str(info.sources))
     return analysistest.end(env)
 
-_forwarded_test = analysistest.make(
+_forwarded_test = platform_analysistest(
     _forwarded_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -157,7 +158,7 @@ def _without_cuda_impl(ctx):
     asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
     return analysistest.end(env)
 
-_without_cuda_test = analysistest.make(
+_without_cuda_test = platform_analysistest(
     _without_cuda_impl,
     config_settings = {"//command_line_option:extra_toolchains": [str(Label("//core/quality:" + _CUDA_UNAVAILABLE_TOOLCHAIN))]},
     extra_target_under_test_aspects = [clang_syntax_aspect],

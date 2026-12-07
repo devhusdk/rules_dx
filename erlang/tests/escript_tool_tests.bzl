@@ -21,7 +21,10 @@ _tool_subject = rule(
     implementation = _tool_subject_impl,
     doc = "Reports whether its tool is executable on macos_x86_64.",
     cfg = _move,
-    attrs = {"tool": attr.label(executable = True, cfg = "target", mandatory = True)},
+    attrs = {
+        "tool": attr.label(executable = True, cfg = "target", mandatory = True),
+        "_platform": attr.label(default = Label("//platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
+    },
 )
 
 def _exec_move_impl(_settings, _attr):
@@ -44,7 +47,10 @@ def _aspect_subject_impl(ctx):
 _aspect_subject = rule(
     implementation = _aspect_subject_impl,
     doc = "Applies erlc_aspect to its target with macos_x86_64 as the exec platform.",
-    attrs = {"target": attr.label(aspects = [erlc_aspect], cfg = _exec_move, mandatory = True)},
+    attrs = {
+        "target": attr.label(aspects = [erlc_aspect], cfg = _exec_move, mandatory = True),
+        "_platform": attr.label(default = Label("//platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
+    },
 )
 
 def escript_stub_tests(name, size):

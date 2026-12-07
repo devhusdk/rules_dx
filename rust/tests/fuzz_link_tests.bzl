@@ -1,6 +1,7 @@
 """Analysis tests for the link flags and platform support of rust_fuzz_test."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _SUBSYSTEM = "-Clink-arg=/SUBSYSTEM:CONSOLE"
 
@@ -20,7 +21,7 @@ def _subsystem_impl(ctx):
 def _platform(name):
     return {"//command_line_option:platforms": str(Label("//tools/platforms:" + name))}
 
-_windows_subsystem_test = analysistest.make(_subsystem_impl, config_settings = _platform("windows_x86_64"))
+_windows_subsystem_test = platform_analysistest(_subsystem_impl, config_settings = _platform("windows_x86_64"))
 
 SupportInfo = provider(doc = "Whether the fuzz sanitizer runtime is available.", fields = ["available"])
 
@@ -42,8 +43,8 @@ def _unavailable_impl(ctx):
     asserts.false(env, analysistest.target_under_test(env)[SupportInfo].available)
     return analysistest.end(env)
 
-_windows_x86_64_test = analysistest.make(_available_impl, config_settings = _platform("windows_x86_64"))
-_windows_arm64_test = analysistest.make(_unavailable_impl, config_settings = _platform("windows_arm64"))
+_windows_x86_64_test = platform_analysistest(_available_impl, config_settings = _platform("windows_x86_64"))
+_windows_arm64_test = platform_analysistest(_unavailable_impl, config_settings = _platform("windows_arm64"))
 
 def fuzz_link_tests(name, fuzz_target):
     """Checks rust_fuzz_test links as a console program on Windows x86_64 and that Windows arm64 has no fuzz sanitizer runtime."""

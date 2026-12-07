@@ -1,20 +1,20 @@
-use quality_adapter::commands;
 use quality_adapter::json_schema::{self, Filetype, declared_schema};
-use quality_adapter::launch::{LaunchError, ResolvedTool};
-use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
-use quality_adapter::parsers::common::FileFinding;
-use quality_adapter::parsers::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
-use quality_adapter::parsers::eslint::{parse_eslint, parse_graphql_eslint};
-use quality_adapter::parsers::gplint::parse_gplint;
-use quality_adapter::parsers::markdown::parse_markdown_findings;
-use quality_adapter::parsers::prettier::parse_prettier_check_with_sources;
-use quality_adapter::parsers::remark::parse_remark;
-use quality_adapter::parsers::stylelint::parse_stylelint;
-use quality_adapter::parsers::taplo::{
+use quality_commands::commands;
+use quality_commands::launch::{LaunchError, ResolvedTool};
+use quality_finding::common::FileFinding;
+use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
+use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
+use quality_parsers_markup::eslint::{parse_eslint, parse_graphql_eslint};
+use quality_parsers_markup::gplint::parse_gplint;
+use quality_parsers_markup::markdown::parse_markdown_findings;
+use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
+use quality_parsers_markup::remark::parse_remark;
+use quality_parsers_markup::stylelint::parse_stylelint;
+use quality_parsers_markup::taplo::{
     parse_taplo_format_check, parse_taplo_lint, taplo_schema_offline,
 };
-use quality_adapter::parsers::tombi::parse_tombi;
-use quality_adapter::parsers::vale::parse_vale;
+use quality_parsers_markup::tombi::parse_tombi;
+use quality_parsers_markup::vale::parse_vale;
 
 use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};

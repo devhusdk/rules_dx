@@ -1026,7 +1026,11 @@ fn verdict_at<'seen>(
                 return Some(true);
             }
             Seen::Foreign(ref other) => {
-                if other.mounts.iter().any(|mounted| mounted.reaches(&root, home)) {
+                if other
+                    .mounts
+                    .iter()
+                    .any(|mounted| mounted.reaches(&root, home))
+                {
                     return Some(true);
                 }
                 if other
@@ -1761,7 +1765,10 @@ mod tests {
         assert_eq!(verdict("/home"), Some(false));
         assert_eq!(verdict("/home/me"), Some(false));
         assert_eq!(verdict("/home/me/.cache/dx/worktrees/rules_dx"), Some(true));
-        assert_eq!(verdict("/home/me/.cache/dx/worktrees/rules_dx/3"), Some(true));
+        assert_eq!(
+            verdict("/home/me/.cache/dx/worktrees/rules_dx/3"),
+            Some(true)
+        );
     }
 
     #[test]

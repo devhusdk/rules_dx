@@ -1,7 +1,7 @@
 use super::*;
+use quality_runner::split;
 use serde_json::json;
 use std::fs;
-use quality_runner::split;
 use std::path;
 
 fn roots() -> Roots {

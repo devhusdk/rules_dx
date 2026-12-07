@@ -693,6 +693,8 @@ use_repo(apple_cc_configure, "local_config_apple_cc_toolchains")
 
 register_toolchains("@dx_cc_toolchains//:all")
 
+register_toolchains("//cc/private/toolchain/launcher:all")
+
 gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains", dev_dependency = True)
 gcc_toolchains.toolchain(
     name = "custom_gcc_x86_64",
@@ -1366,6 +1368,7 @@ dx_pins.archive(
         "//patches/rules_erlang:04_otp_tree.patch",
         "//patches/rules_erlang:05_windows_cover.patch",
         "//patches/rules_erlang:08_nif_profile_per_library.patch",
+        "//patches/rules_erlang:09_deterministic_escript.patch",
         "//patches/rules_erlang:toolchain_type_alias.patch",
     ],
     pins = "//erlang:pins.json",
@@ -3227,6 +3230,11 @@ crate.from_cargo(
         "//cli/codegen_shard:Cargo.toml",
         "//cli/generation_result:Cargo.toml",
         "//core/quality/adapter:Cargo.toml",
+        "//core/quality/adapter/commands:Cargo.toml",
+        "//core/quality/adapter/common:Cargo.toml",
+        "//core/quality/adapter/markup:Cargo.toml",
+        "//core/quality/adapter/preflight:Cargo.toml",
+        "//core/quality/adapter/scripting:Cargo.toml",
         "//javascript/private/quality/launcher:Cargo.toml",
         "//core/quality/manifest:Cargo.toml",
         "//core/quality/markdown:Cargo.toml",

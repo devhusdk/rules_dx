@@ -211,7 +211,6 @@ rust_test(
     srcs = ["client_rust_test.rs"],
     aliases = aliases(
         package_name = "api_spec/api_spec_tests",
-        normal = True,
         normal_dev = True,
     ),
     crate_name = "client_rust_test",
@@ -219,7 +218,6 @@ rust_test(
     target_compatible_with = _NEEDS_PROGENITOR,
     deps = [":petstore_client"] + all_crate_deps(
         package_name = "api_spec/api_spec_tests",
-        normal = True,
         normal_dev = True,
     ),
 )

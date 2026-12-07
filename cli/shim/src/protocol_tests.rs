@@ -115,7 +115,9 @@ fn unusable_modules_route_through_bazel() {
 #[test]
 fn the_rules_dx_repo_builds_from_source_and_never_uses_a_release() {
     let dep = module("1.2.3");
-    let dir = workspace(&format!("module(\n    name = \"rules_dx\",\n    version = \"0.0.1\",\n)\n{dep}"));
+    let dir = workspace(&format!(
+        "module(\n    name = \"rules_dx\",\n    version = \"0.0.1\",\n)\n{dep}"
+    ));
     let route = resolve_version(&env(&[]), dir.path()).expect("resolves");
     assert_eq!(route, Route::Bazel { own: true });
 }

@@ -35,7 +35,7 @@ _forward = rule(
     implementation = _forward_impl,
     doc = "Forwards the resolved Zig target of resolved built for platform.",
     attrs = {
-        "platform": attr.string(mandatory = True, doc = "Label of the target platform."),
+        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target platform."),
         "resolved": attr.label(cfg = _at_platform_transition, providers = [ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
     },
@@ -68,11 +68,14 @@ def zig_resolution_tests(name, size):
     tests = []
     for platform, abi, want in _CASES:
         case = "{}_{}_{}".format(name, platform, abi or "default")
-        constraints = PLATFORMS[platform]["constraints"] + (["//zig:abi_" + abi] if abi else [])
-        native.platform(name = case + "_platform", constraint_values = constraints)
+        label = "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows") else "")
+        if abi:
+            # An abi constraint makes a distinct constraint set, so it keeps its own platform.
+            native.platform(name = case + "_platform", constraint_values = PLATFORMS[platform]["constraints"] + ["//zig:abi_" + abi])
+            label = ":" + case + "_platform"
         _forward(
             name = case + "_subject",
-            platform = str(native.package_relative_label(":" + case + "_platform")),
+            platform = label,
             resolved = ":" + name + "_resolved",
             tags = ["manual"],
             testonly = True,

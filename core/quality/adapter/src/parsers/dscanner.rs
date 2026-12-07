@@ -101,7 +101,7 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::DSCANNER_FORMAT;
+    use quality_commands::commands::DSCANNER_FORMAT;
 
     const FIRST: &str = "/s/a.d";
     const SECOND: &str = "/s/b.d";

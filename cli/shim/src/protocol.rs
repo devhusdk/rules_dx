@@ -206,9 +206,11 @@ pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, 
     if let Some(own) = module_source(&text) {
         return Ok(Route::Bazel { own });
     }
-    Ok(module_version(&text).map_or(Route::Bazel { own: false }, |version| Route::Module {
-        version,
-    }))
+    Ok(
+        module_version(&text).map_or(Route::Bazel { own: false }, |version| Route::Module {
+            version,
+        }),
+    )
 }
 
 pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {

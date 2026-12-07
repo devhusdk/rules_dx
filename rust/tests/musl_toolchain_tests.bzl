@@ -1,6 +1,7 @@
 """Analysis tests for the Rust target triple the Linux platforms resolve to."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _TripleInfo = provider(doc = "The target triple of the resolved Rust toolchain.", fields = ["triple"])
 
@@ -18,7 +19,7 @@ def _make(platform, triple):
         asserts.equals(env, triple, analysistest.target_under_test(env)[_TripleInfo].triple)
         return analysistest.end(env)
 
-    return analysistest.make(
+    return platform_analysistest(
         _impl,
         config_settings = {
             "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),

@@ -109,6 +109,10 @@ A finding is `info`, `warning` or `error`. `--fail-on` fails the run when any fi
 
 The text `[tool/rule]` suffix is the tool name and its rule code, for example `ruff/F401`. JSON diagnostics carry them as separate `tool` and `rule` fields.
 
+### Clippy debt
+
+`dx lint` reads `clippy_debt.json` next to each Rust target's `BUILD.bazel`. For each target and clippy lint, a count at or under the entry for the host is not a finding and is not printed. With `--platforms`, the entries of the listed hosts apply. A count over the entry fails: every finding of that lint stays, and dx adds an error naming the target, the lint, the ledger count and the actual count. A lint with no entry is reported as usual.
+
 ### Silence one finding
 
 dx has no suppression of its own. Use the tool's native inline form:

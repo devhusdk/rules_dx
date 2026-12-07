@@ -19,11 +19,11 @@ use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, ex
 use crate::FileInput;
 use alloc::collections::BTreeSet;
 use core::str::from_utf8;
-use quality_adapter::api_spec_preflight;
-use quality_adapter::commands;
-use quality_adapter::launch::ResolvedTool;
-use quality_adapter::terraform_preflight;
+use quality_commands::commands;
+use quality_commands::launch::ResolvedTool;
 use quality_exec::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON};
+use quality_preflight::api_spec_preflight;
+use quality_preflight::terraform_preflight;
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -451,7 +451,7 @@ fn regal_steps(
             format!("read config: {} is not staged", config.display()),
         )
     })?;
-    quality_adapter::regal_preflight::check_config(&text(TOOL, "config", bytes)?)
+    quality_preflight::regal_preflight::check_config(&text(TOOL, "config", bytes)?)
         .map_err(|err| execution(TOOL, err))?;
     let relative: Vec<&Path> = files.iter().map(Path::new).collect();
     made.dirs.push(tokenized(

@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "NDK_RUNTIME_LIBS", "NDK_TOOL_SUFFIX")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 def _ld_lld_host(path):
     for host in sorted(NDK_PREBUILT.keys()):
@@ -27,7 +28,7 @@ def _ld_lld_runtime_libs_impl(ctx):
             asserts.true(env, len(found) > 0, "%s stages the %s ld.lld without %s" % (action.mnemonic, host, lib))
     return analysistest.end(env)
 
-_ld_lld_runtime_libs_test = analysistest.make(
+_ld_lld_runtime_libs_test = platform_analysistest(
     _ld_lld_runtime_libs_impl,
     config_settings = {
         "//command_line_option:platforms": [str(Label("//android:android_device"))],

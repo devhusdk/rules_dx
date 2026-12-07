@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load(":platform_analysistest.bzl", "platform_analysistest")
 
 visibility("public")
 
@@ -12,7 +13,7 @@ def _starlark_failure_impl(ctx):
 
 def failure_test_rule(config_settings = {}, extra_target_under_test_aspects = []):
     """Returns an expected-failure analysis test rule that applies `config_settings` and `extra_target_under_test_aspects`."""
-    return analysistest.make(
+    return platform_analysistest(
         _starlark_failure_impl,
         expect_failure = True,
         config_settings = dicts.add({"//command_line_option:collect_code_coverage": False}, config_settings),

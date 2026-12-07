@@ -36,6 +36,7 @@ def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, ext
     args = ctx.actions.args()
     inputs = srcs + dep_beams + [manifest]
     outputs = [json]
+    scratch = None
     if language == "elixir":
         scratch = ctx.actions.declare_directory(stem + ".beam_scratch")
         outputs.append(scratch)
@@ -75,4 +76,4 @@ def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, ext
         toolchain = None,
         progress_message = "Extracting " + language.capitalize() + " API docs for %{label}",
     )
-    return struct(shard = shard, json = json, manifest = manifest)
+    return struct(shard = shard, json = json, manifest = manifest, scratch = scratch)

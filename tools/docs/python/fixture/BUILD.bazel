@@ -1,5 +1,7 @@
 load("//python:defs.bzl", "python_library")
 load("//tools/docs/python:defs.bzl", "python_doc_shard", "python_docs")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -30,6 +32,14 @@ python_doc_shard(
     name = "mylib_docs",
     library = ":mylib",
     package = "mylib",
+)
+
+no_build_paths_test(
+    name = "griffe_paths_test",
+    size = "small",
+    output_groups = ["griffe_json"],
+    targets = [":mylib_docs"],
+    target_compatible_with = LINUX_X86_64,
 )
 
 python_library(

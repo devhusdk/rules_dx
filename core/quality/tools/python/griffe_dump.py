@@ -280,7 +280,20 @@ def dump(root: str, package: str, docstyle: str) -> str:
         "python": platform.python_version(),
         "module": module,
     }
-    return json.dumps(document, cls=_encoder(), full=True, sort_keys=True)
+    text = json.dumps(document, cls=_encoder(), full=True, sort_keys=True)
+    prefix = os.getcwd().rstrip(os.sep) + os.sep
+    return json.dumps(_relativize(json.loads(text), prefix), sort_keys=True)
+
+
+def _relativize(value: object, prefix: str) -> object:
+    """Return value with the working directory removed from every string that starts with it."""
+    if isinstance(value, str):
+        return value.removeprefix(prefix)
+    if isinstance(value, list):
+        return [_relativize(item, prefix) for item in value]
+    if isinstance(value, dict):
+        return {key: _relativize(item, prefix) for key, item in value.items()}
+    return value
 
 
 def _is_under(path: pathlib.Path, root: pathlib.Path) -> bool:

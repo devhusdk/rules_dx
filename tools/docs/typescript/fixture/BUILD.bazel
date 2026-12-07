@@ -1,5 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load("//typescript/private:defs.bzl", "dx_ts_project")
 
@@ -11,6 +13,13 @@ typescript_doc_shard(
     entry_points = ["src/index.ts"],
     package = "geometry",
     tsconfig = "tsconfig.json",
+)
+
+no_build_paths_test(
+    name = "typedoc_paths_test",
+    size = "small",
+    targets = [":geometry_docs_typedoc"],
+    target_compatible_with = LINUX_X86_64,
 )
 
 dx_ts_project(

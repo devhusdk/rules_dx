@@ -1,12 +1,13 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:material_ui/material_ui.dart';
 
 import 'l10n/app_localizations.dart';
 import 'src/home_page.dart';
 import 'src/parts_model.dart';
-
-import 'package:flutter_localizations/flutter_localizations.dart';
 
 /// Loads the model from the bundled items.
 Future<PartsModel> loadModel(AssetBundle bundle) async {
@@ -19,7 +20,7 @@ Future<PartsModel> loadModel(AssetBundle bundle) async {
 /// The parts app.
 class PartsApp extends StatelessWidget {
   /// Creates the app.
-  const PartsApp({super.key, required this.model, this.locale});
+  const new({super.key, required this.model, this.locale});
 
   /// The parts model.
   final PartsModel model;

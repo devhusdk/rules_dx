@@ -32,9 +32,11 @@ exports_files(
 
 _PUB = [
     "@dx_flutter_app_deps//:collection",
+    "@dx_flutter_app_deps//:cupertino_ui",
     "@dx_flutter_app_deps//:flutter",
     "@dx_flutter_app_deps//:flutter_localizations",
     "@dx_flutter_app_deps//:intl",
+    "@dx_flutter_app_deps//:material_ui",
 ]
 
 run_binary(
@@ -165,8 +167,8 @@ flutter_test(
     tags = ["block-network"],
     deps = [
         ":app",
-        "@dx_flutter_app_deps//:flutter",
         "@dx_flutter_app_deps//:flutter_test",
+        "@dx_flutter_app_deps//:material_ui",
     ],
 )
 

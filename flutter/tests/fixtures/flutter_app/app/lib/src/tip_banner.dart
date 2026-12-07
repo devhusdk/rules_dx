@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'tips.g.dart';
 
 /// Shows a tip.
 class TipBanner extends StatelessWidget {
   /// Creates the banner.
-  const TipBanner({super.key, required this.index});
+  const new({super.key, required this.index});
 
   /// The tip index.
   final int index;

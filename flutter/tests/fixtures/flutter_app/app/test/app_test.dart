@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_app/app.dart';
 import 'package:flutter_app/src/parts_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('adding a part updates the count and the list', (tester) async {

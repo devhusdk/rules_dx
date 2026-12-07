@@ -8,7 +8,7 @@ void main() {
 /// Probe widget.
 class Probe extends StatelessWidget {
   /// Creates the probe.
-  const Probe({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) => const Directionality(

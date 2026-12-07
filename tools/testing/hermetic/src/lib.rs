@@ -607,15 +607,9 @@ impl Isolation {
     /// Wraps one command in a per-run throwaway Windows account made by the launcher.
     #[inline]
     pub fn windows_command(&self, net: Net, inner: &[String]) -> Command {
-        static RUNS: AtomicU32 = AtomicU32::new(0);
-        let run = RUNS.fetch_add(1, Ordering::Relaxed);
+        let run = WINDOWS_RUNS.fetch_add(1, Ordering::Relaxed);
         let mut command = Command::new(&self.launcher);
-        let _unused9 = command.args([
-            "--name",
-            &format!("dx-hermetic-{}-{run}", process::id()),
-            "--backend",
-            "user",
-        ]);
+        let _unused9 = command.args(["--name", &windows_run_name(run), "--backend", "user"]);
         if net == Net::Allowed {
             let _unused10 = command.arg("--net");
         }
@@ -3125,6 +3119,33 @@ pub fn isolation_check(
     ];
     let outcome = capture(isolation.command(Net::Denied, &probe))?;
     isolation_check_result(&outcome, bash)
+}
+
+static WINDOWS_RUNS: AtomicU32 = AtomicU32::new(0);
+
+fn windows_run_name(run: u32) -> String {
+    format!("dx-hermetic-{}-{run}", process::id())
+}
+
+/// The local account the launcher makes for the run named `name`.
+#[must_use]
+#[inline]
+pub fn windows_run_account(name: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in name.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("dxh-{hash:016x}")
+}
+
+/// The accounts of every run this process has started.
+#[must_use]
+#[inline]
+pub fn windows_own_run_accounts() -> Vec<String> {
+    (0..WINDOWS_RUNS.load(Ordering::Relaxed))
+        .map(|run| windows_run_account(&windows_run_name(run)))
+        .collect()
 }
 
 /// The host's Visual Studio and Windows SDK trees, from the Program Files variables.

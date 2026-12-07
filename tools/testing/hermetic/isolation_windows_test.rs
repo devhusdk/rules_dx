@@ -278,7 +278,7 @@ fn icacls(path: &Path) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-fn icacls_without_dx(path: &Path) -> String {
+fn icacls_without_run_accounts(path: &Path) -> String {
     icacls(path)
         .replacen(&text(path), "", 1)
         .lines()
@@ -328,15 +328,24 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
         read_before.stdout,
         icacls(&scene.root)
     );
-    let before: Vec<String> = denies.iter().map(|dir| icacls_without_dx(dir)).collect();
+    let before: Vec<String> = denies.iter().map(|dir| icacls_without_run_accounts(dir)).collect();
     let isolation = Isolation {
         denies: denies.clone(),
         ..scene.isolation.clone()
     };
     hermetic::isolation_check(&isolation, None, &scene.granted.join("check.cmd"))
         .expect("every denied tree is unreadable");
-    let after: Vec<String> = denies.iter().map(|dir| icacls_without_dx(dir)).collect();
+    let after: Vec<String> = denies.iter().map(|dir| icacls_without_run_accounts(dir)).collect();
     assert_eq!(after, before);
+    let own = hermetic::windows_own_run_accounts();
+    for dir in &denies {
+        let listing = icacls(dir);
+        assert!(
+            own.iter().all(|account| !listing.contains(account)),
+            "{} keeps an ACE of this run: {listing}",
+            dir.display()
+        );
+    }
     let read_after = scene.run(Net::Denied, &["read", &text(&above)]);
     assert_ne!(
         read_after.exit,

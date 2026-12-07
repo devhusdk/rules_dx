@@ -282,15 +282,6 @@ pub fn path_key(path: &str) -> String {
         .to_lowercase()
 }
 
-pub fn user_name(name: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in name.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("dxh-{hash:016x}")
-}
-
 fn group_owner(name: &str) -> Option<(u32, &str)> {
     let rest = name.strip_prefix("dxh-")?;
     let split = rest.find('-').unwrap_or(rest.len());
@@ -417,6 +408,7 @@ pub fn environment(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hermetic::windows_run_account;
 
     fn strings(args: &[&str]) -> Vec<String> {
         args.iter().map(|arg| (*arg).to_owned()).collect()
@@ -602,7 +594,7 @@ mod tests {
         assert_eq!(group_owner("dxh-123"), Some((123, "")));
         assert_eq!(group_owner("dxh-4294967295"), Some((u32::MAX, "")));
         assert_eq!(group_owner("dxh-123-test"), Some((123, "-test")));
-        assert_eq!(group_owner(&user_name("dx-hermetic-1-0")), None);
+        assert_eq!(group_owner(&windows_run_account("dx-hermetic-1-0")), None);
         assert_eq!(group_owner("dxh-0123456789abcdef"), None);
         assert_eq!(group_owner("dxh-"), None);
         assert_eq!(group_owner("dxh-+5"), None);
@@ -636,11 +628,11 @@ mod tests {
 
     #[test]
     fn user_names_fit_the_account_limit_and_differ() {
-        let one = user_name("dx-hermetic-1-0");
+        let one = windows_run_account("dx-hermetic-1-0");
         assert_eq!(one.len(), 20);
         assert!(one.starts_with("dxh-"));
-        assert_ne!(one, user_name("dx-hermetic-1-1"));
-        assert_eq!(one, user_name("dx-hermetic-1-0"));
+        assert_ne!(one, windows_run_account("dx-hermetic-1-1"));
+        assert_eq!(one, windows_run_account("dx-hermetic-1-0"));
     }
 
     #[test]

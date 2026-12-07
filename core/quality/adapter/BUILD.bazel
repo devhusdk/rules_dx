@@ -410,6 +410,20 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "parsers_test",
+    size = "small",
+    srcs = ["tests/parsers_test.rs"],
+    aliases = aliases(
+        package_name = "core/quality/quality_adapter",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "parsers_test",
+    crate_root = "tests/parsers_test.rs",
+    deps = [":quality_adapter"],
+)
+
 rust_binary(
     name = "terraform_preflight",
     srcs = ["src/bin/terraform_preflight.rs"],

@@ -4,7 +4,7 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeMap;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use core::cell::RefCell;
     use core::fmt::Write as _;
     use dx_test_scratch::scratch;
@@ -12,81 +12,36 @@ mod tests {
     use std::path::Path;
     use tempfile::TempDir;
 
-    const RELEASE_ASSETS: [&str; 6] = [
-        "dx-linux-x86_64",
-        "dx-linux-arm64",
-        "dx-macos-arm64",
-        "dx-macos-x86_64",
-        "dx-windows-x86_64",
-        "dx-windows-arm64",
-    ];
-
-    const PLATFORM_TOOLS: [&str; 8] = [
-        "capnp",
-        "flatc",
-        "go",
-        "gopackagesdriver",
-        "ldoc_main",
-        "oapi_codegen",
-        "runtime",
-        "thrift",
-    ];
-
-    const WINDOWS_TOOLS: [&str; 1] = ["msvc_link"];
-
-    const LIBRARY_TOOLS: [&str; 4] = ["julia_internal", "pcov", "tree_sitter", "tree_sitter_pkl"];
-
     const REPO: &str = "devhusdk/rules_dx";
-    const NATIVE_TOOLS: [&str; 2] = ["progenitor", "topiary"];
-    const HASKELL_TOOLS: [&str; 4] = ["hpc_lcov", "weeder", "hlint", "ormolu"];
-    const RELEASE_TOOLS: [&str; 4] = ["deadnix", "kcov", "nixfmt", "selene"];
-    const PYTHON_TOOLS: [&str; 8] = [
-        "ansible_lint_tool",
-        "cfn_lint",
-        "cmakelint",
-        "djlint",
-        "docstrfmt",
-        "mbake",
-        "sqlfluff",
-        "yamllint",
-    ];
     const FINGERPRINT: &str = "f00d";
-    const INPUTS: &str = "{\"llvm_runtimes\": \"f00d\"}";
     const PINS: &str = "\"\"\"Pins.\"\"\"\n\nSCHEMA = 1\n\nDX_VERSION = \"1.2.3\"\n\nURL_TEMPLATE = \"https://github.com/devhusdk/rules_dx/releases/download/v{version}/{asset}\"\n\nPINS = {}\n";
 
     const MODULE: &str = "bazel_dep(name = \"llvm\", version = \"1.0\")\nsingle_version_override(\n    module_name = \"llvm\",\n    patches = [\"//patches/llvm:a.patch\"],\n    version = \"1.0\",\n)\n";
 
+    const GMP_COMPANIONS: [&str; 4] = [
+        "dx-haskell-gmp-LICENSE",
+        "dx-haskell-gmp-source.tar.xz",
+        "dx-haskell-gmp-source.patch",
+        "dx-haskell-gmp-ghc-source.tar.xz",
+    ];
+
     fn hash(n: usize) -> String {
-        format!("{n:x}")
-            .repeat(64)
-            .get(..64)
-            .expect("string slice within bounds")
-            .to_owned()
+        format!("{n:064x}")
     }
 
-    fn gazelle_hash(n: usize) -> String {
-        hash(11usize.saturating_add(n))
+    // hash(0) is left for companions, so every pin is distinct from them.
+    fn pin(n: usize) -> String {
+        hash(n.saturating_add(1))
     }
 
-    fn launcher_hash(n: usize) -> String {
-        hash(
-            11usize
-                .saturating_add(RELEASE_ASSETS.len())
-                .saturating_add(n),
-        )
-    }
-
-    fn platform_hash(tool_index: usize, n: usize) -> String {
-        let rows = RELEASE_ASSETS
-            .len()
-            .saturating_mul(2usize.saturating_add(tool_index));
-        hash(11usize.saturating_add(rows).saturating_add(n))
+    fn line(hash: &str, asset: &str) -> String {
+        format!("{hash}  {asset}\n")
     }
 
     fn without_first_line(text: &str) -> String {
         let mut out = String::new();
-        for line in text.lines().skip(1) {
-            out.push_str(line);
+        for kept in text.lines().skip(1) {
+            out.push_str(kept);
             out.push('\n');
         }
         out
@@ -96,150 +51,106 @@ mod tests {
         fill_pins::parse_registry(fill_pins::REGISTRY).unwrap()
     }
 
-    fn assets(tool: &str) -> Vec<String> {
+    fn archives() -> Vec<fill_pins::Entry> {
+        fill_pins::parse_registry(fill_pins::ARCHIVES).unwrap()
+    }
+
+    fn inputs() -> String {
+        let fingerprints: BTreeMap<String, &str> = archives()
+            .into_iter()
+            .map(|entry| (entry.tool, FINGERPRINT))
+            .collect();
+        fill_pins::render_json(&fingerprints).unwrap()
+    }
+
+    fn of_tool<T>(tool: &str, field: fn(fill_pins::Entry) -> T) -> Vec<T> {
         registry()
             .into_iter()
             .filter(|entry| entry.tool == tool)
-            .map(|entry| entry.asset)
+            .map(field)
+            .collect()
+    }
+
+    fn release_platform(key: &str) -> String {
+        key.replacen('_', "-", 1)
+    }
+
+    fn manifest_of(entry: &fill_pins::Entry) -> &'static str {
+        if entry.tool == "gazelle" {
+            fill_pins::GAZELLE_MANIFEST
+        } else if entry.key == "any" {
+            fill_pins::JAR_MANIFEST
+        } else {
+            fill_pins::MANIFEST
+        }
+    }
+
+    fn registry_lines(manifest: &str) -> String {
+        registry()
+            .iter()
+            .enumerate()
+            .filter(|&(_, entry)| manifest_of(entry) == manifest)
+            .map(|(n, entry)| line(&pin(n), &entry.asset))
             .collect()
     }
 
     fn manifest() -> String {
-        let mut lines = vec![
-            format!("{}  dx-capnp-LICENSE\n", hash(9)),
-            format!("{}  dx-flatc-LICENSE\n", hash(9)),
-            format!("{}  dx-gopackagesdriver-LICENSE\n", hash(9)),
-            format!("{}  dx-julia-internal-LICENSE\n", hash(9)),
-            format!("{}  dx-ldoc-main-LICENSE\n", hash(9)),
-            format!("{}  dx-oapi-codegen-LICENSE\n", hash(9)),
-            format!("{}  dx-pcov-LICENSE\n", hash(9)),
-            format!("{}  dx-thrift-LICENSE\n", hash(9)),
-            format!("{}  dx-tree-sitter-LICENSE\n", hash(9)),
-            format!("{}  dx-tree-sitter-pkl-LICENSE\n", hash(9)),
-        ];
-        for (n, asset) in assets("dx").iter().enumerate() {
+        let mut lines = Vec::new();
+        for asset in of_tool("dx", |entry| entry.asset) {
             let archive = if asset.contains("windows") {
-                lines.push(format!("{}  {asset}-pdb.zip\n", hash(n.saturating_add(6))));
+                lines.push(line(&hash(0), &format!("{asset}-pdb.zip")));
                 format!("{asset}.zip")
             } else {
                 format!("{asset}.tar.gz")
             };
-            lines.push(format!("{}  {archive}\n", hash(n.saturating_add(6))));
-            lines.push(format!(
-                "{}  {archive}.spdx.json\n",
-                hash(n.saturating_add(6))
-            ));
-            lines.push(format!("{}  {asset}\n", hash(n.saturating_add(1))));
+            lines.push(line(&hash(0), &format!("{archive}.spdx.json")));
+            lines.push(line(&hash(0), &archive));
         }
-        for (n, asset) in assets("launcher").iter().enumerate() {
-            lines.push(format!("{}  {asset}\n", launcher_hash(n)));
-        }
-        for tool in NATIVE_TOOLS {
-            for asset in assets(tool) {
-                lines.push(format!("{}  {asset}\n", hash(4)));
-            }
-        }
-        for (tool_index, tool) in PLATFORM_TOOLS.iter().enumerate() {
-            for (n, asset) in assets(tool).iter().enumerate() {
-                lines.push(format!("{}  {asset}\n", platform_hash(tool_index, n)));
-            }
-        }
-        for tool in LIBRARY_TOOLS {
-            for asset in assets(tool) {
-                lines.push(format!("{}  {asset}\n", hash(5)));
-            }
-        }
-        for tool in WINDOWS_TOOLS {
-            for asset in assets(tool) {
-                lines.push(format!("{}  {asset}\n", hash(6)));
-            }
-        }
+        lines.push(registry_lines(fill_pins::MANIFEST));
         lines.concat()
     }
 
     fn jar_manifest() -> String {
-        registry()
-            .into_iter()
-            .filter(|entry| entry.key == "any")
-            .map(|entry| format!("{}  {}\n", hash(3), entry.asset))
-            .collect::<Vec<String>>()
-            .concat()
+        registry_lines(fill_pins::JAR_MANIFEST)
     }
 
     fn gazelle_manifest() -> String {
-        assets("gazelle")
-            .iter()
-            .enumerate()
-            .map(|(n, asset)| format!("{}  {asset}\n", gazelle_hash(n)))
-            .collect::<Vec<String>>()
-            .concat()
+        registry_lines(fill_pins::GAZELLE_MANIFEST)
     }
 
     fn haskell_manifest() -> String {
-        HASKELL_TOOLS
+        GMP_COMPANIONS
             .iter()
-            .flat_map(|tool| assets(tool))
-            .map(|asset| format!("{}  {asset}\n", hash(4)))
-            .chain(["weeder", "hlint"].map(|tool| format!("{}  dx-{tool}-LICENSE\n", hash(5))))
-            .chain(
-                [
-                    "dx-haskell-gmp-LICENSE",
-                    "dx-haskell-gmp-source.tar.xz",
-                    "dx-haskell-gmp-source.patch",
-                    "dx-haskell-gmp-ghc-source.tar.xz",
-                ]
-                .map(|library| format!("{}  {library}\n", hash(6))),
-            )
-            .collect::<Vec<String>>()
-            .concat()
+            .map(|library| line(&hash(0), library))
+            .collect()
     }
 
     fn tool_manifest() -> String {
-        let companions = [
-            "dx-deadnix-LICENSE",
-            "dx-selene-LICENSE",
-            "dx-nixfmt-LICENSE",
-            "dx-kcov-LICENSE",
-            "dx-deadnix-source.crate",
-            "dx-kcov-source.tar.gz",
-        ];
-        let mut lines: Vec<String> = RELEASE_TOOLS
+        let companions: BTreeSet<String> = registry()
             .iter()
-            .flat_map(|tool| assets(tool))
-            .map(|asset| format!("{}  {asset}\n", hash(7)))
-            .collect();
-        for companion in companions {
-            lines.push(format!("{}  {companion}\n", hash(9)));
-        }
-        for asset in PYTHON_TOOLS.iter().flat_map(|tool| assets(tool)) {
-            lines.push(format!("{}  {asset}\n", hash(8)));
-        }
-        let pinned = registry()
-            .iter()
-            .filter(|entry| {
-                RELEASE_TOOLS.contains(&entry.tool.as_str())
-                    || PYTHON_TOOLS.contains(&entry.tool.as_str())
+            .filter_map(|entry| {
+                let at = entry
+                    .asset
+                    .find(&format!("-{}", release_platform(&entry.key)))?;
+                entry.asset.get(..at).map(str::to_owned)
             })
-            .count();
-        assert_eq!(
-            lines.len(),
-            pinned.saturating_add(companions.len()),
-            "every companion and pinned asset has one line"
-        );
-        lines.concat()
-    }
-
-    fn archives() -> Vec<fill_pins::Entry> {
-        fill_pins::parse_registry(fill_pins::ARCHIVES).unwrap()
+            .flat_map(|stem| {
+                ["-LICENSE", "-source.crate", "-source.tar.gz"]
+                    .map(|suffix| format!("{stem}{suffix}"))
+            })
+            .collect();
+        companions
+            .iter()
+            .map(|companion| line(&hash(0), companion))
+            .collect()
     }
 
     fn runtimes_manifest() -> String {
         archives()
             .iter()
             .enumerate()
-            .map(|(n, entry)| format!("{}  {}\n", hash(n.saturating_add(1)), entry.asset))
-            .collect::<Vec<String>>()
-            .concat()
+            .map(|(n, entry)| line(&pin(n), &entry.asset))
+            .collect()
     }
 
     fn manifests(dx: &str, gazelle: &str) -> Vec<(String, String)> {
@@ -259,24 +170,9 @@ mod tests {
 
     fn release_dir(text: &str, bundle: bool) -> TempDir {
         let dir = scratch("fill_pins").unwrap();
-        fs::write(dir.path().join(fill_pins::MANIFEST), text).unwrap();
-        fs::write(
-            dir.path().join(fill_pins::GAZELLE_MANIFEST),
-            gazelle_manifest(),
-        )
-        .unwrap();
-        fs::write(dir.path().join(fill_pins::JAR_MANIFEST), jar_manifest()).unwrap();
-        fs::write(
-            dir.path().join(fill_pins::HASKELL_MANIFEST),
-            haskell_manifest(),
-        )
-        .unwrap();
-        fs::write(dir.path().join(fill_pins::TOOL_MANIFEST), tool_manifest()).unwrap();
-        fs::write(
-            dir.path().join(fill_pins::RUNTIMES_MANIFEST),
-            runtimes_manifest(),
-        )
-        .unwrap();
+        for (name, manifest) in manifests(text, &gazelle_manifest()) {
+            fs::write(dir.path().join(name), manifest).unwrap();
+        }
         if bundle {
             fs::write(dir.path().join(fill_pins::BUNDLE), "{}").unwrap();
         }
@@ -301,7 +197,7 @@ mod tests {
 
     fn pinned() -> fill_pins::Pinned {
         let dir = release_dir(&manifest(), true);
-        fill_pins::fill("v1.2.3", dir.path(), PINS, INPUTS, REPO, ok).unwrap()
+        fill_pins::fill("v1.2.3", dir.path(), PINS, &inputs(), REPO, ok).unwrap()
     }
 
     fn filled() -> String {
@@ -309,103 +205,63 @@ mod tests {
     }
 
     #[test]
-    fn the_registry_names_every_dx_release_asset() {
-        let mut want: Vec<String> = RELEASE_ASSETS
+    fn the_registries_name_each_tool_platform_and_asset_once() {
+        for (name, entries) in [("registry", registry()), ("archives", archives())] {
+            assert_ne!(entries.len(), 0usize, "the {name} is empty");
+            let pairs: BTreeSet<(&str, &str)> = entries
+                .iter()
+                .map(|entry| (entry.tool.as_str(), entry.key.as_str()))
+                .collect();
+            assert_eq!(
+                pairs.len(),
+                entries.len(),
+                "a {name} tool claims a platform twice"
+            );
+            let assets: BTreeSet<&str> = entries.iter().map(|entry| entry.asset.as_str()).collect();
+            assert_eq!(
+                assets.len(),
+                entries.len(),
+                "two {name} entries share an asset"
+            );
+        }
+    }
+
+    #[test]
+    fn every_host_tool_ships_for_the_dx_hosts_only() {
+        let hosts = of_tool("dx", |entry| entry.key);
+        assert_ne!(hosts.len(), 0usize, "dx ships for no host");
+        let names: Vec<String> = hosts
             .iter()
-            .map(|name| (*name).to_owned())
+            .map(|key| format!("dx-{}", release_platform(key)))
             .collect();
-        want.sort();
-        assert_eq!(assets("dx"), want);
-        assert_eq!(assets("gazelle").len(), want.len());
-        assert_eq!(assets("launcher").len(), want.len());
-        for tool in PLATFORM_TOOLS {
-            assert_eq!(assets(tool).len(), want.len());
+        assert_eq!(of_tool("dx", |entry| entry.asset), names);
+        for tool in ["gazelle", "launcher"] {
+            assert_eq!(
+                of_tool(tool, |entry| entry.key),
+                hosts,
+                "{tool} misses a dx host"
+            );
+        }
+        for entry in registry() {
+            assert!(
+                entry.key == "any" || hosts.contains(&entry.key),
+                "{} claims {}, which no dx release ships for",
+                entry.tool,
+                entry.key
+            );
         }
     }
 
     #[test]
     fn writes_one_pin_per_tool_and_platform_and_keeps_the_head() {
-        let out = filled();
-        let head = PINS.strip_suffix("PINS = {}\n").unwrap();
-        let mut by_tool = BTreeMap::new();
-        let dx_keys: Vec<String> = registry()
-            .into_iter()
-            .filter(|entry| entry.tool == "dx")
-            .map(|entry| entry.key)
-            .collect();
-        for (n, key) in dx_keys.iter().enumerate() {
-            let asset = format!("dx-{}", key.replacen('_', "-", 1));
-            let index = assets("dx").iter().position(|name| *name == asset).unwrap();
-            assert_eq!(index, n);
-            by_tool
-                .entry("dx".to_owned())
-                .or_insert_with(Vec::new)
-                .push((key.clone(), hash(n.saturating_add(1))));
-            by_tool
-                .entry("gazelle".to_owned())
-                .or_insert_with(Vec::new)
-                .push((key.clone(), gazelle_hash(n)));
-            by_tool
-                .entry("launcher".to_owned())
-                .or_insert_with(Vec::new)
-                .push((key.clone(), launcher_hash(n)));
-            for (tool_index, tool) in PLATFORM_TOOLS.iter().enumerate() {
+        let mut by_tool: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        for (n, entry) in registry().into_iter().enumerate() {
+            drop(
                 by_tool
-                    .entry((*tool).to_owned())
-                    .or_insert_with(Vec::new)
-                    .push((key.clone(), platform_hash(tool_index, n)));
-            }
-        }
-        for entry in registry().into_iter().filter(|entry| entry.key == "any") {
-            drop(by_tool.insert(entry.tool, vec![("any".to_owned(), hash(3))]));
-        }
-        for tool in NATIVE_TOOLS {
-            let keys: Vec<(String, String)> = registry()
-                .into_iter()
-                .filter(|entry| entry.tool == tool)
-                .map(|entry| (entry.key, hash(4)))
-                .collect();
-            drop(by_tool.insert(tool.to_owned(), keys));
-        }
-        for tool in LIBRARY_TOOLS {
-            let keys: Vec<(String, String)> = registry()
-                .into_iter()
-                .filter(|entry| entry.tool == tool)
-                .map(|entry| (entry.key, hash(5)))
-                .collect();
-            drop(by_tool.insert(tool.to_owned(), keys));
-        }
-        for tool in WINDOWS_TOOLS {
-            let keys: Vec<(String, String)> = registry()
-                .into_iter()
-                .filter(|entry| entry.tool == tool)
-                .map(|entry| (entry.key, hash(6)))
-                .collect();
-            drop(by_tool.insert(tool.to_owned(), keys));
-        }
-        assert!(by_tool.contains_key("javac_check"));
-        for entry in registry()
-            .into_iter()
-            .filter(|entry| HASKELL_TOOLS.contains(&entry.tool.as_str()))
-        {
-            by_tool
-                .entry(entry.tool)
-                .or_insert_with(Vec::new)
-                .push((entry.key, hash(4)));
-        }
-        for entry in registry().into_iter().filter(|entry| {
-            RELEASE_TOOLS.contains(&entry.tool.as_str())
-                || PYTHON_TOOLS.contains(&entry.tool.as_str())
-        }) {
-            let n = if PYTHON_TOOLS.contains(&entry.tool.as_str()) {
-                8
-            } else {
-                7
-            };
-            by_tool
-                .entry(entry.tool)
-                .or_insert_with(Vec::new)
-                .push((entry.key, hash(n)));
+                    .entry(entry.tool)
+                    .or_default()
+                    .insert(entry.key, pin(n)),
+            );
         }
         let mut pins = String::from("PINS = {\n");
         for (tool, by_key) in by_tool {
@@ -416,7 +272,8 @@ mod tests {
             pins.push_str("    },\n");
         }
         pins.push_str("}\n");
-        assert_eq!(out, format!("{head}{pins}"));
+        let head = PINS.strip_suffix("PINS = {}\n").unwrap();
+        assert_eq!(filled(), format!("{head}{pins}"));
     }
 
     #[test]
@@ -426,7 +283,7 @@ mod tests {
             "v1.2.3",
             &manifests(&manifest(), &gazelle_manifest()),
             &once,
-            INPUTS,
+            &inputs(),
             REPO,
         )
         .unwrap();
@@ -442,7 +299,7 @@ mod tests {
                 "v1.2.3",
                 dir.path(),
                 PINS,
-                INPUTS,
+                &inputs(),
                 REPO,
                 |manifest, bundle| {
                     assert!(bundle.ends_with(fill_pins::BUNDLE));
@@ -460,18 +317,18 @@ mod tests {
     fn refuses_a_missing_manifest_or_bundle() {
         let dir = release_dir(&manifest(), true);
         fs::remove_file(dir.path().join(fill_pins::GAZELLE_MANIFEST)).unwrap();
-        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, INPUTS, REPO, ok).unwrap_err();
+        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, &inputs(), REPO, ok).unwrap_err();
         assert!(error.contains(fill_pins::GAZELLE_MANIFEST), "{error}");
         let no_bundle = release_dir(&manifest(), false);
         let bundle_error =
-            fill_pins::fill("v1.2.3", no_bundle.path(), PINS, INPUTS, REPO, ok).unwrap_err();
+            fill_pins::fill("v1.2.3", no_bundle.path(), PINS, &inputs(), REPO, ok).unwrap_err();
         assert!(bundle_error.contains(fill_pins::BUNDLE), "{bundle_error}");
     }
 
     #[test]
     fn refuses_when_verification_fails() {
         let dir = release_dir(&manifest(), true);
-        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, INPUTS, REPO, |_, _| {
+        let error = fill_pins::fill("v1.2.3", dir.path(), PINS, &inputs(), REPO, |_, _| {
             Err("not attested".to_owned())
         })
         .unwrap_err();
@@ -485,7 +342,7 @@ mod tests {
             "v1.2.3",
             &manifests(&dx, &gazelle_manifest()),
             PINS,
-            INPUTS,
+            &inputs(),
             REPO,
         )
         .unwrap_err();
@@ -498,7 +355,7 @@ mod tests {
             "v1.2.3",
             &manifests(&weed, &gazelle_manifest()),
             PINS,
-            INPUTS,
+            &inputs(),
             REPO,
         )
         .unwrap_err();
@@ -510,12 +367,17 @@ mod tests {
 
     #[test]
     fn accepts_a_tool_source_archive_as_a_companion() {
-        let dx = format!("{}{}  dx-kcov-source.tar.gz\n", manifest(), hash(3));
+        let companions = tool_manifest();
+        let source = companions
+            .lines()
+            .find(|companion| companion.ends_with("-source.tar.gz"))
+            .unwrap();
+        let dx = format!("{}{source}\n", manifest());
         let out = fill_pins::fill_from_manifests(
             "v1.2.3",
             &manifests(&dx, &gazelle_manifest()),
             PINS,
-            INPUTS,
+            &inputs(),
             REPO,
         )
         .unwrap();
@@ -536,7 +398,7 @@ mod tests {
                 "v1.2.3",
                 &manifests(&dx, &gazelle_manifest()),
                 PINS,
-                INPUTS,
+                &inputs(),
                 REPO,
             )
             .unwrap_err();
@@ -549,16 +411,18 @@ mod tests {
 
     #[test]
     fn refuses_a_registry_entry_with_no_line() {
-        let gazelle = without_first_line(&gazelle_manifest());
-        let error = fill_pins::fill_from_manifests(
-            "v1.2.3",
-            &manifests(&manifest(), &gazelle),
-            PINS,
-            INPUTS,
-            REPO,
-        )
-        .unwrap_err();
-        assert!(error.contains("has no line in the manifests"), "{error}");
+        let first = registry().swap_remove(0);
+        let removed = line(&pin(0), &first.asset);
+        let all: Vec<(String, String)> = manifests(&manifest(), &gazelle_manifest())
+            .into_iter()
+            .map(|(name, text)| (name, text.replace(&removed, "")))
+            .collect();
+        let error =
+            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, &inputs(), REPO).unwrap_err();
+        assert_eq!(
+            error,
+            format!("{} has no line in the manifests", first.asset)
+        );
     }
 
     #[test]
@@ -572,7 +436,7 @@ mod tests {
             "v1.2.3",
             &manifests(&manifest(), &gazelle),
             PINS,
-            INPUTS,
+            &inputs(),
             REPO,
         )
         .unwrap_err();
@@ -581,16 +445,18 @@ mod tests {
 
     #[test]
     fn refuses_malformed_lines_and_hashes() {
+        let base = manifest();
+        let (last_hash, _) = base.lines().last().unwrap().split_once("  ").unwrap();
         for dx in [
-            format!("{}garbage\n", manifest()),
-            manifest().replace(&hash(1), &"z".repeat(64)),
+            format!("{base}garbage\n"),
+            base.replace(last_hash, &"z".repeat(64)),
         ] {
             assert!(
                 fill_pins::fill_from_manifests(
                     "v1.2.3",
                     &manifests(&dx, &gazelle_manifest()),
                     PINS,
-                    INPUTS,
+                    &inputs(),
                     REPO
                 )
                 .is_err(),
@@ -602,24 +468,26 @@ mod tests {
     #[test]
     fn refuses_a_tag_that_differs_from_dx_version_or_an_old_schema() {
         let all = manifests(&manifest(), &gazelle_manifest());
-        let error = fill_pins::fill_from_manifests("v1.2.4", &all, PINS, INPUTS, REPO).unwrap_err();
+        let error =
+            fill_pins::fill_from_manifests("v1.2.4", &all, PINS, &inputs(), REPO).unwrap_err();
         assert_eq!(error, "tag v1.2.4 differs from DX_VERSION 1.2.3");
         let old = PINS.replace("SCHEMA = 1\n", "");
         let schema_error =
-            fill_pins::fill_from_manifests("v1.2.3", &all, &old, INPUTS, REPO).unwrap_err();
+            fill_pins::fill_from_manifests("v1.2.3", &all, &old, &inputs(), REPO).unwrap_err();
         assert_eq!(schema_error, "pins.bzl is not SCHEMA = 1");
     }
 
     #[test]
     fn manifest_mode_points_the_url_at_the_repo() {
         let all = manifests(&manifest(), &gazelle_manifest());
-        let out =
-            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, INPUTS, "someone/fork").unwrap();
+        let out = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, &inputs(), "someone/fork")
+            .unwrap();
         assert!(out.pins_bzl.contains(
         "URL_TEMPLATE = \"https://github.com/someone/fork/releases/download/v{version}/{asset}\""
     ));
         let slash_error =
-            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, INPUTS, "no-slash").unwrap_err();
+            fill_pins::fill_from_manifests("v1.2.3", &all, PINS, &inputs(), "no-slash")
+                .unwrap_err();
         assert!(slash_error.contains("must be OWNER/NAME"), "{slash_error}");
     }
 
@@ -639,7 +507,7 @@ mod tests {
             "v1.2.3",
             dir.path(),
             &empty(),
-            INPUTS,
+            &inputs(),
             REPO,
             false,
             fetch,
@@ -655,7 +523,7 @@ mod tests {
             "v1.2.3",
             dir.path(),
             &empty(),
-            INPUTS,
+            &inputs(),
             REPO,
             true,
             nothing,
@@ -672,7 +540,7 @@ mod tests {
             "v1.2.3",
             dir.path(),
             &pinned(),
-            INPUTS,
+            &inputs(),
             REPO,
             true,
             nothing,
@@ -685,12 +553,12 @@ mod tests {
     fn check_fails_on_a_differing_pin_or_runtimes_index() {
         let dir = release_dir(&manifest(), true);
         let mut pins = pinned();
-        pins.pins_bzl = pins.pins_bzl.replace(&hash(11), &hash(9));
+        pins.pins_bzl = pins.pins_bzl.replace(&pin(0), &hash(0));
         let error = fill_pins::check(
             "v1.2.3",
             dir.path(),
             &pins,
-            INPUTS,
+            &inputs(),
             REPO,
             false,
             nothing,
@@ -707,7 +575,7 @@ mod tests {
             "v1.2.3",
             dir.path(),
             &runtime_pins,
-            INPUTS,
+            &inputs(),
             REPO,
             false,
             nothing,
@@ -727,7 +595,7 @@ mod tests {
             "v1.2.3",
             dir.path(),
             &pinned(),
-            INPUTS,
+            &inputs(),
             REPO,
             false,
             nothing,
@@ -744,7 +612,7 @@ mod tests {
             "v1.2.3",
             dir.path(),
             &pinned(),
-            INPUTS,
+            &inputs(),
             "someone/fork",
             false,
             nothing,
@@ -763,7 +631,7 @@ mod tests {
         assert_eq!(index.len(), entries.len());
         for (n, entry) in entries.iter().enumerate() {
             let archive = &index[&entry.key];
-            assert_eq!(archive["sha256"], hash(n.saturating_add(1)));
+            assert_eq!(archive["sha256"], pin(n));
             assert_eq!(archive["inputs"], FINGERPRINT);
             assert_eq!(
                 archive["url"],
@@ -789,7 +657,7 @@ mod tests {
         ] {
             let all = manifests_with(&manifest(), &gazelle_manifest(), &runtimes);
             let error =
-                fill_pins::fill_from_manifests("v1.2.3", &all, PINS, INPUTS, REPO).unwrap_err();
+                fill_pins::fill_from_manifests("v1.2.3", &all, PINS, &inputs(), REPO).unwrap_err();
             assert!(error.contains(want), "{error}");
         }
     }
@@ -938,7 +806,7 @@ mod tests {
     #[test]
     fn a_release_with_other_inputs_than_main_fails_to_fill() {
         let main = r#"{"llvm_runtimes": "f00d"}"#;
-        fill_pins::same_inputs("v1.2.3", INPUTS, main).unwrap();
+        fill_pins::same_inputs("v1.2.3", main, main).unwrap();
         let error =
             fill_pins::same_inputs("v1.2.3", r#"{"llvm_runtimes": "beef"}"#, main).unwrap_err();
         assert_eq!(

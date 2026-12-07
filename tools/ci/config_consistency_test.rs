@@ -4,7 +4,8 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeSet;
+    use alloc::collections::{BTreeMap, BTreeSet};
+    use configparser::ini::Ini;
     use dx_testing::{read_runfiles, runfiles_root};
     use starlark_syntax as _;
 
@@ -13,6 +14,8 @@ mod tests {
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
     /// Options that set the test configuration; in a test-only section they make dx test re-analyse.
     const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
+    // configparser files the keys above the first [section] under this one.
+    const INI_GLOBAL: &str = "default";
 
     const REASON_CLASSES: &[&str] = &[
         "preview",
@@ -22,152 +25,122 @@ mod tests {
         "project input",
     ];
 
-    fn squeezed(text: &str) -> String {
-        text.chars().filter(|ch| !ch.is_whitespace()).collect()
+    // One logical rc line, `command[:config] args...`, split into words the way Bazel does.
+    struct RcLine {
+        args: Vec<String>,
+        command: String,
+        config: Option<String>,
+        text: String,
     }
 
-    fn toml_scalar(text: &str, key: &str) -> String {
-        let prefix = format!("{key} = ");
-        text.lines()
-            .map(str::trim)
-            .find_map(|line| line.strip_prefix(prefix.as_str()))
-            .unwrap_or_else(|| panic!("{key} is unset"))
-            .trim()
-            .trim_matches('"')
+    fn toml_table(text: &str) -> toml::Table {
+        text.parse()
+            .unwrap_or_else(|error| panic!("not TOML: {error}"))
+    }
+
+    fn toml_at<'table>(table: &'table toml::Table, path: &str) -> Option<&'table toml::Value> {
+        let mut keys = path.split('.');
+        let first = table.get(keys.next()?)?;
+        keys.try_fold(first, |value, key| value.get(key))
+    }
+
+    fn toml_str(text: &str, path: &str) -> String {
+        toml_at(&toml_table(text), path)
+            .and_then(toml::Value::as_str)
+            .unwrap_or_else(|| panic!("{path} is no string"))
             .to_owned()
     }
 
-    fn toml_list(text: &str, key: &str) -> Vec<String> {
-        toml_list_opt(text, key).unwrap_or_else(|| panic!("{key} is unset"))
-    }
-
-    fn toml_list_opt(text: &str, key: &str) -> Option<Vec<String>> {
-        let prefix = format!("{key} = [");
-        let start = text
-            .lines()
-            .position(|line| line.trim().starts_with(prefix.as_str()))?;
-        let mut items = Vec::new();
-        for (index, line) in text.lines().skip(start).enumerate() {
-            let code = line.split('#').next().unwrap_or_default().trim();
-            let content = if index == 0 {
-                code.get(prefix.len()..)?
-            } else {
-                code
-            };
-            let (body, done) = match content.split_once(']') {
-                Some((body, _)) => (body, true),
-                None => (content, false),
-            };
-            items.extend(
-                body.split(',')
-                    .map(|item| item.trim().trim_matches('"').to_owned())
-                    .filter(|item| !item.is_empty()),
-            );
-            if done {
-                break;
-            }
-        }
+    fn toml_strings(text: &str, path: &str) -> Option<Vec<String>> {
+        let mut items: Vec<String> = toml_at(&toml_table(text), path)?
+            .as_array()
+            .unwrap_or_else(|| panic!("{path} is no list"))
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .unwrap_or_else(|| panic!("{path} holds a non-string"))
+                    .to_owned()
+            })
+            .collect();
         items.sort();
         Some(items)
     }
 
+    fn toml_keys_set_to(table: &toml::Table, wanted: &str) -> Vec<String> {
+        table
+            .iter()
+            .flat_map(|(key, value)| match *value {
+                toml::Value::Table(ref nested) => toml_keys_set_to(nested, wanted),
+                toml::Value::String(ref text) if text == wanted => vec![key.clone()],
+                toml::Value::String(_)
+                | toml::Value::Integer(_)
+                | toml::Value::Float(_)
+                | toml::Value::Boolean(_)
+                | toml::Value::Datetime(_)
+                | toml::Value::Array(_) => Vec::new(),
+            })
+            .collect()
+    }
+
+    fn ini(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
+        Ini::new_cs()
+            .read(text.to_owned())
+            .unwrap_or_else(|error| panic!("not INI: {error}"))
+            .into_iter()
+            .map(|(section, entries)| {
+                let values = entries
+                    .into_iter()
+                    .filter_map(|(key, value)| Some((key, value?)))
+                    .collect();
+                (section, values)
+            })
+            .collect()
+    }
+
+    fn ini_value(text: &str, section: &str, key: &str) -> String {
+        ini(text)
+            .get(section)
+            .and_then(|entries| entries.get(key))
+            .unwrap_or_else(|| panic!("[{section}] {key} is unset"))
+            .clone()
+    }
+
+    fn ini_keys_set_to(text: &str, wanted: &str) -> Vec<String> {
+        ini(text)
+            .into_values()
+            .flat_map(BTreeMap::into_iter)
+            .filter(|entry| entry.1 == wanted)
+            .map(|entry| entry.0)
+            .collect()
+    }
+
+    fn json(path: &str) -> serde_json::Value {
+        serde_json::from_str(&read_runfiles(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+    }
+
+    fn json_strings(value: &serde_json::Value, pointer: &str) -> Vec<String> {
+        value
+            .pointer(pointer)
+            .and_then(serde_json::Value::as_array)
+            .unwrap_or_else(|| panic!("{pointer} is no list"))
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .unwrap_or_else(|| panic!("{pointer} holds a non-string"))
+                    .to_owned()
+            })
+            .collect()
+    }
+
     fn ruff_effective_ignore(text: &str, base: &str) -> Vec<String> {
-        toml_list_opt(text, "ignore").unwrap_or_else(|| {
+        toml_strings(text, "lint.ignore").unwrap_or_else(|| {
             assert_eq!(
-                toml_scalar(text, "extend"),
+                toml_str(text, "extend"),
                 RUFF_BASE,
                 "ruff config has no ignore list and does not extend {RUFF_BASE}"
             );
-            toml_list(base, "ignore")
+            toml_strings(base, "lint.ignore").expect("the ruff base has no lint.ignore")
         })
-    }
-
-    fn ini_value(text: &str, key: &str) -> String {
-        text.lines()
-            .map(str::trim)
-            .find_map(|line| line.strip_prefix(key))
-            .unwrap_or_else(|| panic!("{key} is unset"))
-            .trim_start_matches([' ', '='])
-            .trim()
-            .to_owned()
-    }
-
-    fn json_object(text: &str, key: &str) -> String {
-        let marker = format!("\"{key}\"");
-        let start = text
-            .find(&marker)
-            .unwrap_or_else(|| panic!("{key} is missing"));
-        let open = start.saturating_add(
-            text.get(start..)
-                .expect("string slice within bounds")
-                .find('{')
-                .unwrap_or_else(|| panic!("{key} is no object")),
-        );
-        let mut depth = 0usize;
-        for (offset, ch) in text
-            .get(open..)
-            .expect("string slice within bounds")
-            .char_indices()
-        {
-            match ch {
-                '{' => depth = depth.saturating_add(1),
-                '}' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        return text
-                            .get(open..open.saturating_add(offset).saturating_add(1))
-                            .expect("string slice within bounds")
-                            .to_owned();
-                    }
-                }
-                _ => {}
-            }
-        }
-        panic!("{key} is unterminated");
-    }
-
-    fn json_array(text: &str, key: &str) -> String {
-        let marker = format!("\"{key}\":");
-        let start = text
-            .find(&marker)
-            .unwrap_or_else(|| panic!("{key} is missing"));
-        let open = start.saturating_add(
-            text.get(start..)
-                .expect("string slice within bounds")
-                .find('[')
-                .unwrap_or_else(|| panic!("{key} is no array")),
-        );
-        let close = open.saturating_add(
-            text.get(open..)
-                .expect("string slice within bounds")
-                .find(']')
-                .unwrap_or_else(|| panic!("{key} is unterminated")),
-        );
-        text.get(open..close.saturating_add(1))
-            .expect("string slice within bounds")
-            .to_owned()
-    }
-
-    fn json_strings(text: &str) -> Vec<String> {
-        let mut found = Vec::new();
-        let mut rest = text;
-        while let Some(start) = rest.find('"') {
-            rest = rest
-                .get(start.saturating_add(1)..)
-                .expect("string slice within bounds");
-            let end = rest
-                .find('"')
-                .unwrap_or_else(|| panic!("{text} has a dangling quote"));
-            found.push(
-                rest.get(..end)
-                    .expect("string slice within bounds")
-                    .to_owned(),
-            );
-            rest = rest
-                .get(end.saturating_add(1)..)
-                .expect("string slice within bounds");
-        }
-        found
     }
 
     fn runner_base_tools(source: &str) -> Vec<String> {
@@ -176,14 +149,13 @@ mod tests {
             .find(marker)
             .expect("BASE_TOOLS is missing")
             .saturating_add(marker.len());
-        let close = open.saturating_add(
-            source
-                .get(open..)
-                .expect("string slice within bounds")
-                .find(']')
-                .expect("BASE_TOOLS is unterminated"),
-        );
-        json_strings(source.get(open..close).expect("string slice within bounds"))
+        let body = source
+            .get(open..)
+            .and_then(|rest| rest.split_once(']'))
+            .expect("BASE_TOOLS is unterminated")
+            .0;
+        let list = format!("[{}]", body.trim().trim_end_matches(','));
+        serde_json::from_str(&list).unwrap_or_else(|error| panic!("BASE_TOOLS: {error}"))
     }
 
     fn bound_base_tools(generated: &str) -> Vec<String> {
@@ -224,21 +196,12 @@ mod tests {
     }
 
     #[test]
-    fn toml_list_reads_one_line_and_commented_lists() {
-        assert_eq!(toml_list("select = [\"B\", \"A\"]\n", "select"), ["A", "B"]);
-        assert_eq!(
-            toml_list(
-                "ignore = [\n  \"S101\", # tests assert\n  \"ARG001\",\n]\n",
-                "ignore"
-            ),
-            ["ARG001", "S101"]
-        );
-    }
-
-    #[test]
     fn ruff_effective_ignore_falls_back_to_the_extended_base() {
         let base = "[lint]\nignore = [\"S101\"]\n";
-        assert_eq!(toml_list_opt("[lint]\nselect = [\"E\"]\n", "ignore"), None);
+        assert_eq!(
+            toml_strings("[lint]\nselect = [\"E\"]\n", "lint.ignore"),
+            None
+        );
         assert_eq!(
             ruff_effective_ignore("[lint]\nignore = [\"B\"]\n", base),
             ["B"]
@@ -255,8 +218,8 @@ mod tests {
         let fixture = read_runfiles("core/quality/testdata/ruff.toml");
         let base = read_runfiles("core/quality/configs/ruff/config.toml");
         assert_eq!(
-            toml_scalar(&workspace, "target-version"),
-            toml_scalar(&fixture, "target-version"),
+            toml_str(&workspace, "target-version"),
+            toml_str(&fixture, "target-version"),
             "ruff.toml and core/quality/testdata/ruff.toml disagree on the Python floor"
         );
         assert_eq!(
@@ -268,13 +231,14 @@ mod tests {
 
     #[test]
     fn buildifier_policy_matches_the_hinted_fixture() {
-        let workspace = read_runfiles(".buildifier.json");
-        let fixture = read_runfiles("core/quality/testdata/buildifier_cfg/.buildifier.json");
-        let selected = json_strings(&json_array(&workspace, "warningsList"));
+        let selected = json_strings(&json(".buildifier.json"), "/warningsList");
         assert!(!selected.is_empty(), ".buildifier.json enables no warning");
         assert_eq!(
             selected,
-            json_strings(&json_array(&fixture, "warningsList")),
+            json_strings(
+                &json("core/quality/testdata/buildifier_cfg/.buildifier.json"),
+                "/warningsList"
+            ),
             ".buildifier.json and the hinted fixture disagree on warningsList"
         );
     }
@@ -284,15 +248,15 @@ mod tests {
         let shim = read_runfiles(".vale.ini");
         let corpus = read_runfiles("core/quality/corpus_vale.ini");
         let fixture = read_runfiles("core/quality/testdata/vale_test.ini");
-        for key in ["MinAlertLevel", "BasedOnStyles"] {
+        for (section, key) in [(INI_GLOBAL, "MinAlertLevel"), ("*", "BasedOnStyles")] {
             assert_eq!(
-                ini_value(&shim, key),
-                ini_value(&corpus, key),
+                ini_value(&shim, section, key),
+                ini_value(&corpus, section, key),
                 ".vale.ini and core/quality/corpus_vale.ini disagree on {key}"
             );
             assert_eq!(
-                ini_value(&shim, key),
-                ini_value(&fixture, key),
+                ini_value(&shim, section, key),
+                ini_value(&fixture, section, key),
                 ".vale.ini and core/quality/testdata/vale_test.ini disagree on {key}"
             );
         }
@@ -318,7 +282,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                ini_value(&read_runfiles(config), "StylesPath"),
+                ini_value(&read_runfiles(config), INI_GLOBAL, "StylesPath"),
                 declared,
                 "{config} declares a StylesPath this workspace does not ship"
             );
@@ -343,17 +307,17 @@ mod tests {
 
     #[test]
     fn biome_policy_matches_the_hinted_fixture() {
-        let workspace = read_runfiles("biome.json");
-        let fixture = read_runfiles("core/quality/testdata/biome_cfg/biome.json");
+        let workspace = json("biome.json");
+        let fixture = json("core/quality/testdata/biome_cfg/biome.json");
         for key in ["linter", "formatter"] {
             assert_eq!(
-                squeezed(&json_object(&workspace, key)),
-                squeezed(&json_object(&fixture, key)),
+                workspace.get(key),
+                fixture.get(key),
                 "biome.json and the hinted fixture disagree on {key}"
             );
         }
-        let scoped = json_strings(&json_array(&json_object(&workspace, "files"), "includes"));
-        for entry in json_strings(&json_array(&json_object(&fixture, "files"), "includes")) {
+        let scoped = json_strings(&workspace, "/files/includes");
+        for entry in json_strings(&fixture, "/files/includes") {
             assert!(
                 scoped.contains(&entry),
                 "biome.json files.includes no longer lists {entry}, which the hinted fixture runs"
@@ -578,12 +542,20 @@ mod tests {
 
     #[test]
     fn the_cli_clippy_configs_extend_the_workspace_one() {
-        let workspace = read_runfiles("clippy.toml");
-        let cli = read_runfiles("cli/cli/clippy.toml");
-        assert!(
-            cli.starts_with(&workspace),
-            "cli/cli/clippy.toml must start with the root clippy.toml and only append to it"
-        );
+        let workspace = toml_table(&read_runfiles("clippy.toml"));
+        let cli = toml_table(&read_runfiles("cli/cli/clippy.toml"));
+        for (key, value) in &workspace {
+            let kept = match (value.as_array(), cli.get(key)) {
+                (Some(root), Some(own)) => own
+                    .as_array()
+                    .is_some_and(|appended| appended.starts_with(root)),
+                (_, own) => own == Some(value),
+            };
+            assert!(
+                kept,
+                "cli/cli/clippy.toml must keep the root clippy.toml's {key} and only append to it"
+            );
+        }
         let dirs = exec_crate_dirs(&read_runfiles("cli/cli/BUILD.bazel"));
         assert!(
             !dirs.is_empty(),
@@ -592,7 +564,7 @@ mod tests {
         for dir in dirs {
             let path = format!("{dir}/clippy.toml");
             assert_eq!(
-                read_runfiles(&path),
+                toml_table(&read_runfiles(&path)),
                 cli,
                 "{path} must equal cli/cli/clippy.toml"
             );
@@ -629,21 +601,33 @@ mod tests {
         found
     }
 
+    fn rc_lines(rc: &str) -> Vec<RcLine> {
+        rc.replace("\\\n", " ")
+            .lines()
+            .filter_map(|line| {
+                let words =
+                    shlex::split(line).unwrap_or_else(|| panic!("unbalanced quotes: {line}"));
+                let (head, args) = words.split_first()?;
+                let (command, config) = head
+                    .split_once(':')
+                    .map_or((head.as_str(), None), |(command, config)| {
+                        (command, Some(config.to_owned()))
+                    });
+                Some(RcLine {
+                    args: args.to_vec(),
+                    command: command.to_owned(),
+                    config,
+                    text: line.trim().to_owned(),
+                })
+            })
+            .collect()
+    }
+
     fn bazelrc_sections(rc: &str) -> Vec<(String, String)> {
-        let mut found = Vec::new();
-        for line in rc.lines() {
-            let trimmed = line.trim();
-            let Some((command, rest)) = trimmed.split_once(':') else {
-                continue;
-            };
-            if command.is_empty() || !command.chars().all(|ch| ch.is_ascii_lowercase()) {
-                continue;
-            }
-            let name = rest.split(' ').next().unwrap_or_default();
-            if !name.is_empty() {
-                found.push((command.to_owned(), name.to_owned()));
-            }
-        }
+        let mut found: Vec<(String, String)> = rc_lines(rc)
+            .into_iter()
+            .filter_map(|line| Some((line.command, line.config?)))
+            .collect();
         found.sort();
         found.dedup();
         found
@@ -773,15 +757,12 @@ mod tests {
 
     #[test]
     fn ci_cov_is_applied_only_under_coverage_ci() {
-        let rc = read_runfiles(".bazelrc");
-        let applied: Vec<String> = rc
-            .lines()
-            .map(str::trim)
-            .filter_map(|line| {
-                let (section, rest) = line.split_once(' ')?;
-                rest.split_whitespace()
-                    .any(|flag| flag == "--config=ci-cov")
-                    .then(|| section.to_owned())
+        let applied: Vec<String> = rc_lines(&read_runfiles(".bazelrc"))
+            .into_iter()
+            .filter(|line| line.args.iter().any(|arg| arg == "--config=ci-cov"))
+            .map(|line| match line.config {
+                Some(config) => format!("{}:{config}", line.command),
+                None => line.command,
             })
             .collect();
         assert_eq!(
@@ -845,26 +826,17 @@ mod tests {
         );
     }
 
-    /// `test` and its `test:<config>` sections, as opposed to `build`, which `test` inherits from.
-    fn is_test_only_section(section: &str) -> bool {
-        section == "test" || section.starts_with("test:")
-    }
-
+    // Only test and test:<config> lines; build, which test inherits, is fine.
     fn test_only_configuration_options(rc: &str) -> Vec<String> {
         let mut offenders = Vec::new();
-        for line in rc.lines() {
-            let trimmed = line.trim();
-            let Some((section, rest)) = trimmed.split_once(char::is_whitespace) else {
-                continue;
-            };
-            if !is_test_only_section(section) {
-                continue;
-            }
-            for word in rest.split_whitespace() {
-                let unquoted = word.trim_matches(['\'', '"']);
-                let name = unquoted.split_once('=').map_or(unquoted, |(name, _)| name);
+        for line in rc_lines(rc)
+            .into_iter()
+            .filter(|line| line.command == "test")
+        {
+            for arg in &line.args {
+                let name = arg.split_once('=').map_or(arg.as_str(), |(name, _)| name);
                 if TEST_CONFIGURATION_OPTIONS.contains(&name) {
-                    offenders.push(trimmed.to_owned());
+                    offenders.push(line.text.clone());
                 }
             }
         }
@@ -945,24 +917,15 @@ mod tests {
             .collect()
     }
 
-    fn keyed_lines(text: &str, separator: &str, value: &str) -> Vec<String> {
-        text.lines()
-            .map(|line| line.split(['#', ';']).next().unwrap_or_default().trim())
-            .filter_map(|line| line.split_once(separator))
-            .filter(|entry| {
-                let found = &entry.1;
-                found.trim().trim_matches('"') == value
-            })
-            .map(|(key, _)| key.trim().to_owned())
-            .collect()
-    }
-
     fn clang_tidy_disabled(text: &str) -> Vec<String> {
-        text.lines()
-            .map(str::trim)
-            .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| line.strip_prefix('-'))
-            .map(|name| name.trim_end_matches(',').to_owned())
+        let config: yaml_serde::Value =
+            yaml_serde::from_str(text).expect("the clang-tidy config is YAML");
+        config["Checks"]
+            .as_str()
+            .expect("the clang-tidy Checks is a string")
+            .split(',')
+            .filter_map(|check| check.trim().strip_prefix('-'))
+            .map(str::to_owned)
             .collect()
     }
 
@@ -982,35 +945,37 @@ mod tests {
             (
                 "ruff",
                 config("ruff/config.toml"),
-                toml_list(&config("ruff/config.toml"), "ignore"),
+                toml_strings(&config("ruff/config.toml"), "lint.ignore")
+                    .expect("ruff ignores nothing"),
             ),
             (
                 "fortitude",
                 config("fortitude/config.toml"),
-                toml_list(&config("fortitude/config.toml"), "ignore"),
+                toml_strings(&config("fortitude/config.toml"), "check.ignore")
+                    .expect("fortitude ignores nothing"),
             ),
             (
                 "sqlfluff",
                 sqlfluff.clone(),
-                ini_value(&sqlfluff, "exclude_rules")
+                ini_value(&sqlfluff, "sqlfluff", "exclude_rules")
                     .split(',')
-                    .map(str::to_owned)
+                    .map(|rule| rule.trim().to_owned())
                     .collect(),
             ),
             (
                 "julialint",
                 config("julialint/config.toml"),
-                keyed_lines(&config("julialint/config.toml"), " = ", "off"),
+                toml_keys_set_to(&toml_table(&config("julialint/config.toml")), "off"),
             ),
             (
                 "qmllint",
                 config("qmllint/config.qmllint.ini"),
-                keyed_lines(&config("qmllint/config.qmllint.ini"), "=", "disable"),
+                ini_keys_set_to(&config("qmllint/config.qmllint.ini"), "disable"),
             ),
             (
                 "vale",
                 config("vale/config.ini"),
-                keyed_lines(&config("vale/config.ini"), " = ", "NO"),
+                ini_keys_set_to(&config("vale/config.ini"), "NO"),
             ),
             (
                 "clang_tidy",

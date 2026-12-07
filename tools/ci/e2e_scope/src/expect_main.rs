@@ -36,18 +36,29 @@ fn main() -> ExitCode {
         let value = env::var(name).unwrap_or_default();
         bazel_args.extend(value.split_whitespace().map(str::to_owned));
     }
-    // Bazel prints a module extension's warnings only when it evaluates the extension, so a server that
-    // an earlier command in this workspace warmed would hide the warning this run must see.
-    if let Err(error) = Command::new("bazel")
-        .arg("shutdown")
-        .current_dir(&workspace)
-        .output()
-    {
-        drop(writeln!(
-            io::stderr(),
-            "e2e-expect: bazel cannot start: {error}"
-        ));
-        return ExitCode::FAILURE;
+    if expectation == Expectation::WarnsOnce {
+        match Command::new("bazel")
+            .arg("shutdown")
+            .current_dir(&workspace)
+            .output()
+        {
+            Ok(stopped) if stopped.status.success() => {}
+            Ok(stopped) => {
+                drop(writeln!(
+                    io::stderr(),
+                    "e2e-expect: {dir}: bazel shutdown failed: {}",
+                    String::from_utf8_lossy(&stopped.stderr)
+                ));
+                return ExitCode::FAILURE;
+            }
+            Err(error) => {
+                drop(writeln!(
+                    io::stderr(),
+                    "e2e-expect: bazel cannot start: {error}"
+                ));
+                return ExitCode::FAILURE;
+            }
+        }
     }
     let run = match Command::new("bazel")
         .args(&bazel_args)

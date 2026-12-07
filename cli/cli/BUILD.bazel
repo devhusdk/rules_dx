@@ -391,7 +391,7 @@ rust_test(
         "RUST_TEST_THREADS": "16",
     },
     shard_count = 8,
-    tags = ["resources:cpu:4"],
+    tags = ["resources:cpu:2"],
     # keep
     deps = [
         "//cli/adopt:dx_adopt",

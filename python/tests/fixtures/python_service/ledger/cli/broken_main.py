@@ -1,5 +1,5 @@
 """Entry point whose click dependency is deliberately undeclared."""
 
-import click  # ty: ignore[unresolved-import]
+import click
 
 click.echo("unreachable")

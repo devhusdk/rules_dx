@@ -5,6 +5,7 @@ import unittest
 import httpx
 from petstore_py.api.pets import get_pet
 from petstore_py.client import Client
+from petstore_py.models import Pet
 
 PET_ID = 7
 
@@ -28,8 +29,8 @@ class ClientPythonTest(unittest.TestCase):
             )
         )
         pet = get_pet.sync(pet_id=str(PET_ID), client=client)
-        if pet is None:
-            self.fail("get_pet returned no pet")
+        if not isinstance(pet, Pet):
+            self.fail(f"get_pet returned {pet!r}, not a Pet")
         assert pet.id == PET_ID
         assert pet.name == "Rex"
         assert pet.tag == "dog"

@@ -31,7 +31,6 @@ single_version_override(
         "//patches/rules_rust:build_script_tools_inputs.patch",
         "//patches/rules_rust:build_script_out_dir_filelist.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
-        "//patches/rules_rust:rustdoc_json_relativize.patch",
     ],
     version = "0.75.0",
 )

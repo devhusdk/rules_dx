@@ -81,16 +81,17 @@ def _rustdoc_json(ctx, crate_info, lints_info, output_dir, features):
         **toolchains
     )
     relativize = ctx.actions.args()
-    relativize.add("--relativize-output", output_dir.path)
+    relativize.add_all([output_dir], expand_directories = False)
+    relativize.add(action.executable)
     ctx.actions.run(
         mnemonic = "DxDocsRustdoc",
         progress_message = "Generating rustdoc JSON for %{label}",
         outputs = [output_dir],
-        executable = action.executable,
+        executable = ctx.executable._relativize,
         inputs = action.inputs,
         env = dict(action.env, RUSTC_BOOTSTRAP = "1"),
         arguments = [relativize] + action.arguments,
-        tools = action.tools,
+        tools = [action.executable] + action.tools,
     )
 
 def _src_line(src):

@@ -487,6 +487,8 @@ pub struct Invocation {
     pub debug: bool,
     /// Disk.
     pub disk: bool,
+    /// Download age.
+    pub download_age: Option<u32>,
     /// Expires.
     pub expires: Option<String>,
     /// Expunge.
@@ -1177,6 +1179,7 @@ mod tests {
             force: false,
             disk: false,
             bases: false,
+            download_age: None,
             capabilities: false,
             files: false,
             timings: false,

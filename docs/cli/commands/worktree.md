@@ -21,7 +21,7 @@ dx worktree add <branch> [--create <ref>] [--force] [--path-only]
 dx worktree release [<path>|<slot-number>] [--force]
 dx worktree list [--disk]
 dx worktree path <branch>
-dx worktree prune [--apply] [--bases]
+dx worktree prune [--apply] [--bases] [--download-age=<days>]
 dx worktree hook create|remove|stop|guard|bazel [-- <bazel-args>]
 ```
 
@@ -38,6 +38,7 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
 | `--apply` | Delete what `prune` lists. `prune` only. |
 | `--bases` | List every free slot's output base. `prune` only. |
+| `--download-age=<days>` | List repository cache downloads unused for this many days. Default 30, max 36500. `prune` only. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
 | `-q, --quiet` | Hide summaries. |
@@ -199,7 +200,7 @@ each again under the pool lock before it deletes it.
 
 `prune` lists free slots idle for 30 days or left by a failed delete, held
 slots to release, removable external worktrees, output bases of removed worktrees, rebuildable caches in free
-slots, and repository cache downloads unused for 30 days. It releases a held
+slots, and repository cache downloads unused for 30 days, or for `--download-age` days. It releases a held
 slot when nothing used it for 8 hours after its holder process exited, or for
 24 hours while its holder still runs. Unused means no `dx` command ran in it,
 its output base and Bazel server were idle, no process works in it or holds or

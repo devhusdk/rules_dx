@@ -206,6 +206,7 @@ pub(crate) struct Flags {
     pub debug: bool,
     pub diff: bool,
     pub disk: bool,
+    pub download_age: Option<u32>,
     pub expires: Option<String>,
     pub expunge: bool,
     pub fail_on: Option<String>,
@@ -950,6 +951,19 @@ flag_group! {
 }
 
 flag_group! {
+    /// Trim repository cache downloads unused for this many days (prune only; default 30; max 36500).
+    DownloadAgeFlag, {
+        #[arg(
+            long,
+            value_name = "DAYS",
+            overrides_with = "download_age",
+            value_parser = clap::value_parser!(u32).range(..=36_500)
+        )]
+        download_age: Option<u32>,
+    }
+}
+
+flag_group! {
     /// List or delete every free slot's output base (prune only).
     BasesFlag, {
         #[arg(long, overrides_with = "bases")]
@@ -1248,6 +1262,7 @@ command_args! {
         force: ForceFlag,
         disk: DiskFlag,
         bases: BasesFlag,
+        download_age: DownloadAgeFlag,
     };
     Fuzz => 23, NoPassthroughTail, { output: OutputFlag, own: FuzzArgs, here: HereFlag, };
     Config => 24, NoPassthroughTail, { output: OutputFlag, };

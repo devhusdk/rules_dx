@@ -19,7 +19,8 @@ use super::host::{
 use super::keep::{Keep, keep, touched_within};
 use super::pool::{Health, Pool, Record, Who};
 
-const STALE_AFTER_SECS: u64 = 30 * 24 * 60 * 60;
+const DAY_SECS: u64 = 24 * 60 * 60;
+const STALE_AFTER_SECS: u64 = 30 * DAY_SECS;
 pub(crate) const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
 pub(crate) const RELEASE_LIVE_IDLE_SECS: u64 = 24 * 60 * 60;
 pub(crate) const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
@@ -2352,7 +2353,11 @@ pub fn prune(
     host: &dyn Host,
     apply: bool,
     bases: bool,
+    download_days: Option<u32>,
 ) -> Result<Pruned, WorktreeError> {
+    let download_age = download_days.map_or(STALE_AFTER_SECS, |days| {
+        u64::from(days).saturating_mul(DAY_SECS)
+    });
     let trigger = if bases {
         Trigger::OnDemand
     } else {
@@ -2360,12 +2365,12 @@ pub fn prune(
     };
     if !apply {
         return Ok(Pruned {
-            plan: prune_plan(pool, host, trigger)?,
+            plan: plan_with_age(pool, host, trigger, download_age)?,
             ..Pruned::default()
         });
     }
     let lock = pool.lock()?;
-    let mut plan = prune_plan(pool, host, trigger)?;
+    let mut plan = plan_with_age(pool, host, trigger, download_age)?;
     let Applied {
         kept,
         skipped_slots,
@@ -2688,10 +2693,20 @@ fn plan_caches(
     Ok(caches)
 }
 
+#[cfg(test)]
 pub(crate) fn prune_plan(
     pool: &Pool,
     host: &dyn Host,
     trigger: Trigger,
+) -> Result<PrunePlan, WorktreeError> {
+    plan_with_age(pool, host, trigger, STALE_AFTER_SECS)
+}
+
+fn plan_with_age(
+    pool: &Pool,
+    host: &dyn Host,
+    trigger: Trigger,
+    download_age: u64,
 ) -> Result<PrunePlan, WorktreeError> {
     let _unused16 = pool.forget_missing();
     let now = host.now();
@@ -2704,7 +2719,7 @@ pub(crate) fn prune_plan(
     let (externals, kept_externals) = plan_externals(pool, host, &bases, default.as_deref())?;
     let (mut base_rows, kept_bases) = plan_orphans(host, &servers, &bases)?;
     base_rows.extend(plan_installs(host, &servers, &roots)?);
-    let downloads = stale_downloads(host, &roots, now)?;
+    let downloads = stale_downloads(host, &roots, now, download_age)?;
     base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
     let caches = plan_caches(pool, host, trigger, &slots)?;
     Ok(PrunePlan {
@@ -2962,6 +2977,7 @@ fn stale_downloads(
     host: &dyn Host,
     roots: &[PathBuf],
     now: u64,
+    age: u64,
 ) -> Result<Vec<PruneDownloads>, WorktreeError> {
     stop_check(host)?;
     let found = scan_downloads(roots, &|| host.interrupted());
@@ -2969,7 +2985,7 @@ fn stale_downloads(
     let mut groups: Vec<PruneDownloads> = Vec::new();
     for entry in found
         .into_iter()
-        .filter(|entry| now.saturating_sub(entry.used) >= STALE_AFTER_SECS)
+        .filter(|entry| now.saturating_sub(entry.used) >= age)
     {
         match groups.iter_mut().find(|group| group.cache == entry.cache) {
             Some(group) => {
@@ -2990,7 +3006,7 @@ fn drop_download(host: &dyn Host, entry: &Download) -> bool {
     let Some(used) = download_used(&entry.dir) else {
         return false;
     };
-    if host.now().saturating_sub(used) < STALE_AFTER_SECS {
+    if used != entry.used {
         return false;
     }
     host.remove_tree(&entry.dir)

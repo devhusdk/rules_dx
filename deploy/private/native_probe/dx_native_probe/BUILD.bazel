@@ -8,8 +8,8 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 package(default_visibility = ["//deploy/private:__pkg__"])
 
 py_extension(
-    name = "_core",
-    srcs = ["_core.cc"],
+    name = "ext_core",
+    srcs = ["ext_core.cc"],
     target_compatible_with = NATIVE_PROBE_COMPATIBLE,
 )
 
@@ -43,8 +43,8 @@ filegroup(
 )
 
 py_extension(
-    name = "_linked",
-    srcs = ["_linked.cc"],
+    name = "ext_linked",
+    srcs = ["ext_linked.cc"],
     dynamic_deps = [":dx_probe_helper"],
     linkopts = ["-Wl,-rpath,$$ORIGIN"],
     target_compatible_with = [
@@ -56,7 +56,7 @@ py_extension(
 filegroup(
     name = "linked_srcs",
     srcs = [
-        ":_linked",
+        ":ext_linked",
         ":dx_probe_helper_runtime",
     ],
     target_compatible_with = [
@@ -78,7 +78,7 @@ filegroup(
 filegroup(
     name = "srcs",
     srcs = [
-        ":_core",
+        ":ext_core",
         ":nocore_srcs",
     ],
 )
@@ -121,9 +121,9 @@ real_source_target(
     name = "corpus_cpp",
     testonly = True,
     cpp_srcs = [
-        "_core.cc",
+        "ext_core.cc",
         "_helper.cc",
-        "_linked.cc",
+        "ext_linked.cc",
     ],
     tags = ["corpus"],
 )

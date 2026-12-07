@@ -2,12 +2,18 @@
 module base.greeting;
 
 /// Returns the greeting for `name`.
+///
+/// Params:
+///     name = who to greet
+///
+/// Returns: the greeting text
 string greeting(string name)
 {
     return "Hello, " ~ name ~ "!";
 }
 
-unittest
+///
+@system unittest
 {
-    assert(greeting("d") == "Hello, d!");
+    assert(greeting("d") == "Hello, d!", "the name is greeted");
 }

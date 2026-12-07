@@ -19,10 +19,21 @@ static int copy_file(const char *source, const char *target) {
     (void)fclose(input);
     return 1;
   }
-  while (!failed && (count = fread(buffer, 1, sizeof buffer, input)) > 0) {
-    failed = fwrite(buffer, 1, count, output) != count;
+  while (!failed) {
+    count = fread(buffer, 1, sizeof buffer, input);
+    if (count > 0 && fwrite(buffer, 1, count, output) != count) {
+      failed = true;
+    }
+    if (count < sizeof buffer) {
+      if (ferror(input) != 0) {
+        failed = true;
+      }
+      break;
+    }
   }
-  failed = (fclose(input) != 0) || failed;
+  if (fclose(input) != 0) {
+    failed = true;
+  }
   return ((fclose(output) != 0) || failed) ? 1 : 0;
 }
 
@@ -40,7 +51,9 @@ static int write_args(const char *path, int argc, char **argv) {
     return 1;
   }
   for (index = 1; index < argc; index++) {
-    failed = (fprintf(args, "%s\n", argv[index]) < 0) || failed;
+    if (fprintf(args, "%s\n", argv[index]) < 0) {
+      failed = true;
+    }
   }
   return ((fclose(args) != 0) || failed) ? 1 : 0;
 }

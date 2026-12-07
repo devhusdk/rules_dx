@@ -1,5 +1,6 @@
 #include <erl_nif.h>
 
+#include <array>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -17,7 +18,7 @@ int next_call() {
   return ++calls;
 }
 
-ERL_NIF_TERM probe(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
+ERL_NIF_TERM probe(ErlNifEnv *env, int argc, const ERL_NIF_TERM *argv) {
   // The VM calls probe/0 with argc 0 only, so there is no badarg branch to
   // cover.
   (void)argc;
@@ -38,9 +39,29 @@ ERL_NIF_TERM probe(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
                           enif_make_int(env, next_call()));
 }
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-ErlNifFunc funcs[] = {{"probe", 0, probe, 0}};
-
 } // namespace
 
-ERL_NIF_INIT(dx_cpp_a, funcs, nullptr, nullptr, nullptr, nullptr)
+// ERL_NIF_INIT needs a C array for its table, so the entry is spelled out.
+ERL_NIF_INIT_PROLOGUE
+ERL_NIF_INIT_GLOB
+ERL_NIF_INIT_DECL(dx_cpp_a) {
+  static std::array<ErlNifFunc, 1> funcs = {{{"probe", 0, probe, 0}}};
+  static ErlNifEntry entry = {
+      ERL_NIF_MAJOR_VERSION,
+      ERL_NIF_MINOR_VERSION,
+      "dx_cpp_a",
+      static_cast<int>(funcs.size()),
+      funcs.data(),
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      ERL_NIF_VM_VARIANT,
+      1,
+      sizeof(ErlNifResourceTypeInit),
+      ERL_NIF_MIN_ERTS_VERSION,
+  };
+  ERL_NIF_INIT_BODY;
+  return &entry;
+}
+ERL_NIF_INIT_EPILOGUE

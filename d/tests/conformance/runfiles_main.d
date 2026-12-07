@@ -1,27 +1,44 @@
 module runfiles_main;
 
+import std.algorithm.iteration : filter, map;
 import std.algorithm.searching : startsWith;
+import std.exception : enforce;
 import std.file : readText;
 import std.process : environment;
 import std.stdio : File, write;
 import std.string : chomp;
 
+private string fromManifest(string manifest, string rpath)
+{
+    auto hits = File(manifest).byLineCopy
+        .map!(line => line.chomp("\r"))
+        .filter!(entry => entry.startsWith(rpath ~ " "));
+    enforce(!hits.empty, "runfile not in manifest: " ~ rpath);
+    return hits.front[rpath.length + 1 .. $];
+}
+
 /// Resolves a runfile path through the directory or the manifest.
+///
+/// Params:
+///     rpath = the runfile path relative to the runfiles root
+///
+/// Returns: the absolute path of the runfile
+///
+/// Throws: Exception when there is no runfiles tree or the manifest lacks the path
 string resolve(string rpath)
 {
-    auto dir = environment.get("RUNFILES_DIR");
-    if (dir.length > 0)
-        return dir ~ "/" ~ rpath;
-    auto manifest = environment.get("RUNFILES_MANIFEST_FILE");
-    if (manifest.length == 0)
-        throw new Exception("no runfiles");
-    foreach (line; File(manifest).byLineCopy)
-    {
-        auto entry = line.chomp("\r");
-        if (entry.startsWith(rpath ~ " "))
-            return entry[rpath.length + 1 .. $];
-    }
-    throw new Exception("runfile not in manifest: " ~ rpath);
+    immutable dir = environment.get("RUNFILES_DIR", "");
+    immutable manifest = environment.get("RUNFILES_MANIFEST_FILE", "");
+    enforce(dir.length > 0 || manifest.length > 0, "no runfiles");
+    return dir.length > 0 ? dir ~ "/" ~ rpath : fromManifest(manifest, rpath);
+}
+
+///
+@system unittest
+{
+    environment["RUNFILES_DIR"] = "/runfiles";
+    assert(resolve("repo/data.txt") == "/runfiles/repo/data.txt", "the directory prefixes the path");
+    environment.remove("RUNFILES_DIR");
 }
 
 void main(string[] args)

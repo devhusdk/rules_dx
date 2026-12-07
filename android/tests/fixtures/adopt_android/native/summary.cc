@@ -1,9 +1,10 @@
 #include "summary.h"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
+#include <iomanip>
+#include <ios>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -15,16 +16,16 @@ uint32_t adopt_adler32(const uint8_t *ptr, size_t len);
 namespace adopt {
 
 namespace {
-constexpr std::size_t kLineCapacity = 64;
+constexpr int kAdlerWidth = 8;
 } // namespace
 
 std::string Summarize(const std::string &text) {
   const std::vector<uint8_t> data(text.begin(), text.end());
-  std::array<char, kLineCapacity> line{};
-  (void)std::snprintf(line.data(), line.size(), "words=%zu adler32=%08x",
-                      adopt_word_count(data.data(), data.size()),
-                      adopt_adler32(data.data(), data.size()));
-  return {line.data()};
+  std::ostringstream out;
+  out << "words=" << adopt_word_count(data.data(), data.size())
+      << " adler32=" << std::hex << std::setfill('0') << std::setw(kAdlerWidth)
+      << adopt_adler32(data.data(), data.size());
+  return out.str();
 }
 
 } // namespace adopt

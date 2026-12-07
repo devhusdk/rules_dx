@@ -4,61 +4,45 @@
 /// inputs, to the target's LLVMFuzzerTestOneInput.
 module dx_fuzz_driver;
 
+import std.algorithm.iteration : each, filter;
 import std.algorithm.searching : startsWith;
-import std.conv : ConvException, to;
-import std.file : FileException, read;
-import std.stdio : stderr;
+import std.array : array;
+import std.conv : to;
+import std.exception : enforce;
+import std.file : read;
+import std.range : generate, iota, take;
 
 /// The target entry point provided by the fuzz target.
 pragma(mangle, "LLVMFuzzerTestOneInput")
-extern (C) int fuzzerTestOneInput(const(ubyte)* data, size_t size);
+private extern (C) int fuzzerTestOneInput(const(ubyte)* data, size_t size);
 
-/// Feeds input files, then generated inputs, to the target.
+private void feedFile(string path)
+{
+    const(ubyte)[] bytes = cast(const(ubyte)[]) read(path);
+    cast(void) fuzzerTestOneInput(bytes.ptr, bytes.length);
+}
+
+private ubyte nextByte(ref uint state)
+{
+    state = state * 1_664_525u + 1_013_904_223u;
+    return cast(ubyte)(state >> 24);
+}
+
+private void feedGenerated(long run)
+{
+    uint state = cast(uint)(12_345 + run);
+    auto input = generate!(() => nextByte(state)).take(cast(size_t)(run % 64)).array;
+    cast(void) fuzzerTestOneInput(input.ptr, input.length);
+}
+
 int main(string[] args)
 {
-    long runs = 0;
-    bool ranFile = false;
-    foreach (arg; args[1 .. $])
-    {
-        if (arg.startsWith("-runs="))
-        {
-            try
-                runs = arg["-runs=".length .. $].to!long;
-            catch (ConvException)
-            {
-                stderr.writeln("fuzz_driver: bad ", arg);
-                return 1;
-            }
-        }
-        else if (arg.length > 0 && arg[0] != '-')
-        {
-            const(ubyte)[] bytes;
-            try
-                bytes = cast(const(ubyte)[]) read(arg);
-            catch (FileException e)
-            {
-                stderr.writeln("fuzz_driver: ", e.msg);
-                return 1;
-            }
-            cast(void) fuzzerTestOneInput(bytes.ptr, bytes.length);
-            ranFile = true;
-        }
-    }
-    uint state = 12_345;
-    foreach (run; 0 .. runs)
-    {
-        auto input = new ubyte[](cast(size_t)(run % 64));
-        foreach (ref b; input)
-        {
-            state = state * 1_664_525u + 1_013_904_223u;
-            b = cast(ubyte)(state >> 24);
-        }
-        cast(void) fuzzerTestOneInput(input.ptr, input.length);
-    }
-    if (!ranFile && runs == 0)
-    {
-        stderr.writeln("fuzz_driver: pass -runs=N or input files");
-        return 1;
-    }
+    const rest = args[1 .. $];
+    auto runArgs = rest.filter!(arg => arg.startsWith("-runs="));
+    immutable long runs = runArgs.empty ? 0 : runArgs.front["-runs=".length .. $].to!long;
+    auto files = rest.filter!(arg => arg.length > 0 && arg[0] != '-').array;
+    enforce(files.length > 0 || runs > 0, "fuzz_driver: pass -runs=N or input files");
+    files.each!feedFile;
+    iota(runs).each!feedGenerated;
     return 0;
 }

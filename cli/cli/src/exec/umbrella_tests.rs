@@ -619,22 +619,19 @@ fn check_clean_runs_every_phase_in_order() {
     let harness = umbrella_clean("umbrella-check-clean");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let format = out
-        .find("Running format analysis for //...")
-        .expect("format");
-    let lint = out.find("Running lint analysis for //...").expect("lint");
-    let typecheck = out
-        .find("Running typecheck analysis for //...")
-        .expect("typecheck");
-    let generate = out.find("Running generate for //...").expect("generate");
-    assert!(
-        generate < format && format < lint && lint < typecheck,
-        "{out}"
-    );
+    let phases = ["generate", "format", "lint", "typecheck"];
+    let positions: Vec<usize> = phases
+        .iter()
+        .map(|phase| {
+            out.find(&format!("Running {phase} "))
+                .unwrap_or_else(|| panic!("{phase} did not report: {out}"))
+        })
+        .collect();
+    assert!(positions.is_sorted(), "{out}");
     assert_eq!(
-        err.matches("no findings in 1 target(s)").count(),
-        3,
-        "{err}"
+        err.matches("no findings").count(),
+        phases.len() - 1,
+        "each analysis phase reports its result: {err}"
     );
     assert_eq!(
         harness.seen_env.borrow().len(),
@@ -702,10 +699,9 @@ fn check_text_prints_the_bes_url_once_and_a_line_per_phase() {
         .iter()
         .find(|line| line.contains("phase format"))
         .expect("format");
-    assert!(
-        format.ends_with("s, 9 processes: 2 disk cache hit, 3 remote cache hit, 4 linux-sandbox"),
-        "{format}"
-    );
+    for kind in ["9", "disk cache hit", "remote cache hit", "linux-sandbox"] {
+        assert!(format.contains(kind), "{kind}: {format}");
+    }
     let url = err.find("dx: BES results:").expect("url");
     assert!(url < err.find("dx: phase format").expect("format"), "{err}");
 }

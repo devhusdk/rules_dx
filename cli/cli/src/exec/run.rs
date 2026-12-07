@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod tests {
     use super::super::test_support::{
-        Harness, ProbeRun, event, event_kinds, events_of_kind, graph_rule, invocation, json_events,
+        Harness, ProbeRun, event, event_kinds, events_of_kind, expect_args_contain, graph_rule,
+        invocation, json_events,
     };
     use super::*;
     use core::cell::RefCell;
@@ -286,8 +287,7 @@ mod tests {
         assert_eq!(run.code, 0i32, "{err}");
         let probe = harness.query.calls.borrow();
         assert_eq!(probe.len(), 1, "{probe:?}");
-        assert!(probe[0].contains(&"cquery".to_owned()), "{probe:?}");
-        assert!(probe[0].contains(&"--keep_going".to_owned()), "{probe:?}");
+        expect_args_contain(&probe[0], &["cquery", "--keep_going"]);
         assert!(
             probe[0].contains(&"//a:bin + //b:bin + //c:bin".to_owned()),
             "{probe:?}"

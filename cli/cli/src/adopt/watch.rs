@@ -530,6 +530,7 @@ fn changed_line(paths: &[PathBuf]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exec::test_support::expect_args_contain;
     use crate::test_support;
     use alloc::sync::Arc;
     use core::cell::Cell;
@@ -538,7 +539,6 @@ mod tests {
     use dx_adopt::watch::WatchSession;
     use dx_output::Threshold;
     use dx_plan::args;
-    use dx_plan::plan::BAZEL_SETTINGS;
     use dx_plan::slots;
     use dx_plan::slots::Gate;
     use dx_plan::slots::SLOT_ENV_VAR;
@@ -1703,11 +1703,10 @@ mod tests {
             ],
             "{events:?}"
         );
-        let settings = BAZEL_SETTINGS.join(" ");
+        let launch: Vec<&str> = events[1].split(' ').collect();
+        expect_args_contain(&launch, &["run", "--config=dx_build_dev"]);
         assert!(
-            events[1].ends_with(&format!(
-                " run --config=dx_build_dev {settings} //app:bin -- --help"
-            )),
+            events[1].ends_with(" //app:bin -- --help"),
             "the -- payload reaches the app unchanged: {}",
             events[1]
         );

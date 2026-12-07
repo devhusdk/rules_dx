@@ -1169,6 +1169,10 @@ fn worktree_subcommands_parse_with_their_flags() {
     assert!(!got_fourth.bases);
     let got_fifth = parse(&strings(&["worktree", "prune", "--apply", "--bases"])).expect("bases");
     assert!(got_fifth.bases && got_fifth.apply);
+    let aged = parse(&strings(&["worktree", "prune", "--download-age=7"])).expect("age");
+    assert_eq!(aged.download_age, Some(7));
+    assert_eq!(got_fourth.download_age, None);
+    assert!(parse(&strings(&["worktree", "prune", "--download-age=36501"])).is_err());
     let got_sixth = parse(&strings(&["status", "--capabilities"])).expect("status");
     assert!(got_sixth.capabilities);
     assert!(!parse(&strings(&["status"])).expect("status").capabilities);

@@ -244,7 +244,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 18] = [
+const RESOURCE_FLAGS: [Flag; 19] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -292,6 +292,10 @@ const RESOURCE_FLAGS: [Flag; 18] = [
     (
         "common --repo_contents_cache_gc_max_size=100G",
         "Keep the repository contents cache under 100 GB.",
+    ),
+    (
+        "common --repo_contents_cache_gc_idle_delay=2m",
+        "Collect the repository contents cache once the server has idled for 2 minutes.",
     ),
     (
         "common --experimental_action_cache_gc_max_age=14d",
@@ -746,6 +750,11 @@ mod tests {
     #[test]
     fn repo_contents_cache_is_capped_by_size() {
         assert!(render("my_dx").contains("common --repo_contents_cache_gc_max_size=100G"));
+    }
+
+    #[test]
+    fn repo_contents_cache_is_collected_after_a_short_idle() {
+        assert!(render("my_dx").contains("common --repo_contents_cache_gc_idle_delay=2m"));
     }
 
     #[test]

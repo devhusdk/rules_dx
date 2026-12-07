@@ -2928,6 +2928,12 @@
         {
           "aliases": [],
           "defaults": [],
+          "name": "--download-age",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
           "name": "--force",
           "values": []
         },

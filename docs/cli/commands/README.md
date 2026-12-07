@@ -251,7 +251,8 @@ entries unused for 14 days. dx skips it under `CI=true` and when an rc file sets
 it. The `.dx/bazelrc` preset of `dx init` writes the same flag, and sets 60d under
 `--config=ci`. The preset also bounds the repository cache downloads with
 `--experimental_repository_cache_gc_max_size=40G` and
-`--experimental_repository_cache_gc_max_age=30d`, and `dx` passes both for its own
+`--experimental_repository_cache_gc_max_age=30d`. It also sets
+`--repo_contents_cache_gc_idle_delay=2m`. `dx` passes the repository cache flags for its own
 build. The `disk_low` line is not printed under `CI=true`.
 
 ## Environment

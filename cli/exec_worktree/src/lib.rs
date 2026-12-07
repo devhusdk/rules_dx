@@ -200,6 +200,9 @@ fn misplaced_flag(invocation: &Invocation, sub: &str) -> Option<&'static str> {
     if invocation.bases && sub != "prune" {
         return Some("--bases");
     }
+    if invocation.download_age.is_some() && sub != "prune" {
+        return Some("--download-age");
+    }
     if invocation.apply && sub != "prune" {
         return Some("--apply");
     }
@@ -649,7 +652,13 @@ fn prune(
     out: &mut dyn Write,
 ) -> Result<i32, Failed> {
     let pool = open_pool(workspace)?;
-    let pruned = ops::prune(&pool, host, invocation.applies(), invocation.bases)?;
+    let pruned = ops::prune(
+        &pool,
+        host,
+        invocation.applies(),
+        invocation.bases,
+        invocation.download_age,
+    )?;
     Ok(prune_output(out, invocation, &pruned)?)
 }
 
@@ -1026,6 +1035,24 @@ mod tests {
             1,
             1024,
         )
+    }
+
+    #[test]
+    fn download_age_is_rejected_on_every_subcommand_but_prune() {
+        for words in [
+            &["worktree", "add", "x", "--download-age=7"][..],
+            &["worktree", "list", "--download-age=7"],
+        ] {
+            assert_eq!(
+                misplaced_flag(&parsed(words), words[1]),
+                Some("--download-age"),
+                "{words:?}"
+            );
+        }
+        assert_eq!(
+            misplaced_flag(&parsed(&["worktree", "prune", "--download-age=7"]), "prune"),
+            None
+        );
     }
 
     #[test]

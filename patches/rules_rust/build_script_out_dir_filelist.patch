@@ -1,4 +1,4 @@
-Upstream: devhusdk/rules_dx#16148
+Upstream: bazelbuild/rules_rust#4541
 diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
 --- a/cargo/private/cargo_build_script_runner/bin.rs
 +++ b/cargo/private/cargo_build_script_runner/bin.rs

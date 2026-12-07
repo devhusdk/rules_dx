@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_rust#4539
+Upstream: bazelbuild/rules_rust#4540
 diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
 --- a/rust/private/providers.bzl
 +++ b/rust/private/providers.bzl

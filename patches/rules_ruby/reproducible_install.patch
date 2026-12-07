@@ -1,4 +1,4 @@
-Upstream: devhusdk/rules_dx#16195
+Upstream: bazel-contrib/rules_ruby#463
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
 index d5212aa..60b78a3 100644
 --- a/ruby/private/bundle_install.bzl

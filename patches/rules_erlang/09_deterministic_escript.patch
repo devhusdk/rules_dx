@@ -1,4 +1,4 @@
-Upstream: none (file at bazelverse/rules_erlang: escript zip entries carry the build time and the host time zone)
+Upstream: bazelverse/rules_erlang#24
 diff --git a/private/escript_archive.bzl b/private/escript_archive.bzl
 --- a/private/escript_archive.bzl
 +++ b/private/escript_archive.bzl

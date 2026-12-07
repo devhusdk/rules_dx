@@ -37,7 +37,6 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
-        "//cli/process_core:dx_process_core",
         "//cli/roots:dx_roots",
     ],
 )

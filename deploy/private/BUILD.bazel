@@ -256,7 +256,6 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/http:dx_http",
         "//cli/output:dx_output",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
@@ -294,7 +293,6 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":dx_deploy_tools",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
     ],
 )
@@ -422,7 +420,6 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/http:dx_http",
         "//cli/output:dx_output",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",

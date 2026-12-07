@@ -1,4 +1,8 @@
+//! Fixture that has no findings.
+
+/// Returns whether the text is empty.
+#[inline]
 #[must_use]
-pub fn is_blank(s: &str) -> bool {
-    s.is_empty()
+pub const fn is_blank(text: &str) -> bool {
+    text.is_empty()
 }

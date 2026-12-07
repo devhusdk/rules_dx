@@ -128,7 +128,6 @@ rust_binary(
         "//api_spec/private/codegen",
         "//bicep/private/tools/lock:bicep_lock_lib",
         "//capnproto/private/tools/capnpc_rust_dx",
-        "//cli/adopt:dx_adopt",
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
         "//cli/exec_core:dx_exec_core",

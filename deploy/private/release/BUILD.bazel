@@ -89,7 +89,6 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
@@ -162,7 +161,6 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/sbom/schema:dx_sbom_schema",
@@ -293,7 +291,6 @@ rust_binary(
     crate_root = "src/bin_release_cell.rs",
     deps = [
         ":dx_release_tools",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
     ],
 )

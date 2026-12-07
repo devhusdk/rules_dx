@@ -168,7 +168,7 @@ fn cache_key(argv: &[String], workspace: &Path) -> Option<String> {
     inputs.dedup();
     let mut text = format!("{FORMAT}\n{}\n", argv.join("\0"));
     for rel in inputs {
-        let digest = dx_digest::sha256_file_hex(&workspace.join(&rel)).ok()?;
+        let digest = dx_digest::sha256_hex(&load_graph::read_cached(&workspace.join(&rel)).ok()?);
         writeln!(text, "{digest} {rel}").ok()?;
     }
     files.sort();

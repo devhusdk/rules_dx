@@ -80,11 +80,12 @@ fn run_command(args: &[String]) -> io::Result<i32> {
 
 // LCOV_EXCL_START - reason: thin process shim, issue: 16148
 /// Runs `rust_extract relativize DIR PROGRAM [ARG]...` and returns the exit code.
-pub fn run_process(args: &[String]) -> i32 {
+pub(crate) fn run_process(args: &[String]) -> i32 {
     match run_command(args) {
         Ok(code) => code,
         Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "rust_extract relativize: {error}");
+            let _ignored: io::Result<()> =
+                writeln!(io::stderr(), "rust_extract relativize: {error}");
             1
         }
     }
@@ -94,6 +95,7 @@ pub fn run_process(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process;
 
     fn text(bytes: &[u8]) -> String {
         String::from_utf8_lossy(bytes).into_owned()
@@ -129,7 +131,7 @@ mod tests {
 
     #[test]
     fn rewrites_nested_files() {
-        let dir = env::temp_dir().join(format!("rustdoc_relativize_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("rustdoc_relativize_{}", process::id()));
         fs::create_dir_all(dir.join("nested")).unwrap();
         fs::write(dir.join("nested/a.json"), r#"{"f":"/exec/x.rs"}"#).unwrap();
         strip_tree(&dir, "/exec", false).unwrap();

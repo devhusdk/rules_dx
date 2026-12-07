@@ -405,6 +405,15 @@ pub struct ArgvPolicy<'policy> {
     pub share: Option<&'policy LocalShare>,
 }
 
+impl<'policy> ArgvPolicy<'policy> {
+    /// Policy from an rc policy and the local share.
+    #[must_use]
+    #[inline]
+    pub const fn new(rc: &'policy BazelRcPolicy, share: Option<&'policy LocalShare>) -> Self {
+        Self { rc, share }
+    }
+}
+
 /// Child status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]

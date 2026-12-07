@@ -17,7 +17,8 @@ use crate::args;
 
 use alloc::borrow::Cow;
 use dx_error::DxError;
-use dx_process::ProtectedFlag;
+use dx_process::rc;
+use dx_process::{ArgvPolicy, ProtectedFlag};
 pub use dx_process::{
     BAZEL_SETTINGS, CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG, head_settings,
 };
@@ -113,6 +114,40 @@ pub fn bazel_argv(
     labels: &[String],
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
+    with_global_policy(|policy| {
+        bazel_argv_under(
+            policy,
+            bazel_command,
+            user_options,
+            required_options,
+            protected,
+            labels,
+            startup_options,
+        )
+    })
+}
+
+/// Runs `build` under the process-wide rc policy and local share.
+pub(crate) fn with_global_policy<Out>(build: impl FnOnce(ArgvPolicy<'_>) -> Out) -> Out {
+    let share = rc::share();
+    build(ArgvPolicy::new(rc::current(), share.as_ref()))
+}
+
+/// Bazel argv under an explicit rc policy and share.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub(crate) fn bazel_argv_under(
+    policy: ArgvPolicy<'_>,
+    bazel_command: &str,
+    user_options: &[String],
+    required_options: &[String],
+    protected: &[ProtectedFlag],
+    labels: &[String],
+    startup_options: &[String],
+) -> Result<Vec<String>, DxError> {
     let (required, pattern_labels) = target_pattern_file(
         PATTERN_DIR.get().map(PathBuf::as_path),
         bazel_command,
@@ -127,7 +162,8 @@ pub fn bazel_argv(
             None,
         ));
     }
-    bazel_argv_in(
+    bazel_argv_with_policy(
+        policy,
         rules_dx_repo(),
         bazel_command,
         user_options,
@@ -144,7 +180,8 @@ pub fn bazel_argv(
     clippy::too_many_arguments,
     reason = "the argv carries no build settings; each argument is a distinct input"
 )]
-fn bazel_argv_in(
+fn bazel_argv_with_policy(
+    policy: ArgvPolicy<'_>,
     repo: &str,
     bazel_command: &str,
     user_options: &[String],
@@ -174,7 +211,8 @@ fn bazel_argv_in(
             Some(setting.to_owned()),
         ));
     }
-    dx_process::build_workflow_argv(
+    dx_process::build_workflow_argv_with(
+        policy,
         bazel_command,
         user_options,
         &required,
@@ -354,10 +392,22 @@ fn target_pattern_file<'src>(
 #[cfg(test)]
 mod tests {
     use super::{
-        BAZEL_SETTINGS, bazel_argv_in, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of,
-        settings_for, target_pattern_file,
+        BAZEL_SETTINGS, bazel_argv_with_policy, preset_sets_rust_settings, rules_dx_label,
+        rules_dx_repo_of, settings_for, target_pattern_file, with_global_policy,
     };
+    use dx_error::DxError;
     use std::fs;
+
+    fn argv_in(
+        repo: &str,
+        command: &str,
+        user: &[String],
+        rust: bool,
+    ) -> Result<Vec<String>, DxError> {
+        with_global_policy(|policy| {
+            bazel_argv_with_policy(policy, repo, command, user, &[], &[], &[], &[], rust)
+        })
+    }
 
     #[test]
     fn a_long_label_list_goes_through_a_target_pattern_file() {
@@ -396,7 +446,7 @@ mod tests {
         let dir = workspace(Some(&preset_with(&["python", "rust"])));
         assert!(preset_sets_rust_settings(dir.path(), "rules_dx"));
         assert!(!preset_sets_rust_settings(dir.path(), "my_dx"));
-        let argv = bazel_argv_in("rules_dx", "build", &[], &[], &[], &[], &[], true).expect("plan");
+        let argv = argv_in("rules_dx", "build", &[], true).expect("plan");
         for setting in BAZEL_SETTINGS {
             assert!(
                 argv.contains(&setting.to_owned()),
@@ -404,8 +454,7 @@ mod tests {
             );
         }
         let conflicting = vec!["--@rules_dx//config:clippy_output_diagnostics=false".to_owned()];
-        let error = bazel_argv_in("rules_dx", "build", &conflicting, &[], &[], &[], &[], true)
-            .expect_err("conflict");
+        let error = argv_in("rules_dx", "build", &conflicting, true).expect_err("conflict");
         assert!(error.message().starts_with("conflicting_option: --"));
     }
 
@@ -415,15 +464,13 @@ mod tests {
             let dir = workspace(preset.as_deref());
             assert!(!preset_sets_rust_settings(dir.path(), "rules_dx"));
         }
-        let argv =
-            bazel_argv_in("rules_dx", "build", &[], &[], &[], &[], &[], false).expect("plan");
+        let argv = argv_in("rules_dx", "build", &[], false).expect("plan");
         assert!(
             !argv.iter().any(|arg| arg.contains("output_diagnostics")),
             "{argv:?}"
         );
         let user = vec!["--@rules_dx//config:clippy_output_diagnostics=false".to_owned()];
-        let user_argv =
-            bazel_argv_in("rules_dx", "build", &user, &[], &[], &[], &[], false).expect("plan");
+        let user_argv = argv_in("rules_dx", "build", &user, false).expect("plan");
         assert!(user_argv.contains(&user[0]), "{user_argv:?}");
     }
 
@@ -476,8 +523,7 @@ mod tests {
 
     #[test]
     fn renamed_repo_settings_are_spelled_and_guarded_with_that_repo() {
-        let plan =
-            |user: &[String]| bazel_argv_in("my_dx", "build", user, &[], &[], &[], &[], true);
+        let plan = |user: &[String]| argv_in("my_dx", "build", user, true);
         let argv = plan(&[]).expect("plan");
         for setting in BAZEL_SETTINGS {
             let renamed = setting.replacen("@rules_dx//", "@my_dx//", 1);

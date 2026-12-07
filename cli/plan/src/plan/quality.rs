@@ -1,12 +1,14 @@
 use dx_error::DxError;
-use dx_process::{ProtectedFlag, Scope, describe_scope, operation_summary, redact_url_credentials};
+use dx_process::{
+    ArgvPolicy, ProtectedFlag, Scope, describe_scope, operation_summary, redact_url_credentials,
+};
 
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
     KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
-    SKIP_OUTPUT_GROUP, bazel_argv, bep_guards, bep_options, download_flag, download_guards,
+    SKIP_OUTPUT_GROUP, bazel_argv_under, bep_guards, bep_options, download_flag, download_guards,
     registry::{Consumer, aspects_for, runs_on, spec},
-    rules_dx_label,
+    rules_dx_label, with_global_policy,
 };
 use crate::args::Command;
 use crate::platform;
@@ -291,15 +293,44 @@ pub fn plan_build_with(
     startup_options: &[String],
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
+    with_global_policy(|policy| {
+        plan_build_under(
+            policy,
+            command,
+            resolved,
+            bazel_options,
+            bep_path,
+            startup_options,
+            selection,
+        )
+    })
+}
+
+/// Plan build under an explicit rc policy and share.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub(crate) fn plan_build_under(
+    policy: ArgvPolicy<'_>,
+    command: Command,
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    selection: Selection<'_>,
+) -> Result<BuildPlan, DxError> {
     let bundles = bundles(&[command], selection.consumer);
-    selected_plan(
+    let required = selected_options(&bundles, bazel_options, bep_path, selection);
+    shaped_plan(
+        policy,
         command,
-        &bundles,
         resolved,
         bazel_options,
-        bep_path,
         startup_options,
-        selection,
+        &required,
+        &[],
     )
 }
 
@@ -347,26 +378,26 @@ pub fn plan_shared_build(
     selection: Selection<'_>,
 ) -> Result<BuildPlan, DxError> {
     let bundles = bundles(commands, selection.consumer);
-    selected_plan(
-        Command::Check,
-        &bundles,
-        resolved,
-        bazel_options,
-        bep_path,
-        startup_options,
-        selection,
-    )
+    let required = selected_options(&bundles, bazel_options, bep_path, selection);
+    with_global_policy(|policy| {
+        shaped_plan(
+            policy,
+            Command::Check,
+            resolved,
+            bazel_options,
+            startup_options,
+            &required,
+            &[],
+        )
+    })
 }
 
-fn selected_plan(
-    command: Command,
+fn selected_options(
     bundles: &Bundles,
-    resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_path: &str,
-    startup_options: &[String],
     selection: Selection<'_>,
-) -> Result<BuildPlan, DxError> {
+) -> Vec<String> {
     let aspects = bundle_labels(bundles);
     let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
     if selection.online {
@@ -378,14 +409,7 @@ fn selected_plan(
         required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
     }
     required.extend(bundles.repo_env());
-    shaped_plan(
-        command,
-        resolved,
-        bazel_options,
-        startup_options,
-        &required,
-        &[],
-    )
+    required
 }
 
 /// Plan docs.
@@ -410,19 +434,23 @@ pub fn plan_docs(
         "{OUTPUT_GROUP},{DOCS_SITE_OUTPUT_GROUP},{DOCS_SHARD_OUTPUT_GROUP},{DOCS_TOOLS_OUTPUT_GROUP},dx_docs_tool_files"
     );
     let required = shaped_options(&joined, &groups, bazel_options, bep_path);
-    shaped_plan(
-        Command::Docs,
-        resolved,
-        bazel_options,
-        startup_options,
-        &required,
-        &[rules_dx_label(dx_families::repo_relative(
-            dx_families::DOCS_SCOPE_TOOLS,
-        ))],
-    )
+    with_global_policy(|policy| {
+        shaped_plan(
+            policy,
+            Command::Docs,
+            resolved,
+            bazel_options,
+            startup_options,
+            &required,
+            &[rules_dx_label(dx_families::repo_relative(
+                dx_families::DOCS_SCOPE_TOOLS,
+            ))],
+        )
+    })
 }
 
 fn shaped_plan(
+    policy: ArgvPolicy<'_>,
     command: Command,
     resolved: &ResolvedScope,
     bazel_options: &[String],
@@ -435,7 +463,8 @@ fn shaped_plan(
     labels.extend(extra_labels.iter().cloned());
     let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
     options.extend(bazel_options.iter().cloned());
-    let argv = bazel_argv(
+    let argv = bazel_argv_under(
+        policy,
         "build",
         &options,
         required,
@@ -636,6 +665,7 @@ mod tests {
     use alloc::collections::BTreeSet;
     use dx_error::ErrorKind;
     use dx_process::Scope;
+    use dx_process::rc::BazelRcPolicy;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
     use std::fs;
 
@@ -910,13 +940,17 @@ mod tests {
     #[test]
     fn unsafe_fixes_add_only_the_aspect_parameter() {
         let user = strings(&["--config=ci"]);
+        // The live share and the global rc policy vary with the host, so pin both.
+        let rc = BazelRcPolicy::hermetic();
+        let policy = ArgvPolicy::new(&rc, None);
         for command in [Command::Lint, Command::Format, Command::Typecheck] {
             let build = |unsafe_fixes| {
-                plan_build_with(
+                plan_build_under(
+                    policy,
                     command,
                     &resolved(&["//pkg:lib"]),
                     &user,
-                    "out/bep.json",
+                    "/tmp/bep.json",
                     &[],
                     Selection {
                         unsafe_fixes,
@@ -929,12 +963,14 @@ mod tests {
             let safe = build(false);
             assert_eq!(
                 safe,
-                plan_build(
+                plan_build_under(
+                    policy,
                     command,
                     &resolved(&["//pkg:lib"]),
                     &user,
-                    "out/bep.json",
-                    &[]
+                    "/tmp/bep.json",
+                    &[],
+                    Selection::default(),
                 )
                 .expect("plan")
                 .argv

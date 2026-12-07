@@ -6,7 +6,7 @@ mod tests {
     };
     use std::collections::HashMap;
     use std::io;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     struct Answer {
         code: Option<i32>,
@@ -76,6 +76,13 @@ mod tests {
 
     fn head() -> BazelHead {
         keep_analysis_state(bare_head())
+    }
+
+    fn launcher(package: &str) -> Resolver {
+        let path: PathBuf = ["/root", "bazel-out", "x", package, "lock"]
+            .iter()
+            .collect();
+        Resolver::Built(path.to_str().map(str::to_owned))
     }
 
     fn bare_head() -> BazelHead {
@@ -193,10 +200,7 @@ mod tests {
                     info: answer(Some(0i32), "/root\n", ""),
                 },
                 0,
-                [
-                    Resolver::Built(Some("/root/bazel-out/x/a/lock".to_owned())),
-                    Resolver::Built(Some("/root/bazel-out/x/b/lock".to_owned())),
-                ],
+                [launcher("a"), launcher("b")],
             ),
             (
                 "probe failed",
@@ -210,7 +214,7 @@ mod tests {
                 },
                 0,
                 [
-                    Resolver::Built(Some("/root/bazel-out/x/a/lock".to_owned())),
+                    launcher("a"),
                     Resolver::Unbuilt("//b:lock has no probe answer: ERROR: boom".to_owned()),
                 ],
             ),

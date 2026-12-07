@@ -1,5 +1,5 @@
 {
-  "checksum": "1a62311223878bedcf3e00bece79ccca95a7d73c801acaa1319dc602b0a56b47",
+  "checksum": "17efd3d6b254c849aaf9a7fd5b4ec005f7d2d1b280a95dc0c8aa0f275931d800",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -824,7 +824,7 @@
               "target": "serde"
             },
             {
-              "id": "serde_json 1.0.151",
+              "id": "serde_json 1.0.157",
               "target": "serde_json"
             },
             {
@@ -2276,7 +2276,7 @@
       ],
       "version": "1.0.229"
     },
-    "serde_json 1.0.151": {
+    "serde_json 1.0.157": {
       "build_script_attrs": {
         "build_script_env": {
           "CFLAGS": "$(DX_BS_CFLAGS)",
@@ -2343,8 +2343,8 @@
       "package_url": "https://github.com/serde-rs/json",
       "repository": {
         "Http": {
-          "sha256": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
-          "url": "https://static.crates.io/crates/serde_json/1.0.151/download"
+          "sha256": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+          "url": "https://static.crates.io/crates/serde_json/1.0.157/download"
         }
       },
       "targets": [
@@ -2361,7 +2361,7 @@
           }
         }
       ],
-      "version": "1.0.151"
+      "version": "1.0.157"
     },
     "shlex 2.0.1": {
       "common_attrs": {
@@ -2511,7 +2511,7 @@
             "target": "serde"
           },
           {
-            "id": "serde_json 1.0.151",
+            "id": "serde_json 1.0.157",
             "target": "serde_json"
           }
         ],

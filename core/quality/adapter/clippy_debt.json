@@ -31,15 +31,12 @@
       "clippy::std_instead_of_alloc": 8,
       "clippy::too_many_lines": 1,
       "clippy::unused_peekable": 1,
-      "clippy::useless_let_if_seq": 1,
-      "missing_copy_implementations": 2,
-      "missing_debug_implementations": 2,
-      "unused_results": 35
+      "clippy::useless_let_if_seq": 1
     },
     "quality_adapter_test": {
       "clippy::absolute_paths": 116,
       "clippy::arithmetic_side_effects": 114,
-      "clippy::as_conversions": 37,
+      "clippy::as_conversions": 35,
       "clippy::assert_is_empty": 1,
       "clippy::assertions_on_result_states": 8,
       "clippy::decimal_literal_representation": 1,
@@ -72,11 +69,7 @@
       "clippy::too_many_lines": 2,
       "clippy::unneeded_field_pattern": 16,
       "clippy::unused_peekable": 1,
-      "clippy::useless_let_if_seq": 1,
-      "missing_copy_implementations": 2,
-      "missing_debug_implementations": 2,
-      "trivial_casts": 2,
-      "unused_results": 35
+      "clippy::useless_let_if_seq": 1
     }
   },
   "windows_arm64": {

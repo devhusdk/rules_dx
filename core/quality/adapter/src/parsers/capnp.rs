@@ -55,7 +55,7 @@ fn locate(line: &str) -> Option<Located<'_>> {
 
 fn crash_message(stderr: &str) -> Option<String> {
     let mut lines = stderr.lines();
-    lines.find(|line| line.trim() == CRASH_MARKER)?;
+    let _: &str = lines.find(|line| line.trim() == CRASH_MARKER)?;
     let line = lines.next()?;
     let (_, failed) = line.split_once(": failed: ")?;
     let detail = failed.split_once("; ").map_or(failed, |(_, text)| text);

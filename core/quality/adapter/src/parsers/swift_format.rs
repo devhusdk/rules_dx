@@ -29,8 +29,8 @@ pub fn parse_swift_format(
     input: &[u8],
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    as_text(TOOL, input)?;
-    as_text(TOOL, stderr)?;
+    let _: &str = as_text(TOOL, input)?;
+    let _: &str = as_text(TOOL, stderr)?;
     match code {
         Some(0) => rewrite_format(TOOL, stdout, Some(0), input, file, ColumnEncoding::Utf8),
         Some(1) => syntax_errors(stderr, code, file),

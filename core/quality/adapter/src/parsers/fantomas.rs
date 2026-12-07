@@ -56,7 +56,7 @@ fn file_findings(
     let normalized = relative.as_str();
     match entry.status.as_str() {
         "unchanged" | "formatted" => {
-            known(TOOL, files, normalized)?;
+            let _: &str = known(TOOL, files, normalized)?;
         }
         "needs-formatting" => {
             let checked = known(TOOL, files, normalized)?;

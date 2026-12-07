@@ -46,7 +46,7 @@ ide_acquisition_test(
 filegroup(
     name = "installed_gems",
     testonly = True,
-    srcs = ["@gems//:gems"],
+    srcs = ["@gems"],
     output_group = "gems",
 )
 

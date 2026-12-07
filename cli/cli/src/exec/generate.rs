@@ -141,6 +141,44 @@ mod tests {
         harness
     }
 
+    #[test]
+    fn a_clean_check_is_not_rerun_until_an_input_changes() {
+        let harness = module_lock_workspace("generate-clean-stamp", "check", "kept\n");
+        harness.write_source("pkg/BUILD.bazel", "");
+        harness.write_source("pkg/defs.bzl", "");
+        harness.write_source("pkg/a.py", "x = 1\n");
+        let launches = || harness.build_argv.borrow().len();
+        let run = |label: &str| {
+            let (code, out, err) = harness.run(&["generate"]);
+            assert_eq!(code, 0i32, "{label}: {out}{err}");
+        };
+        run("first");
+        let first = launches();
+        assert!(first > 0, "the first check runs generate");
+        run("second");
+        assert_eq!(launches(), first, "an unchanged workspace launches nothing");
+        for (path, text) in [
+            ("pkg/BUILD.bazel", "# edit\n"),
+            ("pkg/defs.bzl", "# edit\n"),
+            ("pkg/a.py", "x = 22\n"),
+            ("MODULE.bazel", "module(name = \"app\", version = \"1\")\n"),
+            (".bazelrc", "build --jobs=2\n"),
+            (".bazelversion", "9.4.0\n"),
+        ] {
+            let before = launches();
+            harness.write_source(path, text);
+            run(path);
+            assert!(launches() > before, "{path} reruns generate");
+            let settled = launches();
+            run(path);
+            assert_eq!(
+                launches(),
+                settled,
+                "{path}: the next check is skipped again"
+            );
+        }
+    }
+
     fn module_lock(harness: &Harness) -> String {
         fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
     }
@@ -1611,6 +1649,7 @@ use dx_exec_reports::uv_tools;
 use dx_output::{
     FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
 };
+use dx_path::state::GENERATE_CLEAN;
 use dx_plan::args::Command;
 use dx_plan::args::{GenerateRequest, Invocation};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
@@ -1620,6 +1659,7 @@ use dx_plan::plan::{
     generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
+use dx_plan::resolve::GraphCache;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_update::backend;
 use std::fs;
@@ -2334,12 +2374,16 @@ fn run_generate_request(
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };
     let apply = request.applies();
+    let clean_stamp = (!apply).then(|| clean_stamp(request, env.workspace, &resolved));
+    let unchanged = clean_stamp
+        .as_ref()
+        .is_some_and(|stamp| stamp.read().is_some());
     let mut wiring = wire_module(request, &mut env, &resolved);
     let Generated {
         bazel_code,
         projected,
         gazelle,
-    } = match launch_generate(request, &mut env, kind, &resolved) {
+    } = match launch_generate(request, &mut env, kind, &resolved, unchanged) {
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
@@ -2354,7 +2398,7 @@ fn run_generate_request(
     );
     let at_root = generate_scope_visits(&resolved, ".");
     let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
-    if apply || at_root || crate_inputs {
+    if apply || ((at_root || crate_inputs) && !unchanged) {
         root_lock(request, &mut env, &mut wiring, at_root, crate_inputs);
     }
     let mut code = projected.exit_code(match gazelle {
@@ -2363,6 +2407,13 @@ fn run_generate_request(
     });
     if code == 0i32 && wiring.dirty(apply) {
         code = 1i32;
+    }
+    if let Some(stamp) = clean_stamp.as_ref().filter(|_| !unchanged)
+        && code == 0i32
+        && matches!(gazelle, GazelleStatus::Completed)
+        && projected.is_clean()
+    {
+        stamp.write(b"clean\n");
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
@@ -2390,6 +2441,29 @@ fn run_generate_request(
     code
 }
 
+/// Records that a check proposed nothing, keyed on every input the check reads.
+fn clean_stamp(
+    request: &GenerateRequest,
+    workspace: &Path,
+    resolved: &ResolvedScope,
+) -> GraphCache {
+    let mut key = vec![
+        GENERATE_CLEAN.to_owned(),
+        generate_scope_json(resolved),
+        request.bazel_options.join("\0"),
+        request.bazel_startup_options.join("\0"),
+    ];
+    key.push(
+        std::env::current_exe()
+            .and_then(fs::metadata)
+            .ok()
+            .map_or_else(String::new, |meta| {
+                format!("{} {:?}", meta.len(), meta.modified().ok())
+            }),
+    );
+    GraphCache::with_source_stamps(workspace, GENERATE_CLEAN, &key)
+}
+
 fn gazelle_writes(request: &GenerateRequest) -> bool {
     request.applies() && request.writable.is_none()
 }
@@ -2399,6 +2473,7 @@ fn launch_generate(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     resolved: &ResolvedScope,
+    unchanged: bool,
 ) -> Result<Generated, i32> {
     let apply = gazelle_writes(request);
     let patch = patch_path(env.temp_dir, env.pid, env.nonce);
@@ -2432,6 +2507,13 @@ fn launch_generate(
         emit_built(env.out, command_started("generate", requested))?;
     } else if request.chatty() {
         check_stdout_write(writeln!(env.out, "{}", plan.summary))?;
+    }
+    if unchanged {
+        return Ok(Generated {
+            bazel_code: 0i32,
+            gazelle: GazelleStatus::Completed,
+            projected: ProjectedManifest::clean(),
+        });
     }
     let intended = intended_path(env.temp_dir, env.pid, env.nonce);
     let intended_str = intended.display().to_string();

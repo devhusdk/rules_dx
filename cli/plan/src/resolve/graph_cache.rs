@@ -9,9 +9,14 @@ use dx_path::state;
 use dx_path::state::DX_DIR;
 use dx_path::state::LOCAL_DIR;
 use dx_path::state::RULE_GRAPH;
+use std::collections::HashMap;
 use std::fs;
+use std::sync::{LazyLock, Mutex};
 
 const FORMAT: &str = "dx-rule-graph-v2";
+
+static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Persistent graph query.
 pub struct PersistentGraphQuery<'runner> {
@@ -49,7 +54,7 @@ impl GraphCache {
     pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
         Self {
             path: state::local_dir(workspace).join(file),
-            key: cache_key(argv, workspace),
+            key: cache_key(argv, workspace, Sources::Names),
         }
     }
 
@@ -61,6 +66,16 @@ impl GraphCache {
         let bytes = fs::read(&self.path).ok()?;
         let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
         (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
+    }
+
+    /// New, keyed also on the size and mtime of every source file.
+    #[inline]
+    #[must_use]
+    pub fn with_source_stamps(workspace: &Path, file: &str, argv: &[String]) -> Self {
+        Self {
+            path: state::local_dir(workspace).join(file),
+            key: cache_key(argv, workspace, Sources::Stamps),
+        }
     }
 
     /// Write.
@@ -119,6 +134,13 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
 }
 
+/// What the key records about files that are not graph inputs.
+#[derive(Clone, Copy)]
+enum Sources {
+    Names,
+    Stamps,
+}
+
 fn is_graph_input(name: &str) -> bool {
     matches!(
         name,
@@ -145,7 +167,34 @@ fn is_convenience_link(name: &str, dir: &str) -> bool {
     dir.is_empty() && name.starts_with("bazel-")
 }
 
-fn cache_key(argv: &[String], workspace: &Path) -> Option<String> {
+fn source_stamp(path: &Path) -> String {
+    let Ok(meta) = fs::metadata(path) else {
+        return String::from("?");
+    };
+    let nanos = meta
+        .modified()
+        .ok()
+        .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |age| age.as_nanos());
+    format!("{} {nanos}", meta.len())
+}
+
+fn input_digest(path: &Path) -> Option<String> {
+    let stamp = source_stamp(path);
+    if let Ok(known) = DIGESTS.lock()
+        && let Some(entry) = known.get(path)
+        && entry.0 == stamp
+    {
+        return Some(entry.1.clone());
+    }
+    let digest = dx_digest::sha256_hex(&load_graph::read_cached(path).ok()?);
+    if let Ok(mut known) = DIGESTS.lock() {
+        known.insert(path.to_path_buf(), (stamp, digest.clone()));
+    }
+    Some(digest)
+}
+
+fn cache_key(argv: &[String], workspace: &Path, sources: Sources) -> Option<String> {
     let mut inputs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     let local = format!("{LOCAL_DIR}/");
@@ -168,12 +217,17 @@ fn cache_key(argv: &[String], workspace: &Path) -> Option<String> {
     inputs.dedup();
     let mut text = format!("{FORMAT}\n{}\n", argv.join("\0"));
     for rel in inputs {
-        let digest = dx_digest::sha256_hex(&load_graph::read_cached(&workspace.join(&rel)).ok()?);
+        let digest = input_digest(&workspace.join(&rel))?;
         writeln!(text, "{digest} {rel}").ok()?;
     }
     files.sort();
     for rel in files {
-        writeln!(text, "- {rel}").ok()?;
+        match sources {
+            Sources::Names => writeln!(text, "- {rel}").ok()?,
+            Sources::Stamps => {
+                writeln!(text, "- {rel} {}", source_stamp(&workspace.join(&rel))).ok()?;
+            }
+        }
     }
     Some(dx_digest::sha256_hex(text.as_bytes()))
 }
@@ -294,6 +348,33 @@ mod tests {
             .unwrap();
         assert_eq!(fake.calls().len(), 3, "a deleted file can leave a glob");
         assert_eq!(deleted.stdout, b"three\n");
+    }
+
+    #[test]
+    fn stamped_sources_invalidate_on_every_input_edit() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let argv = graph_argv();
+        let stamp = || GraphCache::with_source_stamps(root, "stamp", &argv);
+        stamp().write(b"clean\n");
+        assert_eq!(stamp().read().as_deref(), Some(&b"clean\n"[..]));
+        for (rel, text) in [
+            ("pkg/a.py", "x = 22\n"),
+            ("pkg/BUILD.bazel", "# edit\n"),
+            ("pkg/defs.bzl", "# edit\n"),
+            ("MODULE.bazel", "module(name = \"w\", version = \"1\")\n"),
+            ("MODULE.bazel.lock", "{}\n"),
+            (".bazelrc", "build --jobs=2\n"),
+            ("user.bazelrc", "build --jobs=3\n"),
+            (".bazelversion", "9.4.0\n"),
+        ] {
+            write(root, rel, text).unwrap();
+            assert_eq!(stamp().read(), None, "{rel} invalidates");
+            stamp().write(b"clean\n");
+            assert!(stamp().read().is_some(), "{rel} settles");
+        }
+        let other = GraphCache::with_source_stamps(root, "stamp", &strings(&["other"]));
+        assert_eq!(other.read(), None, "the request is part of the key");
     }
 
     #[test]

@@ -59,6 +59,10 @@ pub const RULE_GRAPH: &str = "rule_graph";
 pub const TEST_SUPPORT: &str = "test_support";
 /// Skipped targets.
 pub const SKIPPED_TARGETS: &str = "skipped_targets";
+/// Scoped sources.
+pub const SCOPED_SOURCES: &str = "scoped_sources";
+/// Generate clean.
+pub const GENERATE_CLEAN: &str = "generate_clean";
 
 /// Local entries.
 pub const LOCAL_ENTRIES: [&str; 13] = [
@@ -78,7 +82,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
 ];
 
 /// Clean entries.
-pub const CLEAN_ENTRIES: [&str; 16] = [
+pub const CLEAN_ENTRIES: [&str; 18] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -95,6 +99,8 @@ pub const CLEAN_ENTRIES: [&str; 16] = [
     RULE_GRAPH,
     TEST_SUPPORT,
     SKIPPED_TARGETS,
+    SCOPED_SOURCES,
+    GENERATE_CLEAN,
 ];
 
 /// Whether a local dir entry holds only state dx rebuilds.

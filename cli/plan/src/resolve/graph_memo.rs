@@ -1,10 +1,13 @@
 use core::cell::RefCell;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::rule_graph::is_graph_query;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
+
+const QUERY_FILE: &str = "--query_file=";
 
 /// Memoizes query results from an inner runner.
 pub struct MemoizedGraphQuery<'a> {
@@ -47,16 +50,16 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
 
     #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if !is_graph_query(argv) {
+        let Some(wanted) = cache_key(argv) else {
             return self.inner.run_query(argv, cwd);
-        }
+        };
         let hit = self
             .cache
             .borrow()
             .iter()
             .find(|entry| {
                 let (key, dir) = (&entry.0, &entry.1);
-                key == argv && dir == cwd
+                *key == wanted && dir == cwd
             })
             .map(|entry| {
                 let result = &entry.2;
@@ -69,10 +72,33 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         if matches!(result.code, Some(0i32 | KEEP_GOING_PARTIAL)) {
             self.cache
                 .borrow_mut()
-                .push((argv.to_vec(), cwd.to_path_buf(), result.clone()));
+                .push((wanted, cwd.to_path_buf(), result.clone()));
         }
         Ok(result)
     }
+}
+
+/// Keys a query-file query by its expression, since the file path is fresh on every call.
+fn cache_key(argv: &[String]) -> Option<Vec<String>> {
+    if is_graph_query(argv) {
+        return Some(argv.to_vec());
+    }
+    if !argv.iter().any(|arg| arg == "--keep_going") {
+        return None;
+    }
+    let mut key = Vec::with_capacity(argv.len());
+    let mut keyed = false;
+    for arg in argv {
+        match arg.strip_prefix(QUERY_FILE) {
+            Some(path) => {
+                let expression = fs::read_to_string(path).ok()?;
+                key.push(format!("{QUERY_FILE}{expression}"));
+                keyed = true;
+            }
+            None => key.push(arg.clone()),
+        }
+    }
+    keyed.then_some(key)
 }
 
 #[cfg(test)]
@@ -154,6 +180,33 @@ mod tests {
             .unwrap();
         memo.run_query(&graph_argv(&[]), Path::new("/v")).unwrap();
         assert_eq!(fake.calls().len(), 3);
+    }
+
+    fn file_argv(dir: &Path, name: &str, expression: &str) -> Vec<String> {
+        let path = dir.join(name);
+        fs::write(&path, expression).unwrap();
+        vec![
+            "bazel".to_owned(),
+            "query".to_owned(),
+            "--keep_going".to_owned(),
+            format!("--query_file={}", path.display()),
+        ]
+    }
+
+    #[test]
+    fn keep_going_query_files_are_keyed_by_expression_not_path() {
+        let scratch = tempfile::tempdir().unwrap();
+        let fake = FakeQuery::new(vec![FakeQuery::ok("a"), FakeQuery::ok("b")]);
+        let memo = MemoizedGraphQuery::new(&fake);
+        let cwd = Path::new("/w");
+        memo.run_query(&file_argv(scratch.path(), "one", "//a"), cwd)
+            .unwrap();
+        memo.run_query(&file_argv(scratch.path(), "two", "//a"), cwd)
+            .unwrap();
+        assert_eq!(fake.calls().len(), 1);
+        memo.run_query(&file_argv(scratch.path(), "three", "//b"), cwd)
+            .unwrap();
+        assert_eq!(fake.calls().len(), 2);
     }
 
     #[test]

@@ -147,17 +147,19 @@ mod tests {
 
     #[test]
     fn generate_check_fails_a_stale_module_lock_without_writing_it() {
+        const DIGEST: &str = dx_process::root_lock::CRATE_DIGEST_CHECK;
         for (name, recorded, want, steps) in [
-            ("stale", "fresh\n", 1i32, vec![vec!["deps"]]),
+            (
+                "stale",
+                "fresh\n",
+                1i32,
+                vec![vec!["deps", DIGEST], vec!["deps"]],
+            ),
             (
                 "current",
                 "kept\n",
                 0i32,
-                vec![
-                    vec!["deps"],
-                    vec!["tidy"],
-                    vec!["deps", dx_process::root_lock::CRATE_DIGEST_CHECK],
-                ],
+                vec![vec!["deps", DIGEST], vec!["tidy"]],
             ),
         ] {
             let harness =
@@ -1794,7 +1796,11 @@ fn root_lock(
         return;
     }
     let apply = request.applies();
-    if !apply {
+    let digests_due = at_root || crate_inputs;
+    let check_digests = || dx_process::root_lock::crate_digests(env.runner, env.workspace, &head);
+    let early_digests = (!apply && digests_due).then(check_digests);
+    let digests_current = matches!(early_digests, Some(Ok(Freshness::Current)));
+    if !apply && !digests_current {
         match dx_process::root_lock::check(env.runner, env.workspace, &head) {
             Ok(Freshness::Stale { code }) => {
                 wiring.pending(
@@ -1835,10 +1841,10 @@ fn root_lock(
             }
         }
     }
-    if !at_root && !crate_inputs {
+    if !digests_due {
         return;
     }
-    match dx_process::root_lock::crate_digests(env.runner, env.workspace, &head) {
+    match early_digests.unwrap_or_else(check_digests) {
         Ok(Freshness::Stale { code }) => wiring.failed(
             env.err,
             format!(

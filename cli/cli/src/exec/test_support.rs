@@ -938,6 +938,22 @@ pub(crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
     dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
 }
 
+pub(crate) fn expect_args_contain<S>(argv: &[S], wanted: &[&str])
+where
+    S: AsRef<str>,
+{
+    let missing: Vec<&str> = wanted
+        .iter()
+        .copied()
+        .filter(|want| !argv.iter().any(|arg| arg.as_ref() == *want))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "argv lacks {missing:?}: {}",
+        argv.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(" ")
+    );
+}
+
 fn bazel_subcommand(argv: &[String]) -> Option<&str> {
     argv.iter()
         .skip(1)

@@ -291,19 +291,24 @@ pub fn user_name(name: &str) -> String {
     format!("dxh-{hash:016x}")
 }
 
-pub fn group_pid(name: &str) -> Option<u32> {
-    let digits = name.strip_prefix("dxh-")?;
+fn group_owner(name: &str) -> Option<(u32, &str)> {
+    let rest = name.strip_prefix("dxh-")?;
+    let split = rest.find('-').unwrap_or(rest.len());
+    let (digits, scope) = rest.split_at(split);
     if digits.is_empty() || digits.len() > 10 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    digits.parse().ok()
+    Some((digits.parse().ok()?, scope))
 }
 
 pub fn stale_groups(names: &[String], own: &str, alive: impl Fn(u32) -> bool) -> Vec<String> {
+    let own_scope = group_owner(own).map_or("", |(_, scope)| scope);
     names
         .iter()
         .filter(|name| name.as_str() != own)
-        .filter(|name| group_pid(name).is_some_and(|pid| !alive(pid)))
+        .filter(|name| {
+            group_owner(name).is_some_and(|(pid, scope)| scope == own_scope && !alive(pid))
+        })
         .cloned()
         .collect()
 }
@@ -593,17 +598,17 @@ mod tests {
     }
 
     #[test]
-    fn group_pid_reads_only_run_group_names() {
-        assert_eq!(group_pid("dxh-123"), Some(123));
-        assert_eq!(group_pid("dxh-4294967295"), Some(u32::MAX));
-        assert_eq!(group_pid("dxh-123-test"), None);
-        assert_eq!(group_pid(&user_name("dx-hermetic-1-0")), None);
-        assert_eq!(group_pid("dxh-0123456789abcdef"), None);
-        assert_eq!(group_pid("dxh-"), None);
-        assert_eq!(group_pid("dxh-+5"), None);
-        assert_eq!(group_pid("dxh-99999999999"), None);
-        assert_eq!(group_pid("dxh-4294967296"), None);
-        assert_eq!(group_pid("Administrators"), None);
+    fn group_owner_reads_only_run_group_names() {
+        assert_eq!(group_owner("dxh-123"), Some((123, "")));
+        assert_eq!(group_owner("dxh-4294967295"), Some((u32::MAX, "")));
+        assert_eq!(group_owner("dxh-123-test"), Some((123, "-test")));
+        assert_eq!(group_owner(&user_name("dx-hermetic-1-0")), None);
+        assert_eq!(group_owner("dxh-0123456789abcdef"), None);
+        assert_eq!(group_owner("dxh-"), None);
+        assert_eq!(group_owner("dxh-+5"), None);
+        assert_eq!(group_owner("dxh-99999999999"), None);
+        assert_eq!(group_owner("dxh-4294967296"), None);
+        assert_eq!(group_owner("Administrators"), None);
     }
 
     #[test]
@@ -621,6 +626,12 @@ mod tests {
         assert_eq!(stale_groups(&names, "dxh-99", alive), ["dxh-10", "dxh-12"]);
         let shared = strings(&[HOST_GROUP, "dxh-10"]);
         assert_eq!(stale_groups(&shared, "dxh-99", |_| false), ["dxh-10"]);
+        let scoped = strings(&["dxh-10", "dxh-10-sweep", "dxh-11-sweep", "dxh-12-other"]);
+        assert_eq!(
+            stale_groups(&scoped, "dxh-99-sweep", |_| false),
+            ["dxh-10-sweep", "dxh-11-sweep"]
+        );
+        assert_eq!(stale_groups(&scoped, "dxh-99", |_| false), ["dxh-10"]);
     }
 
     #[test]

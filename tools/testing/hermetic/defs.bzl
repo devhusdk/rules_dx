@@ -93,7 +93,6 @@ PLATFORM_SUPPORT = platform_support(
 HERMETIC_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
 QUALIFICATION_TAGS = [
-    "exclusive",
     "hermetic-qualification",
     "no-cache",
     "no-coverage",

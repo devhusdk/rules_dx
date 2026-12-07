@@ -18,10 +18,5 @@ apple_ios_app(
     bundle_id = "com.example.phone",
     entry = ":phone",
     platform = "@rules_dx//apple:ios_sim_arm64",
-    target_compatible_with = select({
-        "@platforms//os:ios": [],
-        "@platforms//os:macos": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
     version = "1.0",
 )

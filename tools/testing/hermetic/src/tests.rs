@@ -2496,3 +2496,12 @@ fn command_line_batches_stay_within_the_limit() {
     assert_eq!(command_line_batches(10, &[], 20), Vec::<Vec<String>>::new());
     assert_eq!(quoted_len("a b"), 8);
 }
+
+#[test]
+fn run_accounts_fit_the_account_limit_and_differ() {
+    let one = windows_run_account("dx-hermetic-1-0");
+    assert_eq!(one.len(), 20);
+    assert!(one.starts_with("dxh-"));
+    assert_ne!(one, windows_run_account("dx-hermetic-1-1"));
+    assert_eq!(one, windows_run_account("dx-hermetic-1-0"));
+}

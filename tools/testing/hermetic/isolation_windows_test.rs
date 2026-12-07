@@ -188,14 +188,14 @@ fn stale_groups_are_removed_when_a_new_group_is_set_up() {
         .expect("the test binary starts");
     let dead = child.id();
     child.wait().expect("the test binary exits");
-    let stale = format!("dxh-{dead}");
+    let stale = format!("dxh-{dead}-sweep");
     let out = scene.root.join("out");
     let _stale = core::mem::ManuallyDrop::new(
         AclGroup::setup(&mut scene.isolation, &stale, &out).expect("stale group setup"),
     );
     trail.mark("stale group set up");
     assert!(icacls(&scene.granted).contains(&stale));
-    let fresh = format!("dxh-{}-fresh", std::process::id());
+    let fresh = format!("dxh-{}-sweep", std::process::id());
     drop(AclGroup::setup(&mut scene.isolation, &fresh, &out).expect("fresh group setup"));
     trail.mark("fresh group set up and dropped");
     remove_host_denies(&scene.isolation);
@@ -278,6 +278,15 @@ fn icacls(path: &Path) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
+fn icacls_without_run_accounts(path: &Path) -> String {
+    icacls(path)
+        .replacen(&text(path), "", 1)
+        .lines()
+        .filter(|line| !line.contains("\\dxh-"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[test]
 fn directories_above_a_grant_keep_their_acls() {
     let _shared = shared();
@@ -319,15 +328,24 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
         read_before.stdout,
         icacls(&scene.root)
     );
-    let before: Vec<String> = denies.iter().map(|dir| icacls(dir)).collect();
+    let before: Vec<String> = denies.iter().map(|dir| icacls_without_run_accounts(dir)).collect();
     let isolation = Isolation {
         denies: denies.clone(),
         ..scene.isolation.clone()
     };
     hermetic::isolation_check(&isolation, None, &scene.granted.join("check.cmd"))
         .expect("every denied tree is unreadable");
-    let after: Vec<String> = denies.iter().map(|dir| icacls(dir)).collect();
+    let after: Vec<String> = denies.iter().map(|dir| icacls_without_run_accounts(dir)).collect();
     assert_eq!(after, before);
+    let own = hermetic::windows_own_run_accounts();
+    for dir in &denies {
+        let listing = icacls(dir);
+        assert!(
+            own.iter().all(|account| !listing.contains(account)),
+            "{} keeps an ACE of this run: {listing}",
+            dir.display()
+        );
+    }
     let read_after = scene.run(Net::Denied, &["read", &text(&above)]);
     assert_ne!(
         read_after.exit,

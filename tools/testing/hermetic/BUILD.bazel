@@ -172,7 +172,7 @@ rust_test(
     ),
     crate_name = "isolation_probe_test",
     crate_root = "isolation_test.rs",
-    tags = [tag for tag in QUALIFICATION_TAGS if tag != "exclusive"],
+    tags = QUALIFICATION_TAGS,
     target_compatible_with = MANIFEST_HOSTS,
     deps = all_crate_deps(
         package_name = "tools/testing/hermetic",

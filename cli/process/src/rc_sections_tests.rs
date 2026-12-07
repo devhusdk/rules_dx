@@ -264,7 +264,7 @@ fn nested_selected(text: &str) -> bool {
 #[test]
 fn tag_filters_decide_whether_nested_bazel_tests_run() {
     assert!(nested_selected(""));
-    assert!(nested_selected("test --test_tag_filters=-exclusive\n"));
+    assert!(nested_selected("test --test_tag_filters=-manual\n"));
     assert!(!nested_selected(
         "test --test_tag_filters=-resources:nested_bazel:1\n"
     ));

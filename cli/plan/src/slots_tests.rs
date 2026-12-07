@@ -759,9 +759,9 @@ fn rules_dx_reserves_the_default_nested_servers() {
 #[test]
 fn rules_dx_reserve_is_zero_when_tag_filters_exclude_nested_bazel() {
     for (filters, reserved) in [
-        ("-resources:nested_bazel:1,-exclusive", false),
+        ("-resources:nested_bazel:1,-manual", false),
         ("-resources:nested_bazel", false),
-        ("-exclusive", true),
+        ("-manual", true),
         ("smoke", false),
         ("smoke,resources:nested_bazel:1", true),
     ] {

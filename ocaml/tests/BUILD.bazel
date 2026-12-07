@@ -67,6 +67,24 @@ rust_test(
 )
 
 rust_test(
+    name = "elf_needed_test",
+    size = "small",
+    srcs = ["elf_needed_test.rs"],
+    data = [
+        "//ocaml/coverage:bisect_driver_exe",
+        "//ocaml/private/coverage:bisect_report",
+        "//ocaml/private/quality:zanuda",
+    ],
+    env = {
+        "BISECT_DRIVER": "$(rootpath //ocaml/coverage:bisect_driver_exe)",
+        "BISECT_REPORT": "$(rootpath //ocaml/private/coverage:bisect_report)",
+        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
+    },
+    tags = ["no-coverage"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
     name = "zanuda_test",
     size = "small",
     srcs = ["zanuda_test.rs"],

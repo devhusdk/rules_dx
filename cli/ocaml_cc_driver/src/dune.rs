@@ -254,7 +254,12 @@ pub(crate) fn c_prefix_flags(root: &Path, scratch: &Path) -> String {
 // Never an rpath: a relative one resolves against the cwd, an absolute one names the sandbox.
 pub(crate) fn mkexe_command(mkexe: &str, lib: &Path, static_dir: Option<&Path>) -> String {
     match static_dir {
-        Some(dir) => format!("{mkexe} -Wl,-search_paths_first -L{}", dir.display()),
+        // Only the static dir is on the search path, so -lzstd cannot resolve to the shared library.
+        // macOS ld otherwise prefers a dylib found in an earlier directory.
+        Some(dir) if cfg!(target_os = "macos") => {
+            format!("{mkexe} -Wl,-search_paths_first -L{}", dir.display())
+        }
+        Some(dir) => format!("{mkexe} -L{}", dir.display()),
         None if cfg!(target_os = "macos") => mkexe.to_owned(),
         None => format!("{mkexe} -L{}", lib.display()),
     }
@@ -291,17 +296,18 @@ fn step_env(
     let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
     let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
     let mut static_dir = None;
-    if cfg!(target_os = "macos") {
-        let zstd = lib.join("libzstd.a");
-        if zstd.is_file() {
-            let dir = scratch.join("static");
-            fs::create_dir_all(&dir).map_err(|error| io("static", &error))?;
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(&zstd, dir.join("libzstd.a"))
-                .map_err(|error| io("libzstd.a", &error))?;
-            static_dir = Some(dir);
-        }
-    } else {
+    // The zstd-static package puts libzstd.a next to the shared library. Link it in, so the
+    // outputs need no libzstd.so on the host and carry no rpath to find one.
+    let zstd = lib.join("libzstd.a");
+    if zstd.is_file() {
+        let dir = scratch.join("static");
+        fs::create_dir_all(&dir).map_err(|error| io("static", &error))?;
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&zstd, dir.join("libzstd.a"))
+            .map_err(|error| io("libzstd.a", &error))?;
+        static_dir = Some(dir);
+    }
+    if !cfg!(target_os = "macos") {
         // Bytecode run inside the action finds libzstd here; the outputs carry no rpath.
         let search = match env.get("LD_LIBRARY_PATH") {
             Some(old) if !old.is_empty() => format!("{}:{old}", lib.display()),
@@ -396,11 +402,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|error| io("current directory", &error))?;
     let scratch = scratch_dir()?;
     let ocaml_bin = root.join(&request.ocaml_bin);
-    let env = step_env(
-        &root,
-        scratch.path(),
-        &ocaml_bin,
-    )?;
+    let env = step_env(&root, scratch.path(), &ocaml_bin)?;
     let jobs = request.jobs.as_str();
     match &request.step {
         &Step::Bootstrap {

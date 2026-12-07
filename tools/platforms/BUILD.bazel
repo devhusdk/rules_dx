@@ -8,7 +8,7 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 platform(
     name = "windows_msvc_host",
-    constraint_values = WINDOWS_MSVC_HOST_CONSTRAINTS,
+    constraint_values = WINDOWS_MSVC_HOST_CONSTRAINTS + ["@llvm//constraints/cxxstdlib:msvcstl"],
     parents = ["@platforms//host"],
     required_settings = ["@llvm//toolchain:runtimes_all"],
 )

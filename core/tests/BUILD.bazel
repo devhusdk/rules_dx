@@ -32,7 +32,7 @@ load(":thin_compare.bzl", "thin_demo_executable_forward", "thin_demo_library_for
 load(":toolchain_tests.bzl", "toolchain_tests")
 load(":warnings_tests.bzl", "warnings_tests")
 load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forward_tests")
-load(":wrapper_tests.bzl", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_optional_forward_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
+load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_optional_forward_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
 
 fuzz_binary_tests(name = "fuzz_binary_tests")
 
@@ -177,6 +177,8 @@ wrapper_forward_spec_tests(
     size = "small",
 )
 
+fuzz_bench_kwargs_tests(name = "fuzz_bench_kwargs")
+
 wrapper_kwarg_hooks_tests(name = "wrapper_kwarg_hooks")
 
 wrapper_optional_forward_tests(name = "wrapper_optional_forward")
@@ -257,6 +259,7 @@ test_suite(
         ":config_subject_analysis",
         ":exec_group_forwarder_analysis",
         ":fixture_execution",
+        ":fuzz_bench_kwargs",
         ":fuzz_binary_tests",
         ":harness_link",
         ":hermetic_launcher",

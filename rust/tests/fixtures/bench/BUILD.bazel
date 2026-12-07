@@ -1,4 +1,3 @@
-load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//rust:defs.bzl", "rust_bench")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
@@ -35,25 +34,4 @@ sh_test(
     ],
     env = {"DX_RUNTIME_TOOL": "bench_report"},
     timeout = "short",
-)
-
-rust_bench(
-    name = "sized_bench",
-    tags = ["manual"],
-    srcs = ["parse_bench.rs"],
-    size = "large",
-    timeout = "long",
-    crate_root = "parse_bench.rs",
-    edition = "2021",
-    deps = ["@dx_rust_fixture_crates//:criterion"],
-)
-
-dx_runner_attr_test(
-    name = "sized_bench_attrs",
-    expected = {
-        "env": {"DX_RUNTIME_TOOL": "bench_report"},
-        "size": "large",
-        "timeout": "long",
-    },
-    runner = "sized_bench",
 )

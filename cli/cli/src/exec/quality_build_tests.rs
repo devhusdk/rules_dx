@@ -17,7 +17,7 @@ fn aspects_of(argv: &[String]) -> Vec<String> {
 fn clean_harness(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
-    harness.write_source("src/a.py", "x = 1\n");
+    harness.write_source("src/a.sh", "true\n");
     drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![]),
@@ -37,18 +37,18 @@ fn families(argv: &[String]) -> Vec<String> {
 #[test]
 fn a_target_takes_the_families_of_the_sources_it_reads_from_other_packages() {
     for (index, (rule, sources, family, present)) in [
-        ("//app:lib", "//app/gen:x.py", "python", true),
-        ("//app:lib", "//app:notes.md", "python", false),
+        ("//app:lib", "//app/gen:x.sh", "shell", true),
+        ("//app:lib", "//app:notes.md", "shell", false),
         (
             "//gazelle/java:compile_test",
-            "//tools/testing:gazelle_compile_test.rs",
-            "rust",
+            "//tools/testing:defaults.nix",
+            "nix",
             true,
         ),
         (
             "//gazelle/java:compile_test",
             "//gazelle/java:notes.md",
-            "rust",
+            "nix",
             false,
         ),
     ]
@@ -60,11 +60,11 @@ fn a_target_takes_the_families_of_the_sources_it_reads_from_other_packages() {
             ("app/BUILD.bazel", ""),
             ("app/notes.md", "# notes\n"),
             ("app/gen/BUILD.bazel", ""),
-            ("app/gen/x.py", "x = 1\n"),
+            ("app/gen/x.sh", "true\n"),
             ("gazelle/java/BUILD.bazel", ""),
             ("gazelle/java/notes.md", "# notes\n"),
             ("tools/testing/BUILD.bazel", ""),
-            ("tools/testing/gazelle_compile_test.rs", "fn main() {}\n"),
+            ("tools/testing/defaults.nix", "{ }\n"),
         ] {
             harness.write_source(path, text);
         }
@@ -113,8 +113,9 @@ fn a_label_scope_survives_a_broken_unrelated_package_only_as_a_partial_result() 
 
 #[test]
 fn each_quality_command_runs_one_build_over_the_families_in_scope() {
-    for command in ["lint", "format", "typecheck"] {
+    for (command, family) in [("lint", "shell"), ("format", "shell"), ("typecheck", "cue")] {
         let harness = clean_harness(&format!("one-build-{command}"));
+        harness.write_source("src/a.cue", "a: 1\n");
         let (code, out, err) = harness.run(&[command, "--output=text"]);
         assert_eq!(code, 0i32, "{command}: {out}{err}");
         let builds = harness.build_argv.borrow();
@@ -124,11 +125,8 @@ fn each_quality_command_runs_one_build_over_the_families_in_scope() {
             .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
             .collect();
         let found = families(&builds[0]);
-        assert!(
-            found.iter().any(|id| id == "python"),
-            "{command}: {found:?}"
-        );
-        assert!(!found.iter().any(|id| id == "rust"), "{command}: {found:?}");
+        assert!(found.iter().any(|id| id == family), "{command}: {found:?}");
+        assert!(!found.iter().any(|id| id == "nix"), "{command}: {found:?}");
         assert_eq!(sets.len(), 1, "{command}: {builds:?}");
     }
 }

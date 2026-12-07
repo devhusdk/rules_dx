@@ -356,7 +356,7 @@ fn the_shared_build_bundles_the_families_of_every_phase_scope() {
     harness.write_source("docs/BUILD.bazel", "");
     harness.write_source("docs/guide.md", "# Guide\n");
     harness.write_source("tool/BUILD.bazel", "");
-    harness.write_source("tool/main.py", "x = 1\n");
+    harness.write_source("tool/main.sh", "true\n");
     let mut inv = umbrella_invocation(&harness, &["check", "--output=json"]);
     inv.targets = cli::strings(&["//docs:guide", "//tool:main"]);
     inv.affected_handoff = Some(AffectedHandoff {
@@ -380,11 +380,11 @@ fn the_shared_build_bundles_the_families_of_every_phase_scope() {
         "{format_alone:?}"
     );
     assert!(
-        !format_alone.iter().any(|id| id == "python"),
+        !format_alone.iter().any(|id| id == "shell"),
         "{format_alone:?}"
     );
     let shared = families(&builds[1][0]);
-    for id in ["markdown", "python"] {
+    for id in ["markdown", "shell"] {
         assert!(shared.iter().any(|family| family == id), "{id}: {shared:?}");
     }
 }

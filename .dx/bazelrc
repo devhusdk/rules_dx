@@ -185,6 +185,9 @@ common:ci --experimental_collect_resource_estimation
 # Under --config=ci, fetch each test's whole coverage data directory from the remote cache.
 coverage:ci --experimental_fetch_all_coverage_outputs
 
+# Under --config=ci, list only the tests that ran, not every cached one.
+test:ci --test_summary=short_uncached
+
 # Under --config=ci-pr, read the remote cache without writing to it.
 common:ci-pr --noremote_upload_local_results
 

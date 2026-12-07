@@ -7,7 +7,9 @@ use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read as _};
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use super::WorktreeError;
 use super::cache;
@@ -732,15 +734,59 @@ fn hold_known(
     busy: bool,
     procs: &Snapshot<'_>,
 ) -> Hold {
+    hold_without_git(pool, host, record, busy, procs)
+        .unwrap_or_else(|| hold_by_git(pool, host, record))
+}
+
+/// The hold a record has when no git read is needed, or `None` when its tree must be checked.
+fn hold_without_git(
+    pool: &Pool,
+    host: &dyn Host,
+    record: &Record,
+    busy: bool,
+    procs: &Snapshot<'_>,
+) -> Option<Hold> {
     if !record.held {
-        return Hold::Free;
+        return Some(Hold::Free);
     }
     let path = pool.slot_path(record.slot);
     if busy || holder_alive(host, record) || procs.inside(&path) == Some(true) {
-        return Hold::Alive;
+        return Some(Hold::Alive);
     }
-    keep(host, &pool.main, &path)
+    None
+}
+
+fn hold_by_git(pool: &Pool, host: &dyn Host, record: &Record) -> Hold {
+    keep(host, &pool.main, &pool.slot_path(record.slot))
         .map_or(Hold::Reclaimable, |kept| Hold::Waiting(kept.holder_gone()))
+}
+
+/// Holds of `records` in order; the slots with a gone holder are read by git in parallel.
+fn holds_of(
+    pool: &Pool,
+    host: &dyn Host,
+    records: &[Record],
+    busy_flags: &[bool],
+    procs: &Snapshot<'_>,
+) -> Vec<Hold> {
+    let cheap: Vec<Option<Hold>> = records
+        .iter()
+        .zip(busy_flags)
+        .map(|(record, busy)| hold_without_git(pool, host, record, record.held && *busy, procs))
+        .collect();
+    thread::scope(|scope| {
+        let mut workers = Vec::with_capacity(records.len());
+        for (record, found) in records.iter().zip(cheap) {
+            workers.push(found.ok_or_else(|| scope.spawn(move || hold_by_git(pool, host, record))));
+        }
+        workers
+            .into_iter()
+            .map(|slot| match slot {
+                Ok(hold) => hold,
+                Err(worker) => worker.join().unwrap_or_else(|panic| resume_unwind(panic)),
+            })
+            .collect()
+    })
 }
 
 fn surplus_slots(
@@ -2186,10 +2232,13 @@ fn slot_rows(
     let mut rows = Vec::new();
     let mut slot_disk = 0u64;
     let procs = Snapshot::new(host);
-    for record in records {
+    let busy_flags: Vec<bool> = records
+        .iter()
+        .map(|record| pool.busy(record.slot))
+        .collect();
+    let holds = holds_of(pool, host, &records, &busy_flags, &procs);
+    for ((record, busy), held) in records.into_iter().zip(busy_flags).zip(holds) {
         let path = pool.slot_path(record.slot);
-        let busy = pool.busy(record.slot);
-        let held = hold_known(pool, host, &record, record.held && busy, &procs);
         stop_check(host)?;
         let state = match held {
             Hold::Free => State::Free,

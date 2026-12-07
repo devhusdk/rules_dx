@@ -6941,3 +6941,17 @@ fn a_dx_command_waiting_on_the_slot_gate_refuses_once_the_slot_is_released() {
     );
     assert_eq!(outcome, Some(released));
 }
+
+#[test]
+fn current_branch_reads_head_without_starting_git() {
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let gitdir = scratch.path().join("meta");
+    fs::create_dir_all(&gitdir).expect("gitdir");
+    let checkout = scratch.path().join("slot");
+    fs::create_dir_all(&checkout).expect("checkout");
+    fs::write(checkout.join(".git"), "gitdir: ../meta\n").expect("pointer");
+    fs::write(gitdir.join("HEAD"), "ref: refs/heads/feature/a\n").expect("head");
+    assert_eq!(git::current_branch(&checkout).as_deref(), Some("feature/a"));
+    fs::write(gitdir.join("HEAD"), format!("{}\n", "a".repeat(40))).expect("detach");
+    assert_eq!(git::current_branch(&checkout), None);
+}

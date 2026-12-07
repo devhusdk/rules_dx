@@ -32,6 +32,12 @@ pub(super) enum Files {
     Ignored(Vec<String>),
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum HeadRef {
+    Branch(String),
+    Detached,
+}
+
 #[cfg(test)]
 fn isolate(command: &mut Command) {
     use std::sync::OnceLock;
@@ -331,9 +337,36 @@ pub(super) fn remote_heads(
 }
 
 pub(super) fn current_branch(checkout: &Path) -> Option<String> {
-    line(checkout, &["symbolic-ref", "--quiet", "--short", "HEAD"])
-        .ok()
-        .filter(|name| !name.is_empty())
+    match head_ref(checkout) {
+        Some(HeadRef::Branch(name)) => Some(name),
+        Some(HeadRef::Detached) => None,
+        None => line(checkout, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .ok()
+            .filter(|name| !name.is_empty()),
+    }
+}
+
+/// Reads `HEAD` from the checkout's git directory without starting git; `None` for any other layout.
+fn head_ref(checkout: &Path) -> Option<HeadRef> {
+    let dot_git = checkout.join(".git");
+    let gitdir = if dot_git.is_dir() {
+        dot_git
+    } else {
+        let pointer = fs::read_to_string(&dot_git).ok()?;
+        checkout.join(pointer.lines().next()?.strip_prefix("gitdir:")?.trim())
+    };
+    let text = fs::read_to_string(gitdir.join("HEAD")).ok()?;
+    let content = text.trim_end();
+    match content.strip_prefix("ref:") {
+        Some(target) => target
+            .trim()
+            .strip_prefix("refs/heads/")
+            .map(|name| HeadRef::Branch(name.to_owned())),
+        None if content.len() >= 40 && content.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
+            Some(HeadRef::Detached)
+        }
+        None => None,
+    }
 }
 
 pub(super) fn default_base(repo: &Path) -> Result<String, WorktreeError> {

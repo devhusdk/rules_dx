@@ -125,7 +125,7 @@ pub(crate) struct OutputBase {
 }
 
 /// The `Host` trait.
-pub trait Host {
+pub trait Host: Sync {
     /// The last time a command used the output base `dir`.
     fn base_last_used(&self, dir: &Path) -> Option<u64>;
     /// The `bazel_shutdown` function.

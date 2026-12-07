@@ -43,6 +43,7 @@ java_binary(
 
 java_binary(
     name = "scalafix",
+    jvm_flags = ["--sun-misc-unsafe-memory-access=allow"],
     main_class = "scalafix.cli.Cli",
     runtime_deps = ["@dx_scalafix//:ch_epfl_scala_scalafix_cli_2_13_18"],
 )
@@ -71,6 +72,7 @@ java_import(
 
 java_binary(
     name = "detekt",
+    jvm_flags = ["--sun-misc-unsafe-memory-access=allow"],
     main_class = "io.gitlab.arturbosch.detekt.cli.Main",
     runtime_deps = [":detekt_import"],
 )

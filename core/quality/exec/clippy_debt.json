@@ -25,7 +25,7 @@
       "clippy::nonminimal_bool": 2,
       "clippy::pattern_type_mismatch": 1,
       "clippy::pub_use": 1,
-      "clippy::shadow_reuse": 5,
+      "clippy::shadow_reuse": 4,
       "clippy::struct_excessive_bools": 1
     }
   }

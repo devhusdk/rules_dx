@@ -311,6 +311,20 @@ pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")
 }
 
+pub(super) fn scrub(tool_id: &str) -> Vec<String> {
+    let patterns: &[&str] = match tool_id {
+        "biome" => &[r#""duration":#"#, r#""scannerDuration":#"#],
+        "checkmake" => &["#/#/# #:#:# "],
+        "container_structure_test" => &[r#"time="*""#],
+        "dart" => &["in #.# seconds"],
+        "lychee" => &[r#""secs": #"#, r#""nanos": #"#],
+        "redocly" => &["validated in #ms"],
+        "trivy_config" | "trivy_image_config" => &[r#""ReportID": "*""#, r#""CreatedAt": "*""#],
+        _ => &[],
+    };
+    patterns.iter().map(|&pattern| pattern.to_owned()).collect()
+}
+
 /// The template a value plans to, or none when only the full runner can resolve it.
 fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<String>, RunnerError> {
     Ok(match value {

@@ -11,6 +11,8 @@ mod js;
 mod keep_sorted;
 #[path = "real/tests/python.rs"]
 mod python;
+#[path = "real/tests/replay.rs"]
+mod replay;
 #[path = "real/tests/shell.rs"]
 mod shell;
 #[path = "real/tests/tombi.rs"]

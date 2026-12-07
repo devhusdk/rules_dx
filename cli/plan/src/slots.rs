@@ -33,8 +33,8 @@ use dx_path::nested_bazel;
 use dx_process::rc;
 pub use dx_process::slot_pool::{
     BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, Lane, MAX_SLOTS, available_memory, cgroup_limit_in,
-    lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_heap_gib, slot_path, slots_dir,
-    usable_memory,
+    lock_slot, parse_cgroup_limit, parse_meminfo, slot_budget, slot_count, slot_heap_gib,
+    slot_path, slots_dir, usable_memory,
 };
 use dx_worktree::host::{self, Host, SYSTEM, Server};
 use dx_worktree::pool::lease_for_dir;
@@ -110,7 +110,7 @@ impl ShareSizing {
         let others = held_lanes(&self.dir, self.indices.iter().copied(), self.own);
         let Resources {
             cpus,
-            heap,
+            lane,
             memory,
             reserved,
             scan,
@@ -119,7 +119,7 @@ impl ShareSizing {
         local_share(
             cpus,
             usable_memory(memory, reserved),
-            lane_holds(scanned, &self.workspace, &others, heap),
+            lane_holds(scanned, &self.workspace, &others, lane),
             others.len().saturating_add(1),
         )
     }
@@ -564,7 +564,7 @@ impl HostResources {
 #[derive(Clone, Copy, Debug)]
 struct Resources {
     cpus: u64,
-    heap: u64,
+    lane: u64,
     memory: u64,
     reserved: u64,
     scan: fn(u64, bool) -> Vec<Hold>,
@@ -612,7 +612,7 @@ impl Gate {
         let HostResources { memory, cpus } = host;
         let reserved = nested_reserve(workspace, env_get);
         let per_slot = slot_bytes(env_get);
-        let Sizing { count, pool } = sizing(setting, memory, cpus, reserved, per_slot)?;
+        let Sizing { count, pool } = sizing(setting, memory, reserved, per_slot)?;
         let read = rc::read_file;
         let read_user_rc =
             dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
@@ -634,14 +634,20 @@ impl Gate {
             default_roots,
         });
         let reclaim_in = workspace.to_path_buf();
-        let admission = admit::Limits::new(setting, memory, cpus, reserved, per_slot)
+        let passthrough = tokenizer::tokenize(args)
+            .map(|tokens| tokens.passthrough)
+            .unwrap_or_default();
+        let user_workers = rc::user_worker_limit_mb(env_get, workspace, &read, &passthrough)
+            .map(|mb| mb.saturating_mul(1 << 20));
+        let admission = admit::Limits::new(setting, memory, reserved, per_slot, user_workers)
             .map(|limits| (workspace.to_path_buf(), limits));
-        let heap = lane_heap(memory, cpus, per_slot);
+        let lane = lane_heap(memory, per_slot)
+            .saturating_add(user_workers.unwrap_or_else(|| lane_workers(memory, per_slot)));
         Some(Self {
             admission,
             resources: Some(Resources {
                 cpus,
-                heap,
+                lane: lane_heap(memory, per_slot),
                 memory,
                 reserved,
                 scan: live_holds,
@@ -649,7 +655,7 @@ impl Gate {
             warm,
             ..Self::new(dir, count, workspace.display().to_string(), json)
                 .reserving(pool)
-                .slot_memory(heap)
+                .slot_memory(lane)
                 .with_pressure(Arc::new(HostPressure::new(LOW_AVAILABLE)))
                 .reclaiming(move || dx_worktree::reclaim_for_build(&reclaim_in))
                 .reaping(move |workspaces, target| {
@@ -783,7 +789,7 @@ impl Gate {
         Self {
             resources: Some(Resources {
                 cpus,
-                heap: 0,
+                lane: 0,
                 memory,
                 reserved,
                 scan: |_, _| Vec::new(),
@@ -1228,18 +1234,15 @@ impl<W: Write> Write for AfterFirstLine<W> {
 /// Slot lane.
 #[inline]
 pub fn slot_lane(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> Option<Lane> {
-    let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    lease_for_dir(workspace).map(|_| {
-        Lane::new(
-            SLOT_MAX_IDLE_SECS,
-            u64::try_from(cpus).unwrap_or(1),
-            slot_bytes(env_get),
-        )
-    })
+    lease_for_dir(workspace).map(|_| Lane::new(SLOT_MAX_IDLE_SECS, slot_bytes(env_get)))
 }
 
-pub(crate) fn lane_heap(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
-    slot_heap_gib(Some(memory), cpus, lane_bytes).saturating_mul(1 << 30)
+pub(crate) fn lane_heap(memory: u64, lane_bytes: u64) -> u64 {
+    slot_heap_gib(Some(memory), lane_bytes).saturating_mul(1 << 30)
+}
+
+pub(crate) fn lane_workers(memory: u64, lane_bytes: u64) -> u64 {
+    slot_budget(Some(memory), lane_bytes).worker_bytes()
 }
 
 #[must_use]
@@ -1335,11 +1338,10 @@ pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<
 pub(crate) fn sizing(
     setting: BuildSlots,
     memory: u64,
-    cpus: u64,
     reserved: u64,
     lane_bytes: u64,
 ) -> Option<Sizing> {
-    let lanes = |nested| slot_count(memory, cpus, nested, lane_bytes);
+    let lanes = |nested| slot_count(memory, nested, lane_bytes);
     match setting {
         BuildSlots::Off => None,
         BuildSlots::Auto => {
@@ -1373,13 +1375,14 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
     })
 }
 
+/// Live servers for share sizing. Worker memory is left out: workers draw from each lane's share.
 fn live_holds(total: u64, skip_nested: bool) -> Vec<Hold> {
     let machine = admit::SystemMachine;
     admit::Machine::servers(&machine)
         .into_iter()
         .filter(|server| !(skip_nested && host::nested(server)))
         .map(|server| Hold {
-            bytes: admit::server_hold(&machine, &server, total),
+            bytes: admit::server_hold(&machine, &server, total, 0),
             workspace: server.workspace,
         })
         .collect()
@@ -1390,7 +1393,7 @@ pub(crate) fn lane_holds(
     scanned: &[Hold],
     own: &Path,
     others: &[Option<PathBuf>],
-    heap: u64,
+    per_lane: u64,
 ) -> u64 {
     let has_server = |lane: &Path| {
         scanned.iter().any(|hold| {
@@ -1411,8 +1414,8 @@ pub(crate) fn lane_holds(
     let cold = others
         .iter()
         .filter(|lane| !lane.as_deref().is_some_and(has_server))
-        .map(|_| heap);
-    iter::once(heap)
+        .map(|_| per_lane);
+    iter::once(per_lane)
         .chain(servers)
         .chain(cold)
         .fold(0, u64::saturating_add)
@@ -1427,7 +1430,7 @@ pub(crate) fn local_share(
 ) -> dx_process::rc::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
     dx_process::rc::LocalShare::new(
-        (cpus / held).max(2),
+        cpus,
         (usable.saturating_sub(holds) / held / (1 << 20)).max(1 << 10),
     )
 }
@@ -1445,13 +1448,13 @@ pub fn share_report(
     let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     let cpus = u64::try_from(cpus).unwrap_or(1);
     let lane_bytes = slot_bytes(env_get);
-    let size = sizing(setting, memory, cpus, reserved, lane_bytes)?;
+    let size = sizing(setting, memory, reserved, lane_bytes)?;
     let others = held_lanes(&dir, 0..size.count, usize::MAX);
     let holds = lane_holds(
         &live_holds(memory, reserved > 0),
         workspace,
         &others,
-        lane_heap(memory, cpus, lane_bytes),
+        lane_heap(memory, lane_bytes),
     );
     Some(ShareReport {
         held: others.len(),

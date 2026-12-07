@@ -228,8 +228,9 @@ dx reads memory pressure like this:
 - macOS: the kernel level `kern.memorystatus_vm_pressure_level` is 2 or 4.
 - Other hosts: no signal, so a waiting run never holds back.
 
-While a run holds a slot, dx adds `--local_resources=cpu=<n>` and
-`--local_resources=memory=<mb>` to Bazel `build`, `test`, `coverage` and `run`.
+While a run holds a slot, dx adds `--local_resources=cpu=<n>` with all host
+CPUs and `--local_resources=memory=<mb>` to Bazel `build`, `test`, `coverage`
+and `run`.
 dx skips each one when an rc file (such as `.bazelrc`) or your Bazel arguments
 already set it.
 

@@ -984,9 +984,7 @@ fn launcher_head(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<Stri
     if let Some(secs) = policy.slot_idle_secs {
         argv.push(format!("--max_idle_secs={secs}"));
     }
-    if let Some(heap) = policy.slot_heap_arg.as_ref() {
-        argv.push(heap.clone());
-    }
+    argv.extend(policy.slot_heap_args.iter().cloned());
     argv.extend(startup_options.iter().cloned());
     argv
 }

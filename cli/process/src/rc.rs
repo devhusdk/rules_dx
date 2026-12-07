@@ -43,6 +43,10 @@ const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
 const SANDBOX_BASE_FLAGS: [&str; 2] = ["--sandbox_base", "--experimental_sandbox_base"];
 const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
+const SHM_SANDBOX_MB: u64 = 2 << 10u32;
+const MIN_ACTION_MB: u64 = 1 << 10u32;
+const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
+const PRESET_WORKER_LIMIT_MB: &str = "4096";
 const PROFILE_FLAG: &str = "--profile";
 const EXECUTION_LOG_FLAG: &str = "--execution_log_compact_file";
 const EXECUTION_LOG_FLAGS: [&str; 3] = [
@@ -71,11 +75,13 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     local_memory: VerbMask::ALL,
     profile_dir: None,
     rc_color: BazelRcColor::NONE,
+    rc_lines: Vec::new(),
     read_user_rc: false,
     remote_cache_read_only: false,
     sandbox_base: None,
-    slot_heap_arg: None,
+    slot_heap_args: Vec::new(),
     slot_idle_secs: None,
+    slot_worker_mb: None,
 };
 
 static CURRENT: OnceLock<BazelRcPolicy> = OnceLock::new();
@@ -85,6 +91,12 @@ static SHARE: RwLock<Option<ShareSource>> = RwLock::new(None);
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
 const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
+/// JVM options dx sets on a slot server. A user value for any option in a group drops the whole group.
+const USER_HEAP_OPTIONS: [&[&str]; 3] = [
+    &["-Xmx"],
+    &["-XX:MinHeapFreeRatio=", "-XX:MaxHeapFreeRatio="],
+    &["-XX:G1PeriodicGCInterval="],
+];
 
 /// Verb mask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,16 +262,20 @@ pub struct BazelRcPolicy {
     pub profile_dir: Option<PathBuf>,
     /// Rc color.
     pub rc_color: BazelRcColor,
+    /// Lines of the bazelrc files dx reads.
+    pub rc_lines: Vec<sections::Line>,
     /// Read user rc.
     pub read_user_rc: bool,
     /// Remote cache read only.
     pub remote_cache_read_only: bool,
     /// Sandbox base dx adds, when no rc file sets one and `/dev/shm` has room.
     pub sandbox_base: Option<String>,
-    /// Slot heap arg.
-    pub slot_heap_arg: Option<String>,
+    /// Slot heap args.
+    pub slot_heap_args: Vec<String>,
     /// Slot idle secs.
     pub slot_idle_secs: Option<u64>,
+    /// Persistent worker memory limit of the slot, in MiB.
+    pub slot_worker_mb: Option<u64>,
 }
 
 type ShareFn = Arc<dyn Fn() -> LocalShare + Send + Sync>;
@@ -348,6 +364,22 @@ impl BazelRcPolicy {
         read_file: &dyn Fn(&Path) -> Option<String>,
         lane: Option<slot_pool::Lane>,
     ) -> Self {
+        Self::from_env_with(
+            env_get,
+            workspace,
+            read_file,
+            lane,
+            slot_pool::available_memory(),
+        )
+    }
+
+    fn from_env_with(
+        env_get: &dyn Fn(&str) -> Option<String>,
+        workspace: &Path,
+        read_file: &dyn Fn(&Path) -> Option<String>,
+        lane: Option<slot_pool::Lane>,
+        memory: Option<u64>,
+    ) -> Self {
         let in_bazel_test = env_get("BAZEL_TEST").is_some_and(|value| !value.is_empty());
         if in_bazel_test {
             return Self::hermetic();
@@ -406,10 +438,18 @@ impl BazelRcPolicy {
                 ci,
                 crate::disk_space(Path::new(SHM_DIR)).map(|space| space.free),
             ),
-            slot_heap_arg: active
-                .filter(|_| !user_sets_heap(&lines, env_get))
-                .map(|slot| slot.heap_arg(slot_pool::available_memory())),
+            slot_heap_args: active
+                .map(|slot| {
+                    let user = user_jvm_options(&lines, env_get);
+                    slot.heap_args(memory)
+                        .into_iter()
+                        .filter(|arg| !user_sets_jvm_option(&user, arg))
+                        .collect()
+                })
+                .unwrap_or_default(),
             slot_idle_secs: active_idle_secs.filter(|_| rc_idle.is_none()),
+            slot_worker_mb: active.and_then(|slot| memory.map(|total| slot.worker_mb(total))),
+            rc_lines: lines,
         }
     }
     /// Hermetic.
@@ -472,10 +512,20 @@ impl BazelRcPolicy {
         {
             options.push("--noremote_upload_local_results".to_owned());
         }
-        if let Some(base) = self.sandbox_base.as_ref()
-            && !SANDBOX_BASE_FLAGS.into_iter().any(user_sets_flag)
-        {
+        let in_shm = self.sandbox_base.as_ref().filter(|_| {
+            !SANDBOX_BASE_FLAGS.into_iter().any(user_sets_flag)
+                && share.is_none_or(|local| {
+                    local.memory_mb >= SHM_SANDBOX_MB.saturating_add(MIN_ACTION_MB)
+                })
+        });
+        if let Some(base) = in_shm {
             options.push(format!("--sandbox_base={base}"));
+        }
+        if let Some(limit) = self.slot_worker_mb
+            && !user_sets_flag(WORKER_LIMIT_FLAG)
+            && worker_limit_mb(&self.rc_lines, bazel_command, user_options).is_none()
+        {
+            options.push(format!("{WORKER_LIMIT_FLAG}={limit}"));
         }
         if let Some(secs) = self.gc_idle_delay_secs
             && !user_sets_flag(GC_IDLE_DELAY_FLAG)
@@ -509,7 +559,11 @@ impl BazelRcPolicy {
             options.push(format!("--local_resources=cpu={}", local.cpus));
         }
         if self.local_memory.contains(bazel_command) && !user_sets("memory") {
-            options.push(format!("--local_resources=memory={}", local.memory_mb));
+            let sandbox = if in_shm.is_some() { SHM_SANDBOX_MB } else { 0 };
+            options.push(format!(
+                "--local_resources=memory={}",
+                local.memory_mb.saturating_sub(sandbox)
+            ));
         }
         options
     }
@@ -849,24 +903,77 @@ fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace:
     import_path(&expanded.to_string_lossy(), workspace)
 }
 
+/// The worker memory limit in MiB that the user sets for `command`, through rc sections that apply to it or `options`.
+fn worker_limit_mb(lines: &[sections::Line], command: &str, options: &[String]) -> Option<u64> {
+    let effective = sections::effective_options(lines, command, options);
+    let mut last = None;
+    for (index, token) in effective.iter().enumerate() {
+        let next = effective.get(index.saturating_add(1)).map(String::as_str);
+        if let Some(value) = flag_value(token, next, WORKER_LIMIT_FLAG) {
+            last = Some(unquote(value));
+        }
+    }
+    let value = last.filter(|value| *value != PRESET_WORKER_LIMIT_MB)?;
+    value.parse().ok()
+}
+
+/// The largest worker memory limit in MiB that the user sets for any build verb.
+#[must_use]
+#[inline]
+pub fn user_worker_limit_mb(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    options: &[String],
+) -> Option<u64> {
+    let lines = sections::load_rc(env_get, workspace, read_file, true, &[]);
+    RESOURCE_VERBS
+        .iter()
+        .filter_map(|verb| worker_limit_mb(&lines, verb, options))
+        .max()
+}
+
 fn rc_sets_disk_cache_gc(lines: &[sections::Line]) -> bool {
     sections::any_line_sets(lines, &[GC_MAX_SIZE_FLAG, GC_MAX_AGE_FLAG])
 }
 
-fn user_sets_heap(lines: &[sections::Line], env_get: &dyn Fn(&str) -> Option<String>) -> bool {
+fn user_jvm_options(
+    lines: &[sections::Line],
+    env_get: &dyn Fn(&str) -> Option<String>,
+) -> Vec<String> {
     let in_env = JVM_OPTION_ENV
         .iter()
         .filter_map(|name| env_get(name))
-        .any(|value| value.split_whitespace().any(|opt| opt.starts_with("-Xmx")));
-    in_env
-        || lines.iter().filter(|line| line.is_startup()).any(|line| {
+        .flat_map(|value| {
+            value
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        });
+    let in_rc = lines
+        .iter()
+        .filter(|line| line.is_startup())
+        .flat_map(|line| {
             let tokens = line.tokens();
-            tokens.iter().enumerate().any(|(index, token)| {
-                let next = tokens.get(index.saturating_add(1)).map(String::as_str);
-                flag_value(token, next, "--host_jvm_args")
-                    .is_some_and(|value| value.starts_with("-Xmx"))
-            })
-        })
+            tokens
+                .iter()
+                .enumerate()
+                .filter_map(|(index, token)| {
+                    let next = tokens.get(index.saturating_add(1)).map(String::as_str);
+                    flag_value(token, next, "--host_jvm_args").map(str::to_owned)
+                })
+                .collect::<Vec<_>>()
+        });
+    in_env.chain(in_rc).collect()
+}
+
+fn user_sets_jvm_option(user: &[String], arg: &str) -> bool {
+    let option = arg.strip_prefix("--host_jvm_args=").unwrap_or(arg);
+    USER_HEAP_OPTIONS
+        .iter()
+        .filter(|group| group.iter().any(|prefix| option.starts_with(prefix)))
+        .flat_map(|group| group.iter())
+        .any(|prefix| user.iter().any(|value| value.starts_with(prefix)))
 }
 
 fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {

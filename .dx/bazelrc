@@ -146,9 +146,6 @@ common:ci --jobs=64
 # Under --config=ci, compress remote cache transfers.
 common:ci --remote_cache_compression
 
-# Under --config=ci, send blobs under 100 bytes uncompressed.
-common:ci --experimental_remote_cache_compression_threshold=100
-
 # Under --config=ci, allow a remote cache call 10 minutes.
 common:ci --remote_timeout=10m
 
@@ -161,17 +158,23 @@ common:ci --incompatible_remote_local_fallback_for_remote_cache
 # Under --config=ci, retry a failed remote cache call 5 times.
 common:ci --remote_retries=5
 
-# Under --config=ci, rebuild 5 times when the remote cache evicts an input.
-common:ci --experimental_remote_cache_eviction_retries=5
-
 # Under --config=ci, look up 32 repositories at once, since each remote contents cache lookup waits on the network.
 common:ci --loading_phase_threads=32
 
 # Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.
 common:ci --remote_max_connections=200
 
-# Under --config=ci, download only the outputs the command names, not every cached intermediate.
-common:ci --remote_download_toplevel
+# Under --config=ci, download only the outputs that local actions need; dx commands still ask for the outputs they read, and a step that reads bazel-bin passes --remote_download_toplevel.
+common:ci --remote_download_outputs=minimal
+
+# Under --config=ci, record Linux pressure stall data in the profile.
+common:ci --experimental_collect_pressure_stall_indicators
+
+# Under --config=ci, record CPU and memory estimates of local actions in the profile.
+common:ci --experimental_collect_resource_estimation
+
+# Under --config=ci, fetch each test's whole coverage data directory from the remote cache.
+coverage:ci --experimental_fetch_all_coverage_outputs
 
 # Under --config=ci-pr, read the remote cache without writing to it.
 common:ci-pr --noremote_upload_local_results
@@ -213,6 +216,9 @@ common --repo_contents_cache_gc_max_age=14d
 
 # Keep the repository contents cache under 100 GB.
 common --repo_contents_cache_gc_max_size=100G
+
+# Drop action cache entries unused for 14 days.
+common --experimental_action_cache_gc_max_age=14d
 
 # Shrink persistent worker pools when memory runs low.
 build --experimental_shrink_worker_pool

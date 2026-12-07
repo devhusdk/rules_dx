@@ -243,7 +243,7 @@ jobs:
           set -o pipefail
           failed=0
           check_ran_tests=false
-          bazel build "$@" @rules_dx//dx/launch:dx
+          bazel build "$@" --remote_download_toplevel @rules_dx//dx/launch:dx
           built="$(bazel cquery "$@" --output=files @rules_dx//dx/launch:dx | grep -v '\.pdb$' | head -n 1)"
           built="$(bazel info execution_root)/$built"
           if [ ! -f "$built" ]; then

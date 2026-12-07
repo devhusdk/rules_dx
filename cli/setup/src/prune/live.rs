@@ -133,6 +133,16 @@ fn mapped_path(bytes: &[u8]) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
 }
 
+/// proc(5): the pathname is everything after the fifth field.
+fn mapped_name(line: &[u8]) -> Option<&[u8]> {
+    let mut rest = line;
+    for _ in 0u8..5u8 {
+        let field = rest.trim_ascii_start();
+        rest = field.get(field.iter().position(u8::is_ascii_whitespace)?..)?;
+    }
+    Some(rest.trim_ascii_start()).filter(|name| !name.is_empty())
+}
+
 fn gone(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(ESRCH)
 }
@@ -174,8 +184,8 @@ fn read_targets(
     let maps_path = dir.join("maps");
     let maps = checked(&maps_path, proc.read(&maps_path))?.unwrap_or_default();
     for line in maps.split(|byte| *byte == b'\n') {
-        if let Some(start) = line.iter().position(|byte| *byte == b'/') {
-            let mapped = mapped_path(line.get(start..).unwrap_or_default());
+        if let Some(name) = mapped_name(line) {
+            let mapped = mapped_path(name);
             if dx_dirs.iter().any(|dx_dir| mapped.starts_with(dx_dir)) {
                 targets.push(mapped);
             }
@@ -355,32 +365,25 @@ mod tests {
     use std::collections::HashMap;
     use std::fs;
 
-    const EPERM: i32 = 1;
-
-    const EIO: i32 = 5;
-
-    const EACCES: i32 = 13;
-
-    const EINVAL: i32 = 22;
-
     #[derive(Default)]
     struct FakeProc {
         dirs: HashMap<PathBuf, Vec<OsString>>,
-        errors: HashMap<PathBuf, i32>,
+        errors: HashMap<PathBuf, io::ErrorKind>,
         files: HashMap<PathBuf, Vec<u8>>,
         links: HashMap<PathBuf, PathBuf>,
     }
 
     impl FakeProc {
         fn error(&self, path: &Path) -> io::Result<()> {
+            // Kinds, not errnos: raw codes mean other errors on Windows.
             match self.errors.get(path) {
-                Some(code) => Err(io::Error::from_raw_os_error(*code)),
+                Some(kind) => Err(io::Error::from(*kind)),
                 None => Ok(()),
             }
         }
 
-        fn fail(&mut self, path: PathBuf, code: i32) {
-            self.errors.insert(path, code);
+        fn fail(&mut self, path: PathBuf, kind: io::ErrorKind) {
+            self.errors.insert(path, kind);
         }
 
         fn fd(&mut self, pid_dir: &Path, fd: &str, target: &Path) {
@@ -917,20 +920,18 @@ mod tests {
 
     #[test]
     fn denied_foreign_process_does_not_block_pruning() {
-        for code in [EACCES, EPERM] {
-            let scratch = dx_test_scratch::scratch("dx-prune-test-scan-denied-").unwrap();
-            let (workspace, stale_hex, _) = two_record_workspace(&staged_root(&scratch));
-            let dx_dir = state::local_dir(&workspace);
-            let mut proc = FakeProc::default();
-            let pid = proc.process("1");
-            proc.links
-                .insert(pid.join("exe"), dx_dir.join("setups").join(&stale_hex));
-            proc.fail(pid.join("cwd"), code);
-            let scanned =
-                collect_inventory_with(&proc, &workspace, &FakeProc::root(), None).expect("scan");
-            assert!(!scanned.observation_unknown, "errno {code}");
-            assert_eq!(scanned.plan().prune_setup_records, vec![stale_hex]);
-        }
+        let scratch = dx_test_scratch::scratch("dx-prune-test-scan-denied-").unwrap();
+        let (workspace, stale_hex, _) = two_record_workspace(&staged_root(&scratch));
+        let dx_dir = state::local_dir(&workspace);
+        let mut proc = FakeProc::default();
+        let pid = proc.process("1");
+        proc.links
+            .insert(pid.join("exe"), dx_dir.join("setups").join(&stale_hex));
+        proc.fail(pid.join("cwd"), io::ErrorKind::PermissionDenied);
+        let scanned =
+            collect_inventory_with(&proc, &workspace, &FakeProc::root(), None).expect("scan");
+        assert!(!scanned.observation_unknown);
+        assert_eq!(scanned.plan().prune_setup_records, vec![stale_hex]);
     }
 
     #[test]
@@ -943,7 +944,7 @@ mod tests {
         let previous_hex = crate::setup_hex(&previous);
         let mut proc = FakeProc::default();
         let pid = proc.process("30");
-        proc.fail(pid.join("cwd"), EINVAL);
+        proc.fail(pid.join("cwd"), io::ErrorKind::InvalidInput);
         let scanned =
             collect_inventory_with(&proc, &workspace, &FakeProc::root(), Some(&previous_hex))
                 .expect("scan");
@@ -966,7 +967,7 @@ mod tests {
         let pid = proc.process("31");
         proc.links
             .insert(pid.join("cwd"), dx_dir.join("setups").join(&stale_hex));
-        proc.fail(pid.join("fd"), EACCES);
+        proc.fail(pid.join("fd"), io::ErrorKind::PermissionDenied);
         let scanned =
             collect_inventory_with(&proc, &workspace, &FakeProc::root(), None).expect("scan");
         assert!(!scanned.observation_unknown);
@@ -1037,7 +1038,7 @@ mod tests {
         let pid = proc.process("33");
         proc.links
             .insert(pid.join("cwd"), dx_dir.join("setups").join(&hex));
-        proc.fail(pid.join("maps"), EIO);
+        proc.fail(pid.join("maps"), io::ErrorKind::Other);
         match scan_with(&proc, &FakeProc::root(), &dx_dir) {
             LiveObservation::Unknown { partial, reason } => {
                 assert_eq!(partial.setup, vec![hex]);

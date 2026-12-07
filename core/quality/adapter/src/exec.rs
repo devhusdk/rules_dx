@@ -797,9 +797,7 @@ mod tests {
     }
 
     fn value_of(env: &[(OsString, OsString)], key: &str) -> Option<OsString> {
-        env.iter()
-            .find(|row| row.0 == key)
-            .map(|row| row.1.clone())
+        env.iter().find(|row| row.0 == key).map(|row| row.1.clone())
     }
 
     fn hostile_ambient() -> Vec<(OsString, OsString)> {

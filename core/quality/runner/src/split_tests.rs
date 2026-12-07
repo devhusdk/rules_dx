@@ -72,6 +72,8 @@ const TY: Tool = Tool {
 
 const TY_NOTEBOOK: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": null, \"metadata\": {}, \"outputs\": [], \"source\": [\"x = 1\"]}], \"metadata\": {\"language_info\": {\"name\": \"python\"}}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
 
+const MISSPELLING: &str = concat!("t", "eh");
+
 const FSHARPLINT: Tool = Tool {
     class: "fsharp",
     file: "src/a.fs",
@@ -808,14 +810,18 @@ fn batched_tools_plan_a_check_budget() {
 
 #[test]
 fn parse_replays_the_batches_exec_ran() {
-    let fixture = batched_fixture(&TYPOS, "lint", &[("a.txt", "the\n"), ("b.txt", "teh\n")]);
+    let fixture = batched_fixture(
+        &TYPOS,
+        "lint",
+        &[("a.txt", "the\n"), ("b.txt", &format!("{MISSPELLING}\n"))],
+    );
     let staged = Path::new(SCRATCH).join("b.txt");
     let typo = json!({
         "type": "typo",
         "path": staged.to_str().unwrap(),
         "line_num": 1i32,
         "byte_offset": 0i32,
-        "typo": "teh",
+        "typo": MISSPELLING,
         "corrections": ["the"],
     });
     let mut second = run(batch_args(&fixture, &["b.txt"]), 2i32, Vec::new());

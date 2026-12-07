@@ -495,11 +495,12 @@ fn json_test_sources(text: &str) -> Result<Vec<ModuleSource>, String> {
     let mut out = Vec::new();
     if let Some(runs) = value.get("run") {
         for run in json_bodies(runs) {
-            let modules: Vec<&serde_json::Value> = run.get("module").map_or_else(Vec::new, |module| {
-                module
-                    .as_array()
-                    .map_or_else(|| vec![module], |items| items.iter().collect())
-            });
+            let modules: Vec<&serde_json::Value> =
+                run.get("module").map_or_else(Vec::new, |module| {
+                    module
+                        .as_array()
+                        .map_or_else(|| vec![module], |items| items.iter().collect())
+                });
             for source in modules
                 .into_iter()
                 .filter_map(|module| module.get("source"))

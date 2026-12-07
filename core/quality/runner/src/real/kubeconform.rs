@@ -2,8 +2,8 @@ use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::kubeconform::{KubeconformTarget, parse_kubeconform};
 use std::path::{Path, PathBuf};
 
-use quality_manifest::kubernetes_preflight::{self, Document, Problem};
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands};
+use quality_manifest::kubernetes_preflight::{self, Document, Problem};
 
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};

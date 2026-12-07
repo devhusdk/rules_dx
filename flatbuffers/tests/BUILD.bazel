@@ -298,7 +298,7 @@ rust_test(
     name = "conform_schema_paths_test",
     srcs = ["conform_schema_paths_test.rs"],
     data = [":conform_added_field_test_conform"],
-    env = {"BFBS": "$(rootpath :conform_added_field_test_conform)"},
+    env = {"CONFORM_DIR": "$(rootpath :conform_added_field_test_conform)"},
 )
 
 real_source_target(

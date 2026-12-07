@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
-load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect", "test_crate_flags")
+load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 
 def _drops_exempt_lints_test_impl(ctx):
     env = unittest.begin(ctx)
@@ -43,6 +43,23 @@ clippy_out_dir_test = analysistest.make(
         str(Label("@rules_rust//rust/settings:pipelined_compilation")): True,
     },
     extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+def _clippy_diagnostics_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".json")
+    ctx.actions.run_shell(
+        inputs = ctx.attr.dep[DxClippyInfo].diagnostics,
+        outputs = [out],
+        command = "sed 's/-ST-[0-9a-f]*//g' \"$1\" > \"$2\"",
+        arguments = [ctx.attr.dep[DxClippyInfo].diagnostics[0].path, out.path],
+        mnemonic = "ClippyDiagnostics",
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+clippy_diagnostics = rule(
+    implementation = _clippy_diagnostics_impl,
+    doc = "Exposes the dx clippy diagnostics of dep without the configuration hash in its paths.",
+    attrs = {"dep": attr.label(aspects = [dx_clippy_aspect], mandatory = True)},
 )
 
 def rust_clippy_test_suite(name, size = "small"):

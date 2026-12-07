@@ -43,6 +43,7 @@ defmodule DxElixirDump do
 
     json = JSON.encode!(%{format: 1, language: "elixir", tool: "Code.fetch_docs", version: System.version(), symbols: symbols})
     File.write!(opts["--out"], json)
+    File.rm_rf!(scratch)
   end
 
   defp symbols(module, by_path) do

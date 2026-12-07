@@ -1,0 +1,19 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//elixir:defs.bzl", "elixir_app")
+
+package(default_visibility = ["//erlang/tests:__pkg__"])
+
+elixir_app(
+    name = "elixir_warns",
+    testonly = True,
+    app_name = "dx_elixirc_warns",
+    app_version = "1.0.0",
+    warnings_as_errors = False,
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

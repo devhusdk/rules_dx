@@ -8,7 +8,7 @@ visibility(["//..."])
 
 _TYPEDOC = Label("//javascript/private/quality/bin:typedoc_tool")
 
-_RESERVED_OPTIONS = ["plugin", "options", "tsconfig", "entryPoints", "json", "out", "basePath"]
+_RESERVED_OPTIONS = ["plugin", "options", "tsconfig", "entryPoints", "json", "out", "basePath", "disableGit", "sourceLinkTemplate"]
 
 def _docs_typescript_shard_impl(ctx):
     shard = typescript_shard_action(ctx, ctx.file.json, ctx.attr.package, ctx.attr.source_prefix, ctx.attr.config, ctx.label.name, ctx.executable._extract)

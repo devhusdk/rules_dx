@@ -22,7 +22,7 @@ def _impl(ctx):
         fail("elixir_doc_shard " + str(ctx.label) + ": app lists no .ex srcs")
     return [
         DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(srcs_manifest = depset([action.manifest]), dump_json = depset([action.json])),
+        OutputGroupInfo(srcs_manifest = depset([action.manifest]), dump_json = depset([action.json]), scratch = depset([action.scratch])),
         DocsShardInfo(language = "elixir", package = package, shard = action.shard),
     ]
 

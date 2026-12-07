@@ -84,7 +84,7 @@ struct ScalacDiagnostic {
     message: String,
 }
 
-/// Path mapping rewrites the configuration segment of `bazel-out` paths to `cfg` in compiler outputs.
+/// The dependency map names jars under `bazel-out/cfg/`; path-mapped compiler outputs do too, unmapped ones do not.
 fn config_free(path: &str) -> String {
     match path
         .strip_prefix("bazel-out/")
@@ -115,18 +115,14 @@ fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
     let mut classpath = Vec::new();
     for line in lines {
         match serde_json::from_slice(line).map_err(json)? {
-            Entry::Dep { dep, jars: raw_jars } => {
-                let jars: Vec<String> = raw_jars.iter().map(|jar| config_free(jar)).collect();
+            Entry::Dep { dep, jars } => {
                 known.extend(jars.iter().cloned());
                 deps.push(Dep { jars, label: dep });
             }
             Entry::Known { known: jar } => {
-                let _: bool = known.insert(config_free(&jar));
+                let _: bool = known.insert(jar);
             }
-            Entry::Classpath { jar, label } => classpath.push(Indirect {
-                jar: config_free(&jar),
-                label,
-            }),
+            Entry::Classpath { jar, label } => classpath.push(Indirect { jar, label }),
         }
     }
     let indirect = classpath
@@ -402,12 +398,12 @@ mod tests {
     }
 
     #[test]
-    fn path_mapped_jdeps_match_the_unmapped_map() {
+    fn unmapped_jdeps_match_the_config_free_map() {
         let map = r#"{"package":"p","target":"lib","label":"//p:lib"}
-{"dep":"//a:used","jars":["bazel-out/k8-fastbuild-ST-1/bin/a.jar"]}
-{"dep":"//b:idle","jars":["bazel-out/k8-fastbuild-ST-1/bin/b.jar"]}"#;
-        let mut jdeps = dependency("bazel-out/cfg/bin/a.jar", 0);
-        jdeps.extend(dependency("bazel-out/cfg/bin/b.jar", 2));
+{"dep":"//a:used","jars":["bazel-out/cfg/bin/a.jar"]}
+{"dep":"//b:idle","jars":["bazel-out/cfg/bin/b.jar"]}"#;
+        let mut jdeps = dependency("bazel-out/k8-fastbuild-ST-1/bin/a.jar", 0);
+        jdeps.extend(dependency("bazel-out/k8-fastbuild-ST-1/bin/b.jar", 2));
         let found = parse_unused_dependencies("kotlinc", map.as_bytes(), &jdeps).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].dependency, "idle");

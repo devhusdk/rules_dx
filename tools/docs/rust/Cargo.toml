@@ -7,3 +7,11 @@ edition = "2024"
 [[test]]
 name = "extract_test"
 path = "extract_test.rs"
+
+[[bin]]
+name = "rustdoc_relativize"
+path = "rustdoc_relativize.rs"
+
+[[test]]
+name = "rustdoc_json_paths_test"
+path = "rustdoc_json_paths_test.rs"

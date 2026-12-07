@@ -1,6 +1,8 @@
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/docs/dotnet:defs.bzl", "csharp_doc_shard")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -54,6 +56,17 @@ csharp_doc_shard(
     name = "ledger_extra_docs",
     library = ":ledger_extra",
     package = "Dx.Fixture.Ledger",
+)
+
+no_build_paths_test(
+    name = "csharp_api_paths_test",
+    size = "small",
+    output_groups = [
+        "api_json",
+        "scratch",
+    ],
+    targets = [":ledger_docs"],
+    target_compatible_with = LINUX_X86_64,
 )
 
 real_source_target(

@@ -37,6 +37,11 @@ real_rust_docs_aspect = aspect(
             default = Label("@dx_prebuilt//dx:rust_extract"),
             executable = True,
         ),
+        "_relativize": attr.label(
+            cfg = "exec",
+            default = Label("//tools/docs/rust:rustdoc_relativize"),
+            executable = True,
+        ),
         "_process_wrapper": attr.label(
             default = Label("@rules_rust//util/process_wrapper"),
             cfg = "exec",

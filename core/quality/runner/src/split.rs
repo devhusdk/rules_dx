@@ -9,9 +9,13 @@ use crate::request::{RealRequest, RequestTool};
 use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{self, Capture, EXECROOT, Plan};
+use quality_result::proto::QualityResult;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// The name prefix `quality_commands` gives a scratch root, followed by random alphanumerics.
+const SCRATCH_PREFIX: &str = "dx-scratch-";
 
 fn bad(detail: impl Into<String>) -> RunnerError {
     RunnerError::BadRequest {
@@ -322,7 +326,7 @@ fn parse_request(
     let backend = split_backend(request, true)?
         .with_shard(shard.unwrap_or_default())
         .with_replay(capture.runs);
-    let result = real::run_replayed_pipeline(
+    let mut result = real::run_replayed_pipeline(
         &request.producer,
         &request.capability,
         &request.stages,
@@ -337,7 +341,64 @@ fn parse_request(
     .map_err(|error| RunnerError::PipelineFailed {
         detail: error.to_string(),
     })?;
+    let scratch_parent = request
+        .scratch_parent
+        .as_deref()
+        .map_or_else(env::temp_dir, PathBuf::from);
+    strip_scratch_roots(&mut result, &scratch_parent);
     entry::write_result(&result, output)
+}
+
+/// Removes the parse's scratch roots from the messages tools printed, so a rerun in another scratch writes the same bytes.
+fn strip_scratch_roots(result: &mut QualityResult, scratch_parent: &Path) {
+    let mut parents = vec![scratch_parent.to_path_buf()];
+    if let Ok(canonical) = scratch_parent.canonicalize()
+        && canonical != scratch_parent
+    {
+        parents.push(canonical);
+    }
+    let prefixes: Vec<String> = parents
+        .iter()
+        .map(|parent| parent.join(SCRATCH_PREFIX).to_string_lossy().into_owned())
+        .collect();
+    let diagnostics = result
+        .initial_diagnostics
+        .iter_mut()
+        .chain(result.terminal_diagnostics.iter_mut());
+    for diagnostic in diagnostics {
+        diagnostic.message = without_scratch_roots(&diagnostic.message, &prefixes);
+        for related in &mut diagnostic.related {
+            related.message = without_scratch_roots(&related.message, &prefixes);
+        }
+    }
+}
+
+/// Drops each `<prefix><random>` root and the separator after it; a bare root becomes `.`.
+fn without_scratch_roots(text: &str, prefixes: &[String]) -> String {
+    let mut out = text.to_owned();
+    for prefix in prefixes {
+        let mut kept = String::with_capacity(out.len());
+        let mut rest = out.as_str();
+        while let Some((before, after)) = rest.split_once(prefix.as_str()) {
+            kept.push_str(before);
+            let name = after.chars().take_while(char::is_ascii_alphanumeric).count();
+            if name == 0 {
+                kept.push_str(prefix);
+                rest = after;
+                continue;
+            }
+            let tail = after.get(name..).unwrap_or_default();
+            if let Some(relative) = tail.strip_prefix(['/', '\\']) {
+                rest = relative;
+            } else {
+                kept.push('.');
+                rest = tail;
+            }
+        }
+        kept.push_str(rest);
+        out = kept;
+    }
+    out
 }
 
 fn flags(args: &[String], names: &[&str]) -> Result<BTreeMap<String, String>, String> {

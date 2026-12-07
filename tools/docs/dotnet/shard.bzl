@@ -180,4 +180,4 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
         mnemonic = "DxDocs" + language.capitalize() + "Extract",
         progress_message = "Extracting {} API docs for %{{label}}".format(label),
     )
-    return struct(shard = shard, api_json = api_json, manifest = manifest)
+    return struct(shard = shard, api_json = api_json, manifest = manifest, scratch = scratch)

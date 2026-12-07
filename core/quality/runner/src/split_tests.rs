@@ -72,7 +72,6 @@ const TY: Tool = Tool {
 
 const TY_NOTEBOOK: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": null, \"metadata\": {}, \"outputs\": [], \"source\": [\"x = 1\"]}], \"metadata\": {\"language_info\": {\"name\": \"python\"}}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
 
-/// Split in two so the spell checker does not flag the fixture itself.
 const MISSPELLING: &str = concat!("t", "eh");
 
 const FSHARPLINT: Tool = Tool {

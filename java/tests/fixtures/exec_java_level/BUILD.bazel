@@ -1,0 +1,38 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//java:defs.bzl", "java_binary")
+
+package(default_visibility = ["//:__subpackages__"])
+
+# Stream.toList needs Java 16: probe fails the build below 17, exec_probe does for the exec config.
+java_binary(
+    name = "probe",
+    srcs = ["Probe.java"],
+    main_class = "execlevel.Probe",
+)
+
+java_binary(
+    name = "exec_probe",
+    srcs = ["Probe.java"],
+    main_class = "execlevel.Probe",
+    tags = ["manual"],
+)
+
+genrule(
+    name = "run_probe",
+    outs = ["probe.txt"],
+    cmd = "$(location :exec_probe) > $@",
+    tools = [":exec_probe"],
+)
+
+build_test(
+    name = "exec_java_level_build_test",
+    targets = [":run_probe"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

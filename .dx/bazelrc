@@ -99,6 +99,9 @@ build --java_runtime_version=remotejdk_25
 # Run Java build tools on the downloaded JDK 25.
 build --tool_java_runtime_version=remotejdk_25
 
+# Compile Java at language level 17, which also selects the Java 17 platform classes.
+build --java_language_version=17
+
 # Compile Java build tools at language level 17.
 build --tool_java_language_version=17
 

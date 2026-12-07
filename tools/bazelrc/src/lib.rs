@@ -194,7 +194,7 @@ const MACOS_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const JVM_FLAGS: [Flag; 3] = [
+const JVM_FLAGS: [Flag; 4] = [
     (
         "build --java_runtime_version=remotejdk_25",
         "Run Java targets on the downloaded JDK 25, not a host JDK.",
@@ -202,6 +202,10 @@ const JVM_FLAGS: [Flag; 3] = [
     (
         "build --tool_java_runtime_version=remotejdk_25",
         "Run Java build tools on the downloaded JDK 25.",
+    ),
+    (
+        "build --java_language_version=17",
+        "Compile Java at language level 17, which also selects the Java 17 platform classes.",
     ),
     (
         "build --tool_java_language_version=17",
@@ -1083,7 +1087,7 @@ mod tests {
         let rendered = render(DEFAULT_REPO);
         for root in [
             "common --repo_env=DO_NOT_TRACK=1\n",
-            "build --java_runtime_version=remotejdk_25\nbuild --tool_java_runtime_version=remotejdk_25\nbuild --tool_java_language_version=17\n",
+            "build --java_runtime_version=remotejdk_25\nbuild --tool_java_runtime_version=remotejdk_25\nbuild --java_language_version=17\nbuild --tool_java_language_version=17\n",
             "common:ci --remote_cache=grpcs://remote.buildbuddy.io\ncommon:ci --remote_cache_compression\ncommon:ci --remote_timeout=10m\ncommon:ci --remote_local_fallback\ncommon:ci --remote_retries=5\ncommon:ci-pr --noremote_upload_local_results\n",
         ] {
             assert_eq!(

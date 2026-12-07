@@ -152,7 +152,10 @@ mod tests {
         ] {
             let found = asset(&root, logical).expect("find the asset");
             let relative = found.strip_prefix(&root).expect("asset under the site");
-            let target = format!("/rules_dx/{}", relative.to_string_lossy());
+            let target = format!(
+                "/rules_dx/{}",
+                relative.to_string_lossy().replace('\\', "/")
+            );
             let response = server.get(&target);
             let _unused9 = response.expect_ok(&target);
         }

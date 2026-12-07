@@ -94,7 +94,7 @@ mod tests {
     fn asset_route(staged: &Path, logical: &str) -> String {
         let path = asset(staged, logical).unwrap_or_else(|error| panic!("{error}"));
         let relative = path.strip_prefix(staged).expect("asset under the site");
-        relative.to_string_lossy().into_owned()
+        relative.to_string_lossy().replace('\\', "/")
     }
 
     fn smoke(browser: &mut Browser, base: &str, staged: &Path) {

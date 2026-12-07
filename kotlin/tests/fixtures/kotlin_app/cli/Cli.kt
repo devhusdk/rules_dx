@@ -42,36 +42,62 @@ object Cli {
         }
         val command = rest.firstOrNull()
         val operands = rest.drop(1)
-        val known =
-            when (command) {
-                "list",
-                "ranks",
-                "letters",
-                "schema" -> operands.isEmpty()
-
-                "show" -> operands.size == 1
-
-                else -> false
+        return when {
+            !isKnown(command, operands) -> {
+                err.println(USAGE_TEXT)
+                USAGE
             }
-        if (!known) {
-            err.println(USAGE_TEXT)
-            return USAGE
-        }
-        if (command == "schema") {
-            out.println("schema ${BuildInfo.SCHEMA}")
-            return OK
-        }
-        val students =
-            try {
-                load(file, env["BUILD_WORKING_DIRECTORY"])
-            } catch (ignored: IOException) {
-                err.println("grades: cannot read grade file")
-                return BAD_FILE
-            } catch (e: GradeException) {
-                err.println("grades: ${e.message}")
-                return BAD_FILE
+
+            command == "schema" -> {
+                out.println("schema ${BuildInfo.SCHEMA}")
+                OK
             }
-        return when (command) {
+
+            else -> {
+                val students = loadOrNull(file, env["BUILD_WORKING_DIRECTORY"], err)
+                if (students == null) BAD_FILE else report(command, students, operands, out, err)
+            }
+        }
+    }
+
+    private fun isKnown(
+        command: String?,
+        operands: List<String>,
+    ): Boolean =
+        when (command) {
+            "list",
+            "ranks",
+            "letters",
+            "schema" -> operands.isEmpty()
+
+            "show" -> operands.size == 1
+
+            else -> false
+        }
+
+    private fun loadOrNull(
+        file: String?,
+        workingDir: String?,
+        err: PrintStream,
+    ): List<Student>? =
+        try {
+            load(file, workingDir)
+        } catch (ignored: IOException) {
+            err.println("grades: cannot read grade file")
+            null
+        } catch (e: GradeException) {
+            err.println("grades: ${e.message}")
+            null
+        }
+
+    private fun report(
+        command: String?,
+        students: List<Student>,
+        operands: List<String>,
+        out: PrintStream,
+        err: PrintStream,
+    ): Int =
+        when (command) {
             "list" -> {
                 students.forEach { out.println(describe(it)) }
                 OK
@@ -92,11 +118,8 @@ object Cli {
                 OK
             }
 
-            else -> {
-                show(students, operands[0], out, err)
-            }
+            else -> show(students, operands[0], out, err)
         }
-    }
 
     private fun describe(student: Student): String {
         val average = student.averageTenths()

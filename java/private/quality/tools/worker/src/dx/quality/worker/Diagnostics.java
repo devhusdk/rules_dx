@@ -106,21 +106,31 @@ public final class Diagnostics {
 
   /** Renders the JSON log for one tool. */
   public static String render(final String tool, final int exit, final List<Entry> entries) {
-    final StringBuilder out = new StringBuilder();
-    out.append("{\"tool\":").append(Json.quote(tool)).append(",\"exit\":").append(exit);
-    out.append(",\"diagnostics\":[");
+    final StringBuilder out = new StringBuilder(128 + entries.size() * 160);
+    out.append("{\"tool\":")
+        .append(Json.quote(tool))
+        .append(",\"exit\":")
+        .append(exit)
+        .append(",\"diagnostics\":[");
     boolean first = true;
     for (final Entry e : entries) {
       if (!first) {
         out.append(',');
       }
       first = false;
-      out.append("{\"file\":").append(Json.quote(e.file().replace('\\', '/')));
-      out.append(",\"line\":").append(e.line());
-      out.append(",\"column\":").append(e.column());
-      out.append(",\"severity\":").append(Json.quote(e.severity()));
-      out.append(",\"code\":").append(Json.quote(e.code()));
-      out.append(",\"message\":").append(Json.quote(e.message())).append('}');
+      out.append("{\"file\":")
+          .append(Json.quote(e.file().replace('\\', '/')))
+          .append(",\"line\":")
+          .append(e.line())
+          .append(",\"column\":")
+          .append(e.column())
+          .append(",\"severity\":")
+          .append(Json.quote(e.severity()))
+          .append(",\"code\":")
+          .append(Json.quote(e.code()))
+          .append(",\"message\":")
+          .append(Json.quote(e.message()))
+          .append('}');
     }
     return out.append("]}\n").toString();
   }

@@ -2,6 +2,7 @@ package dx.docs.dokka
 
 import dx.docs.jvm.ApiRecordWriter
 import java.io.File
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -19,7 +20,6 @@ import org.jetbrains.dokka.utilities.DokkaLogger
 object Main {
     private const val TOOL_VERSION = "2.2.0"
     private const val DEFAULT_JDK = 17
-    private const val STACK_LINES = 12
     private val FLAGS =
         listOf("--srcs-manifest", "--classpath-file", "--own-jars-file", "--release", "--out")
 
@@ -27,15 +27,18 @@ object Main {
 
     /** Entry point; exits 1 and writes no output when the sources cannot be documented. */
     @JvmStatic
-    @Suppress("TooGenericExceptionCaught")
     fun main(args: Array<String>) {
+        Thread.setDefaultUncaughtExceptionHandler { _, error ->
+            System.err.println("dokka_extract: Dokka failed: $error")
+            exitProcess(1)
+        }
         exitProcess(
             try {
                 run(args)
             } catch (failure: Failure) {
                 System.err.println("dokka_extract: ${failure.message}")
                 failure.exitCode
-            } catch (error: Exception) {
+            } catch (error: IOException) {
                 System.err.println("dokka_extract: ${error.message ?: error}")
                 1
             }
@@ -141,25 +144,8 @@ object Main {
             )
         val logger = Logger()
         Job.files = SourceMap(sources)
-        val written = document(configuration, logger) && writeRecord(out, logger)
-        return if (written) 0 else 1
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    private fun document(configuration: DokkaConfigurationImpl, logger: Logger): Boolean {
-        try {
-            DokkaGenerator(configuration, logger).generate()
-        } catch (error: Throwable) {
-            System.err.println("dokka_extract: Dokka failed: $error")
-            var cause = error.cause
-            while (cause != null) {
-                System.err.println("dokka_extract: caused by $cause")
-                cause.stackTrace.take(STACK_LINES).forEach { System.err.println("    at $it") }
-                cause = cause.cause
-            }
-            return false
-        }
-        return true
+        DokkaGenerator(configuration, logger).generate()
+        return if (writeRecord(out, logger)) 0 else 1
     }
 
     private fun writeRecord(out: Path, logger: Logger): Boolean {

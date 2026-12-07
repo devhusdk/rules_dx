@@ -18,8 +18,8 @@ java_library(
 
 java_test(
     name = "report_test",
-    srcs = ["src/test/java/org/example/adoptandroid/ReportTest.java"],
-    main_class = "org.example.adoptandroid.ReportTest",
+    srcs = ["src/test/java/org/example/adoptandroid/ReportCheck.java"],
+    main_class = "org.example.adoptandroid.ReportCheck",
     use_testrunner = False,
     deps = [":report"],
 )

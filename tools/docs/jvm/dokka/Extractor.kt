@@ -22,10 +22,6 @@ import org.jetbrains.dokka.model.WithGenerics
 import org.jetbrains.dokka.model.WithScope
 import org.jetbrains.dokka.model.WithSupertypes
 import org.jetbrains.dokka.model.WithTypealiases
-import org.jetbrains.dokka.model.WithVisibility
-import org.jetbrains.dokka.pages.ContentBreakLine
-import org.jetbrains.dokka.pages.ContentNode
-import org.jetbrains.dokka.pages.ContentText
 
 /** Reads the public API out of Dokka's merged module into the shared API record symbols. */
 internal class Extractor(
@@ -104,26 +100,12 @@ internal class Extractor(
             }
         val located = locate(item, qualified) ?: return
         val doc = Docs.render(one(item.documentation))
-        val supers = ArrayList<String>()
-        if (item is WithSupertypes) {
-            for (type in one(item.supertypes).orEmpty()) {
-                checkType(Types.unresolved(type.typeConstructor), qualified)
-                val name = Keys.classQualified(type.typeConstructor.dri)
-                if (name !in IGNORED_SUPERTYPES) {
-                    supers.add(name)
-                }
-            }
-        }
-        if (item is WithGenerics) {
-            item.generics.forEach { generic ->
-                generic.bounds.forEach { checkType(Types.unresolved(it), qualified) }
-            }
-        }
+        val supers = supertypesOf(item, qualified)
         symbols.add(
             ApiRecordWriter.Symbol.builder(
                     qualified,
                     kind,
-                    signature(item),
+                    signatures.text(item),
                     doc.body,
                     located.first,
                     located.second,
@@ -141,6 +123,28 @@ internal class Extractor(
         }
         members(item, qualified, qualified)
         (item as? WithTypealiases)?.typealiases?.forEach { alias(it, qualified) }
+    }
+
+    private fun supertypesOf(
+        item: DClasslike,
+        qualified: String,
+    ): List<String> {
+        val supers = ArrayList<String>()
+        if (item is WithSupertypes) {
+            for (type in one(item.supertypes).orEmpty()) {
+                checkType(Types.unresolved(type.typeConstructor), qualified)
+                val name = Keys.classQualified(type.typeConstructor.dri)
+                if (name !in IGNORED_SUPERTYPES) {
+                    supers.add(name)
+                }
+            }
+        }
+        if (item is WithGenerics) {
+            item.generics.forEach { generic ->
+                generic.bounds.forEach { checkType(Types.unresolved(it), qualified) }
+            }
+        }
+        return supers
     }
 
     private fun entry(
@@ -178,7 +182,7 @@ internal class Extractor(
             ApiRecordWriter.Symbol.builder(
                     qualified,
                     "typealias",
-                    signature(item),
+                    signatures.text(item),
                     Docs.render(one(item.documentation)).body,
                     located.first,
                     located.second,
@@ -206,13 +210,7 @@ internal class Extractor(
         item.generics.forEach { generic ->
             generic.bounds.forEach { checkType(Types.unresolved(it), qualified) }
         }
-        val params = ArrayList<ApiRecordWriter.Param>()
-        for (parameter in item.parameters) {
-            checkType(Types.unresolved(parameter.type), qualified)
-            val name = parameter.name ?: "_"
-            val text = doc.params[name] ?: owner?.params?.get(name) ?: ""
-            params.add(ApiRecordWriter.Param(name, Types.text(parameter.type), text))
-        }
+        val params = parametersOf(item, qualified, doc, owner)
         val type = Types.text(item.type)
         val returns =
             if (constructor || type == "Unit") {
@@ -224,7 +222,7 @@ internal class Extractor(
             ApiRecordWriter.Symbol.builder(
                     qualified,
                     if (constructor) "constructor" else "function",
-                    signature(item),
+                    signatures.text(item),
                     doc.body,
                     located.first,
                     located.second,
@@ -236,6 +234,19 @@ internal class Extractor(
                 .build()
         )
     }
+
+    private fun parametersOf(
+        item: DFunction,
+        qualified: String,
+        doc: Doc,
+        owner: Doc?,
+    ): List<ApiRecordWriter.Param> =
+        item.parameters.map { parameter ->
+            checkType(Types.unresolved(parameter.type), qualified)
+            val name = parameter.name ?: "_"
+            val text = doc.params[name] ?: owner?.params?.get(name) ?: ""
+            ApiRecordWriter.Param(name, Types.text(parameter.type), text)
+        }
 
     private fun property(
         item: DProperty,
@@ -254,7 +265,7 @@ internal class Extractor(
             ApiRecordWriter.Symbol.builder(
                     qualified,
                     "property",
-                    signature(item),
+                    signatures.text(item),
                     Docs.render(one(item.documentation)).body,
                     located.first,
                     located.second,
@@ -274,14 +285,6 @@ internal class Extractor(
         }
     }
 
-    private fun isPublic(item: Documentable): Boolean {
-        if (item !is WithVisibility) {
-            return true
-        }
-        val all = item.visibility.values
-        return all.isNotEmpty() && all.all { it.name == "public" }
-    }
-
     private fun locate(
         item: Documentable,
         qualified: String,
@@ -291,33 +294,21 @@ internal class Extractor(
         val exec = files.lookup(source.path)
         val line = source.computeLineNumber()
         return when {
-            exec == null ->
-                reject("$qualified is declared in ${source.path}, which is not one of the srcs")
-            line == null || line < 1 -> reject("$qualified has no source line")
+            exec == null -> {
+                problems.add(
+                    "$qualified is declared in ${source.path}, which is not one of the srcs"
+                )
+                null
+            }
+
+            line == null || line < 1 -> {
+                problems.add("$qualified has no source line")
+                null
+            }
+
             else -> exec to line
         }
     }
-
-    private fun reject(problem: String): Pair<String, Int>? {
-        problems.add(problem)
-        return null
-    }
-
-    private fun signature(item: Documentable): String = flatten(signatures.signature(item)).trim()
-
-    private fun flatten(nodes: List<ContentNode>): String {
-        val out = StringBuilder()
-        for (node in nodes) {
-            when (node) {
-                is ContentText -> out.append(node.text)
-                is ContentBreakLine -> out.append('\n')
-                else -> out.append(flatten(node.children))
-            }
-        }
-        return out.toString().replace(' ', ' ')
-    }
-
-    private fun <V : Any> one(map: Map<*, V>): V? = map.values.firstOrNull()
 
     private companion object {
         val ENUM_FUNCTIONS = setOf("values", "valueOf")

@@ -4,10 +4,6 @@ import org.openjdk.jmh.annotations.Benchmark
 
 /** Sum. */
 open class Sum {
-    private companion object {
-        const val COUNT = 1000
-    }
-
     /** Sum. */
     @Benchmark
     open fun sum(): Long {
@@ -16,5 +12,9 @@ open class Sum {
             total += i
         }
         return total
+    }
+
+    private companion object {
+        const val COUNT = 1000
     }
 }

@@ -31,10 +31,11 @@ class DxIrGeneration(private val context: DokkaContext) : Generation {
         report("Transforming documentation models")
         val transformed = base.transformDocumentationModelBeforeMerge(models)
         val merged = base.mergeDocumentationModels(transformed)
-        val module =
-            base.transformDocumentationModelAfterMerge(
-                checkNotNull(merged) { "no public declarations to document" }
-            )
+        if (merged == null) {
+            Job.problems = listOf("no public declarations to document")
+            return
+        }
+        val module = base.transformDocumentationModelAfterMerge(merged)
         val signatures =
             context.single(
                 checkNotNull(context.plugin(DokkaBase::class)) { "DokkaBase is not loaded" }

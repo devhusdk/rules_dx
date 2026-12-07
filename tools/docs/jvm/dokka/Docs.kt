@@ -28,12 +28,13 @@ import org.jetbrains.dokka.model.doc.Return
 import org.jetbrains.dokka.model.doc.See
 import org.jetbrains.dokka.model.doc.Since
 import org.jetbrains.dokka.model.doc.Strong
+import org.jetbrains.dokka.model.doc.TagWrapper
 import org.jetbrains.dokka.model.doc.Text
 import org.jetbrains.dokka.model.doc.Throws
 import org.jetbrains.dokka.model.doc.Ul
 
 /** The parts of one KDoc comment, as Markdown. */
-internal class Doc(
+internal data class Doc(
     /** The Markdown body. */
     val body: String,
     /** The Markdown text of each parameter, by name. */
@@ -49,6 +50,7 @@ internal class Doc(
 
 /** Converts Dokka's doc tags to the Markdown the shared site renders. */
 internal object Docs {
+    private const val BREAK = "\n\n"
     private val MAX_BLANKS = Regex("\n{3,}")
 
     /** Renders a documentation node; links become `jvm:` targets for the converter. */
@@ -56,37 +58,62 @@ internal object Docs {
         if (node == null) {
             return Doc.EMPTY
         }
-        val body = StringBuilder()
+        val parts = Parts()
+        for (tag in node.children) {
+            parts.add(tag, blocks(tag.root.children).trim())
+        }
+        return Doc(tidy(parts.body()), parts.params, parts.returns)
+    }
+
+    private class Parts {
         val params = LinkedHashMap<String, String>()
         var returns: String? = null
-        var deprecated: String? = null
-        var since: String? = null
-        val thrown = ArrayList<String>()
-        val seen = ArrayList<String>()
-        for (tag in node.children) {
-            val text = blocks(tag.root.children).trim()
+        private val description = StringBuilder()
+        private var deprecated: String? = null
+        private var since: String? = null
+        private val thrown = ArrayList<String>()
+        private val seen = ArrayList<String>()
+
+        fun add(
+            tag: TagWrapper,
+            text: String,
+        ) {
             when (tag) {
-                is Description -> body.append(text)
+                is Description -> description.append(text)
                 is Param -> params[tag.name] = text
                 is Return -> returns = text
                 is Deprecated -> deprecated = text
                 is Since -> since = text
-                is Throws -> thrown.add("`${tag.name}`" + if (text.isEmpty()) "" else ": $text")
-                is See -> seen.add("`${tag.name}`" + if (text.isEmpty()) "" else ": $text")
+                is Throws -> thrown.add(entry(tag.name, text))
+                is See -> seen.add(entry(tag.name, text))
                 else -> Unit
             }
         }
-        deprecated?.let { body.append("\n\n**Deprecated.** ").append(it) }
-        if (thrown.isNotEmpty()) {
-            body.append("\n\n**Throws**\n")
-            thrown.forEach { body.append("\n- ").append(it) }
+
+        fun body(): String {
+            val body = StringBuilder(description)
+            deprecated?.let { body.append(BREAK).append("**Deprecated.** ").append(it) }
+            section(body, "Throws", thrown)
+            section(body, "See also", seen)
+            since?.let { body.append(BREAK).append("**Since:** ").append(it) }
+            return body.toString()
         }
-        if (seen.isNotEmpty()) {
-            body.append("\n\n**See also**\n")
-            seen.forEach { body.append("\n- ").append(it) }
+
+        private fun entry(
+            name: String,
+            text: String,
+        ) = "`$name`" + if (text.isEmpty()) "" else ": $text"
+
+        private fun section(
+            body: StringBuilder,
+            title: String,
+            lines: List<String>,
+        ) {
+            if (lines.isNotEmpty()) {
+                body.append(BREAK).append("**").append(title).append("**\n")
+                lines.forEach { body.append("\n- ").append(it) }
+            }
         }
-        since?.let { body.append("\n\n**Since:** ").append(it) }
-        return Doc(tidy(body.toString()), params, returns)
     }
 
     private fun tidy(text: String): String = MAX_BLANKS.replace(text.trim(), "\n\n")
@@ -172,7 +199,7 @@ internal object Docs {
 
     private fun inline(tag: DocTag): String =
         when (tag) {
-            is Text -> escape(tag.body)
+            is Text -> Markdown.escape(tag.body)
 
             is B,
             is Strong -> "**" + inlines(tag) + "**"
@@ -186,10 +213,9 @@ internal object Docs {
 
             is DocumentationLink -> link(tag)
 
-            is A -> {
-                val href = tag.params["href"]
-                if (href == null) inlines(tag) else "[" + inlines(tag).replace("]", "") + "]($href)"
-            }
+            is A ->
+                tag.params["href"]?.let { "[" + inlines(tag).replace("]", "") + "]($it)" }
+                    ?: inlines(tag)
 
             else -> if (isBlock(tag)) block(tag) else inlines(tag)
         }
@@ -202,27 +228,4 @@ internal object Docs {
 
     private fun raw(tag: DocTag): String =
         if (tag is Text) tag.body else tag.children.joinToString("") { raw(it) }
-
-    private fun escape(text: String): String {
-        val out = StringBuilder(text.length + 8)
-        for (ch in text) {
-            when (ch) {
-                '<' -> out.append("&lt;")
-
-                '>' -> out.append("&gt;")
-
-                '&' -> out.append("&amp;")
-
-                '\\',
-                '`',
-                '*',
-                '_',
-                '[',
-                ']' -> out.append('\\').append(ch)
-
-                else -> out.append(ch)
-            }
-        }
-        return out.toString()
-    }
 }

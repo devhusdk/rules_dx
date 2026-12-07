@@ -12,15 +12,14 @@ def _conform_impl(ctx):
     base = ctx.attr.baseline[FlatBuffersInfo]
     root = resolve_root("flatbuffers_conform", ctx.label, ctx.attr.library, ctx.file.root)
     baseline_root = resolve_root("flatbuffers_conform baseline", ctx.label, ctx.attr.baseline, ctx.file.baseline_root)
-    stem = root.basename[:-len("." + root.extension)]
-    out = ctx.actions.declare_file(ctx.label.name + "_conform/" + stem + ".bfbs")
-    args = ["--binary", "--schema", "-I", "."]
+    out = ctx.actions.declare_directory(ctx.label.name + "_conform")
+    args = ["-I", "."]
     for r in _roots(lib.transitive_srcs.to_list()):
         args += ["-I", r]
     args += ["--conform", baseline_root.path, "--conform-includes", "."]
     for r in _roots(base.transitive_srcs.to_list()):
         args += ["--conform-includes", r]
-    args += ["-o", out.dirname, root.path]
+    args += ["-o", out.path, root.path]
     ctx.actions.run(
         executable = ctx.executable._flatc,
         inputs = depset(transitive = [lib.transitive_srcs, base.transitive_srcs]),
@@ -36,7 +35,7 @@ def _conform_impl(ctx):
 
 _flatbuffers_conform = rule(
     implementation = _conform_impl,
-    doc = "Runs flatc --conform of a library root against a baseline root and writes the binary schema.",
+    doc = "Runs flatc --conform of a library root against a baseline root.",
     attrs = {
         "library": attr.label(providers = [FlatBuffersInfo], mandatory = True, doc = "flatbuffers_library to check."),
         "root": attr.label(allow_single_file = [".fbs"], doc = "Root schema of library; optional when it owns one schema."),

@@ -2531,7 +2531,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "PbjkMoqRYK+d5O/gF+JBhkkBpKLTS7MPhQup+DF4Rkg=",
+        "bzlTransitiveDigest": "egLDZzzk3N/c/zoENJH0ZdwIGugVG4boB2tZ3ywPlBk=",
         "usagesDigest": "4UaUmXRtI1D68V3yxgOiOc5havW9Um6aybchWlnSLTU=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -15300,16 +15300,16 @@
       "sha512/v1:nunitlite/3.14.0": "sha512-0TEZNUokBNFu03MYqaFdaWQrYNRwuLI5k1IR1ly/p3DUVLq48a+Ig5uVWjI6t1OKOkrS/cIKkl+FkQE+2nRboQ=="
     },
     "//tools/api/stardoc:extensions.bzl%stardoc_output_proto": {
-      "devhusdk/9.4.0-dx8": "4bd566b8efae83ae84cc96467d682a7760d2a1b03e635642eaab9d5db76dd80c"
+      "devhusdk/9.4.0-dx9": "4bd566b8efae83ae84cc96467d682a7760d2a1b03e635642eaab9d5db76dd80c"
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
-      "devhusdk/9.4.0-dx8": {
-        "darwin-arm64": "c842c3142693c09a218e420dc6e9d598b8805a1b567494a4d60b86e294e929d8",
-        "darwin-x86_64": "f3b8ea317dbf414061bc16cd083487abc5b82c10e1ada640b75fabb2971c5fac",
-        "linux-arm64": "7ae05667f51d6b3bf626bcd7a086284cc226236e61cc13883cce60718986e749",
-        "linux-x86_64": "4214d4b87c20ed5cf6b33715709ef27d5ee9a19e5c8fe2f2dcc4f1f157698368",
-        "windows-arm64": "78261a182d5e9d878206350a253f3bd59ff7642310c3a82b07a7c5d8a43bec12",
-        "windows-x86_64": "6fc3a8327e5e5d4dc55c78308d141afda33cf82c240f25b66784e3af9325d2fd"
+      "devhusdk/9.4.0-dx9": {
+        "darwin-arm64": "240227e15428e2d729ae3bba07fb1289a5a54bf42d080edfb398abcf2c81fc26",
+        "darwin-x86_64": "e7f0f950e0baa1e57795b64a86134e8e24f6ac79a3acbd095d1a8961cb11ae16",
+        "linux-arm64": "80fc68dde72193e3d04b4fbd5a2309e71907a23bdeef5e0ed6557a4d060232ee",
+        "linux-x86_64": "fa13cbd37e38d1734fd33623da60435f93dab327491b5a2457f9d6f2e66d96f9",
+        "windows-arm64": "34f2990dc807ba60d6ef0416c207d89229d709524ef44b726ab418279afbf440",
+        "windows-x86_64": "6ec47871562f3ef62b64bc9e44ff51d233de91c5205f25e1be385b487d135c3a"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {

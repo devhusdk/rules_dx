@@ -332,18 +332,18 @@ fn sync_parent(_path: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn open_source(src: &Path) -> io::Result<File> {
+    if fs::metadata(src).is_ok_and(|meta| meta.is_dir()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("cannot copy {}: it is a directory", src.display()),
+        ));
+    }
     let file = File::open(src).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!("cannot open {}: {error}", src.display()),
         )
     })?;
-    if file.metadata()?.is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("cannot copy {}: it is a directory", src.display()),
-        ));
-    }
     Ok(file)
 }
 
@@ -527,7 +527,10 @@ mod tests {
         let first = StagedFile::create(&scratch.path().join(".layer")).expect("stage");
         let mut second = StagedFile::create(&scratch.path().join(".layer")).expect("stage");
         assert_ne!(first.path(), second.path());
-        assert_eq!(first.path().parent(), Some(scratch.path()));
+        assert_eq!(
+            first.path().parent(),
+            Some(dx_path::verbatim(scratch.path()).as_path())
+        );
         drop(first);
         second.file_mut().write_all(b"blob").expect("write");
         let dest = scratch.path().join("abc");

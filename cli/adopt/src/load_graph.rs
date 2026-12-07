@@ -2062,6 +2062,9 @@ fn pattern_builds(
 pub fn read_cached(path: &Path) -> io::Result<Arc<[u8]>> {
     static FILES: OnceLock<Mutex<CachedFiles>> = OnceLock::new();
     let meta = fs::metadata(path)?;
+    if meta.is_dir() {
+        return Err(io::ErrorKind::IsADirectory.into());
+    }
     // A file written within the mtime granularity may change again without changing its stamp.
     let settled = meta.modified().ok().filter(|modified| {
         SystemTime::now()

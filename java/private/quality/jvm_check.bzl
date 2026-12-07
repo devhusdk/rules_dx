@@ -30,16 +30,23 @@ def javac_options(tokens):
     """Drops the toolchain flags that plain javac cannot take."""
     return [t for t in tokens if not any([t.startswith(p) for p in _JAVABUILDER_ONLY_PREFIXES])]
 
+def _config_free_path(jar):
+    """Returns the jar path with the bazel-out configuration segment path mapping would strip."""
+    if jar.is_source:
+        return jar.path
+    parts = jar.path.split("/", 2)
+    return "/".join([parts[0], "cfg", parts[2]])
+
 def _known_line(jar):
-    return json.encode({"known": jar.path})
+    return json.encode({"known": _config_free_path(jar)})
 
 def _jar_json(jar):
-    return json.encode(jar.path)
+    return json.encode(_config_free_path(jar))
 
 def _classpath_line(jar):
     if not jar.owner:
         return None
-    return json.encode({"jar": jar.path, "label": str(jar.owner)})
+    return json.encode({"jar": _config_free_path(jar), "label": str(jar.owner)})
 
 def unused_deps_map(target, ctx, attrs, known, known_infos = []):
     """Writes the direct dependencies with their compile jars, the known jars and the transitive classpath."""

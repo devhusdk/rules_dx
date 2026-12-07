@@ -6,6 +6,7 @@ load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS", "KOTLINC_STRICT_FLAGS", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
+load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -22,6 +23,12 @@ ide_acquisition_test(
     binary = "//java/private/ide:java_tool",
     expected = JAVA_MAJOR + ".",
     version_args = ["-version"],
+)
+
+unused_deps_map_test(
+    name = "unused_deps_map_test",
+    size = "small",
+    target = "//java/tests/fixtures/unused_deps_map:lib",
 )
 
 # keep

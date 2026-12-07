@@ -599,7 +599,7 @@ REAL_RESULT_CASES = [
     {
         "name": "real_result_clippy_pedantic",
         "target": "//core/quality/testdata/rust_owned:pedantic",
-        "config": "shared_clippy",
+        "config": "tool_overrides",
         "tool": "clippy",
         "capability": "lint",
         "class": "rust",
@@ -613,7 +613,7 @@ REAL_RESULT_CASES = [
     {
         "name": "real_result_clippy_clean",
         "target": "//core/quality/testdata/rust_owned:strict_clean",
-        "config": "shared_clippy",
+        "config": "tool_overrides",
         "tool": "clippy",
         "capability": "lint",
         "class": "rust",
@@ -627,7 +627,7 @@ REAL_RESULT_CASES = [
     {
         "name": "real_result_clippy_upstream_clean",
         "target": "//core/quality/testdata:fixture_upstream_rust",
-        "config": "shared_clippy",
+        "config": "tool_overrides",
         "tool": "clippy",
         "capability": "lint",
         "class": "rust",
@@ -641,7 +641,7 @@ REAL_RESULT_CASES = [
     {
         "name": "real_result_clippy_upstream_bin_clean",
         "target": "//core/quality/testdata:fixture_upstream_rust_bin",
-        "config": "shared_clippy",
+        "config": "tool_overrides",
         "tool": "clippy",
         "capability": "lint",
         "class": "rust",
@@ -655,7 +655,7 @@ REAL_RESULT_CASES = [
     {
         "name": "real_result_clippy_testonly_unwrap",
         "target": "//core/quality/testdata/rust_owned:testonly_unwrap",
-        "config": "shared_clippy",
+        "config": "tool_overrides",
         "tool": "clippy",
         "capability": "lint",
         "class": "rust",

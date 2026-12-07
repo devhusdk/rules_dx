@@ -5,6 +5,7 @@ load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "real_supported_classes")
@@ -1327,14 +1328,9 @@ def _marked_tool_impl(ctx):
     asserts.true(env, DxUnavailableToolInfo in analysistest.target_under_test(env), "want DxUnavailableToolInfo")
     return analysistest.end(env)
 
-def _marked_tool_test(platform):
-    return platform_analysistest(
-        _marked_tool_impl,
-        config_settings = {"//command_line_option:platforms": str(Label(platform))},
-    )
+_marked_tool_subject = platform_subject_rule([], [DxUnavailableToolInfo])
 
-_zanuda_marked_test = _marked_tool_test("//core/quality:unsupported_tool_platform")
-_swift_format_marked_test = _marked_tool_test("//core/quality:unsupported_tool_platform")
+_marked_tool_test = analysistest.make(_marked_tool_impl)
 
 _zanuda_policy_test = platform_analysistest(
     _unsupported_platform_impl,
@@ -1362,15 +1358,29 @@ def unsupported_platform_analysis_tests(name):
         size = "small",
         target_under_test = name + "_hlint_macos_subject",
     )
-    _zanuda_marked_test(
+    _marked_tool_subject(
+        name = name + "_zanuda_tool_subject",
+        platform = str(Label("//core/quality:unsupported_tool_platform")),
+        tags = ["manual"],
+        target = "//ocaml/private/quality:zanuda_tool",
+        testonly = True,
+    )
+    _marked_tool_test(
         name = name + "_zanuda_tool",
         size = "small",
-        target_under_test = "//ocaml/private/quality:zanuda_tool",
+        target_under_test = name + "_zanuda_tool_subject",
     )
-    _swift_format_marked_test(
+    _marked_tool_subject(
+        name = name + "_swift_format_tool_subject",
+        platform = str(Label("//core/quality:unsupported_tool_platform")),
+        tags = ["manual"],
+        target = "//swift/private/tools:swift_format",
+        testonly = True,
+    )
+    _marked_tool_test(
         name = name + "_swift_format_tool",
         size = "small",
-        target_under_test = "//swift/private/tools:swift_format",
+        target_under_test = name + "_swift_format_tool_subject",
     )
     _ocaml_subject(
         name = name + "_zanuda_windows_subject",

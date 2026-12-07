@@ -7,7 +7,7 @@ load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_transi
 
 visibility(["//core/..."])
 
-BUF_BREAKING_CONFIGS = ["buf_breaking_image", "buf_breaking_two_images", "shared"]
+BUF_BREAKING_CONFIGS = ["buf_breaking_two_images", "shared", "tool_overrides"]
 
 _IMAGE = "core/quality/tests/fixtures/buf_breaking/base.binpb"
 
@@ -69,7 +69,7 @@ _without_image_test = analysistest.make(_without_image_impl)
 def buf_breaking_analysis_tests(name, size):
     """Instantiates the base image input tests as one suite."""
     target = "//core/quality/tests/fixtures/consumer_policy:clean_protobuf"
-    for suffix, config in [("_with_image", "buf_breaking_image"), ("_without_image", "shared"), ("_two_images", "buf_breaking_two_images")]:
+    for suffix, config in [("_with_image", "tool_overrides"), ("_without_image", "shared"), ("_two_images", "buf_breaking_two_images")]:
         _subject(
             name = name + suffix + "_subject",
             config = config,

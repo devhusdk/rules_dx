@@ -7,6 +7,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/quality/testdata:all_languages.bzl", "real_cc_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 
 visibility("private")
 
@@ -26,11 +27,9 @@ def _windows_argv_impl(ctx):
         asserts.true(env, source != "", "empty source")
     return analysistest.end(env)
 
-_windows_argv_test = platform_analysistest(
-    _windows_argv_impl,
-    config_settings = {"//command_line_option:platforms": str(Label("@llvm//platforms:windows_x86_64"))},
-    extra_target_under_test_aspects = [clang_syntax_aspect],
-)
+_windows_subject = platform_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
+
+_windows_argv_test = analysistest.make(_windows_argv_impl)
 
 def _no_tidy_config_impl(ctx):
     """Checks a policy without a clang_tidy config still replays the syntax check, without clang-tidy."""
@@ -166,10 +165,17 @@ _without_cuda_test = platform_analysistest(
 
 def clang_syntax_analysis_tests(name):
     """Instantiates the clang syntax analysis tests as one suite."""
+    _windows_subject(
+        name = name + "_windows_subject",
+        platform = str(Label("@llvm//platforms:windows_x86_64")),
+        tags = ["manual"],
+        target = "//core/quality/testdata/clang_syntax:windows_param_file",
+        testonly = True,
+    )
     _windows_argv_test(
         name = name + "_windows",
         size = "small",
-        target_under_test = "//core/quality/testdata/clang_syntax:windows_param_file",
+        target_under_test = name + "_windows_subject",
     )
     _syntax_subject(
         name = name + "_no_tidy_config_subject",

@@ -1,9 +1,9 @@
 //! Parser for julia format output.
 
-use quality_adapter::ToolSeverity;
-use quality_adapter::{ColumnEncoding, TextPosition};
+use quality_finding::ToolSeverity;
+use quality_finding::{ColumnEncoding, TextPosition};
 
-use quality_adapter::parsers::common::{
+use quality_finding::common::{
     FileFinding, ParseError, Spelling, as_text, code_name, columned, finding, listed_paths,
     prefixed,
 };

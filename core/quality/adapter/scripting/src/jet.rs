@@ -1,8 +1,8 @@
 //! Parser for jet output.
 
-use quality_adapter::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use quality_adapter::parsers::common::{FileFinding, ParseError, as_text, finding};
+use quality_finding::common::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "jet";
 

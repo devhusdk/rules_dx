@@ -106,7 +106,10 @@ pub enum Spelling<'input> {
     Exact,
 }
 
-pub(super) fn same_drive_path(first_path: &str, second_path: &str) -> bool {
+/// Whether two Windows paths name the same file, ignoring drive letter case and slash style.
+#[must_use]
+#[inline]
+pub fn same_drive_path(first_path: &str, second_path: &str) -> bool {
     fn drive(path: &str) -> Option<(u8, &str)> {
         match *path.as_bytes() {
             [ref letter, b':', ..] if letter.is_ascii_alphabetic() => path
@@ -153,7 +156,13 @@ pub fn known<'input>(
         })
 }
 
-pub(super) fn known_relative<'input>(
+/// The listed file that `path`, taken relative to `cwd`, names.
+///
+/// # Errors
+///
+/// Returns [`ParseError`] when `path` names no listed file.
+#[inline]
+pub fn known_relative<'input>(
     tool: &'static str,
     files: &[&'input str],
     cwd: &Path,
@@ -217,7 +226,13 @@ pub fn known_native<'input>(
     }
 }
 
-pub(super) fn known_lexical<'input>(
+/// The listed file that `path` names once `.` and `..` parts are resolved lexically.
+///
+/// # Errors
+///
+/// Returns [`ParseError`] when `path` escapes its root or names no listed file.
+#[inline]
+pub fn known_lexical<'input>(
     tool: &'static str,
     files: &[&'input str],
     path: &str,
@@ -314,12 +329,18 @@ pub fn prefixed<'input>(
         .max_by_key(|pair| pair.0.len())
 }
 
-pub(super) fn row_col(text: &str, sep: char) -> Option<(u64, u64)> {
+/// Row and column from `row<sep>column` text.
+#[must_use]
+#[inline]
+pub fn row_col(text: &str, sep: char) -> Option<(u64, u64)> {
     let (row, col) = text.split_once(sep)?;
     Some((row.trim().parse().ok()?, col.trim().parse().ok()?))
 }
 
-pub(super) fn path_row_col(text: &str) -> Option<(&str, u64, u64)> {
+/// Path, row and column from `path:row:column` text.
+#[must_use]
+#[inline]
+pub fn path_row_col(text: &str) -> Option<(&str, u64, u64)> {
     let (rest, col) = text.rsplit_once(':')?;
     let (path, row) = rest.rsplit_once(':')?;
     if path.is_empty() {
@@ -349,7 +370,13 @@ pub fn columned<'input>(
     Ok((line_no, column, tail))
 }
 
-pub(super) fn numbered(
+/// The number in `text`, the part of `line` that holds `what`.
+///
+/// # Errors
+///
+/// Returns [`ParseError`] when `text` is missing or not a number.
+#[inline]
+pub fn numbered(
     tool: &'static str,
     what: &str,
     line: &str,
@@ -430,7 +457,10 @@ pub fn code_name(code: Option<i32>) -> String {
     code.map_or_else(|| "signal".to_owned(), |code| code.to_string())
 }
 
-pub(super) fn diff_paths(text: &str) -> Vec<String> {
+/// Paths of the files a unified diff changes.
+#[must_use]
+#[inline]
+pub fn diff_paths(text: &str) -> Vec<String> {
     let mut paths: Vec<String> = Vec::new();
     let lines: Vec<&str> = text.lines().collect();
     let mut index = 0;
@@ -462,7 +492,10 @@ pub(super) fn diff_paths(text: &str) -> Vec<String> {
     paths
 }
 
-pub(super) fn hunk_counts(line: &str) -> Option<(usize, usize)> {
+/// Old and new line counts from a unified diff hunk header.
+#[must_use]
+#[inline]
+pub fn hunk_counts(line: &str) -> Option<(usize, usize)> {
     let rest = line.strip_prefix("@@ -")?;
     let (old, rest) = rest.split_once(" +")?;
     let new = rest.split_once(" @@").map_or(rest, |(new, _)| new);
@@ -620,7 +653,7 @@ pub fn rubocop_json(
     let stderr_text = String::from_utf8_lossy(stderr);
     let lines: Vec<String> = stderr_text
         .lines()
-        .map(|line| super::mix_format::strip_ansi(line).trim().to_owned())
+        .map(|line| strip_ansi(line).trim().to_owned())
         .collect();
     if !matches!(code, Some(0i32 | 1i32)) {
         let first = lines
@@ -681,7 +714,7 @@ pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
     let stderr_text = String::from_utf8_lossy(stderr);
     let lines: Vec<String> = stderr_text
         .lines()
-        .map(|line| super::mix_format::strip_ansi(line).trim().to_owned())
+        .map(|line| strip_ansi(line).trim().to_owned())
         .collect();
     let inspecting = lines.iter().find(|line| {
         line.contains("An error occurred while ") && line.contains(" cop was inspecting ")
@@ -860,6 +893,27 @@ pub fn unformatted_at(
         TextPosition { column, line },
         encoding,
     )
+}
+
+/// Removes ANSI escape sequences from a line.
+#[must_use]
+#[inline]
+pub fn strip_ansi(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push(ch);
+    }
+    out
 }
 
 #[cfg(test)]

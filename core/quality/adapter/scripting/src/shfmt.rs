@@ -1,6 +1,6 @@
 //! Parser for shfmt output.
 
-use quality_adapter::parsers::common::{DiffExit, FileFinding, ParseError, diff_format};
+use quality_finding::common::{DiffExit, FileFinding, ParseError, diff_format};
 
 /// Parses shfmt.
 ///

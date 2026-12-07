@@ -2,11 +2,11 @@
 
 use serde::Deserialize;
 
-use quality_adapter::ToolSeverity;
-use quality_adapter::parsers::common::{
+use quality_finding::ToolSeverity;
+use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
-use quality_adapter::{ColumnEncoding, TextPosition};
+use quality_finding::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "stylua";
 

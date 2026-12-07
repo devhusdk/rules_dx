@@ -39,7 +39,7 @@ rust_library(
         package_name = "core/quality/adapter/quality_parsers_scripting",
         normal = True,
     ) + [
-        "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/common:quality_finding",
         "//core/quality/notebook:quality_notebook_lib",
     ],
 )
@@ -58,8 +58,8 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/adapter/common:quality_finding",
         "//core/quality/notebook:quality_notebook_lib",
     ],
 )

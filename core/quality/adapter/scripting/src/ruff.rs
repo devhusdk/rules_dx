@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use quality_adapter::parsers::common::{FileFinding, ParseError, code_name, known};
-use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, known};
+use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_notebook::Notebook;
 
 #[derive(Debug, Deserialize)]

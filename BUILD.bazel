@@ -557,6 +557,7 @@ filegroup(
         "//core/quality:module_srcs",
         "//core/quality/adapter:module_srcs",
         "//core/quality/adapter/commands:module_srcs",
+        "//core/quality/adapter/common:module_srcs",
         "//core/quality/adapter/preflight:module_srcs",
         "//core/quality/adapter/scripting:module_srcs",
         "//core/quality/artifacts:module_srcs",

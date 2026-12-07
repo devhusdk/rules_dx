@@ -1,10 +1,10 @@
 //! Parser for ty output.
 
-use quality_adapter::ToolSeverity;
-use quality_adapter::parsers::common::{
+use quality_finding::ToolSeverity;
+use quality_finding::common::{
     FileFinding, ParseError, finding, lines, located, missing, require_findings,
 };
-use quality_adapter::{ColumnEncoding, TextPosition};
+use quality_finding::{ColumnEncoding, TextPosition};
 
 fn ty_diagnostic<'input>(
     line: &'input str,
@@ -101,7 +101,7 @@ pub fn parse_ty(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quality_adapter::TextPosition;
+    use quality_finding::TextPosition;
 
     #[test]
     fn ty_reports_concise_diagnostics() {

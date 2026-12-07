@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use quality_adapter::parsers::common::{FileFinding, ParseError, rubocop_json};
+use quality_finding::common::{FileFinding, ParseError, rubocop_json};
 
 /// Parses rubocop.
 ///
@@ -23,7 +23,7 @@ pub fn parse_rubocop(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quality_adapter::ToolSeverity;
+    use quality_finding::ToolSeverity;
     const DIRTY: &str = r#"{"files": [{"path": "Sample.rb", "offenses": [{"severity": "convention", "message": "Use double quotes", "cop_name": "Style/StringLiterals", "location": {"line": 3, "column": 1}}]}]}"#;
     const CLEAN: &str = r#"{"files": [{"path": "Sample.rb", "offenses": []}]}"#;
     const SYNTAX: &str = r#"{"files": [{"path": "bad.rb", "offenses": [{"severity": "fatal", "message": "unexpected token $end", "cop_name": "Lint/Syntax", "location": {"line": 2, "column": 1}}]}]}"#;

@@ -16,7 +16,6 @@ pub mod clang_format;
 pub mod clang_syntax;
 pub mod clang_tidy;
 pub mod cmakelint;
-pub mod common;
 pub mod container_structure_test;
 pub mod credo;
 pub mod csharpier;
@@ -117,3 +116,5 @@ pub mod zig_ast_check;
 pub mod zig_compile;
 pub mod zig_fmt;
 pub mod zizmor;
+
+pub use quality_finding::common;

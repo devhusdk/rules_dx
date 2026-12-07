@@ -306,12 +306,12 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 +            # Generated paths that come out of `cc_common` as strings are not
 +            # path mapped, so an action that has any can not be mapped either.
 +            # `rust_toolchain.linker` is a `File` and is always mapped.
-+            has_unmapped_link_paths = not toolchain._cc_common_supports_path_mapping and _has_generated_path(
++            has_unmapped_link_paths = _has_generated_path(ctx, link_env.get("LIB", "").split(";")) or (not toolchain._cc_common_supports_path_mapping and _has_generated_path(
 +                ctx,
 +                ([] if linker_config.rust_linker else [_get_linker_path(linker_config)]) +
 +                link_args +
 +                link_env.values(),
-+            )
++            ))
 +
              # rustc only learns the Apple deployment target from its environment,
              # so mirror the one the cc_toolchain encodes in its link args. A value

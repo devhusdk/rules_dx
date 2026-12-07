@@ -199,13 +199,14 @@ dx test //... --build-slots-wait 10m
 
 `--build-slots` takes:
 
-- `auto`: one slot per 3 GiB of memory, at least 1 and at most 16. dx uses the
-  machine memory, or the cgroup limit if it is lower. This is the default
-  inside a `dx worktree` slot.
+- `auto`: one slot per 8 GiB of the memory left after a system reserve, at
+  least 1 and at most 16 or a quarter of the CPUs. dx uses the machine memory,
+  or the cgroup limit if it is lower. This is the default inside a
+  `dx worktree` slot. See [`dx worktree`](worktree.md) for the formula.
 - `<n>`: exactly `n` slots, from 1 to 1024.
 - `off`: take no slot. This is the default outside a `dx worktree` slot.
 
-`DX_BUILD_SLOT_MEMORY` replaces the 3 GiB per slot. Give it in MiB, or as a
+`DX_BUILD_SLOT_MEMORY` replaces the 8 GiB per slot. Give it in MiB, or as a
 number ending in `m` or `g`. dx ignores a value it cannot read, and zero.
 
 A waiting run prints `dx: waiting for a build slot` to stderr and starts when
@@ -261,7 +262,7 @@ A flag on the command line wins over these.
 | `DX_OUTPUT=<mode>` | Default for `--output`. |
 | `DX_BUILD_SLOTS=auto\|<n>\|off` | Default for `--build-slots`. |
 | `DX_BUILD_SLOTS_WAIT=<duration>` | Default for `--build-slots-wait`. |
-| `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per build slot. Default `3g`. |
+| `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per build slot. Default `8g`. |
 | `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
 | `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |
 | `BUILD_WORKSPACE_DIRECTORY=<dir>` | Where dx starts looking for the workspace under `bazel run`. |

@@ -35,7 +35,7 @@ unused_deps_map_test(
 java_test(
     name = "javac_check_test",
     size = "small",
-    srcs = ["JavacCheckTest.java"],
+    srcs = ["src/dx/quality/javac/JavacCheckTest.java"],
     data = [
         "//core/quality/configs/errorprone:config.flags",
         "//core/quality/configs/errorprone:excluded.txt",
@@ -56,6 +56,7 @@ java_test(
     deps = [
         ":tests",
         "//java/private/quality/tools/javac_check:javac_check_lib",
+        "//java/private/quality/tools/worker",
     ],
 )
 
@@ -63,7 +64,8 @@ java_test(
 java_test(
     name = "worker_test",
     size = "small",
-    srcs = ["WorkerTest.java"],
+    srcs = ["src/dx/quality/worker/WorkerTest.java"],
+    javacopts = ["-Xep:SystemOut:OFF"],
     main_class = "dx.quality.worker.WorkerTest",
     use_testrunner = False,
     deps = ["//java/private/quality/tools/worker"],
@@ -73,7 +75,7 @@ java_test(
 java_test(
     name = "kotlinc_check_test",
     size = "medium",
-    srcs = ["KotlincCheckTest.java"],
+    srcs = ["src/dx/quality/kotlinc/KotlincCheckTest.java"],
     args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
     data = ["//java/private/quality/tools/kotlinc_check:compiler_jars"],
     env = {"STRICT_FLAGS": " ".join(KOTLINC_STRICT_FLAGS)},
@@ -97,7 +99,7 @@ runtime_jars_rule(
 java_test(
     name = "scalac_check_test",
     size = "small",
-    srcs = ["ScalacCheckTest.java"],
+    srcs = ["src/dx/quality/scalac/ScalacCheckTest.java"],
     args = ["$(rlocationpaths :scalac_compiler_jars)"],
     data = [
         ":scalac_compiler_jars",
@@ -125,7 +127,7 @@ java_test(
 java_test(
     name = "scala3_check_test",
     size = "small",
-    srcs = ["Scala3CheckTest.java"],
+    srcs = ["src/dx/quality/scalac/Scala3CheckTest.java"],
     args = ["$(rlocationpaths :scala3_compiler_jars)"],
     data = [
         ":scala3_compiler_jars",
@@ -625,6 +627,6 @@ test_suite(
 java_library(
     name = "tests",
     testonly = True,
-    srcs = ["CheckTestSupport.java"],
+    srcs = ["src/dx/quality/checktest/CheckTestSupport.java"],
     visibility = ["//visibility:public"],
 )

@@ -3,9 +3,9 @@ package billing;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
+import com.google.common.collect.ImmutableList;
 import java.io.IOException;
 import java.io.StringReader;
-import java.util.List;
 import org.junit.Test;
 
 /** Tests for invoice reader. */
@@ -22,8 +22,8 @@ public class InvoiceReaderTest {
 
   /** Test case: bundled resource is loaded from the library. */
   @Test
-  public void bundledResourceIsLoadedFromTheLibrary() throws Exception {
-    final List<Invoice> invoices = InvoiceReader.bundled();
+  public void bundledResourceIsLoadedFromTheLibrary() throws InvoiceException, IOException {
+    final ImmutableList<Invoice> invoices = InvoiceReader.bundled();
     assertEquals(3, invoices.size());
     assertEquals("INV-1001", invoices.get(0).id());
     assertEquals("washer-m6", invoices.get(0).items().get(1).sku());
@@ -32,8 +32,8 @@ public class InvoiceReaderTest {
 
   /** Test case: reads one invoice. */
   @Test
-  public void readsOneInvoice() throws Exception {
-    final List<Invoice> invoices = InvoiceReader.read(new StringReader(ONE));
+  public void readsOneInvoice() throws InvoiceException {
+    final ImmutableList<Invoice> invoices = InvoiceReader.read(new StringReader(ONE));
     assertEquals(1, invoices.size());
     assertEquals(10, invoices.get(0).total());
   }

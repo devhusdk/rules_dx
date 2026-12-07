@@ -1,3 +1,4 @@
+-XepExcludedPaths:.*/jmh_generated/.*
 -XepAllErrorsAsWarnings
 -Xep:AnnotationMirrorToString:WARN
 -Xep:AnnotationPosition:WARN

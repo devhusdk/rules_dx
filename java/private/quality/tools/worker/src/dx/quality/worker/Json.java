@@ -5,6 +5,7 @@ import java.io.Reader;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -92,7 +93,7 @@ final class Json {
       } else if (letter == TAB) {
         out.append("\\t");
       } else if (letter < FIRST_PRINTABLE) {
-        out.append(String.format("\\u%04x", (int) letter));
+        out.append(String.format(Locale.ROOT, "\\u%04x", (int) letter));
       } else {
         out.append(letter);
       }
@@ -133,28 +134,29 @@ final class Json {
 
   private Object value() throws IOException {
     final int current = skipSpace();
-    switch (current) {
-      case '{':
-        return object();
-      case '[':
-        return array();
-      case '"':
-        return string();
-      case 't':
+    return switch (current) {
+      case '{' -> object();
+      case '[' -> array();
+      case '"' -> string();
+      case 't' -> {
         word("true");
-        return Boolean.TRUE;
-      case 'f':
+        yield true;
+      }
+      case 'f' -> {
         word("false");
-        return Boolean.FALSE;
-      case 'n':
+        yield false;
+      }
+      case 'n' -> {
         word("null");
-        return null;
-      default:
+        yield null;
+      }
+      default -> {
         if (current == '-' || (current >= '0' && current <= '9')) {
-          return number();
+          yield number();
         }
         throw new IOException("bad JSON: unexpected " + describe(current));
-    }
+      }
+    };
   }
 
   private Map<String, Object> object() throws IOException {

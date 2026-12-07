@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.AnnotationMirror;
+import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
@@ -178,37 +179,28 @@ public final class IrDoclet implements Doclet {
   private void emitMember(
       final DocletEnvironment environment, final TypeElement owner, final Element member) {
     switch (member.getKind()) {
-      case CLASS:
-      case INTERFACE:
-      case ENUM:
-      case ANNOTATION_TYPE:
-        type(environment, (TypeElement) member);
-        break;
-      case CONSTRUCTOR:
-      case METHOD:
-        emit(
-            member,
-            member.getKind() == ElementKind.CONSTRUCTOR ? "constructor" : "method",
-            Names.qualified(member),
-            names.overload((ExecutableElement) member),
-            executableSignature((ExecutableElement) member),
-            owner);
-        break;
-      case FIELD:
-      case ENUM_CONSTANT:
-        emit(
-            member,
-            fieldKind((VariableElement) member),
-            Names.qualified(member),
-            null,
-            fieldSignature((VariableElement) member),
-            owner);
-        break;
-      default:
+      case CLASS, INTERFACE, ENUM, ANNOTATION_TYPE -> type(environment, (TypeElement) member);
+      case CONSTRUCTOR, METHOD ->
+          emit(
+              member,
+              member.getKind() == ElementKind.CONSTRUCTOR ? "constructor" : "method",
+              Names.qualified(member),
+              names.overload((ExecutableElement) member),
+              executableSignature((ExecutableElement) member),
+              owner);
+      case FIELD, ENUM_CONSTANT ->
+          emit(
+              member,
+              fieldKind((VariableElement) member),
+              Names.qualified(member),
+              null,
+              fieldSignature((VariableElement) member),
+              owner);
+      default -> {
         if (Objects.equals(member.getKind().name(), "RECORD")) {
           type(environment, (TypeElement) member);
         }
-        break;
+      }
     }
   }
 
@@ -223,16 +215,12 @@ public final class IrDoclet implements Doclet {
   }
 
   private static String kindOf(final TypeElement element) {
-    switch (element.getKind()) {
-      case INTERFACE:
-        return "interface";
-      case ENUM:
-        return "enum";
-      case ANNOTATION_TYPE:
-        return "annotation";
-      default:
-        return Objects.equals(element.getKind().name(), "RECORD") ? "record" : "class";
-    }
+    return switch (element.getKind()) {
+      case INTERFACE -> "interface";
+      case ENUM -> "enum";
+      case ANNOTATION_TYPE -> "annotation";
+      default -> Objects.equals(element.getKind().name(), "RECORD") ? "record" : "class";
+    };
   }
 
   private static String fieldKind(final VariableElement element) {
@@ -277,24 +265,18 @@ public final class IrDoclet implements Doclet {
     final Docs.Doc doc = docs.of(element);
     final List<ApiRecordWriter.Param> params = new ArrayList<>();
     ApiRecordWriter.Returns returns = null;
-    if (element instanceof ExecutableElement) {
-      final ExecutableElement executable = (ExecutableElement) element;
+    if (element instanceof ExecutableElement executable) {
       params.addAll(parameters(executable, doc));
       returns = returnsOf(executable, doc);
     }
     symbols.add(
-        new ApiRecordWriter.Symbol(
-            qualified,
-            overload,
-            kind,
-            signature,
-            doc.markdown(),
-            params,
-            returns,
-            file,
-            (int) line,
-            memberOf(element, owner),
-            implementsOf(element)));
+        ApiRecordWriter.Symbol.builder(qualified, kind, signature, doc.markdown(), file, (int) line)
+            .withOverload(overload)
+            .withParams(params)
+            .withReturns(returns)
+            .withMemberOf(memberOf(element, owner))
+            .withImplements(implementsOf(element))
+            .build());
   }
 
   private List<ApiRecordWriter.Param> parameters(
@@ -327,16 +309,15 @@ public final class IrDoclet implements Doclet {
       return null;
     }
     final Element parent = element.getEnclosingElement();
-    if (parent instanceof PackageElement && !((PackageElement) parent).isUnnamed()) {
-      return ((PackageElement) parent).getQualifiedName().toString();
+    if (parent instanceof PackageElement pack && !pack.isUnnamed()) {
+      return pack.getQualifiedName().toString();
     }
     return parent instanceof TypeElement ? Names.qualified(parent) : null;
   }
 
   private List<String> implementsOf(final Element element) {
     final List<String> implementsTypes = new ArrayList<>();
-    if (element instanceof TypeElement) {
-      final TypeElement type = (TypeElement) element;
+    if (element instanceof TypeElement type) {
       final TypeMirror superclass = type.getSuperclass();
       if (superclass.getKind() == TypeKind.DECLARED) {
         final String name = names.erasedQualified(superclass);
@@ -353,7 +334,7 @@ public final class IrDoclet implements Doclet {
     return implementsTypes;
   }
 
-  private String annotations(final Element element) {
+  private static String annotations(final Element element) {
     final StringBuilder out = new StringBuilder();
     for (final AnnotationMirror mirror : element.getAnnotationMirrors()) {
       final Element annotation = mirror.getAnnotationType().asElement();
@@ -366,17 +347,53 @@ public final class IrDoclet implements Doclet {
         }
       }
       if (documented) {
-        final String text = mirror.toString();
-        final int open = text.indexOf('(');
-        final String head = open < 0 ? text : text.substring(0, open);
-        final String simple = "@" + head.substring(head.lastIndexOf('.') + 1);
-        out.append(simple).append(open < 0 ? "" : text.substring(open)).append(' ');
+        out.append(annotationText(mirror)).append(' ');
       }
     }
     return out.toString();
   }
 
-  private String modifiers(
+  private static String annotationText(final AnnotationMirror mirror) {
+    final StringBuilder out =
+        new StringBuilder("@").append(mirror.getAnnotationType().asElement().getSimpleName());
+    final Map<? extends ExecutableElement, ? extends AnnotationValue> values =
+        mirror.getElementValues();
+    if (values.isEmpty()) {
+      return out.toString();
+    }
+    final List<String> parts = new ArrayList<>();
+    for (final Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry :
+        values.entrySet()) {
+      final String name = entry.getKey().getSimpleName().toString();
+      final String value = annotationValue(entry.getValue().getValue());
+      parts.add(values.size() == 1 && Objects.equals(name, "value") ? value : name + "=" + value);
+    }
+    return out.append('(').append(String.join(", ", parts)).append(')').toString();
+  }
+
+  private static String annotationValue(final Object value) {
+    if (value instanceof AnnotationMirror nested) {
+      return annotationText(nested);
+    }
+    if (value instanceof VariableElement constant) {
+      return ((TypeElement) constant.getEnclosingElement()).getQualifiedName()
+          + "."
+          + constant.getSimpleName();
+    }
+    if (value instanceof TypeMirror type) {
+      return type + ".class";
+    }
+    if (value instanceof List<?> items) {
+      final List<String> parts = new ArrayList<>();
+      for (final Object item : items) {
+        parts.add(annotationValue(((AnnotationValue) item).getValue()));
+      }
+      return "{" + String.join(", ", parts) + "}";
+    }
+    return literal(value);
+  }
+
+  private static String modifiers(
       final Element element, final List<String> allowed, final boolean inInterface) {
     final StringBuilder out = new StringBuilder();
     for (final String name : allowed) {
@@ -406,23 +423,20 @@ public final class IrDoclet implements Doclet {
   }
 
   private static String typeKeyword(final ElementKind kind) {
-    switch (kind) {
-      case INTERFACE:
-        return "interface";
-      case ENUM:
-        return "enum";
-      case ANNOTATION_TYPE:
-        return "@interface";
-      default:
-        return Objects.equals(kind.name(), "RECORD") ? "record" : "class";
-    }
+    return switch (kind) {
+      case INTERFACE -> "interface";
+      case ENUM -> "enum";
+      case ANNOTATION_TYPE -> "@interface";
+      default -> Objects.equals(kind.name(), "RECORD") ? "record" : "class";
+    };
   }
 
   private String typeSignature(final TypeElement element) {
     final ElementKind kind = element.getKind();
     final boolean face = kind == ElementKind.INTERFACE || kind == ElementKind.ANNOTATION_TYPE;
+    final boolean inInterface = false;
     final StringBuilder out = new StringBuilder(annotations(element));
-    out.append(modifiers(element, allowedTypeModifiers(kind), /* inInterface= */ false));
+    out.append(modifiers(element, allowedTypeModifiers(kind), inInterface));
     out.append(typeKeyword(kind)).append(' ').append(element.getSimpleName());
     out.append(names.typeParameters(element.getTypeParameters()));
     final TypeMirror superclass = element.getSuperclass();
@@ -450,15 +464,19 @@ public final class IrDoclet implements Doclet {
     return permitted.isEmpty() ? "" : " permits " + String.join(", ", permitted);
   }
 
-  // The reflective call returns the raw List declared by TypeElement.getPermittedSubclasses.
-  @SuppressWarnings("unchecked")
-  private static List<? extends TypeMirror> permitted(final TypeElement element) {
+  private static List<TypeMirror> permitted(final TypeElement element) {
+    final List<TypeMirror> permitted = new ArrayList<>();
     try {
-      return (List<? extends TypeMirror>)
-          TypeElement.class.getMethod("getPermittedSubclasses").invoke(element);
+      if (TypeElement.class.getMethod("getPermittedSubclasses").invoke(element)
+          instanceof List<?> mirrors) {
+        for (final Object mirror : mirrors) {
+          permitted.add((TypeMirror) mirror);
+        }
+      }
     } catch (ReflectiveOperationException | RuntimeException error) {
-      return new ArrayList<TypeMirror>();
+      permitted.clear();
     }
+    return permitted;
   }
 
   private String executableSignature(final ExecutableElement element) {
@@ -523,11 +541,10 @@ public final class IrDoclet implements Doclet {
   }
 
   private static String literal(final Object value) {
-    if (value instanceof String) {
-      return stringLiteral((String) value);
+    if (value instanceof String string) {
+      return stringLiteral(string);
     }
-    if (value instanceof Character) {
-      final char ch = (Character) value;
+    if (value instanceof Character ch) {
       return ch == '\'' || ch == '\\'
           ? "'\\" + ch + "'"
           : ch < 0x20 ? String.format(Locale.ROOT, "'\\u%04x'", (int) ch) : "'" + ch + "'";
@@ -543,7 +560,8 @@ public final class IrDoclet implements Doclet {
 
   private static String stringLiteral(final String value) {
     final StringBuilder out = new StringBuilder("\"");
-    for (final char ch : value.toCharArray()) {
+    for (int index = 0; index < value.length(); index++) {
+      final char ch = value.charAt(index);
       if (ch == '"' || ch == '\\') {
         out.append('\\').append(ch);
       } else if (ch == '\n') {

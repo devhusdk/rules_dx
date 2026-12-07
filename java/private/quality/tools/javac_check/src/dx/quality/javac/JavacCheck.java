@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -28,17 +27,6 @@ import javax.tools.ToolProvider;
 public final class JavacCheck {
 
   private JavacCheck() {}
-
-  /** The javabuilder ignored warnings. */
-  private static final Set<String> IGNORED_WARNINGS =
-      Set.of(
-          "compiler.warn.proc.unmatched.processor.options",
-          "compiler.warn.big.major.version",
-          "compiler.warn.proc.processor.incompatible.source.version",
-          "compiler.warn.unknown.enum.constant",
-          "compiler.warn.unknown.enum.constant.reason",
-          "compiler.warn.annotation.method.not.found",
-          "compiler.warn.annotation.method.not.found.reason");
 
   /** The werror code. */
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
@@ -71,32 +59,15 @@ public final class JavacCheck {
       }
       final String value = line.substring(split + 1);
       switch (line.substring(0, split)) {
-        case "source":
-          sources.add(value);
-          break;
-        case "srcjar":
-          srcjars.add(value);
-          break;
-        case "classpath":
-          classpath.add(value);
-          break;
-        case "bootclasspath":
-          bootclasspath.add(value);
-          break;
-        case "processorpath":
-          processorpath.add(value);
-          break;
-        case "processor":
-          processors.add(value);
-          break;
-        case "javacopt":
-          options.add(value);
-          break;
-        case "errorprone":
-          errorProne.addAll(flagLines(Path.of(value)));
-          break;
-        default:
-          throw new IOException("unknown request key: " + line.substring(0, split));
+        case "source" -> sources.add(value);
+        case "srcjar" -> srcjars.add(value);
+        case "classpath" -> classpath.add(value);
+        case "bootclasspath" -> bootclasspath.add(value);
+        case "processorpath" -> processorpath.add(value);
+        case "processor" -> processors.add(value);
+        case "javacopt" -> options.add(value);
+        case "errorprone" -> errorProne.addAll(flagLines(Path.of(value)));
+        default -> throw new IOException("unknown request key: " + line.substring(0, split));
       }
     }
     final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -180,7 +151,7 @@ public final class JavacCheck {
       }
       final List<Entry> entries = new ArrayList<>();
       for (final Diagnostic<? extends JavaFileObject> d : collector.getDiagnostics()) {
-        if (!IGNORED_WARNINGS.contains(d.getCode())) {
+        if (!ignored(d.getCode())) {
           entries.add(entry(d, names));
         }
       }
@@ -203,21 +174,28 @@ public final class JavacCheck {
         .collect(Collectors.toList());
   }
 
+  private static boolean ignored(final String code) {
+    return switch (code) {
+      case "compiler.warn.proc.unmatched.processor.options",
+          "compiler.warn.big.major.version",
+          "compiler.warn.proc.processor.incompatible.source.version",
+          "compiler.warn.unknown.enum.constant",
+          "compiler.warn.unknown.enum.constant.reason",
+          "compiler.warn.annotation.method.not.found",
+          "compiler.warn.annotation.method.not.found.reason" ->
+          true;
+      default -> false;
+    };
+  }
+
   private static Entry entry(
       final Diagnostic<? extends JavaFileObject> diagnostic, final Map<String, String> names) {
-    final String severity;
-    switch (diagnostic.getKind()) {
-      case ERROR:
-        severity = "error";
-        break;
-      case WARNING:
-      case MANDATORY_WARNING:
-        severity = "warning";
-        break;
-      default:
-        severity = "note";
-        break;
-    }
+    final String severity =
+        switch (diagnostic.getKind()) {
+          case ERROR -> "error";
+          case WARNING, MANDATORY_WARNING -> "warning";
+          default -> "note";
+        };
     final JavaFileObject source = diagnostic.getSource();
     final boolean located =
         source != null && diagnostic.getLineNumber() > 0 && diagnostic.getColumnNumber() > 0;

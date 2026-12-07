@@ -51,15 +51,23 @@ object GradeReader {
         }
     }
 
+    private fun ensure(
+        ok: Boolean,
+        message: String,
+    ) {
+        if (!ok) {
+            throw GradeException(message)
+        }
+    }
+
     private fun student(json: JsonObject): Student {
         val name = json.get("name")
-        if (name == null || !name.isJsonPrimitive || !name.asJsonPrimitive.isString) {
-            throw GradeException("name must be a string")
-        }
+        ensure(
+            name != null && name.isJsonPrimitive && name.asJsonPrimitive.isString,
+            "name must be a string",
+        )
         val scores = json.get("scores")
-        if (scores == null || !scores.isJsonArray) {
-            throw GradeException("scores must be an array")
-        }
+        ensure(scores != null && scores.isJsonArray, "scores must be an array")
         try {
             return Student(name.asString, scores.asJsonArray.map { score(it) })
         } catch (e: IllegalArgumentException) {
@@ -68,18 +76,17 @@ object GradeReader {
     }
 
     private fun score(element: JsonElement): Int {
-        if (!element.isJsonPrimitive || !element.asJsonPrimitive.isNumber) {
-            throw GradeException("score must be a number")
-        }
+        ensure(
+            element.isJsonPrimitive && element.asJsonPrimitive.isNumber,
+            "score must be a number",
+        )
         val value =
             try {
                 element.asBigDecimal.intValueExact()
             } catch (e: ArithmeticException) {
                 throw GradeException("score must be a whole number from 0 to $MAX", e)
             }
-        if (value !in 0..MAX) {
-            throw GradeException("score must be a whole number from 0 to $MAX")
-        }
+        ensure(value in 0..MAX, "score must be a whole number from 0 to $MAX")
         return value
     }
 

@@ -7,7 +7,7 @@ package dx.fixture.shapes
   * @param radius
   *   the radius, never negative
   */
-class Circle(val radius: Double) extends Shape {
+class Circle(val radius: Double) extends Shape with Scalable with Stretchable {
 
   /** The size classes a circle can have. */
   type Size = Int
@@ -25,7 +25,7 @@ class Circle(val radius: Double) extends Shape {
     * @return
     *   the scaled circle
     */
-  def scale(factor: Double): Circle = new Circle(radius * factor)
+  override def scale(factor: Double): Circle = new Circle(radius * factor)
 
   /** Scales the radius by two factors, like [[scale(factor:Double)* scale]].
     *
@@ -36,7 +36,7 @@ class Circle(val radius: Double) extends Shape {
     * @return
     *   the scaled circle
     */
-  def scale(horizontal: Double, vertical: Double): Circle =
+  override def scale(horizontal: Double, vertical: Double): Circle =
     new Circle(radius * horizontal * vertical)
 }
 

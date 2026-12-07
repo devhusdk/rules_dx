@@ -23,15 +23,16 @@ import java.util.Locale;
  */
 public final class Scala3CheckTest {
   /** The jars. */
-  private static List<String> jars = new ArrayList<>();
+  private static final List<String> JARS = new ArrayList<>();
 
   private Scala3CheckTest() {}
 
   /** Runs the program. */
   public static void main(final String[] args) throws IOException {
-    jars =
+    JARS.addAll(
         compilerRequest(
-            args, part -> part.contains("scala-library") || part.contains("scala3-library"));
+            List.of(args),
+            part -> part.contains("scala-library") || part.contains("scala3-library")));
     final Path dir = Files.createTempDirectory("scala3_check_test");
     CheckTestSupport.runShard(
         () -> clean(dir),
@@ -50,7 +51,7 @@ public final class Scala3CheckTest {
   }
 
   private static String check(final List<String> request) throws IOException {
-    return ScalacCheck.check(with(request, jars));
+    return ScalacCheck.check(with(request, JARS));
   }
 
   private static void wartremover(final Path dir) throws IOException {
@@ -157,8 +158,12 @@ public final class Scala3CheckTest {
         write(
             dir,
             "unused/U.scala",
-            "import scala.collection.mutable\nobject U:\n  private val n: Int = 1\n"
-                + "  def f: Int = 2\n");
+            """
+            import scala.collection.mutable
+            object U:
+              private val n: Int = 1
+              def f: Int = 2
+            """);
     final String log = check(List.of("source=" + source, "scalacopt=-Wunused:all"));
     expect(log.contains("\"exit\":0"), "unused code does not fail", log);
     expect(
@@ -187,14 +192,23 @@ public final class Scala3CheckTest {
     guard(
         dir,
         "Discard",
-        "import scala.concurrent.Future\nobject Discard:\n"
-            + "  def f: Future[Int] = Future.successful(1)\n  def g: Unit = f\n");
+        """
+        import scala.concurrent.Future
+        object Discard:
+          def f: Future[Int] = Future.successful(1)
+          def g: Unit = f
+        """);
     guard(
         dir,
         "Statement",
-        "import scala.concurrent.Future\nobject Statement:\n"
-            + "  def f: Future[Int] = Future.successful(1)\n"
-            + "  def g: Int =\n    f\n    2\n");
+        """
+        import scala.concurrent.Future
+        object Statement:
+          def f: Future[Int] = Future.successful(1)
+          def g: Int =
+            f
+            2
+        """);
   }
 
   private static void badOption(final Path dir) throws IOException {

@@ -86,35 +86,16 @@ public final class ScalacCheck {
       }
       final String value = line.substring(split + 1);
       switch (line.substring(0, split)) {
-        case "source":
-          sources.add(value);
-          break;
-        case "srcjar":
-          srcjars.add(value);
-          break;
-        case "classpath":
-          classpath.add(value);
-          break;
-        case "compiler":
-          compiler.add(value);
-          break;
-        case "plugin":
-          plugins.add(value);
-          break;
-        case "analyzer":
-          analyzer.add(value);
-          break;
-        case "direct":
-          direct.add(value);
-          break;
-        case "warts":
-          warts.addAll(wartNames(Path.of(value)));
-          break;
-        case "scalacopt":
-          options.add(value);
-          break;
-        default:
-          throw new IOException("unknown request key: " + line.substring(0, split));
+        case "source" -> sources.add(value);
+        case "srcjar" -> srcjars.add(value);
+        case "classpath" -> classpath.add(value);
+        case "compiler" -> compiler.add(value);
+        case "plugin" -> plugins.add(value);
+        case "analyzer" -> analyzer.add(value);
+        case "direct" -> direct.add(value);
+        case "warts" -> warts.addAll(wartNames(Path.of(value)));
+        case "scalacopt" -> options.add(value);
+        default -> throw new IOException("unknown request key: " + line.substring(0, split));
       }
     }
     if (compiler.isEmpty()) {
@@ -265,7 +246,7 @@ public final class ScalacCheck {
               .getMethod("processArguments", from.getReturnType(), boolean.class)
               .invoke(settings, from.invoke(listModule, asScala.invoke(null, args)), true);
       final Object result = parsed.getClass().getMethod("_1").invoke(parsed);
-      if (!Boolean.TRUE.equals(result)) {
+      if (!Objects.equals(result, true)) {
         throw new IOException("scalac rejected its options: " + args);
       }
       final Object reporter = storeClass.getConstructor(settingsClass).newInstance(settings);
@@ -327,19 +308,15 @@ public final class ScalacCheck {
       final Object info, final List<Entry> entries, final Map<String, String> names)
       throws ReflectiveOperationException {
     final Class<?> type = info.getClass();
-    final String severity;
-    switch (String.valueOf(type.getMethod("severity").invoke(info))) {
-      case "ERROR":
-        severity = "error";
-        break;
-      case "WARNING":
-        severity = "warning";
-        break;
-      case "INFO":
-        severity = "note";
-        break;
-      default:
-        return;
+    final String severity =
+        switch (String.valueOf(type.getMethod("severity").invoke(info))) {
+          case "ERROR" -> "error";
+          case "WARNING" -> "warning";
+          case "INFO" -> "note";
+          default -> null;
+        };
+    if (severity == null) {
+      return;
     }
     final String message = String.valueOf(type.getMethod("msg").invoke(info));
     String file = "";
@@ -362,7 +339,7 @@ public final class ScalacCheck {
       if (lineNumber > 0 && point >= start) {
         file = names.getOrDefault(path, relative(path));
         line = lineNumber;
-        column = point - start + 1;
+        column = (long) point - start + 1;
       }
     }
     final String code = codeOf(severity, file, message);

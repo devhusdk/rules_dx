@@ -126,7 +126,7 @@ final class Scala3Frontend {
         }
         file = names.getOrDefault(name, ScalacCheck.relative(name));
         lineNumber = ((Number) line.invoke(location)).longValue() + 1;
-        column = offset - start + 1;
+        column = (long) offset - start + 1;
       }
     }
     String code = ScalacCheck.GENERIC_CODE;

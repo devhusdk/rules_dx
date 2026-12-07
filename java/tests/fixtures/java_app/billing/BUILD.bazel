@@ -95,7 +95,10 @@ java_test(
     size = "small",
     srcs = ["InvoiceReaderTest.java"],
     test_class = "billing.InvoiceReaderTest",
-    deps = [":billing"],
+    deps = [
+        ":billing",
+        "@maven//:com_google_guava_guava",
+    ],
 )
 
 java_test(

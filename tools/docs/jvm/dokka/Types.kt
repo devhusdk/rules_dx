@@ -30,6 +30,11 @@ internal object Types {
             is TypeParameter -> projection.name
             is Covariance<*> -> "out " + text(projection.inner)
             is Contravariance<*> -> "in " + text(projection.inner)
+            else -> leaf(projection)
+        }
+
+    private fun leaf(projection: Projection): String =
+        when (projection) {
             is Invariance<*> -> text(projection.inner)
             is Star -> "*"
             is Void -> "Unit"
@@ -37,6 +42,7 @@ internal object Types {
             is JavaObject -> "Any"
             is PrimitiveJavaType -> projection.name
             is UnresolvedBound -> projection.name
+            else -> error("unsupported type ${projection::class}")
         }
 
     /** Returns the name of the first unresolved type inside [projection], or null. */

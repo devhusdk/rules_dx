@@ -297,6 +297,15 @@ fn a_consumer_without_cpp_gets_no_override_for_a_dev_only_module() {
 }
 
 #[test]
+fn a_bare_consumer_gets_the_with_cfg_patch_the_llvm_runtimes_need() {
+    let (_dir, plan) = plan_for(CONSUMER, MODULES);
+    assert!(
+        edited(&plan, INCLUDE).contains("module_name = \"with_cfg.bzl\""),
+        "{plan:?}"
+    );
+}
+
+#[test]
 fn a_consumer_on_gcc_toolchain_gets_its_patches() {
     let gcc = shipped("gcc_toolchain");
     let module = format!(

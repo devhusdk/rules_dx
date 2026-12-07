@@ -37,18 +37,17 @@ fn main() -> ExitCode {
         bazel_args.extend(value.split_whitespace().map(str::to_owned));
     }
     if expectation == Expectation::WarnsOnce {
-        // The module extension's warning prints only when it is evaluated. A server that
-        // already evaluated it (the `dx generate` run before us) would stay silent.
         match Command::new("bazel")
             .arg("shutdown")
             .current_dir(&workspace)
-            .status()
+            .output()
         {
-            Ok(status) if status.success() => {}
-            Ok(status) => {
+            Ok(stopped) if stopped.status.success() => {}
+            Ok(stopped) => {
                 drop(writeln!(
                     io::stderr(),
-                    "e2e-expect: bazel shutdown failed: {status}"
+                    "e2e-expect: {dir}: bazel shutdown failed: {}",
+                    String::from_utf8_lossy(&stopped.stderr)
                 ));
                 return ExitCode::FAILURE;
             }

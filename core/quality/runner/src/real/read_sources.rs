@@ -1,7 +1,7 @@
 use super::{RunnerError, execution};
 use crate::FileInput;
-use quality_adapter::cloudformation_preflight;
 use quality_manifest::kubernetes_preflight;
+use quality_preflight::cloudformation_preflight;
 
 /// The tools whose plan reads the source files; the Starlark `reads_sources` table key adds those files to the plan action's inputs.
 const READERS: &[&str] = &[

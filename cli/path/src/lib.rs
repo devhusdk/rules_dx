@@ -91,6 +91,19 @@ pub fn drive_rooted(path: &str) -> bool {
     drive_prefix(path) && matches!(path.as_bytes().get(2), Some(b'/' | b'\\'))
 }
 
+#[must_use]
+/// A non-empty forward-slash relative path with no drive, empty, `.` or `..` segment.
+#[inline]
+pub fn plain_relative(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.contains('\\')
+        && !rel.contains(':')
+        && rel
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
 /// Classify.
 #[inline]
 pub fn classify(path: &str) -> Option<PathProblem> {

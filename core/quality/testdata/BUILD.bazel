@@ -15,7 +15,7 @@ load("//javascript/private/quality:defs.bzl", "js_tool_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":aspect_tools.bzl", "aspect_tools_json")
-load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_closure_resolves_avro_test", "quality_closure_resolves_capnp_test", "quality_closure_resolves_thrift_test", "quality_exec_key_family_test", "quality_exec_key_lua_lint_test", "quality_exec_key_nix_lint_test", "quality_exec_key_python_format_test", "quality_exec_key_python_lint_test", "quality_exec_key_rust_format_test", "quality_exec_key_rust_lint_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_exec_key_xml_test", "quality_parse_inputs_capnp_test", "quality_typecheck_runner_test", "quality_typecheck_split_erlang_test", "quality_typecheck_split_graphql_test", "quality_typecheck_split_rego_test", "quality_typecheck_split_terraform_test")
+load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_closure_resolves_avro_test", "quality_closure_resolves_capnp_test", "quality_closure_resolves_thrift_test", "quality_exec_key_family_test", "quality_exec_key_lua_lint_test", "quality_exec_key_nix_lint_test", "quality_exec_key_python_format_test", "quality_exec_key_python_lint_test", "quality_exec_key_rust_format_test", "quality_exec_key_rust_lint_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_exec_key_xml_test", "quality_parse_inputs_capnp_test", "quality_plan_tool_files_dotnet_test", "quality_plan_tool_files_kubernetes_test", "quality_typecheck_runner_test", "quality_typecheck_split_erlang_test", "quality_typecheck_split_graphql_test", "quality_typecheck_split_rego_test", "quality_typecheck_split_terraform_test")
 load(":config_subject.bzl", "config_subject")
 load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "windows_failure_test")
@@ -1608,6 +1608,19 @@ quality_parse_inputs_capnp_test(
     target_under_test = "//capnproto/tests/conformance:conformance",
 )
 
+quality_plan_tool_files_kubernetes_test(
+    name = "quality_plan_tool_files_kubernetes_test",
+    size = "small",
+    config = "//helm/tests/conformance:schemas",
+    target_under_test = "//helm/tests/conformance:conformance",
+)
+
+quality_plan_tool_files_dotnet_test(
+    name = "quality_plan_tool_files_dotnet_test",
+    size = "small",
+    target_under_test = "//core/quality/testdata/fsharp_owned:clean",
+)
+
 quality_closure_resolves_capnp_test(
     name = "quality_closure_resolves_capnp_test",
     size = "small",
@@ -1912,6 +1925,8 @@ test_suite(
         ":quality_exec_key_typst_test",
         ":quality_exec_key_xml_test",
         ":quality_parse_inputs_capnp_test",
+        ":quality_plan_tool_files_dotnet_test",
+        ":quality_plan_tool_files_kubernetes_test",
         ":quality_typecheck_runner_test",
         ":quality_typecheck_split_erlang_test",
         ":quality_typecheck_split_graphql_test",

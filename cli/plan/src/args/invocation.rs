@@ -531,6 +531,8 @@ pub struct Invocation {
     pub path_only: bool,
     /// Piped.
     pub piped: bool,
+    /// Plan only.
+    pub plan_only: bool,
     /// Platforms.
     pub platforms: Vec<String>,
     /// Poll.
@@ -1144,6 +1146,7 @@ mod tests {
             since: None,
             base: None,
             lint_closure: false,
+            plan_only: false,
             affected_handoff: None,
             serve: false,
             port: None,

@@ -89,11 +89,7 @@ mod tests {
         let out = lint(&list, &report);
         assert!(out.status.success(), "{}", out.combined());
         let findings = read(&report);
-        for id in [
-            "if_bool",
-            "list_length_comparisons",
-            "no_toplevel_eval",
-        ] {
+        for id in ["if_bool", "list_length_comparisons", "no_toplevel_eval"] {
             assert!(
                 findings.contains(&format!("\"value\":\"{id}\"")),
                 "no {id} finding:\n{findings}"

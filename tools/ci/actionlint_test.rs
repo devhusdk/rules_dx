@@ -84,17 +84,16 @@ mod tests {
     }
 
     fn lint(root: &Path, workflows: &[String]) -> Output {
-        let mut command = Command::new(tool("DX_ACTIONLINT"));
-        let _unused = command.current_dir(root);
-        let _unused = command.arg("-config-file").arg(root.join(CONFIG));
-        let _unused = command.arg("-shellcheck").arg(tool("DX_SHELLCHECK"));
-        let _unused = command.arg("-pyflakes=");
-        let _unused = command.arg("-no-color");
-        let _unused = command.arg("-oneline");
-        for workflow in workflows {
-            let _unused = command.arg(workflow);
-        }
-        command.output().expect("actionlint runs")
+        Command::new(tool("DX_ACTIONLINT"))
+            .current_dir(root)
+            .arg("-config-file")
+            .arg(root.join(CONFIG))
+            .arg("-shellcheck")
+            .arg(tool("DX_SHELLCHECK"))
+            .args(["-pyflakes=", "-no-color", "-oneline"])
+            .args(workflows)
+            .output()
+            .expect("actionlint runs")
     }
 
     fn findings(run: &Output) -> Vec<String> {
@@ -277,16 +276,12 @@ mod tests {
                 (dx_testing::path_text(path), name.as_str())
             })
             .collect();
-        let mut command = Command::new(tool("DX_CHECK_JSONSCHEMA"));
-        let _unused = command.arg("--builtin-schema").arg(ACTION_SCHEMA);
-        let _unused = command.arg("--output-format").arg("json");
-        let _unused = command.arg("--verbose");
-        let _unused = command.arg("--color").arg("never");
-        for entry in actions {
-            let path = &entry.1;
-            let _unused = command.arg(path);
-        }
-        let run = command.output().expect("check-jsonschema runs");
+        let run = Command::new(tool("DX_CHECK_JSONSCHEMA"))
+            .args(["--builtin-schema", ACTION_SCHEMA])
+            .args(["--output-format", "json", "--verbose", "--color", "never"])
+            .args(actions.iter().map(|entry| &entry.1))
+            .output()
+            .expect("check-jsonschema runs");
         let report: serde_json::Value =
             serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
                 panic!(

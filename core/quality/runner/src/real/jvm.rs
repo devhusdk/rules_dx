@@ -1,4 +1,3 @@
-use quality_adapter::commands;
 use quality_adapter::parsers::csharpier::parse_csharpier;
 use quality_adapter::parsers::detekt::parse_detekt;
 use quality_adapter::parsers::fantomas::parse_fantomas;
@@ -9,6 +8,7 @@ use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::scalafix::parse_scalafix;
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::spotbugs::parse_spotbugs;
+use quality_commands::commands;
 
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};

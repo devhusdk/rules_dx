@@ -1,2 +1,0 @@
-CheckOptions:
-  misc-include-cleaner.IgnoreHeaders: '.*/include/Qt[A-Za-z0-9_]+/q[a-z0-9_]+\.h$;.*/Qt[A-Za-z0-9_]+\.framework/(Versions/[A-Za-z0-9]+/)?Headers/q[a-z0-9_]+\.h$;.*\.cxx(qt)?\.h$'

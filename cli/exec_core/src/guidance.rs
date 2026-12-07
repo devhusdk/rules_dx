@@ -136,9 +136,7 @@ pub fn next_action(code: &str) -> Option<&'static str> {
         "clean_failed" => {
             "next: check that the workspace and .dx are readable and writable and run the command again."
         }
-        "launch_failed" => {
-            "next: install Bazelisk as `bazel` and put it on PATH."
-        }
+        "launch_failed" => "next: install Bazelisk as `bazel` and put it on PATH.",
         "managed_commit_failed" => {
             "next: run `dx sync` again; if it still fails, check that .dx is writable."
         }

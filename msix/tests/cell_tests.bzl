@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 def _failure_test(platform, extra_toolchains = []):
     settings = {"//command_line_option:platforms": str(Label(platform))}
@@ -42,7 +43,7 @@ def _action_impl(ctx):
     return analysistest.end(env)
 
 def _cell_test(impl, platform):
-    return analysistest.make(
+    return platform_analysistest(
         impl,
         attrs = {"arch": attr.string(mandatory = True)},
         config_settings = {
@@ -67,7 +68,7 @@ def _data_paths_impl(ctx):
     asserts.equals(env, ctx.attr.expected, sorted([f["dest"] for f in spec["files"] if f["kind"] == "data"]))
     return analysistest.end(env)
 
-data_paths_test = analysistest.make(
+data_paths_test = platform_analysistest(
     _data_paths_impl,
     attrs = {"expected": attr.string_list(mandatory = True)},
     config_settings = {
@@ -96,7 +97,7 @@ def _sign_env_impl(ctx):
     asserts.true(env, "signtool.exe" in tools, "signtool.exe missing from " + str(tools))
     return analysistest.end(env)
 
-sign_env_test = analysistest.make(_sign_env_impl)
+sign_env_test = platform_analysistest(_sign_env_impl)
 
 def _sign_build_impl(ctx):
     env = analysistest.begin(ctx)
@@ -116,7 +117,7 @@ def _sign_build_impl(ctx):
     asserts.true(env, "DX_MSIX_PFX_PASSWORD" not in environment, "the password is fixed at build time")
     return analysistest.end(env)
 
-sign_build_test = analysistest.make(
+sign_build_test = platform_analysistest(
     _sign_build_impl,
     config_settings = {
         "//command_line_option:extra_toolchains": [str(Label("//msix/tests:fake_toolchain"))],

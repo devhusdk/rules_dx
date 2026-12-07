@@ -1,20 +1,19 @@
-use quality_adapter::parsers::common::FileFinding;
-use quality_adapter::parsers::helm::{
-    parse_helm_lint, parse_helm_template_error, split_rendered,
-};
+use quality_adapter::parsers::helm::{parse_helm_lint, parse_helm_template_error, split_rendered};
+use quality_finding::common::FileFinding;
 use std::path::{Component, Path, PathBuf};
 
-use quality_adapter::exec::Scratch;
+use quality_commands::commands;
+use quality_commands::exec::Scratch;
+use quality_finding::TextPosition;
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::rendered::{RenderedFile, join_rel};
-use quality_adapter::{TextPosition, commands};
 
 use super::check::ToolDef;
 use super::explicit_steps::{Explicit, Gate};
-use super::split::{CheckInput, tokenized};
-use quality_exec::schema::{FILES, Rendered};
 use super::kubeconform::{DOCS_REL, preflight_finding};
+use super::split::{CheckInput, tokenized};
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use quality_exec::schema::{FILES, Rendered};
 
 /// Where exec keeps the rendered manifests between the template step and the schema check.
 const RENDERED_REL: &str = "dx-helm/rendered.yaml";
@@ -194,7 +193,6 @@ const fn reset_position(mut found: FileFinding) -> FileFinding {
     found.finding.end = None;
     found
 }
-
 
 fn helm_state(scratch: &Scratch, tool_id: &str, name: &str) -> Result<String, RunnerError> {
     let dir = scratch
@@ -455,12 +453,8 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
         &value_refs,
         &kube.kubernetes_version,
     );
-    let documents = commands::kubeconform_check(
-        &kubeconform_binary,
-        &kube,
-        &[Path::new(FILES)],
-    )
-    .map_err(|err| execution(TOOL, err))?;
+    let documents = commands::kubeconform_check(&kubeconform_binary, &kube, &[Path::new(FILES)])
+        .map_err(|err| execution(TOOL, err))?;
     let rendered_at = tokenized(
         TOOL,
         root,
@@ -481,11 +475,7 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
             },
         ],
         invocations: vec![lint, template, documents],
-        rendered: vec![
-            None,
-            None,
-            Some(documents_of_template),
-        ],
+        rendered: vec![None, None, Some(documents_of_template)],
         stdout_to: vec![None, Some(rendered_at), None],
         tools: vec![
             Some((TOOL, helm.clone())),

@@ -94,7 +94,10 @@ fn run(args: &[String]) -> io::Result<i32> {
         }
         "crash" => {
             let mut err = io::stderr().lock();
-            writeln!(err, "\u{1b}[1mAn error occurred while Style/Foo cop was inspecting a.toml.\u{1b}[0m")?;
+            writeln!(
+                err,
+                "\u{1b}[1mAn error occurred while Style/Foo cop was inspecting a.toml.\u{1b}[0m"
+            )?;
             writeln!(err, "  3 errors occurred:  ")?;
             Ok(1)
         }

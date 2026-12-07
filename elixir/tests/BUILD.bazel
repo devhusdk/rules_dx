@@ -1,4 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "elixir_wrapper_contract_tests")
 load(":toolchain_tests.bzl", "elixir_metadata_tests")
 
@@ -35,4 +38,11 @@ real_source_target(
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
+)
+
+rebuilt_identical_test(
+    name = "elixirc_identical_test",
+    size = "small",
+    target = "@dx_credo//jason:erlang_app_upstream_beam_files",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
 )

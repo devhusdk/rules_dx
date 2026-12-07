@@ -91,6 +91,55 @@ mod tests {
         assert_eq!(link_copy_dir("dx.dll"), "_dx_link/dx");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_inputs_are_rewritten_by_their_resolved_root() {
+        let scratch = dx_test_scratch::scratch("resolved").unwrap();
+        let real = scratch.path().join("out").join("execroot").join("_main");
+        let sandbox = scratch
+            .path()
+            .join("sandbox")
+            .join("execroot")
+            .join("_main");
+        let file = Path::new("bazel-out").join("bin").join("a.rlib");
+        fs::create_dir_all(real.join(file.parent().unwrap())).unwrap();
+        fs::write(real.join(&file), "").unwrap();
+        fs::create_dir_all(sandbox.join(file.parent().unwrap())).unwrap();
+        std::os::unix::fs::symlink(real.join(&file), sandbox.join(&file)).unwrap();
+        let mut rewriter = Rewriter::new(&sandbox.to_string_lossy(), "");
+        let resolved = fs::canonicalize(&real).unwrap();
+        let text = format!("{}/bazel-out/bin/a.rlib", resolved.display());
+        assert_eq!(rewriter.rewrite(&text), text);
+        let args = vec![
+            "/OUT:bazel-out/bin/missing.exe".to_owned(),
+            "kernel32.lib".to_owned(),
+            "bazel-out/bin/a.rlib".to_owned(),
+        ];
+        rewriter.learn_resolved_roots(&sandbox, &args);
+        assert_eq!(rewriter.rewrite(&text), "bazel-out/bin/a.rlib");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_to_a_different_tail_teaches_no_root() {
+        let scratch = dx_test_scratch::scratch("retargeted").unwrap();
+        let real = scratch.path().join("out").join("execroot").join("_main");
+        let sandbox = scratch.path().join("sandbox");
+        fs::create_dir_all(real.join("bazel-out/bin/x/y")).unwrap();
+        fs::write(real.join("bazel-out/bin/x/y/a.lib"), "").unwrap();
+        fs::create_dir_all(sandbox.join("bazel-out/bin")).unwrap();
+        std::os::unix::fs::symlink(
+            real.join("bazel-out/bin/x/y/a.lib"),
+            sandbox.join("bazel-out/bin/a.lib"),
+        )
+        .unwrap();
+        let mut rewriter = Rewriter::new(&sandbox.to_string_lossy(), "");
+        rewriter.learn_resolved_root(&sandbox, "bazel-out/bin/a.lib");
+        let resolved = fs::canonicalize(&real).unwrap();
+        let text = format!("{}/bazel-out/bin/x/y/a.lib", resolved.display());
+        assert_eq!(rewriter.rewrite(&text), text);
+    }
+
     #[test]
     fn execroot_is_the_nearest_dir_with_bazel_out() {
         let scratch = dx_test_scratch::scratch("execroot").unwrap();
@@ -123,7 +172,7 @@ use std::process::{ExitCode, ExitStatus};
 #[derive(Debug)]
 pub struct Rewriter {
     prefix: String,
-    root: String,
+    roots: Vec<String>,
 }
 
 impl Rewriter {
@@ -138,13 +187,45 @@ impl Rewriter {
         let root = execroot(&cwd)?;
         Ok(Self::new(&root.to_string_lossy(), &up_prefix(&cwd, &root)))
     }
+
+    /// Also strips the root that symlink resolution gives the file `relative`, as rustc names rlibs under a sandbox.
+    #[inline]
+    pub fn learn_resolved_root(&mut self, cwd: &Path, relative: &str) {
+        let Ok(resolved) = fs::canonicalize(cwd.join(relative)) else {
+            return;
+        };
+        if !resolved.ends_with(relative) {
+            return;
+        }
+        let depth = Path::new(relative).components().count();
+        let Some(root) = resolved.ancestors().nth(depth) else {
+            return;
+        };
+        let spelled = root.to_string_lossy();
+        let plain = spelled.strip_prefix(r"\\?\").unwrap_or(&spelled);
+        let trimmed = plain.trim_end_matches(is_sep_char);
+        if !self.roots.iter().any(|known| known == trimmed) {
+            self.roots.push(trimmed.to_owned());
+        }
+    }
+    /// Learns the resolved root of every `bazel-out` path among `args`.
+    #[inline]
+    pub fn learn_resolved_roots(&mut self, cwd: &Path, args: &[String]) {
+        for arg in args {
+            let (_, value) = split_option(arg);
+            if value.starts_with("bazel-out/") || value.starts_with(r"bazel-out\") {
+                self.learn_resolved_root(cwd, value);
+            }
+        }
+    }
+
     /// New.
     #[inline]
     pub fn new(root: &str, prefix: &str) -> Self {
         let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
         Self {
             prefix: prefix.to_owned(),
-            root: bare.trim_end_matches(is_sep_char).to_owned(),
+            roots: vec![bare.trim_end_matches(is_sep_char).to_owned()],
         }
     }
 
@@ -173,20 +254,22 @@ impl Rewriter {
     }
 
     fn strip_root<'text>(&self, text: &'text str) -> Option<&'text str> {
-        let root = self.root.as_bytes();
-        let bytes = text.as_bytes();
-        if root.is_empty() || !is_sep(*bytes.get(root.len())?) {
-            return None;
-        }
-        let same = root
-            .iter()
-            .zip(bytes.get(..root.len())?)
-            .all(|(lhs, rhs)| lhs.eq_ignore_ascii_case(rhs) || (is_sep(*lhs) && is_sep(*rhs)));
-        if same {
-            text.get(root.len().saturating_add(1)..)
-        } else {
-            None
-        }
+        self.roots.iter().find_map(|candidate| {
+            let root = candidate.as_bytes();
+            let bytes = text.as_bytes();
+            if root.is_empty() || !is_sep(*bytes.get(root.len())?) {
+                return None;
+            }
+            let same = root
+                .iter()
+                .zip(bytes.get(..root.len())?)
+                .all(|(lhs, rhs)| lhs.eq_ignore_ascii_case(rhs) || (is_sep(*lhs) && is_sep(*rhs)));
+            if same {
+                text.get(root.len().saturating_add(1)..)
+            } else {
+                None
+            }
+        })
     }
 }
 

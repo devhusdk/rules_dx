@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _COMPILER = str(Label("//cc:compiler"))
 
@@ -92,16 +93,16 @@ def _gcc_path_impl(ctx):
         asserts.true(env, "dx_gcc_linux_x86_64" in entry, "PATH entry outside the pinned GCC: %s in %s" % (entry, path))
     return analysistest.end(env)
 
-_gcc_path_test = analysistest.make(_gcc_path_impl, config_settings = {_COMPILER: "gcc"})
+_gcc_path_test = platform_analysistest(_gcc_path_impl, config_settings = {_COMPILER: "gcc"})
 
-_gcc_test = analysistest.make(_gcc_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
-_gcc_arm64_test = analysistest.make(
+_gcc_test = platform_analysistest(_gcc_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
+_gcc_arm64_test = platform_analysistest(
     _gcc_arm64_impl,
     attrs = _ATTRS,
     config_settings = {_COMPILER: "gcc", "//command_line_option:platforms": [str(Label("//tools/platforms:linux_arm64"))]},
 )
-_gcc_arm64_native_test = analysistest.make(_gcc_arm64_native_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
-_llvm_test = analysistest.make(_llvm_impl, attrs = _ATTRS, config_settings = {_COMPILER: "llvm"})
+_gcc_arm64_native_test = platform_analysistest(_gcc_arm64_native_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
+_llvm_test = platform_analysistest(_llvm_impl, attrs = _ATTRS, config_settings = {_COMPILER: "llvm"})
 
 _LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 _LINUX_ARM64 = ["@platforms//os:linux", "@platforms//cpu:arm64"]
@@ -172,8 +173,8 @@ def _msvc_arm64_impl(ctx):
     _check_msvc(env, _MSVC_TOOLS.keys(), "/bin/Hostx64/arm64/", "/arm64")
     return analysistest.end(env)
 
-_msvc_test = analysistest.make(_msvc_impl, config_settings = {_COMPILER: "msvc"})
-_msvc_arm64_test = analysistest.make(
+_msvc_test = platform_analysistest(_msvc_impl, config_settings = {_COMPILER: "msvc"})
+_msvc_arm64_test = platform_analysistest(
     _msvc_arm64_impl,
     config_settings = {_COMPILER: "msvc", "//command_line_option:platforms": [str(Label("//tools/platforms:windows_arm64"))]},
 )

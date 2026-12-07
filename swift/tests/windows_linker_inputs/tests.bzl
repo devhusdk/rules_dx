@@ -1,6 +1,7 @@
 """Analysis test that a Windows Swift toolchain's linker_inputs reach the link action."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
@@ -17,7 +18,7 @@ def _impl(ctx):
         )
     return analysistest.end(env)
 
-_test = analysistest.make(
+_test = platform_analysistest(
     _impl,
     attrs = {"expected_input": attr.string(mandatory = True)},
     config_settings = {

@@ -1,0 +1,10 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":defs.bzl", "launcher_toolchains")
+
+launcher_toolchains(name = "launcher")
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__pkg__"],
+)

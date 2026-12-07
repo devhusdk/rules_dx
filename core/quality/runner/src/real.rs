@@ -29,13 +29,13 @@ mod real_fix;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
-use quality_adapter::parsers::common::ParseError;
+use quality_finding::common::ParseError;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::commands::{self, Invocation};
-use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
+use quality_commands::commands::{self, Invocation};
+use quality_commands::exec::{self, ChildOutput, MirrorFile, Scratch};
 use quality_exec::schema::Run;
 use quality_exec::{launcher, wrapper};
 
@@ -596,7 +596,7 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use quality_adapter::parsers::common::ParseError;
+    use quality_finding::common::ParseError;
 
     fn out(scratch: &dx_test_scratch::TempDir) -> PathBuf {
         scratch.path().join("out")
@@ -710,7 +710,7 @@ mod tests {
 
     #[test]
     fn spawn_argv_makes_the_binary_absolute() {
-        let invocation = quality_adapter::commands::Invocation {
+        let invocation = quality_commands::commands::Invocation {
             argv: vec![
                 OsString::from("bazel-out/bin/ruff"),
                 OsString::from("check"),

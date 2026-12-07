@@ -2,13 +2,11 @@ Upstream: none (rules_dx only: --modify_execution_info keeps FileWrite unmapped,
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -1847,12 +1847,17 @@ def construct_arguments(
+@@ -1847,12 +1847,15 @@ def construct_arguments(
          if rustc_env_attr:
              target_has_location_expansion = has_location_expansion(rustc_env_attr.values())
  
-+    # rustc reads `rustc_env_files` as text, so a path in a generated one
-+    # keeps the configuration of the action that wrote it unless that
-+    # action was path mapped too, which `--modify_execution_info` can turn off.
++    # rustc reads a generated env file as text, so path mapping cannot rewrite it.
 +    target_has_env_files = len([f for f in crate_info.rustc_env_files if not f.is_source]) > 0
 +
      args = struct(

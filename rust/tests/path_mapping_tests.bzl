@@ -34,20 +34,12 @@ path_mapping_test = analysistest.make(
     },
     config_settings = {
         "//command_line_option:experimental_output_paths": "strip",
+        str(Label("@rules_rust//rust/settings:cc_common_supports_path_mapping")): True,
     },
 )
 
 def path_mapping_tests(name, library, binary, proc_macro, env_file_library, size = "small"):
-    """Checks that an rlib, a binary and a proc macro are path mapped cleanly, and that a crate with a generated env file is unmapped.
-
-    Args:
-        name: Name of the test suite.
-        library: A `rust_library` from rules_rust.
-        binary: A `rust_binary` from rules_rust.
-        proc_macro: A `rust_proc_macro` from rules_rust.
-        env_file_library: A `rust_library` from rules_rust with a generated `rustc_env_files` file.
-        size: Size of each test.
-    """
+    """Fails when an rlib, binary or proc macro is not path mapped cleanly, or a crate with a generated env file is mapped."""
     path_mapping_test(name = name + "_library", target_under_test = library, want_mapped = True, size = size)
     path_mapping_test(name = name + "_binary", target_under_test = binary, want_mapped = True, size = size)
     path_mapping_test(name = name + "_proc_macro", target_under_test = proc_macro, want_mapped = True, size = size)

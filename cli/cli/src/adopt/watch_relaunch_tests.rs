@@ -69,16 +69,15 @@ impl Watch {
                 .env("PROCESS_PROBE_APP_ARGS", app_args)
                 .env("PROCESS_PROBE_APP_DESCENDANT", "1");
         }
-        // Without BAZEL_SH, dx on Windows downloads PortableGit before the first build.
-        for name in ["SystemRoot", "BAZEL_SH"] {
-            if let Some(value) = env::var_os(name) {
-                command.env(name, value);
-            }
+        if let Some(root) = env::var_os("SystemRoot") {
+            command.env("SystemRoot", root);
         }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            // Any BAZEL_SH stops dx downloading PortableGit; the fake bazel never runs it.
+            command.env("BAZEL_SH", bin.join("bash.exe"));
             command.creation_flags(CREATE_NO_WINDOW);
         }
         let child = command.spawn().expect("dx starts");

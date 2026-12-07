@@ -420,8 +420,13 @@ impl BazelRcPolicy {
                 crate::disk_space(Path::new(SHM_DIR)).map(|space| space.free),
             ),
             slot_heap_args: active
-                .filter(|_| !user_sets_heap(&lines, env_get))
-                .map(|slot| slot.heap_args(slot_pool::available_memory()))
+                .map(|slot| {
+                    let user = user_jvm_options(&lines, env_get);
+                    slot.heap_args(slot_pool::available_memory())
+                        .into_iter()
+                        .filter(|arg| !user_sets_jvm_option(&user, arg))
+                        .collect()
+                })
                 .unwrap_or_default(),
             slot_idle_secs: active_idle_secs.filter(|_| rc_idle.is_none()),
             slot_worker_mb: active
@@ -880,34 +885,56 @@ fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace:
 }
 
 fn rc_sets_worker_limit(lines: &[sections::Line]) -> bool {
-    let build = sections::effective_options(lines, "build", &[]);
-    sections::last_value(&build, WORKER_LIMIT_FLAG)
-        .is_some_and(|value| value != PRESET_WORKER_LIMIT_MB)
+    lines.iter().any(|line| {
+        let tokens = line.tokens();
+        tokens.iter().enumerate().any(|(index, token)| {
+            let next = tokens.get(index.saturating_add(1)).map(String::as_str);
+            flag_value(token, next, WORKER_LIMIT_FLAG)
+                .is_some_and(|value| value != PRESET_WORKER_LIMIT_MB)
+        })
+    })
 }
 
 fn rc_sets_disk_cache_gc(lines: &[sections::Line]) -> bool {
     sections::any_line_sets(lines, &[GC_MAX_SIZE_FLAG, GC_MAX_AGE_FLAG])
 }
 
-fn is_heap_option(option: &str) -> bool {
-    USER_HEAP_OPTIONS
-        .iter()
-        .any(|prefix| option.starts_with(prefix))
-}
-
-fn user_sets_heap(lines: &[sections::Line], env_get: &dyn Fn(&str) -> Option<String>) -> bool {
+fn user_jvm_options(
+    lines: &[sections::Line],
+    env_get: &dyn Fn(&str) -> Option<String>,
+) -> Vec<String> {
     let in_env = JVM_OPTION_ENV
         .iter()
         .filter_map(|name| env_get(name))
-        .any(|value| value.split_whitespace().any(is_heap_option));
-    in_env
-        || lines.iter().filter(|line| line.is_startup()).any(|line| {
+        .flat_map(|value| {
+            value
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        });
+    let in_rc = lines
+        .iter()
+        .filter(|line| line.is_startup())
+        .flat_map(|line| {
             let tokens = line.tokens();
-            tokens.iter().enumerate().any(|(index, token)| {
-                let next = tokens.get(index.saturating_add(1)).map(String::as_str);
-                flag_value(token, next, "--host_jvm_args").is_some_and(is_heap_option)
-            })
-        })
+            tokens
+                .iter()
+                .enumerate()
+                .filter_map(|(index, token)| {
+                    let next = tokens.get(index.saturating_add(1)).map(String::as_str);
+                    flag_value(token, next, "--host_jvm_args").map(str::to_owned)
+                })
+                .collect::<Vec<_>>()
+        });
+    in_env.chain(in_rc).collect()
+}
+
+fn user_sets_jvm_option(user: &[String], arg: &str) -> bool {
+    let option = arg.strip_prefix("--host_jvm_args=").unwrap_or(arg);
+    USER_HEAP_OPTIONS
+        .iter()
+        .filter(|prefix| option.starts_with(*prefix))
+        .any(|prefix| user.iter().any(|value| value.starts_with(prefix)))
 }
 
 fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {

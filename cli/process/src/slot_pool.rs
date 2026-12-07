@@ -32,8 +32,6 @@ const MIN_OS_RESERVE: u64 = 2 << 30i32;
 
 const MAX_OS_RESERVE: u64 = 8 << 30i32;
 
-const CPUS_PER_SLOT: u64 = 4;
-
 /// JVM flags that make a lane's Bazel server return unused heap soon after a build.
 pub const HEAP_RETURN_ARGS: [&str; 3] = [
     "--host_jvm_args=-XX:MinHeapFreeRatio=10",
@@ -78,7 +76,6 @@ impl Budget {
     #[inline]
     pub fn new(
         total: Option<u64>,
-        cpus: u64,
         nested: u64,
         lane_bytes: u64,
         setting: Option<NonZeroUsize>,
@@ -92,14 +89,11 @@ impl Budget {
             };
         };
         let usable = usable_memory(memory, nested);
-        let cap = usize::try_from(cpus.checked_div(CPUS_PER_SLOT).unwrap_or(0))
-            .unwrap_or(MAX_SLOTS)
-            .clamp(1, MAX_SLOTS);
         let lanes = setting.map_or_else(
             || {
                 usize::try_from(usable.checked_div(lane_bytes).unwrap_or(0))
                     .unwrap_or(MAX_SLOTS)
-                    .clamp(1, cap)
+                    .clamp(1, MAX_SLOTS)
             },
             NonZeroUsize::get,
         );
@@ -129,8 +123,6 @@ impl Budget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Lane {
-    /// Cpus.
-    pub cpus: u64,
     /// Idle secs.
     pub idle_secs: u64,
     /// Lane bytes.
@@ -142,7 +134,7 @@ impl Lane {
     #[must_use]
     #[inline]
     pub fn heap_args(&self, memory: Option<u64>) -> Vec<String> {
-        let mut args = vec![slot_heap_arg(memory, self.cpus, self.lane_bytes)];
+        let mut args = vec![slot_heap_arg(memory, self.lane_bytes)];
         args.extend(HEAP_RETURN_ARGS.map(str::to_owned));
         args
     }
@@ -150,9 +142,8 @@ impl Lane {
     /// New.
     #[must_use]
     #[inline]
-    pub const fn new(idle_secs: u64, cpus: u64, lane_bytes: u64) -> Self {
+    pub const fn new(idle_secs: u64, lane_bytes: u64) -> Self {
         Self {
-            cpus,
             idle_secs,
             lane_bytes,
         }
@@ -161,7 +152,7 @@ impl Lane {
     #[must_use]
     #[inline]
     pub fn worker_mb(&self, total: u64) -> u64 {
-        slot_budget(Some(total), self.cpus, self.lane_bytes).worker_mb
+        slot_budget(Some(total), self.lane_bytes).worker_mb
     }
 }
 
@@ -179,32 +170,29 @@ pub fn usable_memory(total: u64, nested: u64) -> u64 {
 /// Slot budget, from the automatic lanes and no nested reserve.
 #[must_use]
 #[inline]
-pub fn slot_budget(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> Budget {
-    Budget::new(memory, cpus, 0, lane_bytes, None)
+pub fn slot_budget(memory: Option<u64>, lane_bytes: u64) -> Budget {
+    Budget::new(memory, 0, lane_bytes, None)
 }
 
 /// Slot heap gib, from the automatic lanes and no nested reserve.
 #[must_use]
 #[inline]
-pub fn slot_heap_gib(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> u64 {
-    slot_budget(memory, cpus, lane_bytes).heap_gib
+pub fn slot_heap_gib(memory: Option<u64>, lane_bytes: u64) -> u64 {
+    slot_budget(memory, lane_bytes).heap_gib
 }
 
 /// Slot heap arg.
 #[must_use]
 #[inline]
-pub fn slot_heap_arg(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> String {
-    format!(
-        "--host_jvm_args=-Xmx{}g",
-        slot_heap_gib(memory, cpus, lane_bytes)
-    )
+pub fn slot_heap_arg(memory: Option<u64>, lane_bytes: u64) -> String {
+    format!("--host_jvm_args=-Xmx{}g", slot_heap_gib(memory, lane_bytes))
 }
 
 /// Slot count.
 #[must_use]
 #[inline]
-pub fn slot_count(memory: u64, cpus: u64, nested: u64, lane_bytes: u64) -> usize {
-    Budget::new(Some(memory), cpus, nested, lane_bytes, None).lanes
+pub fn slot_count(memory: u64, nested: u64, lane_bytes: u64) -> usize {
+    Budget::new(Some(memory), nested, lane_bytes, None).lanes
 }
 
 /// Slots dir.

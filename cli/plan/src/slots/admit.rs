@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use dx_adopt::defaults::BuildSlots;
 use dx_worktree::host::{self, Host as _, SYSTEM, Server};
+use dx_worktree::pool::lease_for_dir;
 
 pub(crate) const HEADROOM: u64 = 2 << 30;
 
@@ -43,16 +44,10 @@ impl Limits {
     /// Sizes the slots from the setting and the memory of the host, or None when the setting leaves no room.
     #[must_use]
     #[inline]
-    pub fn new(
-        setting: BuildSlots,
-        memory: u64,
-        cpus: u64,
-        reserved: u64,
-        lane_bytes: u64,
-    ) -> Option<Self> {
-        let sizing = super::sizing(setting, memory, cpus, reserved, lane_bytes)?;
-        let heap = super::lane_heap(memory, cpus, lane_bytes);
-        let workers = super::lane_workers(memory, cpus, lane_bytes);
+    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, lane_bytes: u64) -> Option<Self> {
+        let sizing = super::sizing(setting, memory, reserved, lane_bytes)?;
+        let heap = super::lane_heap(memory, lane_bytes);
+        let workers = super::lane_workers(memory, lane_bytes);
         Some(Self {
             free: heap.saturating_add(workers).saturating_add(HEADROOM),
             heap,
@@ -79,6 +74,8 @@ pub trait Machine {
     fn now(&self) -> SystemTime;
     /// Waits a moment and returns the signal number if the process was interrupted.
     fn pause(&self) -> Option<i32>;
+    /// Returns whether the server works in a `dx worktree` slot, where dx sets its worker limit.
+    fn pooled(&self, server: &Server) -> bool;
     /// Returns the Bazel servers that run on the host.
     fn servers(&self) -> Vec<Server>;
     /// Tries to take the lock file without blocking, returning None when another process holds it.
@@ -123,6 +120,13 @@ impl Machine for SystemMachine {
         use std::thread;
         thread::sleep(POLL);
         dx_process_core::interrupted()
+    }
+
+    fn pooled(&self, server: &Server) -> bool {
+        server
+            .workspace
+            .as_deref()
+            .is_some_and(|dir| lease_for_dir(dir).is_some())
     }
 
     fn servers(&self) -> Vec<Server> {
@@ -217,7 +221,8 @@ pub(crate) fn server_hold(machine: &dyn Machine, server: &Server, total: u64, wo
     } else {
         0
     };
-    host::hold(server, total, idle, footprint).saturating_add(workers)
+    let limited = idle != Some(true) && machine.pooled(server);
+    host::hold(server, total, idle, footprint).saturating_add(if limited { workers } else { 0 })
 }
 
 fn free_after_growth(
@@ -400,6 +405,7 @@ mod tests {
         locked: Cell<bool>,
         now: Cell<SystemTime>,
         pauses: Cell<usize>,
+        pooled: RefCell<Vec<u32>>,
         servers: RefCell<Vec<Listed>>,
         stop_after: Option<usize>,
     }
@@ -419,6 +425,7 @@ mod tests {
                 servers: RefCell::new(servers),
                 now: Cell::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)),
                 pauses: Cell::new(0),
+                pooled: RefCell::new(Vec::new()),
                 stop_after: None,
                 idle: RefCell::new(Vec::new()),
                 locked: Cell::new(false),
@@ -468,6 +475,10 @@ mod tests {
                 servers.pop();
             }
             None
+        }
+
+        fn pooled(&self, server: &Server) -> bool {
+            self.pooled.borrow().contains(&server.pid)
         }
 
         fn servers(&self) -> Vec<Server> {
@@ -537,23 +548,23 @@ mod tests {
     fn limits_follow_the_budget_and_the_setting() {
         use core::num;
         let lane = super::super::BYTES_PER_SLOT;
-        let auto = Limits::new(BuildSlots::Auto, 30 * GIB, 16, 6 * GIB, lane).unwrap();
+        let auto = Limits::new(BuildSlots::Auto, 30 * GIB, 6 * GIB, lane).unwrap();
         assert_eq!(
             (auto.servers, auto.heap, auto.workers, auto.free),
             (2, 5 * GIB, 1_792u64 << 20u32, 8_960u64 << 20u32)
         );
         assert_eq!((auto.usable, auto.nested), (20 * GIB + GIB / 4, true));
         let two = num::NonZeroUsize::new(2).unwrap();
-        let count = Limits::new(BuildSlots::Count(two), 64 * GIB, 16, 0, lane).unwrap();
+        let count = Limits::new(BuildSlots::Count(two), 64 * GIB, 0, lane).unwrap();
         assert_eq!(
             (count.servers, count.heap, count.usable, count.nested),
-            (2, 8 * GIB, 56 * GIB, false)
+            (2, 5 * GIB, 56 * GIB, false)
         );
-        assert_eq!(count.workers, 2_867u64 << 20u32);
+        assert_eq!(count.workers, 1_638u64 << 20u32);
         let one = num::NonZeroUsize::new(1).unwrap();
-        let single = Limits::new(BuildSlots::Count(one), 30 * GIB, 16, 6 * GIB, lane).unwrap();
+        let single = Limits::new(BuildSlots::Count(one), 30 * GIB, 6 * GIB, lane).unwrap();
         assert_eq!((single.servers, single.heap), (1, auto.heap));
-        assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 16, 0, lane), None);
+        assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, lane), None);
     }
 
     #[test]
@@ -585,7 +596,7 @@ mod tests {
     }
 
     #[test]
-    fn each_server_and_the_new_one_hold_their_workers() {
+    fn busy_pool_servers_and_the_new_one_hold_their_workers() {
         let scratch = dx_test_scratch::scratch("dx-admit-workers-").unwrap();
         let dir = |name: &str| scratch.path().join(name);
         let servers = || {
@@ -601,10 +612,39 @@ mod tests {
             workers: 2 * GIB,
             ..LIMITS
         };
+        let outside = Fake::new(vec![(Some(30 * GIB), servers())]);
+        let unpooled = run_with(&outside, &dir("outside"), "/w/a", working, WAIT, &mut || 0);
+        assert_eq!(unpooled, (Ok(()), String::new()));
         let mut full = Fake::new(vec![(Some(30 * GIB), servers())]);
+        full.pooled.borrow_mut().extend([1, 2]);
         full.stop_after = Some(1);
         let waits = run_with(&full, &dir("full"), "/w/a", working, WAIT, &mut || 0);
         assert_eq!(waits.0, Err(15i32));
+        let idle = Fake::new(vec![(Some(30 * GIB), servers())]);
+        idle.pooled.borrow_mut().extend([1, 2]);
+        idle.idle.borrow_mut().push(2);
+        let resting = run_with(&idle, &dir("idle"), "/w/a", working, WAIT, &mut || 0);
+        assert_eq!(resting, (Ok(()), String::new()));
+    }
+
+    #[test]
+    fn a_small_host_admits_beside_an_idle_server_at_once() {
+        let scratch = dx_test_scratch::scratch("dx-admit-small-").unwrap();
+        let dir = scratch.path().join("slots");
+        let limits = Limits::new(BuildSlots::Auto, 16 * GIB, 0, super::super::BYTES_PER_SLOT)
+            .expect("limits");
+        for pooled in [false, true] {
+            let resting = (server(1, "/w/b", GIB), 3600);
+            let mut fake = Fake::new(vec![(Some(14 * GIB), vec![resting])]);
+            fake.idle.borrow_mut().push(1);
+            if pooled {
+                fake.pooled.borrow_mut().push(1);
+            }
+            fake.stop_after = Some(1);
+            let admitted = run_with(&fake, &dir, "/w/a", limits, WAIT, &mut || 0);
+            assert_eq!(admitted, (Ok(()), String::new()), "pooled {pooled}");
+            assert_eq!(fake.pauses.get(), 0, "pooled {pooled}");
+        }
     }
 
     #[test]

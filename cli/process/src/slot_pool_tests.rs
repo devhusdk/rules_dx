@@ -194,11 +194,10 @@ fn a_read_only_slot_file_locks_exclusive_and_reports_contention() {
     fs::set_permissions(&path, permissions).expect("writable again");
 }
 
-fn budget(gib: u64, cpus: u64, with_nested: bool, setting: Option<usize>) -> Budget {
+fn budget(gib: u64, with_nested: bool, setting: Option<usize>) -> Budget {
     let nested = if with_nested { 6 * GIB } else { 0 };
     Budget::new(
         Some(gib.saturating_mul(GIB)),
-        cpus,
         nested,
         BYTES_PER_SLOT,
         setting.and_then(NonZeroUsize::new),
@@ -207,19 +206,19 @@ fn budget(gib: u64, cpus: u64, with_nested: bool, setting: Option<usize>) -> Bud
 
 #[test]
 fn the_budget_splits_memory_into_lanes_heaps_and_workers() {
-    for (gib, cpus, nested, usable_mib, lanes, heap, workers) in [
-        (16u64, 8u64, false, 14_336u64, 1usize, 8u64, 2_867u64),
-        (16, 8, true, 8_192, 1, 5, 1_638),
-        (30, 16, false, 26_880, 3, 5, 1_792),
-        (30, 16, true, 20_736, 2, 6, 2_073),
-        (64, 16, false, 57_344, 4, 8, 2_867),
-        (64, 16, true, 51_200, 4, 7, 2_560),
+    for (gib, nested, usable_mib, lanes, heap, workers) in [
+        (16u64, false, 14_336u64, 1usize, 8u64, 2_867u64),
+        (16, true, 8_192, 1, 5, 1_638),
+        (30, false, 26_880, 3, 5, 1_792),
+        (30, true, 20_736, 2, 6, 2_073),
+        (64, false, 57_344, 7, 5, 1_638),
+        (64, true, 51_200, 6, 5, 1_706),
     ] {
-        let got = budget(gib, cpus, nested, None);
+        let got = budget(gib, nested, None);
         assert_eq!(
             (got.usable >> 20i32, got.lanes, got.heap_gib, got.worker_mb),
             (usable_mib, lanes, heap, workers),
-            "{gib} GiB, {cpus} cpus, nested {nested}"
+            "{gib} GiB, nested {nested}"
         );
         let lane = got.heap_bytes() + got.worker_bytes();
         assert!(
@@ -231,29 +230,28 @@ fn the_budget_splits_memory_into_lanes_heaps_and_workers() {
 
 #[test]
 fn a_lane_count_setting_wins_and_widens_the_heap() {
-    let one = budget(30, 16, false, Some(1));
+    let one = budget(30, false, Some(1));
     assert_eq!((one.lanes, one.heap_gib), (1, 15));
-    assert_eq!(budget(64, 16, false, Some(40)).lanes, 40);
-    assert_eq!(budget(512, 64, false, Some(1)).heap_gib, MAX_HEAP_GIB);
+    assert_eq!(budget(64, false, Some(40)).lanes, 40);
+    assert_eq!(budget(512, false, Some(1)).heap_gib, MAX_HEAP_GIB);
 }
 
 #[test]
-fn one_cpu_or_little_memory_still_runs_one_lane() {
-    let small = budget(4, 1, false, None);
+fn little_memory_still_runs_one_lane() {
+    let small = budget(4, false, None);
     assert_eq!((small.lanes, small.usable), (1, 2 * GIB));
-    assert_eq!(budget(64, 1, false, None).lanes, 1);
-    assert_eq!(budget(4096, 1024, false, None).lanes, MAX_SLOTS);
+    assert_eq!(budget(4096, false, None).lanes, MAX_SLOTS);
     assert_eq!(small.heap_gib, MIN_HEAP_GIB);
 }
 
 #[test]
 fn unknown_memory_keeps_a_fixed_heap() {
-    let unknown = Budget::new(None, 16, 0, BYTES_PER_SLOT, None);
+    let unknown = Budget::new(None, 0, BYTES_PER_SLOT, None);
     assert_eq!(
         (unknown.heap_gib, unknown.lanes, unknown.usable),
         (UNKNOWN_MEMORY_HEAP_GIB, 1, 0)
     );
-    let counted = Budget::new(None, 16, 0, BYTES_PER_SLOT, NonZeroUsize::new(3));
+    let counted = Budget::new(None, 0, BYTES_PER_SLOT, NonZeroUsize::new(3));
     assert_eq!(counted.lanes, 3);
 }
 
@@ -262,23 +260,23 @@ fn a_cgroup_cap_sizes_the_budget_like_a_smaller_machine() {
     let scratch = dx_test_scratch::scratch("dx-slot-pool-cgroup-budget-").unwrap();
     fs::write(scratch.path().join("memory.max"), format!("{}\n", 16 * GIB)).expect("cap");
     let cap = cgroup_limit_in("0::/\n", scratch.path());
-    let capped = Budget::new(cap, 16, 0, BYTES_PER_SLOT, None);
-    assert_eq!(capped, budget(16, 16, false, None));
+    let capped = Budget::new(cap, 0, BYTES_PER_SLOT, None);
+    assert_eq!(capped, budget(16, false, None));
     assert_eq!((capped.lanes, capped.heap_gib), (1, 8));
 }
 
 #[test]
 fn a_smaller_lane_runs_more_lanes_with_smaller_heaps() {
-    let wide = Budget::new(Some(64 * GIB), 64, 0, 4 * GIB, None);
+    let wide = Budget::new(Some(64 * GIB), 0, 4 * GIB, None);
     assert_eq!((wide.lanes, wide.heap_gib), (14, MIN_HEAP_GIB));
-    assert_eq!(slot_count(64 * GIB, 64, 0, 4 * GIB), 14);
-    assert_eq!(slot_count(0, 0, 0, BYTES_PER_SLOT), 1);
-    assert_eq!(slot_count(u64::MAX, 1024, 0, BYTES_PER_SLOT), MAX_SLOTS);
+    assert_eq!(slot_count(64 * GIB, 0, 4 * GIB), 14);
+    assert_eq!(slot_count(0, 0, BYTES_PER_SLOT), 1);
+    assert_eq!(slot_count(u64::MAX, 0, BYTES_PER_SLOT), MAX_SLOTS);
 }
 
 #[test]
 fn the_heap_flag_is_whole_gib_and_returns_unused_heap() {
-    let args = Lane::new(900, 16, BYTES_PER_SLOT).heap_args(Some(64 * GIB));
+    let args = Lane::new(900, BYTES_PER_SLOT).heap_args(Some(16 * GIB));
     assert_eq!(
         args.first().map(String::as_str),
         Some("--host_jvm_args=-Xmx8g")
@@ -287,20 +285,13 @@ fn the_heap_flag_is_whole_gib_and_returns_unused_heap() {
         args.get(1..),
         Some(&HEAP_RETURN_ARGS.map(str::to_owned)[..])
     );
-    assert_eq!(
-        Lane::new(900, 16, BYTES_PER_SLOT).worker_mb(30 * GIB),
-        1_792
-    );
-    assert_eq!(
-        slot_heap_gib(None, 16, BYTES_PER_SLOT),
-        UNKNOWN_MEMORY_HEAP_GIB
-    );
+    assert_eq!(Lane::new(900, BYTES_PER_SLOT).worker_mb(30 * GIB), 1_792);
+    assert_eq!(slot_heap_gib(None, BYTES_PER_SLOT), UNKNOWN_MEMORY_HEAP_GIB);
 }
 
 #[test]
 fn the_heap_ignores_the_lane_setting_and_the_nested_reserve() {
-    assert_eq!(budget(30, 16, false, Some(1)).heap_gib, 15);
-    assert_eq!(slot_heap_gib(Some(30 * GIB), 16, BYTES_PER_SLOT), 5);
-    assert_eq!(budget(64, 16, true, None).heap_gib, 7);
-    assert_eq!(slot_heap_gib(Some(64 * GIB), 16, BYTES_PER_SLOT), 8);
+    assert_eq!(budget(30, false, Some(1)).heap_gib, 15);
+    assert_eq!(slot_heap_gib(Some(30 * GIB), BYTES_PER_SLOT), 5);
+    assert_eq!(budget(30, true, None).heap_gib, 6);
 }

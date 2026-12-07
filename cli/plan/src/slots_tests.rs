@@ -469,18 +469,18 @@ fn a_rules_dx_gate_counts_a_held_base_slot_but_not_the_reserve() {
 }
 
 #[test]
-fn share_splits_what_the_servers_leave_over_held_slots() {
+fn share_splits_memory_over_held_slots_and_gives_each_every_cpu() {
     let share = |cpus, usable, holds, held| {
         let share = local_share(cpus, usable, holds, held);
         (share.cpus, share.memory_mb)
     };
     assert_eq!(share(12, 19 << 30i32, 0, 1), (12, 19 << 10i32));
-    assert_eq!(share(12, 19 << 30i32, 0, 2), (6, 9728));
-    assert_eq!(share(12, 19 << 30i32, 0, 4), (3, 4864));
-    assert_eq!(share(4, 8 << 30i32, 0, 4), (2, 2048));
-    assert_eq!(share(1, 8 << 30i32, 0, 1), (2, 8192));
-    assert_eq!(share(12, 19 << 30i32, 6 << 30i32, 2), (6, 6656));
-    assert_eq!(share(12, 4 << 30i32, 6 << 30i32, 2), (6, 1024));
+    assert_eq!(share(12, 19 << 30i32, 0, 2), (12, 9728));
+    assert_eq!(share(12, 19 << 30i32, 0, 4), (12, 4864));
+    assert_eq!(share(4, 8 << 30i32, 0, 4), (4, 2048));
+    assert_eq!(share(1, 8 << 30i32, 0, 1), (1, 8192));
+    assert_eq!(share(12, 19 << 30i32, 6 << 30i32, 2), (12, 6656));
+    assert_eq!(share(12, 4 << 30i32, 6 << 30i32, 2), (12, 1024));
     assert_eq!(share(12, 19 << 30i32, 0, 0), (12, 19 << 10i32));
 }
 
@@ -555,7 +555,7 @@ fn take_sets_the_share() {
     let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(600, 9 << 30, 1 << 30);
     let other = try_take(&dir, 2, "other").expect("try").expect("other");
     let (slot, _, _) = take_gate(&gate);
-    let want = dx_process::rc::LocalShare::new(300, 3072);
+    let want = dx_process::rc::LocalShare::new(600, 3072);
     assert_eq!(slot.share(), Some(want));
     assert_eq!(dx_process::rc::share(), Some(want));
     drop(slot);
@@ -574,14 +574,14 @@ fn share_shrinks_when_another_slot_is_taken() {
         let dir = scratch.path().join("slots");
         let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 12 << 30, 0);
         let (slot, _, _) = take_gate(&gate);
-        let cpus = || dx_process::rc::share().map(|share| share.cpus);
-        assert_eq!(cpus(), Some(12));
+        let share = || dx_process::rc::share().map(|share| (share.cpus, share.memory_mb));
+        assert_eq!(share(), Some((12, 10 << 10i32)));
         let other = try_take(&dir, 2, "other").expect("try").expect("other");
-        assert_eq!(cpus(), Some(6));
+        assert_eq!(share(), Some((12, 5 << 10i32)));
         drop(other);
-        assert_eq!(cpus(), Some(12));
+        assert_eq!(share(), Some((12, 10 << 10i32)));
         drop(slot);
-        assert_eq!(cpus(), None);
+        assert_eq!(share(), None);
     });
 }
 
@@ -624,10 +624,10 @@ fn a_gate_scans_the_servers_once() {
 fn three_cold_lanes_leave_room_for_their_heaps_and_workers() {
     let memory = 30u64 << 30i32;
     let usable = usable_memory(memory, 0);
-    let heap = lane_hold(memory, 16, BYTES_PER_SLOT);
+    let heap = lane_hold(memory, BYTES_PER_SLOT);
     assert_eq!(
         heap,
-        lane_heap(memory, 16, BYTES_PER_SLOT) + lane_workers(memory, 16, BYTES_PER_SLOT)
+        lane_heap(memory, BYTES_PER_SLOT) + lane_workers(memory, BYTES_PER_SLOT)
     );
     let own = Path::new("/w/a");
     let others = [Some(PathBuf::from("/w/b")), None];
@@ -675,7 +675,7 @@ fn slot_runner_exports_the_current_share() {
             .filter(|pair| pair.0 == SHARE_ENV_VAR)
             .map(|pair| pair.1.clone())
             .collect();
-        assert_eq!(shares, vec!["cpu=12,memory=10240", "cpu=6,memory=5120"]);
+        assert_eq!(shares, vec!["cpu=12,memory=10240", "cpu=12,memory=5120"]);
     });
 }
 
@@ -792,7 +792,7 @@ fn a_consumer_gate_leaves_the_held_reserve_alone() {
     let scratch = dx_test_scratch::scratch("dx-slots-reserve-held-").unwrap();
     let dir = scratch.path().join("dx").join("slots");
     let reserved = DEFAULT_NESTED_BAZEL_SLOTS * BYTES_PER_NESTED_BAZEL;
-    let size = sizing(BuildSlots::Auto, 30 << 30i32, 16, reserved, BYTES_PER_SLOT).expect("sizing");
+    let size = sizing(BuildSlots::Auto, 30 << 30i32, reserved, BYTES_PER_SLOT).expect("sizing");
     let reserve = size.count..size.pool;
     assert!(!reserve.is_empty(), "{reserve:?}");
     let held = slot_pool::hold_reserve(&dir, reserve.clone());
@@ -821,8 +821,8 @@ fn slot_memory_parses_sizes_and_scales_counts() {
     assert_eq!(slot_bytes(&env("nope")), BYTES_PER_SLOT);
     assert_eq!(slot_bytes(&|_: &str| None), BYTES_PER_SLOT);
     let memory = 30u64 << 30i32;
-    assert_eq!(slot_count(memory, 16, 0, 6 << 30i32), 4);
-    assert_eq!(slot_count(memory, 64, 0, 1 << 30i32), MAX_SLOTS);
+    assert_eq!(slot_count(memory, 0, 6 << 30i32), 4);
+    assert_eq!(slot_count(memory, 0, 1 << 30i32), MAX_SLOTS);
 }
 
 #[test]
@@ -831,13 +831,13 @@ fn a_worktree_slot_server_idles_for_a_quarter_of_an_hour() {
 }
 
 #[test]
-fn a_16_cpu_30_gib_rules_dx_host_runs_two_lanes() {
+fn a_30_gib_rules_dx_host_runs_two_lanes_on_every_cpu() {
     let memory = 30u64 << 30i32;
     let reserved = DEFAULT_NESTED_BAZEL_SLOTS * BYTES_PER_NESTED_BAZEL;
-    let size = sizing(BuildSlots::Auto, memory, 16, reserved, BYTES_PER_SLOT).expect("auto");
+    let size = sizing(BuildSlots::Auto, memory, reserved, BYTES_PER_SLOT).expect("auto");
     assert_eq!((size.count, size.pool), (2, 3));
     let next = local_share(16, usable_memory(memory, reserved), 12 << 30i32, 2);
-    assert_eq!((next.cpus, next.memory_mb), (8, 4224));
+    assert_eq!((next.cpus, next.memory_mb), (16, 4224));
 }
 
 #[test]
@@ -1233,7 +1233,8 @@ fn share_report_counts_held_slots_read_only() {
     fs::write(holder_path(&dir, 0), "me").expect("holder");
     let busy = report(&get).expect("report");
     assert_eq!(busy.held, 1);
-    assert!(busy.next.cpus <= idle.next.cpus);
+    assert_eq!(busy.next.cpus, idle.next.cpus);
+    assert!(busy.next.memory_mb <= idle.next.memory_mb);
     assert!(!slot_path(&dir, 1).exists(), "the probe creates no slot");
 }
 
@@ -1540,12 +1541,12 @@ fn auto_sizing_matches_memory_sizing() {
         (2 << 30i32, 0),
         (19 << 30i32, 6 << 30i32),
     ] {
-        let count = slot_count(memory, 16, reserved, BYTES_PER_SLOT);
+        let count = slot_count(memory, reserved, BYTES_PER_SLOT);
         assert_eq!(
-            sizing(BuildSlots::Auto, memory, 16, reserved, BYTES_PER_SLOT),
+            sizing(BuildSlots::Auto, memory, reserved, BYTES_PER_SLOT),
             Some(Sizing {
                 count,
-                pool: slot_count(memory, 16, 0, BYTES_PER_SLOT),
+                pool: slot_count(memory, 0, BYTES_PER_SLOT),
             }),
             "{memory} {reserved}"
         );
@@ -1555,10 +1556,10 @@ fn auto_sizing_matches_memory_sizing() {
 #[test]
 fn count_sizing_keeps_the_reserve_width_above_n() {
     let memory = 30u64 << 30i32;
-    let size = |setting, reserved| sizing(setting, memory, 16, reserved, BYTES_PER_SLOT);
+    let size = |setting, reserved| sizing(setting, memory, reserved, BYTES_PER_SLOT);
     assert_eq!(size(count(2), 0), Some(Sizing { count: 2, pool: 2 }));
-    let width = slot_count(memory, 16, 0, BYTES_PER_SLOT)
-        - slot_count(memory, 16, 6 << 30i32, BYTES_PER_SLOT);
+    let width =
+        slot_count(memory, 0, BYTES_PER_SLOT) - slot_count(memory, 6 << 30i32, BYTES_PER_SLOT);
     assert_eq!(width, 1);
     assert_eq!(
         size(count(2), 6 << 30i32),
@@ -1642,7 +1643,7 @@ fn off_and_nested_runs_build_no_gate() {
 fn a_count_gate_waits_on_the_take_past_n() {
     let scratch = dx_test_scratch::scratch("dx-slots-count-wait-").unwrap();
     let dir = scratch.path().join("slots");
-    let size = sizing(count(2), 64 << 30, 16, 0, BYTES_PER_SLOT).expect("sizing");
+    let size = sizing(count(2), 64 << 30, 0, BYTES_PER_SLOT).expect("sizing");
     let gate = Gate::new(dir, size.count, "fill".to_owned(), false).reserving(size.pool);
     let (first, _, _) = take_gate(&gate);
     let (second, _, _) = take_gate(&gate);
@@ -2049,7 +2050,7 @@ fn a_dx_call_inside_a_bazel_test_takes_no_slot_when_all_are_full() {
     let scratch = dx_test_scratch::scratch("dx-slots-bazel-test-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
     let dir = scratch.path().join("dx").join("slots");
-    let count = slot_count(HOST.memory, HOST.cpus, 0, BYTES_PER_SLOT);
+    let count = slot_count(HOST.memory, 0, BYTES_PER_SLOT);
     let _held: Vec<Slot> = (0..count)
         .map(|index| acquire(&dir, count, &format!("tree-{index}"), &mut |_| {}).expect("fill"))
         .collect();
@@ -2084,7 +2085,7 @@ fn waiting_prints_one_line_and_one_json_notice() {
     let scratch = dx_test_scratch::scratch("dx-slots-notice-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
     let dir = scratch.path().join("dx").join("slots");
-    let count = slot_count(HOST.memory, HOST.cpus, 0, BYTES_PER_SLOT);
+    let count = slot_count(HOST.memory, 0, BYTES_PER_SLOT);
     let held: Vec<Slot> = (0..count)
         .map(|index| acquire(&dir, count, &format!("tree-{index}"), &mut |_| {}).expect("fill"))
         .collect();
@@ -2153,7 +2154,7 @@ fn update_holds_no_process_slot() {
     let scratch = dx_test_scratch::scratch("dx-slots-update-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
     let dir = scratch.path().join("dx").join("slots");
-    let count = slot_count(HOST.memory, HOST.cpus, 0, BYTES_PER_SLOT);
+    let count = slot_count(HOST.memory, 0, BYTES_PER_SLOT);
     let held: Vec<Slot> = (0..count)
         .map(|index| acquire(&dir, count, &format!("tree-{index}"), &mut |_| {}).expect("fill"))
         .collect();

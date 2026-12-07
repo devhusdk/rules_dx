@@ -616,7 +616,7 @@ impl Gate {
         let HostResources { memory, cpus } = host;
         let reserved = nested_reserve(workspace, env_get);
         let per_slot = slot_bytes(env_get);
-        let Sizing { count, pool } = sizing(setting, memory, cpus, reserved, per_slot)?;
+        let Sizing { count, pool } = sizing(setting, memory, reserved, per_slot)?;
         let read = rc::read_file;
         let read_user_rc =
             dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
@@ -638,9 +638,9 @@ impl Gate {
             default_roots,
         });
         let reclaim_in = workspace.to_path_buf();
-        let admission = admit::Limits::new(setting, memory, cpus, reserved, per_slot)
+        let admission = admit::Limits::new(setting, memory, reserved, per_slot)
             .map(|limits| (workspace.to_path_buf(), limits));
-        let lane = lane_hold(memory, cpus, per_slot);
+        let lane = lane_hold(memory, per_slot);
         Some(Self {
             admission,
             resources: Some(Resources {
@@ -649,7 +649,7 @@ impl Gate {
                 memory,
                 reserved,
                 scan: live_holds,
-                workers: lane_workers(memory, cpus, per_slot),
+                workers: lane_workers(memory, per_slot),
             }),
             warm,
             ..Self::new(dir, count, workspace.display().to_string(), json)
@@ -1234,26 +1234,19 @@ impl<W: Write> Write for AfterFirstLine<W> {
 /// Slot lane.
 #[inline]
 pub fn slot_lane(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> Option<Lane> {
-    let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    lease_for_dir(workspace).map(|_| {
-        Lane::new(
-            SLOT_MAX_IDLE_SECS,
-            u64::try_from(cpus).unwrap_or(1),
-            slot_bytes(env_get),
-        )
-    })
+    lease_for_dir(workspace).map(|_| Lane::new(SLOT_MAX_IDLE_SECS, slot_bytes(env_get)))
 }
 
-pub(crate) fn lane_heap(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
-    slot_heap_gib(Some(memory), cpus, lane_bytes).saturating_mul(1 << 30)
+pub(crate) fn lane_heap(memory: u64, lane_bytes: u64) -> u64 {
+    slot_heap_gib(Some(memory), lane_bytes).saturating_mul(1 << 30)
 }
 
-pub(crate) fn lane_workers(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
-    slot_budget(Some(memory), cpus, lane_bytes).worker_bytes()
+pub(crate) fn lane_workers(memory: u64, lane_bytes: u64) -> u64 {
+    slot_budget(Some(memory), lane_bytes).worker_bytes()
 }
 
-pub(crate) fn lane_hold(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
-    lane_heap(memory, cpus, lane_bytes).saturating_add(lane_workers(memory, cpus, lane_bytes))
+pub(crate) fn lane_hold(memory: u64, lane_bytes: u64) -> u64 {
+    lane_heap(memory, lane_bytes).saturating_add(lane_workers(memory, lane_bytes))
 }
 
 #[must_use]
@@ -1349,11 +1342,10 @@ pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<
 pub(crate) fn sizing(
     setting: BuildSlots,
     memory: u64,
-    cpus: u64,
     reserved: u64,
     lane_bytes: u64,
 ) -> Option<Sizing> {
-    let lanes = |nested| slot_count(memory, cpus, nested, lane_bytes);
+    let lanes = |nested| slot_count(memory, nested, lane_bytes);
     match setting {
         BuildSlots::Off => None,
         BuildSlots::Auto => {
@@ -1441,7 +1433,7 @@ pub(crate) fn local_share(
 ) -> dx_process::rc::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
     dx_process::rc::LocalShare::new(
-        (cpus / held).max(2),
+        cpus,
         (usable.saturating_sub(holds) / held / (1 << 20)).max(1 << 10),
     )
 }
@@ -1459,13 +1451,13 @@ pub fn share_report(
     let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     let cpus = u64::try_from(cpus).unwrap_or(1);
     let lane_bytes = slot_bytes(env_get);
-    let size = sizing(setting, memory, cpus, reserved, lane_bytes)?;
+    let size = sizing(setting, memory, reserved, lane_bytes)?;
     let others = held_lanes(&dir, 0..size.count, usize::MAX);
     let holds = lane_holds(
-        &live_holds(memory, reserved > 0, lane_workers(memory, cpus, lane_bytes)),
+        &live_holds(memory, reserved > 0, lane_workers(memory, lane_bytes)),
         workspace,
         &others,
-        lane_hold(memory, cpus, lane_bytes),
+        lane_hold(memory, lane_bytes),
     );
     Some(ShareReport {
         held: others.len(),

@@ -1,7 +1,7 @@
 load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/testdata:real_aspect_subject.bzl", "real_docs_shard_files")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -23,6 +23,28 @@ real_docs_shard_files(
     testonly = True,
     group = "srcs_manifest",
     target = "//tools/docs/rust/fixture:docs_fixture",
+)
+
+rust_binary(
+    name = "rustdoc_relativize",
+    srcs = ["rustdoc_relativize.rs"],
+    crate_name = "rustdoc_relativize",
+    crate_root = "rustdoc_relativize.rs",
+)
+
+rust_test(
+    name = "rustdoc_relativize_test",
+    size = "small",
+    crate = ":rustdoc_relativize",
+)
+
+rust_test(
+    name = "rustdoc_json_paths_test",
+    size = "small",
+    srcs = ["rustdoc_json_paths_test.rs"],
+    data = [":fixture_rustdoc_json"],
+    env = {"DX_FIXTURE_RUSTDOC": "$(rootpath :fixture_rustdoc_json)"},
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(

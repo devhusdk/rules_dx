@@ -4,7 +4,7 @@ use std::env;
 use std::error::Error;
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut stdout = io::stdout();
@@ -23,11 +23,20 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let compiler = cc::Build::new().get_compiler();
     let out_dir = PathBuf::from(env::var("OUT_DIR")?);
+    // The sandbox that holds the execution root differs between runs; the path below it does not.
+    let exec_root = out_dir
+        .ancestors()
+        .find(|ancestor| ancestor.file_name().is_some_and(|name| name == "bazel-out"))
+        .and_then(Path::parent);
+    let found = compiler.path();
+    let compiler_path = exec_root
+        .and_then(|root| found.strip_prefix(root).ok())
+        .unwrap_or(found);
     fs::write(
         out_dir.join("cc_probe.rs"),
         format!(
             "/// Path of the C compiler the build script found.\npub const CC_PATH: &str = {:?};\n",
-            compiler.path().display().to_string()
+            compiler_path.display().to_string()
         ),
     )?;
     Ok(())

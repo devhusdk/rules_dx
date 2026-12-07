@@ -40,7 +40,7 @@ mod tests {
 
     #[test]
     fn compiler_is_the_selected_toolchain() {
-        assert!(!CC_PATH.starts_with("/usr/"), "{CC_PATH}");
+        assert!(!CC_PATH.starts_with('/'), "{CC_PATH}");
         assert!(!["cc", "gcc", "c++"].contains(&CC_PATH), "{CC_PATH}");
     }
 }

@@ -136,7 +136,7 @@ def _fsc_impl(target, ctx):
         mnemonic = "FSharpFsc",
         progress_message = "fsc diagnostics %{label}",
         executable = ctx.executable._capture,
-        arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--", wrapper.path, runtime.path, fsc.path, args],
+        arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--", wrapper.path, runtime.path, fsc.path, args],
         inputs = inputs,
         outputs = [log, status, out_tree],
         env = {"DOTNET_CLI_HOME": runtime.dirname},

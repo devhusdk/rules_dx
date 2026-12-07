@@ -7,12 +7,17 @@ use core::iter;
 use dx_output::{OutputMode, Threshold};
 use dx_testing::cli::strings;
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 9] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
         "--lint-scope",
         &["--affected", "--lint-scope=closure"],
         &["lint", "check"],
+    ),
+    (
+        "--plan-only",
+        &["--affected", "--plan-only"],
+        &["build", "test", "coverage", "check"],
     ),
     ("--online", &["--online"], &["lint"]),
     ("--platforms", &["--platforms=linux_x86_64"], &["lint"]),

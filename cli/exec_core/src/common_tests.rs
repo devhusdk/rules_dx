@@ -182,8 +182,8 @@ fn actions_line_formats_action_counts() {
         local: 4,
         ..ActionCounts::default()
     };
-    tally.record(counts.clone());
-    tally.record(counts);
+    tally.record(&counts);
+    tally.record(&counts);
     print_actions(OutputMode::Json, &tally, &mut err);
     print_actions(OutputMode::Text { quiet: true }, &tally, &mut err);
     assert!(err.is_empty(), "{err:?}");
@@ -1316,4 +1316,61 @@ fn temp_path_not_utf8_names_the_variable() {
     let message = temp_path_not_utf8();
     assert!(message.contains("not UTF-8"), "{message}");
     assert!(message.contains(var), "{message}");
+}
+
+#[test]
+fn wall_time_scales_from_seconds_to_hours() {
+    let at = |millis| wall_time(Duration::from_millis(millis));
+    assert_eq!(at(300), "0.3s");
+    assert_eq!(at(12_340), "12.3s");
+    assert_eq!(at(134_000), "2m14s");
+    assert_eq!(at(3_723_000), "1h02m03s");
+}
+
+#[test]
+fn phase_line_adds_the_process_summary_when_there_is_one() {
+    let counts = ActionCounts {
+        process_kinds: [("remote cache hit", 3), ("linux-sandbox", 1)]
+            .map(|(kind, count)| (kind.to_owned(), count))
+            .into(),
+        process_total: 4,
+        ..ActionCounts::default()
+    };
+    let elapsed = Duration::from_secs(134);
+    assert_eq!(
+        phase_line("test", elapsed, Some(&counts)),
+        "dx: phase test: 2m14s, 4 processes: 3 remote cache hit, 1 linux-sandbox"
+    );
+    assert_eq!(phase_line("lint", elapsed, None), "dx: phase lint: 2m14s");
+}
+
+#[test]
+fn print_phase_splits_the_tally_per_phase_and_shows_the_url_once() {
+    let tally = ActionTally::default();
+    tally.record_bes_url("https://bes.example/invocation/a".to_owned());
+    tally.record_bes_url("https://bes.example/invocation/b".to_owned());
+    tally.record(&ActionCounts {
+        process_kinds: [("local".to_owned(), 2)].into(),
+        process_total: 2,
+        ..ActionCounts::default()
+    });
+    let mut first = Vec::new();
+    let output = OutputMode::Text { quiet: false };
+    let phase =
+        |err: &mut Vec<u8>| print_phase(output, &tally, ("build", Duration::from_secs(1)), err);
+    assert_eq!(
+        phase(&mut first).map(|counts| counts.process_total),
+        Some(2)
+    );
+    let mut second = Vec::new();
+    assert_eq!(phase(&mut second), None);
+    assert_eq!(
+        String::from_utf8(first).expect("utf8"),
+        "dx: BES results: https://bes.example/invocation/a\ndx: phase build: 1.0s, 2 processes: 2 local\n"
+    );
+    assert_eq!(
+        String::from_utf8(second).expect("utf8"),
+        "dx: phase build: 1.0s\n"
+    );
+    assert_eq!(tally.total().map(|counts| counts.process_total), Some(2));
 }

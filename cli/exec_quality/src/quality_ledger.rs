@@ -61,7 +61,7 @@ fn keys(
         .origins
         .iter()
         .filter_map(|origin| {
-            let parsed = Label::parse(&origin.target)?;
+            let parsed = Label::parse(&origin.producer).or_else(|| Label::parse(&origin.target))?;
             Some(Key {
                 host: host_of(origin, hosts, by_configuration)?.clone(),
                 lint: lint.clone(),
@@ -324,6 +324,25 @@ mod tests {
             .find(|entry| entry.severity == Severity::Error)
             .expect("a summary finding");
         assert_eq!(summary.path.as_deref(), Some("clippy_debt.json"));
+    }
+
+    #[test]
+    fn an_alias_is_held_to_the_ledger_of_the_target_that_produced_the_finding() {
+        let ledger = r#"{"linux_x86_64": {"lib": {"clippy::unwrap_in_result": 1}}}"#;
+        let aliased = |count: usize| {
+            (0..count)
+                .map(|index| {
+                    let alias = Origin {
+                        configuration: None,
+                        producer: "@@//pkg:lib".to_owned(),
+                        target: "//:app".to_owned(),
+                    };
+                    finding(&format!("m{index}"), vec![alias])
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(Some(ledger), &[LINUX], aliased(1)), Vec::new());
+        assert_eq!(run(Some(ledger), &[LINUX], aliased(2)).len(), 3);
     }
 
     #[test]

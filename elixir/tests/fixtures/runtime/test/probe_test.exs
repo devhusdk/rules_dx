@@ -8,7 +8,7 @@ defmodule DxRuntimeProbeTest do
 
   test "loads the app from its compiled ebin" do
     assert Application.load(:dx_runtime_probe) == :ok
-    assert Application.spec(:dx_runtime_probe, :modules) == [DxRuntimeProbe]
+    assert Enum.sort(Application.spec(:dx_runtime_probe, :modules)) == [DxRuntimeProbe, DxRuntimeProbe.Paths, DxRuntimeProbe.Versioned]
     ebin = Application.app_dir(:dx_runtime_probe, "ebin")
     assert File.exists?(Path.join(ebin, "Elixir.DxRuntimeProbe.beam"))
   end
@@ -17,5 +17,18 @@ defmodule DxRuntimeProbeTest do
     elixir = System.find_executable("elixir")
     assert elixir =~ "dx_elixir/bin/elixir"
     assert :code.root_dir() |> to_string() |> String.contains?("dx_erlang_toolchains__")
+  end
+
+  test "records source paths relative to the workspace" do
+    assert DxRuntimeProbe.source_file() == "elixir/tests/fixtures/runtime/lib/dx_runtime_probe.ex"
+    assert DxRuntimeProbe.source_dir() == "elixir/tests/fixtures/runtime/lib"
+  end
+
+  test "keeps an explicit @vsn" do
+    assert DxRuntimeProbe.Versioned.module_info(:attributes)[:vsn] == ["2.1"]
+  end
+
+  test "interpolated paths still carry the build directory" do
+    assert DxRuntimeProbe.Paths.data("x") =~ "/execroot/"
   end
 end

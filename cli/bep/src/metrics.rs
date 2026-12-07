@@ -76,6 +76,62 @@ where
     found
 }
 
+/// The BES results URL of the build, such as `https://app.example.com/invocation/<uuid>`.
+///
+/// Built from the `--bes_results_url` flag and the invocation id, and only when a
+/// `--bes_backend` is set. Header flags are never read.
+#[must_use]
+#[inline]
+pub fn collect_bes_url<R>(reader: R) -> Option<String>
+where
+    R: BufRead,
+{
+    let mut uuid = None;
+    let mut results_url = None;
+    let mut backend = false;
+    for line in crate::readable_lines(reader) {
+        let started = line.contains("\"started\"");
+        if !started && !line.contains("\"optionsParsed\"") {
+            continue;
+        }
+        let Ok(event) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if started && event.pointer("/id/started").is_some() {
+            uuid = event
+                .pointer("/started/uuid")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned);
+        }
+        if let Some(flags) = event
+            .pointer("/optionsParsed/cmdLine")
+            .and_then(Value::as_array)
+        {
+            for flag in flags.iter().filter_map(Value::as_str) {
+                if let Some(value) = flag.strip_prefix("--bes_backend=") {
+                    backend = !value.is_empty();
+                }
+                if let Some(value) = flag.strip_prefix("--bes_results_url=") {
+                    results_url = Some(value.to_owned());
+                }
+            }
+            // `started` and `optionsParsed` open the stream, so the rest is not read.
+            if uuid.is_some() {
+                break;
+            }
+        }
+    }
+    let base = results_url.filter(|url| backend && is_plain_url(url))?;
+    Some(format!("{}/{}", base.trim_end_matches('/'), uuid?))
+}
+
+fn is_plain_url(url: &str) -> bool {
+    (url.starts_with("https://") || url.starts_with("http://"))
+        && !url.contains(['@', '?', '#'])
+        && !url.contains(char::is_whitespace)
+}
+
 /// Collect bytes received.
 #[must_use]
 #[inline]
@@ -234,6 +290,8 @@ mod tests {
 
     const FULL: &str = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"12","actionsExecuted":"13","runnerCount":[{"name":"total","count":13},{"name":"internal","count":4},{"name":"disk cache hit","count":2,"execKind":"Remote"},{"name":"remote cache hit","count":3,"execKind":"Remote"},{"name":"linux-sandbox","count":4}],"actionCacheStatistics":{"hits":5,"misses":9}}},"lastMessage":true}"#;
 
+    const STARTED: &str = r#"{"id":{"started":{}},"started":{"uuid":"abc-123"}}"#;
+
     fn collect(lines: &[&str]) -> Option<ActionSummary> {
         collect_action_summary(lines.join("\n").as_bytes())
     }
@@ -260,6 +318,73 @@ mod tests {
                 remote_cache_hits: 3,
             })
         );
+    }
+
+    fn options(flags: &[&str]) -> String {
+        serde_json::json!({"id": {"optionsParsed": {}}, "optionsParsed": {"cmdLine": flags}})
+            .to_string()
+    }
+
+    fn bes_url(flags: &[&str]) -> Option<String> {
+        collect_bes_url([STARTED, &options(flags)].join("\n").as_bytes())
+    }
+
+    #[test]
+    fn bes_url_joins_the_results_url_and_invocation_id() {
+        let flags = [
+            "--bes_backend=grpcs://bes.example.com",
+            "--bes_header=x-api-key=hunter2",
+            "--bes_results_url=https://app.example.com/invocation/",
+        ];
+        assert_eq!(
+            bes_url(&flags).as_deref(),
+            Some("https://app.example.com/invocation/abc-123")
+        );
+    }
+
+    #[test]
+    fn bes_url_joins_with_exactly_one_slash() {
+        let backend = "--bes_backend=grpcs://bes.example.com";
+        for base in ["https://app.example.com/i", "https://app.example.com/i//"] {
+            let flag = format!("--bes_results_url={base}");
+            assert_eq!(
+                bes_url(&[backend, &flag]).as_deref(),
+                Some("https://app.example.com/i/abc-123"),
+                "{base}"
+            );
+        }
+    }
+
+    #[test]
+    fn bes_url_stops_reading_after_the_options_event() {
+        let flags = [
+            "--bes_backend=grpcs://bes.example.com",
+            "--bes_results_url=https://app.example.com/i/",
+        ];
+        let late = options(&["--bes_results_url=https://evil.example.com/"]);
+        let stream = [STARTED, &options(&flags), &late].join("\n");
+        assert_eq!(
+            collect_bes_url(stream.as_bytes()).as_deref(),
+            Some("https://app.example.com/i/abc-123")
+        );
+    }
+
+    #[test]
+    fn bes_url_needs_a_backend_a_plain_url_and_an_invocation_id() {
+        let url = "--bes_results_url=https://app.example.com/invocation/";
+        assert_eq!(bes_url(&[url]), None);
+        assert_eq!(bes_url(&["--bes_backend=", url]), None);
+        let backend = "--bes_backend=grpcs://bes.example.com";
+        assert_eq!(bes_url(&[backend]), None);
+        for secret in [
+            "--bes_results_url=https://user:pw@app.example.com/i/",
+            "--bes_results_url=https://app.example.com/i/?key=hunter2",
+            "--bes_results_url=file:///tmp/",
+        ] {
+            assert_eq!(bes_url(&[backend, secret]), None, "{secret}");
+        }
+        let no_id = collect_bes_url(options(&[backend, url]).as_bytes());
+        assert_eq!(no_id, None);
     }
 
     fn bep_with_runners(runners: &str) -> String {

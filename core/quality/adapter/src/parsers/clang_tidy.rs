@@ -41,10 +41,13 @@ fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str
     if let Some(file) = files.iter().copied().find(|candidate| *candidate == path) {
         return Some(file);
     }
-    if !is_absolute(path) {
-        return None;
-    }
     let normalized = path.replace('\\', "/");
+    if !is_absolute(path) {
+        return files
+            .iter()
+            .copied()
+            .find(|candidate| candidate.replace('\\', "/") == normalized);
+    }
     files.iter().copied().find(|candidate| {
         !candidate.starts_with('/')
             && normalized.ends_with(&format!("/{}", candidate.replace('\\', "/")))
@@ -167,6 +170,18 @@ mod tests {
     use super::*;
 
     const DIRTY: &str = "cc/tests/fixtures/clang_tidy/Sample.c:4:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
+
+    #[test]
+    fn a_relative_path_with_backslashes_matches_the_owned_file() {
+        let found = parse_clang_tidy(
+            b"cc\\tests\\a.cc:4:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n",
+            Some(0i32),
+            &["cc/tests/a.cc"],
+        )
+        .expect("parsed");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].file, "cc/tests/a.cc");
+    }
 
     #[test]
     fn clang_tidy_reports_text_diagnostics() {

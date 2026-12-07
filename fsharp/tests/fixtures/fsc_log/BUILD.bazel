@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
+load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs", "fsc_out")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//fsharp:defs.bzl", "fsharp_library")
 
 package(
@@ -20,6 +21,18 @@ real_source_target(
 fsc_logs(
     name = "unused_logs",
     dep = ":fsc_log",
+)
+
+fsc_out(
+    name = "unused_out",
+    dep = ":fsc_log_upstream",
+)
+
+rebuilt_identical_test(
+    name = "fsc_out_identical_test",
+    size = "small",
+    target = ":unused_out",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 rust_test(

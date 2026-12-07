@@ -108,11 +108,11 @@ def _fsc_impl(target, ctx):
     langversion = attrs.langversion if attrs.langversion != "" else toolchain.dotnetinfo.fsharp_default_version
     if langversion:
         args.add("--langversion:" + langversion)
+    args.add("--debug-")
     if debug:
-        args.add_all(["--debug+", "--optimize-", "--define:TRACE", "--define:DEBUG", "--tailcalls-"])
+        args.add_all(["--optimize-", "--define:TRACE", "--define:DEBUG", "--tailcalls-"])
     else:
-        args.add_all(["--debug-", "--optimize+", "--define:TRACE", "--define:RELEASE"])
-    args.add("--debug:portable")
+        args.add_all(["--optimize+", "--define:TRACE", "--define:RELEASE"])
     args.add("%s/%s.dll" % (out_tree.path, assembly_name), format = "--out:%s")
     args.add_all(depset(transitive = [framework_files, refs]), format_each = "-r:%s")
     args.add_all(ctx.rule.files.srcs)
@@ -143,7 +143,7 @@ def _fsc_impl(target, ctx):
         resource_set = dx_heavy_resources,
         toolchain = _TOOLCHAIN,
     )
-    return [FscInfo(logs = [log], statuses = [status], tfms = [tfm])]
+    return [FscInfo(logs = [log], statuses = [status], tfms = [tfm]), OutputGroupInfo(dx_fsc_out = [out_tree])]
 
 fsc_aspect = aspect(
     implementation = _fsc_impl,

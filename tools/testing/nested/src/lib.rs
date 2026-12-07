@@ -550,11 +550,8 @@ mod tests {
         let lines: Vec<&str> = run.stdout.lines().collect();
         assert!(lines.contains(&"KEEP=1"), "{}", run.stdout);
         let wrapper_dir = server.home().join("bin");
-        assert!(
-            lines.contains(&format!("PATH={}:/custom", wrapper_dir.display()).as_str()),
-            "{}",
-            run.stdout
-        );
+        let want = search_path(&[&wrapper_dir, Path::new("/custom")]);
+        assert!(lines.contains(&want.as_str()), "{}", run.stdout);
         assert!(
             !lines.iter().any(|line| line.starts_with("TEST_")),
             "{}",
@@ -570,7 +567,7 @@ mod tests {
         let command = server.command(&probe(), &[]).expect("command");
         let run = capture(command, "env");
         let lines: Vec<&str> = run.stdout.lines().collect();
-        let want_path = format!("PATH={}:/dx_no_path", server.home().join("bin").display());
+        let want_path = search_path(&[&server.home().join("bin"), Path::new(NO_PATH)]);
         let want_home = format!("HOME={}", server.home().join("home").display());
         assert!(lines.contains(&want_path.as_str()), "{}", run.stdout);
         assert!(lines.contains(&want_home.as_str()), "{}", run.stdout);
@@ -587,12 +584,18 @@ mod tests {
             .expect("command");
         let run = capture(command, "env");
         let wrapper_dir = server.home().join("bin");
-        let want = format!("PATH={}:{}:/custom", front.display(), wrapper_dir.display());
+        let want = search_path(&[&front, &wrapper_dir, Path::new("/custom")]);
         assert!(
             run.stdout.lines().any(|line| line == want),
             "{}",
             run.stdout
         );
+    }
+
+    fn search_path(dirs: &[&Path]) -> String {
+        let system = HOST_SYSTEM_DIRS.iter().map(Path::new);
+        let joined = env::join_paths(dirs.iter().copied().chain(system)).expect("join");
+        format!("PATH={}", joined.to_string_lossy())
     }
 
     fn stand_in(workspace: &Path) -> Child {
@@ -1251,7 +1254,9 @@ const STRIPPED: &[&str] = &[
 ];
 
 #[cfg(target_os = "macos")]
-const MACOS_SYSTEM_DIRS: [&str; 2] = ["/usr/bin", "/bin"];
+const HOST_SYSTEM_DIRS: &[&str] = &["/usr/bin", "/bin"];
+#[cfg(not(target_os = "macos"))]
+const HOST_SYSTEM_DIRS: &[&str] = &[];
 
 /// Names the environment variable that makes the shim watch an owner pid instead of running Bazel.
 const REAP_ENV: &str = "DX_NESTED_REAP";
@@ -2615,8 +2620,7 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
     if let Ok(system) = dx_os_sys::win32::system_dirs() {
         dirs.extend(system);
     }
-    #[cfg(target_os = "macos")]
-    dirs.extend(MACOS_SYSTEM_DIRS.iter().map(PathBuf::from));
+    dirs.extend(HOST_SYSTEM_DIRS.iter().map(PathBuf::from));
     if let Ok(joined) = env::join_paths(dirs) {
         let _path = command.env("PATH", joined);
     }

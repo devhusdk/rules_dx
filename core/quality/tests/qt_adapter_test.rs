@@ -6,7 +6,7 @@ use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use std::path::{Path, PathBuf};
 
-use quality_adapter::commands::{Invocation, qmlformat_check, qmlformat_fix, qmllint_check};
+use quality_commands::commands::{Invocation, qmlformat_check, qmlformat_fix, qmllint_check};
 
 const CLEAN: &str = "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n";
 

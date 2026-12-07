@@ -591,7 +591,9 @@ fn split_stage_in(
             .make_archives
             .extend(made.archives.iter().cloned());
         step.command.make_copies.extend(made.copies.iter().cloned());
-        step.command.make_extracts.extend(made.extracts.iter().cloned());
+        step.command
+            .make_extracts
+            .extend(made.extracts.iter().cloned());
         step.command.outputs.extend(made.outputs.iter().cloned());
         step.command.make_files.extend(made_configs.iter().cloned());
         stage.checks.push(step);

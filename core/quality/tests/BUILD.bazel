@@ -43,6 +43,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
         "//tools/testing:dx_testing",
     ],
 )
@@ -72,6 +73,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
         "//tools/testing:dx_testing",
     ],
 )

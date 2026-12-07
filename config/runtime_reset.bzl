@@ -1,7 +1,9 @@
 """Settings the llvm runtime transitions reset to their defaults, and a value targets carry for each, since no runtime reads them."""
 
+load(":tool_defaults.bzl", "TOOL_DEFAULTS")
+
 RUNTIME_RESET_SETTINGS = {
-    Label("//config:tool_govet"): str(Label("@dx_prebuilt//:dx_govet")),
+    Label("//config:tool_govet"): str(Label(TOOL_DEFAULTS["tool_govet"])),
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "",
     Label("//cuda:gpu_driver"): "",

@@ -15,7 +15,9 @@ const SEVERITIES: [(&str, Option<ToolSeverity>); 5] = [
 pub(super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSeverity>, &str)> {
     let (at, word, severity) = SEVERITIES
         .iter()
-        .filter_map(|pair| { let word = &pair.0; let severity = &pair.1;
+        .filter_map(|pair| {
+            let word = &pair.0;
+            let severity = &pair.1;
             let marker = format!(": {word}: ");
             line.find(&marker).map(|at| (at, marker.len(), *severity))
         })
@@ -58,7 +60,9 @@ pub(super) fn locate<'input>(
     {
         return Some((owned, line_no, column, message.to_owned()));
     }
-    let (outer, outer_line) = included_from.iter().find_map(|pair| { let path = &pair.0; let at = &pair.1;
+    let (outer, outer_line) = included_from.iter().find_map(|pair| {
+        let path = &pair.0;
+        let at = &pair.1;
         let rel = path.strip_prefix("./").unwrap_or(path);
         files
             .iter()

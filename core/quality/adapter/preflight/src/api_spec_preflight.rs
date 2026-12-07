@@ -180,11 +180,7 @@ fn version_ok(value: &str, majors: &[&str]) -> bool {
 }
 
 fn root_problem(keys: &[(String, Option<String>)]) -> Option<String> {
-    let find = |name: &str| {
-        keys.iter()
-            .find(|pair| pair.0 == name)
-            .map(|pair| &pair.1)
-    };
+    let find = |name: &str| keys.iter().find(|pair| pair.0 == name).map(|pair| &pair.1);
     if find("swagger").is_some() {
         return Some(
             "Swagger 2.0 is not supported: convert the document to OpenAPI 3.0, 3.1 or 3.2"

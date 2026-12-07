@@ -3226,6 +3226,8 @@ crate.from_cargo(
         "//cli/codegen_shard:Cargo.toml",
         "//cli/generation_result:Cargo.toml",
         "//core/quality/adapter:Cargo.toml",
+        "//core/quality/adapter/commands:Cargo.toml",
+        "//core/quality/adapter/preflight:Cargo.toml",
         "//javascript/private/quality/launcher:Cargo.toml",
         "//core/quality/manifest:Cargo.toml",
         "//core/quality/markdown:Cargo.toml",

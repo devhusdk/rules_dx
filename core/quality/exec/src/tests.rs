@@ -1579,7 +1579,7 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         Root::execroot("/x"),
         Root::short_tmp("/t"),
     ];
-    let cases: [TokenCase<'_>; 9] = [
+    let cases: [TokenCase<'_>; 10] = [
         (
             &windows,
             &windows_replay,
@@ -1635,6 +1635,13 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
             "no root here",
             "no root here",
             "no root here",
+        ),
+        (
+            &unix,
+            &unix_replay,
+            "/e/execroot/_main2/a /b/execroot/_mainline:/tmp/dxtmp-10 /b/execroot/_main:/tmp/dxtmp-1",
+            "/e/execroot/_main2/a /b/execroot/_mainline:/tmp/dxtmp-10 ${execroot}:${short_tmp}",
+            "/e/execroot/_main2/a /b/execroot/_mainline:/tmp/dxtmp-10 /x:/t",
         ),
         (
             &[],
@@ -1719,8 +1726,8 @@ fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
 #[test]
 fn a_capture_names_the_exec_root_its_real_copy_and_the_short_tmp_only_by_token() {
     let root = temp("capture-roots");
-    let exec_root = root.join("sandbox").join("execroot");
-    let real = root.join("execroot");
+    let exec_root = root.join("sandbox/1/execroot/_main");
+    let real = root.join("out/execroot/_main");
     for dir in [&exec_root, &real] {
         fs::create_dir_all(dir.join("bin")).expect("bin");
     }
@@ -1780,4 +1787,35 @@ fn a_capture_names_the_exec_root_its_real_copy_and_the_short_tmp_only_by_token()
     let json = capture.to_json();
     assert!(!json.contains(root.to_str().expect("utf8")), "{json}");
     assert!(!json.contains(SHORT_PREFIX), "{json}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
+    let root = temp("external-tool");
+    let exec_root = root.join("sandbox/1/execroot/_main");
+    let repo = root.join("out/external/repo");
+    fs::create_dir_all(exec_root.join("external")).expect("external");
+    fs::create_dir_all(repo.join("bin")).expect("bin");
+    spawn::copy_executable(Path::new(&fake_tool()), &repo.join("bin").join("tool"))
+        .expect("copy tool");
+    symlink(&repo, exec_root.join("external").join("repo")).expect("symlink");
+    let parent = root.join("scratch");
+    fs::create_dir_all(&parent).expect("scratch parent");
+    let output = root.join("out/execroot/_main/bazel-out/x");
+    let output_text = output.to_str().expect("utf8").to_owned();
+    let mut echo = running(vec![
+        format!("{EXECROOT}/external/repo/bin/tool"),
+        "echo".to_owned(),
+        output_text.clone(),
+    ]);
+    echo.resolve_program = true;
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(echo)];
+    let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+    let capture = execute(&planned, &exec_root, &parent, Duration::from_secs(60)).expect("execute");
+    assert_eq!(
+        String::from_utf8_lossy(&capture.runs[0].stdout).trim_end(),
+        output_text
+    );
 }

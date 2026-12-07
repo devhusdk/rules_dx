@@ -181,8 +181,30 @@ pub fn tokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
     }
     pairs.sort_by_key(|pair| Reverse(pair.0.len()));
     pairs.iter().fold(bytes.to_vec(), |text, pair| {
-        replaced(&text, &pair.0, &pair.1)
+        root_replaced(&text, pair.0.as_bytes(), pair.1.as_bytes())
     })
+}
+
+fn root_replaced(bytes: &[u8], root: &[u8], token: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    while let Some((first, tail)) = rest.split_first() {
+        match rest.strip_prefix(root) {
+            Some(after) if after.first().is_none_or(|&next| ends_root(next)) => {
+                out.extend_from_slice(token);
+                rest = after;
+            }
+            _ => {
+                out.push(*first);
+                rest = tail;
+            }
+        }
+    }
+    out
+}
+
+const fn ends_root(next: u8) -> bool {
+    matches!(next, b'/' | b'\\' | b'"' | b'\'' | b'`' | b':' | b';') || next.is_ascii_whitespace()
 }
 
 /// Returns captured tool output with the tokens of [`tokenized`] replaced by the roots of this run.

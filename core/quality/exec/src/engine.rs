@@ -930,6 +930,14 @@ fn real_roots(
         .into_iter()
         .chain(command.path_tools.iter().map(|helper| &helper.binary))
         .chain(&named);
+    let tail: PathBuf = exec_root
+        .components()
+        .rev()
+        .take(2)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     let mut dirs = Vec::new();
     let mut found = |dir: &Path| {
         if dir != exec_root
@@ -955,6 +963,7 @@ fn real_roots(
         let canonical = without_verbatim(resolved);
         if canonical.ends_with(rel)
             && let Some(dir) = canonical.ancestors().nth(rel.components().count())
+            && dir.ends_with(&tail)
         {
             found(dir);
         }

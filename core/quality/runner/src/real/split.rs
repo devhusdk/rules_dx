@@ -156,6 +156,7 @@ impl Replay {
                 let roots = [
                     Root::scratch(root),
                     Root::execroot(text(tool_id, cwd.as_os_str())?),
+                    Root::short_tmp(root),
                 ];
                 restore_files(tool_id, &run, &roots)?;
                 return Ok(ChildOutput {

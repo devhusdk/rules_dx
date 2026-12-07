@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::fs;
 
 #[test]
-fn replay_restores_the_scratch_and_exec_roots_a_capture_names_by_token() {
+fn replay_restores_every_root_a_capture_names_by_token() {
     let scratch = dx_test_scratch::scratch("replay-roots").expect("scratch");
     let root = scratch.path().to_str().expect("utf8").to_owned();
     let cwd = env::current_dir().expect("cwd");
@@ -14,7 +14,8 @@ fn replay_restores_the_scratch_and_exec_roots_a_capture_names_by_token() {
     let mut run = Run::default();
     run.args = vec![format!("{SCRATCH}/a.txt")];
     run.code = Some(1i32);
-    run.stdout = format!("{SCRATCH}/a.txt uses {EXECROOT}/bin/tool\n").into_bytes();
+    run.stdout =
+        format!("{SCRATCH}/a.txt uses {EXECROOT}/bin/tool in ${{short_tmp}}/s\n").into_bytes();
     run.stderr = br#"{"jar":"${execroot_json}/x.jar"}"#.to_vec();
     run.files = BTreeMap::from([(
         format!("{SCRATCH}/out/report.json"),
@@ -31,7 +32,7 @@ fn replay_restores_the_scratch_and_exec_roots_a_capture_names_by_token() {
     assert_eq!(out.code, Some(1i32));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        format!("{root}/a.txt uses {exec_root}/bin/tool\n")
+        format!("{root}/a.txt uses {exec_root}/bin/tool in {root}/s\n")
     );
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),

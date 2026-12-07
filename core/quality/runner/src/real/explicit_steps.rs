@@ -134,6 +134,17 @@ fn trivy_steps(
             input.scratch_root.join(OCI_LAYOUT_DIR_REL).as_os_str(),
         )?,
     ));
+    made.files.push((
+        tokenized(
+            TOOL,
+            root,
+            input
+                .scratch_root
+                .join(commands::TRIVY_IMAGE_IGNORE_REL)
+                .as_os_str(),
+        )?,
+        tokenized(TOOL, root, OsStr::new(commands::TRIVY_IMAGE_IGNORE_BODY))?,
+    ));
     let cache = input.scratch_root.join("dx-trivy-cache");
     Ok(vec![commands::trivy_image_config_check(
         &input.tool.binary,

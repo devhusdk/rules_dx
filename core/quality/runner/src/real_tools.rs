@@ -6117,6 +6117,11 @@ fn unsafe_fixes_reach_the_fixers_only_on_request() {
         .expect("unsafe ansible-lint fix");
 }
 
+fn read_text(path: &Path) -> String {
+    use std::fs;
+    fs::read_to_string(path).expect("ignore file")
+}
+
 fn trivy_image_config_tool(
     argv: &[OsString],
     cwd: &Path,
@@ -6128,16 +6133,26 @@ fn trivy_image_config_tool(
     let layout = argv.last().expect("layout").to_string_lossy().into_owned();
     assert!(!Path::new(&layout).is_absolute(), "{layout}");
     assert!(cwd.join(&layout).join("oci-layout").is_file(), "{layout}");
+    let path = argv
+        .iter()
+        .skip_while(|arg| *arg != "--ignorefile")
+        .nth(1)
+        .expect("ignorefile path");
+    let ignored = read_text(&cwd.join(path));
+    let misconfigurations: Vec<_> = [
+        ("DS-0002", "Image user should not be 'root'", "HIGH"),
+        ("DS-0026", "No HEALTHCHECK defined", "LOW"),
+    ]
+    .into_iter()
+    .filter(|check| !ignored.lines().any(|line| line == check.0))
+    .map(|check| serde_json::json!({"ID": check.0, "Title": check.1, "Severity": check.2}))
+    .collect();
     let report = serde_json::json!({
         "SchemaVersion": 2,
         "Results": [{
             "Target": layout,
             "Class": "config",
-            "Misconfigurations": [{
-                "ID": "DS-0002",
-                "Title": "Image user should not be 'root'",
-                "Severity": "HIGH",
-            }],
+            "Misconfigurations": misconfigurations,
         }],
     });
     Ok(ChildOutput {

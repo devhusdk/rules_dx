@@ -1,6 +1,4 @@
-use quality_adapter::commands;
 use quality_adapter::json_schema::{self, Filetype, declared_schema};
-use quality_adapter::launch::{LaunchError, ResolvedTool};
 use quality_adapter::parsers::biome::{parse_biome_format, parse_biome_lint};
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
@@ -15,6 +13,8 @@ use quality_adapter::parsers::taplo::{
 };
 use quality_adapter::parsers::tombi::parse_tombi;
 use quality_adapter::parsers::vale::parse_vale;
+use quality_commands::commands;
+use quality_commands::launch::{LaunchError, ResolvedTool};
 
 use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};

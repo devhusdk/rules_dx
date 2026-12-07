@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::exec::{MirrorContents, MirrorFile};
+use quality_commands::exec::{MirrorContents, MirrorFile};
 
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
@@ -671,7 +671,7 @@ mod semanticdb_tests {
     #[test]
     fn scalafix_classpath_is_repeatable_on_one_scratch() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let scratch = quality_adapter::exec::Scratch::create(dir.path()).expect("scratch");
+        let scratch = quality_commands::exec::Scratch::create(dir.path()).expect("scratch");
         let rel = "dx-scalafix/owned/a.jar";
         let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
         let target = scratch.root().join(rel);

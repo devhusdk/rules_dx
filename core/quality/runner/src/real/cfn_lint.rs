@@ -3,7 +3,8 @@ use quality_adapter::parsers::common::FileFinding;
 use std::path::Path;
 
 use quality_adapter::cloudformation_preflight::{self, Problem};
-use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands};
+use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_commands::commands;
 
 use super::check::ToolDef;
 use super::split::SplitCheck;

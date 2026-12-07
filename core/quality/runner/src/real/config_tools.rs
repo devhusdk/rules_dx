@@ -25,9 +25,9 @@ use quality_adapter::parsers::typos::parse_typos;
 use quality_adapter::parsers::yamlfmt::parse_yamlfmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::{
-    ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, regal_preflight,
-    terraform_preflight,
+    ColumnEncoding, Finding, TextPosition, ToolSeverity, regal_preflight, terraform_preflight,
 };
+use quality_commands::commands;
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::split::SplitCheck;

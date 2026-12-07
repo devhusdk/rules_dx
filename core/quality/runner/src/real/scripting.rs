@@ -1,3 +1,4 @@
+use quality_adapter::dockerfile_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::credo::parse_credo;
@@ -20,7 +21,7 @@ use quality_adapter::parsers::shellcheck::parse_shellcheck;
 use quality_adapter::parsers::sorbet::parse_sorbet;
 use quality_adapter::parsers::stylua::parse_stylua;
 use quality_adapter::parsers::yamllint::parse_yamllint;
-use quality_adapter::{commands, dockerfile_guard};
+use quality_commands::commands;
 use quality_exec::schema::EXECROOT;
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};

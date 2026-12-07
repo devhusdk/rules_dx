@@ -790,7 +790,7 @@ fn split_flags_name_what_is_missing() {
 
 #[test]
 fn batched_tools_plan_a_check_budget() {
-    let budget = u64::try_from(quality_adapter::commands::ARGV_BATCH_BUDGET).unwrap();
+    let budget = u64::try_from(quality_commands::commands::ARGV_BATCH_BUDGET).unwrap();
     for (id, class, file, capability) in [
         ("buildifier", "starlark", "BUILD.bazel", "format"),
         ("buildifier", "starlark", "BUILD.bazel", "lint"),

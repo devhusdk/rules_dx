@@ -111,7 +111,7 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<(FileFinding, i32), ParseErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::CHKTEX_FORMAT;
+    use quality_commands::commands::CHKTEX_FORMAT;
 
     const FILES: [&str; 1] = ["/s/doc/a.tex"];
     const WARN: &str = "/s/doc/a.tex:3:5:2:Warning:24:Delete this space: it is odd.\n";

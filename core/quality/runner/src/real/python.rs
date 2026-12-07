@@ -1,9 +1,9 @@
-use quality_adapter::commands;
 use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::notebook_outputs::parse_notebook_outputs;
 use quality_adapter::parsers::pydoclint::parse_pydoclint;
 use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
 use quality_adapter::parsers::ty::parse_ty;
+use quality_commands::commands;
 
 use super::check::{CheckCall, ToolDef};
 use super::split::SplitCheck;

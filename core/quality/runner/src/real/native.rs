@@ -575,7 +575,7 @@ fn run(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     invocation: &Invocation,
-) -> Result<quality_adapter::exec::ChildOutput, RunnerError> {
+) -> Result<quality_commands::exec::ChildOutput, RunnerError> {
     backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)
 }
 
@@ -596,7 +596,7 @@ fn per_file<B, P>(
 ) -> Result<Vec<FileFinding>, RunnerError>
 where
     B: Fn(&Path) -> Invocation,
-    P: Fn(&quality_adapter::exec::ChildOutput, &str) -> Result<Vec<FileFinding>, RunnerError>,
+    P: Fn(&quality_commands::exec::ChildOutput, &str) -> Result<Vec<FileFinding>, RunnerError>,
 {
     let (refs, names) = paths(call);
     let mut merged = Vec::new();

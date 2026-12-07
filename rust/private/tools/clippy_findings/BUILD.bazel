@@ -34,6 +34,7 @@ rust_test(
     name = "clippy_findings_test",
     size = "small",
     crate = ":clippy_findings",
+    deps = [":clippy_debt_table"],
 )
 
 real_source_target(

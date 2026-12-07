@@ -9,10 +9,16 @@ on:
       - "examples/**/README.md"
       - "tools/docs/**"
       - ".github/workflows/docs.yml"
-      - ".github/workflows/reusable-docs.yml"
 
 permissions:
   contents: read
+
+env:
+  BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+  BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+  DX_DOCS_SITE: //tools/docs/site:user_site
+  DX_DOCS_SITE_CHECK: //tools/docs/site:user_site_check
+  DX_DOCS_SMOKE_TEST: //tools/docs/site:deploy_smoke_test
 
 jobs:
   docs:
@@ -20,17 +26,62 @@ jobs:
     concurrency:
       group: docs-pages-${{ github.ref }}
       cancel-in-progress: false
-    uses: ./.github/workflows/reusable-docs.yml
-    with:
-      docs_scope: "//docs/... //tools/docs/..."
-      site: "//tools/docs/site:user_site"
-      site_check: "//tools/docs/site:user_site_check"
-      landing: true
-      smoke_test: "//tools/docs/site:deploy_smoke_test"
-      publish: true
-    secrets:
-      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: read
       pages: write
       id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          local-cache: ${{ env.BAZEL_CONFIG == '' }}
+      - name: Check the docs site sources
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //dx/launch:dx -- docs "$DX_DOCS_SITE_CHECK" -- "${options[@]}"
+      - name: Build the rendered site
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //dx/launch:dx -- docs "$DX_DOCS_SITE" -- "${options[@]}"
+      - name: Stage the rendered site
+        run: |
+          set -euo pipefail
+          read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"
+          stage="$RUNNER_TEMP/pages"
+          site="$(bazel cquery "${options[@]}" --output=files "$DX_DOCS_SITE")"
+          test -f "$site/index.html"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          cp -R "$site/." "$stage/"
+          echo "PAGES_STAGE=$stage" >> "$GITHUB_ENV"
+      - name: Validate the staged site
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //dx/launch:dx -- site_check --rendered "$PAGES_STAGE" --landing
+      - name: Check the upload holds no secret
+        id: scan-site
+        uses: ./.github/actions/assert-no-secret
+        with:
+          path: ${{ env.PAGES_STAGE }}
+      - name: Upload the rendered site as the Pages artifact
+        if: ${{ always() && steps.scan-site.outcome == 'success' }}
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ env.PAGES_STAGE }}
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Smoke-test the deployed site
+        env:
+          PAGES_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          test -n "$PAGES_URL"
+          curl --fail --silent --show-error --location --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "${PAGES_URL%/}/index.html"
+          read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"
+          bazel test "${options[@]}" --test_env=DX_PAGES_URL="$PAGES_URL" "$DX_DOCS_SMOKE_TEST"

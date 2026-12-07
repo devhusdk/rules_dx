@@ -1,6 +1,6 @@
 use crate::failure::{
-    CODE_FETCH_FAILED, CODE_LOCKFILE_DRIFT, CODE_MODULE_NOT_FOUND, CODE_NO_TOOLCHAIN,
-    CODE_PATH_TOO_LONG, CODE_STALE_GENERATED,
+    CODE_DISK_FULL, CODE_FETCH_FAILED, CODE_LOCKFILE_DRIFT, CODE_MODULE_NOT_FOUND,
+    CODE_NO_TOOLCHAIN, CODE_PATH_TOO_LONG, CODE_STALE_GENERATED,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +16,8 @@ pub struct Hint {
 #[inline]
 #[must_use]
 pub fn classify(stderr: &str) -> Option<Hint> {
-    path_too_long(stderr)
+    shm_full(stderr)
+        .or_else(|| path_too_long(stderr))
         .or_else(|| untrusted_certificate(stderr))
         .or_else(|| module_not_found(stderr))
         .or_else(|| lockfile_drift(stderr))
@@ -143,6 +144,13 @@ fn no_toolchain(stderr: &str) -> Option<Hint> {
         next: format!(
             "next: no matching toolchain {subject}{on}; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
         ),
+    })
+}
+
+fn shm_full(stderr: &str) -> Option<Hint> {
+    (stderr.contains("No space left on device") && stderr.contains("/dev/shm")).then(|| Hint {
+        code: CODE_DISK_FULL,
+        next: "next: /dev/shm is full; free it or pass `-- --sandbox_base=` to use the output base instead, then run the command again.".to_owned(),
     })
 }
 
@@ -291,6 +299,15 @@ mod tests {
             assert_eq!(hint.code, "fetch_failed", "{stderr}");
             assert!(hint.next.contains("docs/proxy-and-ca.md"), "{}", hint.next);
         }
+    }
+
+    #[test]
+    fn a_full_dev_shm_says_how_to_move_the_sandbox() {
+        let hint = classify("ERROR: /dev/shm/bazel-sandbox.1/2/execroot: No space left on device")
+            .unwrap();
+        assert_eq!(hint.code, "disk_full");
+        assert!(hint.next.contains("--sandbox_base="), "{}", hint.next);
+        assert!(classify("ERROR: /tmp/x: No space left on device").is_none());
     }
 
     #[test]

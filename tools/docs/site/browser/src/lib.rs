@@ -249,6 +249,8 @@ impl Browser {
             b"user_pref(\"marionette.port\", 0);\n",
         )
         .map_err(profile_error)?;
+        let user_home = profile.join(format!("user-home-{attempt}"));
+        path_io::create_dir_all(&user_home).map_err(profile_error)?;
         let log = home.join("browser.log");
         let mut log_file =
             File::create(&log).map_err(|error| Launch::Fatal(BrowserError::OpenLog(error)))?;
@@ -259,6 +261,8 @@ impl Browser {
             .arg("--profile")
             .arg(&home)
             .arg("about:blank")
+            .env("CFFIXED_USER_HOME", &user_home)
+            .env("HOME", &user_home)
             .env("MOZ_HEADLESS", "1")
             .env("MOZ_DISABLE_CONTENT_SANDBOX", "1")
             .env_remove("DISPLAY")
@@ -604,7 +608,13 @@ fn wait_for_control(
         }
         if let Some(status) = exited {
             return Err(Launch::Fatal(BrowserError::Exited {
-                report: format!("{}{}", missing_libraries(log), log_tail(log)),
+                report: format!(
+                    "{}{}\nprofile {} is_dir={}",
+                    missing_libraries(log),
+                    log_tail(log),
+                    home.display(),
+                    home.is_dir()
+                ),
                 status,
             }));
         }

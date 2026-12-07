@@ -1399,7 +1399,7 @@ diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.b
          llvm_cov_label = repr(llvm_cov_label),
          llvm_profdata_label = repr(llvm_profdata_label),
          llvm_lib_label = repr(llvm_lib_label),
-@@ -520,25 +522,96 @@ def BUILD_for_rust_toolchain(
+@@ -520,25 +522,84 @@ def BUILD_for_rust_toolchain(
          iso_date = repr(iso_date),
      )
  
@@ -1462,17 +1462,6 @@ diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.b
 +        rust_toolchain = rust_toolchain,
 +    )
 +
-+# Bazel cannot filter toolchains by an alias type, so those naming one land in every type's list.
-+_REAL_TOOLCHAIN_TYPES = {
-+    "@rules_rust//cargo:toolchain_type": "@@//rust/toolchain:cargo",
-+    "@rules_rust//rust:toolchain": "@@//rust/toolchain:rust",
-+    "@rules_rust//rust:toolchain_type": "@@//rust/toolchain:rust",
-+    "@rules_rust//rust/clippy:toolchain_type": "@@//rust/toolchain:clippy",
-+    "@rules_rust//rust/rust_analyzer:toolchain_type": "@@//rust/toolchain:rust_analyzer",
-+    "@rules_rust//rust/rustdoc:toolchain_type": "@@//rust/toolchain:rustdoc",
-+    "@rules_rust//rust/rustfmt:toolchain_type": "@@//rust/toolchain:rustfmt",
-+}
-+
  _build_file_for_toolchain_template = """\
  toolchain(
      name = "{name}",
@@ -1492,7 +1481,6 @@ diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.b
          target_compatible_with,
          exec_compatible_with):
      target_settings_value = "target_settings = {},".format(json.encode(target_settings)) if target_settings else "# target_settings = []"
-+    toolchain_type = _REAL_TOOLCHAIN_TYPES.get(toolchain_type, toolchain_type)
  
      return _build_file_for_toolchain_template.format(
          name = name,

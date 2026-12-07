@@ -45,6 +45,7 @@ powershell_doc_shard(
 powershell_library(
     name = "tally_library",
     srcs = ["Tally/Tally.psm1"],
+    tags = ["no-lint"],
 )
 
 real_source_target(

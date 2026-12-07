@@ -1,6 +1,7 @@
 """Checks the descriptor of the Linux `swift` launcher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _REPO = Label("@dx_swift_linux_x86_64//:files").repo_name
 
@@ -17,7 +18,7 @@ def _descriptor_impl(ctx):
         asserts.equals(env, 1, len(found), "no %s...%s line in %s" % (prefix, suffix, lines))
     return analysistest.end(env)
 
-swift_host_descriptor_test = analysistest.make(
+swift_host_descriptor_test = platform_analysistest(
     _descriptor_impl,
     config_settings = {"//command_line_option:platforms": [str(Label("//tools/platforms:linux_x86_64"))]},
 )

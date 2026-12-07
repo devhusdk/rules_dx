@@ -48,6 +48,13 @@ OCAML_CELLS = {
                 license_file = "info/zstd/licenses/LICENSE",
                 binary_placeholders = [],
             ),
+            struct(
+                name = "zstd-static",
+                archive = _archive("zstd-static__linux_x86_64"),
+                license = "BSD-3-Clause",
+                license_file = "info/zstd-static/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
         ],
     ),
     "linux_arm64": struct(
@@ -84,6 +91,13 @@ OCAML_CELLS = {
                 archive = _archive("zstd__linux_arm64"),
                 license = "BSD-3-Clause",
                 license_file = "info/zstd/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+            struct(
+                name = "zstd-static",
+                archive = _archive("zstd-static__linux_arm64"),
+                license = "BSD-3-Clause",
+                license_file = "info/zstd-static/licenses/LICENSE",
                 binary_placeholders = [],
             ),
         ],

@@ -124,6 +124,11 @@ function Format-Files($Paths, [string]$Settings, [bool]$Write, [string]$Version)
     return @{ Failed = $failed; Report = [ordered]@{ analyzer = $Version; files = @($files) } }
 }
 
+function Initialize-CasingCache([string]$Path) {
+    # Working around PowerShell/PSScriptAnalyzer#1708: casing alone fills the shared command cache without the race.
+    [void](Invoke-ScriptAnalyzer -Path $Path -IncludeRule PSUseCorrectCasing)
+}
+
 function Main {
     $settings = $null
     $mode = 'lint'
@@ -177,6 +182,7 @@ function Main {
             if ($settings) {
                 $arguments.Settings = $settings
             }
+            Initialize-CasingCache -Path $path
             $found = @(Invoke-ScriptAnalyzer @arguments)
             [ordered]@{
                 path        = $path

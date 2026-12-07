@@ -6,12 +6,14 @@ use super::{
     cleaned, commands, exec, execution, fresh_scratch, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
+use quality_exec::Root;
 use quality_exec::schema::{
     Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
 };
+use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
 const SPAWNING_TYPECHECKERS: &[&str] = &[
@@ -149,11 +151,18 @@ impl Replay {
             .collect::<Result<Vec<_>, _>>()?;
         while let Some(run) = self.runs.pop_front() {
             if run.args == wanted {
-                restore_files(tool_id, &run, root)?;
+                let cwd = env::current_dir()
+                    .map_err(|err| execution(tool_id, format!("exec root: {err}")))?;
+                let roots = [
+                    Root::scratch(root),
+                    Root::execroot(text(tool_id, cwd.as_os_str())?),
+                    Root::short_tmp(root),
+                ];
+                restore_files(tool_id, &run, &roots)?;
                 return Ok(ChildOutput {
                     code: run.code,
-                    stderr: quality_exec::detokenized(&run.stderr, root),
-                    stdout: quality_exec::detokenized(&run.stdout, root),
+                    stderr: quality_exec::detokenized(&run.stderr, &roots),
+                    stdout: quality_exec::detokenized(&run.stdout, &roots),
                 });
             }
             if !run.optional {
@@ -183,14 +192,17 @@ pub(super) fn required_config<'input>(
 }
 
 /// Writes the files exec captured beside a run where the spawn left them, so the parser reads them as the full runner does.
-fn restore_files(tool_id: &str, run: &Run, root: &str) -> Result<(), RunnerError> {
+fn restore_files(tool_id: &str, run: &Run, roots: &[Root<'_>]) -> Result<(), RunnerError> {
     for (path, bytes) in &run.files {
-        let target = Path::new(&path.replace(SCRATCH, root)).to_path_buf();
+        let target = PathBuf::from(
+            String::from_utf8_lossy(&quality_exec::detokenized(path.as_bytes(), roots))
+                .into_owned(),
+        );
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)
                 .map_err(|err| execution(tool_id, format!("create {}: {err}", parent.display())))?;
         }
-        fs::write(&target, quality_exec::detokenized(bytes, root))
+        fs::write(&target, quality_exec::detokenized(bytes, roots))
             .map_err(|err| execution(tool_id, format!("restore {}: {err}", target.display())))?;
     }
     Ok(())
@@ -309,6 +321,7 @@ fn planned_command(
     command.make_files = made.files;
     command.runfiles = tool_env::runfiles(tool_id);
     command.short_tmp = tool_env::short_tmp(tool_id);
+    command.scrub = tool_env::scrub(tool_id);
     command.resolve_program = super::resolves_launcher(tool_id);
     command.resolve_args = tool_env::resolved_args(tool_id, tool);
     command.inherit = exec::WINDOWS_AMBIENT_KEYS

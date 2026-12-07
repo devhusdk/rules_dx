@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
+load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
 
 def _relative(value):
     if value.startswith("${pwd}/"):
@@ -27,7 +28,7 @@ def _tool_inputs_test_impl(ctx):
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
     return analysistest.end(env)
 
-build_script_tool_inputs_test = analysistest.make(_tool_inputs_test_impl)
+build_script_tool_inputs_test = platform_analysistest(_tool_inputs_test_impl)
 
 def _host_env_impl(ctx):
     env = analysistest.begin(ctx)
@@ -43,7 +44,7 @@ def _host_env_impl(ctx):
     asserts.true(env, len(libcxx) <= 1, "libc++ headers are on the include path twice, which breaks #include_next: {}".format(libcxx))
     return analysistest.end(env)
 
-build_script_host_env_test = analysistest.make(_host_env_impl)
+build_script_host_env_test = platform_analysistest(_host_env_impl)
 
 def _hub_env_impl(ctx):
     env = analysistest.begin(ctx)
@@ -56,7 +57,7 @@ def _hub_env_impl(ctx):
     _assert_no_target_flags(env, action)
     return analysistest.end(env)
 
-build_script_hub_env_test = analysistest.make(_hub_env_impl)
+build_script_hub_env_test = platform_analysistest(_hub_env_impl)
 
 _COMPILER = str(Label("@rules_dx//cc:compiler"))
 _TOOLCHAINS = str(Label("@rules_dx//config:toolchains"))
@@ -159,7 +160,7 @@ def _msvc_coverage_impl(ctx):
     _assert_no_host_flags(env, action)
     return analysistest.end(env)
 
-_msvc_coverage_test = analysistest.make(
+_msvc_coverage_test = platform_analysistest(
     _msvc_coverage_impl,
     config_settings = {
         "//command_line_option:collect_code_coverage": True,
@@ -169,9 +170,9 @@ _msvc_coverage_test = analysistest.make(
 
 _GCC_ATTRS = {"gcc": attr.string(default = "dx_gcc_linux_x86_64")}
 
-_gcc_test = analysistest.make(_gcc_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
-_llvm_test = analysistest.make(_llvm_impl, config_settings = {_COMPILER: "llvm"})
-_msvc_test = analysistest.make(_msvc_impl, config_settings = {_COMPILER: "msvc"})
+_gcc_test = platform_analysistest(_gcc_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
+_llvm_test = platform_analysistest(_llvm_impl, config_settings = {_COMPILER: "llvm"})
+_msvc_test = platform_analysistest(_msvc_impl, config_settings = {_COMPILER: "msvc"})
 
 def _libstdcxx_impl(ctx):
     env = analysistest.begin(ctx)
@@ -189,7 +190,7 @@ def _libstdcxx_impl(ctx):
             asserts.false(env, "_cross" in path, "libstdc++.a is from a cross GCC: {}".format(path))
     return analysistest.end(env)
 
-_libstdcxx_test = analysistest.make(_libstdcxx_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
+_libstdcxx_test = platform_analysistest(_libstdcxx_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
 
 def build_script_libstdcxx_test(name, target):
     """Asserts a binary using the C++ build script links libstdc++ from the pinned GCC."""
@@ -239,7 +240,7 @@ def build_script_compiler_tests(name, target):
     tests.append(llvm_windows)
     native.test_suite(name = name, tests = tests)
 
-cross_build_script_tool_inputs_test = analysistest.make(
+cross_build_script_tool_inputs_test = platform_analysistest(
     _tool_inputs_test_impl,
     config_settings = {"//command_line_option:platforms": str(Label("@rules_dx//appimage:linux_arm64")), _COMPILER: "llvm"},
 )
@@ -279,11 +280,11 @@ def _cross_llvm_impl(ctx):
     return analysistest.end(env)
 
 _CROSS = {"//command_line_option:platforms": str(Label("@rules_dx//appimage:linux_arm64"))}
-_cross_gcc_test = analysistest.make(_cross_gcc_impl, config_settings = dict(_CROSS, **{
+_cross_gcc_test = platform_analysistest(_cross_gcc_impl, config_settings = dict(_CROSS, **{
     _COMPILER: "gcc",
     "//command_line_option:experimental_propagate_custom_flag": [_COMPILER, _TOOLCHAINS],
 }))
-_cross_llvm_test = analysistest.make(_cross_llvm_impl, config_settings = dict(_CROSS, **{_COMPILER: "llvm"}))
+_cross_llvm_test = platform_analysistest(_cross_llvm_impl, config_settings = dict(_CROSS, **{_COMPILER: "llvm"}))
 
 def cross_build_script_identity_tests(name, target):
     """Asserts a cross build script gets the target toolchain and HOST_* the exec toolchain."""
@@ -385,10 +386,10 @@ def _link_windows_impl(ctx):
         asserts.false(env, "/clang:" in part, "clang-cl arg passed to rust-lld: {}".format(part))
     return analysistest.end(env)
 
-_link_gcc_test = analysistest.make(_link_gcc_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
-_link_llvm_test = analysistest.make(_link_llvm_impl, config_settings = {_COMPILER: "llvm"})
+_link_gcc_test = platform_analysistest(_link_gcc_impl, config_settings = {_COMPILER: "gcc"}, attrs = _GCC_ATTRS)
+_link_llvm_test = platform_analysistest(_link_llvm_impl, config_settings = {_COMPILER: "llvm"})
 
-_link_windows_test = analysistest.make(_link_windows_impl, config_settings = {
+_link_windows_test = platform_analysistest(_link_windows_impl, config_settings = {
     _COMPILER: "llvm",
     _LINKER_PREFERENCE: "rust",
     "//command_line_option:features": MSVC_STATIC_CRT,
@@ -412,7 +413,7 @@ def _static_archive_link_impl(ctx):
     asserts.true(env, len(archives) > 0, "native_c_upstream archive is not linked by path: {}".format(link_args))
     return analysistest.end(env)
 
-_static_archive_link_test = analysistest.make(_static_archive_link_impl)
+_static_archive_link_test = platform_analysistest(_static_archive_link_impl)
 
 def rust_static_archive_link_test(name, target, **kwargs):
     """Asserts the Rust link step links the native static archive by path, not by name, on Linux."""
@@ -461,11 +462,11 @@ def _crt_ok_impl(ctx):
     env = analysistest.begin(ctx)
     return analysistest.end(env)
 
-_crt_ok_test = analysistest.make(_crt_ok_impl, config_settings = _CRT_CONFIG)
-_crt_target_flag_test = analysistest.make(_crt_ok_impl, config_settings = {_COMPILER: "msvc"})
+_crt_ok_test = platform_analysistest(_crt_ok_impl, config_settings = _CRT_CONFIG)
+_crt_target_flag_test = platform_analysistest(_crt_ok_impl, config_settings = {_COMPILER: "msvc"})
 _crt_bad_test = failure_test_rule(_CRT_CONFIG)
 _crt_mixed_actions_test = failure_test_rule({_COMPILER: "msvc"})
-_crt_ok_llvm_test = analysistest.make(_crt_ok_impl, config_settings = _CRT_CONFIG_LLVM)
+_crt_ok_llvm_test = platform_analysistest(_crt_ok_impl, config_settings = _CRT_CONFIG_LLVM)
 _crt_bad_llvm_test = failure_test_rule(_CRT_CONFIG_LLVM)
 
 _CRT_MISMATCH = {"expected_failure_substring": "MSVC CRT mismatch"}
@@ -549,7 +550,7 @@ def _absolute_tool_impl(ctx):
         asserts.equals(env, "C:/fake/bin/cl.exe", action.env.get(name), "{} is not the drive-letter tool path".format(name))
     return analysistest.end(env)
 
-_absolute_tool_test = analysistest.make(
+_absolute_tool_test = platform_analysistest(
     _absolute_tool_impl,
     config_settings = {"//command_line_option:extra_toolchains": [str(Label("@rules_dx//cc/tests/fixtures/external_toolchain:fake_windows_cc_toolchain"))]},
 )

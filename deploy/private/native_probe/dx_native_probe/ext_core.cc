@@ -1,10 +1,18 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <methodobject.h>
+#include <modsupport.h>
+#include <moduleobject.h>
+#include <pyport.h>
+#include <pytypedefs.h>
+#include <unicodeobject.h>
 
 #include <array>
 #include <cstddef>
 #include <cstring>
 #include <string_view>
+
+static_assert(PY_MAJOR_VERSION == 3, "Python 3 is required");
 
 namespace {
 
@@ -29,13 +37,16 @@ PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
 
 } // namespace
 
-PyMODINIT_FUNC PyInit__core() {
-  static std::array<PyMethodDef, 2> methods = {{
-      {"greet", Greet, METH_NOARGS, "Return the probe greeting."},
-      {nullptr, nullptr, 0, nullptr},
-  }};
+PyMODINIT_FUNC PyInit_ext_core() {
+  static std::array<PyMethodDef, 2> methods = {
+      {
+          {"greet", Greet, METH_NOARGS, "Return the probe greeting."},
+          {nullptr, nullptr, 0, nullptr},
+      },
+  };
   static PyModuleDef module = {
-      PyModuleDef_HEAD_INIT, "_core", nullptr, kNoModuleState, methods.data(),
+      PyModuleDef_HEAD_INIT, "ext_core",     nullptr,
+      kNoModuleState,        methods.data(),
   };
   return PyModule_Create(&module);
 }

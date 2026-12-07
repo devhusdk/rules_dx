@@ -1,0 +1,46 @@
+use super::super::split::Replay;
+use alloc::collections::BTreeMap;
+use quality_exec::schema::{EXECROOT, Run, SCRATCH};
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+
+#[test]
+fn replay_restores_every_root_a_capture_names_by_token() {
+    let scratch = dx_test_scratch::scratch("replay-roots").expect("scratch");
+    let root = scratch.path().to_str().expect("utf8").to_owned();
+    let cwd = env::current_dir().expect("cwd");
+    let exec_root = cwd.to_str().expect("utf8");
+    let mut run = Run::default();
+    run.args = vec![format!("{SCRATCH}/a.txt")];
+    run.code = Some(1i32);
+    run.stdout =
+        format!("{SCRATCH}/a.txt uses {EXECROOT}/bin/tool in ${{short_tmp}}/s\n").into_bytes();
+    run.stderr = br#"{"jar":"${execroot_json}/x.jar"}"#.to_vec();
+    run.files = BTreeMap::from([(
+        format!("{SCRATCH}/out/report.json"),
+        format!("{EXECROOT}/lib {SCRATCH}/a.txt").into_bytes(),
+    )]);
+    let mut replay = Replay::new(vec![run]);
+    let argv = [
+        OsString::from("tool"),
+        OsString::from(format!("{root}/a.txt")),
+    ];
+    let out = replay
+        .next("tool", &argv, scratch.path())
+        .expect("replayed");
+    assert_eq!(out.code, Some(1i32));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{root}/a.txt uses {exec_root}/bin/tool in {root}/s\n")
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!("{{\"jar\":\"{}/x.jar\"}}", exec_root.replace('\\', "\\\\"))
+    );
+    assert_eq!(
+        fs::read_to_string(scratch.path().join("out").join("report.json")).expect("restored"),
+        format!("{exec_root}/lib {root}/a.txt")
+    );
+    replay.finish().expect("every run parsed");
+}

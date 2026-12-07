@@ -45,6 +45,18 @@ DATA = {
             ],
             "version": "24fa272c7b59ad902c5c82e71aae397b63f05467",
         },
+        "zstd-static__linux_arm64": {
+            "sha256": "394d2b63a38a0d17341d56209c2be9ba0c7b9146456d78e8d55149733a666521",
+            "urls": [
+                "https://conda.anaconda.org/conda-forge/linux-aarch64/zstd-static-1.5.7-h5b12997_7.conda",
+            ],
+        },
+        "zstd-static__linux_x86_64": {
+            "sha256": "62e9e4b9274c2c7028e0bcdf80c254ee95499d4860e7c13d8926485d03b0d27b",
+            "urls": [
+                "https://conda.anaconda.org/conda-forge/linux-64/zstd-static-1.5.7-hb72f32e_7.conda",
+            ],
+        },
         "zstd-static__macos_arm64": {
             "sha256": "e817ff246bdf44ec470071a69abba0a961ee001413aa74276798135925163870",
             "urls": [

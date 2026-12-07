@@ -57,7 +57,6 @@ rust_binary(
         normal = True,
     ) + [
         ":fill_pins",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
     ],
 )

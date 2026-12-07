@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Dx.Quality.Roslyn;
 
@@ -155,6 +158,19 @@ public static class Program
         }
         try
         {
+            var log = ErrorLogPath(cscArgs);
+            if (log != null && File.Exists(log))
+            {
+                File.WriteAllText(log, Sarif.Normalize(File.ReadAllText(log), cwd));
+            }
+        }
+        catch (Exception err) when (err is IOException or UnauthorizedAccessException or JsonException)
+        {
+            captured.WriteLine($"roslyn_worker: normalizing the error log: {err.Message}");
+            return (1, captured.ToString());
+        }
+        try
+        {
             File.WriteAllText(status, $"{code}\n");
         }
         catch (Exception err) when (err is IOException or UnauthorizedAccessException)
@@ -163,6 +179,72 @@ public static class Program
             return (1, captured.ToString());
         }
         return (0, captured.ToString());
+    }
+
+    private static string? ErrorLogPath(IEnumerable<string> cscArgs)
+    {
+        foreach (var arg in cscArgs)
+        {
+            if (arg.StartsWith("/errorlog:", StringComparison.Ordinal))
+            {
+                var value = arg["/errorlog:".Length..];
+                var comma = value.IndexOf(',');
+                return comma < 0 ? value : value[..comma];
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Makes a SARIF log a pure function of the sources, whichever directory csc ran in.</summary>
+    public static class Sarif
+    {
+        private static readonly HashSet<string> TimingKeys = new(StringComparer.Ordinal)
+        {
+            "analyzerExecutionTime",
+            "executionTimeInSeconds",
+            "executionTimeInPercentage",
+        };
+
+        /// <summary>Drops the analyzer timings and rewrites file URIs under <paramref name="cwd"/> to paths relative to it.</summary>
+        public static string Normalize(string json, string cwd)
+        {
+            var root = JsonNode.Parse(json) ?? throw new JsonException("the error log is empty");
+            var prefix = new Uri(Path.TrimEndingDirectorySeparator(cwd) + Path.DirectorySeparatorChar).AbsoluteUri;
+            Walk(root, prefix);
+            var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+            return root.ToJsonString(options) + "\n";
+        }
+
+        private static void Walk(JsonNode? node, string prefix)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    foreach (var key in obj.Select(entry => entry.Key).ToList())
+                    {
+                        if (TimingKeys.Contains(key))
+                        {
+                            obj.Remove(key);
+                        }
+                        else if (key == "uri" && obj[key] is JsonValue value && value.TryGetValue<string>(out var uri)
+                            && uri.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                        {
+                            obj[key] = uri[prefix.Length..];
+                        }
+                        else
+                        {
+                            Walk(obj[key], prefix);
+                        }
+                    }
+                    break;
+                case JsonArray array:
+                    foreach (var item in array)
+                    {
+                        Walk(item, prefix);
+                    }
+                    break;
+            }
+        }
     }
 
     /// <summary>csc.dll loaded once, with an analyzer loader kept while the analyzers it loaded are unchanged.</summary>

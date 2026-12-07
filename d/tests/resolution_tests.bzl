@@ -1,11 +1,8 @@
 """Analysis tests that the D toolchain resolved for an exec and target platform does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/modules:platforms.bzl", "PLATFORMS")
 
 _TYPE = str(Label("//d:toolchain_type"))
-
-_MSVC = "@llvm//constraints/windows/abi:msvc"
 
 _ResolvedInfo = provider(doc = "The compiler and runtime a platform pair resolves to.", fields = {"compiler": "Label of the compiler.", "druntime": "Label of the runtime."})
 
@@ -43,8 +40,8 @@ _forward = rule(
     implementation = _forward_impl,
     doc = "Forwards the D toolchain of resolved built for an exec and target platform.",
     attrs = {
-        "exec_platform": attr.string(mandatory = True, doc = "Label of the execution platform."),
-        "platform": attr.string(mandatory = True, doc = "Label of the target platform."),
+        "exec_platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the execution platform."),
+        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target platform."),
         "resolved": attr.label(cfg = _at_pair_transition, providers = [_ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
     },
@@ -75,9 +72,6 @@ _CASES = [
     ("windows_x86_64", "windows_arm64"),
 ]
 
-def _constraints(platform):
-    return PLATFORMS[platform]["constraints"] + ([_MSVC] if PLATFORMS[platform]["os"] == "windows" else [])
-
 def d_resolution_tests(name, size):
     """Declares one test per D exec and target cell that checks the toolchain it resolves to.
 
@@ -90,12 +84,10 @@ def d_resolution_tests(name, size):
     for exec_platform, platform in _CASES:
         cell = exec_platform if exec_platform == platform else exec_platform + "_to_" + platform
         case = name + "_" + cell
-        native.platform(name = case + "_exec", constraint_values = _constraints(exec_platform))
-        native.platform(name = case + "_target", constraint_values = _constraints(platform))
         _forward(
             name = case + "_subject",
-            exec_platform = str(native.package_relative_label(":" + case + "_exec")),
-            platform = str(native.package_relative_label(":" + case + "_target")),
+            exec_platform = "//tools/platforms:" + exec_platform,
+            platform = "//tools/platforms:" + platform,
             resolved = ":" + name + "_resolved",
             tags = ["manual"],
             testonly = True,

@@ -1,5 +1,8 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//erlang/private:defs.bzl", "ERLANG_DIALYZER_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_wrapper_contract_tests")
 load(":elixirc_script_tests.bzl", "elixirc_script_test_suite")
 load(":escript_tool_tests.bzl", "escript_stub_tests")
@@ -89,4 +92,23 @@ test_suite(
         "//erlang/tests/fixtures/runtime:nif_cpp_coverage_test",
         "//erlang/tests/fixtures/tags:tags_test",
     ],
+)
+
+dialyzer_plt(
+    name = "small_plt",
+    apps = [
+        "erts",
+        "kernel",
+        "stdlib",
+    ],
+    dialyzer = "//erlang/private/tools:dialyzer_bin",
+    escript = "//erlang/private/tools:escript_bin",
+    tags = ["manual"],
+)
+
+rebuilt_identical_test(
+    name = "plt_identical_test",
+    size = "small",
+    target = ":small_plt",
+    target_compatible_with = ERLANG_DIALYZER_COMPATIBLE_WITH + LINUX_X86_64,
 )

@@ -6,6 +6,9 @@
 
 int luaopen_lfs(lua_State *state);
 
+/* LUA_GLIBK through LUA_UTF8LIBK: the low ten bits. */
+static const int kAllLibs = 0x3FF;
+
 static void report(const char *message) {
   (void)fputs("ldoc_main: ", stderr);
   (void)fputs(message, stderr);
@@ -22,7 +25,7 @@ int main(int argc, char **argv) {
     report("cannot create a Lua state");
     return 1;
   }
-  luaL_openlibs(state);
+  luaL_openselectedlibs(state, kAllLibs, 0);
   luaL_requiref(state, "lfs", luaopen_lfs, 0);
   lua_pop(state, 1);
   lua_getglobal(state, "package");

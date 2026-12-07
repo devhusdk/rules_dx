@@ -5,15 +5,13 @@ use core::fmt;
 use serde_json::{Map, Value};
 
 /// The plan and capture schema version.
-pub const SCHEMA_VERSION: u64 = 18;
+pub const SCHEMA_VERSION: u64 = 19;
 /// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
-/// Stands for the exec root, the directory exec runs in, in argv and env templates.
+/// Stands for the exec root, the directory exec runs in, in argv and env templates and in captured output.
 pub const EXECROOT: &str = "${execroot}";
 /// Stands for the scratch root inside JSON text, in templates and captured output, where a Windows root has its backslashes doubled.
 pub const SCRATCH_JSON: &str = "${scratch_json}";
-/// Stands for the scratch root inside JSON text whose writer escapes every `/` as `\/`, as PHP's `json_encode` does.
-pub const SCRATCH_JSON_SLASHES: &str = "${scratch_json_slashes}";
 /// Stands for the directory that holds the scratch root, in templates.
 pub const SCRATCH_PARENT: &str = "${scratch_parent}";
 /// An argv element that expands to the scratch paths of the files one spawn reads.
@@ -85,6 +83,8 @@ pub struct Command {
     pub resolve_program: bool,
     /// Which runfiles the spawn points the program at.
     pub runfiles: Runfiles,
+    /// The patterns [`crate::scrubbed`] fixes in the spawn's captured output.
+    pub scrub: Vec<String>,
     /// Whether exec points `TMPDIR`, `TEMP` and `TMP` at a fresh short private directory for the spawn, so a socket the tool binds there fits the host's path limit; Windows ignores it.
     pub short_tmp: bool,
 }
@@ -255,13 +255,13 @@ pub struct Run {
     pub args: Vec<String>,
     /// Exit code, or none when a signal ended it.
     pub code: Option<i32>,
-    /// The files the command's outputs named that the spawn left behind, by path with the scratch root as `${scratch}`, with their contents tokenized like the output.
+    /// The files the command's outputs named that the spawn left behind, by tokenized path, with their contents tokenized and scrubbed like the output.
     pub files: BTreeMap<String, Vec<u8>>,
     /// Whether a reader may skip this run.
     pub optional: bool,
-    /// Standard error with the scratch root as `${scratch}`.
+    /// Standard error with each root as its [`crate::Root`] token and the command's scrub patterns fixed.
     pub stderr: Vec<u8>,
-    /// Standard output with the scratch root as `${scratch}`.
+    /// Standard output with each root as its [`crate::Root`] token and the command's scrub patterns fixed.
     pub stdout: Vec<u8>,
 }
 
@@ -320,6 +320,7 @@ impl Command {
                 .collect::<Result<_, _>>()?,
             runfiles: Runfiles::from_name(&text(field(doc, "runfiles")?, "runfiles")?)?,
             short_tmp: flag(field(doc, "short_tmp")?, "short_tmp")?,
+            scrub: texts(field(doc, "scrub")?, "scrub")?,
             resolve_args: texts(field(doc, "resolve_args")?, "resolve_args")?,
             resolve_program: flag(field(doc, "resolve_program")?, "resolve_program")?,
         })
@@ -346,6 +347,7 @@ impl Command {
                 Value::Array(self.path_tools.iter().map(PathTool::to_value).collect()),
             ),
             ("runfiles", Value::String(self.runfiles.name().to_owned())),
+            ("scrub", string_array(&self.scrub)),
             ("short_tmp", Value::Bool(self.short_tmp)),
             ("resolve_args", string_array(&self.resolve_args)),
             ("resolve_program", Value::Bool(self.resolve_program)),

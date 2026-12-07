@@ -890,7 +890,7 @@ mod tests {
             *natives[0],
             target
                 .join("dx_native_probe")
-                .join(format!("_core{suffix}")),
+                .join(format!("ext_core{suffix}")),
             "native extension location"
         );
         for path in &files {
@@ -959,7 +959,7 @@ mod tests {
         assert!(!run.status.success(), "{}", run.combined());
         assert!(
             run.stderr
-                .contains("is tagged cp311 but contains dx_native_probe/_core"),
+                .contains("is tagged cp311 but contains dx_native_probe/ext_core"),
             "{}",
             run.stderr
         );
@@ -984,7 +984,7 @@ mod tests {
         let output = import_from(target, cwd_dir.path());
         assert!(!output.status.success(), "import must fail");
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("_core"),
+            String::from_utf8_lossy(&output.stderr).contains("ext_core"),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
@@ -1147,7 +1147,7 @@ mod tests {
     }
 
     fn pypi_native_linked_case() {
-        let call = "from dx_native_probe import _linked; print(_linked.add(2, 3))";
+        let call = "from dx_native_probe import ext_linked; print(ext_linked.add(2, 3))";
         let (_house_guard, house) = stage(
             "DX_LINKED_PROG",
             "DX_LINKED_CONFIG",
@@ -1166,7 +1166,7 @@ mod tests {
             .filter(|path| {
                 path.file_name()
                     .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with("_linked") && name.ends_with(".so"))
+                    .is_some_and(|name| name.starts_with("ext_linked") && name.ends_with(".so"))
             })
             .collect();
         assert_eq!(libs.len(), 1, "{found:?}");

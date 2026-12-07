@@ -24,11 +24,19 @@ fn main() -> ExitCode {
 }
 
 fn run() -> io::Result<ExitCode> {
-    let rewriter = Rewriter::from_cwd()?;
+    let cwd = env::current_dir()?;
+    let mut rewriter = Rewriter::from_cwd()?;
     let mut args: Vec<String> = env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "-flavor") {
         drop(args.drain(..args.len().min(2)));
     }
+
+    let mut seen = Vec::new();
+    edit_args(&mut args, |arg| {
+        seen.push(arg.to_owned());
+        Ok(arg.to_owned())
+    })?;
+    rewriter.learn_resolved_roots(&cwd, &seen);
 
     let mut out = None;
     edit_args(&mut args, |arg| {

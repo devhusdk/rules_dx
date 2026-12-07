@@ -1,5 +1,15 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <listobject.h>
+#include <longobject.h>
+#include <methodobject.h>
+#include <modsupport.h>
+#include <moduleobject.h>
+#include <object.h>
+#include <pyport.h>
+#include <pytypedefs.h>
+#include <tupleobject.h>
+#include <unicodeobject.h>
 
 #include <array>
 #include <cstddef>
@@ -12,19 +22,24 @@
 
 namespace {
 
+constexpr Py_ssize_t kBuildInfoFields = 4;
+
 PyObject *Join(PyObject * /*self*/, PyObject *args) {
-  PyObject *list = nullptr;
-  const char *sep = nullptr;
+  PyObject *list = PyTuple_GetItem(args, 0);
+  PyObject *sep_object = PyTuple_GetItem(args, 1);
+  if (list == nullptr || sep_object == nullptr) {
+    return nullptr;
+  }
   Py_ssize_t sep_len = 0;
-  if (PyArg_ParseTuple(args, "O!s#", &PyList_Type, &list, &sep, &sep_len) ==
-      0) {
+  const char *sep = PyUnicode_AsUTF8AndSize(sep_object, &sep_len);
+  const Py_ssize_t size = PyList_Size(list);
+  if (sep == nullptr || size < 0) {
     return nullptr;
   }
   std::vector<std::string> parts;
-  const Py_ssize_t size = PyList_GET_SIZE(list);
   for (Py_ssize_t i = 0; i < size; ++i) {
     Py_ssize_t len = 0;
-    const char *text = PyUnicode_AsUTF8AndSize(PyList_GET_ITEM(list, i), &len);
+    const char *text = PyUnicode_AsUTF8AndSize(PyList_GetItem(list, i), &len);
     if (text == nullptr) {
       return nullptr;
     }
@@ -65,19 +80,44 @@ PyObject *BuildInfo(PyObject * /*self*/, PyObject * /*unused*/) {
 #ifdef _WIN32
   version += " ntddi=" + std::to_string(WDK_NTDDI_VERSION);
 #endif
-  return Py_BuildValue("(iiss)", PY_MAJOR_VERSION, PY_MINOR_VERSION, compiler,
-                       version.c_str());
+  PyObject *result = PyTuple_New(kBuildInfoFields);
+  if (result == nullptr) {
+    return nullptr;
+  }
+  const std::array<PyObject *, kBuildInfoFields> items = {
+      PyLong_FromLong(PY_MAJOR_VERSION),
+      PyLong_FromLong(PY_MINOR_VERSION),
+      PyUnicode_FromString(compiler),
+      PyUnicode_FromString(version.c_str()),
+  };
+  for (Py_ssize_t index = 0; index < kBuildInfoFields; ++index) {
+    if (items.at(index) == nullptr ||
+        PyTuple_SetItem(result, index, items.at(index)) != 0) {
+      for (Py_ssize_t rest = index + 1; rest < kBuildInfoFields; ++rest) {
+        Py_DecRef(items.at(rest));
+      }
+      Py_DecRef(result);
+      return nullptr;
+    }
+  }
+  return result;
 }
 
 } // namespace
 
 PyMODINIT_FUNC PyInit_dxnative() {
-  static std::array<PyMethodDef, 3> methods = {{
-      {"join", Join, METH_VARARGS, "Join a list of str with a separator."},
-      {"build_info", BuildInfo, METH_NOARGS,
-       "Return (major, minor, compiler, version) of the build."},
-      {nullptr, nullptr, 0, nullptr},
-  }};
+  static std::array<PyMethodDef, 3> methods = {
+      {
+          {"join", Join, METH_VARARGS, "Join a list of str with a separator."},
+          {
+              "build_info",
+              BuildInfo,
+              METH_NOARGS,
+              "Return (major, minor, compiler, version) of the build.",
+          },
+          {nullptr, nullptr, 0, nullptr},
+      },
+  };
   static PyModuleDef module = {
       PyModuleDef_HEAD_INIT, "dxnative", nullptr, -1, methods.data(),
   };

@@ -1,6 +1,7 @@
 """Analysis tests for the Rust link flags and linker the Windows cross targets resolve to."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS")
 
 _COMPILER = str(Label("//cc:compiler"))
@@ -23,7 +24,7 @@ def _flags_impl(ctx):
     return analysistest.end(env)
 
 def _make(platform):
-    return analysistest.make(
+    return platform_analysistest(
         _flags_impl,
         config_settings = {
             "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),
@@ -53,7 +54,7 @@ def _linker_impl(ctx):
     return analysistest.end(env)
 
 def _make_linker(platform):
-    return analysistest.make(
+    return platform_analysistest(
         _linker_impl,
         config_settings = {
             "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),

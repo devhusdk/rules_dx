@@ -1,7 +1,6 @@
 """Analysis tests that the Swift toolchain resolved for a Linux exec and target cpu does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/modules:platforms.bzl", "PLATFORMS")
 
 _TYPE = "@rules_swift//toolchains:toolchain_type"
 
@@ -46,8 +45,8 @@ _forward = rule(
     implementation = _forward_impl,
     doc = "Forwards the Swift toolchain of resolved built for an exec and target platform.",
     attrs = {
-        "exec_platform": attr.string(mandatory = True, doc = "Label of the execution platform."),
-        "platform": attr.string(mandatory = True, doc = "Label of the target platform."),
+        "exec_platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the execution platform."),
+        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target platform."),
         "resolved": attr.label(cfg = _at_pair_transition, providers = [ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
     },
@@ -79,12 +78,10 @@ def swift_resolution_tests(name, size):
     for exec_platform, exec_cpu in _CPUS.items():
         for platform, target_cpu in _CPUS.items():
             case = "{}_{}_to_{}".format(name, exec_platform, platform)
-            native.platform(name = case + "_exec", constraint_values = PLATFORMS[exec_platform]["constraints"])
-            native.platform(name = case + "_target", constraint_values = PLATFORMS[platform]["constraints"])
             _forward(
                 name = case + "_subject",
-                exec_platform = str(native.package_relative_label(":" + case + "_exec")),
-                platform = str(native.package_relative_label(":" + case + "_target")),
+                exec_platform = "//tools/platforms:" + exec_platform,
+                platform = "//tools/platforms:" + platform,
                 resolved = ":" + name + "_resolved",
                 tags = ["manual"],
                 testonly = True,

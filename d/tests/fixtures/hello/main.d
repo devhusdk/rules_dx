@@ -1,7 +1,7 @@
 module main;
 
-import std.stdio : writeln;
 import greet : greeting;
+import std.stdio : writeln;
 
 void main()
 {

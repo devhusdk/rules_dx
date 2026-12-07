@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <iostream>
 #include <string>
 
 #include "abi.h"
@@ -21,7 +22,6 @@ std::string ReadFile(const char *path) {
   assert(count == kDigestLength);
   const int closed = std::fclose(file);
   assert(closed == 0);
-  buffer[kDigestLength] = '\0';
   return {buffer.data()};
 }
 
@@ -61,7 +61,7 @@ int main() {
   try {
     return Run();
   } catch (const std::exception &error) {
-    (void)std::fprintf(stderr, "%s\n", error.what());
+    std::cerr << error.what() << '\n';
     return 1;
   }
 }

@@ -24,7 +24,10 @@ cc_binary(
 cc_binary(
     name = "argv_signtool",
     srcs = ["argv_signtool.c"],
-    linkopts = ["crypt32.lib"],
+    linkopts = [
+        "crypt32.lib",
+        "shell32.lib",
+    ],
     target_compatible_with = _WINDOWS,
 )
 

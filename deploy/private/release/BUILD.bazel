@@ -224,6 +224,7 @@ rust_test(
 rust_test(
     name = "candidate_identity_test",
     srcs = ["candidate_test.rs"],
+    shard_count = 2,
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",

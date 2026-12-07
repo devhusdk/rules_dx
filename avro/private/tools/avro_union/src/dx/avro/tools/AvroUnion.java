@@ -26,8 +26,7 @@ public final class AvroUnion {
   /** Writes the union schema. */
   public static void main(final String[] args) throws IOException {
     if (args.length < MIN_ARGS) {
-      System.err.println("usage: AvroUnion <out.avsc> <in.avsc|in.avdl>...");
-      System.exit(2);
+      throw new IllegalArgumentException("usage: AvroUnion <out.avsc> <in.avsc|in.avdl>...");
     }
     final Map<String, Schema> known = new LinkedHashMap<>();
     List<Path> pending = new ArrayList<>();

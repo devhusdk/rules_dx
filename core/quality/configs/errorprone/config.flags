@@ -68,6 +68,7 @@
 -Xep:NoAllocation:WARN
 -Xep:NonCanonicalStaticMemberImport:WARN
 -Xep:NonFinalStaticField:WARN
+-Xep:PackageLocation:WARN
 -Xep:ParameterComment:WARN
 -Xep:PreferJavaTimeOverload:WARN
 -Xep:PreferredInterfaceType:WARN
@@ -92,6 +93,7 @@
 -Xep:SwitchDefault:WARN
 -Xep:SymbolToString:WARN
 -Xep:SystemExitOutsideMain:WARN
+-Xep:SystemOut:WARN
 -Xep:TestExceptionChecker:WARN
 -Xep:ThrowSpecificExceptions:WARN
 -Xep:ThrowsUncheckedException:WARN

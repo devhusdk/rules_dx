@@ -133,8 +133,15 @@ mod tests {
             ("Point.y", SymbolKind::Property),
             ("Point~24", SymbolKind::Class),
             ("Point~24.origin~28~29", SymbolKind::Function),
+            ("Scalable", SymbolKind::Interface),
+            ("Scalable.scale~28Double~29", SymbolKind::Function),
             ("Shape", SymbolKind::Interface),
             ("Shape.area~28~29", SymbolKind::Function),
+            ("Stretchable", SymbolKind::Interface),
+            (
+                "Stretchable.scale~28Double~2CDouble~29",
+                SymbolKind::Function,
+            ),
         ];
         for entry in &expected {
             let (suffix, kind) = (&entry.0, &entry.1);

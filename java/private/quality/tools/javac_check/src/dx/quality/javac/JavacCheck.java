@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -28,18 +27,6 @@ import javax.tools.ToolProvider;
 public final class JavacCheck {
 
   private JavacCheck() {}
-
-  /** The javabuilder ignored warnings. */
-  @SuppressWarnings("ImmutableMemberCollection") // Set.of is already immutable; no Guava here
-  private static final Set<String> IGNORED_WARNINGS =
-      Set.of(
-          "compiler.warn.proc.unmatched.processor.options",
-          "compiler.warn.big.major.version",
-          "compiler.warn.proc.processor.incompatible.source.version",
-          "compiler.warn.unknown.enum.constant",
-          "compiler.warn.unknown.enum.constant.reason",
-          "compiler.warn.annotation.method.not.found",
-          "compiler.warn.annotation.method.not.found.reason");
 
   /** The werror code. */
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
@@ -164,7 +151,7 @@ public final class JavacCheck {
       }
       final List<Entry> entries = new ArrayList<>();
       for (final Diagnostic<? extends JavaFileObject> d : collector.getDiagnostics()) {
-        if (!IGNORED_WARNINGS.contains(d.getCode())) {
+        if (!ignored(d.getCode())) {
           entries.add(entry(d, names));
         }
       }
@@ -185,6 +172,20 @@ public final class JavacCheck {
         .map(String::strip)
         .filter(flag -> !flag.isEmpty())
         .collect(Collectors.toList());
+  }
+
+  private static boolean ignored(final String code) {
+    return switch (code) {
+      case "compiler.warn.proc.unmatched.processor.options",
+          "compiler.warn.big.major.version",
+          "compiler.warn.proc.processor.incompatible.source.version",
+          "compiler.warn.unknown.enum.constant",
+          "compiler.warn.unknown.enum.constant.reason",
+          "compiler.warn.annotation.method.not.found",
+          "compiler.warn.annotation.method.not.found.reason" ->
+          true;
+      default -> false;
+    };
   }
 
   private static Entry entry(

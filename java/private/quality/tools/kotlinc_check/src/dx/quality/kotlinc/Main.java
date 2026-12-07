@@ -1,6 +1,7 @@
 package dx.quality.kotlinc;
 
 import dx.quality.worker.Worker;
+import java.util.List;
 
 /**
  * Entry point: {@code Main @params}, or a Bazel persistent worker with {@code --persistent_worker}.
@@ -13,6 +14,6 @@ public final class Main {
 
   /** Runs the program. */
   public static void main(final String[] args) {
-    Worker.main("kotlinc_check", args, KotlincCheck::check);
+    System.exit(Worker.run("kotlinc_check", List.of(args), KotlincCheck::check));
   }
 }

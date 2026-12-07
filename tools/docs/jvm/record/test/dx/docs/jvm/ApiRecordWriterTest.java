@@ -9,14 +9,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class ApiRecordWriterTest {
   private static ApiRecordWriter.Symbol type(final String qualified, final String doc) {
-    return new ApiRecordWriter.Symbol(
-        qualified, null, "class", "class X", doc, List.of(), null, "a/X.java", 3, null, List.of());
+    return ApiRecordWriter.Symbol.builder(qualified, "class", "class X", doc, "a/X.java", 3)
+        .withParams(List.of())
+        .withImplements(List.of())
+        .build();
   }
 
   @Test
@@ -46,57 +47,16 @@ class ApiRecordWriterTest {
   }
 
   @Test
-  void optionalsRenderLikeNulls() {
-    final ApiRecordWriter.Symbol absent =
-        ApiRecordWriter.Symbol.ofOptionals(
-            "a.X",
-            Optional.empty(),
-            "class",
-            "class X",
-            "d",
-            Optional.empty(),
-            Optional.empty(),
-            "a/X.java",
-            3,
-            Optional.empty(),
-            List.of());
-    assertEquals(
-        ApiRecordWriter.render("java", "javadoc", "21", List.of(type("a.X", "d"))),
-        ApiRecordWriter.render("java", "javadoc", "21", List.of(absent)));
-    final ApiRecordWriter.Symbol present =
-        ApiRecordWriter.Symbol.ofOptionals(
-            "a.X.m",
-            Optional.of(List.of("int")),
-            "method",
-            "int m(int a)",
-            "doc",
-            Optional.of(List.of(new ApiRecordWriter.Param("a", "int", "the a"))),
-            Optional.of(new ApiRecordWriter.Returns("int", "the result")),
-            "a/X.java",
-            9,
-            Optional.of("a.X"),
-            List.of());
-    final String json = ApiRecordWriter.render("java", "javadoc", "21", List.of(present));
-    assertTrue(json.contains("\"overload\":[\"int\"]"), json);
-    assertTrue(json.contains("\"returns\":{\"type\":\"int\",\"doc\":\"the result\"}"), json);
-    assertTrue(json.contains("\"member_of\":\"a.X\""), json);
-  }
-
-  @Test
   void writesMethodFields() {
     final ApiRecordWriter.Symbol method =
-        new ApiRecordWriter.Symbol(
-            "a.X.m",
-            List.of("int", "String[]"),
-            "method",
-            "int m(int a, String... b)",
-            "doc",
-            List.of(new ApiRecordWriter.Param("a", "int", "the a")),
-            new ApiRecordWriter.Returns("int", "the result"),
-            "a/X.java",
-            9,
-            "a.X",
-            List.of("a.Y"));
+        ApiRecordWriter.Symbol.builder(
+                "a.X.m", "method", "int m(int a, String... b)", "doc", "a/X.java", 9)
+            .withOverload(List.of("int", "String[]"))
+            .withParams(List.of(new ApiRecordWriter.Param("a", "int", "the a")))
+            .withReturns(new ApiRecordWriter.Returns("int", "the result"))
+            .withMemberOf("a.X")
+            .withImplements(List.of("a.Y"))
+            .build();
     final String json = ApiRecordWriter.render("java", "javadoc", "21", List.of(method));
     assertTrue(json.contains("\"overload\":[\"int\",\"String[]\"]"), json);
     assertTrue(json.contains("\"params\":[{\"name\":\"a\",\"type\":\"int\",\"doc\":\"the a\"}]"));
@@ -114,19 +74,11 @@ class ApiRecordWriterTest {
   }
 
   private static ApiRecordWriter.Symbol receiverProperty(final String receiver) {
-    return new ApiRecordWriter.Symbol(
-        "a.area",
-        null,
-        "property",
-        "val area: Double",
-        "",
-        null,
-        null,
-        "a/X.kt",
-        4,
-        "a",
-        List.of(),
-        receiver);
+    return ApiRecordWriter.Symbol.builder("a.area", "property", "val area: Double", "", "a/X.kt", 4)
+        .withMemberOf("a")
+        .withImplements(List.of())
+        .withReceiver(receiver)
+        .build();
   }
 
   @Test

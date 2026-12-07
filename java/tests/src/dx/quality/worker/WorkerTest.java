@@ -2,10 +2,9 @@ package dx.quality.worker;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.StringReader;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,7 +63,6 @@ public final class WorkerTest {
         "failure is reported",
         responses.get(1));
     expect(!Files.exists(second), "no log on failure", second.toString());
-    System.out.println("ok");
   }
 
   private static String check(final List<String> request) throws IOException {
@@ -75,30 +73,35 @@ public final class WorkerTest {
     return String.join("\n", request);
   }
 
-  // The loader is closed by CompilerLoader, which is what this test exercises.
-  @SuppressWarnings({"PMD.CloseResource", "BanClassLoader"})
   private static void closeFailureDropsTheCachedLoader(final Path dir) throws IOException {
     final Path one = Files.write(dir.resolve("one.jar"), new byte[] {1});
     final Path two = Files.write(dir.resolve("two.jar"), new byte[] {2, 2});
     final List<String> first = List.of(one.toString());
     final List<String> second = List.of(two.toString());
-    final URLClassLoader dead =
-        new URLClassLoader(new URL[0]) {
-          @Override
-          public void close() throws IOException {
-            throw new IOException("close failed");
-          }
-        };
+    final ClassLoader dead = new FailingLoader();
     final ClassLoader cached = CompilerLoader.get(first, (urls, parent) -> dead);
     expect(cached.equals(dead), "the loader is cached", "");
+    String closeError = "";
     try {
       CompilerLoader.get(second);
-      expect(/* condition= */ false, "the failed close is reported", "");
     } catch (IOException expected) {
-      expect(Objects.equals(expected.getMessage(), "close failed"), "the close error surfaces", "");
+      closeError = expected.getMessage();
     }
+    expect(Objects.equals(closeError, "close failed"), "the close error surfaces", closeError);
     final ClassLoader fresh = CompilerLoader.get(first);
     expect(!fresh.equals(dead), "a loader whose close failed is not served again", "");
+  }
+
+  /** A loader whose close always fails. */
+  private static final class FailingLoader extends ClassLoader implements Closeable {
+    private FailingLoader() {
+      super(ClassLoader.getPlatformClassLoader());
+    }
+
+    @Override
+    public void close() throws IOException {
+      throw new IOException("close failed");
+    }
   }
 
   private static String json(final Path path) {

@@ -59,19 +59,15 @@ internal class Extractor(
         }
         val file = symbols.subList(before, symbols.size).minOf { it.file }
         symbols.add(
-            ApiRecordWriter.Symbol(
-                name,
-                null,
-                "package",
-                "package $name",
-                Docs.render(one(pack.documentation)).body,
-                null,
-                null,
-                file,
-                1,
-                null,
-                null,
-            )
+            ApiRecordWriter.Symbol.builder(
+                    name,
+                    "package",
+                    "package $name",
+                    Docs.render(one(pack.documentation)).body,
+                    file,
+                    1,
+                )
+                .build()
         )
     }
 
@@ -124,19 +120,17 @@ internal class Extractor(
             }
         }
         symbols.add(
-            ApiRecordWriter.Symbol(
-                qualified,
-                null,
-                kind,
-                signature(item),
-                doc.body,
-                null,
-                null,
-                located.first,
-                located.second,
-                container.ifEmpty { null },
-                supers,
-            )
+            ApiRecordWriter.Symbol.builder(
+                    qualified,
+                    kind,
+                    signature(item),
+                    doc.body,
+                    located.first,
+                    located.second,
+                )
+                .withMemberOf(container.ifEmpty { null })
+                .withImplements(supers)
+                .build()
         )
         if (item is WithConstructors) {
             item.constructors.forEach { function(it, qualified, true, doc) }
@@ -157,19 +151,16 @@ internal class Extractor(
         val qualified = "$owner.${item.name}"
         val line = files.lineMentioning(enumAt.first, enumAt.second, item.name)
         symbols.add(
-            ApiRecordWriter.Symbol(
-                qualified,
-                null,
-                "enum_constant",
-                item.name,
-                Docs.render(one(item.documentation)).body,
-                null,
-                null,
-                enumAt.first,
-                line,
-                owner,
-                null,
-            )
+            ApiRecordWriter.Symbol.builder(
+                    qualified,
+                    "enum_constant",
+                    item.name,
+                    Docs.render(one(item.documentation)).body,
+                    enumAt.first,
+                    line,
+                )
+                .withMemberOf(owner)
+                .build()
         )
     }
 
@@ -184,19 +175,16 @@ internal class Extractor(
         val located = locate(item, qualified) ?: return
         one(item.underlyingType)?.let { checkType(Types.unresolved(it), qualified) }
         symbols.add(
-            ApiRecordWriter.Symbol(
-                qualified,
-                null,
-                "typealias",
-                signature(item),
-                Docs.render(one(item.documentation)).body,
-                null,
-                null,
-                located.first,
-                located.second,
-                container,
-                null,
-            )
+            ApiRecordWriter.Symbol.builder(
+                    qualified,
+                    "typealias",
+                    signature(item),
+                    Docs.render(one(item.documentation)).body,
+                    located.first,
+                    located.second,
+                )
+                .withMemberOf(container)
+                .build()
         )
     }
 
@@ -233,19 +221,19 @@ internal class Extractor(
                 ApiRecordWriter.Returns(type, doc.returns.orEmpty())
             }
         symbols.add(
-            ApiRecordWriter.Symbol(
-                qualified,
-                Keys.overload(callable),
-                if (constructor) "constructor" else "function",
-                signature(item),
-                doc.body,
-                params,
-                returns,
-                located.first,
-                located.second,
-                container.ifEmpty { null },
-                null,
-            )
+            ApiRecordWriter.Symbol.builder(
+                    qualified,
+                    if (constructor) "constructor" else "function",
+                    signature(item),
+                    doc.body,
+                    located.first,
+                    located.second,
+                )
+                .withOverload(Keys.overload(callable))
+                .withParams(params)
+                .withReturns(returns)
+                .withMemberOf(container.ifEmpty { null })
+                .build()
         )
     }
 
@@ -263,20 +251,17 @@ internal class Extractor(
         item.receiver?.let { checkType(Types.unresolved(it.type), qualified) }
         val receiver = callable.receiver?.let { Keys.erased(it) }
         symbols.add(
-            ApiRecordWriter.Symbol(
-                qualified,
-                null,
-                "property",
-                signature(item),
-                Docs.render(one(item.documentation)).body,
-                null,
-                null,
-                located.first,
-                located.second,
-                container.ifEmpty { null },
-                null,
-                receiver,
-            )
+            ApiRecordWriter.Symbol.builder(
+                    qualified,
+                    "property",
+                    signature(item),
+                    Docs.render(one(item.documentation)).body,
+                    located.first,
+                    located.second,
+                )
+                .withMemberOf(container.ifEmpty { null })
+                .withReceiver(receiver)
+                .build()
         )
     }
 

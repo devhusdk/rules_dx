@@ -28,9 +28,7 @@ import javax.tools.ToolProvider;
 
 /** Runs the Javadoc tool in-process with {@link IrDoclet} and writes one API record file. */
 public final class Main {
-  private static final PrintStream STDERR =
-      new PrintStream(
-          new FileOutputStream(FileDescriptor.err), /* autoFlush= */ true, StandardCharsets.UTF_8);
+  private static final PrintStream STDERR = utf8Stderr();
   private static final String SRCS_MANIFEST = "--srcs-manifest";
   private static final String CLASSPATH_FILE = "--classpath-file";
   private static final String OWN_JARS_FILE = "--own-jars-file";
@@ -40,6 +38,12 @@ public final class Main {
       List.of(SRCS_MANIFEST, CLASSPATH_FILE, OWN_JARS_FILE, RELEASE, OUT);
 
   private Main() {}
+
+  private static PrintStream utf8Stderr() {
+    final boolean autoFlush = true;
+    return new PrintStream(
+        new FileOutputStream(FileDescriptor.err), autoFlush, StandardCharsets.UTF_8);
+  }
 
   /** Entry point; exits 1 and writes no output when the sources do not compile. */
   public static void main(final String[] args) {

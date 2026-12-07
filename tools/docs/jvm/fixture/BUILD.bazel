@@ -163,6 +163,7 @@ scala_library(
     name = "scala_shapes",
     srcs = [
         "scala/dx/fixture/shapes/Circle.scala",
+        "scala/dx/fixture/shapes/Scaling.scala",
         "scala/dx/fixture/shapes/Shape.scala",
     ],
 )

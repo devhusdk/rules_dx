@@ -41,24 +41,23 @@ public final class Cli {
   private Cli() {}
 
   /** Runs one command and returns its exit code. */
-  @SuppressWarnings("AvoidObjectArrays") // mirrors main(String[])
   public static int run(
-      final String[] args,
+      final List<String> args,
       final Map<String, String> env,
       final PrintStream out,
       final PrintStream err) {
     String file = env.get("INVOICE_FILE");
     int index = 0;
-    if (args.length >= 2 && Objects.equals(args[0], "--file")) {
-      file = args[1];
+    if (args.size() >= 2 && Objects.equals(args.get(0), "--file")) {
+      file = args.get(1);
       index = 2;
     }
-    if (index >= args.length) {
+    if (index >= args.size()) {
       err.println(USAGE_TEXT);
       return USAGE;
     }
-    final String command = args[index];
-    final int rest = args.length - index - 1;
+    final String command = args.get(index);
+    final int rest = args.size() - index - 1;
     if (Objects.equals(command, "schema") && rest == 0) {
       out.println("schema " + BuildInfo.SCHEMA);
       return SUCCESS;
@@ -106,7 +105,7 @@ public final class Cli {
             .forEach((customer, cents) -> out.println(customer + " " + Totals.money(cents)));
         yield SUCCESS;
       }
-      default -> show(invoices, args[index + 1], out, err);
+      default -> show(invoices, args.get(index + 1), out, err);
     };
   }
 

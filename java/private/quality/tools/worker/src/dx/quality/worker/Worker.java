@@ -2,6 +2,9 @@ package dx.quality.worker;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -30,6 +33,9 @@ import java.util.Objects;
  * non-zero {@code exitCode} (worker), never a crashed worker.
  */
 public final class Worker {
+  /** Whether the worker's print streams flush on every line. */
+  private static final boolean AUTO_FLUSH = true;
+
   private Worker() {}
 
   /** One check run: the request lines without {@code output=}, returning the rendered log. */
@@ -39,88 +45,89 @@ public final class Worker {
     String run(List<String> request) throws IOException;
   }
 
-  /** Runs the program. */
-  @SuppressWarnings({
-    "PMD.CloseResource", // System.out is the process's stream, never ours to close
-    "AvoidObjectArrays", // the entry point forwards main's args
-    "SystemExitOutsideMain" // this is the shared main of the check tools
-  })
-  public static void main(final String name, final String[] args, final Check check) {
-    if (args.length == 1 && Objects.equals(args[0], "--persistent_worker")) {
-      // stdout carries the protocol; anything a compiler prints there would corrupt it.
-      final PrintStream protocol = System.out;
+  /** Runs one check tool and returns its process exit code. */
+  public static int run(final String name, final List<String> args, final Check check) {
+    final PrintStream stderr = processStream(FileDescriptor.err);
+    if (args.size() == 1 && Objects.equals(args.get(0), "--persistent_worker")) {
       try {
-        serve(name, System.in, protocol, check);
+        serve(
+            name, new FileInputStream(FileDescriptor.in), processStream(FileDescriptor.out), check);
       } catch (IOException | RuntimeException err) {
-        System.err.println(name + ": worker stopped: " + err);
-        System.exit(1);
+        stderr.println(name + ": worker stopped: " + err);
+        return 1;
       }
-      return;
+      return 0;
+    }
+    if (args.size() != 1 || !args.get(0).startsWith("@")) {
+      stderr.println(name + ": usage: " + name + " @params | --persistent_worker");
+      return 1;
     }
     try {
-      if (args.length != 1 || !args[0].startsWith("@")) {
-        throw new IOException("usage: " + name + " @params | --persistent_worker");
-      }
-      handle(Files.readAllLines(Path.of(args[0].substring(1)), StandardCharsets.UTF_8), check);
+      handle(Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8), check);
     } catch (IOException | RuntimeException err) {
-      System.err.println(name + ": " + err);
-      System.exit(1);
+      stderr.println(name + ": " + err);
+      return 1;
     }
+    return 0;
   }
 
   /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
-  @SuppressWarnings("PMD.CloseResource") // the process streams are restored, not closed
   public static void serve(
       final String name, final InputStream input, final OutputStream out, final Check check)
       throws IOException {
     final Reader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
-    final PrintStream stdout = System.out;
-    final PrintStream stderr = System.err;
-    while (true) {
-      final Object message = Json.read(reader);
-      if (message == null) {
-        return;
-      }
-      if (!(message instanceof Map<?, ?> request)) {
-        throw new IOException("work request is not a JSON object");
-      }
-      final List<String> lines = new ArrayList<>();
-      final Object arguments = request.get("arguments");
-      if (arguments instanceof List<?>) {
-        for (final Object argument : (List<?>) arguments) {
-          lines.add(String.valueOf(argument));
+    final ByteArrayOutputStream captured = new ByteArrayOutputStream();
+    final PrintStream capture = new PrintStream(captured, AUTO_FLUSH, StandardCharsets.UTF_8);
+    System.setOut(capture);
+    System.setErr(capture);
+    try {
+      for (Object message = Json.read(reader); message != null; message = Json.read(reader)) {
+        if (!(message instanceof Map<?, ?> request)) {
+          throw new IOException("work request is not a JSON object");
         }
+        captured.reset();
+        final int exit = answer(name, request, capture, check);
+        capture.flush();
+        final String response =
+            "{\"exitCode\":"
+                + exit
+                + ",\"output\":"
+                + Json.quote(captured.toString(StandardCharsets.UTF_8))
+                + ",\"requestId\":"
+                + requestId(request)
+                + "}\n";
+        out.write(response.getBytes(StandardCharsets.UTF_8));
+        out.flush();
       }
-      // JSON omits a zero requestId, as singleplex requests always have.
-      final Object requestId = request.get("requestId");
-      final long responseId = requestId instanceof Number number ? number.longValue() : 0;
-      final ByteArrayOutputStream captured = new ByteArrayOutputStream();
-      final PrintStream capture =
-          new PrintStream(captured, /* autoFlush= */ true, StandardCharsets.UTF_8);
-      int exit = 0;
-      System.setOut(capture);
-      System.setErr(capture);
-      try {
-        handle(lines, check);
-      } catch (IOException | RuntimeException err) {
-        capture.println(name + ": " + err);
-        exit = 1;
-      } finally {
-        System.setOut(stdout);
-        System.setErr(stderr);
-      }
-      capture.flush();
-      final String response =
-          "{\"exitCode\":"
-              + exit
-              + ",\"output\":"
-              + Json.quote(captured.toString(StandardCharsets.UTF_8))
-              + ",\"requestId\":"
-              + responseId
-              + "}\n";
-      out.write(response.getBytes(StandardCharsets.UTF_8));
-      out.flush();
+    } finally {
+      System.setOut(processStream(FileDescriptor.out));
+      System.setErr(processStream(FileDescriptor.err));
     }
+  }
+
+  private static int answer(
+      final String name, final Map<?, ?> request, final PrintStream capture, final Check check) {
+    final List<String> lines = new ArrayList<>();
+    if (request.get("arguments") instanceof List<?> arguments) {
+      for (final Object argument : arguments) {
+        lines.add(String.valueOf(argument));
+      }
+    }
+    try {
+      handle(lines, check);
+      return 0;
+    } catch (IOException | RuntimeException err) {
+      capture.println(name + ": " + err);
+      return 1;
+    }
+  }
+
+  private static long requestId(final Map<?, ?> request) {
+    return request.get("requestId") instanceof Number number ? number.longValue() : 0;
+  }
+
+  private static PrintStream processStream(final FileDescriptor descriptor) {
+    return new PrintStream(new FileOutputStream(descriptor), AUTO_FLUSH, StandardCharsets.UTF_8);
   }
 
   private static void handle(final List<String> lines, final Check check) throws IOException {

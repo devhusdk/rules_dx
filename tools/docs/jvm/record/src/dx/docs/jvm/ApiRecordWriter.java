@@ -9,8 +9,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
 
 /**
  * Writes the "jvm api v1" JSON that {@code jvm_convert} reads, for every JVM doc adapter.
@@ -105,98 +103,131 @@ public final class ApiRecordWriter {
     /** The erased receiver type, or null. */
     public final String receiver;
 
-    /** Creates a symbol without a receiver. */
-    @SuppressWarnings("TooManyParameters") // one parameter per field of the JSON record
-    public Symbol(
-        final String qualified,
-        final List<String> overload,
-        final String kind,
-        final String signature,
-        final String doc,
-        final List<Param> params,
-        final Returns returns,
-        final String file,
-        final int line,
-        final String memberOf,
-        final List<String> implementsTypes) {
-      this(
-          qualified,
-          overload,
-          kind,
-          signature,
-          doc,
-          params,
-          returns,
-          file,
-          line,
-          memberOf,
-          implementsTypes,
-          null);
+    private Symbol(final Builder builder) {
+      this.qualified = builder.qualified;
+      this.overload = builder.overload;
+      this.kind = builder.kind;
+      this.signature = builder.signature;
+      this.doc = builder.doc;
+      this.params = builder.params;
+      this.returns = builder.returns;
+      this.file = builder.file;
+      this.line = builder.line;
+      this.memberOf = builder.memberOf;
+      this.implementsTypes = builder.implementsTypes;
+      this.receiver = builder.receiver;
     }
 
-    /** As above, with the erased receiver type of a Kotlin extension property, or null. */
-    @SuppressWarnings("TooManyParameters") // one parameter per field of the JSON record
-    public Symbol(
+    /** Starts a symbol from the parts every symbol has. */
+    public static Builder builder(
         final String qualified,
-        final List<String> overload,
         final String kind,
         final String signature,
         final String doc,
-        final List<Param> params,
-        final Returns returns,
         final String file,
-        final int line,
-        final String memberOf,
-        final List<String> implementsTypes,
-        final String receiver) {
-      this.qualified = qualified;
-      this.overload = overload;
-      this.kind = kind;
-      this.signature = signature;
-      this.doc = doc;
-      this.params = params;
-      this.returns = returns;
-      this.file = file;
-      this.line = line;
-      this.memberOf = memberOf;
-      this.implementsTypes = implementsTypes;
-      this.receiver = receiver;
-    }
-
-    /** A symbol whose absent parts are empty optionals, for callers that never write null. */
-    @SuppressWarnings("TooManyParameters") // one parameter per field of the JSON record
-    public static Symbol ofOptionals(
-        final String qualified,
-        final Optional<List<String>> overload,
-        final String kind,
-        final String signature,
-        final String doc,
-        final Optional<List<Param>> params,
-        final Optional<Returns> returns,
-        final String file,
-        final int line,
-        final Optional<String> memberOf,
-        final List<String> implementsTypes) {
-      return new Symbol(
-          qualified,
-          overload.orElse(null),
-          kind,
-          signature,
-          doc,
-          params.orElse(null),
-          returns.orElse(null),
-          file,
-          line,
-          memberOf.orElse(null),
-          implementsTypes);
+        final int line) {
+      return new Builder(qualified, kind, signature, doc, file, line);
     }
   }
 
-  @SuppressWarnings("ImmutableMemberCollection") // Map.of is immutable; no Guava here
-  private static final Map<Character, String> NAMED_ESCAPES =
-      Map.of(
-          '"', "\\\"", '\\', "\\\\", '\n', "\\n", '\r', "\\r", '\t', "\\t", '\b', "\\b", '\f',
-          "\\f");
+  /** Collects the parts of one {@link Symbol}; a part never set stays absent. */
+  public static final class Builder {
+    /** The qualified name. */
+    private final String qualified;
+
+    /** The kind, such as class or method. */
+    private final String kind;
+
+    /** The signature as written in the source. */
+    private final String signature;
+
+    /** The Markdown doc. */
+    private final String doc;
+
+    /** The source file path. */
+    private final String file;
+
+    /** The one-based source line. */
+    private final int line;
+
+    /** The erased parameter types, or null. */
+    private List<String> overload;
+
+    /** The documented parameters, or null. */
+    private List<Param> params;
+
+    /** The documented return value, or null. */
+    private Returns returns;
+
+    /** The qualified owner, or null. */
+    private String memberOf;
+
+    /** The supertypes this type implements, or null. */
+    private List<String> implementsTypes;
+
+    /** The erased receiver type, or null. */
+    private String receiver;
+
+    private Builder(
+        final String qualified,
+        final String kind,
+        final String signature,
+        final String doc,
+        final String file,
+        final int line) {
+      this.qualified = qualified;
+      this.kind = kind;
+      this.signature = signature;
+      this.doc = doc;
+      this.file = file;
+      this.line = line;
+    }
+
+    /** Sets the erased parameter types of a constructor or method. */
+    public Builder withOverload(final List<String> value) {
+      overload = copy(value);
+      return this;
+    }
+
+    /** Sets the documented parameters. */
+    public Builder withParams(final List<Param> value) {
+      params = copy(value);
+      return this;
+    }
+
+    /** Sets the documented return value. */
+    public Builder withReturns(final Returns value) {
+      returns = value;
+      return this;
+    }
+
+    /** Sets the qualified owner. */
+    public Builder withMemberOf(final String value) {
+      memberOf = value;
+      return this;
+    }
+
+    /** Sets the supertypes this type implements. */
+    public Builder withImplements(final List<String> value) {
+      implementsTypes = copy(value);
+      return this;
+    }
+
+    /** Sets the erased receiver type of a Kotlin extension property. */
+    public Builder withReceiver(final String value) {
+      receiver = value;
+      return this;
+    }
+
+    /** Returns the symbol. */
+    public Symbol build() {
+      return new Symbol(this);
+    }
+
+    private static <T> List<T> copy(final List<T> value) {
+      return value == null ? null : List.copyOf(value);
+    }
+  }
 
   private ApiRecordWriter() {}
 
@@ -330,8 +361,8 @@ public final class ApiRecordWriter {
     out.append('"');
     for (int index = 0; index < text.length(); index++) {
       final char ch = text.charAt(index);
-      final String named = NAMED_ESCAPES.get(ch);
-      if (named != null) {
+      final String named = namedEscape(ch);
+      if (!named.isEmpty()) {
         out.append(named);
       } else if (ch < 0x20 || ch == 0x7f || lone(text, index)) {
         out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
@@ -340,6 +371,19 @@ public final class ApiRecordWriter {
       }
     }
     out.append('"');
+  }
+
+  private static String namedEscape(final char ch) {
+    return switch (ch) {
+      case '"' -> "\\\"";
+      case '\\' -> "\\\\";
+      case '\n' -> "\\n";
+      case '\r' -> "\\r";
+      case '\t' -> "\\t";
+      case '\b' -> "\\b";
+      case '\f' -> "\\f";
+      default -> "";
+    };
   }
 
   private static boolean lone(final String text, final int index) {

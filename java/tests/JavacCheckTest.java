@@ -25,23 +25,24 @@ public final class JavacCheckTest {
   private JavacCheckTest() {}
 
   /** Runs the program. */
-  public static void main(final String[] args) throws Exception {
+  public static void main(final String[] args) throws IOException {
     final Path dir = Files.createTempDirectory("javac_check_test");
-    clean(dir);
-    strictFlags(dir);
-    typeError(dir);
-    werror(dir);
-    unmatchedProcessorOption(dir);
-    sourceTarget(dir);
-    srcjar(dir);
-    sorted(dir);
-    errorProne(dir);
-    errorProneLibraryCheck(dir);
-    errorProneConsumerFlags(dir);
-    errorProneMockitoFinals(dir);
-    errorProneDataflowCheck(dir);
-    errorProneConfigAccountsForEveryCheck();
-    errorProneBeforeConsumerProcessors(dir);
+    CheckTestSupport.runShard(
+        () -> clean(dir),
+        () -> strictFlags(dir),
+        () -> typeError(dir),
+        () -> werror(dir),
+        () -> unmatchedProcessorOption(dir),
+        () -> sourceTarget(dir),
+        () -> srcjar(dir),
+        () -> sorted(dir),
+        () -> errorProne(dir),
+        () -> errorProneLibraryCheck(dir),
+        () -> errorProneConsumerFlags(dir),
+        () -> errorProneMockitoFinals(dir),
+        () -> errorProneDataflowCheck(dir),
+        JavacCheckTest::errorProneConfigAccountsForEveryCheck,
+        () -> errorProneBeforeConsumerProcessors(dir));
     System.out.println("ok");
   }
 
@@ -91,7 +92,7 @@ public final class JavacCheckTest {
   }
 
   /** Error Prone: the shipped config fails real bugs and warning-level checks. */
-  private static void errorProne(final Path dir) throws Exception {
+  private static void errorProne(final Path dir) throws IOException {
     final Path clean =
         write(
             dir,
@@ -293,7 +294,7 @@ public final class JavacCheckTest {
   }
 
   /** The config names every off-by-default check of the pinned Error Prone: enabled or excluded. */
-  private static void errorProneConfigAccountsForEveryCheck() throws Exception {
+  private static void errorProneConfigAccountsForEveryCheck() throws IOException {
     final Set<String> disabled = new TreeSet<>();
     try (URLClassLoader loader =
         new URLClassLoader(
@@ -304,6 +305,8 @@ public final class JavacCheckTest {
       for (final Object info : (Iterable<?>) suppliers.getField("DISABLED_CHECKS").get(null)) {
         disabled.add((String) info.getClass().getMethod("canonicalName").invoke(info));
       }
+    } catch (ReflectiveOperationException err) {
+      throw new IllegalStateException(err);
     }
     final Set<String> enabled = new TreeSet<>();
     for (final String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_CONFIG")))) {

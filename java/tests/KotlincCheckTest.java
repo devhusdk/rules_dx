@@ -27,12 +27,13 @@ public final class KotlincCheckTest {
   public static void main(final String[] args) throws IOException {
     compiler = compilerRequest(args, part -> part.endsWith("kotlin-stdlib.jar"));
     final Path dir = Files.createTempDirectory("kotlinc_check_test");
-    clean(dir);
-    strictFlags(dir);
-    typeError();
-    werror(dir);
-    javaSource(dir);
-    friend(dir);
+    CheckTestSupport.runShard(
+        () -> clean(dir),
+        () -> strictFlags(dir),
+        KotlincCheckTest::typeError,
+        () -> werror(dir),
+        () -> javaSource(dir),
+        () -> friend(dir));
     System.out.println("ok");
   }
 

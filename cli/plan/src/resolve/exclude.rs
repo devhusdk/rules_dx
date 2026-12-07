@@ -146,6 +146,32 @@ pub fn query_set(resolved: &ResolvedScope) -> String {
     expression
 }
 
+/// Query sets for the wildcard targets (minus exclusions) and for the named labels.
+#[must_use]
+#[inline]
+pub fn query_wildcards_and_named(resolved: &ResolvedScope) -> (Option<String>, Option<String>) {
+    let (patterns, labels): (Vec<String>, Vec<String>) = resolved
+        .targets
+        .iter()
+        .filter(|target| !resolved.kept.contains(target))
+        .cloned()
+        .partition(|target| is_pattern(target));
+    let wildcards = (!patterns.is_empty()).then(|| {
+        let set = format!("set({})", quote_set(&patterns));
+        if resolved.excluded.is_empty() {
+            set
+        } else {
+            format!("({set} except set({}))", quote_set(&resolved.excluded))
+        }
+    });
+    let named: Vec<String> = labels
+        .into_iter()
+        .chain(resolved.kept.iter().cloned())
+        .collect();
+    let named_set = (!named.is_empty()).then(|| format!("set({})", quote_set(&named)));
+    (wildcards, named_set)
+}
+
 /// Test support query.
 #[must_use]
 #[inline]

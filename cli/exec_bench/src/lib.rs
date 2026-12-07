@@ -232,9 +232,15 @@ fn baseline_from_zip(archive: &Path, name: &str) -> Result<Vec<u8>, DxError> {
 
 fn bench_expression(resolved: &ResolvedScope) -> String {
     let tests = format!("tests({})", exclude::query_set(resolved));
-    format!(
-        "attr(tags, \"[\\[ ]dx-bench[,\\]]\", {tests}) except attr(tags, \"[\\[ ]manual[,\\]]\", {tests})"
-    )
+    let tagged = format!("attr(tags, \"[\\[ ]dx-bench[,\\]]\", {tests})");
+    let (Some(wildcards), named_set) = exclude::query_wildcards_and_named(resolved) else {
+        return tagged;
+    };
+    let mut manual = format!("attr(tags, \"[\\[ ]manual[,\\]]\", tests({wildcards}))");
+    if let Some(named) = named_set {
+        manual = format!("({manual} except tests({named}))");
+    }
+    format!("{tagged} except {manual}")
 }
 
 fn parse_bench_file(bytes: &[u8]) -> Result<Vec<Measurement>, DxError> {
@@ -663,15 +669,26 @@ mod tests {
             excluded: Vec::new(),
             kept: Vec::new(),
         };
+        let tag = "attr(tags, \"[\\[ ]dx-bench[,\\]]\", ";
+        let manual = "attr(tags, \"[\\[ ]manual[,\\]]\", ";
         assert_eq!(
             bench_expression(&resolved),
-            "attr(tags, \"[\\[ ]dx-bench[,\\]]\", tests(set(\"//app:b\"))) except attr(tags, \"[\\[ ]manual[,\\]]\", tests(set(\"//app:b\")))"
+            format!("{tag}tests(set(\"//app:b\")))")
         );
         resolved.targets = vec!["//...".to_owned()];
         resolved.excluded = vec!["//third_party/...".to_owned()];
+        let wild = "(set(\"//...\") except set(\"//third_party/...\"))";
         assert_eq!(
             bench_expression(&resolved),
-            "attr(tags, \"[\\[ ]dx-bench[,\\]]\", tests((set(\"//...\") except set(\"//third_party/...\")))) except attr(tags, \"[\\[ ]manual[,\\]]\", tests((set(\"//...\") except set(\"//third_party/...\"))))"
+            format!("{tag}tests({wild})) except {manual}tests({wild}))")
+        );
+        resolved.targets = vec!["//app:all".to_owned(), "//app:b".to_owned()];
+        resolved.excluded = Vec::new();
+        assert_eq!(
+            bench_expression(&resolved),
+            format!(
+                "{tag}tests(set(\"//app:all\" \"//app:b\"))) except ({manual}tests(set(\"//app:all\"))) except tests(set(\"//app:b\")))"
+            )
         );
     }
 

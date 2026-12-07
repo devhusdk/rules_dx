@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: the bazelbuild/rules_rust issue is drafted in devhusdk/rules_dx#16247's PR)
+Upstream: bazelbuild/rules_rust#4539
 diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
 --- a/rust/private/providers.bzl
 +++ b/rust/private/providers.bzl

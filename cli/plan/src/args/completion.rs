@@ -335,10 +335,23 @@ fn query_expression(package: &str) -> String {
 }
 
 fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec {
+    query_spec_with(
+        dx_process::rc::current().startup_opts(),
+        workspace,
+        startup,
+        package,
+    )
+}
+
+fn query_spec_with(
+    rc_opts: &[&str],
+    workspace: &Path,
+    startup: &[String],
+    package: &str,
+) -> SpawnSpec {
     let mut argv: Vec<OsString> = vec![OsString::from(dx_process_core::launcher_argv0())];
     argv.extend(
-        dx_process::rc::current()
-            .startup_opts()
+        rc_opts
             .iter()
             .chain(QUERY_STARTUP_OPTS)
             .map(OsString::from),
@@ -563,6 +576,7 @@ mod tests {
     use clap_complete::engine;
     use dx_process_core::lifecycle;
     use dx_update::edit::UpdateSet;
+    use dx_process::rc::BazelRcPolicy;
     use std::env;
     use std::fs;
     #[cfg(unix)]
@@ -1480,7 +1494,13 @@ mod tests {
             "--output_base=/tmp/a b/\u{fc}".to_owned(),
             "--output_user_root=/tmp/u".to_owned(),
         ];
-        let spec = query_spec(start.path(), &startup, "//pkg");
+        // The global rc policy is set by the first test to select a workspace, so pin it.
+        let spec = query_spec_with(
+            BazelRcPolicy::hermetic().startup_opts(),
+            start.path(),
+            &startup,
+            "//pkg",
+        );
         let argv: Vec<String> = spec
             .argv
             .iter()

@@ -454,6 +454,7 @@ filegroup(
         "//cc/private/toolchain/clang_cl:module_srcs",
         "//cc/private/toolchain/gcc_features:module_srcs",
         "//cc/private/toolchain/gcc_repo:module_srcs",
+        "//cc/private/toolchain/launcher:module_srcs",
         "//cc/private/toolchain/msvc:module_srcs",
         "//cc/private/tools/context:module_srcs",
         "//cc/tests:module_srcs",

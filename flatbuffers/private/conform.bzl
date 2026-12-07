@@ -35,7 +35,7 @@ def _conform_impl(ctx):
 
 _flatbuffers_conform = rule(
     implementation = _conform_impl,
-    doc = "Runs flatc --conform of a library root against a baseline root and succeeds with an empty tree: flatc writes nothing, because a binary schema would hold the path of the symlinked schema.",
+    doc = "Runs flatc --conform of a library root against a baseline root.",
     attrs = {
         "library": attr.label(providers = [FlatBuffersInfo], mandatory = True, doc = "flatbuffers_library to check."),
         "root": attr.label(allow_single_file = [".fbs"], doc = "Root schema of library; optional when it owns one schema."),

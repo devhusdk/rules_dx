@@ -28,7 +28,7 @@ use quality_result::proto::{self, Diagnostic};
 pub const PLACEMENT_LIMIT: u64 = u32::MAX as u64 - 1;
 
 /// Why a finding cannot be placed in the file text.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PlaceError {
     /// The end precedes the start.
     #[error("end position precedes start position")]
@@ -50,6 +50,7 @@ pub enum PlaceError {
 }
 
 /// Text with its line index built once, for placing many positions.
+#[derive(Debug)]
 pub struct PlacementText<'a> {
     index: LineIndex,
     text: &'a str,

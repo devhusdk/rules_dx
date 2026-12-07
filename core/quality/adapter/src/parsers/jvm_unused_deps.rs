@@ -115,13 +115,13 @@ fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
     let mut classpath = Vec::new();
     for line in lines {
         match serde_json::from_slice(line).map_err(json)? {
-            Entry::Dep { dep, jars } => {
-                let jars: Vec<String> = jars.iter().map(|jar| config_free(jar)).collect();
+            Entry::Dep { dep, jars: raw_jars } => {
+                let jars: Vec<String> = raw_jars.iter().map(|jar| config_free(jar)).collect();
                 known.extend(jars.iter().cloned());
                 deps.push(Dep { jars, label: dep });
             }
             Entry::Known { known: jar } => {
-                known.insert(config_free(&jar));
+                let _: bool = known.insert(config_free(&jar));
             }
             Entry::Classpath { jar, label } => classpath.push(Indirect {
                 jar: config_free(&jar),
@@ -187,7 +187,7 @@ pub fn parse_missing_dependencies(
         .iter()
         .filter(|item| used.contains(&item.jar))
     {
-        labels.insert(item.label.clone());
+        let _: bool = labels.insert(item.label.clone());
     }
     Ok(labels
         .into_iter()
@@ -281,7 +281,7 @@ pub fn parse_scalac_missing_dependencies(
             .iter()
             .find(|item| bare(&item.label) == bare_label)
         {
-            labels.insert(item.label.clone());
+            let _: bool = labels.insert(item.label.clone());
         }
     }
     Ok(labels
@@ -315,7 +315,7 @@ fn used_jars(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
             }
         }
         if let Some(found_path) = path.filter(|_| !NOT_USED.contains(&kind)) {
-            used.insert(config_free(&found_path));
+            let _: bool = used.insert(config_free(&found_path));
         }
     }
     Ok(used)

@@ -118,7 +118,7 @@ fn check_clean_report(
     let checked = strings(value, "checked_paths")?
         .ok_or_else(|| shape("missing checked_paths (the report needs -vv)"))?;
     for name in &checked {
-        target(targets, name)?;
+        let _: &CheckJsonschemaTarget<'_> = target(targets, name)?;
     }
     let checked_names: BTreeSet<&str> = checked.iter().map(String::as_str).collect();
     if checked_names != *passed {
@@ -139,7 +139,7 @@ fn validation_findings(
     for error in errors {
         let name = text(error, "filename")?;
         let entry = target(targets, name)?;
-        seen.insert(name.to_owned());
+        let _: bool = seen.insert(name.to_owned());
         let deep = error
             .get("has_sub_errors")
             .and_then(serde_json::Value::as_bool)
@@ -171,7 +171,7 @@ fn parse_error_findings(
     for error in parse_errors {
         let name = text(error, "filename")?;
         let entry = target(targets, name)?;
-        seen.insert(name.to_owned());
+        let _: bool = seen.insert(name.to_owned());
         let tool_message = clean(text(error, "message")?, targets);
         let (line, column, message) = match json_schema::syntax_problem(entry.bytes, entry.filetype)
         {
@@ -233,7 +233,7 @@ pub fn parse_check_jsonschema(
         .into_iter()
         .collect();
     for name in &seen {
-        target(targets, name)?;
+        let _: &CheckJsonschemaTarget<'_> = target(targets, name)?;
     }
     let errors = objects(&value, "errors")?;
     let parse_errors = objects(&value, "parse_errors")?;

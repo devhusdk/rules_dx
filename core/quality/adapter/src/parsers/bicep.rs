@@ -3,6 +3,7 @@
 use super::common::{FileFinding, ParseError, code_name, unformatted_at};
 use super::sarif::parse_sarif;
 use crate::{ColumnEncoding, ToolSeverity};
+use serde_json::Value;
 
 const TOOL: &str = "bicep";
 
@@ -27,7 +28,7 @@ pub fn parse_bicep_lint(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let mut log: serde_json::Value =
+    let mut log: Value =
         serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
             detail: err.to_string(),
             tool: TOOL,
@@ -52,7 +53,7 @@ pub fn parse_bicep_lint(
                 if !region.contains_key("startColumn")
                     && let Some(offset) = region.remove("charOffset")
                 {
-                    region.insert("startColumn".to_owned(), offset);
+                    drop(region.insert("startColumn".to_owned(), offset));
                 }
             }
         }

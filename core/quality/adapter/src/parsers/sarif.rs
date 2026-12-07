@@ -36,7 +36,7 @@ impl<'input> FileIndex<'input> {
             .collect();
         let mut exact = HashMap::with_capacity(spelled.len());
         for entry in &spelled {
-            exact.entry(entry.0.clone()).or_insert(entry.1);
+            let _: &mut &str = exact.entry(entry.0.clone()).or_insert(entry.1);
         }
         Self { exact, spelled }
     }
@@ -73,7 +73,7 @@ fn normalize_path(path: &str) -> String {
         match segment {
             "" | "." => {}
             ".." => {
-                parts.pop();
+                let _: Option<&str> = parts.pop();
             }
             other => parts.push(other),
         }

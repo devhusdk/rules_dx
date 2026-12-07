@@ -192,7 +192,7 @@ pub fn parse_buf_format(
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "buf";
-    as_text(TOOL, stdout)?;
+    let _: &str = as_text(TOOL, stdout)?;
     if code != Some(0i32) {
         let stderr_text = String::from_utf8_lossy(stderr);
         let cause = stderr_text.trim();

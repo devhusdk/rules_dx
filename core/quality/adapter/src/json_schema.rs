@@ -264,7 +264,7 @@ pub fn parse_config(path: &Path, bytes: &[u8]) -> Result<Config, String> {
                 .literal_separator(true)
                 .build()
                 .map_err(|err| format!("{shown}: files pattern '{pattern}': {err}"))?;
-            builder.add(glob);
+            let _chained = builder.add(glob);
         }
         let matcher = builder
             .build()
@@ -383,7 +383,7 @@ pub fn select(config: &Config, candidates: &[Candidate<'_>]) -> Vec<Group> {
                 _ => false,
             };
             if by_glob || by_url {
-                groups
+                let _: bool = groups
                     .entry((index, candidate.filetype))
                     .or_default()
                     .insert(candidate.path.to_owned());
@@ -469,8 +469,8 @@ pub fn prepare(
                     ));
                 }
                 _ => {
-                    map.insert(spelled.clone(), path.to_path_buf());
-                    known.insert(spelled);
+                    drop(map.insert(spelled.clone(), path.to_path_buf()));
+                    let _: bool = known.insert(spelled);
                 }
             }
         }

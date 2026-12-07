@@ -37,7 +37,10 @@ rust_test(
 # keep
 rust_binary(
     name = "wasm_hello_bin",
-    srcs = ["src/main.rs"],
+    srcs = [
+        "src/browser_tests.rs",
+        "src/main.rs",
+    ],
     crate_name = "wasm_hello_bin",
     crate_root = "src/main.rs",
     edition = "2021",
@@ -58,7 +61,10 @@ rust_wasm_bindgen(
 # keep
 rust_binary(
     name = "wasm_hello_web",
-    srcs = ["src/web_main.rs"],
+    srcs = [
+        "src/browser_tests.rs",
+        "src/web_main.rs",
+    ],
     crate_name = "wasm_hello_bin",
     crate_root = "src/web_main.rs",
     edition = "2021",

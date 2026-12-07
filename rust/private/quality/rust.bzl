@@ -6,6 +6,7 @@ load("//core/quality:pipeline.bzl", "generated_source_paths", "prune_tool_genera
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//rust/private:edition.bzl", "RUST_EDITION")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
+load("//rust/private/quality:rust_rustc.bzl", "DxRustcInfo", "dx_rustc_aspect")
 load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE", "rust_toolchain_runtime_files", "rust_toolchain_rustc", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
 TOOLS = {
@@ -52,17 +53,11 @@ SHARD_SPECS = {
     "real_rust_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Rust typecheck family aspect (delegated rustc).",
+        "requires": [dx_rustc_aspect],
         "shard": "rust",
         "toolchains": _SHARD_TOOLCHAINS,
     },
 }
-
-def rustc_diagnostics_group(groups):
-    """Returns the rustc diagnostics output group to read, preferring the metadata build."""
-    for name in ["rustc_rmeta_output", "rustc_output"]:
-        if name in groups:
-            return name
-    return None
 
 def inherits_test_crate_sources(capability):
     """Whether a Rust test crate's inherited sources feed this capability's diagnostics."""
@@ -138,10 +133,8 @@ def _rustc_hook(target, ctx, _resolved, _capability, what, shared):
     if not shared.has_toolchain:
         fail(what + ": rustc needs the Rust family aspect")
     diagnostics = []
-    if OutputGroupInfo in target:
-        group = rustc_diagnostics_group(target[OutputGroupInfo])
-        if group:
-            diagnostics = target[OutputGroupInfo][group].to_list() + _crate_deps_files(target, ctx, "rustc")
+    if DxRustcInfo in target and target[DxRustcInfo].diagnostics:
+        diagnostics = target[DxRustcInfo].diagnostics + _crate_deps_files(target, ctx, "rustc")
     return real_context(upstream = diagnostics, late_inputs = diagnostics, delegated = len(diagnostics) > 0)
 
 def _rust_sources(target, ctx):

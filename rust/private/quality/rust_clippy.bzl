@@ -50,18 +50,19 @@ def _package_clippy_config(crate_info, label, default):
             return f
     return default
 
-def _forwarded_diagnostics(attrs):
-    upstream = forwarded_upstream(attrs, DxClippyInfo)
+def forwarded_info(attrs, provider):
+    """Returns provider from the upstream or wasm_file target this wrapper forwards, else None."""
+    upstream = forwarded_upstream(attrs, provider)
     if upstream != None:
-        return upstream[DxClippyInfo]
+        return upstream[provider]
     if hasattr(attrs, "wasm_file"):
         wasm = single_target(attrs.wasm_file)
-        if DxClippyInfo in wasm:
-            return wasm[DxClippyInfo]
+        if provider in wasm:
+            return wasm[provider]
     return None
 
 def _dx_clippy_aspect_impl(target, ctx):
-    forwarded = _forwarded_diagnostics(ctx.rule.attr)
+    forwarded = forwarded_info(ctx.rule.attr, DxClippyInfo)
     if forwarded != None:
         return [forwarded]
     if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "clippy_checks"):

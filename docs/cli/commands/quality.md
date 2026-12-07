@@ -243,7 +243,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | |
 | `rustfmt` | Format Rust | |
 | `clippy` | Lint Rust | |
-| `rustc` | Typecheck Rust | |
+| `rustc` | Typecheck Rust with `--emit=metadata`, without linking test or binary crates | |
 | `gofumpt` | Format Go | |
 | `govet`, `staticcheck`, `errcheck` | Lint Go | |
 | `gotype` | Typecheck Go | |

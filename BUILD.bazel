@@ -314,7 +314,6 @@ exports_files([
     ".bazelversion",
     ".buildifier.json",
     ".clang-format",
-    ".editorconfig",
     ".gitignore",
     ".npmrc",
     ".scalafmt.conf",

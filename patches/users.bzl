@@ -8,6 +8,7 @@ USER_MODULES = {
     "aspect_bazel_lib": "aspect_bazel_lib",
     "aspect_rules_js": "rules_js",
     "aspect_tools_telemetry": "aspect_tools_telemetry",
+    "bazel_linux_packages": "bazel_linux_packages",
     "apple_support": "apple_support",
     "avro-cpp": "avro-cpp",
     "elfutils": "elfutils",

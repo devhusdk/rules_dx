@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "native_include_layout.patch",
+    "reproducible_toolchain.patch",
     "runtime_libs.patch",
     "sanitizer_spec.patch",
     "target_identity.patch",

@@ -83,6 +83,7 @@ single_version_override(
         "//patches/gcc_toolchain:runtime_libs.patch",
         "//patches/gcc_toolchain:target_identity.patch",
         "//patches/gcc_toolchain:native_include_layout.patch",
+        "//patches/gcc_toolchain:reproducible_toolchain.patch",
     ],
     version = "0.13.0",
 )
@@ -1984,6 +1985,15 @@ single_version_override(
 
 # floor: equals tested
 bazel_dep(name = "bazel_linux_packages", version = "0.4.1")
+single_version_override(
+    module_name = "bazel_linux_packages",
+    patch_strip = 1,
+    patches = [
+        "//patches/bazel_linux_packages:reproducible_repos.patch",
+        "//patches/bazel_linux_packages:in_repo_install.patch",
+    ],
+    version = "0.4.1",
+)
 
 apt = use_extension("@bazel_linux_packages//apt:extensions.bzl", "apt")
 apt.index_integrity(

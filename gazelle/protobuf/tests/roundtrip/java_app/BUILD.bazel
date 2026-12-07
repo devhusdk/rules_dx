@@ -8,6 +8,6 @@ java_library(
     srcs = ["App.java"],
     deps = [
         "//gazelle/protobuf/tests/roundtrip/api/v1:v1_java_proto",
-        "@protobuf//java/core",
+        "@protobuf//java/core",  # keep
     ],
 )

@@ -10,14 +10,16 @@ def _friend_path_impl(ctx):
     env = analysistest.begin(ctx)
     associate = ctx.attr.associate
     asserts.true(env, KtJvmInfo in associate, "%s has no KtJvmInfo" % associate.label)
-    jars = [jar.path for jar in associate[JavaInfo].compile_jars.to_list()]
+    jars = [jar.short_path for jar in associate[JavaInfo].compile_jars.to_list()]
     actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "KotlinCompile"]
     asserts.true(env, actions, "no KotlinCompile action")
     for action in actions:
         argv = action.argv
         asserts.true(env, _FRIENDS in argv, "no %s argument" % _FRIENDS)
         friends = argv[argv.index(_FRIENDS) + 1:] if _FRIENDS in argv else []
-        asserts.true(env, [jar for jar in jars if jar in friends], "no jar of %s is a friend path" % associate.label)
+
+        # The argv spells the output root "cfg", so match on the root-relative path.
+        asserts.true(env, [jar for jar in jars if [f for f in friends if f.endswith("/" + jar)]], "no jar of %s is a friend path" % associate.label)
     return analysistest.end(env)
 
 _friend_path_test = analysistest.make(

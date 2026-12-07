@@ -1,1 +1,11 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
 package(default_visibility = ["//visibility:public"])
+
+java_library(
+    name = "java_app",
+    testonly = True,
+    deps = [
+        "@protobuf//java/core",  # keep
+    ],
+)

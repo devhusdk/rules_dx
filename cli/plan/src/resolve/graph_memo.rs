@@ -199,13 +199,12 @@ mod tests {
         let fake = FakeQuery::new(vec![FakeQuery::ok("a"), FakeQuery::ok("b")]);
         let memo = MemoizedGraphQuery::new(&fake);
         let cwd = Path::new("/w");
-        memo.run_query(&file_argv(scratch.path(), "one", "//a"), cwd)
-            .unwrap();
-        memo.run_query(&file_argv(scratch.path(), "two", "//a"), cwd)
-            .unwrap();
+        let one = memo.run_query(&file_argv(scratch.path(), "one", "//a"), cwd);
+        let two = memo.run_query(&file_argv(scratch.path(), "two", "//a"), cwd);
+        assert_eq!(one.unwrap(), two.unwrap());
         assert_eq!(fake.calls().len(), 1);
-        memo.run_query(&file_argv(scratch.path(), "three", "//b"), cwd)
-            .unwrap();
+        let three = memo.run_query(&file_argv(scratch.path(), "three", "//b"), cwd);
+        assert_eq!(three.unwrap(), FakeQuery::ok("b"));
         assert_eq!(fake.calls().len(), 2);
     }
 

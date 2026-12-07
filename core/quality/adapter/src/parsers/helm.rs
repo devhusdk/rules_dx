@@ -253,8 +253,7 @@ pub fn parse_helm_template_error(
 /// Returns an error when the input is malformed.
 #[inline]
 pub fn split_rendered(stdout: &[u8]) -> Result<Vec<RenderedFile>, ParseError> {
-    quality_manifest::rendered::split_rendered(stdout)
-        .map_err(|err| ParseError::shape(TOOL, err.0))
+    quality_manifest::rendered::split_rendered(stdout).map_err(|err| ParseError::shape(TOOL, err.0))
 }
 
 #[cfg(test)]

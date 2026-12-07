@@ -1,8 +1,8 @@
 //! Parser for kubeconform output.
 
 use super::common::{FileFinding, ParseError, as_text, code_name};
-use quality_manifest::kubernetes_preflight::{Document, escape};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_manifest::kubernetes_preflight::{Document, escape};
 
 const TOOL: &str = "kubeconform";
 const FILE_URL: &str = "file://";

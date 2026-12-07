@@ -43,6 +43,8 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/adapter/common:quality_finding",
         "//tools/testing:dx_testing",
     ],
 )
@@ -72,6 +74,9 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/adapter/common:quality_finding",
+        "//core/quality/adapter/markup:quality_parsers_markup",
         "//tools/testing:dx_testing",
     ],
 )

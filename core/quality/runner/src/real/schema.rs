@@ -1,9 +1,9 @@
-use quality_adapter::buf_preflight;
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
 use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
 use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::flatc::parse_flatc;
 use quality_adapter::parsers::thrift::parse_thrift;
+use quality_preflight::buf_preflight;
 
 use super::check::{CheckCall, ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};
@@ -52,7 +52,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
                 for mut item in found {
                     if capability == "typecheck"
-                        && !matches!(item.finding.severity, quality_adapter::ToolSeverity::Error)
+                        && !matches!(item.finding.severity, quality_finding::ToolSeverity::Error)
                     {
                         continue;
                     }
@@ -103,7 +103,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 declared_input_escape(call.tool_id, workspace, &root, &report.dependencies)?;
                 for mut item in report.findings {
                     if capability == "typecheck"
-                        && !matches!(item.finding.severity, quality_adapter::ToolSeverity::Error)
+                        && !matches!(item.finding.severity, quality_finding::ToolSeverity::Error)
                     {
                         continue;
                     }
@@ -157,7 +157,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
                 for mut item in report.findings {
                     if capability == "typecheck"
-                        && !matches!(item.finding.severity, quality_adapter::ToolSeverity::Error)
+                        && !matches!(item.finding.severity, quality_finding::ToolSeverity::Error)
                     {
                         continue;
                     }
@@ -229,7 +229,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
 fn buf_run(
     backend: &RealBackend,
     call: &CheckCall<'_>,
-) -> Result<Vec<quality_adapter::parsers::common::FileFinding>, RunnerError> {
+) -> Result<Vec<quality_finding::common::FileFinding>, RunnerError> {
     let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
     let root = call.staged.scratch.root().join(&cwd_rel);
     let config = call
@@ -277,7 +277,7 @@ fn buf_format(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     root: &Path,
-) -> Result<Vec<quality_adapter::parsers::common::FileFinding>, RunnerError> {
+) -> Result<Vec<quality_finding::common::FileFinding>, RunnerError> {
     let mut findings = Vec::new();
     for pair in &call.staged.pairs {
         let (workspace, absolute) = (&pair.0, &pair.1);
@@ -302,7 +302,7 @@ fn buf_lint(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     root: &Path,
-) -> Result<Vec<quality_adapter::parsers::common::FileFinding>, RunnerError> {
+) -> Result<Vec<quality_finding::common::FileFinding>, RunnerError> {
     let pairs = &call.staged.pairs;
     let resolve_pairs = &call.staged.resolve_pairs;
     let typecheck = call.capability == "typecheck";

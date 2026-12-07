@@ -929,14 +929,16 @@ mod tests {
             },
         ];
         let mut snapshots = BTreeMap::new();
-        snapshots.insert(
-            (Snapshot::Terminal, "src/a.rs".to_owned()),
-            "ab\n".to_owned(),
-        );
-        snapshots.insert(
-            (Snapshot::Terminal, "src/b.rs".to_owned()),
-            "x\r\n\u{e9}\n".to_owned(),
-        );
+        snapshots.extend([
+            (
+                (Snapshot::Terminal, "src/a.rs".to_owned()),
+                "ab\n".to_owned(),
+            ),
+            (
+                (Snapshot::Terminal, "src/b.rs".to_owned()),
+                "x\r\n\u{e9}\n".to_owned(),
+            ),
+        ]);
         let document =
             render_sarif(&["lint-tool".to_owned()], &[event], &snapshots, true).expect("render");
         let value: Value = serde_json::from_str(&document).expect("json");

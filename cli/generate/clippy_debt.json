@@ -37,7 +37,6 @@
       "clippy::shadow_reuse": 20,
       "clippy::shadow_same": 1,
       "clippy::shadow_unrelated": 10,
-      "clippy::too_many_lines": 2,
       "elided_lifetimes_in_paths": 1,
       "missing_debug_implementations": 2
     },

@@ -29,34 +29,37 @@ fn junit_duration(time: f64) -> core::time::Duration {
     }
 }
 
+/// Setters return the builder for chaining; these call sites need no chain.
+const fn done<T>(_builder: &mut T) {}
+
 fn junit_status(case: &JunitCase) -> quick_junit::TestCaseStatus {
     if let Some(failure) = case.failure.as_ref() {
         let mut status =
             quick_junit::TestCaseStatus::non_success(quick_junit::NonSuccessKind::Failure);
         if let Some(note) = failure.message.as_ref() {
-            status.set_message(note.as_str());
+            done(status.set_message(note.as_str()));
         }
         if !failure.text.is_empty() {
-            status.set_description(failure.text.as_str());
+            done(status.set_description(failure.text.as_str()));
         }
         status
     } else if let Some(error) = case.error.as_ref() {
         let mut status =
             quick_junit::TestCaseStatus::non_success(quick_junit::NonSuccessKind::Error);
         if let Some(note) = error.message.as_ref() {
-            status.set_message(note.as_str());
+            done(status.set_message(note.as_str()));
         }
         if !error.text.is_empty() {
-            status.set_description(error.text.as_str());
+            done(status.set_description(error.text.as_str()));
         }
         status
     } else if let Some(skipped) = case.skipped.as_ref() {
         let mut status = quick_junit::TestCaseStatus::skipped();
         if let Some(note) = skipped.message.as_ref() {
-            status.set_message(note.as_str());
+            done(status.set_message(note.as_str()));
         }
         if !skipped.text.is_empty() {
-            status.set_description(skipped.text.as_str());
+            done(status.set_description(skipped.text.as_str()));
         }
         status
     } else {
@@ -103,24 +106,24 @@ pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super
             let display = junit_display_name(case, show_run, show_configuration);
             let mut test_case = quick_junit::TestCase::new(display, junit_status(case));
             if let Some(ref classname) = case.classname {
-                test_case.set_classname(classname.as_str());
+                done(test_case.set_classname(classname.as_str()));
             }
             let duration = junit_duration(case.time);
-            test_case.set_time(duration);
+            done(test_case.set_time(duration));
             suite_time = suite_time.saturating_add(duration);
             if let Some(ref out) = case.system_out {
-                test_case.set_system_out(out.as_str());
+                done(test_case.set_system_out(out.as_str()));
             }
             if let Some(ref err_text) = case.system_err {
-                test_case.set_system_err(err_text.as_str());
+                done(test_case.set_system_err(err_text.as_str()));
             }
-            suite.add_test_case(test_case);
+            done(suite.add_test_case(test_case));
         }
-        suite.set_time(suite_time);
+        done(suite.set_time(suite_time));
         total_time = total_time.saturating_add(suite_time);
-        report.add_test_suite(suite);
+        done(report.add_test_suite(suite));
     }
-    report.set_time(total_time);
+    done(report.set_time(total_time));
     report
         .to_string()
         .map_err(|err| super::ReportError::JunitRender {
@@ -190,7 +193,7 @@ mod tests {
             ("s".to_owned(), vec![case.clone(), other]),
             ("t".to_owned(), vec![case]),
         ];
-        render_junit(&suites).unwrap();
+        drop(render_junit(&suites).unwrap());
     }
 
     #[test]

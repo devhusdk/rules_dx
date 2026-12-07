@@ -17,6 +17,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_rust_wasm_bindgen", "0.75.0"),
     ("rules_cc", "0.2.29"),
     ("llvm", "0.8.27"),
+    ("with_cfg.bzl", "0.12.0"),
     ("windows_support", "0.4.1"),
     ("google_benchmark", "1.10.0"),
     ("rules_python", "2.5.1"),

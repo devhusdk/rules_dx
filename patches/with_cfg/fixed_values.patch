@@ -1,10 +1,14 @@
-Upstream: none (not filed yet: settings set to a value that is not a select() go into the transition directly instead of through a rule attribute)
+Upstream: fmeum/with_cfg.bzl#284
 
 diff --git a/with_cfg/private/builder.bzl b/with_cfg/private/builder.bzl
 --- a/with_cfg/private/builder.bzl
 +++ b/with_cfg/private/builder.bzl
-@@ -5,7 +5,7 @@
- load(":setting.bzl", "validate_and_get_attr_name")
+@@ -2,10 +2,10 @@ load("@bazel_features//:features.bzl", "bazel_features")
+ load(":extend.bzl", "make_transitioned_rule")
+ load(":frontend.bzl", "get_frontend")
+ load(":select.bzl", "map_attr")
+-load(":setting.bzl", "validate_and_get_attr_name")
++load(":setting.bzl", "get_attr_type", "validate_and_get_attr_name")
  load(":transition.bzl", "make_transition")
  load(":transitioning_alias.bzl", "make_transitioning_alias")
 -load(":utils.bzl", "is_label", "is_list")
@@ -12,13 +16,22 @@ diff --git a/with_cfg/private/builder.bzl b/with_cfg/private/builder.bzl
  load(":wrapper.bzl", "make_wrapper")
  
  visibility("private")
-@@ -83,8 +83,13 @@
+@@ -83,8 +83,22 @@ def _build(*, rule_info, values, operations, mutable_has_been_built, mutable_ori
      if attrs_to_reset and not original_settings_label:
          fail("reset_on_attrs() can only be used together with resettable()")
  
-+    # Only select() values need a rule attribute.
-+    fixed_values = {setting: value for setting, value in values.items() if not is_select(value)}
-+    values = {setting: value for setting, value in values.items() if is_select(value)}
++    # Bazel limits rules to 200 attributes, so values that don't need to be resolved by a rule
++    # attribute are passed to the transition directly.
++    fixed_values = {
++        setting: value
++        for setting, value in values.items()
++        if _is_fixed_value(value)
++    }
++    values = {
++        setting: value
++        for setting, value in values.items()
++        if setting not in fixed_values
++    }
 +
      transition = make_transition(
          operations = operations,
@@ -26,10 +39,24 @@ diff --git a/with_cfg/private/builder.bzl b/with_cfg/private/builder.bzl
          original_settings_label = original_settings_label,
      )
  
+@@ -126,6 +140,13 @@ def _build(*, rule_info, values, operations, mutable_has_been_built, mutable_ori
+ 
+     return wrapper, transitioning_alias
+ 
++def _is_fixed_value(value):
++    # select() is only resolved by an attribute. None means "use the attribute's default", which
++    # the transition would otherwise see as a literal None. Label-typed attributes resolve string
++    # elements (e.g. [Label("//:p1"), ":p2"]) relative to the package of the target.
++    # get_attr_type also rejects unsupported types at load time.
++    return not is_select(value) and value != None and get_attr_type(value) not in ("label", "label_list")
++
+ def _extend(setting, value, *, self, values, operations, mutable_has_been_built, overrides_allowed):
+     if mutable_has_been_built[0]:
+         fail("extend() can only be called before build()")
 diff --git a/with_cfg/private/transition.bzl b/with_cfg/private/transition.bzl
 --- a/with_cfg/private/transition.bzl
 +++ b/with_cfg/private/transition.bzl
-@@ -3,12 +3,13 @@
+@@ -3,12 +3,13 @@ load(":utils.bzl", "is_label", "is_string")
  
  visibility("private")
  
@@ -44,7 +71,7 @@ diff --git a/with_cfg/private/transition.bzl b/with_cfg/private/transition.bzl
          original_settings_label = original_settings_label,
      )
      return transition(
-@@ -17,15 +18,16 @@
+@@ -17,15 +18,16 @@ def make_transition(*, operations, original_settings_label):
          outputs = keys,
      )
  
@@ -63,7 +90,7 @@ diff --git a/with_cfg/private/transition.bzl b/with_cfg/private/transition.bzl
      # internal_only_reset may be missing if this transition is attached to an extended rule rather
      # than a transitioning alias.
      if original_settings_label and getattr(attr, "internal_only_reset", False):
-@@ -44,14 +46,15 @@
+@@ -44,14 +46,15 @@ def _transition_base_impl(settings, attr, *, operations, original_settings_label
      for setting, operation in operations.items():
          attr_name = validate_and_get_attr_name(setting)
          key = _get_settings_key(setting)

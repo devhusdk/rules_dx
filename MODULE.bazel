@@ -116,8 +116,8 @@ single_version_override(
     version = "0.8.27",
 )
 
-# floor: equals tested; dev only, patched
-bazel_dep(name = "with_cfg.bzl", version = "0.12.0", dev_dependency = True)
+# floor: equals tested; patched, consumers get the patches from dx generate
+bazel_dep(name = "with_cfg.bzl", version = "0.12.0")
 
 single_version_override(
     module_name = "with_cfg.bzl",

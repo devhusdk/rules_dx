@@ -15,9 +15,15 @@ string_flag(
     ],
 )
 
+platform(name = "mixed_first")
+
+platform(name = "mixed_second")
+
 starlark_test(
     name = "fixed_values_test",
-    expected_observations = """subject //patches/with_cfg:probe_plain
+    expected_observations = """subject //patches/with_cfg:probe_mixed_labels_with_cfg
+field platform=@@//patches/with_cfg:mixed_first
+subject //patches/with_cfg:probe_plain
 field value=set
 subject //patches/with_cfg:probe_select
 field value=set""",

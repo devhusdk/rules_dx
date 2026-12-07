@@ -811,6 +811,7 @@ exec_settings_tests(name = "exec_settings")
 
 policy_subject(
     name = "workspace_policy_under_test",
+    fold_shipped_configs = True,
     policy = "//config:workspace",
 )
 

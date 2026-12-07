@@ -3,7 +3,7 @@
 load("//core/modules:langs.bzl", "CORE_FAMILIES", "LANGS")
 load(":tool_defs.bzl", "is_canonical_token")
 
-visibility("private")
+visibility(["//config/...", "//core/quality/..."])
 
 CORE_DEFAULTS = {
     family: row["defaults"]

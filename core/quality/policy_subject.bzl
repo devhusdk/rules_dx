@@ -6,6 +6,8 @@ load(":policy.bzl", "CAPABILITIES", "QualityPolicyInfo")
 
 visibility(["//config/...", "//core/..."])
 
+_SHIPPED_PREFIX = "core/quality/configs/"
+
 def _policy_subject_impl(ctx):
     fields = {}
     family_ids = ctx.attr.family_ids or ctx.attr.policy[QualityPolicyInfo].families.keys()
@@ -20,7 +22,10 @@ def _policy_subject_impl(ctx):
             )
     configs = {} if ctx.attr.family_ids else ctx.attr.policy[QualityPolicyInfo].configs
     for tool_id in sorted(configs.keys()):
-        fields["config." + tool_id] = configs[tool_id][DxNativeConfigInfo].config.short_path
+        path = configs[tool_id][DxNativeConfigInfo].config.short_path
+        if ctx.attr.fold_shipped_configs and path.startswith(_SHIPPED_PREFIX):
+            path = "shipped:" + path[len(_SHIPPED_PREFIX):].split("/")[0]
+        fields["config." + tool_id] = path
     return [
         DefaultInfo(files = depset([])),
         DxSubjectInfo(fields = fields),
@@ -32,6 +37,9 @@ policy_subject = rule(
     attrs = {
         "family_ids": attr.string_list(
             doc = "Families to report; when set, configs are not reported. Empty reports every family.",
+        ),
+        "fold_shipped_configs": attr.bool(
+            doc = "Report a config shipped under core/quality/configs as shipped:<tool dir> instead of its file path.",
         ),
         "policy": attr.label(
             doc = "Quality policy target whose families are reported as subject fields.",

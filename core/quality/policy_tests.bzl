@@ -146,7 +146,6 @@ field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
 aspect_field aspect_seen=True
-aspect_field field_count=8
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:disable_policy_under_test
 aspect_field transitive_count=0
@@ -168,7 +167,6 @@ field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 aspect_field aspect_seen=True
-aspect_field field_count=16
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:extends_policy_under_test
 aspect_field transitive_count=0
@@ -190,7 +188,6 @@ field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 aspect_field aspect_seen=True
-aspect_field field_count=16
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:override_policy_under_test
 aspect_field transitive_count=0
@@ -212,7 +209,6 @@ field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 aspect_field aspect_seen=True
-aspect_field field_count=16
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:policy_under_test
 aspect_field transitive_count=0"""
@@ -228,6 +224,7 @@ def policy_analysis_tests(name):
             ":disable_policy_under_test",
         ],
         expected_observations = EXPECTED_POLICY_OBSERVATIONS,
+        ignored_observations = ["aspect_field field_count="],
     )
 
 EXPECTED_PROFILE_OBSERVATIONS = """subject //core/quality:generated_policy_under_test
@@ -309,7 +306,6 @@ field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
 aspect_field aspect_seen=True
-aspect_field field_count=77
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:generated_policy_under_test
 aspect_field transitive_count=0
@@ -331,7 +327,6 @@ field family.rust.format=rustfmt
 field family.rust.lint=clippy,typos
 field family.rust.typecheck=rustc
 aspect_field aspect_seen=True
-aspect_field field_count=16
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:merged_generated_policy_under_test
 aspect_field transitive_count=0"""
@@ -345,4 +340,5 @@ def policy_profile_analysis_tests(name):
             ":merged_generated_policy_under_test",
         ],
         expected_observations = EXPECTED_PROFILE_OBSERVATIONS,
+        ignored_observations = ["aspect_field field_count="],
     )

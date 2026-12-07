@@ -39,6 +39,7 @@ sh_test(
 
 rust_bench(
     name = "sized_bench",
+    tags = ["manual"],
     srcs = ["parse_bench.rs"],
     size = "large",
     timeout = "long",

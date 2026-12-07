@@ -51,7 +51,7 @@ go_bench(
     timeout = "long",
     args = ["-test.short"],
     embed = [":parse"],
-    tags = ["dx-bench", "extra"],
+    tags = ["dx-bench", "extra", "manual"],
 )
 
 dx_runner_attr_test(
@@ -59,7 +59,7 @@ dx_runner_attr_test(
     expected = {
         "args": ["$(rootpath :sized_bench_bin)", "-test.bench=.", "-test.run=^$$", "-test.benchmem", "-test.count=1", "-test.short"],
         "size": "large",
-        "tags": ["dx-bench", "extra", "resources:cpu:2", "resources:memory:2048"],
+        "tags": ["dx-bench", "extra", "manual", "resources:cpu:2", "resources:memory:2048"],
         "timeout": "long",
     },
     runner = "sized_bench",

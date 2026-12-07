@@ -24,6 +24,7 @@ java_bench(
     size = "large",
     timeout = "long",
     srcs = ["Sum.java"],
+    tags = ["manual"],
 )
 
 dx_runner_attr_test(
@@ -39,13 +40,17 @@ java_bench(
     name = "env_bench",
     srcs = ["Sum.java"],
     env = {"BENCH_MODE": "fast"},
+    tags = ["manual"],
 )
 
 dx_runner_attr_test(
     name = "env_bench_attrs",
     expected = {
         "env": {"BENCH_MODE": "fast"},
-        "tags": ["dx-bench"],
+        "tags": [
+            "dx-bench",
+            "manual",
+        ],
         "upstream": ":env_bench_upstream",
     },
     runner = "env_bench",
@@ -55,6 +60,7 @@ java_bench(
     name = "compile_attr_bench",
     srcs = ["Sum.java"],
     javacopts = ["-parameters"],
+    tags = ["manual"],
 )
 
 jmh_compile_flag_test(

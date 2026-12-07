@@ -34,7 +34,7 @@ dx bench [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-
 
 ## Scopes
 
-A scope is a label such as `//app:parse_bench`, a pattern such as `//pkg/...`, or a workspace file or directory. `//...` means every target in the workspace. With no scope, `dx bench` uses `//...`. Only tests tagged `dx-bench` inside the scope run.
+A scope is a label such as `//app:parse_bench`, a pattern such as `//pkg/...`, or a workspace file or directory. `//...` means every target in the workspace. With no scope, `dx bench` uses `//...`. Only tests tagged `dx-bench` inside the scope run. A test tagged `manual` runs only when a scope names its label, not when a pattern such as `//...` or `:all` matches it.
 
 `--here` cannot be combined with a scope. Scopes work as in `dx test`. Read [Scope defaults](scope-defaults.md) for details.
 

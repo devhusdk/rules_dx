@@ -350,7 +350,7 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
     use core::str;
     let mut fields: Vec<&[u8]> = output.split(|byte| *byte == 0).collect();
     if fields.last().is_some_and(|field| field.is_empty()) {
-        fields.pop();
+        let _: Option<&[u8]> = fields.pop();
     }
     let mut changes = Vec::with_capacity(fields.len());
     for field in fields {
@@ -495,7 +495,7 @@ fn repo_relative(prefix: &str, path: &str) -> Option<String> {
         match part {
             "" | "." => {}
             ".." => {
-                parts.pop()?;
+                let _: &str = parts.pop()?;
             }
             other => parts.push(other),
         }
@@ -665,7 +665,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
             continue;
         }
         let name = parts.join("/");
-        seen.insert(name.clone());
+        seen.extend([name.clone()]);
         if visited.insert(name.clone()) {
             stack.push(name);
         }
@@ -676,7 +676,7 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
         };
         for next in rc_import_paths(&content) {
             if visited.insert(next.clone()) {
-                seen.insert(next.clone());
+                seen.extend([next.clone()]);
                 stack.push(next);
             }
         }
@@ -798,7 +798,7 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
                         .readers
                         .entry(path)
                         .or_default()
-                        .insert(extension.clone());
+                        .extend([extension.clone()]);
                 }
             }
             if is_crate_lock_input(file.extension.as_ref(), &file.tag) {
@@ -806,7 +806,7 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
             }
             if file.tag == "include" || file.tag.ends_with("_override") || file.extension.is_some()
             {
-                inputs.routed.insert(file.path.clone());
+                inputs.routed.extend([file.path.clone()]);
             }
             let name = file_name_of(&file.path);
             let sibling = if name == Ecosystem::Go.manifest_name() {
@@ -821,9 +821,9 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
                     .path
                     .strip_suffix(file_name_of(&file.path))
                     .unwrap_or_default();
-                inputs.paths.insert(format!("{dir}{sibling}"));
+                inputs.paths.extend([format!("{dir}{sibling}")]);
             }
-            inputs.paths.insert(file.path);
+            inputs.paths.extend([file.path]);
         }
     }
     if !segments_ok {
@@ -999,10 +999,10 @@ fn module_change(
         for target in targets {
             match *target {
                 Named::Scope(ref scope) => {
-                    scopes.insert(scope.clone());
+                    scopes.extend([scope.clone()]);
                 }
                 Named::Module(ref module) => {
-                    modules.insert(module.clone());
+                    modules.extend([module.clone()]);
                 }
             }
         }
@@ -1153,7 +1153,7 @@ fn module_change(
         .cloned()
         .collect();
     for module in &affected {
-        loads.insert(format!("{module}+"));
+        loads.extend([format!("{module}+")]);
     }
     let path = if changed(ROOT_MODULE) {
         ROOT_MODULE
@@ -1188,9 +1188,9 @@ fn lock_repos(
     let mut scopes = BTreeSet::new();
     for entry in readers {
         let (bzl, name) = (&entry.0, &entry.1);
-        scopes.insert(names.extension(bzl, name).ok_or_else(|| {
+        scopes.extend([names.extension(bzl, name).ok_or_else(|| {
             dx_error::DxError::failure(format!("{path} feeds extension {name} of {bzl}"))
-        })?);
+        })?]);
     }
     if scopes.is_empty() {
         return Err(dx_error::DxError::failure(format!(
@@ -1452,7 +1452,7 @@ fn widen_impact(
             extensions
                 .entry(name.clone())
                 .or_default()
-                .insert(format!("{prefix}{path}"));
+                .extend([format!("{prefix}{path}")]);
         }
     }
     for (package, files) in loaders {
@@ -1822,7 +1822,7 @@ pub fn resolve_affected(
                 }
                 if *go {
                     seeds.extend(lock_inputs::go_seeds(loaded.external_inputs(), hub));
-                    repos.insert(format!("@@*+{hub}+*"));
+                    repos.extend([format!("@@*+{hub}+*")]);
                     continue;
                 }
                 seeds.extend(lock_inputs::seeds(
@@ -3174,12 +3174,12 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             (url("other", "1.0", "MODULE.bazel"), other),
             (url("other", "1.0", "source.json"), "o".to_owned()),
         ] {
-            hashes.insert(key, value.into());
+            hashes.extend([(key, value.into())]);
         }
         let mut base_hashes = hashes.clone();
-        base_hashes.insert(url(leaf, "1.0", "source.json"), "s10".into());
-        hashes.insert(url(leaf, "1.1", "MODULE.bazel"), leaf_new.into());
-        hashes.insert(url(leaf, "1.1", "source.json"), "s11".into());
+        base_hashes.extend([(url(leaf, "1.0", "source.json"), "s10".into())]);
+        hashes.extend([(url(leaf, "1.1", "MODULE.bazel"), leaf_new.into())]);
+        hashes.extend([(url(leaf, "1.1", "source.json"), "s11".into())]);
         let lock = |hashes: serde_json::Map<String, serde_json::Value>,
                     extra: &serde_json::Value| {
             let mut root =
@@ -3457,7 +3457,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     #[test]
     fn fetched_module_file_with_wrong_hash_widens() {
         let fixture = edit_workspace("dx-changed-update-fetch-hash-", UPDATE);
-        without_cached_leaf_1_0(&fixture);
+        let _: &str = without_cached_leaf_1_0(&fixture);
         let query = base_reads(&fixture).serving(LEAF_1_0, "module(name = \"leaf\")\n");
         assert_eq!(
             widened_reason(&fixture, &query),
@@ -3580,10 +3580,10 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         let mut hashes = serde_json::Map::new();
         for entry in registry {
             let (name, text) = (&entry.0, &entry.1);
-            hashes.insert(
+            hashes.extend([(
                 format!("https://bcr.bazel.build/modules/{name}/1.0/MODULE.bazel"),
                 cache_put(workspace, text).into(),
-            );
+            )]);
         }
         write(
             workspace,

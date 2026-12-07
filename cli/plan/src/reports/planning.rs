@@ -130,7 +130,7 @@ fn normalize_lexical(path: &Path) -> PathBuf {
                     .next_back()
                     .is_some_and(|last| matches!(last, Component::Normal(_)))
                 {
-                    out.pop();
+                    let _popped = out.pop();
                 } else if !out.has_root() {
                     out.push("..");
                 }
@@ -178,10 +178,12 @@ fn directory_ignores_case(dir: &Path) -> bool {
 fn probe_case_insensitive(dir: &Path) -> io::Result<bool> {
     let lower = format!(".dx-case-probe-{}-{}", process::id(), probe_counter());
     let probe = dir.join(&lower);
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)?;
+    drop(
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&probe)?,
+    );
     let found = dir.join(lower.to_uppercase()).exists();
     dx_atomic_fs::discard_file(&probe);
     Ok(found)
@@ -703,13 +705,15 @@ mod tests {
             (Command::Security, "sarif"),
             (Command::License, "sarif"),
         ] {
-            plan_reports(
-                workspace.path(),
-                command,
-                &requests(&[(format, "out.dat")]),
-                &text_mode(),
-            )
-            .expect("supported combo must plan");
+            drop(
+                plan_reports(
+                    workspace.path(),
+                    command,
+                    &requests(&[(format, "out.dat")]),
+                    &text_mode(),
+                )
+                .expect("supported combo must plan"),
+            );
         }
         for (command, format) in [
             (Command::Lint, "junit"),

@@ -467,30 +467,31 @@ fn list(
     let listing = ops::list(&pool, host, invocation.disk)?;
     start(out, invocation, "default")?;
     if invocation.output == OutputMode::Json {
-        let disk_cache_bytes = match listing.disk_cache_bytes {
-            Some(bytes) => bytes,
-            None => ops::disk_cache_bytes(host)?,
-        };
-        for row in &listing.rows {
-            emit_event(out, &row_event("list", row))?;
-        }
-        emit_event(
-            out,
-            &summary_event(&SummaryEvent {
-                slots: u64::try_from(listing.rows.iter().filter(|row| row.slot.is_some()).count())
-                    .unwrap_or(u64::MAX),
-                servers: listing.servers,
-                servers_rss_bytes: listing.servers_rss_bytes,
-                disk_bytes: listing.disk_bytes,
-                disk_cache_bytes: Some(disk_cache_bytes),
-            }),
-        )?;
+        list_events(out, &listing)?;
     } else {
         for line in list_lines(&listing) {
             write_line(out, &line)?;
         }
     }
     Ok(0)
+}
+
+fn list_events(out: &mut dyn Write, listing: &Listing) -> Result<(), Failed> {
+    for row in &listing.rows {
+        emit_event(out, &row_event("list", row))?;
+    }
+    emit_event(
+        out,
+        &summary_event(&SummaryEvent {
+            slots: u64::try_from(listing.rows.iter().filter(|row| row.slot.is_some()).count())
+                .unwrap_or(u64::MAX),
+            servers: listing.servers,
+            servers_rss_bytes: listing.servers_rss_bytes,
+            disk_bytes: listing.disk_bytes,
+            disk_cache_bytes: listing.disk_cache_bytes,
+        }),
+    )?;
+    Ok(())
 }
 
 fn path(
@@ -1097,6 +1098,19 @@ mod tests {
             misplaced_flag(&parsed(&["worktree", "--disk"]), "list"),
             None
         );
+    }
+
+    #[test]
+    fn list_json_measures_the_disk_cache_only_with_disk() {
+        let summary = |disk: Option<u64>| {
+            let mut out = Vec::new();
+            assert!(list_events(&mut out, &Listing::new(disk, disk, Vec::new(), 0, 0)).is_ok());
+            let text = String::from_utf8(out).expect("utf8");
+            serde_json::from_str::<serde_json::Value>(text.lines().last().expect("summary"))
+                .expect("json")
+        };
+        assert!(summary(None).get("disk_cache_bytes").is_none());
+        assert_eq!(summary(Some(8192))["disk_cache_bytes"], 8192u64);
     }
 
     #[test]

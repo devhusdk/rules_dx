@@ -252,8 +252,8 @@ optional `slot`, `branch`, `holder`, `reason`, `base`, `disk_bytes`, `entries`,
 `kept`, `orphaned`, `release`, `skipped` or `stale`. A `prune` event with
 `state` `release` is a held slot that `prune` releases; its `disk_bytes` counts
 the output bases the release deletes. `summary` fields: `slots`,
-`servers`, `servers_rss_bytes`, `disk_cache_bytes` and, with `--disk`,
-`disk_bytes`.
+`servers`, `servers_rss_bytes` and, with `--disk`, `disk_bytes` and
+`disk_cache_bytes`.
 
 ## Exit codes
 

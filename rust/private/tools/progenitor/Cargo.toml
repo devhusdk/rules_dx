@@ -13,6 +13,6 @@ path = "main.rs"
 openapiv3 = "=2.2.0"
 prettyplease = "0.2"
 progenitor = { version = "=0.15.1", default-features = false }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 serde_yaml = "0.9.16"
 syn = { version = "=2.0.119", features = ["full"] }

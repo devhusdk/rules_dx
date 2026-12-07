@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools", "rustc_diagnostics_group")
+load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//sql/private:providers.bzl", "sql_dialect_error")
@@ -153,16 +153,6 @@ def real_pipeline_unit_tests(name):
                     {"dx_results": ["crate.pb"], "dx_skips": ["own.txt", "crate.txt"]},
                     {},
                 ],
-            ),
-            expect_equal(
-                "rustc_diagnostics_group prefers rustc_rmeta_output and falls back to rustc_output",
-                [
-                    rustc_diagnostics_group({"rustc_output": [], "rustc_rmeta_output": []}),
-                    rustc_diagnostics_group({"rustc_output": []}),
-                    rustc_diagnostics_group({"rustc_rmeta_output": []}),
-                    rustc_diagnostics_group({"clippy_output": []}),
-                ],
-                ["rustc_rmeta_output", "rustc_output", "rustc_rmeta_output", None],
             ),
             expect_equal(
                 "inherits_test_crate_sources is typecheck only",
@@ -1219,12 +1209,15 @@ def real_pipeline_unit_tests(name):
         ],
     )
 
-def _request_inputs(env):
+def _request_files(env):
     inputs = []
     for action in analysistest.target_under_test(env).actions:
         if action.mnemonic.startswith("DxRealQuality"):
-            inputs += [f.basename for f in action.inputs.to_list()]
+            inputs += action.inputs.to_list()
     return inputs
+
+def _request_inputs(env):
+    return [f.basename for f in _request_files(env)]
 
 def _rmeta_request_impl(ctx):
     """Checks the rustc request lists the .rmeta.rustc-output file."""
@@ -1236,12 +1229,24 @@ def _rmeta_request_impl(ctx):
     return analysistest.end(env)
 
 def _full_request_impl(ctx):
-    """Checks the rustc request falls back to the rustc_output file."""
+    """Checks a library or proc-macro reads its real compile's diagnostics and is not checked twice."""
     env = analysistest.begin(ctx)
+    asserts.equals(env, [], [a.mnemonic for a in analysistest.target_under_test(env).actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
-    if len(names) == 1:
-        asserts.false(env, names[0].endswith(".rmeta.rustc-output"), "unexpected file: " + names[0])
+    return analysistest.end(env)
+
+def _check_request_impl(ctx):
+    """Checks a crate without a pipelined metadata build is typechecked by one metadata-only rustc action."""
+    env = analysistest.begin(ctx)
+    check = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "RustcCheck"]
+    asserts.equals(env, 1, len(check), "want one RustcCheck action")
+    requested = _request_files(env)
+    asserts.equals(env, [], [f.basename for f in requested if f.basename.endswith(".rustc-output")], "full rustc output requested")
+    if len(check) == 1:
+        asserts.true(env, "--emit=dep-info,metadata" in check[0].argv, "not metadata only: %s" % check[0].argv)
+        asserts.equals(env, [], [f.basename for f in check[0].inputs.to_list() if f.extension == "rlib" and f.owner.workspace_name == ""], "workspace rlib inputs")
+        asserts.true(env, check[0].outputs.to_list()[0] in requested, "request does not read the RustcCheck diagnostics")
     return analysistest.end(env)
 
 def _request_settings(pipelined):
@@ -1262,6 +1267,18 @@ _full_request_test = platform_analysistest(
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
+_proc_macro_request_test = platform_analysistest(
+    _full_request_impl,
+    config_settings = _request_settings(True),
+    extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
+)
+
+_check_request_test = platform_analysistest(
+    _check_request_impl,
+    config_settings = _request_settings(True),
+    extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
+)
+
 def rustc_request_analysis_tests(name):
     """Instantiates the rustc request input tests as one suite."""
     _rmeta_request_test(
@@ -1274,7 +1291,17 @@ def rustc_request_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust",
     )
-    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined"])
+    _check_request_test(
+        name = name + "_binary",
+        size = "small",
+        target_under_test = "//core/quality/testdata:fixture_upstream_rust_bin_noclippy",
+    )
+    _proc_macro_request_test(
+        name = name + "_proc_macro",
+        size = "small",
+        target_under_test = "//core/quality/testdata:fixture_upstream_rust_proc_macro",
+    )
+    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_binary", name + "_proc_macro"])
 
 def _unsupported_platform_impl(ctx):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""

@@ -1,3 +1,4 @@
+load("//core/modules:versions.bzl", "JVM_CHECK_HEAP_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_binary", "java_library")
 
@@ -15,6 +16,7 @@ java_library(
 java_binary(
     name = "scalac_check",
     srcs = ["src/dx/quality/scalac/Main.java"],
+    jvm_flags = JVM_CHECK_HEAP_FLAGS,
     main_class = "dx.quality.scalac.Main",
     visibility = [
         "//:__subpackages__",

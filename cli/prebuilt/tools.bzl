@@ -1,7 +1,7 @@
 """The rules_dx tools a release ships prebuilt, and how a consumer finds each one."""
 
 load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
 
 visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci"])
 
@@ -148,12 +148,12 @@ TOOLS = {
     "topiary": _tool("topiary", "@rules_dx//rust/private/quality/tools:topiary_source", platforms = _EXEC_NATIVE_PLATFORMS),
     "avro_union": _jar("avro_union", "@rules_dx//avro/private/tools/avro_union", "dx.avro.tools.AvroUnion"),
     "dokka_extract": _jar("dokka_extract", "@rules_dx//tools/docs/jvm/dokka:dokka_extract", "dx.docs.dokka.Main"),
-    "javac_check": _jar("javac_check", "@rules_dx//java/private/quality/tools/javac_check", "dx.quality.javac.Main", ERROR_PRONE_JVM_FLAGS),
+    "javac_check": _jar("javac_check", "@rules_dx//java/private/quality/tools/javac_check", "dx.quality.javac.Main", JVM_CHECK_HEAP_FLAGS + ERROR_PRONE_JVM_FLAGS),
     "javadoc_extract": _jar("javadoc_extract", "@rules_dx//tools/docs/jvm/javadoc:javadoc_extract", "dx.docs.javadoc.Main"),
     "jmh_generate": _jar("jmh_generate", "@rules_dx//java/private/jmh:jmh_generate", "dx.bench.JmhGenerate"),
     "maven_resolver": _jar("maven_resolver", "@rules_dx//java/private/tools/lock:resolver", "com.github.bazelbuild.rules_jvm_external.resolver.maven.MavenMain"),
-    "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.Main"),
-    "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.Main"),
+    "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.Main", JVM_CHECK_HEAP_FLAGS),
+    "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.Main", JVM_CHECK_HEAP_FLAGS),
     "scaladoc_extract": _jar("scaladoc_extract", "@rules_dx//tools/docs/jvm/scaladoc:scaladoc_extract", "dx.docs.scaladoc.Main"),
     "hpc_lcov": _tool("hpc_lcov", "@rules_dx//haskell/private/coverage:hpc_lcov_source", role = "target", platforms = _HASKELL),
     "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = ["linux_x86_64", "macos_arm64", "windows_x86_64"]),

@@ -244,7 +244,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 15] = [
+const RESOURCE_FLAGS: [Flag; 18] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -304,6 +304,18 @@ const RESOURCE_FLAGS: [Flag; 15] = [
     (
         "build --experimental_total_worker_memory_limit_mb=4096",
         "Cap the memory of all persistent workers together at 4 GB.",
+    ),
+    (
+        "build --worker_max_instances=JavacCheck=2",
+        "Run at most two javac check workers, since each holds its own JVM.",
+    ),
+    (
+        "build --worker_max_instances=KotlincCheck=2",
+        "Run at most two kotlinc check workers.",
+    ),
+    (
+        "build --worker_max_instances=ScalacCheck=2",
+        "Run at most two scalac check workers.",
     ),
 ];
 

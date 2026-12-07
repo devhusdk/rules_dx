@@ -12,6 +12,7 @@ visibility(["//android/...", "//java/...", "//kotlin/...", "//scala/..."])
 
 JVM_CHECK_WORKER = {
     "requires-worker-protocol": "json",
+    "supports-path-mapping": "1",
     "supports-workers": "1",
 }
 

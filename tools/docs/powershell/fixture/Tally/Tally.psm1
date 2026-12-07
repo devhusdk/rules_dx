@@ -16,17 +16,13 @@ function Add-Tally {
         [string]$Name,
         [int]$Count = 1
     )
-    Update-TallyStore -Name $Name -Delta $Count
+    Add-TallyStore -Name $Name -Delta $Count
 }
 
-function Update-TallyStore {
+function Add-TallyStore {
     param([string]$Name, [int]$Delta)
     $script:store[$Name] += $Delta
 }
 
-function global:Clear-Tally {
-    $script:store.Clear()
-}
-
 $script:store = @{}
-Export-ModuleMember -Function Add-Tally, Clear-Tally
+Export-ModuleMember -Function Add-Tally

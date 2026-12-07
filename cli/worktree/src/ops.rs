@@ -2879,9 +2879,11 @@ fn apply_bases(
             workspace: base.workspace.clone(),
         };
         if let Some(slot) = base.owner.slot() {
-            let reason = pool
-                .while_quiet(slot, || {
-                    if pool.record(slot).is_none_or(|record| record.held) {
+            let reason = if leased_or_gone(pool, slot) {
+                Some("held")
+            } else {
+                pool.while_quiet(slot, || {
+                    if leased_or_gone(pool, slot) {
                         Some("held")
                     } else if stop_server(host, &pool.slot_path(slot)) {
                         Some("server")
@@ -2889,7 +2891,8 @@ fn apply_bases(
                         (!host.remove_tree(&base.dir)).then_some("busy")
                     }
                 })
-                .unwrap_or(Some("busy"));
+                .unwrap_or(Some("busy"))
+            };
             skipped.extend(reason.map(skip));
             continue;
         }
@@ -2907,6 +2910,10 @@ fn apply_bases(
     Ok(())
 }
 
+fn leased_or_gone(pool: &Pool, slot: u32) -> bool {
+    pool.record(slot).is_none_or(|record| record.held)
+}
+
 fn apply_caches(
     pool: &Pool,
     host: &dyn Host,
@@ -2915,15 +2922,18 @@ fn apply_caches(
     let mut skipped_caches = Vec::new();
     for cache in &plan.caches {
         stop_check(host)?;
-        let outcome = pool
-            .while_quiet(cache.slot, || {
-                if pool.record(cache.slot).is_none_or(|record| record.held) {
+        let outcome = if leased_or_gone(pool, cache.slot) {
+            Some("held")
+        } else {
+            pool.while_quiet(cache.slot, || {
+                if leased_or_gone(pool, cache.slot) {
                     Some("held")
                 } else {
                     (!host.remove_tree(&cache.path)).then_some("busy")
                 }
             })
-            .unwrap_or(Some("busy"));
+            .unwrap_or(Some("busy"))
+        };
         if let Some(reason) = outcome {
             skipped_caches.push(PruneSkippedCache {
                 path: cache.path.clone(),

@@ -1,10 +1,21 @@
+//! The clippy debt table and the counts it allows.
+extern crate alloc;
+
 use alloc::collections::BTreeMap;
 
-pub(crate) type Counts = BTreeMap<String, u64>;
+/// Lint name to finding count.
+pub type Counts = BTreeMap<String, u64>;
 
-pub(crate) type Table = BTreeMap<String, BTreeMap<String, Counts>>;
+/// Host to target name to counts.
+pub type Table = BTreeMap<String, BTreeMap<String, Counts>>;
 
-pub(crate) fn render(table: &Table) -> Result<String, String> {
+/// Renders the table as the pretty JSON the ledger file holds.
+///
+/// # Errors
+///
+/// Returns the serializer error text.
+#[inline]
+pub fn render(table: &Table) -> Result<String, String> {
     serde_json::to_string_pretty(table)
         .map(|mut text| {
             text.push('\n');
@@ -13,14 +24,22 @@ pub(crate) fn render(table: &Table) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
-pub(crate) fn parse(text: &str) -> Result<Table, String> {
+/// Parses the ledger file text; empty text is an empty table.
+///
+/// # Errors
+///
+/// Returns the parser error text.
+#[inline]
+pub fn parse(text: &str) -> Result<Table, String> {
     if text.trim().is_empty() {
         return Ok(Table::new());
     }
     serde_json::from_str(text).map_err(|error| error.to_string())
 }
 
-pub(crate) fn set(table: &mut Table, host: &str, target: &str, counts: Counts) {
+/// Records the counts of a target on a host, dropping the entry when the counts are empty.
+#[inline]
+pub fn set(table: &mut Table, host: &str, target: &str, counts: Counts) {
     let targets = table.entry(host.to_owned()).or_default();
     if counts.is_empty() {
         let _removed = targets.remove(target);
@@ -32,9 +51,35 @@ pub(crate) fn set(table: &mut Table, host: &str, target: &str, counts: Counts) {
     }
 }
 
+/// The count the ledger allows a target for a lint: the canonical host's entry plus, off the canonical host, the entry of each other host listed.
+#[must_use]
+#[inline]
+pub fn allowed(
+    table: &Table,
+    canonical_host: &str,
+    hosts: &[&str],
+    target: &str,
+    lint: &str,
+) -> u64 {
+    let recorded = |host: &str| {
+        table
+            .get(host)
+            .and_then(|targets| targets.get(target))
+            .and_then(|counts| counts.get(lint))
+            .copied()
+            .unwrap_or_default()
+    };
+    hosts
+        .iter()
+        .filter(|host| **host != canonical_host)
+        .fold(recorded(canonical_host), |total, host| {
+            total.saturating_add(recorded(host))
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Counts, Table, parse, render, set};
+    use super::{Counts, Table, allowed, parse, render, set};
 
     fn counts(entries: &[(&str, u64)]) -> Counts {
         entries
@@ -108,5 +153,34 @@ mod tests {
     fn rejects_a_count_that_is_not_a_number() {
         let _error1 = parse("{\"linux_x86_64\": {\"a\": {\"clippy::panic\": \"one\"}}}")
             .expect_err("expected an error");
+    }
+
+    #[test]
+    fn allowed_adds_each_listed_host_to_the_canonical_entry() {
+        let table = sample();
+        let count =
+            |hosts: &[&str]| allowed(&table, "linux_x86_64", hosts, "a", "clippy::unwrap_used");
+        assert_eq!(count(&["linux_x86_64"]), 2);
+        assert_eq!(count(&["windows_x86_64"]), 2);
+        assert_eq!(
+            allowed(
+                &table,
+                "linux_x86_64",
+                &["linux_x86_64", "windows_x86_64"],
+                "a",
+                "clippy::indexing_slicing"
+            ),
+            1
+        );
+        assert_eq!(
+            allowed(
+                &table,
+                "linux_x86_64",
+                &["linux_x86_64"],
+                "b",
+                "clippy::panic"
+            ),
+            0
+        );
     }
 }

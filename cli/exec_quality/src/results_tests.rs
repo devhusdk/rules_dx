@@ -27,6 +27,7 @@ fn keep_paths_drops_other_files() {
         terminal_digests: BTreeMap::new(),
         original_digests: BTreeMap::new(),
         conflicts: Vec::new(),
+        hosts: BTreeMap::new(),
         unstable: Vec::new(),
         complete: true,
         problems: Vec::new(),
@@ -49,6 +50,36 @@ fn keep_paths_drops_other_files() {
     assert_eq!(collected.changes.len(), 1);
     assert_eq!(collected.changes[0].path, "src/a.py");
     assert_eq!(collected.original_digests.len(), 1);
+}
+
+#[test]
+fn tag_host_maps_each_origin_configuration_to_the_host() {
+    let mut collected = Collected {
+        tools: Vec::new(),
+        targets: BTreeSet::new(),
+        initial: Vec::new(),
+        terminal: Vec::new(),
+        changes: Vec::new(),
+        terminal_digests: BTreeMap::new(),
+        original_digests: BTreeMap::new(),
+        conflicts: Vec::new(),
+        hosts: BTreeMap::new(),
+        unstable: Vec::new(),
+        complete: true,
+        problems: Vec::new(),
+    };
+    let mut event = DiagnosticEvent::new(Severity::Warning, "clippy", "m");
+    event.origins.push(dx_output::Origin {
+        configuration: Some("cfg".to_owned()),
+        producer: "//a:b".to_owned(),
+        target: "//a:b".to_owned(),
+    });
+    collected.initial.push(event);
+    collected.tag_host("windows_x86_64");
+    assert_eq!(
+        collected.hosts,
+        BTreeMap::from([("cfg".to_owned(), "windows_x86_64".to_owned())])
+    );
 }
 
 #[test]

@@ -78,6 +78,19 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// A complete check that proposes nothing.
+    #[inline]
+    pub const fn clean() -> Self {
+        Self {
+            errors: Vec::new(),
+            files: Vec::new(),
+            is_check: true,
+            notices: Vec::new(),
+            results_complete: true,
+        }
+    }
+
+    #[must_use]
     /// Creates.
     #[inline]
     pub fn creates(&self) -> u64 {
@@ -137,6 +150,17 @@ impl ProjectedManifest {
             bes_url: None,
             phases: Vec::new(),
         }
+    }
+
+    #[must_use]
+    /// Whether the check is complete and proposes nothing.
+    #[inline]
+    pub fn is_clean(&self) -> bool {
+        self.is_check
+            && self.results_complete
+            && self.files.is_empty()
+            && self.errors.is_empty()
+            && self.notices.is_empty()
     }
 
     #[must_use]

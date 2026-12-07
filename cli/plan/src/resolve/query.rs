@@ -2,6 +2,7 @@ use std::path::Path;
 
 use super::graph_cache::GraphCache;
 use super::{QueryFailure, QueryRunner, ResolveError, parse_owners};
+use dx_path::state::SCOPED_SOURCES;
 use std::io::Write;
 
 /// Quote set.
@@ -71,12 +72,21 @@ pub(crate) fn run_partial_label_query_file(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
+    let mut key = dx_process::startup_argv(startup_options);
+    key.push(expression.to_owned());
+    let cache = GraphCache::new(workspace, SCOPED_SOURCES, &key);
+    if let Some(stdout) = cache.read() {
+        return parse_owners(&stdout, label);
+    }
     let file = write_query_file(expression, label)?;
     let mut argv = dx_process::startup_argv(startup_options);
     argv.push("query".to_owned());
     argv.push("--keep_going".to_owned());
     argv.push(format!("--query_file={}", file.path().display()));
     let result = ResolveError::run_partial(runner, &argv, workspace, label)?;
+    if result.code == Some(0i32) {
+        cache.write(&result.stdout);
+    }
     parse_owners(&result.stdout, label)
 }
 

@@ -3,10 +3,10 @@ use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::redocly::parse_redocly;
 use std::path::Path;
 
-use quality_adapter::api_spec_preflight::{self, Problem};
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
+use quality_preflight::api_spec_preflight::{self, Problem};
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};

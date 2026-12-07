@@ -24,10 +24,9 @@ use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_adapter::parsers::typos::parse_typos;
 use quality_adapter::parsers::yamlfmt::parse_yamlfmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
-use quality_adapter::{
-    ColumnEncoding, Finding, TextPosition, ToolSeverity, regal_preflight, terraform_preflight,
-};
+use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_commands::commands;
+use quality_preflight::{regal_preflight, terraform_preflight};
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::split::SplitCheck;

@@ -1,9 +1,9 @@
-use quality_adapter::buf_preflight;
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
 use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
 use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::flatc::parse_flatc;
 use quality_adapter::parsers::thrift::parse_thrift;
+use quality_preflight::buf_preflight;
 
 use super::check::{CheckCall, ToolDef, without_scratch_root};
 use super::{Path, PathBuf, RealBackend, RunnerError, commands, execution, parsed};

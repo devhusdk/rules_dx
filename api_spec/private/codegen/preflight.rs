@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use quality_adapter::api_spec_preflight::{check_root, openapi_root_problem};
+use quality_preflight::api_spec_preflight::{check_root, openapi_root_problem};
 
 struct Args {
     docs: Vec<(String, String)>,

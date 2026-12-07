@@ -2,12 +2,12 @@ use super::{parse, plan, run_request, tool_paths};
 use crate::entry::{RunnerError, SourcePaths};
 use crate::request::RequestTool;
 use alloc::collections::BTreeMap;
-#[cfg(unix)]
-use quality_adapter::terraform_preflight::SUBCOMMAND;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{
     Capture, Convergence, EXECROOT, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH,
 };
+#[cfg(unix)]
+use quality_preflight::terraform_preflight::SUBCOMMAND;
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;

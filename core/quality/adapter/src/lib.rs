@@ -3,12 +3,6 @@
 
 extern crate alloc;
 
-/// Preflight for API spec documents.
-pub mod api_spec_preflight;
-/// Preflight for buf config.
-pub mod buf_preflight;
-/// Preflight for cfn-lint templates and config.
-pub mod cloudformation_preflight;
 /// Guard that checks Dockerfiles for unsafe patterns.
 pub mod dockerfile_guard;
 /// Offline stand-in for check-jsonschema.
@@ -16,18 +10,10 @@ pub mod json_schema;
 pub mod parsers;
 /// Line and column index of the nodes in YAML, JSON and TOML documents.
 pub mod pointer_index;
-/// Preflight for regal config.
-pub mod regal_preflight;
 pub mod severity;
 mod severity_gen {
     include!(env!("DX_SEVERITY_GEN"));
 }
-/// Reads and merges sqlfluff config files.
-pub mod sqlfluff_config;
-/// Preflight for sqlfluff config and dialects.
-pub mod sqlfluff_preflight;
-/// Preflight for Terraform module sources.
-pub mod terraform_preflight;
 /// Guard that checks zig code for dropped errors, panics and unchecked casts.
 pub mod zig_guard;
 

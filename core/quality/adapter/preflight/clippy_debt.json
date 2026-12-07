@@ -1,0 +1,43 @@
+{
+  "linux_x86_64": {
+    "quality_preflight": {
+      "clippy::absolute_paths": 6,
+      "clippy::arithmetic_side_effects": 30,
+      "clippy::as_conversions": 10,
+      "clippy::case_sensitive_file_extension_comparisons": 1,
+      "clippy::doc_markdown": 1,
+      "clippy::else_if_without_else": 3,
+      "clippy::exhaustive_structs": 5,
+      "clippy::missing_const_for_fn": 3,
+      "clippy::missing_errors_doc": 4,
+      "clippy::missing_inline_in_public_items": 21,
+      "clippy::rest_pattern_accessible_field": 9,
+      "clippy::shadow_reuse": 3,
+      "clippy::shadow_unrelated": 1,
+      "clippy::std_instead_of_alloc": 3,
+      "clippy::unneeded_field_pattern": 1,
+      "unused_results": 29
+    },
+    "quality_preflight_test": {
+      "clippy::absolute_paths": 6,
+      "clippy::arithmetic_side_effects": 30,
+      "clippy::as_conversions": 10,
+      "clippy::assertions_on_result_states": 13,
+      "clippy::case_sensitive_file_extension_comparisons": 1,
+      "clippy::doc_markdown": 1,
+      "clippy::else_if_without_else": 3,
+      "clippy::exhaustive_structs": 5,
+      "clippy::missing_const_for_fn": 3,
+      "clippy::missing_errors_doc": 4,
+      "clippy::missing_inline_in_public_items": 21,
+      "clippy::redundant_test_prefix": 1,
+      "clippy::rest_pattern_accessible_field": 9,
+      "clippy::shadow_reuse": 3,
+      "clippy::shadow_unrelated": 5,
+      "clippy::std_instead_of_alloc": 3,
+      "clippy::unnecessary_wraps": 1,
+      "clippy::unneeded_field_pattern": 1,
+      "unused_results": 34
+    }
+  }
+}

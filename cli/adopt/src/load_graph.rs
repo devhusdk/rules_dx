@@ -2,15 +2,20 @@ mod creators;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use core::slice;
+use core::str;
+use core::time::Duration;
 use dx_error::DxError;
 use dx_module_bazel::flow::{self, Binding, Function};
 use dx_module_bazel::{Call, Globals, ModuleFile, Value, load_labels};
 use dx_path::label::{Label, repo_of};
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
 const MULTI_CHAR_OPS: [&str; 19] = [
     "//=", ">>=", "<<=", "**=", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "|=", "&=",
@@ -30,6 +35,10 @@ const UNSCANNED_CALLS: &[&str] = &[
     "include",
 ];
 
+const RACY_WINDOW: Duration = Duration::from_secs(2);
+
+type Stamp = (u64, SystemTime);
+type CachedFiles = BTreeMap<PathBuf, (Stamp, Arc<[u8]>)>;
 type Memo<K, V> = RefCell<BTreeMap<K, V>>;
 
 /// Bzl impact.
@@ -188,6 +197,9 @@ struct Parsed {
     closures: Memo<(String, String, String), BTreeSet<String>>,
     functions: Memo<(String, String), Option<Rc<Function>>>,
     globals: Memo<String, Option<Rc<Globals>>>,
+    literals: Memo<String, Rc<BTreeSet<String>>>,
+    named: Memo<String, Rc<BTreeSet<String>>>,
+    prefixes: Memo<String, Rc<BTreeSet<String>>>,
 }
 
 struct Span {
@@ -290,6 +302,66 @@ impl LoadGraph<'_> {
             .borrow_mut()
             .insert(rel.to_owned(), parsed.clone());
         Ok(parsed)
+    }
+
+    fn literals_in(&self, rel: &str) -> Result<Rc<BTreeSet<String>>, DxError> {
+        if let Some(cached) = self.parsed.literals.borrow().get(rel) {
+            return Ok(Rc::clone(cached));
+        }
+        let found = Rc::new(match read(self.workspace, rel)? {
+            Some(text) => dx_module_bazel::string_literals(&text)
+                .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
+                .into_iter()
+                .collect(),
+            None => BTreeSet::new(),
+        });
+        drop(
+            self.parsed
+                .literals
+                .borrow_mut()
+                .insert(rel.to_owned(), Rc::clone(&found)),
+        );
+        Ok(found)
+    }
+
+    fn named_in(&self, rel: &str) -> Result<Rc<BTreeSet<String>>, DxError> {
+        if let Some(cached) = self.parsed.named.borrow().get(rel) {
+            return Ok(Rc::clone(cached));
+        }
+        let repos = Rc::new(
+            read(self.workspace, rel)?.map_or_else(BTreeSet::new, |text| {
+                string_literals(&text)
+                    .into_iter()
+                    .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
+                    .filter_map(repo_of)
+                    .filter(|repo| !main_repo(repo, &self.names))
+                    .map(str::to_owned)
+                    .collect()
+            }),
+        );
+        drop(
+            self.parsed
+                .named
+                .borrow_mut()
+                .insert(rel.to_owned(), Rc::clone(&repos)),
+        );
+        Ok(repos)
+    }
+
+    fn prefixes_in(&self, rel: &str) -> Result<Rc<BTreeSet<String>>, DxError> {
+        if let Some(cached) = self.parsed.prefixes.borrow().get(rel) {
+            return Ok(Rc::clone(cached));
+        }
+        let prefixes = Rc::new(
+            read(self.workspace, rel)?.map_or_else(BTreeSet::new, |text| computed_prefixes(&text)),
+        );
+        drop(
+            self.parsed
+                .prefixes
+                .borrow_mut()
+                .insert(rel.to_owned(), Rc::clone(&prefixes)),
+        );
+        Ok(prefixes)
     }
 
     fn symbol_closure(
@@ -869,7 +941,6 @@ fn global_inputs(
             })
         })
         .collect();
-    let mut literals: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     loop {
         let mut files = BTreeSet::new();
         for (creator, _) in creators.iter().zip(&global).filter(|pair| *pair.1) {
@@ -877,17 +948,7 @@ fn global_inputs(
         }
         let mut named = BTreeSet::new();
         for rel in &files {
-            if !literals.contains_key(rel) {
-                let found = match read(graph.workspace, rel)? {
-                    Some(text) => dx_module_bazel::string_literals(&text)
-                        .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
-                        .into_iter()
-                        .collect(),
-                    None => BTreeSet::new(),
-                };
-                let _inserted = literals.insert(rel.clone(), found);
-            }
-            named.extend(literals.get(rel).into_iter().flatten().cloned());
+            named.extend(graph.literals_in(rel)?.iter().cloned());
         }
         let mut changed = false;
         for (creator, flag) in creators.iter().zip(global.iter_mut()) {
@@ -1787,17 +1848,7 @@ fn named_repos(
 ) -> Result<BTreeSet<String>, DxError> {
     let mut repos = BTreeSet::new();
     for rel in rels {
-        let Some(text) = read(graph.workspace, rel)? else {
-            continue;
-        };
-        repos.extend(
-            string_literals(&text)
-                .into_iter()
-                .filter(|literal| literal.starts_with('@') && !is_starlark_file(literal))
-                .filter_map(repo_of)
-                .filter(|repo| !main_repo(repo, &graph.names))
-                .map(str::to_owned),
-        );
+        repos.extend(graph.named_in(rel)?.iter().cloned());
     }
     Ok(repos)
 }
@@ -1808,10 +1859,7 @@ fn computed_repo_prefixes(
 ) -> Result<BTreeSet<String>, DxError> {
     let mut prefixes = BTreeSet::new();
     for rel in rels {
-        let Some(text) = read(graph.workspace, rel)? else {
-            continue;
-        };
-        prefixes.extend(computed_prefixes(&text));
+        prefixes.extend(graph.prefixes_in(rel)?.iter().cloned());
     }
     Ok(prefixes)
 }
@@ -2005,8 +2053,51 @@ fn pattern_builds(
         .collect()
 }
 
+/// Reads a file, serving repeat reads in this process from memory while its size and mtime hold.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read.
+#[inline]
+pub fn read_cached(path: &Path) -> io::Result<Arc<[u8]>> {
+    static FILES: OnceLock<Mutex<CachedFiles>> = OnceLock::new();
+    let meta = fs::metadata(path)?;
+    // A file written within the mtime granularity may change again without changing its stamp.
+    let settled = meta.modified().ok().filter(|modified| {
+        SystemTime::now()
+            .duration_since(*modified)
+            .is_ok_and(|age| age >= RACY_WINDOW)
+    });
+    let Some(modified) = settled else {
+        return fs::read(path).map(Arc::from);
+    };
+    let key: Stamp = (meta.len(), modified);
+    let files = FILES.get_or_init(Mutex::default);
+    let hit = files.lock().ok().and_then(|held| {
+        held.get(path)
+            .filter(|entry| entry.0 == key)
+            .map(|entry| Arc::clone(&entry.1))
+    });
+    if let Some(bytes) = hit {
+        return Ok(bytes);
+    }
+    let bytes: Arc<[u8]> = Arc::from(fs::read(path)?);
+    if let Ok(mut held) = files.lock() {
+        drop(held.insert(path.to_path_buf(), (key, Arc::clone(&bytes))));
+    }
+    Ok(bytes)
+}
+
 fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxError> {
-    match fs::read_to_string(workspace.join(rel)) {
+    let decoded = read_cached(&workspace.join(rel)).and_then(|bytes| {
+        str::from_utf8(&bytes).map(str::to_owned).map_err(|_utf8| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "stream did not contain valid UTF-8",
+            )
+        })
+    });
+    match decoded {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) if error.kind() == io::ErrorKind::IsADirectory => Ok(None),
@@ -2284,6 +2375,34 @@ mod tests {
     use dx_test_scratch::write;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn a_settled_file_is_read_once_and_a_fresh_one_every_time() {
+        let scratch = dx_test_scratch::scratch("dx-load-graph-read-cached-").unwrap();
+        let path = scratch.path().join("a.bzl");
+        let stamped = |text: &str, at: SystemTime| {
+            fs::write(&path, text).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+        };
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        stamped("a\n", old);
+        assert_eq!(&*read_cached(&path).unwrap(), b"a\n");
+        stamped("b\n", old);
+        assert_eq!(&*read_cached(&path).unwrap(), b"a\n");
+        stamped("bb\n", old);
+        assert_eq!(&*read_cached(&path).unwrap(), b"bb\n");
+
+        let now = SystemTime::now();
+        stamped("c\n", now);
+        assert_eq!(&*read_cached(&path).unwrap(), b"c\n");
+        stamped("d\n", now);
+        assert_eq!(&*read_cached(&path).unwrap(), b"d\n");
+    }
 
     #[test]
     fn a_directory_named_like_a_bzl_file_reads_as_absent() {

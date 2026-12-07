@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::common::{FileFinding, ParseError};
 use super::rust_unused_deps::UnusedDependency;
-use super::sarif::{file_url_path, parse_sarif, suppressed};
+use super::sarif::{file_url_path, parse_sarif, percent_decoded, suppressed};
 
 const TOOL: &str = "roslyn";
 
@@ -85,8 +85,27 @@ fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
             .get("uri")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        if !uri.starts_with("file:") || artifact.get("uriBaseId").is_some() {
+        if artifact.get("uriBaseId").is_some() {
             return true;
+        }
+        if !uri.starts_with("file:") {
+            // The worker writes execroot-relative, percent-encoded URIs.
+            let decoded = percent_decoded(uri).replace('\\', "/");
+            let spelled = |file: &&str| file.replace('\\', "/");
+            let exact = files.iter().find(|file| spelled(file) == decoded);
+            // An absolute owned file may be named by its tail, but only when that is unambiguous.
+            let tail = format!("/{decoded}");
+            let mut tails = files
+                .iter()
+                .filter(|file| file.starts_with('/') && spelled(file).ends_with(&tail));
+            let owned = exact.or_else(|| match (tails.next(), tails.next()) {
+                (Some(only), None) => Some(only),
+                _ => None,
+            });
+            if let Some(file) = owned {
+                artifact["uri"] = Value::String((*file).to_owned());
+            }
+            return owned.is_some();
         }
         match owned_file(uri, files) {
             Some(file) => {
@@ -432,11 +451,8 @@ mod tests {
         )
         .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(
-            parse_exit_zero(SINGLE.as_bytes(), &["other.cs"])
-                .err()
-                .is_some()
-        );
+        let elsewhere = parse_exit_zero(SINGLE.as_bytes(), &["other.cs"]).expect("parsed");
+        assert!(elsewhere.is_empty(), "{elsewhere:?}");
         assert!(parse_exit_zero(b"not json", &["x"]).err().is_some());
         assert!(parse_exit_zero(&[0xff], &["x"]).err().is_some());
         let no_rule = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"","locations":[]}]}]}"#;
@@ -473,6 +489,48 @@ mod tests {
         assert_eq!(findings[0].file, "core/Greeter.cs");
         assert_eq!(findings[0].finding.rule_id, "CA1822");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
+    }
+
+    #[test]
+    fn roslyn_keeps_execroot_relative_paths_and_skips_generated_and_external_ones() {
+        let log = warnings_at(&[
+            "core/Greeter.cs",
+            "bazel-out/k8-fastbuild/bin/core/Greeter.cs",
+            "external/foo/Greeter.cs",
+        ]);
+        let findings = parse_exit_zero(log.as_bytes(), &["core/Greeter.cs"]).expect("parsed");
+        assert_eq!(files_of(&findings), vec!["core/Greeter.cs"]);
+        let broken = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS0103","level":"error","message":{"text":"no name"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"bazel-out/k8/bin/gen/Other.cs"},"region":{"startLine":1,"startColumn":1}}}]}]}]}"#;
+        let error =
+            parse_exit_zero(broken.as_bytes(), &["core/Greeter.cs"]).expect_err("incomplete");
+        assert!(error.to_string().contains("CS0103"), "{error}");
+    }
+
+    #[test]
+    fn roslyn_decodes_relative_paths_and_keeps_owned_generated_sources() {
+        let log = warnings_at(&[
+            "core/My%20File.cs",
+            "bazel-out/k8-fastbuild/bin/gen/Made.cs",
+            "bazel-out/k8-fastbuild/bin/gen/Other.cs",
+        ]);
+        let files = ["core/My File.cs", "bazel-out/k8-fastbuild/bin/gen/Made.cs"];
+        let findings = parse_exit_zero(log.as_bytes(), &files).expect("parsed");
+        assert_eq!(files_of(&findings), files.to_vec());
+    }
+
+    #[test]
+    fn roslyn_does_not_claim_a_relative_file_by_its_tail() {
+        let log = warnings_at(&["Foo.cs"]);
+        let findings = parse_exit_zero(log.as_bytes(), &["app/Foo.cs"]).expect("parsed");
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn roslyn_does_not_pick_between_two_owned_files_with_the_same_tail() {
+        let log = warnings_at(&["Other.cs"]);
+        let findings =
+            parse_exit_zero(log.as_bytes(), &["/a/Other.cs", "/b/Other.cs"]).expect("parsed");
+        assert!(findings.is_empty(), "{findings:?}");
     }
 
     #[test]

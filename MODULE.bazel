@@ -29,6 +29,7 @@ single_version_override(
         "//patches/rules_rust:registered_toolchains_lazy.patch",
         "//patches/rules_rust:rustfmt_toolchain_optional_rust.patch",
         "//patches/rules_rust:build_script_tools_inputs.patch",
+        "//patches/rules_rust:dep_srcs_inputs.patch",
     ],
     version = "0.75.0",
 )
@@ -3125,11 +3126,6 @@ crate.annotation(
     patches = ["@rules_dx//patches/gomod-parser:glued_comment.patch"],
     repositories = ["dx_crates"],
     version = "0.6.0",
-)
-crate.annotation(
-    crate = "pulldown-cmark",
-    disable_pipelining = True,
-    repositories = ["dx_crates"],
 )
 crate.annotation(
     additive_build_file_content = """filegroup(

@@ -1,0 +1,52 @@
+Upstream: none (not filed yet: the bazelbuild/rules_rust issue is drafted in devhusdk/rules_dx#16247's PR)
+diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
+--- a/rust/private/providers.bzl
++++ b/rust/private/providers.bzl
+@@ -68,6 +68,7 @@
+         "transitive_metadata_outputs": "depset[File]: All transitive metadata dependencies (.rmeta, for crates that provide them) and all transitive object dependencies (.rlib) for crates that don't provide metadata.",
+         "transitive_noncrates": "depset[LinkerInput]: All transitive dependencies that aren't crates.",
+         "transitive_proc_macro_data": "depset[File]: Data of all transitive proc-macro dependencies, and non-macro dependencies of those macros.",
++        "transitive_srcs": "depset[File]: Sources and compile data of all transitive non-proc-macro dependencies. rustc reads them when it expands their `macro_rules!` macros.",
+     },
+ )
+ 
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -221,6 +221,8 @@
+     direct_metadata_outputs = []
+     transitive_metadata_outputs = []
+ 
++    transitive_srcs = []
++
+     crate_deps = []
+     for dep in deps + proc_macro_deps:
+         crate_group = getattr(dep, "crate_group_info", None)
+@@ -268,6 +270,9 @@
+                 transitive_data.append(crate_info.data)
+                 transitive_data.append(dep_info.transitive_data)
+ 
++                # rustc reads a dep's sources when `format_args!` expands in its `macro_rules!`, and the spans reach the SVH.
++                transitive_srcs.extend([crate_info.srcs, crate_info.compile_data, dep_info.transitive_srcs])
++
+             # If this dependency produces metadata, add it to the metadata outputs.
+             # If it doesn't (for example a custom library that exports crate_info),
+             # we depend on crate_info.output.
+@@ -350,6 +355,9 @@
+                 direct_link_search_paths,
+                 transitive = transitive_link_search_paths,
+             ),
++            transitive_srcs = depset(
++                transitive = transitive_srcs,
++            ),
+             dep_env = build_info.dep_env if build_info else None,
+         ),
+         build_info,
+@@ -879,6 +887,7 @@
+             transitive_crate_outputs,
+             crate_info.compile_data,
+             dep_info.transitive_proc_macro_data,
++            dep_info.transitive_srcs,
+         ] + toolchain_files + ([] if experimental_use_cc_common_link else [
+             runtime_libs,
+             linker_depset,

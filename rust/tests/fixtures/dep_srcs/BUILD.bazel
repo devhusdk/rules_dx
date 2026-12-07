@@ -1,0 +1,32 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//rust/tests:__pkg__"],
+)
+
+rust_library(
+    name = "inner",
+    srcs = ["inner.rs"],
+    crate_name = "dep_srcs_inner",
+    crate_root = "inner.rs",
+    edition = "2024",
+)
+
+rust_library(
+    name = "outer",
+    srcs = ["outer.rs"],
+    crate_name = "dep_srcs_outer",
+    crate_root = "outer.rs",
+    edition = "2024",
+    deps = [":inner"],
+)
+
+rust_library(
+    name = "user",
+    srcs = ["user.rs"],
+    crate_name = "dep_srcs_user",
+    crate_root = "user.rs",
+    edition = "2024",
+    deps = [":outer"],
+)

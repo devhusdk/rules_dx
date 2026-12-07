@@ -8,6 +8,7 @@ exports_files([
     "cargo_build_script_apple_deployment_target.patch",
     "cargo_toml_env_vars_flag.patch",
     "clippy_metadata_inputs.patch",
+    "dep_srcs_inputs.patch",
     "exec_scope_universal.patch",
     "llvm_tools_on_demand.patch",
     "msvc_pdb_output.patch",

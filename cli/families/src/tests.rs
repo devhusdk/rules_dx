@@ -266,6 +266,7 @@ fn setup_flags_follow_the_named_languages() {
             "build:windows --@rules_dx//config:toolchain_linker_preference=rust".to_owned(),
             "build:linux --@rules_dx//config:pipelined_compilation=true".to_owned(),
             "build:macos --@rules_dx//config:pipelined_compilation=true".to_owned(),
+            "build:windows --@rules_dx//config:pipelined_compilation=true".to_owned(),
             "build --@rules_dx//config:extra_rustc_flags=--deny=warnings".to_owned(),
         ],
     );

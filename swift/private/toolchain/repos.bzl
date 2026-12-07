@@ -181,10 +181,10 @@ def _swift_libs_linux_impl(repository_ctx):
         if result.return_code != 0:
             fail("patchelf {} failed ({}):\n{}\n{}".format(lib, result.return_code, result.stdout, result.stderr))
     for name, path in _LINK_LIBS.items():
-        repository_ctx.symlink(sysroot.get_child(path.format(triple = triple)).realpath, "link_libs/" + name)
+        repository_ctx.copy(sysroot.get_child(path.format(triple = triple)), "link_libs/" + name, executable = False)
     repository_ctx.delete(_PATCHELF)
     repository_ctx.file("BUILD.bazel", swift_libs_build(repository_ctx.attr.sysroot))
-    return repository_ctx.repo_metadata(reproducible = False)
+    return repository_ctx.repo_metadata(reproducible = True)
 
 swift_libs_linux_repo = repository_rule(
     implementation = _swift_libs_linux_impl,

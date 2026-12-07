@@ -1,0 +1,13 @@
+Upstream: f0rmiga/gcc-toolchain#251
+--- a/toolchain/defs.bzl
++++ b/toolchain/defs.bzl
+@@ -281,6 +281,9 @@ def _gcc_toolchain_impl(rctx):
+         )
+     ))
+ 
++    if hasattr(rctx, "repo_metadata"):
++        return rctx.repo_metadata(reproducible = bool(sha256))
++
+ def _fortran_vars(enable_fortran, gcc_toolchain_workspace_name, include_prefix, binary_prefix):
+     load_ = ""
+     toolchain = ""

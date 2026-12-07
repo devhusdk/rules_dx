@@ -7,7 +7,13 @@ from pathlib import Path
 
 import render
 
-AUDITED_MODULES = ["rules_dart", "rules_flutter", "tar.bzl"]
+AUDITED_MODULES = [
+    "bazel_linux_packages",
+    "gcc_toolchain",
+    "rules_dart",
+    "rules_flutter",
+    "tar.bzl",
+]
 NOT_REPRODUCIBLE = {
     "rules_flutter": {"flutter/private/flutter_source_files.bzl"},
 }

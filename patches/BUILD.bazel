@@ -77,11 +77,15 @@ py_unittest_test(
     ],
     data = [
         "//:MODULE.bazel",
+        "//patches/bazel_linux_packages:patches",
+        "//patches/gcc_toolchain:patches",
         "//patches/rules_dart:patches",
         "//patches/rules_flutter:patches",
     ],
     env = {
         "PATCHES": " ".join([
+            "$(rootpaths //patches/bazel_linux_packages:patches)",
+            "$(rootpaths //patches/gcc_toolchain:patches)",
             "$(rootpaths //patches/rules_dart:patches)",
             "$(rootpaths //patches/rules_flutter:patches)",
         ]),

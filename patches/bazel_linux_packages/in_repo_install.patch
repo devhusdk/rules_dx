@@ -1,0 +1,86 @@
+Upstream: none (not filed yet: deb_install links with busybox, deletes inside the repository and takes {arch} from architecture, so a patchelf install is reproducible)
+--- a/apt/extensions.bzl
++++ b/apt/extensions.bzl
+@@ -181,7 +181,7 @@ INSTALL_ATTR = {
+             Paths to inspect for executable/library files to fix with `patchelf`
+ 
+             Note that this will not recursively inspect subdirectories.
+-            "{arch}" will be replaced by the value as returned by `uname -m`).
++            "{arch}" will be replaced by the `uname -m` value of the installed architecture).
+             """,
+         default = [
+             "lib/{arch}-linux-gnu",
+@@ -194,7 +194,7 @@ INSTALL_ATTR = {
+             Additional paths to inspect for executable/library files to fix with `patchelf`
+ 
+             Note that this will not recursively inspect subdirectories.
+-            "{arch}" will be replaced by the value as returned by `uname -m`).
++            "{arch}" will be replaced by the `uname -m` value of the installed architecture).
+             """,
+         default = [],
+     ),
+@@ -204,7 +204,7 @@ INSTALL_ATTR = {
+ 
+             The keys are paths into the install dir. The label may
+             only refer to a single file.
+-            "{arch}" in keys will be replaced by the value as returned by `uname -m`).
++            "{arch}" in keys will be replaced by the `uname -m` value of the installed architecture).
+             """,
+         allow_files = True,
+         default = {},
+--- a/apt/private/deb_install.bzl
++++ b/apt/private/deb_install.bzl
+@@ -18,16 +18,17 @@ def _correct_symlinks(rctx, busybox, path):
+             if target.startswith("/"):  # symlinking into the host filesystem
+                 rctx.delete(name)
+ 
+                 # we get something like './some/path/lib.so` from `tar -tv`
+                 # so we subtract 2 for the leading `.` and the filename
+                 levels = [".." for _ in range(len(name.split("/")) - 2)]
+                 new_target = "/".join(levels) + target
+ 
+-                # preferably this would be a`rctx.symlink(new_target, name)`
+-                # but that normalizes `new_target`
+-                rctx.execute(["ln", "-s", new_target, name])
++                # not `rctx.symlink`: it would store an absolute target
++                result = rctx.execute([busybox, "ln", "-sfn", new_target, name])
++                if result.return_code:
++                    fail("linking {} to {} failed: {}".format(name, new_target, result.stderr))
+             if target == "." and name != "./":
+-                rctx.execute(["rm", "-f", name])
++                rctx.delete(name)
+ 
+ def _extract_data_file(rctx, busybox, path):
+     cmd = [busybox, "tar", "-xf", str(path)]
+@@ -163,12 +164,19 @@ def _fixup_executables(rctx, arch, busybox, patchelf, fix_relative_interpreter,
+                     _fixup_interpreter(rctx, patchelf, realpath, interpreter_path)
+                 seen[realpath] = True
+ 
++# `uname -m` of a machine that runs packages of the Debian architecture
++_UNAME_ARCH = {
++    "amd64": "x86_64",
++    "arm64": "aarch64",
++    "ppc64el": "ppc64le",
++}
++
+ def is_install_reproducible(attrs):
+     """Whether the install uses only operations that produce a reproducible sysroot."""
+ 
+-    # These options can depend on the host architecture, embed the repository's
+-    # absolute path, or run arbitrary commands.
+-    return not (attrs.fix_rpath_with_patchelf or attrs.add_files or attrs.post_install_cmd)
++    # These options link outside the repository, embed its absolute path, or
++    # run arbitrary commands.
++    return not (attrs.fix_absolute_interpreter_with_patchelf or attrs.add_files or attrs.post_install_cmd)
+ 
+ def _deb_install_impl(rctx):
+     busybox = util.get_host_tool(rctx, "busybox", "bin/busybox")
+@@ -182,7 +190,7 @@ def _deb_install_impl(rctx):
+                 "Misconfigured `install()`. Can not find the provided architecture {} in packages from {}".format(rctx.attr.architecture, rctx.attr.source),
+             )
+ 
+-        arch = rctx.execute([busybox, "uname", "-m"]).stdout.strip()
++        arch = _UNAME_ARCH.get(rctx.attr.architecture, rctx.attr.architecture)
+ 
+         manifest = dict()
+         for package in index[rctx.attr.architecture]:

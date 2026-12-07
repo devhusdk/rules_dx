@@ -242,7 +242,7 @@ def unknown_current_tests(name, size):
 
 def select_analysis_tests(name, size):
     """Resolves platform_select on a linux platform rules_dx has no name for and on a named one."""
-    riscv = str(Label(":linux_riscv64"))
+    riscv = str(Label("//tools/platforms:linux_riscv64"))
     linux = str(Label("//platforms:linux_x86_64"))
     cases = [
         ("riscv_no_default", riscv, {"linux": "linux", "windows": "windows"}, "linux"),

@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 
-_HOST = str(Label("//core/platforms:macos_x86_64_host"))
+_HOST = str(Label("//tools/platforms:macos_x86_64"))
 
 _test = platform_analysistest(
     lambda ctx: analysistest.end(analysistest.begin(ctx)),

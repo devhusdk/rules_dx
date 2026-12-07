@@ -31,17 +31,20 @@ platform(
     platform(
         name = name + "_no_msvc",
         constraint_values = PLATFORMS[name]["constraints"],
-        visibility = [
-            "//perl/tests:__pkg__",
-            "//typescript/tests:__pkg__",
-            "//zig/tests:__pkg__",
-        ],
     )
     for name in [
         "windows_arm64",
         "windows_x86_64",
     ]
 ]
+
+platform(
+    name = "linux_riscv64",
+    constraint_values = [
+        "@platforms//cpu:riscv64",
+        "@platforms//os:linux",
+    ],
+)
 
 [
     platform(

@@ -52,13 +52,11 @@ def _platform_test(platform):
         config_settings = _COVERAGE | {"//command_line_option:platforms": str(Label(platform))},
     )
 
-_fortran_linux_test = _platform_test("//fortran/private:linux_x86_64")
-_zig_linux_test = _platform_test("//zig/private:kcov_linux_x86_64")
+_linux_test = _platform_test("//tools/platforms:linux_x86_64")
 _zig_macos_test = _platform_test("//zig/private:kcov_macos_arm64")
 
 _PLATFORM_TESTS = {
-    "//fortran/private:linux_x86_64": _fortran_linux_test,
-    "//zig/private:kcov_linux_x86_64": _zig_linux_test,
+    "//tools/platforms:linux_x86_64": _linux_test,
     "//zig/private:kcov_macos_arm64": _zig_macos_test,
 }
 
@@ -106,7 +104,7 @@ def _no_kcov_env_impl(ctx):
 
 _unpinned_linux_test = platform_analysistest(
     _no_kcov_env_impl,
-    config_settings = _COVERAGE | {"//command_line_option:platforms": str(Label("//zig/private:kcov_linux_x86_64"))},
+    config_settings = _COVERAGE | {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )
 
 def dx_kcov_unpinned_test(name, upstream, size = "small"):

@@ -26,14 +26,14 @@ def _resolution_test(target):
         _resolution_test_impl,
         attrs = {"suffix": attr.string()},
         config_settings = {
-            "//command_line_option:extra_execution_platforms": [str(Label("//haskell/tests:linux_x86_64_exec"))],
+            "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:linux_x86_64"))],
             "//command_line_option:platforms": [str(Label(target))],
         },
     )
 
 _musl_test = _resolution_test("//haskell/tests:linux_x86_64_musl_target")
 
-_glibc_test = _resolution_test("//haskell/tests:linux_x86_64_glibc_target")
+_glibc_test = _resolution_test("//tools/platforms:linux_x86_64")
 
 def haskell_resolution_tests(name):
     """Declares tests that the generated toolchain package resolves the most specific GHC."""

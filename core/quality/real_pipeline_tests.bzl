@@ -1338,14 +1338,14 @@ _swift_format_marked_test = _marked_tool_test("//core/quality:unsupported_tool_p
 
 _zanuda_policy_test = platform_analysistest(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//core/quality:windows_exec_platform"))},
+    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc"))},
 )
 
 _zanuda_policy_coverage_test = platform_analysistest(
     _unsupported_platform_impl,
     config_settings = {
         "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:extra_execution_platforms": str(Label("//core/quality:windows_exec_platform")),
+        "//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc")),
     },
 )
 

@@ -107,8 +107,8 @@ def coverage_sources_analysis_tests(name):
     """Instantiates the coverage source manifest tests as one suite."""
     split = ["lib.rs", "split.rs"]
     tests_on = {"instrument_test_targets": True}
-    x86_64 = {"cell": "linux_x86_64", "platform": str(Label(_FIXTURES + "linux_x86_64"))}
-    arm64 = {"cell": "linux_arm64", "platform": str(Label(_FIXTURES + "linux_arm64"))}
+    x86_64 = {"cell": "linux_x86_64", "platform": str(Label("//tools/platforms:linux_x86_64"))}
+    arm64 = {"cell": "linux_arm64", "platform": str(Label("//tools/platforms:linux_arm64"))}
     cases = [
         ({}, "rust", "split_lib", _owned(split)),
         ({}, "rust_test", "split_lib_test", _owned(split)),

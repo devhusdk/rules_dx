@@ -30,6 +30,7 @@ public final class JavacCheck {
   private JavacCheck() {}
 
   /** The javabuilder ignored warnings. */
+  @SuppressWarnings("ImmutableMemberCollection") // Set.of is already immutable; no Guava here
   private static final Set<String> IGNORED_WARNINGS =
       Set.of(
           "compiler.warn.proc.unmatched.processor.options",
@@ -71,32 +72,15 @@ public final class JavacCheck {
       }
       final String value = line.substring(split + 1);
       switch (line.substring(0, split)) {
-        case "source":
-          sources.add(value);
-          break;
-        case "srcjar":
-          srcjars.add(value);
-          break;
-        case "classpath":
-          classpath.add(value);
-          break;
-        case "bootclasspath":
-          bootclasspath.add(value);
-          break;
-        case "processorpath":
-          processorpath.add(value);
-          break;
-        case "processor":
-          processors.add(value);
-          break;
-        case "javacopt":
-          options.add(value);
-          break;
-        case "errorprone":
-          errorProne.addAll(flagLines(Path.of(value)));
-          break;
-        default:
-          throw new IOException("unknown request key: " + line.substring(0, split));
+        case "source" -> sources.add(value);
+        case "srcjar" -> srcjars.add(value);
+        case "classpath" -> classpath.add(value);
+        case "bootclasspath" -> bootclasspath.add(value);
+        case "processorpath" -> processorpath.add(value);
+        case "processor" -> processors.add(value);
+        case "javacopt" -> options.add(value);
+        case "errorprone" -> errorProne.addAll(flagLines(Path.of(value)));
+        default -> throw new IOException("unknown request key: " + line.substring(0, split));
       }
     }
     final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -205,19 +189,12 @@ public final class JavacCheck {
 
   private static Entry entry(
       final Diagnostic<? extends JavaFileObject> diagnostic, final Map<String, String> names) {
-    final String severity;
-    switch (diagnostic.getKind()) {
-      case ERROR:
-        severity = "error";
-        break;
-      case WARNING:
-      case MANDATORY_WARNING:
-        severity = "warning";
-        break;
-      default:
-        severity = "note";
-        break;
-    }
+    final String severity =
+        switch (diagnostic.getKind()) {
+          case ERROR -> "error";
+          case WARNING, MANDATORY_WARNING -> "warning";
+          default -> "note";
+        };
     final JavaFileObject source = diagnostic.getSource();
     final boolean located =
         source != null && diagnostic.getLineNumber() > 0 && diagnostic.getColumnNumber() > 0;

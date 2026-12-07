@@ -31,20 +31,13 @@ final class Names {
     if (mirror.getKind().isPrimitive()) {
       return mirror.getKind().name().toLowerCase(Locale.ROOT);
     }
-    switch (mirror.getKind()) {
-      case DECLARED:
-        return declared((DeclaredType) mirror);
-      case ARRAY:
-        return type(((ArrayType) mirror).getComponentType()) + "[]";
-      case TYPEVAR:
-        return mirror.toString();
-      case WILDCARD:
-        return wildcard((WildcardType) mirror);
-      case VOID:
-        return "void";
-      default:
-        return mirror.toString();
-    }
+    return switch (mirror.getKind()) {
+      case DECLARED -> declared((DeclaredType) mirror);
+      case ARRAY -> type(((ArrayType) mirror).getComponentType()) + "[]";
+      case WILDCARD -> wildcard((WildcardType) mirror);
+      case VOID -> "void";
+      default -> mirror.toString();
+    };
   }
 
   private String declared(final DeclaredType declared) {
@@ -131,11 +124,11 @@ final class Names {
 
   /** The qualified name of a symbol, without any overload list. */
   static String qualified(final Element element) {
-    if (element instanceof TypeElement) {
-      return ((TypeElement) element).getQualifiedName().toString();
+    if (element instanceof TypeElement type) {
+      return type.getQualifiedName().toString();
     }
-    if (element instanceof PackageElement) {
-      return ((PackageElement) element).getQualifiedName().toString();
+    if (element instanceof PackageElement pack) {
+      return pack.getQualifiedName().toString();
     }
     final Element owner = element.getEnclosingElement();
     final String name =
@@ -147,11 +140,8 @@ final class Names {
 
   /** The reader-facing key of a symbol: {@code a.B.m(int,String)}. */
   String key(final Element element) {
-    if (element instanceof ExecutableElement) {
-      return qualified(element)
-          + "("
-          + String.join(",", overload((ExecutableElement) element))
-          + ")";
+    if (element instanceof ExecutableElement executable) {
+      return qualified(element) + "(" + String.join(",", overload(executable)) + ")";
     }
     return qualified(element);
   }

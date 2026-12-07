@@ -19,13 +19,13 @@ import java.util.List;
  */
 public final class KotlincCheckTest {
   /** The compiler. */
-  private static List<String> compiler = new ArrayList<>();
+  private static final List<String> COMPILER = new ArrayList<>();
 
   private KotlincCheckTest() {}
 
   /** Runs the program. */
   public static void main(final String[] args) throws IOException {
-    compiler = compilerRequest(args, part -> part.endsWith("kotlin-stdlib.jar"));
+    COMPILER.addAll(compilerRequest(List.of(args), part -> part.endsWith("kotlin-stdlib.jar")));
     final Path dir = Files.createTempDirectory("kotlinc_check_test");
     clean(dir);
     strictFlags(dir);
@@ -37,7 +37,7 @@ public final class KotlincCheckTest {
   }
 
   private static String check(final List<String> request) throws IOException {
-    return KotlincCheck.check(with(request, compiler));
+    return KotlincCheck.check(with(request, COMPILER));
   }
 
   private static void strictFlags(final Path dir) throws IOException {

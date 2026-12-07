@@ -3,6 +3,7 @@ package cli;
 import static org.junit.Assert.assertEquals;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,8 +28,8 @@ public class CliTest {
     return Cli.run(
         args,
         env,
-        new PrintStream(out, true, StandardCharsets.UTF_8),
-        new PrintStream(err, true, StandardCharsets.UTF_8));
+        new PrintStream(out, /* autoFlush= */ true, StandardCharsets.UTF_8),
+        new PrintStream(err, /* autoFlush= */ true, StandardCharsets.UTF_8));
   }
 
   private String stdout() {
@@ -91,7 +92,7 @@ public class CliTest {
 
   /** Test case: file flag and env select the input. */
   @Test
-  public void fileFlagAndEnvSelectTheInput() throws Exception {
+  public void fileFlagAndEnvSelectTheInput() throws IOException {
     final Path file = temp.newFile("one.json").toPath();
     Files.writeString(
         file,
@@ -105,7 +106,7 @@ public class CliTest {
 
   /** Test case: relative file resolves against the invoking directory. */
   @Test
-  public void relativeFileResolvesAgainstTheInvokingDirectory() throws Exception {
+  public void relativeFileResolvesAgainstTheInvokingDirectory() throws IOException {
     final Path file = temp.newFile("rel.json").toPath();
     Files.writeString(file, "[]");
     final Map<String, String> env = Map.of("BUILD_WORKING_DIRECTORY", temp.getRoot().toString());
@@ -122,7 +123,7 @@ public class CliTest {
 
   /** Test case: malformed file exits3. */
   @Test
-  public void malformedFileExits3() throws Exception {
+  public void malformedFileExits3() throws IOException {
     final Path file = temp.newFile("bad.json").toPath();
     Files.writeString(
         file,

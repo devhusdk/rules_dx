@@ -14,7 +14,7 @@ public final class Invoice {
   private final String customerName;
 
   /** The items. */
-  private final List<LineItem> lineItems;
+  private final ImmutableList<LineItem> lineItems;
 
   /** Creates an invoice and rejects blank ids and customers. */
   public Invoice(
@@ -37,7 +37,7 @@ public final class Invoice {
   }
 
   /** Returns the lines. */
-  public List<LineItem> items() {
+  public ImmutableList<LineItem> items() {
     return lineItems;
   }
 

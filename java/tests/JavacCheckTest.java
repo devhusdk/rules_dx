@@ -22,10 +22,12 @@ import javax.tools.ToolProvider;
 
 /** Self-checking test for {@link JavacCheck}; exits non-zero on the first failed expectation. */
 public final class JavacCheckTest {
+  private static final Pattern ENABLED_CHECK = Pattern.compile("-Xep:(\\w+):WARN");
+
   private JavacCheckTest() {}
 
   /** Runs the program. */
-  public static void main(final String[] args) throws Exception {
+  public static void main(final String[] args) throws IOException, ReflectiveOperationException {
     final Path dir = Files.createTempDirectory("javac_check_test");
     clean(dir);
     strictFlags(dir);
@@ -91,13 +93,13 @@ public final class JavacCheckTest {
   }
 
   /** Error Prone: the shipped config fails real bugs and warning-level checks. */
-  private static void errorProne(final Path dir) throws Exception {
+  private static void errorProne(final Path dir) throws IOException {
     final Path clean =
         write(
             dir,
             "ep_clean/p/Clean.java",
             "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
-    String log = errorProneCheck(clean, true, List.of());
+    String log = errorProneCheck(clean, /* werror= */ true, List.of());
     expect(log.contains("\"exit\":0"), "Error Prone accepts clean code", log);
     expect(log.contains("\"diagnostics\":[]"), "Error Prone is silent on clean code", log);
     final String[][] cases = {
@@ -110,7 +112,7 @@ public final class JavacCheckTest {
               dir,
               "ep_" + row[0] + "/p/Dirty.java",
               "package p;\nfinal class Dirty {\n  " + row[1] + "\n}\n");
-      log = errorProneCheck(source, true, List.of());
+      log = errorProneCheck(source, /* werror= */ true, List.of());
       expect(log.contains("\"exit\":1"), "Error Prone fails " + row[2], log);
       expect(log.contains(row[2]), "Error Prone reports " + row[2], log);
     }
@@ -127,13 +129,15 @@ public final class JavacCheckTest {
         write(
             dir,
             "ep_library/p/Injected.java",
-            "package p;\n"
-                + "import javax.inject.Inject;\n"
-                + "final class Injected {\n"
-                + "  @Inject\n"
-                + "  public Injected() {}\n"
-                + "}\n");
-    final String log = errorProneCheck(List.of(stub, source), true, List.of());
+            """
+            package p;
+            import javax.inject.Inject;
+            final class Injected {
+              @Inject
+              public Injected() {}
+            }
+            """);
+    final String log = errorProneCheck(List.of(stub, source), /* werror= */ true, List.of());
     expect(log.contains("\"exit\":1"), "Error Prone fails UnnecessarilyVisible", log);
     expect(log.contains("UnnecessarilyVisible"), "Error Prone reports UnnecessarilyVisible", log);
   }
@@ -148,13 +152,15 @@ public final class JavacCheckTest {
         write(
             dir,
             "ep_mockito/org/junit/runner/RunWith.java",
-            "package org.junit.runner;\n"
-                + "import java.lang.annotation.Retention;\n"
-                + "import java.lang.annotation.RetentionPolicy;\n"
-                + "@Retention(RetentionPolicy.RUNTIME)\n"
-                + "public @interface RunWith {\n"
-                + "  Class<?> value();\n"
-                + "}\n");
+            """
+            package org.junit.runner;
+            import java.lang.annotation.Retention;
+            import java.lang.annotation.RetentionPolicy;
+            @Retention(RetentionPolicy.RUNTIME)
+            public @interface RunWith {
+              Class<?> value();
+            }
+            """);
     final Path junit4 =
         write(
             dir,
@@ -164,59 +170,65 @@ public final class JavacCheckTest {
         write(
             dir,
             "ep_mockito/org/mockito/Mock.java",
-            "package org.mockito;\n"
-                + "import java.lang.annotation.Retention;\n"
-                + "import java.lang.annotation.RetentionPolicy;\n"
-                + "@Retention(RetentionPolicy.RUNTIME)\n"
-                + "public @interface Mock {}\n");
+            """
+            package org.mockito;
+            import java.lang.annotation.Retention;
+            import java.lang.annotation.RetentionPolicy;
+            @Retention(RetentionPolicy.RUNTIME)
+            public @interface Mock {}
+            """);
     final Path mockito =
         write(
             dir,
             "ep_mockito/org/mockito/Mockito.java",
-            "package org.mockito;\n"
-                + "import org.mockito.stubbing.OngoingStubbing;\n"
-                + "public final class Mockito {\n"
-                + "  private Mockito() {}\n"
-                + "  public static <T> T mock(final Class<T> type) {\n"
-                + "    throw new UnsupportedOperationException(type.getName());\n"
-                + "  }\n"
-                + "  public static <T> OngoingStubbing<T> when(final T call) {\n"
-                + "    throw new UnsupportedOperationException(String.valueOf(call));\n"
-                + "  }\n"
-                + "}\n");
+            """
+            package org.mockito;
+            import org.mockito.stubbing.OngoingStubbing;
+            public final class Mockito {
+              private Mockito() {}
+              public static <T> T mock(final Class<T> type) {
+                throw new UnsupportedOperationException(type.getName());
+              }
+              public static <T> OngoingStubbing<T> when(final T call) {
+                throw new UnsupportedOperationException(String.valueOf(call));
+              }
+            }
+            """);
     final Path source =
         write(
             dir,
             "ep_mockito/p/Mocked.java",
-            "package p;\n"
-                + "import org.mockito.Mock;\n"
-                + "import org.junit.runner.RunWith;\n"
-                + "import org.junit.runners.JUnit4;\n"
-                + "import org.mockito.Mockito;\n"
-                + "@RunWith(JUnit4.class)\n"
-                + "final class Mocked {\n"
-                + "  @Mock Sealed field;\n"
-                + "  static final class Sealed {\n"
-                + "    final int value() {\n"
-                + "      return 1;\n"
-                + "    }\n"
-                + "  }\n"
-                + "  Object stub() {\n"
-                + "    final Sealed sealed = Mockito.mock(Sealed.class);\n"
-                + "    return Mockito.when(sealed.value());\n"
-                + "  }\n"
-                + "}\n");
+            """
+            package p;
+            import org.mockito.Mock;
+            import org.junit.runner.RunWith;
+            import org.junit.runners.JUnit4;
+            import org.mockito.Mockito;
+            @RunWith(JUnit4.class)
+            final class Mocked {
+              @Mock Sealed field;
+              static final class Sealed {
+                final int value() {
+                  return 1;
+                }
+              }
+              Object stub() {
+                final Sealed sealed = Mockito.mock(Sealed.class);
+                return Mockito.when(sealed.value());
+              }
+            }
+            """);
     final List<Path> sources = List.of(stubbing, runWith, junit4, mockAnnotation, mockito, source);
     final List<String> checks = List.of("CannotMockFinalClass", "CannotMockMethod");
     String log =
         errorProneCheck(
             sources,
-            false,
+            /* werror= */ false,
             List.of("-Xep:CannotMockFinalClass:WARN", "-Xep:CannotMockMethod:WARN"));
     for (final String check : checks) {
       expect(log.contains(check), "the fixture trips " + check + " when enabled", log);
     }
-    log = errorProneCheck(sources, true, List.of());
+    log = errorProneCheck(sources, /* werror= */ true, List.of());
     for (final String check : checks) {
       expect(!log.contains(check), "the shipped config leaves " + check + " off", log);
     }
@@ -228,9 +240,9 @@ public final class JavacCheckTest {
             dir,
             "ep_off/p/Style.java",
             "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
-    String log = errorProneCheck(style, true, List.of("-Xep:MissingBraces:OFF"));
+    String log = errorProneCheck(style, /* werror= */ true, List.of("-Xep:MissingBraces:OFF"));
     expect(log.contains("\"exit\":0"), "a consumer -Xep:Check:OFF is respected", log);
-    log = errorProneCheck(style, false, List.of("-Xep:MissingBraces:ERROR"));
+    log = errorProneCheck(style, /* werror= */ false, List.of("-Xep:MissingBraces:ERROR"));
     expect(log.contains("\"exit\":1"), "a consumer -Xep:Check:ERROR is respected", log);
   }
 
@@ -240,17 +252,19 @@ public final class JavacCheckTest {
         write(
             dir,
             "ep_dataflow/p/Nulls.java",
-            "package p;\n"
-                + "final class Nulls {\n"
-                + "  int f(boolean b) {\n"
-                + "    return (b ? null : \"s\").length();\n"
-                + "  }\n"
-                + "  String g(boolean b) {\n"
-                + "    String s = b ? null : \"s\";\n"
-                + "    return s;\n"
-                + "  }\n"
-                + "}\n");
-    final String log = errorProneCheck(nulls, true, List.of());
+            """
+            package p;
+            final class Nulls {
+              int f(boolean b) {
+                return (b ? null : "s").length();
+              }
+              String g(boolean b) {
+                String s = b ? null : "s";
+                return s;
+              }
+            }
+            """);
+    final String log = errorProneCheck(nulls, /* werror= */ true, List.of());
     expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
     expect(log.contains("\"exit\":1"), "the dataflow finding fails the build", log);
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
@@ -293,7 +307,9 @@ public final class JavacCheckTest {
   }
 
   /** The config names every off-by-default check of the pinned Error Prone: enabled or excluded. */
-  private static void errorProneConfigAccountsForEveryCheck() throws Exception {
+  @SuppressWarnings("BanClassLoader") // the pinned Error Prone jar is read, not trusted input
+  private static void errorProneConfigAccountsForEveryCheck()
+      throws IOException, ReflectiveOperationException {
     final Set<String> disabled = new TreeSet<>();
     try (URLClassLoader loader =
         new URLClassLoader(
@@ -307,7 +323,7 @@ public final class JavacCheckTest {
     }
     final Set<String> enabled = new TreeSet<>();
     for (final String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_CONFIG")))) {
-      final Matcher flag = Pattern.compile("-Xep:(\\w+):WARN").matcher(line);
+      final Matcher flag = ENABLED_CHECK.matcher(line);
       if (flag.matches()) {
         enabled.add(flag.group(1));
       }
@@ -365,22 +381,24 @@ public final class JavacCheckTest {
         write(
             dir,
             "proc/src/p/Proc.java",
-            "package p;\n"
-                + "import java.util.Set;\n"
-                + "import javax.annotation.processing.*;\n"
-                + "import javax.lang.model.SourceVersion;\n"
-                + "import javax.lang.model.element.TypeElement;\n"
-                + "@SupportedAnnotationTypes(\"p.Marker\")\n"
-                + "@SupportedOptions(\"p.option\")\n"
-                + "public final class Proc extends AbstractProcessor {\n"
-                + "  @Override public SourceVersion getSupportedSourceVersion() {\n"
-                + "    return SourceVersion.latestSupported();\n"
-                + "  }\n"
-                + "  @Override public boolean process(\n"
-                + "      Set<? extends TypeElement> annotations, RoundEnvironment round) {\n"
-                + "    return false;\n"
-                + "  }\n"
-                + "}\n");
+            """
+            package p;
+            import java.util.Set;
+            import javax.annotation.processing.*;
+            import javax.lang.model.SourceVersion;
+            import javax.lang.model.element.TypeElement;
+            @SupportedAnnotationTypes("p.Marker")
+            @SupportedOptions("p.option")
+            public final class Proc extends AbstractProcessor {
+              @Override public SourceVersion getSupportedSourceVersion() {
+                return SourceVersion.latestSupported();
+              }
+              @Override public boolean process(
+                  Set<? extends TypeElement> annotations, RoundEnvironment round) {
+                return false;
+              }
+            }
+            """);
     final Path classes = Files.createDirectories(dir.resolve("proc/classes"));
     final int built =
         ToolProvider.getSystemJavaCompiler()

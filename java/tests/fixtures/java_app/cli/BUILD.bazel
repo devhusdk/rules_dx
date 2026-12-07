@@ -26,7 +26,10 @@ java_library(
     name = "cli",
     testonly = True,
     srcs = ["Cli.java"],
-    deps = ["//java/tests/fixtures/java_app/billing"],
+    deps = [
+        "//java/tests/fixtures/java_app/billing",
+        "@maven//:com_google_guava_guava",
+    ],
 )
 
 java_strict_deps_test(

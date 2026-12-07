@@ -15,6 +15,9 @@ import java.util.zip.ZipOutputStream;
 
 /** Helpers the javac, kotlinc, scalac and scala3 check tests share. */
 public final class CheckTestSupport {
+  private static final Pattern SPACE = Pattern.compile(" ");
+  private static final Pattern SPACES = Pattern.compile(" +");
+
   private CheckTestSupport() {}
 
   /** Writes a file under {@code dir}, creating its parents. */
@@ -47,11 +50,11 @@ public final class CheckTestSupport {
    * <p>A jar whose runfiles path matches {@code isLibrary} is also put on the {@code classpath=}.
    */
   public static List<String> compilerRequest(
-      final String[] args, final Predicate<String> isLibrary) {
+      final List<String> args, final Predicate<String> isLibrary) {
     final String runfiles = System.getenv("TEST_SRCDIR");
     final List<String> request = new ArrayList<>();
     for (final String arg : args) {
-      for (final String part : arg.split(" ")) {
+      for (final String part : SPACE.splitAsStream(arg).toList()) {
         final String path = Path.of(runfiles, part).toString();
         request.add("compiler=" + path);
         if (isLibrary.test(part)) {
@@ -69,7 +72,7 @@ public final class CheckTestSupport {
       throw new AssertionError("STRICT_FLAGS is not set");
     }
     final List<String> lines = new ArrayList<>();
-    for (final String flag : flags.trim().split(" +")) {
+    for (final String flag : SPACES.splitAsStream(flags.trim()).toList()) {
       lines.add(prefix + "=" + flag);
     }
     return lines;

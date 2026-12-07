@@ -106,6 +106,7 @@ public final class ApiRecordWriter {
     public final String receiver;
 
     /** Creates a symbol without a receiver. */
+    @SuppressWarnings("TooManyParameters") // one parameter per field of the JSON record
     public Symbol(
         final String qualified,
         final List<String> overload,
@@ -134,6 +135,7 @@ public final class ApiRecordWriter {
     }
 
     /** As above, with the erased receiver type of a Kotlin extension property, or null. */
+    @SuppressWarnings("TooManyParameters") // one parameter per field of the JSON record
     public Symbol(
         final String qualified,
         final List<String> overload,
@@ -162,6 +164,7 @@ public final class ApiRecordWriter {
     }
 
     /** A symbol whose absent parts are empty optionals, for callers that never write null. */
+    @SuppressWarnings("TooManyParameters") // one parameter per field of the JSON record
     public static Symbol ofOptionals(
         final String qualified,
         final Optional<List<String>> overload,
@@ -189,6 +192,7 @@ public final class ApiRecordWriter {
     }
   }
 
+  @SuppressWarnings("ImmutableMemberCollection") // Map.of is immutable; no Guava here
   private static final Map<Character, String> NAMED_ESCAPES =
       Map.of(
           '"', "\\\"", '\\', "\\\\", '\n', "\\n", '\r', "\\r", '\t', "\\t", '\b', "\\b", '\f',

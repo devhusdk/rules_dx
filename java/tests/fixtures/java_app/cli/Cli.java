@@ -6,6 +6,7 @@ import billing.InvoiceException;
 import billing.InvoiceReader;
 import billing.LineItem;
 import billing.Totals;
+import com.google.common.collect.ImmutableList;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -40,6 +41,7 @@ public final class Cli {
   private Cli() {}
 
   /** Runs one command and returns its exit code. */
+  @SuppressWarnings("AvoidObjectArrays") // mirrors main(String[])
   public static int run(
       final String[] args,
       final Map<String, String> env,
@@ -71,7 +73,7 @@ public final class Cli {
       err.println(USAGE_TEXT);
       return USAGE;
     }
-    final List<Invoice> invoices;
+    final ImmutableList<Invoice> invoices;
     try {
       invoices = load(file, env.get("BUILD_WORKING_DIRECTORY"));
     } catch (IOException e) {
@@ -81,8 +83,8 @@ public final class Cli {
       err.println("invoice: " + e.getMessage());
       return BAD_FILE;
     }
-    switch (command) {
-      case "list":
+    return switch (command) {
+      case "list" -> {
         for (final Invoice invoice : invoices) {
           out.println(
               invoice.id()
@@ -93,17 +95,19 @@ public final class Cli {
                   + " items "
                   + Totals.money(invoice.total()));
         }
-        return SUCCESS;
-      case "total":
+        yield SUCCESS;
+      }
+      case "total" -> {
         out.println("total " + Totals.money(Totals.all(invoices)));
-        return SUCCESS;
-      case "customers":
+        yield SUCCESS;
+      }
+      case "customers" -> {
         Totals.byCustomer(invoices)
             .forEach((customer, cents) -> out.println(customer + " " + Totals.money(cents)));
-        return SUCCESS;
-      default:
-        return show(invoices, args[index + 1], out, err);
-    }
+        yield SUCCESS;
+      }
+      default -> show(invoices, args[index + 1], out, err);
+    };
   }
 
   private static int show(
@@ -131,7 +135,7 @@ public final class Cli {
     return NOT_FOUND;
   }
 
-  private static List<Invoice> load(final String file, final String workingDir)
+  private static ImmutableList<Invoice> load(final String file, final String workingDir)
       throws IOException, InvoiceException {
     if (file == null) {
       return InvoiceReader.bundled();

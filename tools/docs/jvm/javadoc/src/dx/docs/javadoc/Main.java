@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import javax.tools.Diagnostic;
@@ -28,7 +29,8 @@ import javax.tools.ToolProvider;
 /** Runs the Javadoc tool in-process with {@link IrDoclet} and writes one API record file. */
 public final class Main {
   private static final PrintStream STDERR =
-      new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
+      new PrintStream(
+          new FileOutputStream(FileDescriptor.err), /* autoFlush= */ true, StandardCharsets.UTF_8);
   private static final String SRCS_MANIFEST = "--srcs-manifest";
   private static final String CLASSPATH_FILE = "--classpath-file";
   private static final String OWN_JARS_FILE = "--own-jars-file";
@@ -70,20 +72,21 @@ public final class Main {
       return 1;
     }
     final String manifest = options.get(SRCS_MANIFEST);
-    final List<Path> sources = readSources(manifest);
-    if (sources == null) {
+    final Optional<List<Path>> sources = readSources(manifest);
+    if (sources.isEmpty()) {
       return 1;
     }
-    final Set<String> classpath =
+    final Optional<Set<String>> classpath =
         readClasspath(options.get(CLASSPATH_FILE), options.get(OWN_JARS_FILE));
-    if (classpath == null) {
+    if (classpath.isEmpty()) {
       return 1;
     }
-    return document(tool, options.get(RELEASE), manifest, options.get(OUT), sources, classpath);
+    return document(
+        tool, options.get(RELEASE), manifest, options.get(OUT), sources.get(), classpath.get());
   }
 
-  /** Returns the existing sources of the manifest, or null after reporting why there are none. */
-  private static List<Path> readSources(final String manifest) throws IOException {
+  /** Returns the existing sources of the manifest, or nothing after reporting why. */
+  private static Optional<List<Path>> readSources(final String manifest) throws IOException {
     final List<Path> sources = new ArrayList<>();
     for (final String line : Files.readAllLines(Paths.get(manifest), StandardCharsets.UTF_8)) {
       if (line.isEmpty()) {
@@ -92,20 +95,20 @@ public final class Main {
       final Path source = Paths.get(line.split("\t", -1)[0]);
       if (!Files.isRegularFile(source)) {
         STDERR.println("javadoc_extract: missing source " + source);
-        return null;
+        return Optional.empty();
       }
       sources.add(source);
     }
     if (sources.isEmpty()) {
       STDERR.println("javadoc_extract: the srcs manifest lists no sources");
-      return null;
+      return Optional.empty();
     }
-    return sources;
+    return Optional.of(sources);
   }
 
-  /** Returns the classpath jars this target does not own, or null when one is missing. */
-  private static Set<String> readClasspath(final String classpathFile, final String ownJarsFile)
-      throws IOException {
+  /** Returns the classpath jars this target does not own, or nothing when one is missing. */
+  private static Optional<Set<String>> readClasspath(
+      final String classpathFile, final String ownJarsFile) throws IOException {
     final Set<String> ownJars =
         new HashSet<>(Files.readAllLines(Paths.get(ownJarsFile), StandardCharsets.UTF_8));
     // The classpath file lists every jar once in build order; sorting keeps the output stable.
@@ -116,11 +119,11 @@ public final class Main {
       }
       if (!Files.exists(Paths.get(line))) {
         STDERR.println("javadoc_extract: missing classpath entry " + line);
-        return null;
+        return Optional.empty();
       }
       classpath.add(line);
     }
-    return classpath;
+    return Optional.of(classpath);
   }
 
   private static int document(

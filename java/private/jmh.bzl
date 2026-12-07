@@ -35,7 +35,7 @@ def jmh_bench(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}
     library(
         name = name + "_bin",
         srcs = srcs,
-        deps = deps + _JMH,
+        deps = deps + _JMH[:1],
         plugins = [processor] + library_kwargs.pop("plugins", []),
         **library_kwargs
     )

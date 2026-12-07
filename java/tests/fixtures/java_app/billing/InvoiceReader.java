@@ -12,7 +12,6 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Objects;
 
 /** Reads invoices from JSON. */
@@ -29,12 +28,12 @@ public final class InvoiceReader {
   private InvoiceReader() {}
 
   /** Reads the invoices packaged with this library. */
-  public static List<Invoice> bundled() throws InvoiceException, IOException {
+  public static ImmutableList<Invoice> bundled() throws InvoiceException, IOException {
     return fromResource(BUNDLED_PATH);
   }
 
   /** Reads the invoices stored in a classpath resource. */
-  public static List<Invoice> fromResource(final String resource)
+  public static ImmutableList<Invoice> fromResource(final String resource)
       throws InvoiceException, IOException {
     try (InputStream input = InvoiceReader.class.getResourceAsStream(resource)) {
       if (input == null) {
@@ -45,7 +44,7 @@ public final class InvoiceReader {
   }
 
   /** Parses a JSON array of invoices. */
-  public static List<Invoice> read(final Reader reader) throws InvoiceException {
+  public static ImmutableList<Invoice> read(final Reader reader) throws InvoiceException {
     final JsonElement root = parse(reader);
     if (!root.isJsonArray()) {
       throw new InvoiceException("invoice file must hold an array");

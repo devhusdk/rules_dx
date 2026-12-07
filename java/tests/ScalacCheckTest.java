@@ -22,15 +22,16 @@ import java.util.List;
  */
 public final class ScalacCheckTest {
   /** The jars. */
-  private static List<String> jars = new ArrayList<>();
+  private static final List<String> JARS = new ArrayList<>();
 
   private ScalacCheckTest() {}
 
   /** Runs the program. */
   public static void main(final String[] args) throws IOException {
-    jars =
+    JARS.addAll(
         compilerRequest(
-            args, part -> part.contains("scala-library") || part.contains("scala_library"));
+            List.of(args),
+            part -> part.contains("scala-library") || part.contains("scala_library")));
     final Path dir = Files.createTempDirectory("scalac_check_test");
     clean(dir);
     strictFlags(dir);
@@ -54,7 +55,7 @@ public final class ScalacCheckTest {
   }
 
   private static String check(final List<String> request) throws IOException {
-    return ScalacCheck.check(with(request, jars));
+    return ScalacCheck.check(with(request, JARS));
   }
 
   private static void wartremover(final Path dir) throws IOException {
@@ -161,8 +162,13 @@ public final class ScalacCheckTest {
 
   /** The unused. */
   private static final String UNUSED_SOURCE =
-      "import scala.collection.mutable\nobject U {\n  private val n: Int = 1\n"
-          + "  def f: Int = 2\n}\n";
+      """
+      import scala.collection.mutable
+      object U {
+        private val n: Int = 1
+        def f: Int = 2
+      }
+      """;
 
   private static void unused(final Path dir) throws IOException {
     final Path source = write(dir, "unused/U.scala", UNUSED_SOURCE);
@@ -209,15 +215,24 @@ public final class ScalacCheckTest {
     guard(
         dir,
         "Discard",
-        "import scala.concurrent.Future\nobject Discard {\n"
-            + "  def f: Future[Int] = Future.successful(1)\n  def g: Unit = f\n}\n",
+        """
+        import scala.concurrent.Future
+        object Discard {
+          def f: Future[Int] = Future.successful(1)
+          def g: Unit = f
+        }
+        """,
         "value of type scala.concurrent.Future[Int]");
     guard(
         dir,
         "Statement",
-        "import scala.concurrent.Future\nobject Statement {\n"
-            + "  def f: Future[Int] = Future.successful(1)\n"
-            + "  def g: Int = { f; 2 }\n}\n",
+        """
+        import scala.concurrent.Future
+        object Statement {
+          def f: Future[Int] = Future.successful(1)
+          def g: Int = { f; 2 }
+        }
+        """,
         "value of type scala.concurrent.Future[Int]");
     guard(
         dir,
@@ -227,8 +242,14 @@ public final class ScalacCheckTest {
     guard(
         dir,
         "NonLocal",
-        "object NonLocal {\n  def g(xs: List[Int]): Int = {\n"
-            + "    xs.foreach { x => if (x > 0) return x }\n    0\n  }\n}\n",
+        """
+        object NonLocal {
+          def g(xs: List[Int]): Int = {
+            xs.foreach { x => if (x > 0) return x }
+            0
+          }
+        }
+        """,
         "return statement uses an exception");
   }
 
@@ -320,7 +341,7 @@ public final class ScalacCheckTest {
         log);
     try {
       ScalacCheck.directOptions(List.of("a/x.jar"));
-      expect(false, "a direct= value without a tab fails", "");
+      expect(/* condition= */ false, "a direct= value without a tab fails", "");
     } catch (IOException err) {
       expect(err.getMessage().contains("malformed direct="), "malformed direct= message", "");
     }
@@ -330,7 +351,7 @@ public final class ScalacCheckTest {
     final Path source = write(dir, "direct/A.scala", "object A { def f: Int = 1 }\n");
     try {
       check(List.of("source=" + source, "direct=a/x.jar\t//a:x"));
-      expect(false, "direct= without analyzer= fails", "");
+      expect(/* condition= */ false, "direct= without analyzer= fails", "");
     } catch (IOException err) {
       expect(err.getMessage().contains("no analyzer="), "direct= without analyzer= message", "");
     }

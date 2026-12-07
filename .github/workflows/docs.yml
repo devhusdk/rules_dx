@@ -46,6 +46,10 @@ jobs:
         with:
           free-disk: true
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
+      - name: Lint the docs scope
+        env:
+          DX_DOCS_SCOPE: //docs/... //tools/docs/...
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //tools/ci/docs_scope:docs_scope_bin
       - name: Check the docs site sources
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //dx/launch:dx -- docs "$DX_DOCS_SITE_CHECK" -- "${options[@]}"
       - name: Build the rendered site
@@ -68,6 +72,10 @@ jobs:
         uses: ./.github/actions/assert-no-secret
         with:
           path: ${{ env.PAGES_STAGE }}
+      - name: Prove checkout left clean
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
       - name: Upload the rendered site as the Pages artifact
         if: ${{ always() && steps.scan-site.outcome == 'success' }}
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

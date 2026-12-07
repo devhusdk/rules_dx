@@ -14,9 +14,19 @@ jobs:
     uses: ./.github/workflows/ci.yml
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+  docs:
+    uses: ./.github/workflows/reusable-docs.yml
+    with:
+      docs_scope: "//docs/... //tools/docs/..."
+      site: "//tools/docs/site:user_site"
+      site_check: "//tools/docs/site:user_site_check"
+      landing: true
+      publish: false
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
   nightly-failed:
     name: nightly failed (open or update the issue)
-    needs: ci
+    needs: [ci, docs]
     if: ${{ failure() && github.event_name == 'schedule' }}
     timeout-minutes: 5
     runs-on: ubuntu-slim
@@ -45,7 +55,7 @@ jobs:
         run: gh issue comment "$NUMBER" --body "Nightly CI failed again in $RUN_URL"
   nightly-passed:
     name: nightly passed (close the issue)
-    needs: ci
+    needs: [ci, docs]
     if: ${{ success() && github.event_name == 'schedule' }}
     timeout-minutes: 5
     runs-on: ubuntu-slim

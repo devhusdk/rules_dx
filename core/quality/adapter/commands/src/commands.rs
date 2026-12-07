@@ -372,6 +372,7 @@ const TRIVY_IMAGE_CONFIG_PREFIX: &[&str] = &[
     "secret",
     "--image-config-scanners",
     "misconfig,secret",
+    "--ignorefile",
 ];
 const CONTAINER_STRUCTURE_TEST_PREFIX: &[&str] =
     &["test", "--driver", "tar", "--output", "json", "--no-color"];
@@ -408,6 +409,12 @@ pub const REDOCLY_MAX_PROBLEMS: &str = "1000000";
 
 /// The rules `sqlfluff format` applies; the format check lints with exactly these.
 pub const SQLFLUFF_FORMAT_RULES: &str = "capitalisation,layout,ambiguous.union,convention.not_equal,convention.coalesce,convention.select_trailing_comma,convention.is_null,jinja.padding,structure.distinct";
+
+/// Where the image config scan finds its ignore file, relative to the scratch root.
+pub const TRIVY_IMAGE_IGNORE_REL: &str = "dx-trivy-ignore";
+
+/// Skips only DS-0026: `oci_image_from_binary` has no way to set a HEALTHCHECK.
+pub const TRIVY_IMAGE_IGNORE_BODY: &str = "DS-0026\n";
 
 /// The suffix of a kubeconform config file.
 pub const KUBECONFORM_CONFIG_SUFFIX: &str = ".kubeconform.json";
@@ -3268,6 +3275,7 @@ pub fn trivy_config_check(
 pub fn trivy_image_config_check(binary: &Path, layout: &Path, cache_dir: &Path) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
     head.extend(TRIVY_IMAGE_CONFIG_PREFIX.iter().map(OsString::from));
+    head.push(OsString::from(TRIVY_IMAGE_IGNORE_REL));
     head.push(OsString::from("--cache-dir"));
     head.push(cache_dir.as_os_str().to_owned());
     head.push(OsString::from("--input"));

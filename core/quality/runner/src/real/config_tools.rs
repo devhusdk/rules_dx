@@ -351,6 +351,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     .join(source);
                 copy_layout(&from, &layout_dir)
                     .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
+                write_image_ignore(scratch.root())
+                    .map_err(|err| execution(tool_id, format!("write ignore file: {err}")))?;
             }
             let (_, names) = super::single_run::paths(call);
             let Some(file) = names.first() else {
@@ -1069,6 +1071,15 @@ pub(super) fn structure_test_configs(root: &Path, configs: &[String]) -> Vec<Pat
                 .join(base)
         })
         .collect()
+}
+
+fn write_image_ignore(scratch_root: &Path) -> Result<(), String> {
+    use std::fs;
+    fs::write(
+        scratch_root.join(commands::TRIVY_IMAGE_IGNORE_REL),
+        commands::TRIVY_IMAGE_IGNORE_BODY,
+    )
+    .map_err(|err| err.to_string())
 }
 
 fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {

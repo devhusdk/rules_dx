@@ -82,7 +82,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base, up):
     args = ctx.actions.args()
     args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
-    npm = [target[JsInfo].npm_sources] if framework != None and framework != "mdx" else []
+    npm = [target[JsInfo].npm_sources] if framework != None else []
     js_binary_lib.run_binary_action(
         ctx,
         mnemonic = "TscDiagnostics",

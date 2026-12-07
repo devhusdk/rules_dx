@@ -3008,10 +3008,17 @@ fn trivy_image_config_scans_the_layout_offline() {
             ("--exit-code", "0"),
             ("--scanners", "secret"),
             ("--image-config-scanners", "misconfig,secret"),
+            ("--ignorefile", "dx-trivy-ignore"),
             ("--cache-dir", "/cache/trivy"),
             ("--input", "/scratch/image"),
         ],
     );
+}
+
+#[test]
+fn trivy_image_config_ignores_only_the_healthcheck_check() {
+    let ids: Vec<&str> = TRIVY_IMAGE_IGNORE_BODY.lines().collect();
+    assert_eq!(ids, ["DS-0026"]);
 }
 
 #[test]

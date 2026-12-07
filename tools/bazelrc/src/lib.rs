@@ -299,6 +299,17 @@ const RESOURCE_FLAGS: [Flag; 14] = [
     ),
 ];
 
+const OUTPUT_PATH_FLAGS: [Flag; 2] = [
+    (
+        "common --experimental_output_paths=strip",
+        "Drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.",
+    ),
+    (
+        "common --modify_execution_info=Rustc|RustcMetadata|Clippy|FileWrite|CcAutoconf.*=-supports-path-mapping",
+        "Rust link arguments, rules_cc_autoconf results and the files that write paths for them spell the configuration path in strings, which path mapping rewrites in the inputs but not there.",
+    ),
+];
+
 const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
     (
         "common:ci --jobs=64",
@@ -387,7 +398,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
     ),
     (
         "Performance: build speed and the dx compilation configs.",
-        &[&BUILD_PROFILES, &CI_PERFORMANCE_FLAGS],
+        &[&BUILD_PROFILES, &OUTPUT_PATH_FLAGS, &CI_PERFORMANCE_FLAGS],
     ),
     (
         "Resources: memory, CPU and cache limits for the host.",
@@ -694,6 +705,13 @@ mod tests {
         assert!(!rendered.contains("--max_idle_secs"));
         assert!(rendered.contains("common --repo_contents_cache_gc_max_age=14d"));
         assert!(!rendered.contains("--repo_contents_cache_gc_max_age=8h"));
+    }
+
+    #[test]
+    fn output_paths_are_stripped_for_every_command() {
+        let rendered = render("my_dx");
+        assert!(rendered.contains("common --experimental_output_paths=strip"));
+        assert!(rendered.contains("common --modify_execution_info=Rustc|RustcMetadata|Clippy|FileWrite|CcAutoconf.*=-supports-path-mapping"));
     }
 
     #[test]

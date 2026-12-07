@@ -5,7 +5,7 @@ load(":clippy_flags.bzl", "CLIPPY_FLAGS")
 
 visibility("private")
 
-MAX_TEST_CONFIGS = 26
+MAX_TEST_CONFIGS = 24
 
 _TOOL_DEFAULTS = {"//config:" + name: "//config" + label if label.startswith(":") else label for name, label in TOOL_DEFAULTS.items()}
 
@@ -42,7 +42,6 @@ _CC_TIDY = "//core/quality/testdata/clang_syntax:cc_tidy_policy"
 _SHARED = "//core/quality/tests/fixtures/consumer_policy:shared_policy"
 
 TEST_CONFIGS = {
-    "buf_breaking_image": _config(_SHARED, breaking_against = "//core/quality/tests/fixtures/buf_breaking:base.binpb"),
     "buf_breaking_two_images": _config(_SHARED, breaking_against = "//core/quality/tests/fixtures/buf_breaking:two_images"),
     "cc_syntax": _config(_CC_SYNTAX),
     "cc_syntax_gcc": _config(_CC_SYNTAX, compiler = "gcc"),
@@ -62,8 +61,7 @@ TEST_CONFIGS = {
     "ruff_empty": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:no_ruff"}),
     "ruff_pair": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:two_ruffs"}),
     "ruff_policy": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality:fixture_policy"}),
-    "shared_clippy": _config(_SHARED, clippy_flags = CLIPPY_FLAGS),
-    "tool_overrides": _config(_SHARED, tools = _TOOL_OVERRIDES),
+    "tool_overrides": _config(_SHARED, clippy_flags = CLIPPY_FLAGS, tools = _TOOL_OVERRIDES, breaking_against = "//core/quality/tests/fixtures/buf_breaking:base.binpb"),
     "typst_lint": _config("//core/quality/testdata/split_sources:typst_lint_policy"),
     "workspace": _config("//.dx:policy"),
 }

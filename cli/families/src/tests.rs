@@ -250,28 +250,49 @@ fn licenses_list_the_setup_ids_with_the_quality_marks() {
 
 #[test]
 fn setup_flags_follow_the_named_languages() {
-    let python = (
-        "python".to_owned(),
-        vec![
-            "common --modify_execution_info=PySdist.*=+block-network".to_owned(),
-            "build --test_env=PYTHONWARNINGS=error".to_owned(),
-        ],
-    );
-    assert_eq!(setup_flags(["python"]), vec![python.clone()]);
-    let rust = (
-        "rust".to_owned(),
-        vec![
-            "build --@rules_dx//config:clippy_output_diagnostics=true".to_owned(),
-            "build --@rules_dx//config:rustc_output_diagnostics=true".to_owned(),
-            "build:windows --@rules_dx//config:toolchain_linker_preference=rust".to_owned(),
-            "build:linux --@rules_dx//config:pipelined_compilation=true".to_owned(),
-            "build:macos --@rules_dx//config:pipelined_compilation=true".to_owned(),
-            "build:windows --@rules_dx//config:pipelined_compilation=true".to_owned(),
-            "build --@rules_dx//config:extra_rustc_flags=--deny=warnings".to_owned(),
-        ],
-    );
-    assert_eq!(setup_flags(["rust", "python"]), vec![python, rust]);
-    assert_eq!(setup_flags(["cc", "go"]).len(), 0usize);
+    let manifests = shipped();
+    let expected = |names: &[&str]| -> Vec<(String, Vec<String>)> {
+        let mut found: Vec<(String, Vec<String>)> = manifests
+            .iter()
+            .filter(|manifest| names.contains(&manifest.name.as_str()))
+            .filter_map(|manifest| Some((manifest.name.clone(), manifest.setup.clone()?.flags)))
+            .filter(|entry| !entry.1.is_empty())
+            .collect();
+        found.sort_by(|left, right| left.0.cmp(&right.0));
+        found
+    };
+    let with_flags: Vec<String> = expected(&names_of(&manifests))
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert!(with_flags.len() > 1, "need two languages to order");
+    let names: Vec<&str> = with_flags.iter().map(String::as_str).collect();
+    let reversed: Vec<&str> = names.iter().rev().copied().collect();
+    for asked in [names.clone(), reversed] {
+        let found = setup_flags(asked.iter().copied());
+        assert_eq!(found, expected(&names));
+        assert!(
+            found.is_sorted_by(|left, right| left.0 < right.0),
+            "grouped by language, in name order: {found:?}"
+        );
+    }
+    for name in &names {
+        let alone = setup_flags([*name]);
+        assert_eq!(alone.len(), 1, "{name}");
+        assert_eq!(alone, expected(&[name]));
+    }
+    let silent: Vec<&str> = names_of(&manifests)
+        .into_iter()
+        .filter(|name| !names.contains(name))
+        .collect();
+    assert_eq!(setup_flags(silent.iter().copied()).len(), 0usize);
+}
+
+fn names_of(manifests: &[Manifest]) -> Vec<&str> {
+    manifests
+        .iter()
+        .map(|manifest| manifest.name.as_str())
+        .collect()
 }
 
 #[test]

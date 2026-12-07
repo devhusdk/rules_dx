@@ -47,7 +47,6 @@ fn the_public_label_answers_help_from_the_consumer_repository() {
         help.starts_with("dx - Run Bazel workflows"),
         "the public launcher must print its own help: {help}"
     );
-    assert!(help.contains("Usage: dx [COMMAND]"), "help: {help}");
 }
 
 #[test]

@@ -51,7 +51,6 @@ public final class ScalacCheckTest {
     analyzerKeyIsAccepted(dir);
     directOptionsPairJarsWithTargets();
     directWithoutAnalyzerFails(dir);
-    System.out.println("ok");
   }
 
   private static String check(final List<String> request) throws IOException {
@@ -339,21 +338,24 @@ public final class ScalacCheckTest {
                 "-P:dependency-analyzer:direct-targets://a:x;//a:x;//b:z\\;1")),
         "direct= values become aligned direct-jars and direct-targets options",
         log);
+    String malformed = "";
     try {
       ScalacCheck.directOptions(List.of("a/x.jar"));
-      expect(/* condition= */ false, "a direct= value without a tab fails", "");
     } catch (IOException err) {
-      expect(err.getMessage().contains("malformed direct="), "malformed direct= message", "");
+      malformed = err.getMessage();
     }
+    expect(
+        malformed.contains("malformed direct="), "a direct= value without a tab fails", malformed);
   }
 
   private static void directWithoutAnalyzerFails(final Path dir) throws IOException {
     final Path source = write(dir, "direct/A.scala", "object A { def f: Int = 1 }\n");
+    String missing = "";
     try {
       check(List.of("source=" + source, "direct=a/x.jar\t//a:x"));
-      expect(/* condition= */ false, "direct= without analyzer= fails", "");
     } catch (IOException err) {
-      expect(err.getMessage().contains("no analyzer="), "direct= without analyzer= message", "");
+      missing = err.getMessage();
     }
+    expect(missing.contains("no analyzer="), "direct= without analyzer= fails", missing);
   }
 }

@@ -8,6 +8,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import org.junit.Rule;
 import org.junit.Test;
@@ -25,11 +26,12 @@ public class CliTest {
   private final ByteArrayOutputStream err = new ByteArrayOutputStream();
 
   private int run(final Map<String, String> env, final String... args) {
+    final boolean autoFlush = true;
     return Cli.run(
-        args,
+        List.of(args),
         env,
-        new PrintStream(out, /* autoFlush= */ true, StandardCharsets.UTF_8),
-        new PrintStream(err, /* autoFlush= */ true, StandardCharsets.UTF_8));
+        new PrintStream(out, autoFlush, StandardCharsets.UTF_8),
+        new PrintStream(err, autoFlush, StandardCharsets.UTF_8));
   }
 
   private String stdout() {

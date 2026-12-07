@@ -1,5 +1,6 @@
 package dx.quality.worker;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -31,9 +32,9 @@ public final class CompilerLoader {
     private final List<String> key;
 
     /** The loader. */
-    private final URLClassLoader loader;
+    private final ClassLoader loader;
 
-    private Cached(final List<String> key, final URLClassLoader loader) {
+    private Cached(final List<String> key, final ClassLoader loader) {
       this.key = key;
       this.loader = loader;
     }
@@ -63,10 +64,10 @@ public final class CompilerLoader {
       // Forget the old loader before closing it: a close that throws must not leave a dead loader
       // cached for the next request with the same jars.
       CACHE.set(null);
-      if (held != null) {
-        held.loader.close();
+      if (held != null && held.loader instanceof Closeable closeable) {
+        closeable.close();
       }
-      final URLClassLoader opened = factory.open(urls, ClassLoader.getPlatformClassLoader());
+      final ClassLoader opened = factory.open(urls, ClassLoader.getPlatformClassLoader());
       CACHE.set(new Cached(wanted, opened));
       return opened;
     }
@@ -76,6 +77,6 @@ public final class CompilerLoader {
   @FunctionalInterface
   /* default */ interface Factory {
     /** Handles open. */
-    URLClassLoader open(URL[] urls, ClassLoader parent);
+    ClassLoader open(URL[] urls, ClassLoader parent);
   }
 }

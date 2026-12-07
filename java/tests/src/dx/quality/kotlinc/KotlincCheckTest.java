@@ -33,7 +33,6 @@ public final class KotlincCheckTest {
     werror(dir);
     javaSource(dir);
     friend(dir);
-    System.out.println("ok");
   }
 
   private static String check(final List<String> request) throws IOException {

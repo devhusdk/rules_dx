@@ -5,9 +5,8 @@ import static dx.quality.checktest.CheckTestSupport.write;
 import static dx.quality.checktest.CheckTestSupport.writeSrcjar;
 
 import dx.quality.checktest.CheckTestSupport;
+import dx.quality.worker.CompilerLoader;
 import java.io.IOException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -44,7 +43,6 @@ public final class JavacCheckTest {
     errorProneDataflowCheck(dir);
     errorProneConfigAccountsForEveryCheck();
     errorProneBeforeConsumerProcessors(dir);
-    System.out.println("ok");
   }
 
   private static void strictFlags(final Path dir) throws IOException {
@@ -64,13 +62,12 @@ public final class JavacCheckTest {
         "compiler.warn.raw.class.use");
   }
 
-  private static String errorProneCheck(
-      final Path source, final boolean werror, final List<String> javacopts) throws IOException {
-    return errorProneCheck(List.of(source), werror, javacopts);
+  private static String errorProneCheck(final Path source, final List<String> javacopts)
+      throws IOException {
+    return errorProneCheck(List.of(source), javacopts);
   }
 
-  private static String errorProneCheck(
-      final List<Path> sources, final boolean werror, final List<String> javacopts)
+  private static String errorProneCheck(final List<Path> sources, final List<String> javacopts)
       throws IOException {
     final List<String> request = new ArrayList<>();
     for (final Path source : sources) {
@@ -82,9 +79,6 @@ public final class JavacCheckTest {
     request.add("processorpath=" + runfile("ERROR_PRONE_JAR"));
     request.add("processorpath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"));
     request.add("errorprone=" + runfile("ERROR_PRONE_CONFIG"));
-    if (werror) {
-      request.add("javacopt=-Werror");
-    }
     return JavacCheck.check(request);
   }
 
@@ -99,7 +93,7 @@ public final class JavacCheckTest {
             dir,
             "ep_clean/p/Clean.java",
             "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
-    String log = errorProneCheck(clean, /* werror= */ true, List.of());
+    String log = errorProneCheck(clean, List.of("-Werror"));
     expect(log.contains("\"exit\":0"), "Error Prone accepts clean code", log);
     expect(log.contains("\"diagnostics\":[]"), "Error Prone is silent on clean code", log);
     final String[][] cases = {
@@ -112,7 +106,7 @@ public final class JavacCheckTest {
               dir,
               "ep_" + row[0] + "/p/Dirty.java",
               "package p;\nfinal class Dirty {\n  " + row[1] + "\n}\n");
-      log = errorProneCheck(source, /* werror= */ true, List.of());
+      log = errorProneCheck(source, List.of("-Werror"));
       expect(log.contains("\"exit\":1"), "Error Prone fails " + row[2], log);
       expect(log.contains(row[2]), "Error Prone reports " + row[2], log);
     }
@@ -137,7 +131,7 @@ public final class JavacCheckTest {
               public Injected() {}
             }
             """);
-    final String log = errorProneCheck(List.of(stub, source), /* werror= */ true, List.of());
+    final String log = errorProneCheck(List.of(stub, source), List.of("-Werror"));
     expect(log.contains("\"exit\":1"), "Error Prone fails UnnecessarilyVisible", log);
     expect(log.contains("UnnecessarilyVisible"), "Error Prone reports UnnecessarilyVisible", log);
   }
@@ -222,13 +216,11 @@ public final class JavacCheckTest {
     final List<String> checks = List.of("CannotMockFinalClass", "CannotMockMethod");
     String log =
         errorProneCheck(
-            sources,
-            /* werror= */ false,
-            List.of("-Xep:CannotMockFinalClass:WARN", "-Xep:CannotMockMethod:WARN"));
+            sources, List.of("-Xep:CannotMockFinalClass:WARN", "-Xep:CannotMockMethod:WARN"));
     for (final String check : checks) {
       expect(log.contains(check), "the fixture trips " + check + " when enabled", log);
     }
-    log = errorProneCheck(sources, /* werror= */ true, List.of());
+    log = errorProneCheck(sources, List.of("-Werror"));
     for (final String check : checks) {
       expect(!log.contains(check), "the shipped config leaves " + check + " off", log);
     }
@@ -240,9 +232,9 @@ public final class JavacCheckTest {
             dir,
             "ep_off/p/Style.java",
             "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
-    String log = errorProneCheck(style, /* werror= */ true, List.of("-Xep:MissingBraces:OFF"));
+    String log = errorProneCheck(style, List.of("-Xep:MissingBraces:OFF", "-Werror"));
     expect(log.contains("\"exit\":0"), "a consumer -Xep:Check:OFF is respected", log);
-    log = errorProneCheck(style, /* werror= */ false, List.of("-Xep:MissingBraces:ERROR"));
+    log = errorProneCheck(style, List.of("-Xep:MissingBraces:ERROR"));
     expect(log.contains("\"exit\":1"), "a consumer -Xep:Check:ERROR is respected", log);
   }
 
@@ -264,7 +256,7 @@ public final class JavacCheckTest {
               }
             }
             """);
-    final String log = errorProneCheck(nulls, /* werror= */ true, List.of());
+    final String log = errorProneCheck(nulls, List.of("-Werror"));
     expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
     expect(log.contains("\"exit\":1"), "the dataflow finding fails the build", log);
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
@@ -307,19 +299,14 @@ public final class JavacCheckTest {
   }
 
   /** The config names every off-by-default check of the pinned Error Prone: enabled or excluded. */
-  @SuppressWarnings("BanClassLoader") // the pinned Error Prone jar is read, not trusted input
   private static void errorProneConfigAccountsForEveryCheck()
       throws IOException, ReflectiveOperationException {
     final Set<String> disabled = new TreeSet<>();
-    try (URLClassLoader loader =
-        new URLClassLoader(
-            new URL[] {Path.of(runfile("ERROR_PRONE_JAR")).toUri().toURL()},
-            ClassLoader.getPlatformClassLoader())) {
-      final Class<?> suppliers =
-          loader.loadClass("com.google.errorprone.scanner.BuiltInCheckerSuppliers");
-      for (final Object info : (Iterable<?>) suppliers.getField("DISABLED_CHECKS").get(null)) {
-        disabled.add((String) info.getClass().getMethod("canonicalName").invoke(info));
-      }
+    final Class<?> suppliers =
+        CompilerLoader.get(List.of(runfile("ERROR_PRONE_JAR")))
+            .loadClass("com.google.errorprone.scanner.BuiltInCheckerSuppliers");
+    for (final Object info : (Iterable<?>) suppliers.getField("DISABLED_CHECKS").get(null)) {
+      disabled.add((String) info.getClass().getMethod("canonicalName").invoke(info));
     }
     final Set<String> enabled = new TreeSet<>();
     for (final String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_CONFIG")))) {

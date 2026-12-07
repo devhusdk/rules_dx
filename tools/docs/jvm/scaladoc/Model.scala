@@ -6,7 +6,6 @@ import dx.docs.jvm.ApiRecordWriter.Symbol
 
 import java.nio.file.Paths
 import scala.jdk.CollectionConverters._
-import scala.jdk.OptionConverters._
 import scala.language.existentials
 import scala.tools.nsc.doc.Universe
 import scala.tools.nsc.doc.base.comment.Comment
@@ -187,19 +186,21 @@ final class Model(files: Map[String, String]) {
         val memberOf =
           if (owner.isRootPackage || owner.isPackage) None
           else Some(typeName(owner))
-        val symbol = Symbol.ofOptionals(
-          qualified,
-          over.map(_.asJava).toJava,
-          kind,
-          signature,
-          docs.render(member.comment),
-          parameters.toJava,
-          returns.toJava,
-          file,
-          line,
-          memberOf.toJava,
-          parents.asJava
-        )
+        val base = Symbol
+          .builder(
+            qualified,
+            kind,
+            signature,
+            docs.render(member.comment),
+            file,
+            line
+          )
+          .withImplements(parents.asJava)
+        val withOverload = over.fold(base)(o => base.withOverload(o.asJava))
+        val withParams = parameters.fold(withOverload)(withOverload.withParams)
+        val withReturns = returns.fold(withParams)(withParams.withReturns)
+        val symbol =
+          memberOf.fold(withReturns)(withReturns.withMemberOf).build()
         out.put(
           qualified + over.fold("")(_.mkString("(", ",", ")")) + "#" + kind,
           symbol

@@ -46,7 +46,6 @@ public final class Scala3CheckTest {
     srcjar(dir);
     javaSource(dir);
     malformed();
-    System.out.println("ok");
   }
 
   private static String check(final List<String> request) throws IOException {

@@ -146,8 +146,11 @@ common:linux --experimental_output_paths=strip
 # On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.
 common:macos --experimental_output_paths=strip
 
-# rules_cc_autoconf results and the files that write paths for them spell the configuration path in strings, which path mapping rewrites in the inputs but not there; Rustc drops mapping itself when a C++ link string does.
+# rules_cc_autoconf results and the files that write paths for them spell the configuration path in strings, which path mapping rewrites in the inputs but not there; Rustc drops mapping itself when it reads a generated env file.
 common --modify_execution_info=FileWrite|CcAutoconf.*=-supports-path-mapping
+
+# Keep Rustc link actions path mapped when a C++ link string names a generated file, since the pinned Bazel maps cc_common strings (bazelbuild/bazel#30789).
+common --@rules_dx//config:cc_common_supports_path_mapping=true
 
 # Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.
 common:ci --jobs=64

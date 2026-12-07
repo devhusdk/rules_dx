@@ -796,6 +796,11 @@ alias(
     actual = "@rules_rust//rust/settings:toolchain_linker_preference",
 )
 
+alias(
+    name = "cc_common_supports_path_mapping",
+    actual = "@rules_rust//rust/settings:cc_common_supports_path_mapping",
+)
+
 settings_subject(name = "settings_under_test")
 
 settings_tests(name = "settings")

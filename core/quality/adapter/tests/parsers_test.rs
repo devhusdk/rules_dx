@@ -3,25 +3,28 @@
 mod tests {
     use std::path::Path;
 
-    use quality_adapter::ColumnEncoding;
     use quality_adapter::json_schema::Filetype;
-    use quality_adapter::parsers::common::{FileFinding, ParseError};
     use quality_adapter::parsers::{
         actionlint, ansible_lint, avro, bicep, biome, buf, buildifier, capnp, cfn_lint,
         check_jsonschema, checkmake, chktex, clang_format, clang_syntax, clang_tidy, cmakelint,
         container_structure_test, credo, csharpier, cue, dart_analyze, dart_format, deadnix,
         detekt, dialyzer, djlint, docstrfmt, elixirc, elvis, erlc, erlfmt, eslint, fantomas, flang,
         flatc, fortitude, fsc, fsharplint, gersemi, ghc, go_analysis, gofumpt, google_java_format,
-        gplint, hadolint, helm, hlint, jet, jsonnet_lint, jsonnetfmt, julia_format, julialint,
-        jvm_diagnostics, jvm_unused_deps, keep_sorted, ktfmt, kubeconform, latexindent, ldc, luals,
-        lychee, markdown, mbake, mix_format, modfmt, msvc_syntax, nixfmt, notebook_outputs,
-        nvcc_syntax, ocaml_compile, opa, ormolu, perlcritic, perltidy, phpcs, phpstan, pkl,
-        pkl_lsp, pmd, prettier, psscriptanalyzer, pydoclint, qmlformat, qmllint, redocly, regal,
-        remark, roslyn, rubocop, ruff, rust, rust_unused_deps, rustfmt, sarif, scalafix, scalafmt,
-        selene, shellcheck, shfmt, sorbet, spotbugs, sqlfluff, staticcheck, stylelint, stylua,
-        swift_format, swift_lint, swiftc, taplo, terraform, terraform_validate, tflint, thrift,
-        tinymist, tombi, topiary, trivy_config, trivy_image_config, tsc, ty, typos, typstyle, vale,
-        weeder, xml_check, yamlfmt, yamllint, zanuda, zig_ast_check, zig_compile, zig_fmt, zizmor,
+        gplint, hadolint, helm, hlint, jsonnet_lint, jsonnetfmt, jvm_diagnostics, jvm_unused_deps,
+        keep_sorted, ktfmt, kubeconform, latexindent, ldc, lychee, markdown, mbake, mix_format,
+        modfmt, msvc_syntax, nixfmt, notebook_outputs, nvcc_syntax, ocaml_compile, opa, ormolu,
+        pkl, pkl_lsp, pmd, prettier, qmlformat, qmllint, redocly, regal, remark, roslyn, rust,
+        rust_unused_deps, rustfmt, sarif, scalafix, scalafmt, spotbugs, sqlfluff, staticcheck,
+        stylelint, swift_format, swift_lint, swiftc, taplo, terraform, terraform_validate, tflint,
+        thrift, tinymist, tombi, topiary, trivy_config, trivy_image_config, tsc, typos, typstyle,
+        vale, weeder, xml_check, yamlfmt, yamllint, zanuda, zig_ast_check, zig_compile, zig_fmt,
+        zizmor,
+    };
+    use quality_finding::ColumnEncoding;
+    use quality_finding::common::{FileFinding, ParseError};
+    use quality_parsers_scripting::{
+        jet, julia_format, julialint, luals, perlcritic, perltidy, phpcs, phpstan,
+        psscriptanalyzer, pydoclint, rubocop, ruff, selene, shellcheck, shfmt, sorbet, stylua, ty,
     };
 
     const FUZZ_FILES: &[&str] = &[

@@ -1,7 +1,7 @@
 //! Parser for pydoclint output.
 
-use super::common::{FileFinding, ParseError, code_name, known_spelled, missing, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, known_spelled, missing, point};
+use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {
     const TOOL: &str = "pydoclint";
@@ -97,7 +97,7 @@ pub fn parse_pydoclint(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
+    use quality_finding::TextPosition;
 
     #[test]
     fn pydoclint_reports_violations_per_header() {

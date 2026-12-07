@@ -1,10 +1,10 @@
-use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::helm::{parse_helm_lint, parse_helm_template_error, split_rendered};
+use quality_finding::common::FileFinding;
 use std::path::{Component, Path, PathBuf};
 
-use quality_adapter::TextPosition;
 use quality_commands::commands;
 use quality_commands::exec::Scratch;
+use quality_finding::TextPosition;
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::rendered::{RenderedFile, join_rel};
 

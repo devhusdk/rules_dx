@@ -211,12 +211,8 @@ mod tests {
     }
 
     fn parser_sources() -> Vec<(String, String)> {
-        let anchor = dx_testing::env_file("DX_PARSER_MOD");
-        let dir = anchor.parent().expect("parsers dir");
-        let mut sources: Vec<(String, String)> = std::fs::read_dir(dir)
-            .expect("read parsers dir")
-            .map(|entry| entry.expect("parser entry").path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        let mut sources: Vec<(String, String)> = dx_testing::env_files("DX_PARSER_SRCS")
+            .into_iter()
             .map(|path| {
                 let name = path
                     .file_name()

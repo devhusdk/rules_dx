@@ -1,8 +1,8 @@
 //! Parser for luals output.
 
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::common::{FileFinding, ParseError, as_text, finding};
+use quality_finding::common::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "luals";
 

@@ -4631,6 +4631,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_finding"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "quality_manifest"
 version = "0.0.0"
 dependencies = [
@@ -4655,6 +4663,14 @@ dependencies = [
 name = "quality_notebook"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "quality_parsers_scripting"
+version = "0.0.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 

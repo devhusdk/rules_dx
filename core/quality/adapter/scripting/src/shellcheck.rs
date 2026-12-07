@@ -1,10 +1,10 @@
 //! Parser for shellcheck output.
 
-use super::common::{
+use quality_finding::ToolSeverity;
+use quality_finding::common::{
     FileFinding, ParseError, columned, finding, lines, located, missing, require_findings,
 };
-use crate::ToolSeverity;
-use crate::{ColumnEncoding, TextPosition};
+use quality_finding::{ColumnEncoding, TextPosition};
 
 /// Parses shellcheck.
 ///

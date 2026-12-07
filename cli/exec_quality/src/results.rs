@@ -721,8 +721,7 @@ pub(crate) fn collect_results_in(
             merge_originals(&mut originals, &staged.originals);
             build_dep_keys.extend(staged.build_deps);
             fold_diagnostics(&mut target_initial, staged.initial);
-            // One producer per artifact: a tool that only observed a file must not
-            // disagree with an editing tool's digest of that same file in one target.
+            // One producer per artifact so observers never conflict with editors.
             producers.push(Producer {
                 label: target.label.clone(),
                 tools: staged.tools,

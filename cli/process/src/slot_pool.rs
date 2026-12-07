@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[path = "slot_pool_tests.rs"]
 mod slot_pool_tests;
+use core::num::NonZeroUsize;
 use core::ops::Range;
 use dx_atomic_fs::lease;
 use std::fs;
@@ -12,20 +13,26 @@ use std::path::{Path, PathBuf};
 /// Max heap gib.
 pub const MAX_HEAP_GIB: u64 = 18;
 
+/// Min heap gib.
+pub const MIN_HEAP_GIB: u64 = 6;
+
 /// Unknown memory heap gib.
 pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
 
-/// Growing servers.
-pub const GROWING_SERVERS: u64 = 2;
-
 /// Bytes per slot.
-pub const BYTES_PER_SLOT: u64 = 3 << 30i32;
+pub const BYTES_PER_SLOT: u64 = 8 << 30i32;
 
 /// Bytes per nested bazel.
 pub const BYTES_PER_NESTED_BAZEL: u64 = 2 << 30i32;
 
 /// Max slots.
 pub const MAX_SLOTS: usize = 16;
+
+const MIN_OS_RESERVE: u64 = 2 << 30i32;
+
+const MAX_OS_RESERVE: u64 = 8 << 30i32;
+
+const CPUS_PER_SLOT: u64 = 4;
 
 /// Reserve.
 #[derive(Debug, Default)]
@@ -37,38 +44,133 @@ pub struct Reserve {
     pub held: Vec<File>,
 }
 
-/// Slot heap gib.
+/// Budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Budget {
+    /// Heap gib.
+    pub heap_gib: u64,
+    /// Lanes.
+    pub lanes: usize,
+    /// Usable bytes.
+    pub usable: u64,
+}
+
+impl Budget {
+    /// Heap bytes.
+    #[must_use]
+    #[inline]
+    pub const fn heap_bytes(&self) -> u64 {
+        self.heap_gib.saturating_mul(1 << 30i32)
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub fn new(
+        total: Option<u64>,
+        cpus: u64,
+        nested: u64,
+        lane_bytes: u64,
+        setting: Option<NonZeroUsize>,
+    ) -> Self {
+        let Some(memory) = total else {
+            return Self {
+                heap_gib: UNKNOWN_MEMORY_HEAP_GIB,
+                lanes: setting.map_or(1, NonZeroUsize::get),
+                usable: 0,
+            };
+        };
+        let usable = usable_memory(memory, nested);
+        let cap = usize::try_from(cpus.checked_div(CPUS_PER_SLOT).unwrap_or(0))
+            .unwrap_or(MAX_SLOTS)
+            .clamp(1, MAX_SLOTS);
+        let lanes = setting.map_or_else(
+            || {
+                usize::try_from(usable.checked_div(lane_bytes).unwrap_or(0))
+                    .unwrap_or(MAX_SLOTS)
+                    .clamp(1, cap)
+            },
+            NonZeroUsize::get,
+        );
+        let heap_bytes = usable
+            .saturating_mul(3)
+            .checked_div(5)
+            .and_then(|share| share.checked_div(u64::try_from(lanes).unwrap_or(u64::MAX)))
+            .unwrap_or(0);
+        Self {
+            heap_gib: (heap_bytes >> 30i32).clamp(MIN_HEAP_GIB, MAX_HEAP_GIB),
+            lanes,
+            usable,
+        }
+    }
+}
+
+/// Lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Lane {
+    /// Cpus.
+    pub cpus: u64,
+    /// Idle secs.
+    pub idle_secs: u64,
+    /// Lane bytes.
+    pub lane_bytes: u64,
+}
+
+impl Lane {
+    /// Heap arg.
+    #[must_use]
+    #[inline]
+    pub fn heap_arg(&self, memory: Option<u64>) -> String {
+        slot_heap_arg(memory, self.cpus, self.lane_bytes)
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub const fn new(idle_secs: u64, cpus: u64, lane_bytes: u64) -> Self {
+        Self {
+            cpus,
+            idle_secs,
+            lane_bytes,
+        }
+    }
+}
+
+/// Usable memory.
 #[must_use]
 #[inline]
-pub fn slot_heap_gib(memory: Option<u64>) -> u64 {
-    let Some(bytes) = memory else {
-        return UNKNOWN_MEMORY_HEAP_GIB;
-    };
-    (bytes >> 30i32)
-        .checked_div(GROWING_SERVERS)
+pub fn usable_memory(total: u64, nested: u64) -> u64 {
+    let reserve = total
+        .checked_div(8)
         .unwrap_or(0)
-        .clamp(1, MAX_HEAP_GIB)
+        .clamp(MIN_OS_RESERVE, MAX_OS_RESERVE);
+    total.saturating_sub(reserve).saturating_sub(nested)
+}
+
+/// Slot heap gib, from the automatic lanes and no nested reserve.
+#[must_use]
+#[inline]
+pub fn slot_heap_gib(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> u64 {
+    Budget::new(memory, cpus, 0, lane_bytes, None).heap_gib
 }
 
 /// Slot heap arg.
 #[must_use]
 #[inline]
-pub fn slot_heap_arg(memory: Option<u64>) -> String {
-    format!("--host_jvm_args=-Xmx{}g", slot_heap_gib(memory))
+pub fn slot_heap_arg(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> String {
+    format!(
+        "--host_jvm_args=-Xmx{}g",
+        slot_heap_gib(memory, cpus, lane_bytes)
+    )
 }
 
 /// Slot count.
 #[must_use]
 #[inline]
-pub fn slot_count(memory: u64, reserved: u64) -> usize {
-    usize::try_from(
-        memory
-            .saturating_sub(reserved)
-            .checked_div(BYTES_PER_SLOT)
-            .unwrap_or(0),
-    )
-    .unwrap_or(MAX_SLOTS)
-    .clamp(1, MAX_SLOTS)
+pub fn slot_count(memory: u64, cpus: u64, nested: u64, lane_bytes: u64) -> usize {
+    Budget::new(Some(memory), cpus, nested, lane_bytes, None).lanes
 }
 
 /// Slots dir.
@@ -219,14 +321,6 @@ fn walk_limit(base: &Path, relative: &str, file: &str) -> Option<u64> {
             return limit;
         }
     }
-}
-
-/// Reserve range.
-#[must_use]
-#[inline]
-pub fn reserve_range(memory: u64, servers: u64) -> Range<usize> {
-    let reserved = servers.saturating_mul(BYTES_PER_NESTED_BAZEL);
-    slot_count(memory, reserved)..slot_count(memory, 0)
 }
 
 /// Hold reserve.

@@ -5,7 +5,7 @@
     },
     "dx_plan": {
       "clippy::absolute_paths": 39,
-      "clippy::arithmetic_side_effects": 19,
+      "clippy::arithmetic_side_effects": 14,
       "clippy::as_conversions": 4,
       "clippy::cognitive_complexity": 2,
       "clippy::doc_markdown": 1,
@@ -18,8 +18,8 @@
       "clippy::format_push_string": 3,
       "clippy::impl_trait_in_params": 4,
       "clippy::inline_trait_bounds": 1,
-      "clippy::integer_division": 8,
-      "clippy::integer_division_remainder_used": 9,
+      "clippy::integer_division": 7,
+      "clippy::integer_division_remainder_used": 8,
       "clippy::missing_const_for_fn": 43,
       "clippy::missing_errors_doc": 18,
       "clippy::missing_trait_methods": 6,
@@ -49,7 +49,7 @@
     },
     "dx_plan_test": {
       "clippy::absolute_paths": 70,
-      "clippy::arithmetic_side_effects": 28,
+      "clippy::arithmetic_side_effects": 23,
       "clippy::as_conversions": 31,
       "clippy::assertions_on_result_states": 13,
       "clippy::clone_on_ref_ptr": 7,

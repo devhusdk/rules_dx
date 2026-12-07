@@ -6,21 +6,6 @@ use std::fs::Permissions;
 const GIB: u64 = 1 << 30i32;
 
 #[test]
-fn the_reserve_is_empty_for_no_servers() {
-    for memory in [8 * GIB, 16 * GIB, 64 * GIB] {
-        assert!(reserve_range(memory, 0).is_empty());
-    }
-}
-
-#[test]
-fn the_reserve_range_matches_the_hand_computed_bounds() {
-    assert_eq!(reserve_range(8 * GIB, 3), 1..2);
-    assert_eq!(reserve_range(16 * GIB, 3), 3..5);
-    assert_eq!(reserve_range(64 * GIB, 3), 16..16);
-    assert_eq!(reserve_range(64 * GIB, 8), 16..16);
-}
-
-#[test]
 fn two_holders_share_the_reserve() {
     let _hold = dx_testing::holding();
     let scratch = dx_test_scratch::scratch("dx-slot-pool-shared-").unwrap();
@@ -64,13 +49,6 @@ fn a_read_only_slot_file_still_takes_a_shared_lock() {
     )]
     permissions.set_readonly(false);
     fs::set_permissions(&path, permissions).expect("writable again");
-}
-
-#[test]
-fn slot_counts_follow_memory() {
-    assert_eq!(slot_count(0, 0), 1);
-    assert_eq!(slot_count(16 * GIB, 6 * GIB), 3);
-    assert_eq!(slot_count(u64::MAX, 0), MAX_SLOTS);
 }
 
 #[test]
@@ -216,46 +194,99 @@ fn a_read_only_slot_file_locks_exclusive_and_reports_contention() {
     fs::set_permissions(&path, permissions).expect("writable again");
 }
 
-#[test]
-fn a_slot_is_planned_below_the_smallest_heap() {
-    const { assert!(BYTES_PER_SLOT < 4 * GIB) };
-    assert_eq!(slot_count(30 * GIB, 6 * GIB), 8);
+fn budget(gib: u64, cpus: u64, with_nested: bool, setting: Option<usize>) -> Budget {
+    let nested = if with_nested { 6 * GIB } else { 0 };
+    Budget::new(
+        Some(gib.saturating_mul(GIB)),
+        cpus,
+        nested,
+        BYTES_PER_SLOT,
+        setting.and_then(NonZeroUsize::new),
+    )
 }
 
 #[test]
-fn the_heap_is_half_of_memory_up_to_the_cap() {
-    let heap = |gib: u64| slot_heap_gib(Some(gib * GIB));
-    assert_eq!(heap(30), 15);
-    assert_eq!(heap(36), 18);
-    assert_eq!(heap(64), 18);
-    assert_eq!(heap(512), 18);
-}
-
-#[test]
-fn a_host_of_sixteen_gib_or_more_keeps_the_analysis_floor() {
-    let heap = |gib: u64| slot_heap_gib(Some(gib * GIB));
-    assert_eq!(heap(16), 8);
-    assert_eq!(heap(12), 6);
-    assert_eq!(heap(1), 1);
-    assert_eq!(heap(0), 1);
-    assert_eq!(slot_heap_gib(None), UNKNOWN_MEMORY_HEAP_GIB);
-    assert!((16..200).all(|gib| heap(gib) >= 8));
-}
-
-#[test]
-fn the_heap_never_shrinks_as_memory_grows() {
-    let mut last = 0;
-    for gib in 0..200 {
-        let heap = slot_heap_gib(Some(gib * GIB));
-        assert!(heap >= last && heap <= MAX_HEAP_GIB, "{gib}");
-        last = heap;
+fn the_budget_splits_memory_into_lanes_and_heaps() {
+    for (gib, cpus, nested, usable_mib, lanes, heap) in [
+        (16u64, 8u64, false, 14_336u64, 1usize, 8u64),
+        (16, 8, true, 8_192, 1, 6),
+        (30, 16, false, 26_880, 3, 6),
+        (30, 16, true, 20_736, 2, 6),
+        (64, 16, false, 57_344, 4, 8),
+        (64, 16, true, 51_200, 4, 7),
+    ] {
+        let got = budget(gib, cpus, nested, None);
+        assert_eq!(
+            (got.usable >> 20i32, got.lanes, got.heap_gib),
+            (usable_mib, lanes, heap),
+            "{gib} GiB, {cpus} cpus, nested {nested}"
+        );
     }
 }
 
 #[test]
-fn the_heap_flag_is_whole_gib_and_stable() {
+fn a_lane_count_setting_wins_and_widens_the_heap() {
+    let one = budget(30, 16, false, Some(1));
+    assert_eq!((one.lanes, one.heap_gib), (1, 15));
+    assert_eq!(budget(64, 16, false, Some(40)).lanes, 40);
+    assert_eq!(budget(512, 64, false, Some(1)).heap_gib, MAX_HEAP_GIB);
+}
+
+#[test]
+fn one_cpu_or_little_memory_still_runs_one_lane() {
+    let small = budget(4, 1, false, None);
+    assert_eq!((small.lanes, small.usable), (1, 2 * GIB));
+    assert_eq!(budget(64, 1, false, None).lanes, 1);
+    assert_eq!(budget(4096, 1024, false, None).lanes, MAX_SLOTS);
+    assert_eq!(small.heap_gib, MIN_HEAP_GIB);
+}
+
+#[test]
+fn unknown_memory_keeps_a_fixed_heap() {
+    let unknown = Budget::new(None, 16, 0, BYTES_PER_SLOT, None);
     assert_eq!(
-        slot_heap_arg(Some(30 * GIB)),
-        "--host_jvm_args=-Xmx15g".to_owned()
+        (unknown.heap_gib, unknown.lanes, unknown.usable),
+        (UNKNOWN_MEMORY_HEAP_GIB, 1, 0)
     );
+    let counted = Budget::new(None, 16, 0, BYTES_PER_SLOT, NonZeroUsize::new(3));
+    assert_eq!(counted.lanes, 3);
+}
+
+#[test]
+fn a_cgroup_cap_sizes_the_budget_like_a_smaller_machine() {
+    let scratch = dx_test_scratch::scratch("dx-slot-pool-cgroup-budget-").unwrap();
+    fs::write(scratch.path().join("memory.max"), format!("{}\n", 16 * GIB)).expect("cap");
+    let cap = cgroup_limit_in("0::/\n", scratch.path());
+    let capped = Budget::new(cap, 16, 0, BYTES_PER_SLOT, None);
+    assert_eq!(capped, budget(16, 16, false, None));
+    assert_eq!((capped.lanes, capped.heap_gib), (1, 8));
+}
+
+#[test]
+fn a_smaller_lane_runs_more_lanes_with_smaller_heaps() {
+    let wide = Budget::new(Some(64 * GIB), 64, 0, 4 * GIB, None);
+    assert_eq!((wide.lanes, wide.heap_gib), (14, MIN_HEAP_GIB));
+    assert_eq!(slot_count(64 * GIB, 64, 0, 4 * GIB), 14);
+    assert_eq!(slot_count(0, 0, 0, BYTES_PER_SLOT), 1);
+    assert_eq!(slot_count(u64::MAX, 1024, 0, BYTES_PER_SLOT), MAX_SLOTS);
+}
+
+#[test]
+fn the_heap_flag_is_whole_gib() {
+    assert_eq!(
+        Lane::new(900, 16, BYTES_PER_SLOT).heap_arg(Some(64 * GIB)),
+        "--host_jvm_args=-Xmx8g".to_owned()
+    );
+    assert_eq!(
+        slot_heap_gib(None, 16, BYTES_PER_SLOT),
+        UNKNOWN_MEMORY_HEAP_GIB
+    );
+}
+
+#[test]
+fn the_heap_ignores_the_lane_setting_and_the_nested_reserve() {
+    assert_eq!(budget(30, 16, false, Some(1)).heap_gib, 15);
+    assert_eq!(slot_heap_gib(Some(30 * GIB), 16, BYTES_PER_SLOT), 6);
+    assert_eq!(budget(64, 16, true, None).heap_gib, 7);
+    assert_eq!(slot_heap_gib(Some(64 * GIB), 16, BYTES_PER_SLOT), 8);
 }

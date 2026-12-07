@@ -220,6 +220,7 @@ impl FakeHost {
             workspace: Some(workspace.to_path_buf()),
             output_base: None,
             output_user_root: None,
+            heap_ceiling: None,
             install_base: None,
         });
     }
@@ -2795,6 +2796,7 @@ fn prune_bases_apply_skips_busy_and_server_slots() {
         workspace: Some(slot.path),
         output_base: None,
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     host.stubborn(42);
@@ -3077,6 +3079,7 @@ fn reclaim_for_build_without_a_pool_keeps_orphans_a_server_uses() {
         workspace: Some(gone),
         output_base: Some(orphan.clone()),
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     host.script_space(&[LOW]);
@@ -3217,6 +3220,7 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
         workspace: Some(fixture.cache.join("gone")),
         output_base: Some(orphan.clone()),
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     host.script_space(&[LOW]);
@@ -3499,6 +3503,7 @@ fn prune_apply_reports_a_free_slot_base_whose_server_will_not_stop_as_skipped() 
         workspace: Some(slot.path.clone()),
         output_base: None,
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     host.stubborn(42);
@@ -3541,6 +3546,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
         workspace: None,
         output_base: Some(served.clone()),
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
@@ -4122,6 +4128,7 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
         workspace: Some(serving.clone()),
         output_base: None,
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     let open = hand_checkout(&fixture, "open");
@@ -4405,6 +4412,7 @@ fn prune_apply_keeps_external_worktree_that_starts_a_server_after_plan() {
         workspace: Some(hand.clone()),
         output_base: None,
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
@@ -4751,6 +4759,7 @@ fn a_symlinked_cache_sees_the_server_of_a_slot() {
         workspace: Some(physical(&added.path)),
         output_base: None,
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     let listing = ops::list(&pool, &host, false).expect("list");
@@ -5494,6 +5503,7 @@ fn release_keeps_the_output_base_whose_server_will_not_stop() {
         workspace: Some(slot.path.clone()),
         output_base: Some(base.clone()),
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     host.stubborn(42);
@@ -5516,6 +5526,7 @@ fn prune_removes_an_orphaned_output_base_and_keeps_one_a_server_runs() {
         workspace: None,
         output_base: Some(live.clone()),
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     let _pruned = ops::prune(&pool, &host, true, false).expect("prune");
@@ -5540,6 +5551,7 @@ fn prune_removes_install_bases_no_server_uses() {
         workspace: None,
         output_base: None,
         output_user_root: None,
+        heap_ceiling: None,
         install_base: Some(used.clone()),
     });
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
@@ -5584,6 +5596,7 @@ fn release_stops_the_server_and_removes_the_output_base_of_its_slot() {
         workspace: Some(slot.path.clone()),
         output_base: Some(base.clone()),
         output_user_root: None,
+        heap_ceiling: None,
         install_base: None,
     });
     let _released = ops::release(&pool, &host, &me, &slot.path, false).expect("release");

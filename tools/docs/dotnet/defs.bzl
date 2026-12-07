@@ -19,7 +19,7 @@ def _shard_impl(ctx):
     action = dotnet_shard_action(ctx, info, package, ctx.label.name, ctx.executable._driver, ctx.executable._extract)
     return [
         DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(api_json = depset([action.api_json]), srcs_manifest = depset([action.manifest])),
+        OutputGroupInfo(api_json = depset([action.api_json]), scratch = depset([action.scratch]), srcs_manifest = depset([action.manifest])),
         DocsShardInfo(language = language, package = package, shard = action.shard),
     ]
 

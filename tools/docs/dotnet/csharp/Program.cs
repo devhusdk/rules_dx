@@ -196,6 +196,8 @@ public static class Program
                 {
                     Directory.Delete(fakeRoot, true);
                 }
+                Directory.Delete(work, true);
+                Directory.Delete(api, true);
             }
             catch (IOException)
             {

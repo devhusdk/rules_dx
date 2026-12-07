@@ -83,6 +83,19 @@ class GriffeDumpTestCase(unittest.TestCase):
         assert document["docstyle"] == "google"
         assert document["module"]["members"]["f"]["returns"] == "int"
 
+    def test_paths_are_relative_to_the_working_directory(self) -> None:
+        """No path in the dump names the directory the build ran in."""
+        self.write("pkg/__init__.py", '"""Doc."""\n')
+        self.write("pkg/sub.py", '"""Sub."""\n')
+        self.root = pathlib.Path("root")
+        with contextlib.chdir(self.base):
+            assert self.run_driver("pkg") == 0, self.stderr
+        text = self.out.read_text(encoding="utf-8")
+        assert str(self.base) not in text
+        document = json.loads(text)
+        assert document["module"]["filepath"] == "root/pkg/__init__.py"
+        assert document["module"]["members"]["sub"]["filepath"] == "root/pkg/sub.py"
+
     def test_symlink_staged_package_is_accepted(self) -> None:
         """Inputs staged as symlinks to files outside the root still resolve."""
         source = self.base / "source"

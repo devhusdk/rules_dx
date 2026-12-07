@@ -1,3 +1,5 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { isAbsolute, relative } from "node:path";
 import * as td from "typedoc";
 
 const ExitCodes = {
@@ -47,6 +49,21 @@ class FilteredTSConfigReader {
   }
 }
 
+// TypeDoc records the absolute path of a symbol's file when it finds no package.json; keep the output free of the build directory.
+function relativeSymbolPaths(json, cwd) {
+  for (const symbol of Object.values(json.symbolIdMap ?? {})) {
+    if (symbol.packageName === td.ReflectionSymbolId.UNKNOWN_PACKAGE && isAbsolute(symbol.packagePath)) {
+      symbol.packagePath = relative(cwd, symbol.packagePath).split("\\").join("/");
+    }
+  }
+  return json;
+}
+
+async function relativizeJson(file) {
+  const json = JSON.parse(await readFile(file, "utf8"));
+  await writeFile(file, JSON.stringify(relativeSymbolPaths(json, process.cwd()), null, "\t"));
+}
+
 async function run(app) {
   const opt = (name) => app.options.getValue(name);
   if (opt("watch")) {
@@ -82,6 +99,9 @@ async function run(app) {
   }
   if (opt("emit") !== "none") {
     await app.generateOutputs(project);
+    if (opt("json")) {
+      await relativizeJson(opt("json"));
+    }
     if (app.logger.hasErrors()) {
       return ExitCodes.OutputError;
     }

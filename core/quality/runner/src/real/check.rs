@@ -1,13 +1,13 @@
-use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::cue::parse_cue_vet;
 use quality_adapter::parsers::pkl::parse_pkl_eval;
 use quality_adapter::parsers::terraform_validate::{
     parse_terraform_init, parse_terraform_validate,
 };
 use quality_adapter::parsers::zanuda::parse_zanuda;
+use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::commands;
+use quality_commands::commands;
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,

@@ -5,7 +5,7 @@ mod tests {
     use dx_testing::{
         Run, env_file, env_files, path_text, read_text, run, run_command, scratch_dir, write,
     };
-    use quality_adapter::commands::{Invocation, buildifier_check, buildifier_fix};
+    use quality_commands::commands::{Invocation, buildifier_check, buildifier_fix};
     use std::path::Path;
     use std::process::Command;
 

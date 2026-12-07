@@ -53,7 +53,7 @@ use dx_process_core::groups::Reaped;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_tool_resolve::cli;
 use env_shard::writer;
-use quality_adapter::terraform_preflight;
+use quality_preflight::terraform_preflight;
 use quality_runner::entry;
 use quality_xml_check as xml_check;
 use std::env;

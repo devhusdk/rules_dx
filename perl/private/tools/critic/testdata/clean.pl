@@ -9,7 +9,7 @@ my $text = <<"END";
 hello $name
 END
 my @words = qw(a b c);
-my $re = qr/a+b/;
+my $re = qr/a+b/xms;
 print $text, "@words" =~ $re ? "ok\n" : "no\n" or die "print failed\n";
 
 1;

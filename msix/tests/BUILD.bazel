@@ -407,28 +407,28 @@ msix_variant(
     name = "pe_x64",
     testonly = True,
     src = "//msix/tests/fixtures/msix_app/app:dxmsix",
-    platform = "@llvm//platforms:windows_x86_64",
+    platform = "//tools/platforms:windows_x86_64",
 )
 
 msix_variant(
     name = "greet_x64",
     testonly = True,
     src = "//msix/tests/fixtures/msix_app/greet:greet_dll",
-    platform = "@llvm//platforms:windows_x86_64",
+    platform = "//tools/platforms:windows_x86_64",
 )
 
 msix_variant(
     name = "pe_arm64",
     testonly = True,
     src = "//msix/tests/fixtures/msix_app/app:dxmsix",
-    platform = "@llvm//platforms:windows_aarch64",
+    platform = "//tools/platforms:windows_arm64",
 )
 
 msix_variant(
     name = "greet_arm64",
     testonly = True,
     src = "//msix/tests/fixtures/msix_app/greet:greet_dll",
-    platform = "@llvm//platforms:windows_aarch64",
+    platform = "//tools/platforms:windows_arm64",
 )
 
 powershell_test(

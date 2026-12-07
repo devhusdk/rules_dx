@@ -274,8 +274,7 @@ fn collect_suggestions(
             if let (Some(replacement), Some(applicability)) = (
                 span.suggested_replacement.as_ref(),
                 span.suggestion_applicability.as_ref(),
-            )
-                && let Some(applicability) = fix_applicability(applicability)
+            ) && let Some(applicability) = fix_applicability(applicability)
                 && dx_path::posix_str(&span.file_name) == dx_path::posix_str(file)
             {
                 if span.byte_start > span.byte_end {

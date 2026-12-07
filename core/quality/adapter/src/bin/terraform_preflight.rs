@@ -1,7 +1,7 @@
 //! The `terraform_preflight` subcommand binary: the module-source scan the runner spawns before terraform or trivy reads a Terraform file.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use quality_adapter::terraform_preflight::{EXIT_FAILED, SUBCOMMAND, run_process};
+use quality_preflight::terraform_preflight::{EXIT_FAILED, SUBCOMMAND, run_process};
 use std::env;
 use std::io::{self, Write as _};
 use std::process;

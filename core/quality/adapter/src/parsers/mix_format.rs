@@ -4,7 +4,8 @@ use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_relative, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known_relative, strip_ansi,
+    unformatted_at,
 };
 use crate::ToolSeverity;
 
@@ -124,24 +125,6 @@ fn summary(header: &str, reported: &str) -> String {
     body.rsplit_once(marker.as_str())
         .map_or(body, |(head, _)| head)
         .to_owned()
-}
-
-pub(super) fn strip_ansi(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
-            chars.next();
-            for next in chars.by_ref() {
-                if ('@'..='~').contains(&next) {
-                    break;
-                }
-            }
-            continue;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 #[cfg(test)]

@@ -20,4 +20,7 @@ NR > 1 && match($0, /,[0-9]+,[0-9]+$/) {
     printf "%s{\"name\":\"%s ns/op\",\"unit\":\"ns/op\",\"mean\":%.3f,\"stddev\":%.3f,\"iterations\":1}", (count++ ? "," : ""), name, nums[1] / 1000, nums[2] / 2000
 }
 END { printf "]}\n"; exit count ? 0 : 3 }
-' "${csv}" >"${out}/dx-bench.json" || { echo "bench_run: no benchmark results in the csv" >&2; exit 1; }
+' "${csv}" >"${out}/dx-bench.json" || {
+	echo "bench_run: no benchmark results in the csv" >&2
+	exit 1
+}

@@ -126,7 +126,7 @@ mod tests {
         ] {
             let out = config_output(source);
             assert!(
-                out.contains(&format!("[{check}")),
+                out.split(['[', ',', ']']).any(|tag| tag == check),
                 "{source} {check}: {out}"
             );
         }

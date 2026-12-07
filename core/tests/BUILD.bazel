@@ -34,22 +34,6 @@ load(":warnings_tests.bzl", "warnings_tests")
 load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forward_tests")
 load(":wrapper_tests.bzl", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_optional_forward_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
 
-platform(
-    name = "fuzz_windows_platform",
-    constraint_values = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
-)
-
-platform(
-    name = "fuzz_linux_platform",
-    constraint_values = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-)
-
 fuzz_binary_tests(name = "fuzz_binary_tests")
 
 example_subject(

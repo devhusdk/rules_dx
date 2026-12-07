@@ -13,7 +13,7 @@ def _impl(ctx):
 _test = platform_analysistest(
     _impl,
     attrs = {"placeholder": attr.string(mandatory = True)},
-    config_settings = {"//command_line_option:platforms": str(Label("//core/platforms:macos_x86_64_host"))},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_x86_64"))},
 )
 
 def host_placeholder_test(name, tool, placeholder):

@@ -18,7 +18,7 @@ cmake_toolchain_probe = rule(
 )
 
 missing_cmake_toolchain_test = failure_test_rule({
-    "//command_line_option:extra_execution_platforms": [str(Label(":linux_riscv64_exec"))],
+    "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:linux_riscv64"))],
 })
 
 def _cmake_toolchain_present_impl(ctx):

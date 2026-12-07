@@ -56,7 +56,7 @@ features_probe = rule(
     toolchains = use_cc_toolchain(),
 )
 
-_MSVC = str(Label("//patches/llvm/tests:windows_msvc_x86_64"))
+_MSVC = str(Label("//tools/platforms:windows_x86_64"))
 _PLATFORM = {"//command_line_option:platforms": [_MSVC]}
 _FUZZER = str(Label("@llvm//config:fuzzer"))
 _ASAN = str(Label("@llvm//config:asan"))

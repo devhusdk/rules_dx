@@ -34,7 +34,7 @@ _clang_msvc_test = _make("clang_msvc")
 _msvc_cl_test = _make("msvc_cl")
 
 _default_windows_test = failure_test_rule(dicts.add(_PROBE, {
-    "//command_line_option:platforms": [str(Label("//go/tests/fixtures/cgo:windows_x86_64"))],
+    "//command_line_option:platforms": [str(Label("//tools/platforms:windows_x86_64_no_msvc"))],
 }))
 
 _RULES = {

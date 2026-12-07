@@ -17,12 +17,12 @@ _attrs = {"want_asan": attr.bool(), "want_fuzzer": attr.bool()}
 _windows_test = platform_analysistest(
     _settings_impl,
     attrs = _attrs,
-    config_settings = {"//command_line_option:platforms": str(Label("//core/tests:fuzz_windows_platform"))},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc"))},
 )
 _linux_test = platform_analysistest(
     _settings_impl,
     attrs = _attrs,
-    config_settings = {"//command_line_option:platforms": str(Label("//core/tests:fuzz_linux_platform"))},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )
 
 def fuzz_binary_tests(name):

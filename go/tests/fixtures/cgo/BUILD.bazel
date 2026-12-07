@@ -38,14 +38,6 @@ config_setting(
     flag_values = {":unsupported_probe": "true"},
 )
 
-platform(
-    name = "windows_x86_64",
-    constraint_values = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
-)
-
 go_library(
     name = "cgo",
     srcs = [

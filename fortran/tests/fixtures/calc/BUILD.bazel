@@ -22,7 +22,7 @@ dx_kcov_env_test(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
-    linux_platform = "//fortran/private:linux_x86_64",
+    linux_platform = "//tools/platforms:linux_x86_64",
     target = ":calc_test",
     upstream = "calc_test_upstream",
 )

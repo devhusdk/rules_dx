@@ -29,7 +29,7 @@ mod real_fix;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
-use quality_adapter::parsers::common::ParseError;
+use quality_finding::common::ParseError;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -596,7 +596,7 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use quality_adapter::parsers::common::ParseError;
+    use quality_finding::common::ParseError;
 
     fn out(scratch: &dx_test_scratch::TempDir) -> PathBuf {
         scratch.path().join("out")

@@ -117,4 +117,4 @@ pub mod zig_compile;
 pub mod zig_fmt;
 pub mod zizmor;
 
-pub use quality_finding::common;
+use quality_finding::common;

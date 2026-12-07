@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
-use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
+use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;

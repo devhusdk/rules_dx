@@ -18,7 +18,7 @@ mod severity_gen {
 pub mod zig_guard;
 
 use line_index::LineIndex;
-pub use quality_finding::{
+use quality_finding::{
     ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
     ToolSeverity,
 };

@@ -1,7 +1,6 @@
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
-use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::cue::parse_cue;
 use quality_adapter::parsers::deadnix::parse_deadnix;
@@ -20,8 +19,9 @@ use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_adapter::parsers::typos::parse_typos;
 use quality_adapter::parsers::yamlfmt::parse_yamlfmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
-use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_commands::commands;
+use quality_finding::common::FileFinding;
+use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_parsers_scripting::psscriptanalyzer::{
     parse_psscriptanalyzer, parse_psscriptanalyzer_format,
 };

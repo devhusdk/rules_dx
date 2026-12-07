@@ -220,6 +220,7 @@ rust_test(
     crate_root = "tests/parsers_test.rs",
     deps = [
         ":quality_adapter",
+        "//core/quality/adapter/common:quality_finding",
         "//core/quality/adapter/scripting:quality_parsers_scripting",
     ],
 )

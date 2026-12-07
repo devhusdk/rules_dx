@@ -1,6 +1,5 @@
 use quality_adapter::dockerfile_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
-use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::dialyzer::parse_dialyzer;
 use quality_adapter::parsers::elvis::parse_elvis;
@@ -12,6 +11,7 @@ use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_adapter::parsers::yamllint::parse_yamllint;
 use quality_commands::commands;
 use quality_exec::schema::EXECROOT;
+use quality_finding::common::FileFinding;
 use quality_parsers_scripting::jet::parse_jet;
 use quality_parsers_scripting::julialint::parse_julialint;
 use quality_parsers_scripting::luals::parse_luals;

@@ -1,7 +1,6 @@
 use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::chktex::parse_chktex;
 use quality_adapter::parsers::clang_format::parse_clang_format;
-use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::docstrfmt::parse_docstrfmt;
@@ -20,6 +19,7 @@ use quality_adapter::parsers::tinymist::parse_tinymist;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::zig_guard;
+use quality_finding::common::FileFinding;
 use quality_parsers_scripting::julia_format::parse_julia_format;
 
 use super::check::{CheckCall, ToolDef, in_file};
@@ -664,7 +664,7 @@ fn buildifier(
     )?;
     let mut kept = Vec::with_capacity(reported.len());
     for mut found in reported {
-        let syntax = found.finding.severity == quality_adapter::ToolSeverity::Error;
+        let syntax = found.finding.severity == quality_finding::ToolSeverity::Error;
         if syntax {
             clamp_to_text(&mut found);
             kept.push(found);
@@ -822,7 +822,7 @@ fn clamp_to_text(found: &mut FileFinding) {
     let lines = u64::try_from(text.split_inclusive('\n').count().max(1)).unwrap_or(u64::MAX);
     let last = text.split_inclusive('\n').next_back().unwrap_or("");
     let body = last.strip_suffix('\n').unwrap_or(last);
-    found.finding.start = quality_adapter::TextPosition {
+    found.finding.start = quality_finding::TextPosition {
         line: lines,
         column: quality_adapter::column_width(body, encoding) + 1,
     };
@@ -830,7 +830,7 @@ fn clamp_to_text(found: &mut FileFinding) {
 
 #[cfg(test)]
 mod clamp_tests {
-    use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+    use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
     use super::{FileFinding, clamp_to_text};
 

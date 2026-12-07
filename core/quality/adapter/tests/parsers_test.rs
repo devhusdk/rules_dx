@@ -3,9 +3,7 @@
 mod tests {
     use std::path::Path;
 
-    use quality_adapter::ColumnEncoding;
     use quality_adapter::json_schema::Filetype;
-    use quality_adapter::parsers::common::{FileFinding, ParseError};
     use quality_adapter::parsers::{
         actionlint, ansible_lint, avro, bicep, biome, buf, buildifier, capnp, cfn_lint,
         check_jsonschema, checkmake, chktex, clang_format, clang_syntax, clang_tidy, cmakelint,
@@ -22,6 +20,8 @@ mod tests {
         vale, weeder, xml_check, yamlfmt, yamllint, zanuda, zig_ast_check, zig_compile, zig_fmt,
         zizmor,
     };
+    use quality_finding::ColumnEncoding;
+    use quality_finding::common::{FileFinding, ParseError};
     use quality_parsers_scripting::{
         jet, julia_format, julialint, luals, perlcritic, perltidy, phpcs, phpstan,
         psscriptanalyzer, pydoclint, rubocop, ruff, selene, shellcheck, shfmt, sorbet, stylua, ty,

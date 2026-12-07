@@ -1,7 +1,9 @@
 //! Parser for tinymist output.
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_spelled};
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known_spelled,
+};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "tinymist";
 const RULE_ID: &str = "tinymist/lint";

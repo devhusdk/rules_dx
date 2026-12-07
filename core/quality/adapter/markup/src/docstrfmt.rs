@@ -1,7 +1,9 @@
 //! Parser for docstrfmt output.
 
-use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_at};
-use crate::ColumnEncoding;
+use quality_finding::ColumnEncoding;
+use quality_finding::common::{
+    FileFinding, ParseError, as_text, code_name, known_native, unformatted_at,
+};
 
 const TOOL: &str = "docstrfmt";
 

@@ -1,10 +1,10 @@
 //! Parser for tombi output.
 
-use super::common::{
+use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_lexical, require_findings,
     unformatted_at,
 };
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "tombi";
 

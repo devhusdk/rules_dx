@@ -5,6 +5,9 @@ pub mod common;
 
 use quality_result::proto::Severity;
 
+/// Column that stands for the end of a line.
+pub const LINE_END: u64 = u64::MAX;
+
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolSeverity {

@@ -1,9 +1,11 @@
 //! Parser for chktex output.
 
-use crate::ToolSeverity;
-use crate::{ColumnEncoding, TextPosition};
+use quality_finding::ToolSeverity;
+use quality_finding::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, located, missing};
+use quality_finding::common::{
+    FileFinding, ParseError, as_text, code_name, finding, located, missing,
+};
 
 const TOOL: &str = "chktex";
 const UNREADABLE: &str = "Unable to open the TeX file";

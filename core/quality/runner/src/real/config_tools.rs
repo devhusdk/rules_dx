@@ -5,7 +5,6 @@ use quality_adapter::parsers::container_structure_test::parse_container_structur
 use quality_adapter::parsers::cue::parse_cue;
 use quality_adapter::parsers::deadnix::parse_deadnix;
 use quality_adapter::parsers::keep_sorted::parse_keep_sorted_lint;
-use quality_adapter::parsers::lychee::parse_lychee;
 use quality_adapter::parsers::modfmt::parse_modfmt;
 use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
@@ -16,12 +15,13 @@ use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::topiary::parse_topiary;
 use quality_adapter::parsers::trivy_config::parse_trivy_config;
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
-use quality_adapter::parsers::typos::parse_typos;
-use quality_adapter::parsers::yamlfmt::parse_yamlfmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_parsers_markup::lychee::parse_lychee;
+use quality_parsers_markup::typos::parse_typos;
+use quality_parsers_markup::yamlfmt::parse_yamlfmt;
 use quality_parsers_scripting::psscriptanalyzer::{
     parse_psscriptanalyzer, parse_psscriptanalyzer_format,
 };

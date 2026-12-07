@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, known};
+use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct EslintFile {
@@ -258,13 +258,15 @@ mod tests {
         let source = "const s = \"\u{1f600}\"; missing();\n";
         let report = r#"[{"filePath":"/s/a.js","messages":[{"ruleId":"no-undef","severity":2,"message":"'missing' is not defined.","line":1,"column":17,"endLine":1,"endColumn":24}]}]"#;
         let findings = parse_eslint(report.as_bytes(), Some(1i32), &["/s/a.js"]).expect("parsed");
-        let placed = crate::place_finding(&findings[0].finding, "a.js", source).expect("placed");
+        let placed =
+            quality_adapter::place_finding(&findings[0].finding, "a.js", source).expect("placed");
         assert_eq!((placed.start_byte, placed.end_byte), (Some(18), Some(25)));
         let at_end = r#"[{"filePath":"/s/a.js","messages":[{"ruleId":"no-undef","severity":2,"message":"m","line":1,"column":17,"endLine":1,"endColumn":27}]}]"#;
         let at_end_findings =
             parse_eslint(at_end.as_bytes(), Some(1i32), &["/s/a.js"]).expect("parsed");
         let at_end_placed =
-            crate::place_finding(&at_end_findings[0].finding, "a.js", source).expect("placed");
+            quality_adapter::place_finding(&at_end_findings[0].finding, "a.js", source)
+                .expect("placed");
         assert_eq!(at_end_placed.end_byte, Some(28));
     }
 

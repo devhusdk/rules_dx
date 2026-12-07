@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known_native, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, known_native, point};
+use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,7 +96,7 @@ pub fn parse_notebook_outputs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
+    use quality_finding::TextPosition;
 
     const DIRTY: &str = "{\"path\":\"/w/a.ipynb\",\"cell\":2,\"line\":9,\"column\":4,\"rule\":\"cell-outputs\",\"message\":\"cell 2: code cell has saved outputs\"}\n";
 

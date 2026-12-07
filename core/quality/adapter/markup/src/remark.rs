@@ -1,9 +1,9 @@
 //! Parser for remark output.
 
-use super::common::{
+use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, known, located, row_col, unformatted_at,
 };
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "remark";
 

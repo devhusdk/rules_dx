@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, finding, known};
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, finding, known};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "typos";
 

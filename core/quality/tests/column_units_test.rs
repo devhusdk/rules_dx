@@ -6,9 +6,9 @@
 )]
 
 use dx_testing::env_file;
-use quality_adapter::parsers::eslint::parse_eslint;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_finding::common::FileFinding;
+use quality_parsers_markup::eslint::parse_eslint;
 use std::path::{Path, PathBuf};
 
 use dx_testing::serde_json::Value;

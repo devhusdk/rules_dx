@@ -1,12 +1,12 @@
 //! Parser for djlint output.
 
-use crate::{ColumnEncoding, TextPosition};
+use quality_finding::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
-use super::common::{
+use quality_finding::ToolSeverity;
+use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, missing, unformatted_at,
 };
-use crate::ToolSeverity;
 
 const TOOL: &str = "djlint";
 

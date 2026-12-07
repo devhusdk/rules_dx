@@ -1,7 +1,7 @@
 //! Parser for gplint output.
 
-use super::common::{FileFinding, ParseError, code_name, known};
-use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, known};
+use quality_finding::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 fn gplint_error(
     error: &serde_json::Value,
@@ -229,8 +229,8 @@ mod tests {
         let source = "  @\u{1f600} @a @a\n";
         let report = r#"[{"filePath":"/s/a.feature","errors":[{"level":2,"message":"m","rule":"no-duplicate-tags","line":1,"column":9}]}]"#;
         let findings = parse_gplint(report.as_bytes(), Some(1i32), FILES).expect("parsed");
-        let placed =
-            crate::place_finding(&findings[0].finding, "a.feature", source).expect("placed");
+        let placed = quality_adapter::place_finding(&findings[0].finding, "a.feature", source)
+            .expect("placed");
         assert_eq!(placed.start_byte, Some(11));
     }
 }

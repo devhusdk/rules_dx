@@ -1,4 +1,3 @@
-load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//java/tests:jmh_tests.bzl", "jmh_compile_flag_test", "jmh_inner_attr_test")
 load("@rules_dx//scala:defs.bzl", "scala_bench")
@@ -8,6 +7,14 @@ package(default_visibility = ["//:__subpackages__"])
 scala_bench(
     name = "sum_bench",
     srcs = ["Sum.scala"],
+    scalacopts = ["-deprecation"],
+)
+
+jmh_compile_flag_test(
+    name = "sum_bench_flag_test",
+    bench = "sum_bench",
+    flag = "-deprecation",
+    mnemonic = "Scalac",
 )
 
 real_source_target(
@@ -17,37 +24,6 @@ real_source_target(
         "BUILD.bazel",
     ],
     tags = ["corpus"],
-)
-
-scala_bench(
-    name = "sized_bench",
-    size = "large",
-    timeout = "long",
-    srcs = ["Sum.scala"],
-    tags = ["manual"],
-)
-
-dx_runner_attr_test(
-    name = "sized_bench_attrs",
-    expected = {
-        "size": "large",
-        "timeout": "long",
-    },
-    runner = "sized_bench",
-)
-
-scala_bench(
-    name = "compile_attr_bench",
-    srcs = ["Sum.scala"],
-    scalacopts = ["-deprecation"],
-    tags = ["manual"],
-)
-
-jmh_compile_flag_test(
-    name = "compile_attr_bench_flag_test",
-    bench = "compile_attr_bench",
-    flag = "-deprecation",
-    mnemonic = "Scalac",
 )
 
 scala_bench(

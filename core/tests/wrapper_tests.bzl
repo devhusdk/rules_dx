@@ -1,5 +1,6 @@
 """Unit tests proving optional-provider forwarding warns instead of silently skipping."""
 
+load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load("//core:resources.bzl", "dx_bundler_resources", "dx_quality_resource_set", "dx_test_resource_tags")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_optional_forward_warning", "dx_quality_srcs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -690,6 +691,49 @@ def wrapper_shape_kwargs_tests(name):
                 "test forward drops non-test attrs",
                 dx_test_forward_kwargs({"copts": ["-Werror"]}),
                 {"size": "small"},
+            ),
+        ],
+    )
+
+def fuzz_bench_kwargs_tests(name):
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "bench split sends size and timeout to the runner",
+                split_test_kwargs({"size": "large", "timeout": "long", "srcs": ["a"]}),
+                ({"srcs": ["a"]}, {"size": "large", "timeout": "long"}),
+            ),
+            expect_equal(
+                "bench split sends env and args to the runner",
+                split_test_kwargs({"env": {"BENCH_MODE": "fast"}, "args": ["-test.short"], "deps": ["d"]}),
+                ({"deps": ["d"]}, {"env": {"BENCH_MODE": "fast"}, "args": ["-test.short"]}),
+            ),
+            expect_equal(
+                "bench split drops tags and testonly",
+                split_test_kwargs({"tags": ["t"], "testonly": True}),
+                ({}, {}),
+            ),
+            expect_equal(
+                "runner split keeps only args and target_compatible_with",
+                split_runner_kwargs({"args": ["a"], "target_compatible_with": ["@platforms//:incompatible"], "size": "large", "env": {"K": "1"}}),
+                ({"size": "large", "env": {"K": "1"}}, {"args": ["a"], "target_compatible_with": ["@platforms//:incompatible"]}),
+            ),
+            expect_equal(
+                "bench size defaults to small",
+                with_default_size({}),
+                {"size": "small"},
+            ),
+            expect_equal(
+                "bench keeps an explicit size",
+                with_default_size({"size": "large"}),
+                {"size": "large"},
+            ),
+            expect_equal(
+                "bench tags gain dx-bench once and keep order",
+                (merge_tags(["extra", "dx-bench"], "dx-bench"), merge_tags(None, "dx-bench")),
+                (["extra", "dx-bench"], ["dx-bench"]),
             ),
         ],
     )

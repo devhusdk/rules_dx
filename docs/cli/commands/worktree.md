@@ -97,27 +97,42 @@ dx sizes lanes, heaps and action memory from one budget, in GiB:
 - `LANE`: `DX_BUILD_SLOT_MEMORY`, default 8.
 - Lanes `L = floor(U / LANE)`, at least 1 and at most 16 or a quarter of the
   CPUs, whichever is lower. `--build-slots <n>` sets `L = n`.
-- Heap `<n> = floor(0.6 * (T - R) / L)`, at least 6 and at most 18, where `L`
+- Heap `<n> = floor(0.6 * (T - R) / L)`, at least 5 and at most 18, where `L`
   is the lane count without `--build-slots` and with `N` = 0. The heap stays
   the same for every command in a slot.
+- Workers `W = 0.2 * (T - R) / L`, in whole MiB, with the same `L`.
 
-| Machine | `U` | Lanes | Heap |
-| --- | --- | --- | --- |
-| 16 GiB, 8 cores | 14 (8 with `N`) | 1 (1) | `-Xmx8g` |
-| 30 GiB, 16 cores | 26.25 (20.25) | 3 (2) | `-Xmx6g` |
-| 64 GiB, 16 cores | 56 (50) | 4 (4) | `-Xmx8g` |
+| Machine | `U` | Lanes | Heap | Workers |
+| --- | --- | --- | --- | --- |
+| 16 GiB, 8 cores | 14 (8 with `N`) | 1 (1) | `-Xmx8g` | 2867 MiB |
+| 30 GiB, 16 cores | 26.25 (20.25) | 3 (2) | `-Xmx5g` | 1792 MiB |
+| 64 GiB, 16 cores | 56 (50) | 4 (4) | `-Xmx8g` | 2867 MiB |
 
-When dx cannot read the machine memory the heap is `-Xmx8g`.
+When dx cannot read the machine memory the heap is `-Xmx8g` and dx sets no
+worker limit.
 
-dx adds no heap flag when a `startup` line in your bazelrc sets
-`--host_jvm_args=-Xmx...`, or when `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or
-`JDK_JAVA_OPTIONS` contains `-Xmx...`. Your value is used.
+With the heap, dx passes `--host_jvm_args=-XX:MinHeapFreeRatio=10`,
+`--host_jvm_args=-XX:MaxHeapFreeRatio=15` and
+`--host_jvm_args=-XX:G1PeriodicGCInterval=30000`, so an idle server gives
+unused heap back within about a minute.
+
+dx adds none of these heap flags when a `startup` line in your bazelrc passes
+`-Xmx...` or one of these `-XX` options in `--host_jvm_args`, or when
+`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or `JDK_JAVA_OPTIONS` contains one. Your
+values are used.
+
+`build`, `test`, `coverage` and `run` in a slot pass
+`--experimental_total_worker_memory_limit_mb=<W>`. dx leaves it out when you
+pass the flag after `--`, or when a bazelrc sets it to a value other than the
+preset's 4096.
 
 A busy Bazel server holds its heap ceiling (`-Xmx`, or its
-`MaxRAMPercentage` share of `T`, 25% by default). An idle server holds the
-memory it uses, counting swap on Linux. A slot's own server, and each held
-build slot without a running server, holds one heap. Each held build slot gets
-`(U - held) / slots held` of memory for actions, at least 1 GiB.
+`MaxRAMPercentage` share of `T`, 25% by default), plus `W`. An idle server
+holds the memory it uses, counting swap on Linux, plus `W`. A slot's own
+server, and each held build slot without a running server, holds one heap
+plus `W`. Each held build slot gets `(U - held) / slots held` of memory for
+actions, at least 1 GiB. A slot uses `/dev/shm` as its sandbox base only when
+that share is at least 3 GiB, and then takes 2 GiB of it for the sandbox.
 
 The working-directory check reads `/proc` on Linux only. A process of another
 user that it cannot read counts as one that may work in the slot when that
@@ -337,14 +352,15 @@ call without a command go ahead at once.
 
 A new server starts when both hold:
 
-- what the running servers hold, plus one heap, plus 2 GiB, fits in `U`;
+- what the running servers hold, plus one heap and `W`, plus 2 GiB, fits in
+  `U`;
 - free memory (`MemAvailable` in `/proc/meminfo`) is at least one heap plus
-  2 GiB;
+  `W` plus 2 GiB;
 - fewer Bazel servers are busy than there are lanes.
 
 A busy server runs a command now. An idle server does not count against the
-lanes, and holds only the memory it uses. A server younger than 3 minutes
-counts at a full heap in `MemAvailable`. A server admitted in the last 3
+lanes, and holds only the memory it uses plus `W`. A server younger than 3
+minutes counts at a full heap plus `W` in `MemAvailable`. A server admitted in the last 3
 minutes that has not started yet counts as a busy one. The nested Bazel
 servers of rules_dx tests count in `N`, not as running servers. When no other server runs, the server
 starts at once. Admissions take turns under a lock. The `MemAvailable` check

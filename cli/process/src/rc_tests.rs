@@ -397,8 +397,9 @@ fn local_policy() -> BazelRcPolicy {
         read_user_rc: true,
         remote_cache_read_only: false,
         sandbox_base: None,
-        slot_heap_arg: None,
+        slot_heap_args: Vec::new(),
         slot_idle_secs: None,
+        slot_worker_mb: None,
     }
 }
 
@@ -1284,10 +1285,7 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
     assert_eq!(policy.gc_idle_delay_secs, Some(100));
     let head = startup_argv_with(&policy, &[]);
     assert!(head.contains(&"--max_idle_secs=300".to_owned()));
-    assert_eq!(
-        head.last(),
-        Some(&LANE.heap_arg(slot_pool::available_memory()))
-    );
+    assert!(head.ends_with(&LANE.heap_args(slot_pool::available_memory())));
     let plain = BazelRcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(plain.slot_idle_secs, None);
     assert!(
@@ -1501,9 +1499,11 @@ fn a_user_heap_in_a_startup_rc_line_wins() {
         "startup --host_jvm_args=-Xmx4g\n",
         "startup --host_jvm_args -Xmx4g\n",
         "startup --max_idle_secs=9 --host_jvm_args=-Xmx512m\n",
+        "startup --host_jvm_args=-XX:MinHeapFreeRatio=20\n",
+        "startup --host_jvm_args=-XX:G1PeriodicGCInterval=0\n",
     ] {
         let policy = slot_policy(rc, &[]);
-        assert_eq!(policy.slot_heap_arg, None, "{rc}");
+        assert_eq!(policy.slot_heap_args, Vec::<String>::new(), "{rc}");
         assert!(
             !startup_argv_with(&policy, &[])
                 .iter()
@@ -1516,7 +1516,9 @@ fn a_user_heap_in_a_startup_rc_line_wins() {
 fn a_user_heap_in_the_jvm_environment_wins() {
     for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
         let policy = slot_policy("", &[(name, "-Dx=1 -Xmx2g")]);
-        assert_eq!(policy.slot_heap_arg, None, "{name}");
+        assert_eq!(policy.slot_heap_args, Vec::<String>::new(), "{name}");
+        let ratio = slot_policy("", &[(name, "-XX:MaxHeapFreeRatio=30")]);
+        assert_eq!(ratio.slot_heap_args, Vec::<String>::new(), "{name}");
     }
 }
 
@@ -1524,23 +1526,51 @@ fn a_user_heap_in_the_jvm_environment_wins() {
 fn other_jvm_args_and_build_lines_leave_the_slot_heap_ours() {
     for rc in [
         "",
-        "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30\n",
         "build --host_jvm_args=-Xmx4g\n",
         "startup --host_jvm_args=-Dnote=-Xmx4g\n",
     ] {
-        assert!(slot_policy(rc, &[]).slot_heap_arg.is_some(), "{rc}");
+        assert!(!slot_policy(rc, &[]).slot_heap_args.is_empty(), "{rc}");
     }
-    assert!(
-        slot_policy("", &[("JAVA_TOOL_OPTIONS", "-Xms1g")])
-            .slot_heap_arg
-            .is_some()
+    assert_ne!(
+        slot_policy("", &[("JAVA_TOOL_OPTIONS", "-Xms1g")]).slot_heap_args,
+        Vec::<String>::new()
     );
 }
 
 #[test]
 fn no_slot_idle_means_no_heap_flag() {
     let policy = BazelRcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
-    assert_eq!(policy.slot_heap_arg, None);
+    assert_eq!(policy.slot_heap_args, Vec::<String>::new());
+    assert_eq!(policy.slot_worker_mb, None);
+}
+
+fn worker_limit(policy: &BazelRcPolicy, user: &[&str]) -> Option<String> {
+    let tokens: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
+    policy
+        .verb_options("build", None, &tokens)
+        .into_iter()
+        .find(|option| option.starts_with(WORKER_LIMIT_FLAG))
+}
+
+#[test]
+fn a_slot_sets_its_worker_limit_unless_the_user_does() {
+    let expected = slot_pool::available_memory()
+        .map(|total| LANE.worker_mb(total))
+        .map(|limit| format!("{WORKER_LIMIT_FLAG}={limit}"));
+    for rc in [
+        "",
+        "build --experimental_total_worker_memory_limit_mb=4096\n",
+    ] {
+        assert_eq!(worker_limit(&slot_policy(rc, &[]), &[]), expected, "{rc}");
+    }
+    for rc in [
+        "build --experimental_total_worker_memory_limit_mb=1536\n",
+        "common --experimental_total_worker_memory_limit_mb 1536\n",
+    ] {
+        assert_eq!(worker_limit(&slot_policy(rc, &[]), &[]), None, "{rc}");
+    }
+    let user = ["--experimental_total_worker_memory_limit_mb=512"];
+    assert_eq!(worker_limit(&slot_policy("", &[]), &user), None);
 }
 
 fn contents_flag() -> String {
@@ -1664,4 +1694,22 @@ fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
         policy.verb_options("query", None, &[]),
         Vec::<String>::new()
     );
+}
+
+#[test]
+fn dev_shm_hosts_the_sandbox_only_when_the_lane_share_has_room() {
+    let mut policy = Machine::local().policy();
+    policy.sandbox_base = Some("/dev/shm".to_owned());
+    let options =
+        |memory_mb: u64| policy.verb_options("test", Some(&LocalShare::new(4, memory_mb)), &[]);
+    let roomy = options(3u64 << 10u32);
+    assert!(roomy.contains(&"--sandbox_base=/dev/shm".to_owned()));
+    assert!(roomy.contains(&"--local_resources=memory=1024".to_owned()));
+    let tight = options((3u64 << 10u32) - 1);
+    assert!(
+        !tight
+            .iter()
+            .any(|option| option.starts_with("--sandbox_base"))
+    );
+    assert!(tight.contains(&"--local_resources=memory=3071".to_owned()));
 }

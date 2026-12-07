@@ -585,7 +585,7 @@ fn share_shrinks_when_another_slot_is_taken() {
     });
 }
 
-fn counted_scan(_: u64, _: bool) -> Vec<Hold> {
+fn counted_scan(_: u64, _: bool, _: u64) -> Vec<Hold> {
     SCANS.store(
         SCANS.load(Ordering::SeqCst).saturating_add(1),
         Ordering::SeqCst,
@@ -621,10 +621,14 @@ fn a_gate_scans_the_servers_once() {
 }
 
 #[test]
-fn three_cold_lanes_leave_room_for_their_heaps() {
+fn three_cold_lanes_leave_room_for_their_heaps_and_workers() {
     let memory = 30u64 << 30i32;
     let usable = usable_memory(memory, 0);
-    let heap = lane_heap(memory, 16, BYTES_PER_SLOT);
+    let heap = lane_hold(memory, 16, BYTES_PER_SLOT);
+    assert_eq!(
+        heap,
+        lane_heap(memory, 16, BYTES_PER_SLOT) + lane_workers(memory, 16, BYTES_PER_SLOT)
+    );
     let own = Path::new("/w/a");
     let others = [Some(PathBuf::from("/w/b")), None];
     let serving = |bytes: u64, workspace: &str| Hold {
@@ -742,10 +746,10 @@ fn rules_dx_gate_spans_the_whole_pool() {
     );
     assert_eq!(gate.count, 2);
     assert_eq!(gate.pool, 3);
-    assert_eq!(gate.slot_bytes, 6 << 30i32);
+    assert_eq!(gate.slot_bytes, (5 << 30i32) + (1_792 << 20i32));
     let consumer = gate_on_host(Path::new("/ws"), &get, false, BuildSlots::Auto).expect("gate");
     assert_eq!((consumer.count, consumer.pool), (3, 3));
-    assert_eq!(consumer.slot_bytes, 6 << 30i32);
+    assert_eq!(consumer.slot_bytes, (5 << 30i32) + (1_792 << 20i32));
     let narrow = Gate::new(PathBuf::from("/slots"), 3, "r".to_owned(), false).reserving(1);
     assert_eq!(narrow.pool, 3);
 }
@@ -988,10 +992,11 @@ fn slot_runner_passes_the_share_to_children() {
         own: 0,
         resources: Resources {
             cpus: 7,
-            heap: 4367 << 20i32,
+            lane: 4367 << 20i32,
             memory: 8 << 30,
             reserved: 0,
-            scan: |_, _| Vec::new(),
+            scan: |_, _, _| Vec::new(),
+            workers: 0,
         },
         scanned: Arc::default(),
         workspace: PathBuf::from("env"),

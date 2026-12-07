@@ -31,9 +31,15 @@ pub struct Limits {
     pub total: u64,
     /// Memory the servers and actions share.
     pub usable: u64,
+    /// Persistent worker memory of each server.
+    pub workers: u64,
 }
 
 impl Limits {
+    const fn lane(&self) -> u64 {
+        self.heap.saturating_add(self.workers)
+    }
+
     /// Sizes the slots from the setting and the memory of the host, or None when the setting leaves no room.
     #[must_use]
     #[inline]
@@ -46,13 +52,15 @@ impl Limits {
     ) -> Option<Self> {
         let sizing = super::sizing(setting, memory, cpus, reserved, lane_bytes)?;
         let heap = super::lane_heap(memory, cpus, lane_bytes);
+        let workers = super::lane_workers(memory, cpus, lane_bytes);
         Some(Self {
-            free: heap.saturating_add(HEADROOM),
+            free: heap.saturating_add(workers).saturating_add(HEADROOM),
             heap,
             nested: reserved > 0,
             servers: sizing.count,
             total: memory,
             usable: super::usable_memory(memory, reserved),
+            workers,
         })
     }
 }
@@ -202,14 +210,14 @@ fn seconds(time: SystemTime) -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-pub(crate) fn server_hold(machine: &dyn Machine, server: &Server, total: u64) -> u64 {
+pub(crate) fn server_hold(machine: &dyn Machine, server: &Server, total: u64, workers: u64) -> u64 {
     let idle = machine.idle(server);
     let footprint = if idle == Some(true) {
         machine.footprint(server)
     } else {
         0
     };
-    host::hold(server, total, idle, footprint)
+    host::hold(server, total, idle, footprint).saturating_add(workers)
 }
 
 fn free_after_growth(
@@ -282,18 +290,18 @@ pub fn admit(
             .filter(|server| machine.idle(server) == Some(false))
             .count()
             .saturating_add(pending.len());
-        let free = free_after_growth(machine, &counted, pending.len(), limits.heap);
+        let free = free_after_growth(machine, &counted, pending.len(), limits.lane());
         let held = counted
             .iter()
-            .map(|server| server_hold(machine, server, limits.total))
+            .map(|server| server_hold(machine, server, limits.total, limits.workers))
             .fold(0, u64::saturating_add)
             .saturating_add(
                 limits
-                    .heap
+                    .lane()
                     .saturating_mul(u64::try_from(pending.len()).unwrap_or(u64::MAX)),
             );
         let fits = busy < limits.servers
-            && held.saturating_add(limits.heap).saturating_add(HEADROOM) <= limits.usable
+            && held.saturating_add(limits.lane()).saturating_add(HEADROOM) <= limits.usable
             && free.is_none_or(|bytes| bytes >= limits.free);
         let alone = servers.is_empty() && pending.is_empty();
         if !(alone || fits || reaped_this_poll) {
@@ -381,6 +389,7 @@ mod tests {
         servers: 3,
         total: 32 * GIB,
         usable: 40 * GIB,
+        workers: 0,
     };
 
     type Listed = Vec<(Server, u64)>;
@@ -530,15 +539,17 @@ mod tests {
         let lane = super::super::BYTES_PER_SLOT;
         let auto = Limits::new(BuildSlots::Auto, 30 * GIB, 16, 6 * GIB, lane).unwrap();
         assert_eq!(
-            (auto.servers, auto.heap, auto.free, auto.usable, auto.nested),
-            (2, 6 * GIB, 8 * GIB, 20 * GIB + GIB / 4, true)
+            (auto.servers, auto.heap, auto.workers, auto.free),
+            (2, 5 * GIB, 1_792u64 << 20u32, 8_960u64 << 20u32)
         );
+        assert_eq!((auto.usable, auto.nested), (20 * GIB + GIB / 4, true));
         let two = num::NonZeroUsize::new(2).unwrap();
         let count = Limits::new(BuildSlots::Count(two), 64 * GIB, 16, 0, lane).unwrap();
         assert_eq!(
             (count.servers, count.heap, count.usable, count.nested),
             (2, 8 * GIB, 56 * GIB, false)
         );
+        assert_eq!(count.workers, 2_867u64 << 20u32);
         let one = num::NonZeroUsize::new(1).unwrap();
         let single = Limits::new(BuildSlots::Count(one), 30 * GIB, 16, 6 * GIB, lane).unwrap();
         assert_eq!((single.servers, single.heap), (1, auto.heap));
@@ -571,6 +582,29 @@ mod tests {
         )]);
         let fits = run_with(&room, &dir, "/w/d", roomy, WAIT, &mut || 0);
         assert_eq!(fits, (Ok(()), String::new()));
+    }
+
+    #[test]
+    fn each_server_and_the_new_one_hold_their_workers() {
+        let scratch = dx_test_scratch::scratch("dx-admit-workers-").unwrap();
+        let dir = |name: &str| scratch.path().join(name);
+        let servers = || {
+            vec![
+                capped(1, "/w/b", 16 * GIB, None),
+                capped(2, "/w/c", 16 * GIB, None),
+            ]
+        };
+        let bare = Fake::new(vec![(Some(30 * GIB), servers())]);
+        let fits = run_with(&bare, &dir("bare"), "/w/a", LIMITS, WAIT, &mut || 0);
+        assert_eq!(fits, (Ok(()), String::new()));
+        let working = Limits {
+            workers: 2 * GIB,
+            ..LIMITS
+        };
+        let mut full = Fake::new(vec![(Some(30 * GIB), servers())]);
+        full.stop_after = Some(1);
+        let waits = run_with(&full, &dir("full"), "/w/a", working, WAIT, &mut || 0);
+        assert_eq!(waits.0, Err(15i32));
     }
 
     #[test]

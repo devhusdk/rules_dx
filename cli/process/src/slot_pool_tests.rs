@@ -206,20 +206,25 @@ fn budget(gib: u64, cpus: u64, with_nested: bool, setting: Option<usize>) -> Bud
 }
 
 #[test]
-fn the_budget_splits_memory_into_lanes_and_heaps() {
-    for (gib, cpus, nested, usable_mib, lanes, heap) in [
-        (16u64, 8u64, false, 14_336u64, 1usize, 8u64),
-        (16, 8, true, 8_192, 1, 6),
-        (30, 16, false, 26_880, 3, 6),
-        (30, 16, true, 20_736, 2, 6),
-        (64, 16, false, 57_344, 4, 8),
-        (64, 16, true, 51_200, 4, 7),
+fn the_budget_splits_memory_into_lanes_heaps_and_workers() {
+    for (gib, cpus, nested, usable_mib, lanes, heap, workers) in [
+        (16u64, 8u64, false, 14_336u64, 1usize, 8u64, 2_867u64),
+        (16, 8, true, 8_192, 1, 5, 1_638),
+        (30, 16, false, 26_880, 3, 5, 1_792),
+        (30, 16, true, 20_736, 2, 6, 2_073),
+        (64, 16, false, 57_344, 4, 8, 2_867),
+        (64, 16, true, 51_200, 4, 7, 2_560),
     ] {
         let got = budget(gib, cpus, nested, None);
         assert_eq!(
-            (got.usable >> 20i32, got.lanes, got.heap_gib),
-            (usable_mib, lanes, heap),
+            (got.usable >> 20i32, got.lanes, got.heap_gib, got.worker_mb),
+            (usable_mib, lanes, heap, workers),
             "{gib} GiB, {cpus} cpus, nested {nested}"
+        );
+        let lane = got.heap_bytes() + got.worker_bytes();
+        assert!(
+            lane.saturating_mul(u64::try_from(lanes).unwrap()) <= got.usable,
+            "{gib} GiB"
         );
     }
 }
@@ -272,10 +277,19 @@ fn a_smaller_lane_runs_more_lanes_with_smaller_heaps() {
 }
 
 #[test]
-fn the_heap_flag_is_whole_gib() {
+fn the_heap_flag_is_whole_gib_and_returns_unused_heap() {
+    let args = Lane::new(900, 16, BYTES_PER_SLOT).heap_args(Some(64 * GIB));
     assert_eq!(
-        Lane::new(900, 16, BYTES_PER_SLOT).heap_arg(Some(64 * GIB)),
-        "--host_jvm_args=-Xmx8g".to_owned()
+        args.first().map(String::as_str),
+        Some("--host_jvm_args=-Xmx8g")
+    );
+    assert_eq!(
+        args.get(1..),
+        Some(&HEAP_RETURN_ARGS.map(str::to_owned)[..])
+    );
+    assert_eq!(
+        Lane::new(900, 16, BYTES_PER_SLOT).worker_mb(30 * GIB),
+        1_792
     );
     assert_eq!(
         slot_heap_gib(None, 16, BYTES_PER_SLOT),
@@ -286,7 +300,7 @@ fn the_heap_flag_is_whole_gib() {
 #[test]
 fn the_heap_ignores_the_lane_setting_and_the_nested_reserve() {
     assert_eq!(budget(30, 16, false, Some(1)).heap_gib, 15);
-    assert_eq!(slot_heap_gib(Some(30 * GIB), 16, BYTES_PER_SLOT), 6);
+    assert_eq!(slot_heap_gib(Some(30 * GIB), 16, BYTES_PER_SLOT), 5);
     assert_eq!(budget(64, 16, true, None).heap_gib, 7);
     assert_eq!(slot_heap_gib(Some(64 * GIB), 16, BYTES_PER_SLOT), 8);
 }

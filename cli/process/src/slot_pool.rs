@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 /// Max heap gib.
 pub const MAX_HEAP_GIB: u64 = 18;
 
-/// Min heap gib.
-pub const MIN_HEAP_GIB: u64 = 6;
+/// Min heap gib, 1.5 times the 3.4 GiB live heap of a `//...` analysis.
+pub const MIN_HEAP_GIB: u64 = 5;
 
 /// Unknown memory heap gib.
 pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
@@ -33,6 +33,13 @@ const MIN_OS_RESERVE: u64 = 2 << 30i32;
 const MAX_OS_RESERVE: u64 = 8 << 30i32;
 
 const CPUS_PER_SLOT: u64 = 4;
+
+/// JVM flags that make a lane's Bazel server return unused heap soon after a build.
+pub const HEAP_RETURN_ARGS: [&str; 3] = [
+    "--host_jvm_args=-XX:MinHeapFreeRatio=10",
+    "--host_jvm_args=-XX:MaxHeapFreeRatio=15",
+    "--host_jvm_args=-XX:G1PeriodicGCInterval=30000",
+];
 
 /// Reserve.
 #[derive(Debug, Default)]
@@ -54,6 +61,8 @@ pub struct Budget {
     pub lanes: usize,
     /// Usable bytes.
     pub usable: u64,
+    /// Persistent worker memory limit of each lane, in MiB.
+    pub worker_mb: u64,
 }
 
 impl Budget {
@@ -79,6 +88,7 @@ impl Budget {
                 heap_gib: UNKNOWN_MEMORY_HEAP_GIB,
                 lanes: setting.map_or(1, NonZeroUsize::get),
                 usable: 0,
+                worker_mb: 0,
             };
         };
         let usable = usable_memory(memory, nested);
@@ -93,16 +103,25 @@ impl Budget {
             },
             NonZeroUsize::get,
         );
-        let heap_bytes = usable
-            .saturating_mul(3)
-            .checked_div(5)
-            .and_then(|share| share.checked_div(u64::try_from(lanes).unwrap_or(u64::MAX)))
-            .unwrap_or(0);
+        let fifths = |parts: u64| {
+            usable
+                .saturating_mul(parts)
+                .checked_div(5)
+                .and_then(|share| share.checked_div(u64::try_from(lanes).unwrap_or(u64::MAX)))
+                .unwrap_or(0)
+        };
         Self {
-            heap_gib: (heap_bytes >> 30i32).clamp(MIN_HEAP_GIB, MAX_HEAP_GIB),
+            heap_gib: (fifths(3) >> 30i32).clamp(MIN_HEAP_GIB, MAX_HEAP_GIB),
             lanes,
             usable,
+            worker_mb: fifths(1) >> 20i32,
         }
+    }
+    /// Worker bytes.
+    #[must_use]
+    #[inline]
+    pub const fn worker_bytes(&self) -> u64 {
+        self.worker_mb.saturating_mul(1 << 20i32)
     }
 }
 
@@ -119,11 +138,13 @@ pub struct Lane {
 }
 
 impl Lane {
-    /// Heap arg.
+    /// Heap args.
     #[must_use]
     #[inline]
-    pub fn heap_arg(&self, memory: Option<u64>) -> String {
-        slot_heap_arg(memory, self.cpus, self.lane_bytes)
+    pub fn heap_args(&self, memory: Option<u64>) -> Vec<String> {
+        let mut args = vec![slot_heap_arg(memory, self.cpus, self.lane_bytes)];
+        args.extend(HEAP_RETURN_ARGS.map(str::to_owned));
+        args
     }
 
     /// New.
@@ -135,6 +156,12 @@ impl Lane {
             idle_secs,
             lane_bytes,
         }
+    }
+    /// Persistent worker memory limit in MiB for a machine with `total` bytes.
+    #[must_use]
+    #[inline]
+    pub fn worker_mb(&self, total: u64) -> u64 {
+        slot_budget(Some(total), self.cpus, self.lane_bytes).worker_mb
     }
 }
 
@@ -149,11 +176,18 @@ pub fn usable_memory(total: u64, nested: u64) -> u64 {
     total.saturating_sub(reserve).saturating_sub(nested)
 }
 
+/// Slot budget, from the automatic lanes and no nested reserve.
+#[must_use]
+#[inline]
+pub fn slot_budget(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> Budget {
+    Budget::new(memory, cpus, 0, lane_bytes, None)
+}
+
 /// Slot heap gib, from the automatic lanes and no nested reserve.
 #[must_use]
 #[inline]
 pub fn slot_heap_gib(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> u64 {
-    Budget::new(memory, cpus, 0, lane_bytes, None).heap_gib
+    slot_budget(memory, cpus, lane_bytes).heap_gib
 }
 
 /// Slot heap arg.

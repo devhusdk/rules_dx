@@ -33,8 +33,8 @@ use dx_path::nested_bazel;
 use dx_process::rc;
 pub use dx_process::slot_pool::{
     BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, Lane, MAX_SLOTS, available_memory, cgroup_limit_in,
-    lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_heap_gib, slot_path, slots_dir,
-    usable_memory,
+    lock_slot, parse_cgroup_limit, parse_meminfo, slot_budget, slot_count, slot_heap_gib,
+    slot_path, slots_dir, usable_memory,
 };
 use dx_worktree::host::{self, Host, SYSTEM, Server};
 use dx_worktree::pool::lease_for_dir;
@@ -110,16 +110,19 @@ impl ShareSizing {
         let others = held_lanes(&self.dir, self.indices.iter().copied(), self.own);
         let Resources {
             cpus,
-            heap,
+            lane,
             memory,
             reserved,
             scan,
+            workers,
         } = self.resources;
-        let scanned = self.scanned.get_or_init(|| scan(memory, reserved > 0));
+        let scanned = self
+            .scanned
+            .get_or_init(|| scan(memory, reserved > 0, workers));
         local_share(
             cpus,
             usable_memory(memory, reserved),
-            lane_holds(scanned, &self.workspace, &others, heap),
+            lane_holds(scanned, &self.workspace, &others, lane),
             others.len().saturating_add(1),
         )
     }
@@ -564,10 +567,11 @@ impl HostResources {
 #[derive(Clone, Copy, Debug)]
 struct Resources {
     cpus: u64,
-    heap: u64,
+    lane: u64,
     memory: u64,
     reserved: u64,
-    scan: fn(u64, bool) -> Vec<Hold>,
+    scan: fn(u64, bool, u64) -> Vec<Hold>,
+    workers: u64,
 }
 
 impl Gate {
@@ -636,20 +640,21 @@ impl Gate {
         let reclaim_in = workspace.to_path_buf();
         let admission = admit::Limits::new(setting, memory, cpus, reserved, per_slot)
             .map(|limits| (workspace.to_path_buf(), limits));
-        let heap = lane_heap(memory, cpus, per_slot);
+        let lane = lane_hold(memory, cpus, per_slot);
         Some(Self {
             admission,
             resources: Some(Resources {
                 cpus,
-                heap,
+                lane,
                 memory,
                 reserved,
                 scan: live_holds,
+                workers: lane_workers(memory, cpus, per_slot),
             }),
             warm,
             ..Self::new(dir, count, workspace.display().to_string(), json)
                 .reserving(pool)
-                .slot_memory(heap)
+                .slot_memory(lane)
                 .with_pressure(Arc::new(HostPressure::new(LOW_AVAILABLE)))
                 .reclaiming(move || dx_worktree::reclaim_for_build(&reclaim_in))
                 .reaping(move |workspaces, target| {
@@ -783,10 +788,11 @@ impl Gate {
         Self {
             resources: Some(Resources {
                 cpus,
-                heap: 0,
+                lane: 0,
                 memory,
                 reserved,
-                scan: |_, _| Vec::new(),
+                scan: |_, _, _| Vec::new(),
+                workers: 0,
             }),
             ..self
         }
@@ -1242,6 +1248,14 @@ pub(crate) fn lane_heap(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
     slot_heap_gib(Some(memory), cpus, lane_bytes).saturating_mul(1 << 30)
 }
 
+pub(crate) fn lane_workers(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
+    slot_budget(Some(memory), cpus, lane_bytes).worker_bytes()
+}
+
+pub(crate) fn lane_hold(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
+    lane_heap(memory, cpus, lane_bytes).saturating_add(lane_workers(memory, cpus, lane_bytes))
+}
+
 #[must_use]
 pub(crate) fn parse_slot_memory(value: &str) -> Option<u64> {
     let value = value.trim().to_ascii_lowercase();
@@ -1373,13 +1387,13 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
     })
 }
 
-fn live_holds(total: u64, skip_nested: bool) -> Vec<Hold> {
+fn live_holds(total: u64, skip_nested: bool, workers: u64) -> Vec<Hold> {
     let machine = admit::SystemMachine;
     admit::Machine::servers(&machine)
         .into_iter()
         .filter(|server| !(skip_nested && host::nested(server)))
         .map(|server| Hold {
-            bytes: admit::server_hold(&machine, &server, total),
+            bytes: admit::server_hold(&machine, &server, total, workers),
             workspace: server.workspace,
         })
         .collect()
@@ -1390,7 +1404,7 @@ pub(crate) fn lane_holds(
     scanned: &[Hold],
     own: &Path,
     others: &[Option<PathBuf>],
-    heap: u64,
+    per_lane: u64,
 ) -> u64 {
     let has_server = |lane: &Path| {
         scanned.iter().any(|hold| {
@@ -1411,8 +1425,8 @@ pub(crate) fn lane_holds(
     let cold = others
         .iter()
         .filter(|lane| !lane.as_deref().is_some_and(has_server))
-        .map(|_| heap);
-    iter::once(heap)
+        .map(|_| per_lane);
+    iter::once(per_lane)
         .chain(servers)
         .chain(cold)
         .fold(0, u64::saturating_add)
@@ -1448,10 +1462,10 @@ pub fn share_report(
     let size = sizing(setting, memory, cpus, reserved, lane_bytes)?;
     let others = held_lanes(&dir, 0..size.count, usize::MAX);
     let holds = lane_holds(
-        &live_holds(memory, reserved > 0),
+        &live_holds(memory, reserved > 0, lane_workers(memory, cpus, lane_bytes)),
         workspace,
         &others,
-        lane_heap(memory, cpus, lane_bytes),
+        lane_hold(memory, cpus, lane_bytes),
     );
     Some(ShareReport {
         held: others.len(),

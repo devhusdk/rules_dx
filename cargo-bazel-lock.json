@@ -1,5 +1,5 @@
 {
-  "checksum": "5fa54aae1b8776f9ef9353b8b663790cb8f60eaba5ec4510f291751a891559d1",
+  "checksum": "a8cc126185510ee3adee581878a0a20705619e242254da93553726daeda16b00",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -3706,12 +3706,24 @@
       "common_attrs": {
         "deps_dev": [
           {
+            "id": "configparser 3.3.0",
+            "target": "configparser"
+          },
+          {
             "id": "serde_json 1.0.157",
             "target": "serde_json"
           },
           {
+            "id": "shlex 2.0.1",
+            "target": "shlex"
+          },
+          {
             "id": "starlark_syntax 0.14.2",
             "target": "starlark_syntax"
+          },
+          {
+            "id": "toml 1.1.6+spec-1.1.0",
+            "target": "toml"
           },
           {
             "id": "yaml_serde 0.10.7",
@@ -4475,6 +4487,35 @@
         }
       ],
       "version": "0.0.0"
+    },
+    "configparser 3.3.0": {
+      "common_attrs": {
+        "edition": "2024"
+      },
+      "library_target_name": "configparser",
+      "license": "MIT OR LGPL-3.0-or-later",
+      "license_file": "LICENSE-LGPL",
+      "license_ids": [
+        "LGPL-3.0",
+        "MIT"
+      ],
+      "name": "configparser",
+      "package_url": "https://github.com/QEDK/configparser-rs",
+      "repository": {
+        "Http": {
+          "sha256": "031ad3d167622974ed636505ae4556267ed4aa2aea0464122fa6bc9698a32825",
+          "url": "https://static.crates.io/crates/configparser/3.3.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "configparser",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "3.3.0"
     },
     "console 0.16.6": {
       "common_attrs": {
@@ -34464,9 +34505,11 @@
   ],
   "direct_dev_deps": [
     "assert_cmd 2.2.2",
+    "configparser 3.3.0",
     "insta 1.48.0",
     "predicates 3.1.4",
     "proptest 1.11.0",
+    "shlex 2.0.1",
     "tokio 1.54.1"
   ],
   "workspace_members": {

@@ -1,9 +1,19 @@
 """Settings the llvm runtime transitions reset to their defaults, and a value targets carry for each, since no runtime reads them."""
 
+load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
+def runtime_reset_scala(version, versions, carried):
+    """Returns the Scala version entry, empty when no second version exists to carry."""
+    others = [other for other in versions if other != version]
+    if not others:
+        return {}
+    return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
+
 RUNTIME_RESET_SETTINGS = {
-    Label("//config:tool_govet"): str(Label(TOOL_DEFAULTS["tool_govet"])),
+    Label("//config:" + name): str(Label(default))
+    for name, default in TOOL_DEFAULTS.items()
+} | {
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "",
     Label("//cuda:gpu_driver"): "",
@@ -25,6 +35,8 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_ocaml//cfg/ns:submodules"): [],
     Label("@rules_ocaml//toolchain:toolchain"): "ocamlopt.opt",
     Label("@rules_py//py/private/interpreter:python_version"): "",
+    Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
+    Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): [],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
@@ -32,10 +44,12 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
     Label("//rust/private/toolchain:test_browser"): "chrome",
     Label("//zig/private/toolchain:mode"): "auto",
-}
+} | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
 
 RUNTIME_RESET_CARRIED = {
-    Label("//config:tool_govet"): str(Label("//go/private/tools/analysis/dx_go:dx_govet")),
+    Label("//config:" + name): str(Label("//config:off_tool"))
+    for name in TOOL_DEFAULTS
+} | {
     Label("//config:workspace"): str(Label("//.dx:policy")),
     Label("//cuda:gpu_compute_capability"): "12.0",
     Label("//cuda:gpu_driver"): "13.4",
@@ -57,6 +71,8 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_ocaml//cfg/ns:submodules"): [str(Label("//ocaml/tests/fixtures/runtime:greet"))],
     Label("@rules_ocaml//toolchain:toolchain"): "ocamlc.opt",
     Label("@rules_py//py/private/interpreter:python_version"): "3.13",
+    Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
+    Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
@@ -64,4 +80,4 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
     Label("//rust/private/toolchain:test_browser"): "firefox",
     Label("//zig/private/toolchain:mode"): "release_fast",
-}
+} | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)

@@ -10,6 +10,8 @@ use dx_os_sys::process::acts_for;
 use dx_path::lookup;
 use dx_process::rc;
 use dx_process_core::procs;
+#[cfg(target_os = "linux")]
+use std::collections::HashSet;
 use std::env;
 #[cfg(target_os = "linux")]
 use std::ffi::OsStr;
@@ -539,7 +541,10 @@ impl Host for System {
 
     #[inline]
     fn server_footprint(&self, server: &Server) -> u64 {
-        server.rss_bytes.saturating_add(swap_bytes(server.pid))
+        server
+            .rss_bytes
+            .saturating_add(swap_bytes(server.pid))
+            .saturating_add(descendant_bytes(Path::new("/proc"), server.pid))
     }
 
     #[inline]
@@ -1034,11 +1039,57 @@ fn du_bytes(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<u64> {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn parse_vm_swap(status: &str) -> Option<u64> {
-    let line = status
-        .lines()
-        .find_map(|line| line.strip_prefix("VmSwap:"))?;
+    status_bytes(status, "VmSwap:")
+}
+
+#[cfg(target_os = "linux")]
+fn status_bytes(status: &str, field: &str) -> Option<u64> {
+    let line = status.lines().find_map(|line| line.strip_prefix(field))?;
     let kib = line.split_whitespace().next()?.parse::<u64>().ok()?;
     Some(kib.saturating_mul(1024))
+}
+
+/// Resident and swapped bytes of every process below `pid`, such as a server's persistent workers.
+#[cfg(target_os = "linux")]
+pub(crate) fn descendant_bytes(proc_root: &Path, pid: u32) -> u64 {
+    let mut seen = HashSet::new();
+    let mut pending = child_pids(proc_root, pid);
+    let mut total = 0u64;
+    while let Some(child) = pending.pop() {
+        if !seen.insert(child) {
+            continue;
+        }
+        let status = fs::read_to_string(proc_root.join(child.to_string()).join("status"));
+        let bytes = status.ok().map_or(0, |text| {
+            status_bytes(&text, "VmRSS:")
+                .unwrap_or(0)
+                .saturating_add(status_bytes(&text, "VmSwap:").unwrap_or(0))
+        });
+        total = total.saturating_add(bytes);
+        pending.extend(child_pids(proc_root, child));
+    }
+    total
+}
+
+#[cfg(not(target_os = "linux"))]
+const fn descendant_bytes(_proc_root: &Path, _pid: u32) -> u64 {
+    0
+}
+
+#[cfg(target_os = "linux")]
+fn child_pids(proc_root: &Path, pid: u32) -> Vec<u32> {
+    let Ok(tasks) = fs::read_dir(proc_root.join(pid.to_string()).join("task")) else {
+        return Vec::new();
+    };
+    tasks
+        .flatten()
+        .filter_map(|task| fs::read_to_string(task.path().join("children")).ok())
+        .flat_map(|text| {
+            text.split_whitespace()
+                .filter_map(|word| word.parse::<u32>().ok())
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 pub(crate) fn shutdown_argv(
@@ -2706,6 +2757,33 @@ mod tests {
             parse_vm_swap("VmSwap:\t18446744073709551615 kB\n"),
             Some(u64::MAX)
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_server_footprint_counts_every_process_below_it() {
+        let scratch = dx_test_scratch::scratch("dx-wt-tree-").unwrap();
+        let root = scratch.path();
+        let process = |pid: u32, tasks: &[(u32, &str)], status: &str| {
+            for &(tid, children) in tasks {
+                let task = root.join(format!("{pid}/task/{tid}"));
+                fs::create_dir_all(&task).expect("task");
+                fs::write(task.join("children"), children).expect("children");
+            }
+            fs::create_dir_all(root.join(pid.to_string())).expect("pid");
+            fs::write(root.join(format!("{pid}/status")), status).expect("status");
+        };
+        process(
+            10,
+            &[(10, ""), (11, "20 "), (12, "21")],
+            "VmRSS:\t9999 kB\n",
+        );
+        process(20, &[(20, "30")], "VmRSS:\t100 kB\nVmSwap:\t10 kB\n");
+        process(21, &[(21, "")], "VmRSS:\t200 kB\n");
+        process(30, &[(30, "")], "VmRSS:\t1 kB\nVmSwap:\t2 kB\n");
+        assert_eq!(descendant_bytes(root, 10), 313 * 1024);
+        assert_eq!(descendant_bytes(root, 21), 0);
+        assert_eq!(descendant_bytes(root, 99), 0);
     }
 
     #[cfg(target_os = "linux")]

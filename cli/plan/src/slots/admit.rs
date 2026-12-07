@@ -42,12 +42,19 @@ impl Limits {
     }
 
     /// Sizes the slots from the setting and the memory of the host, or None when the setting leaves no room.
+    /// `user_workers` is the worker memory limit the user sets, in bytes.
     #[must_use]
     #[inline]
-    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, lane_bytes: u64) -> Option<Self> {
+    pub fn new(
+        setting: BuildSlots,
+        memory: u64,
+        reserved: u64,
+        lane_bytes: u64,
+        user_workers: Option<u64>,
+    ) -> Option<Self> {
         let sizing = super::sizing(setting, memory, reserved, lane_bytes)?;
         let heap = super::lane_heap(memory, lane_bytes);
-        let workers = super::lane_workers(memory, lane_bytes);
+        let workers = user_workers.unwrap_or_else(|| super::lane_workers(memory, lane_bytes));
         Some(Self {
             free: heap.saturating_add(workers).saturating_add(HEADROOM),
             heap,
@@ -64,7 +71,7 @@ impl Limits {
 pub trait Machine {
     /// Returns how long ago the server started, if known.
     fn age(&self, server: &Server) -> Option<Duration>;
-    /// Returns the memory the server holds.
+    /// Returns the memory the server and its child processes hold.
     fn footprint(&self, server: &Server) -> u64;
     /// Returns whether the server is idle, if known.
     fn idle(&self, server: &Server) -> Option<bool>;
@@ -548,23 +555,28 @@ mod tests {
     fn limits_follow_the_budget_and_the_setting() {
         use core::num;
         let lane = super::super::BYTES_PER_SLOT;
-        let auto = Limits::new(BuildSlots::Auto, 30 * GIB, 6 * GIB, lane).unwrap();
+        let auto = Limits::new(BuildSlots::Auto, 30 * GIB, 6 * GIB, lane, None).unwrap();
         assert_eq!(
             (auto.servers, auto.heap, auto.workers, auto.free),
             (2, 5 * GIB, 1_792u64 << 20u32, 8_960u64 << 20u32)
         );
         assert_eq!((auto.usable, auto.nested), (20 * GIB + GIB / 4, true));
         let two = num::NonZeroUsize::new(2).unwrap();
-        let count = Limits::new(BuildSlots::Count(two), 64 * GIB, 0, lane).unwrap();
+        let count = Limits::new(BuildSlots::Count(two), 64 * GIB, 0, lane, None).unwrap();
         assert_eq!(
             (count.servers, count.heap, count.usable, count.nested),
             (2, 5 * GIB, 56 * GIB, false)
         );
         assert_eq!(count.workers, 1_638u64 << 20u32);
         let one = num::NonZeroUsize::new(1).unwrap();
-        let single = Limits::new(BuildSlots::Count(one), 30 * GIB, 6 * GIB, lane).unwrap();
+        let single = Limits::new(BuildSlots::Count(one), 30 * GIB, 6 * GIB, lane, None).unwrap();
         assert_eq!((single.servers, single.heap), (1, auto.heap));
-        assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, lane), None);
+        assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, lane, None), None);
+        let user = Limits::new(BuildSlots::Auto, 30 * GIB, 6 * GIB, lane, Some(GIB)).unwrap();
+        assert_eq!(
+            (user.workers, user.free),
+            (GIB, auto.free - auto.workers + GIB)
+        );
     }
 
     #[test]
@@ -631,8 +643,14 @@ mod tests {
     fn a_small_host_admits_beside_an_idle_server_at_once() {
         let scratch = dx_test_scratch::scratch("dx-admit-small-").unwrap();
         let dir = scratch.path().join("slots");
-        let limits = Limits::new(BuildSlots::Auto, 16 * GIB, 0, super::super::BYTES_PER_SLOT)
-            .expect("limits");
+        let limits = Limits::new(
+            BuildSlots::Auto,
+            16 * GIB,
+            0,
+            super::super::BYTES_PER_SLOT,
+            None,
+        )
+        .expect("limits");
         for pooled in [false, true] {
             let resting = (server(1, "/w/b", GIB), 3600);
             let mut fake = Fake::new(vec![(Some(14 * GIB), vec![resting])]);

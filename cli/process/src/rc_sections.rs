@@ -9,7 +9,9 @@ const MAX_CONFIG_DEPTH: usize = 32;
 
 const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
 
-pub(super) struct Line {
+/// One bazelrc line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
     command: String,
     config: Option<String>,
     tokens: Vec<String>,

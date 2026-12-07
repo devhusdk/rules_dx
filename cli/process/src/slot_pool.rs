@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// Max heap gib.
 pub const MAX_HEAP_GIB: u64 = 18;
 
-/// Min heap gib, 1.5 times the 3.4 GiB live heap of a `//...` analysis.
+/// Min heap gib.
 pub const MIN_HEAP_GIB: u64 = 5;
 
 /// Unknown memory heap gib.

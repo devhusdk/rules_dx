@@ -114,11 +114,8 @@ impl ShareSizing {
             memory,
             reserved,
             scan,
-            workers,
         } = self.resources;
-        let scanned = self
-            .scanned
-            .get_or_init(|| scan(memory, reserved > 0, workers));
+        let scanned = self.scanned.get_or_init(|| scan(memory, reserved > 0));
         local_share(
             cpus,
             usable_memory(memory, reserved),
@@ -570,8 +567,7 @@ struct Resources {
     lane: u64,
     memory: u64,
     reserved: u64,
-    scan: fn(u64, bool, u64) -> Vec<Hold>,
-    workers: u64,
+    scan: fn(u64, bool) -> Vec<Hold>,
 }
 
 impl Gate {
@@ -638,18 +634,23 @@ impl Gate {
             default_roots,
         });
         let reclaim_in = workspace.to_path_buf();
-        let admission = admit::Limits::new(setting, memory, reserved, per_slot)
+        let passthrough = tokenizer::tokenize(args)
+            .map(|tokens| tokens.passthrough)
+            .unwrap_or_default();
+        let user_workers = rc::user_worker_limit_mb(env_get, workspace, &read, &passthrough)
+            .map(|mb| mb.saturating_mul(1 << 20));
+        let admission = admit::Limits::new(setting, memory, reserved, per_slot, user_workers)
             .map(|limits| (workspace.to_path_buf(), limits));
-        let lane = lane_hold(memory, per_slot);
+        let lane = lane_heap(memory, per_slot)
+            .saturating_add(user_workers.unwrap_or_else(|| lane_workers(memory, per_slot)));
         Some(Self {
             admission,
             resources: Some(Resources {
                 cpus,
-                lane,
+                lane: lane_heap(memory, per_slot),
                 memory,
                 reserved,
                 scan: live_holds,
-                workers: lane_workers(memory, per_slot),
             }),
             warm,
             ..Self::new(dir, count, workspace.display().to_string(), json)
@@ -791,8 +792,7 @@ impl Gate {
                 lane: 0,
                 memory,
                 reserved,
-                scan: |_, _, _| Vec::new(),
-                workers: 0,
+                scan: |_, _| Vec::new(),
             }),
             ..self
         }
@@ -1245,10 +1245,6 @@ pub(crate) fn lane_workers(memory: u64, lane_bytes: u64) -> u64 {
     slot_budget(Some(memory), lane_bytes).worker_bytes()
 }
 
-pub(crate) fn lane_hold(memory: u64, lane_bytes: u64) -> u64 {
-    lane_heap(memory, lane_bytes).saturating_add(lane_workers(memory, lane_bytes))
-}
-
 #[must_use]
 pub(crate) fn parse_slot_memory(value: &str) -> Option<u64> {
     let value = value.trim().to_ascii_lowercase();
@@ -1379,13 +1375,14 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
     })
 }
 
-fn live_holds(total: u64, skip_nested: bool, workers: u64) -> Vec<Hold> {
+/// Live servers for share sizing. Worker memory is left out: workers draw from each lane's share.
+fn live_holds(total: u64, skip_nested: bool) -> Vec<Hold> {
     let machine = admit::SystemMachine;
     admit::Machine::servers(&machine)
         .into_iter()
         .filter(|server| !(skip_nested && host::nested(server)))
         .map(|server| Hold {
-            bytes: admit::server_hold(&machine, &server, total, workers),
+            bytes: admit::server_hold(&machine, &server, total, 0),
             workspace: server.workspace,
         })
         .collect()
@@ -1454,10 +1451,10 @@ pub fn share_report(
     let size = sizing(setting, memory, reserved, lane_bytes)?;
     let others = held_lanes(&dir, 0..size.count, usize::MAX);
     let holds = lane_holds(
-        &live_holds(memory, reserved > 0, lane_workers(memory, lane_bytes)),
+        &live_holds(memory, reserved > 0),
         workspace,
         &others,
-        lane_hold(memory, lane_bytes),
+        lane_heap(memory, lane_bytes),
     );
     Some(ShareReport {
         held: others.len(),

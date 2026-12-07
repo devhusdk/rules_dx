@@ -19,6 +19,7 @@ const SYSTEM_RC: &str = "/etc/bazel.bazelrc";
 const GIB: u64 = 1 << 30;
 
 const LANE: slot_pool::Lane = slot_pool::Lane::new(300, slot_pool::BYTES_PER_SLOT);
+const SLOT_MEMORY: Option<u64> = Some(64u64 << 30u32);
 
 const SHARE_4: LocalShare = LocalShare {
     cpus: 4,
@@ -394,6 +395,7 @@ fn local_policy() -> BazelRcPolicy {
         local_memory: VerbMask::ALL,
         profile_dir: None,
         rc_color: BazelRcColor::NONE,
+        rc_lines: Vec::new(),
         read_user_rc: true,
         remote_cache_read_only: false,
         sandbox_base: None,
@@ -1480,7 +1482,7 @@ fn no_downloader_config_is_none() {
 }
 
 fn slot_policy(rc: &str, env: &[(&str, &str)]) -> BazelRcPolicy {
-    BazelRcPolicy::from_env_in(
+    BazelRcPolicy::from_env_with(
         &|name| {
             env.iter()
                 .find(|entry| entry.0 == name)
@@ -1490,6 +1492,7 @@ fn slot_policy(rc: &str, env: &[(&str, &str)]) -> BazelRcPolicy {
         Path::new("/ws"),
         &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
         Some(LANE),
+        SLOT_MEMORY,
     )
 }
 
@@ -1515,38 +1518,42 @@ fn a_user_heap_in_a_startup_rc_line_wins() {
 }
 
 #[test]
-fn a_user_jvm_flag_drops_only_the_same_dx_flag() {
-    let ours = LANE.heap_args(slot_pool::available_memory());
+fn a_user_jvm_flag_drops_only_the_same_dx_flag_group() {
+    let ours = LANE.heap_args(SLOT_MEMORY);
     for (rc, dropped) in [
         (
             "startup --host_jvm_args=-XX:MinHeapFreeRatio=20\n",
-            "-XX:MinHeapFreeRatio=",
+            &["-XX:MinHeapFreeRatio=", "-XX:MaxHeapFreeRatio="][..],
+        ),
+        (
+            "startup --host_jvm_args=-XX:MaxHeapFreeRatio=90\n",
+            &["-XX:MinHeapFreeRatio=", "-XX:MaxHeapFreeRatio="][..],
         ),
         (
             "startup --host_jvm_args=-XX:G1PeriodicGCInterval=0\n",
-            "-XX:G1PeriodicGCInterval=",
+            &["-XX:G1PeriodicGCInterval="][..],
         ),
     ] {
         let expected: Vec<String> = ours
             .iter()
-            .filter(|arg| !arg.contains(dropped))
+            .filter(|arg| !dropped.iter().any(|flag| arg.contains(flag)))
             .cloned()
             .collect();
         assert_eq!(slot_policy(rc, &[]).slot_heap_args, expected, "{rc}");
-        assert_eq!(expected.len(), ours.len() - 1, "{rc}");
+        assert_eq!(expected.len(), ours.len() - dropped.len(), "{rc}");
     }
 }
 
 #[test]
 fn a_user_heap_in_the_jvm_environment_wins() {
-    let ours = LANE.heap_args(slot_pool::available_memory());
+    let ours = LANE.heap_args(SLOT_MEMORY);
     for name in ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"] {
         let policy = slot_policy("", &[(name, "-Dx=1 -Xmx2g")]);
         assert_eq!(policy.slot_heap_args, without_xmx(), "{name}");
         let ratio = slot_policy("", &[(name, "-XX:MaxHeapFreeRatio=30")]);
         let kept: Vec<String> = ours
             .iter()
-            .filter(|arg| !arg.contains("MaxHeapFreeRatio"))
+            .filter(|arg| !arg.contains("HeapFreeRatio"))
             .cloned()
             .collect();
         assert_eq!(ratio.slot_heap_args, kept, "{name}");
@@ -1566,7 +1573,7 @@ fn other_jvm_args_and_build_lines_leave_the_slot_heap_ours() {
     }
     assert_eq!(
         slot_policy("", &[("JAVA_TOOL_OPTIONS", "-Xms1g")]).slot_heap_args,
-        LANE.heap_args(slot_pool::available_memory())
+        LANE.heap_args(SLOT_MEMORY)
     );
 }
 
@@ -1577,36 +1584,114 @@ fn no_slot_idle_means_no_heap_flag() {
     assert_eq!(policy.slot_worker_mb, None);
 }
 
-fn worker_limit(policy: &BazelRcPolicy, user: &[&str]) -> Option<String> {
+fn worker_limit(policy: &BazelRcPolicy, verb: &str, user: &[&str]) -> Option<String> {
     let tokens: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
     policy
-        .verb_options("build", None, &tokens)
+        .verb_options(verb, None, &tokens)
         .into_iter()
         .find(|option| option.starts_with(WORKER_LIMIT_FLAG))
 }
 
 #[test]
 fn a_slot_sets_its_worker_limit_unless_the_user_does() {
-    let expected = slot_pool::available_memory()
-        .map(|total| LANE.worker_mb(total))
-        .map(|limit| format!("{WORKER_LIMIT_FLAG}={limit}"));
-    for rc in [
-        "",
-        "build --experimental_total_worker_memory_limit_mb=4096\n",
+    let ours = Some(format!("{WORKER_LIMIT_FLAG}=1638"));
+    assert_eq!(SLOT_MEMORY.map(|total| LANE.worker_mb(total)), Some(1638));
+    for (rc, verb, user, expected) in [
+        ("", "build", &[][..], &ours),
+        (
+            "build --experimental_total_worker_memory_limit_mb=4096\n",
+            "build",
+            &[],
+            &ours,
+        ),
+        (
+            "build --experimental_total_worker_memory_limit_mb=1536\n",
+            "build",
+            &[],
+            &None,
+        ),
+        (
+            "common --experimental_total_worker_memory_limit_mb 1536\n",
+            "run",
+            &[],
+            &None,
+        ),
+        (
+            "build --experimental_total_worker_memory_limit_mb=1536\n",
+            "test",
+            &[],
+            &None,
+        ),
+        (
+            "test --experimental_total_worker_memory_limit_mb=1536\n",
+            "test",
+            &[],
+            &None,
+        ),
+        (
+            "test --experimental_total_worker_memory_limit_mb=1536\n",
+            "build",
+            &[],
+            &ours,
+        ),
+        (
+            "coverage --experimental_total_worker_memory_limit_mb=1536\n",
+            "coverage",
+            &[],
+            &None,
+        ),
+        (
+            "build:mem --experimental_total_worker_memory_limit_mb=1536\n",
+            "build",
+            &[],
+            &ours,
+        ),
+        (
+            "build:mem --experimental_total_worker_memory_limit_mb=1536\n",
+            "build",
+            &["--config=mem"],
+            &None,
+        ),
+        (
+            "",
+            "build",
+            &["--experimental_total_worker_memory_limit_mb=512"],
+            &None,
+        ),
     ] {
-        assert_eq!(worker_limit(&slot_policy(rc, &[]), &[]), expected, "{rc}");
+        assert_eq!(
+            &worker_limit(&slot_policy(rc, &[]), verb, user),
+            expected,
+            "{rc} {verb} {user:?}"
+        );
     }
-    for rc in [
-        "build --experimental_total_worker_memory_limit_mb=1536\n",
-        "common --experimental_total_worker_memory_limit_mb 1536\n",
-        "test --experimental_total_worker_memory_limit_mb=1536\n",
-        "coverage --experimental_total_worker_memory_limit_mb=1536\n",
-        "build:mem --experimental_total_worker_memory_limit_mb=1536\n",
-    ] {
-        assert_eq!(worker_limit(&slot_policy(rc, &[]), &[]), None, "{rc}");
-    }
-    let user = ["--experimental_total_worker_memory_limit_mb=512"];
-    assert_eq!(worker_limit(&slot_policy("", &[]), &user), None);
+}
+
+#[test]
+fn the_user_worker_limit_is_the_largest_one_any_build_verb_gets() {
+    let limit = |rc: &str, user: &[&str]| {
+        let options: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
+        user_worker_limit_mb(
+            &|name| (name == "HOME").then(|| "/home/u".to_owned()),
+            Path::new("/ws"),
+            &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
+            &options,
+        )
+    };
+    assert_eq!(limit("", &[]), None);
+    assert_eq!(
+        limit(
+            "build --experimental_total_worker_memory_limit_mb=4096\n",
+            &[]
+        ),
+        None
+    );
+    let both = "build --experimental_total_worker_memory_limit_mb=1024\n\
+                test --experimental_total_worker_memory_limit_mb=3000\n";
+    assert_eq!(limit(both, &[]), Some(3000));
+    let config = "build:mem --experimental_total_worker_memory_limit_mb=2048\n";
+    assert_eq!(limit(config, &[]), None);
+    assert_eq!(limit(config, &["--config=mem"]), Some(2048));
 }
 
 fn contents_flag() -> String {

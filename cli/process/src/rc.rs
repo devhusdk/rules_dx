@@ -75,6 +75,7 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     local_memory: VerbMask::ALL,
     profile_dir: None,
     rc_color: BazelRcColor::NONE,
+    rc_lines: Vec::new(),
     read_user_rc: false,
     remote_cache_read_only: false,
     sandbox_base: None,
@@ -90,11 +91,11 @@ static SHARE: RwLock<Option<ShareSource>> = RwLock::new(None);
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
 const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
-const USER_HEAP_OPTIONS: [&str; 4] = [
-    "-Xmx",
-    "-XX:MinHeapFreeRatio=",
-    "-XX:MaxHeapFreeRatio=",
-    "-XX:G1PeriodicGCInterval=",
+/// JVM options dx sets on a slot server. A user value for any option in a group drops the whole group.
+const USER_HEAP_OPTIONS: [&[&str]; 3] = [
+    &["-Xmx"],
+    &["-XX:MinHeapFreeRatio=", "-XX:MaxHeapFreeRatio="],
+    &["-XX:G1PeriodicGCInterval="],
 ];
 
 /// Verb mask.
@@ -261,6 +262,8 @@ pub struct BazelRcPolicy {
     pub profile_dir: Option<PathBuf>,
     /// Rc color.
     pub rc_color: BazelRcColor,
+    /// Lines of the bazelrc files dx reads.
+    pub rc_lines: Vec<sections::Line>,
     /// Read user rc.
     pub read_user_rc: bool,
     /// Remote cache read only.
@@ -361,6 +364,22 @@ impl BazelRcPolicy {
         read_file: &dyn Fn(&Path) -> Option<String>,
         lane: Option<slot_pool::Lane>,
     ) -> Self {
+        Self::from_env_with(
+            env_get,
+            workspace,
+            read_file,
+            lane,
+            slot_pool::available_memory(),
+        )
+    }
+
+    fn from_env_with(
+        env_get: &dyn Fn(&str) -> Option<String>,
+        workspace: &Path,
+        read_file: &dyn Fn(&Path) -> Option<String>,
+        lane: Option<slot_pool::Lane>,
+        memory: Option<u64>,
+    ) -> Self {
         let in_bazel_test = env_get("BAZEL_TEST").is_some_and(|value| !value.is_empty());
         if in_bazel_test {
             return Self::hermetic();
@@ -422,16 +441,15 @@ impl BazelRcPolicy {
             slot_heap_args: active
                 .map(|slot| {
                     let user = user_jvm_options(&lines, env_get);
-                    slot.heap_args(slot_pool::available_memory())
+                    slot.heap_args(memory)
                         .into_iter()
                         .filter(|arg| !user_sets_jvm_option(&user, arg))
                         .collect()
                 })
                 .unwrap_or_default(),
             slot_idle_secs: active_idle_secs.filter(|_| rc_idle.is_none()),
-            slot_worker_mb: active
-                .filter(|_| !rc_sets_worker_limit(&lines))
-                .and_then(|slot| slot_pool::available_memory().map(|total| slot.worker_mb(total))),
+            slot_worker_mb: active.and_then(|slot| memory.map(|total| slot.worker_mb(total))),
+            rc_lines: lines,
         }
     }
     /// Hermetic.
@@ -505,6 +523,7 @@ impl BazelRcPolicy {
         }
         if let Some(limit) = self.slot_worker_mb
             && !user_sets_flag(WORKER_LIMIT_FLAG)
+            && worker_limit_mb(&self.rc_lines, bazel_command, user_options).is_none()
         {
             options.push(format!("{WORKER_LIMIT_FLAG}={limit}"));
         }
@@ -884,15 +903,34 @@ fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace:
     import_path(&expanded.to_string_lossy(), workspace)
 }
 
-fn rc_sets_worker_limit(lines: &[sections::Line]) -> bool {
-    lines.iter().any(|line| {
-        let tokens = line.tokens();
-        tokens.iter().enumerate().any(|(index, token)| {
-            let next = tokens.get(index.saturating_add(1)).map(String::as_str);
-            flag_value(token, next, WORKER_LIMIT_FLAG)
-                .is_some_and(|value| value != PRESET_WORKER_LIMIT_MB)
-        })
-    })
+/// The worker memory limit in MiB that the user sets for `command`, through rc sections that apply to it or `options`.
+fn worker_limit_mb(lines: &[sections::Line], command: &str, options: &[String]) -> Option<u64> {
+    let effective = sections::effective_options(lines, command, options);
+    let mut last = None;
+    for (index, token) in effective.iter().enumerate() {
+        let next = effective.get(index.saturating_add(1)).map(String::as_str);
+        if let Some(value) = flag_value(token, next, WORKER_LIMIT_FLAG) {
+            last = Some(unquote(value));
+        }
+    }
+    let value = last.filter(|value| *value != PRESET_WORKER_LIMIT_MB)?;
+    value.parse().ok()
+}
+
+/// The largest worker memory limit in MiB that the user sets for any build verb.
+#[must_use]
+#[inline]
+pub fn user_worker_limit_mb(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    options: &[String],
+) -> Option<u64> {
+    let lines = sections::load_rc(env_get, workspace, read_file, true, &[]);
+    RESOURCE_VERBS
+        .iter()
+        .filter_map(|verb| worker_limit_mb(&lines, verb, options))
+        .max()
 }
 
 fn rc_sets_disk_cache_gc(lines: &[sections::Line]) -> bool {
@@ -933,7 +971,8 @@ fn user_sets_jvm_option(user: &[String], arg: &str) -> bool {
     let option = arg.strip_prefix("--host_jvm_args=").unwrap_or(arg);
     USER_HEAP_OPTIONS
         .iter()
-        .filter(|prefix| option.starts_with(*prefix))
+        .filter(|group| group.iter().any(|prefix| option.starts_with(prefix)))
+        .flat_map(|group| group.iter())
         .any(|prefix| user.iter().any(|value| value.starts_with(prefix)))
 }
 

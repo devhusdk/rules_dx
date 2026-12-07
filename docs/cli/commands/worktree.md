@@ -113,25 +113,31 @@ worker limit.
 
 With the heap, dx passes `--host_jvm_args=-XX:MinHeapFreeRatio=10`,
 `--host_jvm_args=-XX:MaxHeapFreeRatio=15` and
-`--host_jvm_args=-XX:G1PeriodicGCInterval=30000`, so an idle server gives
-unused heap back within about a minute.
+`--host_jvm_args=-XX:G1PeriodicGCInterval=30000`.
 
 dx leaves out each of these heap flags that you set yourself: in a `startup`
 line of your bazelrc with `--host_jvm_args`, or in `JAVA_TOOL_OPTIONS`,
 `_JAVA_OPTIONS` or `JDK_JAVA_OPTIONS`. Your value is used and dx keeps the
-others.
+others. The two heap free ratios go together: when you set either one, dx
+leaves out both.
 
 `build`, `test`, `coverage` and `run` in a slot pass
 `--experimental_total_worker_memory_limit_mb=<W>`. dx leaves it out when you
-pass the flag after `--`, or when any bazelrc section sets it to a value other
-than the preset's 4096, `--config` sections included.
+pass the flag after `--`, or when a bazelrc section that applies to the
+command sets it to a value other than the preset's 4096. The sections that
+apply are `common`, `build`, the command's own section, and the `--config`
+sections the command uses. When you set the limit, `W` is your value.
 
-A busy Bazel server holds its heap ceiling (`-Xmx`, or its
+To admit a run, a busy Bazel server holds its heap ceiling (`-Xmx`, or its
 `MaxRAMPercentage` share of `T`, 25% by default), plus `W` when it runs in a
-slot. An idle server holds the memory it uses, counting swap on Linux. A slot's own
-server, and each held build slot without a running server, holds one heap
-plus `W`. Each held build slot gets `(U - held) / slots held` of memory for
-actions, at least 1 GiB, and all CPUs. A slot uses `/dev/shm` as its sandbox base only when
+slot. An idle server holds the memory it and its child processes, such as
+persistent workers, use, counting swap on Linux. The new server holds one
+heap plus `W`.
+
+Each held build slot gets `(U - held) / slots held` of memory for actions, at
+least 1 GiB, and all CPUs. Here a slot's own server, and each held build slot
+without a running server, holds one heap, and busy servers hold no `W`:
+workers take their memory from the slot's action share. A slot uses `/dev/shm` as its sandbox base only when
 that share is at least 3 GiB, and then takes 2 GiB of it for the sandbox.
 
 The working-directory check reads `/proc` on Linux only. A process of another

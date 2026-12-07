@@ -585,7 +585,7 @@ fn share_shrinks_when_another_slot_is_taken() {
     });
 }
 
-fn counted_scan(_: u64, _: bool, _: u64) -> Vec<Hold> {
+fn counted_scan(_: u64, _: bool) -> Vec<Hold> {
     SCANS.store(
         SCANS.load(Ordering::SeqCst).saturating_add(1),
         Ordering::SeqCst,
@@ -621,14 +621,10 @@ fn a_gate_scans_the_servers_once() {
 }
 
 #[test]
-fn three_cold_lanes_leave_room_for_their_heaps_and_workers() {
+fn three_cold_lanes_leave_room_for_their_heaps() {
     let memory = 30u64 << 30i32;
     let usable = usable_memory(memory, 0);
-    let heap = lane_hold(memory, BYTES_PER_SLOT);
-    assert_eq!(
-        heap,
-        lane_heap(memory, BYTES_PER_SLOT) + lane_workers(memory, BYTES_PER_SLOT)
-    );
+    let heap = lane_heap(memory, BYTES_PER_SLOT);
     let own = Path::new("/w/a");
     let others = [Some(PathBuf::from("/w/b")), None];
     let serving = |bytes: u64, workspace: &str| Hold {
@@ -644,6 +640,9 @@ fn three_cold_lanes_leave_room_for_their_heaps_and_workers() {
             "{actions} + 3 x {heap} > {usable}"
         );
     }
+    let cold = local_share(16, usable, lane_holds(&[], own, &others, heap), 3);
+    let even = usable.saturating_sub(heap.saturating_mul(3)).checked_div(3);
+    assert_eq!(Some(cold.memory_mb), even.map(|bytes| bytes >> 20i32));
     let busy = [serving(9 << 30i32, "/w/b"), serving(2 << 30i32, "/w/x")];
     assert_eq!(
         lane_holds(&busy, own, &others, heap),
@@ -995,8 +994,7 @@ fn slot_runner_passes_the_share_to_children() {
             lane: 4367 << 20i32,
             memory: 8 << 30,
             reserved: 0,
-            scan: |_, _, _| Vec::new(),
-            workers: 0,
+            scan: |_, _| Vec::new(),
         },
         scanned: Arc::default(),
         workspace: PathBuf::from("env"),

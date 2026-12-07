@@ -2,7 +2,7 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@rules_cc//cc:defs.bzl", upstream_cc_library = "cc_library")
-load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library")
+load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library", upstream_rust_proc_macro = "rust_proc_macro")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -1704,6 +1704,26 @@ upstream_rust_binary(
     crate_name = "fixture_upstream_rust_bin",
     edition = "2021",
     deps = [":fixture_upstream_rust"],
+)
+
+upstream_rust_binary(
+    name = "fixture_upstream_rust_bin_noclippy",
+    srcs = ["upstream_bin_main.rs"],
+    crate_name = "fixture_upstream_rust_bin_noclippy",
+    edition = "2021",
+    tags = [
+        "manual",
+        "no_clippy",
+    ],
+    deps = [":fixture_upstream_rust"],
+)
+
+upstream_rust_proc_macro(
+    name = "fixture_upstream_rust_proc_macro",
+    srcs = ["upstream_proc_macro.rs"],
+    crate_name = "fixture_upstream_rust_proc_macro",
+    edition = "2021",
+    tags = ["manual"],
 )
 
 clippy_rmeta_inputs_test(

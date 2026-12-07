@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:structs.bzl", "structs")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
-load("@rules_rust//rust:defs.bzl", "rust_clippy_action", "rust_common")
+load("@rules_rust//rust:defs.bzl", "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust//rust/private:rust.bzl", "get_rust_test_flags")
 load("@rules_rust//rust/private:rustc.bzl", "collect_deps", "collect_inputs", "construct_arguments", "get_error_format")
@@ -97,10 +97,21 @@ def _dx_rustc_aspect_impl(target, ctx):
     groups = target[OutputGroupInfo]
     if hasattr(groups, "rustc_rmeta_output"):
         return [DxRustcInfo(diagnostics = groups.rustc_rmeta_output.to_list())]
-    crate_info = rust_clippy_action.get_clippy_ready_crate_info(target, ctx)
-    if not hasattr(groups, "rustc_output") or not crate_info:
+    if not hasattr(groups, "rustc_output"):
         return [DxRustcInfo(diagnostics = [])]
+    crate_info = _crate_info(target)
+
+    # Libraries, proc-macros and external crates keep the diagnostics of their real compile.
+    if not crate_info or not (crate_info.is_test or crate_info.type == "bin") or target.label.workspace_root.startswith("external"):
+        return [DxRustcInfo(diagnostics = groups.rustc_output.to_list())]
     return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)])]
+
+def _crate_info(target):
+    if rust_common.crate_info in target:
+        return target[rust_common.crate_info]
+    if rust_common.test_crate_info in target:
+        return target[rust_common.test_crate_info].crate
+    return None
 
 dx_rustc_aspect = aspect(
     implementation = _dx_rustc_aspect_impl,

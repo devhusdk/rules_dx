@@ -1228,6 +1228,14 @@ def _rmeta_request_impl(ctx):
         asserts.true(env, names[0].endswith(".rmeta.rustc-output"), "unexpected file: " + names[0])
     return analysistest.end(env)
 
+def _full_request_impl(ctx):
+    """Checks a library or proc-macro reads its real compile's diagnostics and is not checked twice."""
+    env = analysistest.begin(ctx)
+    asserts.equals(env, [], [a.mnemonic for a in analysistest.target_under_test(env).actions if a.mnemonic == "RustcCheck"], "crate checked twice")
+    names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
+    asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
+    return analysistest.end(env)
+
 def _check_request_impl(ctx):
     """Checks a crate without a pipelined metadata build is typechecked by one metadata-only rustc action."""
     env = analysistest.begin(ctx)
@@ -1253,13 +1261,19 @@ _rmeta_request_test = platform_analysistest(
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_unpipelined_check_request_test = platform_analysistest(
-    _check_request_impl,
+_full_request_test = platform_analysistest(
+    _full_request_impl,
     config_settings = _request_settings(False),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_pipelined_check_request_test = platform_analysistest(
+_proc_macro_request_test = platform_analysistest(
+    _full_request_impl,
+    config_settings = _request_settings(True),
+    extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
+)
+
+_check_request_test = platform_analysistest(
     _check_request_impl,
     config_settings = _request_settings(True),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
@@ -1272,17 +1286,22 @@ def rustc_request_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust",
     )
-    _unpipelined_check_request_test(
+    _full_request_test(
         name = name + "_unpipelined",
         size = "small",
         target_under_test = "//core/quality/testdata:fixture_upstream_rust",
     )
-    _pipelined_check_request_test(
+    _check_request_test(
         name = name + "_binary",
         size = "small",
-        target_under_test = "//core/quality/testdata:fixture_upstream_rust_bin",
+        target_under_test = "//core/quality/testdata:fixture_upstream_rust_bin_noclippy",
     )
-    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_binary"])
+    _proc_macro_request_test(
+        name = name + "_proc_macro",
+        size = "small",
+        target_under_test = "//core/quality/testdata:fixture_upstream_rust_proc_macro",
+    )
+    native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_binary", name + "_proc_macro"])
 
 def _unsupported_platform_impl(ctx):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""

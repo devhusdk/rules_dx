@@ -193,7 +193,7 @@ swift_libs_linux_repo = repository_rule(
         "patchelf": attr.string(mandatory = True, doc = "JSON of the patchelf pins by host cell; the repository downloads its own patchelf."),
         "triple": attr.string(mandatory = True, values = ["aarch64-linux-gnu", "x86_64-linux-gnu"]),
     },
-    doc = "The sysroot libraries the Swift tools load, with their RUNPATH set to their own directory, and the libraries Swift binaries link, stubbed on non-Linux hosts; not cached, because swift_linux_repo reads it while it fetches.",
+    doc = "The sysroot libraries the Swift tools load, with their RUNPATH set to their own directory, and the libraries Swift binaries link, stubbed on non-Linux hosts.",
 )
 
 _SWIFT_LINUX_STUB_TOOLS = [
@@ -249,9 +249,9 @@ def _swift_linux_impl(repository_ctx):
     if not repository_ctx.path("usr/bin/llvm-strip").exists:
         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
     host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
-    for lib in host_libs.readdir():
-        repository_ctx.symlink(lib, "usr/lib/swift/linux/" + lib.basename)
-        repository_ctx.symlink(lib, "usr/lib/" + lib.basename)
+    for lib in _HOST_LIBS:
+        repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "yes")
+        repository_ctx.symlink("usr/lib/swift/linux/" + lib, "usr/lib/" + lib)
     if not repository_ctx.path("usr/bin/ld").exists:
         repository_ctx.symlink("usr/bin/ld.lld", "usr/bin/ld")
     repository_ctx.file(".swift-version", version + "\n")
@@ -262,7 +262,7 @@ swift_linux_repo = repository_rule(
     implementation = _swift_linux_impl,
     attrs = {
         "cell": attr.string(mandatory = True, values = ["linux_arm64", "linux_x86_64"]),
-        "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` the tools load."),
+        "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` are copied in for the tools to load."),
         "sha256": attr.string(mandatory = True),
         "urls": attr.string_list(mandatory = True),
         "version": attr.string(mandatory = True),

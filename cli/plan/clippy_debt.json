@@ -5,7 +5,7 @@
     },
     "dx_plan": {
       "clippy::absolute_paths": 39,
-      "clippy::arithmetic_side_effects": 16,
+      "clippy::arithmetic_side_effects": 14,
       "clippy::as_conversions": 4,
       "clippy::cognitive_complexity": 2,
       "clippy::doc_markdown": 1,
@@ -49,7 +49,7 @@
     },
     "dx_plan_test": {
       "clippy::absolute_paths": 70,
-      "clippy::arithmetic_side_effects": 25,
+      "clippy::arithmetic_side_effects": 23,
       "clippy::as_conversions": 31,
       "clippy::assertions_on_result_states": 13,
       "clippy::clone_on_ref_ptr": 7,

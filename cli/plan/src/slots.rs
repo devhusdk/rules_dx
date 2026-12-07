@@ -14,7 +14,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Instant, SystemTime};
 
 use crate::args::Command;
@@ -32,9 +32,9 @@ use dx_output::lifecycle;
 use dx_path::nested_bazel;
 use dx_process::rc;
 pub use dx_process::slot_pool::{
-    BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, Budget, Lane, MAX_SLOTS, available_memory,
-    cgroup_limit_in, lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path,
-    slots_dir, usable_memory,
+    BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, Lane, MAX_SLOTS, available_memory, cgroup_limit_in,
+    lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_heap_gib, slot_path, slots_dir,
+    usable_memory,
 };
 use dx_worktree::host::{self, Host, SYSTEM, Server};
 use dx_worktree::pool::lease_for_dir;
@@ -74,6 +74,8 @@ const STALE: Duration = Duration::from_secs(30);
 
 const REAP_MIN_IDLE: Duration = Duration::from_mins(2);
 
+const LOW_AVAILABLE: u64 = 3 << 30;
+
 thread_local! {
     static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };
 }
@@ -99,24 +101,34 @@ struct ShareSizing {
     indices: Vec<usize>,
     own: usize,
     resources: Resources,
+    scanned: Arc<OnceLock<Vec<Hold>>>,
+    workspace: PathBuf,
 }
 
 impl ShareSizing {
     fn share(&self) -> dx_process::rc::LocalShare {
-        let held = held(&self.dir, self.indices.iter().copied(), self.own);
+        let others = held_lanes(&self.dir, self.indices.iter().copied(), self.own);
         let Resources {
             cpus,
-            holds,
+            heap,
             memory,
             reserved,
+            scan,
         } = self.resources;
+        let scanned = self.scanned.get_or_init(|| scan(memory, reserved > 0));
         local_share(
             cpus,
             usable_memory(memory, reserved),
-            holds(memory, reserved > 0),
-            held,
+            lane_holds(scanned, &self.workspace, &others, heap),
+            others.len().saturating_add(1),
         )
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Hold {
+    pub bytes: u64,
+    pub workspace: Option<PathBuf>,
 }
 
 impl Slot {
@@ -491,6 +503,7 @@ pub struct Gate {
     reaper: Option<Reaper>,
     reclaimer: Option<Reclaimer>,
     resources: Option<Resources>,
+    scanned: Arc<OnceLock<Vec<Hold>>>,
     skipped: Arc<Mutex<BTreeSet<PathBuf>>>,
     slot_bytes: u64,
     wait: Option<Duration>,
@@ -551,9 +564,10 @@ impl HostResources {
 #[derive(Clone, Copy, Debug)]
 struct Resources {
     cpus: u64,
-    holds: fn(u64, bool) -> u64,
+    heap: u64,
     memory: u64,
     reserved: u64,
+    scan: fn(u64, bool) -> Vec<Hold>,
 }
 
 impl Gate {
@@ -622,27 +636,21 @@ impl Gate {
         let reclaim_in = workspace.to_path_buf();
         let admission = admit::Limits::new(setting, memory, cpus, reserved, per_slot)
             .map(|limits| (workspace.to_path_buf(), limits));
-        let heap = Budget::new(
-            Some(memory),
-            cpus,
-            reserved,
-            per_slot,
-            setting_count(setting),
-        )
-        .heap_bytes();
+        let heap = lane_heap(memory, cpus, per_slot);
         Some(Self {
             admission,
             resources: Some(Resources {
                 cpus,
-                holds: live_holds,
+                heap,
                 memory,
                 reserved,
+                scan: live_holds,
             }),
             warm,
             ..Self::new(dir, count, workspace.display().to_string(), json)
                 .reserving(pool)
                 .slot_memory(heap)
-                .with_pressure(Arc::new(HostPressure::new(per_slot)))
+                .with_pressure(Arc::new(HostPressure::new(LOW_AVAILABLE)))
                 .reclaiming(move || dx_worktree::reclaim_for_build(&reclaim_in))
                 .reaping(move |workspaces, target| {
                     let keep = reap::Keep::new(roots.clone(), workspaces.to_vec());
@@ -699,6 +707,7 @@ impl Gate {
             warm: None,
             skipped: Arc::default(),
             resources: None,
+            scanned: Arc::default(),
             reclaimer: None,
             reaper: None,
             wait: None,
@@ -774,9 +783,10 @@ impl Gate {
         Self {
             resources: Some(Resources {
                 cpus,
-                holds: |_, _| 0,
+                heap: 0,
                 memory,
                 reserved,
+                scan: |_, _| Vec::new(),
             }),
             ..self
         }
@@ -886,6 +896,8 @@ impl Gate {
                         indices: layout.counted().collect(),
                         own: slot.index,
                         resources,
+                        scanned: Arc::clone(&self.scanned),
+                        workspace: PathBuf::from(&self.label),
                     });
                     let live = Arc::clone(&sizing);
                     slot.token = Some(dx_process::rc::set_share_source(move || live.share()));
@@ -1215,28 +1227,19 @@ impl<W: Write> Write for AfterFirstLine<W> {
 #[must_use]
 /// Slot lane.
 #[inline]
-pub fn slot_lane(
-    workspace: &Path,
-    set: Option<BuildSlots>,
-    env_get: &dyn Fn(&str) -> Option<String>,
-) -> Option<Lane> {
+pub fn slot_lane(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> Option<Lane> {
     let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     lease_for_dir(workspace).map(|_| {
         Lane::new(
             SLOT_MAX_IDLE_SECS,
             u64::try_from(cpus).unwrap_or(1),
-            nested_reserve(workspace, env_get),
             slot_bytes(env_get),
-            setting_count(effective_setting(set, workspace)),
         )
     })
 }
 
-const fn setting_count(setting: BuildSlots) -> Option<NonZeroUsize> {
-    match setting {
-        BuildSlots::Count(count) => Some(count),
-        BuildSlots::Auto | BuildSlots::Off => None,
-    }
+pub(crate) fn lane_heap(memory: u64, cpus: u64, lane_bytes: u64) -> u64 {
+    slot_heap_gib(Some(memory), cpus, lane_bytes).saturating_mul(1 << 30)
 }
 
 #[must_use]
@@ -1370,14 +1373,49 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
     })
 }
 
-fn live_holds(total: u64, skip_nested: bool) -> u64 {
+fn live_holds(total: u64, skip_nested: bool) -> Vec<Hold> {
     let machine = admit::SystemMachine;
-    admit::held_bytes(
-        &machine,
-        &admit::Machine::servers(&machine),
-        total,
-        skip_nested,
-    )
+    admit::Machine::servers(&machine)
+        .into_iter()
+        .filter(|server| !(skip_nested && host::nested(server)))
+        .map(|server| Hold {
+            bytes: admit::server_hold(&machine, &server, total),
+            workspace: server.workspace,
+        })
+        .collect()
+}
+
+#[must_use]
+pub(crate) fn lane_holds(
+    scanned: &[Hold],
+    own: &Path,
+    others: &[Option<PathBuf>],
+    heap: u64,
+) -> u64 {
+    let has_server = |lane: &Path| {
+        scanned.iter().any(|hold| {
+            hold.workspace
+                .as_deref()
+                .is_some_and(|dir| host::same_path(dir, lane))
+        })
+    };
+    let servers = scanned
+        .iter()
+        .filter(|hold| {
+            !hold
+                .workspace
+                .as_deref()
+                .is_some_and(|dir| host::same_path(dir, own))
+        })
+        .map(|hold| hold.bytes);
+    let cold = others
+        .iter()
+        .filter(|lane| !lane.as_deref().is_some_and(has_server))
+        .map(|_| heap);
+    iter::once(heap)
+        .chain(servers)
+        .chain(cold)
+        .fold(0, u64::saturating_add)
 }
 
 #[must_use]
@@ -1406,16 +1444,23 @@ pub fn share_report(
     let reserved = nested_reserve(workspace, env_get);
     let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     let cpus = u64::try_from(cpus).unwrap_or(1);
-    let size = sizing(setting, memory, cpus, reserved, slot_bytes(env_get))?;
-    let with_new = held(&dir, 0..size.count, usize::MAX);
+    let lane_bytes = slot_bytes(env_get);
+    let size = sizing(setting, memory, cpus, reserved, lane_bytes)?;
+    let others = held_lanes(&dir, 0..size.count, usize::MAX);
+    let holds = lane_holds(
+        &live_holds(memory, reserved > 0),
+        workspace,
+        &others,
+        lane_heap(memory, cpus, lane_bytes),
+    );
     Some(ShareReport {
-        held: with_new - 1,
+        held: others.len(),
         count: size.count,
         next: local_share(
             cpus,
             usable_memory(memory, reserved),
-            live_holds(memory, reserved > 0),
-            with_new,
+            holds,
+            others.len().saturating_add(1),
         ),
     })
 }
@@ -1455,11 +1500,24 @@ fn holder_path(dir: &Path, index: usize) -> PathBuf {
 }
 
 fn held(dir: &Path, indices: impl Iterator<Item = usize>, own: usize) -> usize {
-    let others = indices
+    held_lanes(dir, indices, own).len().saturating_add(1)
+}
+
+fn held_lanes(
+    dir: &Path,
+    indices: impl Iterator<Item = usize>,
+    own: usize,
+) -> Vec<Option<PathBuf>> {
+    indices
         .filter(|&index| index != own && slot_path(dir, index).exists())
         .filter(|&index| matches!(lock_slot(&slot_path(dir, index), true), Ok(None)))
-        .count();
-    1 + others
+        .map(|index| {
+            fs::read_to_string(holder_path(dir, index))
+                .ok()
+                .map(|label| PathBuf::from(label.trim()))
+                .filter(|label| !label.as_os_str().is_empty())
+        })
+        .collect()
 }
 
 fn holder(dir: &Path, indices: impl Iterator<Item = usize>, ahead: usize) -> String {

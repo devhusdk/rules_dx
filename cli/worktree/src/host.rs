@@ -22,7 +22,7 @@ use std::io;
 use std::io::ErrorKind;
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::MetadataExt as _;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process;
 use std::thread;
@@ -636,9 +636,27 @@ pub fn hold(server: &Server, total: u64, idle: Option<bool>, footprint: u64) -> 
 #[inline]
 pub fn nested(server: &Server) -> bool {
     server.output_user_root.as_deref().is_some_and(|root| {
-        let mut parts = root.components().map(Component::as_os_str);
-        parts.any(|part| part == "execroot") && parts.any(|part| part == "_tmp")
+        // The nested harness roots its servers at `$TEST_TMPDIR/nested/u`, or `<drive>:\n<hash>\u` on Windows.
+        let text = root.to_string_lossy();
+        let parts: Vec<&str> = text
+            .split(['/', '\\'])
+            .filter(|part| !part.is_empty())
+            .collect();
+        match *parts.as_slice() {
+            [.., "nested", "u"] => true,
+            [.., drive, home, "u"] => is_drive(drive) && is_windows_home(home),
+            _ => false,
+        }
     })
+}
+
+const fn is_drive(part: &str) -> bool {
+    matches!(*part.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic())
+}
+
+fn is_windows_home(part: &str) -> bool {
+    part.strip_prefix('n')
+        .is_some_and(|hash| hash.len() == 6 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 /// The `same_path` function.
@@ -1818,16 +1836,27 @@ mod tests {
     }
 
     #[test]
-    fn a_server_rooted_in_a_test_tmpdir_is_nested() {
+    fn a_server_rooted_where_the_nested_harness_puts_it_is_nested() {
         let rooted = |root: &str| Server::new(1, 0, None, None, Some(PathBuf::from(root)));
-        assert!(nested(&rooted(
-            "/home/u/.cache/bazel/_bazel_u/abc/execroot/_main/_tmp/f00/root/u"
-        )));
-        assert!(nested(&rooted(
-            "/dev/shm/bazel-sandbox.1/linux-sandbox/3/execroot/_main/_tmp/f00/u"
-        )));
-        assert!(!nested(&rooted("/home/u/.cache/bazel/_bazel_u")));
-        assert!(!nested(&rooted("/w/_tmp/execroot")));
+        for root in [
+            "/home/u/.cache/bazel/_bazel_u/abc/execroot/_main/_tmp/f00/nested/u",
+            "/tmp/t/nested/u",
+            r"C:\n1a2b3c\u",
+            r"\\?\D:\nABCDEF\u",
+        ] {
+            assert!(nested(&rooted(root)), "{root}");
+        }
+        for root in [
+            "/home/u/.cache/bazel/_bazel_u",
+            "/home/u/.cache/bazel/_bazel_u/abc/execroot/_main/_tmp/f00/root/u",
+            "/tmp/t/nested/u/x",
+            r"C:\n1a2b3c\v",
+            r"C:\n1a2b3\u",
+            r"C:\x\n1a2b3c\u",
+            r"C:\m1a2b3c\u",
+        ] {
+            assert!(!nested(&rooted(root)), "{root}");
+        }
         assert!(!nested(&Server::new(1, 0, None, None, None)));
     }
 

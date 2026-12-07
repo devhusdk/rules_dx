@@ -273,17 +273,20 @@ fn a_smaller_lane_runs_more_lanes_with_smaller_heaps() {
 
 #[test]
 fn the_heap_flag_is_whole_gib() {
-    let nested = Lane::new(900, 16, 6 * GIB, BYTES_PER_SLOT, None);
     assert_eq!(
-        nested.heap_arg(Some(64 * GIB)),
-        "--host_jvm_args=-Xmx7g".to_owned()
+        Lane::new(900, 16, BYTES_PER_SLOT).heap_arg(Some(64 * GIB)),
+        "--host_jvm_args=-Xmx8g".to_owned()
     );
     assert_eq!(
-        slot_heap_arg(Some(30 * GIB), 16, 0, BYTES_PER_SLOT, NonZeroUsize::new(1)),
-        "--host_jvm_args=-Xmx15g".to_owned()
-    );
-    assert_eq!(
-        slot_heap_gib(None, 16, 0, BYTES_PER_SLOT, None),
+        slot_heap_gib(None, 16, BYTES_PER_SLOT),
         UNKNOWN_MEMORY_HEAP_GIB
     );
+}
+
+#[test]
+fn the_heap_ignores_the_lane_setting_and_the_nested_reserve() {
+    assert_eq!(budget(30, 16, false, Some(1)).heap_gib, 15);
+    assert_eq!(slot_heap_gib(Some(30 * GIB), 16, BYTES_PER_SLOT), 6);
+    assert_eq!(budget(64, 16, true, None).heap_gib, 7);
+    assert_eq!(slot_heap_gib(Some(64 * GIB), 16, BYTES_PER_SLOT), 8);
 }

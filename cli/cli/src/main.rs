@@ -560,10 +560,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     let cwd = current_dir_or_fail(invocation)?;
     let workspace = resolve_workspace(invocation, &cwd)?;
     let env_get = |name: &str| env::var(name).ok();
-    dx_process::rc::configure_real_in(
-        &workspace,
-        slots::slot_lane(&workspace, invocation.build_slots, &env_get),
-    );
+    dx_process::rc::configure_real_in(&workspace, slots::slot_lane(&workspace, &env_get));
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
             &format!("dx: {message}"),

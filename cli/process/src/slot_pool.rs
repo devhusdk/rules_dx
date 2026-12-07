@@ -116,10 +116,6 @@ pub struct Lane {
     pub idle_secs: u64,
     /// Lane bytes.
     pub lane_bytes: u64,
-    /// Nested.
-    pub nested: u64,
-    /// Setting.
-    pub setting: Option<NonZeroUsize>,
 }
 
 impl Lane {
@@ -127,31 +123,17 @@ impl Lane {
     #[must_use]
     #[inline]
     pub fn heap_arg(&self, memory: Option<u64>) -> String {
-        slot_heap_arg(
-            memory,
-            self.cpus,
-            self.nested,
-            self.lane_bytes,
-            self.setting,
-        )
+        slot_heap_arg(memory, self.cpus, self.lane_bytes)
     }
 
     /// New.
     #[must_use]
     #[inline]
-    pub const fn new(
-        idle_secs: u64,
-        cpus: u64,
-        nested: u64,
-        lane_bytes: u64,
-        setting: Option<NonZeroUsize>,
-    ) -> Self {
+    pub const fn new(idle_secs: u64, cpus: u64, lane_bytes: u64) -> Self {
         Self {
             cpus,
             idle_secs,
             lane_bytes,
-            nested,
-            setting,
         }
     }
 }
@@ -167,32 +149,20 @@ pub fn usable_memory(total: u64, nested: u64) -> u64 {
     total.saturating_sub(reserve).saturating_sub(nested)
 }
 
-/// Slot heap gib.
+/// Slot heap gib, from the automatic lanes and no nested reserve.
 #[must_use]
 #[inline]
-pub fn slot_heap_gib(
-    memory: Option<u64>,
-    cpus: u64,
-    nested: u64,
-    lane_bytes: u64,
-    setting: Option<NonZeroUsize>,
-) -> u64 {
-    Budget::new(memory, cpus, nested, lane_bytes, setting).heap_gib
+pub fn slot_heap_gib(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> u64 {
+    Budget::new(memory, cpus, 0, lane_bytes, None).heap_gib
 }
 
 /// Slot heap arg.
 #[must_use]
 #[inline]
-pub fn slot_heap_arg(
-    memory: Option<u64>,
-    cpus: u64,
-    nested: u64,
-    lane_bytes: u64,
-    setting: Option<NonZeroUsize>,
-) -> String {
+pub fn slot_heap_arg(memory: Option<u64>, cpus: u64, lane_bytes: u64) -> String {
     format!(
         "--host_jvm_args=-Xmx{}g",
-        slot_heap_gib(memory, cpus, nested, lane_bytes, setting)
+        slot_heap_gib(memory, cpus, lane_bytes)
     )
 }
 

@@ -97,16 +97,17 @@ dx sizes lanes, heaps and action memory from one budget, in GiB:
 - `LANE`: `DX_BUILD_SLOT_MEMORY`, default 8.
 - Lanes `L = floor(U / LANE)`, at least 1 and at most 16 or a quarter of the
   CPUs, whichever is lower. `--build-slots <n>` sets `L = n`.
-- Heap `<n> = floor(0.6 * U / L)`, at least 6 and at most 18.
+- Heap `<n> = floor(0.6 * (T - R) / L)`, at least 6 and at most 18, where `L`
+  is the lane count without `--build-slots` and with `N` = 0. The heap stays
+  the same for every command in a slot.
 
 | Machine | `U` | Lanes | Heap |
 | --- | --- | --- | --- |
-| 16 GiB, 8 cores | 14 (8 with `N`) | 1 (1) | `-Xmx8g` (`-Xmx6g`) |
-| 30 GiB, 16 cores | 26.25 (20.25) | 3 (2) | `-Xmx6g` (`-Xmx6g`) |
-| 64 GiB, 16 cores | 56 (50) | 4 (4) | `-Xmx8g` (`-Xmx7g`) |
+| 16 GiB, 8 cores | 14 (8 with `N`) | 1 (1) | `-Xmx8g` |
+| 30 GiB, 16 cores | 26.25 (20.25) | 3 (2) | `-Xmx6g` |
+| 64 GiB, 16 cores | 56 (50) | 4 (4) | `-Xmx8g` |
 
-With `--build-slots 1` the one lane gets the largest heap, so a 30 GiB machine
-gets `-Xmx15g`. When dx cannot read the machine memory the heap is `-Xmx8g`.
+When dx cannot read the machine memory the heap is `-Xmx8g`.
 
 dx adds no heap flag when a `startup` line in your bazelrc sets
 `--host_jvm_args=-Xmx...`, or when `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or
@@ -114,7 +115,8 @@ dx adds no heap flag when a `startup` line in your bazelrc sets
 
 A busy Bazel server holds its heap ceiling (`-Xmx`, or its
 `MaxRAMPercentage` share of `T`, 25% by default). An idle server holds the
-memory it uses, counting swap on Linux. Each held build slot gets
+memory it uses, counting swap on Linux. A slot's own server, and each held
+build slot without a running server, holds one heap. Each held build slot gets
 `(U - held) / slots held` of memory for actions, at least 1 GiB.
 
 The working-directory check reads `/proc` on Linux only. A process of another
@@ -345,11 +347,11 @@ lanes, and holds only the memory it uses. A server younger than 3 minutes
 counts at a full heap in `MemAvailable`. A server admitted in the last 3
 minutes that has not started yet counts as a busy one. The nested Bazel
 servers of rules_dx tests count in `N`, not as running servers. When no other server runs, the server
-starts at once. Admissions take turns under a lock. Outside Linux only the
-server count applies.
+starts at once. Admissions take turns under a lock. The `MemAvailable` check
+applies on Linux only.
 
-Before it waits, admission stops Bazel servers of other workspaces that have
-been idle for at least 2 minutes, least recently used first, as a
+Before it waits, and again at each check while it waits, admission stops Bazel
+servers of other workspaces that have been idle for at least 2 minutes, least recently used first, as a
 [build slot](README.md#build-slots) wait does. It waits at most
 `--build-slots-wait` (`DX_BUILD_SLOTS_WAIT` for `dx worktree hook bazel`), or
 60 seconds when that is unset. A dx command's wait for its build slot counts

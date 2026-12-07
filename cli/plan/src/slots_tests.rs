@@ -42,6 +42,8 @@ const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(30);
 
 const BASE: &str = "0123456789abcdef0123456789abcdef";
 
+static SCANS: AtomicUsize = AtomicUsize::new(0);
+
 #[derive(Debug)]
 struct Fixed(Option<bool>);
 
@@ -583,6 +585,68 @@ fn share_shrinks_when_another_slot_is_taken() {
     });
 }
 
+fn counted_scan(_: u64, _: bool) -> Vec<Hold> {
+    SCANS.store(
+        SCANS.load(Ordering::SeqCst).saturating_add(1),
+        Ordering::SeqCst,
+    );
+    Vec::new()
+}
+
+#[test]
+fn a_gate_scans_the_servers_once() {
+    use dx_process::Runner as _;
+    alone("a_gate_scans_the_servers_once", || {
+        let scratch = dx_test_scratch::scratch("dx-slots-one-scan-").unwrap();
+        let dir = scratch.path().join("slots");
+        let mut gate = Gate::new(dir, 2, "me".to_owned(), false).sharing(12, 12 << 30, 0);
+        gate.resources = gate.resources.map(|resources| Resources {
+            scan: counted_scan,
+            ..resources
+        });
+        for _ in 0..2u8 {
+            let (slot, _, _) = take_gate(&gate);
+            let inner = EnvRecorder::default();
+            let held = slot.runner(&inner);
+            for _ in 0..2u8 {
+                let _ran = held
+                    .run(&["bazel".to_owned()], scratch.path(), &[])
+                    .expect("run");
+            }
+            assert!(slot.share().is_some());
+            assert!(rc::share().is_some());
+        }
+        assert_eq!(SCANS.load(Ordering::SeqCst), 1);
+    });
+}
+
+#[test]
+fn three_cold_lanes_leave_room_for_their_heaps() {
+    let memory = 30u64 << 30i32;
+    let usable = usable_memory(memory, 0);
+    let heap = lane_heap(memory, 16, BYTES_PER_SLOT);
+    let own = Path::new("/w/a");
+    let others = [Some(PathBuf::from("/w/b")), None];
+    let serving = |bytes: u64, workspace: &str| Hold {
+        bytes,
+        workspace: Some(PathBuf::from(workspace)),
+    };
+    for scanned in [Vec::new(), vec![serving(1 << 30i32, "/w/a")]] {
+        let holds = lane_holds(&scanned, own, &others, heap);
+        let share = local_share(16, usable, holds, 3);
+        let actions = share.memory_mb.saturating_mul(3 << 20i32);
+        assert!(
+            actions.saturating_add(heap.saturating_mul(3)) <= usable,
+            "{actions} + 3 x {heap} > {usable}"
+        );
+    }
+    let busy = [serving(9 << 30i32, "/w/b"), serving(2 << 30i32, "/w/x")];
+    assert_eq!(
+        lane_holds(&busy, own, &others, heap),
+        heap.saturating_mul(2).saturating_add(11 << 30i32)
+    );
+}
+
 #[test]
 fn slot_runner_exports_the_current_share() {
     use dx_process::Runner as _;
@@ -924,10 +988,13 @@ fn slot_runner_passes_the_share_to_children() {
         own: 0,
         resources: Resources {
             cpus: 7,
-            holds: |_, _| 4367 << 20i32,
+            heap: 4367 << 20i32,
             memory: 8 << 30,
             reserved: 0,
+            scan: |_, _| Vec::new(),
         },
+        scanned: Arc::default(),
+        workspace: PathBuf::from("env"),
     }));
     let inner = EnvRecorder::default();
     let held = slot.runner(&inner);

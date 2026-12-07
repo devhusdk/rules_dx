@@ -45,20 +45,14 @@ impl Limits {
         lane_bytes: u64,
     ) -> Option<Self> {
         let sizing = super::sizing(setting, memory, cpus, reserved, lane_bytes)?;
-        let budget = super::Budget::new(
-            Some(memory),
-            cpus,
-            reserved,
-            lane_bytes,
-            super::setting_count(setting),
-        );
+        let heap = super::lane_heap(memory, cpus, lane_bytes);
         Some(Self {
-            free: budget.heap_bytes().saturating_add(HEADROOM),
-            heap: budget.heap_bytes(),
+            free: heap.saturating_add(HEADROOM),
+            heap,
             nested: reserved > 0,
             servers: sizing.count,
             total: memory,
-            usable: budget.usable,
+            usable: super::usable_memory(memory, reserved),
         })
     }
 }
@@ -208,25 +202,14 @@ fn seconds(time: SystemTime) -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-pub(crate) fn held_bytes(
-    machine: &dyn Machine,
-    servers: &[Server],
-    total: u64,
-    skip_nested: bool,
-) -> u64 {
-    servers
-        .iter()
-        .filter(|server| !(skip_nested && host::nested(server)))
-        .map(|server| {
-            let idle = machine.idle(server);
-            let footprint = if idle == Some(true) {
-                machine.footprint(server)
-            } else {
-                0
-            };
-            host::hold(server, total, idle, footprint)
-        })
-        .fold(0, u64::saturating_add)
+pub(crate) fn server_hold(machine: &dyn Machine, server: &Server, total: u64) -> u64 {
+    let idle = machine.idle(server);
+    let footprint = if idle == Some(true) {
+        machine.footprint(server)
+    } else {
+        0
+    };
+    host::hold(server, total, idle, footprint)
 }
 
 fn free_after_growth(
@@ -281,6 +264,7 @@ pub fn admit(
         }
     };
     let mut reaped = None;
+    let mut reaped_this_poll = false;
     let mut told = false;
     loop {
         let servers = machine.servers();
@@ -299,17 +283,22 @@ pub fn admit(
             .count()
             .saturating_add(pending.len());
         let free = free_after_growth(machine, &counted, pending.len(), limits.heap);
-        let held = held_bytes(machine, &counted, limits.total, false).saturating_add(
-            limits
-                .heap
-                .saturating_mul(u64::try_from(pending.len()).unwrap_or(u64::MAX)),
-        );
+        let held = counted
+            .iter()
+            .map(|server| server_hold(machine, server, limits.total))
+            .fold(0, u64::saturating_add)
+            .saturating_add(
+                limits
+                    .heap
+                    .saturating_mul(u64::try_from(pending.len()).unwrap_or(u64::MAX)),
+            );
         let fits = busy < limits.servers
             && held.saturating_add(limits.heap).saturating_add(HEADROOM) <= limits.usable
             && free.is_none_or(|bytes| bytes >= limits.free);
         let alone = servers.is_empty() && pending.is_empty();
-        if !(alone || fits) && reaped.is_none() {
-            reaped = Some((wait.reap)());
+        if !(alone || fits || reaped_this_poll) {
+            reaped_this_poll = true;
+            reaped = Some(reaped.unwrap_or(0usize).saturating_add((wait.reap)()));
             continue;
         }
         let gave_up = !(alone || fits) && expired();
@@ -344,6 +333,7 @@ pub fn admit(
         if let Some(signo) = machine.pause() {
             return Err(signo);
         }
+        reaped_this_poll = false;
     }
 }
 
@@ -547,8 +537,11 @@ mod tests {
         let count = Limits::new(BuildSlots::Count(two), 64 * GIB, 16, 0, lane).unwrap();
         assert_eq!(
             (count.servers, count.heap, count.usable, count.nested),
-            (2, 16 * GIB, 56 * GIB, false)
+            (2, 8 * GIB, 56 * GIB, false)
         );
+        let one = num::NonZeroUsize::new(1).unwrap();
+        let single = Limits::new(BuildSlots::Count(one), 30 * GIB, 16, 6 * GIB, lane).unwrap();
+        assert_eq!((single.servers, single.heap), (1, auto.heap));
         assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 16, 0, lane), None);
     }
 
@@ -597,7 +590,7 @@ mod tests {
     fn nested_servers_count_once_in_the_reserve() {
         let scratch = dx_test_scratch::scratch("dx-admit-nested-").unwrap();
         let dir = |name: &str| scratch.path().join(name);
-        let root = "/c/_bazel_u/abc/execroot/_main/_tmp/f00/root";
+        let root = "/c/_bazel_u/abc/execroot/_main/_tmp/f00/nested/u";
         let servers = || {
             vec![
                 capped(1, "/w/b", 18 * GIB, None),
@@ -741,7 +734,7 @@ mod tests {
     }
 
     #[test]
-    fn idle_servers_are_reaped_once_before_any_wait() {
+    fn idle_servers_are_reaped_before_each_wait() {
         let scratch = dx_test_scratch::scratch("dx-admit-reap-").unwrap();
         let dir = |name: &str| scratch.path().join(name);
         let tight = || vec![(Some(4 * GIB), vec![old(1, "/w/b"), old(2, "/w/c")])];
@@ -772,7 +765,31 @@ mod tests {
             err,
             "dx: waiting for memory to start a Bazel server: 4.0 GiB free, 1/3 servers\n"
         );
-        assert_eq!(reaps, 1i32, "one reap per admission");
+        assert_eq!(reaps, 3i32, "one reap per poll");
+    }
+
+    #[test]
+    fn a_server_that_turns_idle_while_waiting_is_reaped_then() {
+        let scratch = dx_test_scratch::scratch("dx-admit-reap-later-").unwrap();
+        let dir = scratch.path().join("slots");
+        let fake = Fake::new(vec![(Some(4 * GIB), vec![old(1, "/w/b"), old(2, "/w/c")])]);
+        let reaps = Cell::new(0usize);
+        let mut reap = || {
+            reaps.set(reaps.get().saturating_add(1));
+            if fake.pauses.get() < 2 {
+                return 0;
+            }
+            *fake.free.borrow_mut() = vec![Some(7 * GIB)];
+            *fake.servers.borrow_mut() = vec![vec![old(1, "/w/b")]];
+            1
+        };
+        let (result, err) = run_for(&fake, &dir, "/w/a", WAIT, &mut reap);
+        assert_eq!(result, Ok(()));
+        assert_eq!(
+            err,
+            "dx: waiting for memory to start a Bazel server: 4.0 GiB free, 2/3 servers\n"
+        );
+        assert_eq!((reaps.get(), fake.pauses.get()), (3usize, 2usize));
     }
 
     #[test]
@@ -786,7 +803,7 @@ mod tests {
         assert_eq!(
             err,
             "dx: waiting for memory to start a Bazel server: 1.0 GiB free, 1/3 servers; stopped 2 idle Bazel servers\n\
-             dx: starting a Bazel server without waiting longer for memory: 1.0 GiB free, 1/3 servers; stopped 2 idle Bazel servers\n"
+             dx: starting a Bazel server without waiting longer for memory: 1.0 GiB free, 1/3 servers; stopped 12 idle Bazel servers\n"
         );
         assert_eq!(fake.pauses.get(), 5);
         let record = std::fs::read_to_string(record_path(&dir("short"))).unwrap();

@@ -18,7 +18,7 @@ const SYSTEM_RC: &str = "/etc/bazel.bazelrc";
 
 const GIB: u64 = 1 << 30;
 
-const LANE: slot_pool::Lane = slot_pool::Lane::new(300, 16, 0, slot_pool::BYTES_PER_SLOT, None);
+const LANE: slot_pool::Lane = slot_pool::Lane::new(300, 16, slot_pool::BYTES_PER_SLOT);
 
 const SHARE_4: LocalShare = LocalShare {
     cpus: 4,
@@ -1304,13 +1304,7 @@ fn a_slot_keeps_the_max_idle_secs_the_rc_already_sets() {
         &|name| (name == "HOME").then(|| "/home/u".to_owned()),
         Path::new("/ws"),
         &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
-        Some(slot_pool::Lane::new(
-            900,
-            16,
-            0,
-            slot_pool::BYTES_PER_SLOT,
-            None,
-        )),
+        Some(slot_pool::Lane::new(900, 16, slot_pool::BYTES_PER_SLOT)),
     );
     assert_eq!(policy.slot_idle_secs, None);
     assert!(

@@ -11,7 +11,7 @@ package(
 
 android_java_library(
     name = "conformance",
-    srcs = ["Clean.java"],
+    srcs = ["com/example/dxconformance/Clean.java"],
     custom_package = "com.example.dxconformance",
 )
 

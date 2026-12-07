@@ -1,3 +1,5 @@
+package avro.tests;
+
 import dx.avro.Point;
 import dx.avro.Ring;
 import dx.test.Base;

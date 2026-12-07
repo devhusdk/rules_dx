@@ -1,4 +1,4 @@
-package com.example.app;
+package java_app;
 
 import com.example.api.User;
 

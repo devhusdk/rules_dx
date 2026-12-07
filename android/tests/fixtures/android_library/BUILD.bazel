@@ -8,7 +8,7 @@ package(default_visibility = ["//android/tests:__pkg__"])
 android_java_library(
     name = "java_screen",
     testonly = True,
-    srcs = ["java/Screen.java"],
+    srcs = ["java/com/example/dxjava/Screen.java"],
     custom_package = "com.example.dxjava",
     visibility = ["//core/quality/testdata:__pkg__"],
 )
@@ -16,7 +16,7 @@ android_java_library(
 android_kotlin_library(
     name = "kotlin_screen",
     testonly = True,
-    srcs = ["kotlin/Screen.kt"],
+    srcs = ["kotlin/com/example/dxkotlin/Screen.kt"],
     custom_package = "com.example.dxkotlin",
     visibility = ["//core/quality/testdata:__pkg__"],
 )

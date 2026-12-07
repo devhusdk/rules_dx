@@ -25,7 +25,7 @@ java_grpc_library(
 
 java_test(
     name = "greeter_test",
-    srcs = ["GreeterTest.java"],
+    srcs = ["example/grpcjava/GreeterTest.java"],
     test_class = "example.grpcjava.GreeterTest",
     deps = [
         ":greeter_java_grpc",

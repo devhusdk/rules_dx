@@ -171,6 +171,8 @@ pub const NETWORK_MARKER: &str = "Network is unreachable";
 /// The home marker.
 pub const HOME_MARKER: &str = "dx-hermetic: home config absent";
 
+static WINDOWS_RUNS: AtomicU32 = AtomicU32::new(0);
+
 /// Host variables a Windows action still needs: the system root and the Visual Studio locations Bazel reads.
 pub const WINDOWS_PASSTHROUGH: &[&str] = &[
     "SystemRoot",
@@ -3120,8 +3122,6 @@ pub fn isolation_check(
     let outcome = capture(isolation.command(Net::Denied, &probe))?;
     isolation_check_result(&outcome, bash)
 }
-
-static WINDOWS_RUNS: AtomicU32 = AtomicU32::new(0);
 
 fn windows_run_name(run: u32) -> String {
     format!("dx-hermetic-{}-{run}", process::id())

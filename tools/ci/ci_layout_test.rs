@@ -19,8 +19,7 @@ mod tests {
     // A push filtered to tags alone never fires for a branch push; `paths` or no filter does.
     fn pushes_branches(push: &Value) -> bool {
         let names = |keys: [&str; 2]| keys.iter().any(|key| push.get(key).is_some());
-        names(["branches", "branches-ignore"])
-            || !names(["tags", "tags-ignore"])
+        names(["branches", "branches-ignore"]) || !names(["tags", "tags-ignore"])
     }
 
     fn triggers_of(yaml: &str) -> Value {
@@ -68,7 +67,10 @@ mod tests {
             "workflow_dispatch:",
             "workflow_call:",
         ] {
-            assert!(!runs_on_changes(&triggers_of(yaml)), "{yaml} must not count");
+            assert!(
+                !runs_on_changes(&triggers_of(yaml)),
+                "{yaml} must not count"
+            );
         }
     }
 }

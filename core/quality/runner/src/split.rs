@@ -381,7 +381,10 @@ fn without_scratch_roots(text: &str, prefixes: &[String]) -> String {
         let mut rest = out.as_str();
         while let Some((before, after)) = rest.split_once(prefix.as_str()) {
             kept.push_str(before);
-            let name = after.chars().take_while(char::is_ascii_alphanumeric).count();
+            let name = after
+                .chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .count();
             if name == 0 {
                 kept.push_str(prefix);
                 rest = after;

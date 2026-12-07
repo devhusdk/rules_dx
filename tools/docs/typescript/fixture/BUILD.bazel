@@ -18,8 +18,8 @@ typescript_doc_shard(
 no_build_paths_test(
     name = "typedoc_paths_test",
     size = "small",
-    targets = [":geometry_docs_typedoc"],
     target_compatible_with = LINUX_X86_64,
+    targets = [":geometry_docs_typedoc"],
 )
 
 dx_ts_project(

@@ -18,6 +18,8 @@ const SYSTEM_RC: &str = "/etc/bazel.bazelrc";
 
 const GIB: u64 = 1 << 30;
 
+const LANE: slot_pool::Lane = slot_pool::Lane::new(300, 16, 0, slot_pool::BYTES_PER_SLOT, None);
+
 const SHARE_4: LocalShare = LocalShare {
     cpus: 4,
     memory_mb: 8192,
@@ -1276,7 +1278,7 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
         &|name| (name == "HOME").then(|| "/home/u".to_owned()),
         Path::new("/ws"),
         &|_| None,
-        Some(300),
+        Some(LANE),
     );
     assert_eq!(policy.slot_idle_secs, Some(300));
     assert_eq!(policy.gc_idle_delay_secs, Some(100));
@@ -1284,7 +1286,7 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
     assert!(head.contains(&"--max_idle_secs=300".to_owned()));
     assert_eq!(
         head.last(),
-        Some(&slot_pool::slot_heap_arg(slot_pool::available_memory()))
+        Some(&LANE.heap_arg(slot_pool::available_memory()))
     );
     let plain = BazelRcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(plain.slot_idle_secs, None);
@@ -1302,7 +1304,13 @@ fn a_slot_keeps_the_max_idle_secs_the_rc_already_sets() {
         &|name| (name == "HOME").then(|| "/home/u".to_owned()),
         Path::new("/ws"),
         &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
-        Some(900),
+        Some(slot_pool::Lane::new(
+            900,
+            16,
+            0,
+            slot_pool::BYTES_PER_SLOT,
+            None,
+        )),
     );
     assert_eq!(policy.slot_idle_secs, None);
     assert!(
@@ -1489,7 +1497,7 @@ fn slot_policy(rc: &str, env: &[(&str, &str)]) -> BazelRcPolicy {
         },
         Path::new("/ws"),
         &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
-        Some(300),
+        Some(LANE),
     )
 }
 

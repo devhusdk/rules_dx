@@ -22,7 +22,7 @@ use std::io;
 use std::io::ErrorKind;
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::MetadataExt as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process;
 use std::thread;
@@ -52,6 +52,8 @@ const LINEAGE_LIMIT: usize = 4096;
 /// The host this process runs on.
 pub const SYSTEM: System = System;
 
+const DEFAULT_RAM_PERCENT: u64 = 25;
+
 #[cfg(target_os = "linux")]
 const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
 
@@ -59,6 +61,8 @@ const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Server {
+    /// The `heap_ceiling` field.
+    pub heap_ceiling: Option<Heap>,
     /// The `install_base` field.
     pub install_base: Option<PathBuf>,
     /// The `output_base` field.
@@ -85,6 +89,7 @@ impl Server {
         output_user_root: Option<PathBuf>,
     ) -> Self {
         Self {
+            heap_ceiling: None,
             install_base: None,
             output_base,
             output_user_root,
@@ -93,6 +98,22 @@ impl Server {
             workspace,
         }
     }
+}
+
+/// The `Heap` enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Heap {
+    /// The `Bytes` variant.
+    Bytes(
+        /// The bytes.
+        u64,
+    ),
+    /// The `RamPercent` variant.
+    RamPercent(
+        /// The percent.
+        u64,
+    ),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -595,6 +616,31 @@ impl Host for System {
     }
 }
 
+/// The `hold` function.
+#[must_use]
+#[inline]
+pub fn hold(server: &Server, total: u64, idle: Option<bool>, footprint: u64) -> u64 {
+    if idle == Some(true) {
+        return footprint;
+    }
+    let percent = match server.heap_ceiling {
+        Some(Heap::Bytes(bytes)) => return bytes,
+        Some(Heap::RamPercent(percent)) => percent,
+        None => DEFAULT_RAM_PERCENT,
+    };
+    total.saturating_mul(percent).checked_div(100).unwrap_or(0)
+}
+
+/// The `nested` function.
+#[must_use]
+#[inline]
+pub fn nested(server: &Server) -> bool {
+    server.output_user_root.as_deref().is_some_and(|root| {
+        let mut parts = root.components().map(Component::as_os_str);
+        parts.any(|part| part == "execroot") && parts.any(|part| part == "_tmp")
+    })
+}
+
 /// The `same_path` function.
 #[must_use]
 #[inline]
@@ -711,7 +757,13 @@ pub(crate) fn server_from(pid: u32, rss_bytes: u64, args: &str) -> Option<Server
     if !padded.contains("A-server.jar") {
         return None;
     }
+    let tokens = if cfg!(windows) {
+        windows_args(&padded)
+    } else {
+        padded.split_whitespace().map(str::to_owned).collect()
+    };
     Some(Server {
+        heap_ceiling: heap_ceiling(&tokens),
         install_base: flag_value(&padded, "--install_base"),
         output_base: flag_value(&padded, "--output_base"),
         output_user_root: flag_value(&padded, "--output_user_root"),
@@ -719,6 +771,42 @@ pub(crate) fn server_from(pid: u32, rss_bytes: u64, args: &str) -> Option<Server
         rss_bytes,
         workspace: flag_value(&padded, "--workspace_directory"),
     })
+}
+
+fn heap_ceiling(tokens: &[String]) -> Option<Heap> {
+    let mut bytes = None;
+    let mut percent = None;
+    for token in tokens.iter().take_while(|token| *token != "-jar") {
+        if let Some(size) = token.strip_prefix("-Xmx") {
+            bytes = jvm_size(size).or(bytes);
+        }
+        if let Some(value) = token.strip_prefix("-XX:MaxRAMPercentage=") {
+            percent = value
+                .split('.')
+                .next()
+                .and_then(|whole| whole.parse::<u64>().ok())
+                .filter(|whole| *whole <= 100)
+                .or(percent);
+        }
+    }
+    bytes
+        .map(Heap::Bytes)
+        .or_else(|| percent.map(Heap::RamPercent))
+}
+
+fn jvm_size(text: &str) -> Option<u64> {
+    let lower = text.to_ascii_lowercase();
+    let (digits, shift) = [("k", 10u32), ("m", 20), ("g", 30), ("t", 40)]
+        .iter()
+        .find_map(|&(unit, shift)| lower.strip_suffix(unit).map(|digits| (digits, shift)))
+        .unwrap_or((lower.as_str(), 0));
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1u64.checked_shl(shift)?)
 }
 
 #[cfg(unix)]
@@ -1674,6 +1762,76 @@ mod tests {
     }
 
     #[test]
+    fn the_last_heap_flag_before_the_jar_is_the_ceiling() {
+        let ceiling = |line: &str| server_from(1, 0, line).expect("server").heap_ceiling;
+        for (line, want) in [
+            (
+                "bazel(a) -Xmx2g -Xms1g -Xmx512m -jar /i/A-server.jar -Xmx9g",
+                Some(Heap::Bytes(512 << 20i32)),
+            ),
+            (
+                "bazel(a) -XX:MaxRAMPercentage=50 -Xmx8G -XX:MaxRAMPercentage=25 -jar /i/A-server.jar",
+                Some(Heap::Bytes(8 << 30i32)),
+            ),
+            (
+                "bazel(a) -XX:MaxRAMPercentage=62.5 -Xmxjunk -jar /i/A-server.jar",
+                Some(Heap::RamPercent(62)),
+            ),
+            (
+                "bazel(a) -Xmx1t -Xmx4096 -Xmx64k -jar /i/A-server.jar",
+                Some(Heap::Bytes(64 << 10i32)),
+            ),
+            (
+                "bazel(a) -Xmx -XX:MaxRAMPercentage=101 -jar /i/A-server.jar",
+                None,
+            ),
+            ("bazel(a) -jar /i/A-server.jar --host_jvm_args=-Xmx2g", None),
+        ] {
+            assert_eq!(ceiling(line), want, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_windows_command_line_names_its_heap_ceiling() {
+        let line = r#"C:\jdk\bin\java.exe "-Xmx3g" -XX:MaxRAMPercentage=40 -jar C:\i\A-server.jar --output_base=C:\x"#;
+        assert_eq!(
+            heap_ceiling(&windows_args(line)),
+            Some(Heap::Bytes(3 << 30i32))
+        );
+        let server = server_from(9, 5, r"C:\jdk\bin\java.exe -Xmx6g -jar C:\i\A-server.jar")
+            .expect("server");
+        assert_eq!(server.heap_ceiling, Some(Heap::Bytes(6 << 30i32)));
+    }
+
+    #[test]
+    fn a_busy_server_holds_its_ceiling_and_an_idle_one_its_footprint() {
+        const GIB: u64 = 1 << 30i32;
+        let mut server = Server::new(1, GIB, None, None, None);
+        assert_eq!(hold(&server, 32 * GIB, Some(false), 3 * GIB), 8 * GIB);
+        assert_eq!(hold(&server, 32 * GIB, None, 3 * GIB), 8 * GIB);
+        assert_eq!(hold(&server, 32 * GIB, Some(true), 3 * GIB), 3 * GIB);
+        server.heap_ceiling = Some(Heap::RamPercent(50));
+        assert_eq!(hold(&server, 32 * GIB, Some(false), 3 * GIB), 16 * GIB);
+        server.heap_ceiling = Some(Heap::Bytes(6 * GIB));
+        assert_eq!(hold(&server, 32 * GIB, Some(false), 3 * GIB), 6 * GIB);
+        assert_eq!(hold(&server, 32 * GIB, Some(true), 7 * GIB), 7 * GIB);
+    }
+
+    #[test]
+    fn a_server_rooted_in_a_test_tmpdir_is_nested() {
+        let rooted = |root: &str| Server::new(1, 0, None, None, Some(PathBuf::from(root)));
+        assert!(nested(&rooted(
+            "/home/u/.cache/bazel/_bazel_u/abc/execroot/_main/_tmp/f00/root/u"
+        )));
+        assert!(nested(&rooted(
+            "/dev/shm/bazel-sandbox.1/linux-sandbox/3/execroot/_main/_tmp/f00/u"
+        )));
+        assert!(!nested(&rooted("/home/u/.cache/bazel/_bazel_u")));
+        assert!(!nested(&rooted("/w/_tmp/execroot")));
+        assert!(!nested(&Server::new(1, 0, None, None, None)));
+    }
+
+    #[test]
     fn windows_command_lines_keep_quoted_paths_with_spaces() {
         let line = r#"C:\jdk\bin\java.exe -jar C:\i\A-server.jar "--output_base=C:\Users\John Smith\base" --workspace_directory="C:\my repo\w" --output_user_root=C:\root"#;
         assert_eq!(
@@ -2555,6 +2713,7 @@ mod tests {
             workspace: Some(PathBuf::from("/w")),
             output_base: Some(PathBuf::from("/r/abc")),
             output_user_root: Some(PathBuf::from("/r")),
+            heap_ceiling: None,
             install_base: None,
         };
         let argv = shutdown_argv(Path::new("/bin/bazel"), &["--nohome_rc"], &server).expect("argv");
@@ -2622,6 +2781,7 @@ mod tests {
             workspace: None,
             output_base: None,
             output_user_root: None,
+            heap_ceiling: None,
             install_base: None,
         };
         assert_eq!(SYSTEM.server_idle(&server), None);

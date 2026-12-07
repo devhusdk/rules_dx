@@ -7,6 +7,7 @@ const ROOT: &str = "/home/u/.cache/bazel/_bazel_u";
 
 fn server(pid: u32, workspace: &str, root: &str) -> Server {
     Server {
+        heap_ceiling: None,
         pid,
         rss_bytes: GIB,
         workspace: Some(PathBuf::from(workspace)),

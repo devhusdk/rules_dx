@@ -346,7 +346,7 @@ impl BazelRcPolicy {
         env_get: &dyn Fn(&str) -> Option<String>,
         workspace: &Path,
         read_file: &dyn Fn(&Path) -> Option<String>,
-        slot_idle_secs: Option<u64>,
+        lane: Option<slot_pool::Lane>,
     ) -> Self {
         let in_bazel_test = env_get("BAZEL_TEST").is_some_and(|value| !value.is_empty());
         if in_bazel_test {
@@ -372,7 +372,8 @@ impl BazelRcPolicy {
             };
         let disk_cache_gc = disk_cache.is_some() && !rc_sets_disk_cache_gc(&lines);
         let contents_cache_gc = !ci && !sections::any_line_sets(&lines, &[CONTENTS_MAX_AGE_FLAG]);
-        let active_idle_secs = slot_idle_secs.filter(|secs| *secs > 0 && !ci);
+        let active = lane.filter(|slot| slot.idle_secs > 0 && !ci);
+        let active_idle_secs = active.map(|slot| slot.idle_secs);
         let rc_idle = rc_min_max_idle_secs(&lines);
         let gc_idle_delay_secs = if ci || sections::any_line_sets(&lines, &[GC_IDLE_DELAY_FLAG]) {
             None
@@ -405,9 +406,9 @@ impl BazelRcPolicy {
                 ci,
                 crate::disk_space(Path::new(SHM_DIR)).map(|space| space.free),
             ),
-            slot_heap_arg: active_idle_secs
+            slot_heap_arg: active
                 .filter(|_| !user_sets_heap(&lines, env_get))
-                .map(|_| slot_pool::slot_heap_arg(slot_pool::available_memory())),
+                .map(|slot| slot.heap_arg(slot_pool::available_memory())),
             slot_idle_secs: active_idle_secs.filter(|_| rc_idle.is_none()),
         }
     }
@@ -642,12 +643,12 @@ pub fn configure_real(workspace: &Path) {
 
 /// Configure real in.
 #[inline]
-pub fn configure_real_in(workspace: &Path, slot_idle_secs: Option<u64>) {
+pub fn configure_real_in(workspace: &Path, lane: Option<slot_pool::Lane>) {
     configure(BazelRcPolicy::from_env_in(
         &|name| env::var(name).ok(),
         workspace,
         &read_file,
-        slot_idle_secs,
+        lane,
     ));
 }
 

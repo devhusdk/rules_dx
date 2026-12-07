@@ -32,8 +32,9 @@ use dx_output::lifecycle;
 use dx_path::nested_bazel;
 use dx_process::rc;
 pub use dx_process::slot_pool::{
-    BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, MAX_SLOTS, available_memory, cgroup_limit_in,
-    lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path, slots_dir,
+    BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, Budget, Lane, MAX_SLOTS, available_memory,
+    cgroup_limit_in, lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path,
+    slots_dir, usable_memory,
 };
 use dx_worktree::host::{self, Host, SYSTEM, Server};
 use dx_worktree::pool::lease_for_dir;
@@ -71,7 +72,7 @@ const POLL: Duration = Duration::from_millis(200);
 
 const STALE: Duration = Duration::from_secs(30);
 
-const REAP_MIN_IDLE: Duration = Duration::from_mins(14);
+const REAP_MIN_IDLE: Duration = Duration::from_mins(2);
 
 thread_local! {
     static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };
@@ -103,10 +104,16 @@ struct ShareSizing {
 impl ShareSizing {
     fn share(&self) -> dx_process::rc::LocalShare {
         let held = held(&self.dir, self.indices.iter().copied(), self.own);
+        let Resources {
+            cpus,
+            holds,
+            memory,
+            reserved,
+        } = self.resources;
         local_share(
-            self.resources.cpus,
-            self.resources.memory,
-            self.resources.reserved,
+            cpus,
+            usable_memory(memory, reserved),
+            holds(memory, reserved > 0),
             held,
         )
     }
@@ -544,6 +551,7 @@ impl HostResources {
 #[derive(Clone, Copy, Debug)]
 struct Resources {
     cpus: u64,
+    holds: fn(u64, bool) -> u64,
     memory: u64,
     reserved: u64,
 }
@@ -590,11 +598,7 @@ impl Gate {
         let HostResources { memory, cpus } = host;
         let reserved = nested_reserve(workspace, env_get);
         let per_slot = slot_bytes(env_get);
-        let Sizing { count, pool } = sizing(
-            setting,
-            per_slot_scaled(memory, per_slot),
-            per_slot_scaled(reserved, per_slot),
-        )?;
+        let Sizing { count, pool } = sizing(setting, memory, cpus, reserved, per_slot)?;
         let read = rc::read_file;
         let read_user_rc =
             dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
@@ -616,16 +620,29 @@ impl Gate {
             default_roots,
         });
         let reclaim_in = workspace.to_path_buf();
-        let admission = admit::Limits::new(setting, memory, reserved, per_slot)
+        let admission = admit::Limits::new(setting, memory, cpus, reserved, per_slot)
             .map(|limits| (workspace.to_path_buf(), limits));
+        let heap = Budget::new(
+            Some(memory),
+            cpus,
+            reserved,
+            per_slot,
+            setting_count(setting),
+        )
+        .heap_bytes();
         Some(Self {
             admission,
+            resources: Some(Resources {
+                cpus,
+                holds: live_holds,
+                memory,
+                reserved,
+            }),
             warm,
             ..Self::new(dir, count, workspace.display().to_string(), json)
                 .reserving(pool)
-                .slot_memory(per_slot)
+                .slot_memory(heap)
                 .with_pressure(Arc::new(HostPressure::new(per_slot)))
-                .sharing(cpus, memory, reserved)
                 .reclaiming(move || dx_worktree::reclaim_for_build(&reclaim_in))
                 .reaping(move |workspaces, target| {
                     let keep = reap::Keep::new(roots.clone(), workspaces.to_vec());
@@ -757,6 +774,7 @@ impl Gate {
         Self {
             resources: Some(Resources {
                 cpus,
+                holds: |_, _| 0,
                 memory,
                 reserved,
             }),
@@ -1195,10 +1213,30 @@ impl<W: Write> Write for AfterFirstLine<W> {
 }
 
 #[must_use]
-/// Slot idle secs.
+/// Slot lane.
 #[inline]
-pub fn slot_idle_secs(workspace: &Path) -> Option<u64> {
-    lease_for_dir(workspace).map(|_| SLOT_MAX_IDLE_SECS)
+pub fn slot_lane(
+    workspace: &Path,
+    set: Option<BuildSlots>,
+    env_get: &dyn Fn(&str) -> Option<String>,
+) -> Option<Lane> {
+    let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    lease_for_dir(workspace).map(|_| {
+        Lane::new(
+            SLOT_MAX_IDLE_SECS,
+            u64::try_from(cpus).unwrap_or(1),
+            nested_reserve(workspace, env_get),
+            slot_bytes(env_get),
+            setting_count(effective_setting(set, workspace)),
+        )
+    })
+}
+
+const fn setting_count(setting: BuildSlots) -> Option<NonZeroUsize> {
+    match setting {
+        BuildSlots::Count(count) => Some(count),
+        BuildSlots::Auto | BuildSlots::Off => None,
+    }
 }
 
 #[must_use]
@@ -1222,11 +1260,6 @@ pub(crate) fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
     env_get(SLOT_MEMORY_ENV)
         .and_then(|value| parse_slot_memory(&value))
         .unwrap_or(BYTES_PER_SLOT)
-}
-
-fn per_slot_scaled(bytes: u64, per_slot: u64) -> u64 {
-    let scaled = u128::from(bytes) * u128::from(BYTES_PER_SLOT) / u128::from(per_slot);
-    u64::try_from(scaled).unwrap_or(u64::MAX)
 }
 
 fn slot_env<'e>(env: &[(&'e str, &'e str)], share: Option<&'e str>) -> Vec<(&'e str, &'e str)> {
@@ -1296,22 +1329,29 @@ pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<
 }
 
 #[must_use]
-pub(crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing> {
+pub(crate) fn sizing(
+    setting: BuildSlots,
+    memory: u64,
+    cpus: u64,
+    reserved: u64,
+    lane_bytes: u64,
+) -> Option<Sizing> {
+    let lanes = |nested| slot_count(memory, cpus, nested, lane_bytes);
     match setting {
         BuildSlots::Off => None,
         BuildSlots::Auto => {
-            let count = slot_count(memory, reserved);
+            let count = lanes(reserved);
             Some(Sizing {
                 count,
-                pool: slot_count(memory, 0).max(count),
+                pool: lanes(0).max(count),
             })
         }
         BuildSlots::Count(count) => {
             let count = count.get();
-            let width = slot_count(memory, 0).saturating_sub(slot_count(memory, reserved));
+            let width = lanes(0).saturating_sub(lanes(reserved));
             Some(Sizing {
                 count,
-                pool: count + width,
+                pool: count.saturating_add(width),
             })
         }
     }
@@ -1330,17 +1370,27 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
     })
 }
 
+fn live_holds(total: u64, skip_nested: bool) -> u64 {
+    let machine = admit::SystemMachine;
+    admit::held_bytes(
+        &machine,
+        &admit::Machine::servers(&machine),
+        total,
+        skip_nested,
+    )
+}
+
 #[must_use]
 pub(crate) fn local_share(
     cpus: u64,
-    memory: u64,
-    reserved: u64,
+    usable: u64,
+    holds: u64,
     held: usize,
 ) -> dx_process::rc::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
     dx_process::rc::LocalShare::new(
         (cpus / held).max(2),
-        (memory.saturating_sub(reserved) / held / (1 << 20)).max(1),
+        (usable.saturating_sub(holds) / held / (1 << 20)).max(1 << 10),
     )
 }
 
@@ -1354,19 +1404,19 @@ pub fn share_report(
     let dir = slots_dir(env_get)?;
     let memory = available_memory()?;
     let reserved = nested_reserve(workspace, env_get);
-    let per_slot = slot_bytes(env_get);
-    let size = sizing(
-        setting,
-        per_slot_scaled(memory, per_slot),
-        per_slot_scaled(reserved, per_slot),
-    )?;
     let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     let cpus = u64::try_from(cpus).unwrap_or(1);
+    let size = sizing(setting, memory, cpus, reserved, slot_bytes(env_get))?;
     let with_new = held(&dir, 0..size.count, usize::MAX);
     Some(ShareReport {
         held: with_new - 1,
         count: size.count,
-        next: local_share(cpus, memory, reserved, with_new),
+        next: local_share(
+            cpus,
+            usable_memory(memory, reserved),
+            live_holds(memory, reserved > 0),
+            with_new,
+        ),
     })
 }
 

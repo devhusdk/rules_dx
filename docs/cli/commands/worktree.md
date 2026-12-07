@@ -86,18 +86,36 @@ this repository it removes the checkout and keeps the branch.
 Commands that run Bazel inside a slot start its server with
 `--max_idle_secs=900` and a `--host_jvm_args=-Xmx<n>g` heap ceiling, so an idle
 slot's server exits after 15 minutes (sooner under memory pressure). A
-`startup --max_idle_secs` in a bazelrc file replaces the 900. `<n>` is half
-the machine memory (or the cgroup limit if lower), at most 18. A 30 GiB machine
-gets `-Xmx15g`.
+`startup --max_idle_secs` in a bazelrc file replaces the 900.
+
+dx sizes lanes, heaps and action memory from one budget, in GiB:
+
+- `T`: machine memory, or the cgroup limit if it is lower.
+- `R`: `T/8`, at least 2 and at most 8, kept for the system.
+- `N`: 6 when the run selects rules_dx's nested Bazel tests, else 0.
+- `U = T - R - N`: memory for Bazel servers and actions.
+- `LANE`: `DX_BUILD_SLOT_MEMORY`, default 8.
+- Lanes `L = floor(U / LANE)`, at least 1 and at most 16 or a quarter of the
+  CPUs, whichever is lower. `--build-slots <n>` sets `L = n`.
+- Heap `<n> = floor(0.6 * U / L)`, at least 6 and at most 18.
+
+| Machine | `U` | Lanes | Heap |
+| --- | --- | --- | --- |
+| 16 GiB, 8 cores | 14 (8 with `N`) | 1 (1) | `-Xmx8g` (`-Xmx6g`) |
+| 30 GiB, 16 cores | 26.25 (20.25) | 3 (2) | `-Xmx6g` (`-Xmx6g`) |
+| 64 GiB, 16 cores | 56 (50) | 4 (4) | `-Xmx8g` (`-Xmx7g`) |
+
+With `--build-slots 1` the one lane gets the largest heap, so a 30 GiB machine
+gets `-Xmx15g`. When dx cannot read the machine memory the heap is `-Xmx8g`.
 
 dx adds no heap flag when a `startup` line in your bazelrc sets
 `--host_jvm_args=-Xmx...`, or when `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` or
 `JDK_JAVA_OPTIONS` contains `-Xmx...`. Your value is used.
 
-The JVM grows into the ceiling only on large builds, so each slot is planned
-at 3 GiB and host memory pressure holds back runs when servers do grow.
-`--build-slots <n>` limits how many run at once and `DX_BUILD_SLOT_MEMORY` sets
-the memory each is planned to use.
+A busy Bazel server holds its heap ceiling (`-Xmx`, or its
+`MaxRAMPercentage` share of `T`, 25% by default). An idle server holds the
+memory it uses, counting swap on Linux. Each held build slot gets
+`(U - held) / slots held` of memory for actions, at least 1 GiB.
 
 The working-directory check reads `/proc` on Linux only. A process of another
 user that it cannot read counts as one that may work in the slot when that
@@ -317,18 +335,21 @@ call without a command go ahead at once.
 
 A new server starts when both hold:
 
-- free memory (`MemAvailable` in `/proc/meminfo`) is at least one slot's
-  memory, plus the memory kept for nested Bazel, plus 2 GiB;
-- fewer Bazel servers are busy than there are build slots.
+- what the running servers hold, plus one heap, plus 2 GiB, fits in `U`;
+- free memory (`MemAvailable` in `/proc/meminfo`) is at least one heap plus
+  2 GiB;
+- fewer Bazel servers are busy than there are lanes.
 
 A busy server runs a command now. An idle server does not count against the
-build slots, though its memory still counts in `MemAvailable`. A server younger
-than 3 minutes counts at a full slot's memory. A server admitted in the
-last 3 minutes that has not started yet counts the same. When no other server runs, the server
+lanes, and holds only the memory it uses. A server younger than 3 minutes
+counts at a full heap in `MemAvailable`. A server admitted in the last 3
+minutes that has not started yet counts as a busy one. The nested Bazel
+servers of rules_dx tests count in `N`, not as running servers. When no other server runs, the server
 starts at once. Admissions take turns under a lock. Outside Linux only the
 server count applies.
 
-Before it waits, admission stops idle Bazel servers of other workspaces, as a
+Before it waits, admission stops Bazel servers of other workspaces that have
+been idle for at least 2 minutes, least recently used first, as a
 [build slot](README.md#build-slots) wait does. It waits at most
 `--build-slots-wait` (`DX_BUILD_SLOTS_WAIT` for `dx worktree hook bazel`), or
 60 seconds when that is unset. A dx command's wait for its build slot counts

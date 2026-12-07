@@ -19,28 +19,46 @@ const POLL: Duration = Duration::from_secs(2);
 /// Slot sizing for one workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Free slots.
+    /// Memory that must stay available after a new server grows.
     pub free: u64,
-    /// Servers available.
+    /// The heap of a new server.
+    pub heap: u64,
+    /// Whether nested Bazel servers are already in the reserve.
+    pub nested: bool,
+    /// Busy servers allowed.
     pub servers: usize,
-    /// Slot number.
-    pub slot: u64,
+    /// Memory of the host.
+    pub total: u64,
+    /// Memory the servers and actions share.
+    pub usable: u64,
 }
 
 impl Limits {
     /// Sizes the slots from the setting and the memory of the host, or None when the setting leaves no room.
     #[must_use]
     #[inline]
-    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Self> {
-        let sizing = super::sizing(
-            setting,
-            super::per_slot_scaled(memory, slot),
-            super::per_slot_scaled(reserved, slot),
-        )?;
+    pub fn new(
+        setting: BuildSlots,
+        memory: u64,
+        cpus: u64,
+        reserved: u64,
+        lane_bytes: u64,
+    ) -> Option<Self> {
+        let sizing = super::sizing(setting, memory, cpus, reserved, lane_bytes)?;
+        let budget = super::Budget::new(
+            Some(memory),
+            cpus,
+            reserved,
+            lane_bytes,
+            super::setting_count(setting),
+        );
         Some(Self {
-            slot,
-            free: slot.saturating_add(reserved).saturating_add(HEADROOM),
+            free: budget.heap_bytes().saturating_add(HEADROOM),
+            heap: budget.heap_bytes(),
+            nested: reserved > 0,
             servers: sizing.count,
+            total: memory,
+            usable: budget.usable,
         })
     }
 }
@@ -190,20 +208,41 @@ fn seconds(time: SystemTime) -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+pub(crate) fn held_bytes(
+    machine: &dyn Machine,
+    servers: &[Server],
+    total: u64,
+    skip_nested: bool,
+) -> u64 {
+    servers
+        .iter()
+        .filter(|server| !(skip_nested && host::nested(server)))
+        .map(|server| {
+            let idle = machine.idle(server);
+            let footprint = if idle == Some(true) {
+                machine.footprint(server)
+            } else {
+                0
+            };
+            host::hold(server, total, idle, footprint)
+        })
+        .fold(0, u64::saturating_add)
+}
+
 fn free_after_growth(
     machine: &dyn Machine,
     servers: &[Server],
     pending: usize,
-    slot: u64,
+    heap: u64,
 ) -> Option<u64> {
     let growth = servers
         .iter()
         .filter(|server| machine.age(server).is_some_and(|age| age < YOUNG))
-        .map(|server| slot.saturating_sub(machine.footprint(server)))
+        .map(|server| heap.saturating_sub(machine.footprint(server)))
         .fold(0u64, u64::saturating_add);
     let pending = u64::try_from(pending)
         .unwrap_or(u64::MAX)
-        .saturating_mul(slot);
+        .saturating_mul(heap);
     machine
         .mem_available()
         .map(|bytes| bytes.saturating_sub(growth).saturating_sub(pending))
@@ -249,13 +288,25 @@ pub fn admit(
             return Ok(());
         }
         let mut pending = pending(dir, machine.now(), &servers, workspace);
-        let busy = servers
+        let counted: Vec<Server> = servers
+            .iter()
+            .filter(|server| !(limits.nested && host::nested(server)))
+            .cloned()
+            .collect();
+        let busy = counted
             .iter()
             .filter(|server| machine.idle(server) == Some(false))
             .count()
-            + pending.len();
-        let free = free_after_growth(machine, &servers, pending.len(), limits.slot);
-        let fits = busy < limits.servers && free.is_none_or(|bytes| bytes >= limits.free);
+            .saturating_add(pending.len());
+        let free = free_after_growth(machine, &counted, pending.len(), limits.heap);
+        let held = held_bytes(machine, &counted, limits.total, false).saturating_add(
+            limits
+                .heap
+                .saturating_mul(u64::try_from(pending.len()).unwrap_or(u64::MAX)),
+        );
+        let fits = busy < limits.servers
+            && held.saturating_add(limits.heap).saturating_add(HEADROOM) <= limits.usable
+            && free.is_none_or(|bytes| bytes >= limits.free);
         let alone = servers.is_empty() && pending.is_empty();
         if !(alone || fits) && reaped.is_none() {
             reaped = Some((wait.reap)());
@@ -334,9 +385,12 @@ mod tests {
     const GIB: u64 = 1 << 30;
 
     const LIMITS: Limits = Limits {
-        slot: 3 * GIB,
         free: 5 * GIB,
+        heap: 3 * GIB,
+        nested: false,
         servers: 3,
+        total: 32 * GIB,
+        usable: 40 * GIB,
     };
 
     type Listed = Vec<(Server, u64)>;
@@ -447,10 +501,33 @@ mod tests {
         limit: Duration,
         reap: &mut dyn FnMut() -> usize,
     ) -> (Result<(), i32>, String) {
+        run_with(fake, dir, workspace, LIMITS, limit, reap)
+    }
+
+    fn run_with(
+        fake: &Fake,
+        dir: &Path,
+        workspace: &str,
+        limits: Limits,
+        limit: Duration,
+        reap: &mut dyn FnMut() -> usize,
+    ) -> (Result<(), i32>, String) {
         let mut err = Vec::new();
         let wait = Wait { limit, reap };
-        let result = admit(fake, dir, Path::new(workspace), LIMITS, wait, &mut err);
+        let result = admit(fake, dir, Path::new(workspace), limits, wait, &mut err);
         (result, String::from_utf8(err).unwrap())
+    }
+
+    fn capped(pid: u32, workspace: &str, heap: u64, root: Option<&str>) -> (Server, u64) {
+        let mut listed = Server::new(
+            pid,
+            GIB,
+            Some(PathBuf::from(workspace)),
+            None,
+            root.map(PathBuf::from),
+        );
+        listed.heap_ceiling = Some(host::Heap::Bytes(heap));
+        (listed, 3600)
     }
 
     fn old(pid: u32, workspace: &str) -> (Server, u64) {
@@ -458,19 +535,87 @@ mod tests {
     }
 
     #[test]
-    fn limits_need_a_slot_the_nested_reserve_and_headroom_and_cap_servers() {
+    fn limits_follow_the_budget_and_the_setting() {
         use core::num;
-        let auto = Limits::new(BuildSlots::Auto, 32 * GIB, 6 * GIB, 3 * GIB).unwrap();
-        assert_eq!(auto.free, 11 * GIB);
-        let scaled = |bytes| super::super::per_slot_scaled(bytes, 3 * GIB);
+        let lane = super::super::BYTES_PER_SLOT;
+        let auto = Limits::new(BuildSlots::Auto, 30 * GIB, 16, 6 * GIB, lane).unwrap();
         assert_eq!(
-            auto.servers,
-            super::super::slot_count(scaled(32 * GIB), scaled(6 * GIB))
+            (auto.servers, auto.heap, auto.free, auto.usable, auto.nested),
+            (2, 6 * GIB, 8 * GIB, 20 * GIB + GIB / 4, true)
         );
         let two = num::NonZeroUsize::new(2).unwrap();
-        let capped = Limits::new(BuildSlots::Count(two), 32 * GIB, 0, 3 * GIB).unwrap();
-        assert_eq!((capped.free, capped.servers), (5 * GIB, 2));
-        assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, 3 * GIB), None);
+        let count = Limits::new(BuildSlots::Count(two), 64 * GIB, 16, 0, lane).unwrap();
+        assert_eq!(
+            (count.servers, count.heap, count.usable, count.nested),
+            (2, 16 * GIB, 56 * GIB, false)
+        );
+        assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 16, 0, lane), None);
+    }
+
+    #[test]
+    fn busy_heaps_that_fill_the_budget_wait_even_with_memory_free() {
+        let scratch = dx_test_scratch::scratch("dx-admit-budget-").unwrap();
+        let dir = scratch.path().join("slots");
+        let full = vec![
+            capped(1, "/w/b", 18 * GIB, None),
+            capped(2, "/w/c", 18 * GIB, None),
+        ];
+        let mut fake = Fake::new(vec![(Some(30 * GIB), full)]);
+        fake.stop_after = Some(1);
+        let (result, err) = run(&fake, &dir, "/w/a");
+        assert_eq!(result, Err(15i32));
+        assert!(err.contains("30.0 GiB free, 2/3 servers"), "{err}");
+        let roomy = Limits {
+            usable: 41 * GIB,
+            ..LIMITS
+        };
+        let room = Fake::new(vec![(
+            Some(30 * GIB),
+            vec![
+                capped(1, "/w/b", 18 * GIB, None),
+                capped(2, "/w/c", 18 * GIB, None),
+            ],
+        )]);
+        let fits = run_with(&room, &dir, "/w/d", roomy, WAIT, &mut || 0);
+        assert_eq!(fits, (Ok(()), String::new()));
+    }
+
+    #[test]
+    fn an_idle_server_holds_only_its_footprint() {
+        let scratch = dx_test_scratch::scratch("dx-admit-hold-").unwrap();
+        let dir = scratch.path().join("slots");
+        let full = vec![
+            capped(1, "/w/b", 18 * GIB, None),
+            capped(2, "/w/c", 18 * GIB, None),
+        ];
+        let fake = Fake::new(vec![(Some(30 * GIB), full)]);
+        fake.idle.borrow_mut().push(2);
+        assert_eq!(run(&fake, &dir, "/w/a"), (Ok(()), String::new()));
+    }
+
+    #[test]
+    fn nested_servers_count_once_in_the_reserve() {
+        let scratch = dx_test_scratch::scratch("dx-admit-nested-").unwrap();
+        let dir = |name: &str| scratch.path().join(name);
+        let root = "/c/_bazel_u/abc/execroot/_main/_tmp/f00/root";
+        let servers = || {
+            vec![
+                capped(1, "/w/b", 18 * GIB, None),
+                capped(2, "/t/x", 18 * GIB, Some(root)),
+                capped(3, "/t/y", 18 * GIB, Some(root)),
+            ]
+        };
+        let nested = Limits {
+            nested: true,
+            ..LIMITS
+        };
+        let skip = Fake::new(vec![(Some(30 * GIB), servers())]);
+        let skipped = run_with(&skip, &dir("skip"), "/w/a", nested, WAIT, &mut || 0);
+        assert_eq!(skipped, (Ok(()), String::new()));
+        let mut count = Fake::new(vec![(Some(30 * GIB), servers())]);
+        count.stop_after = Some(1);
+        let counted = run_with(&count, &dir("count"), "/w/a", LIMITS, WAIT, &mut || 0);
+        assert_eq!(counted.0, Err(15i32));
     }
 
     #[test]

@@ -1549,6 +1549,7 @@ dx_pins.archive(
     dropped = ["MODULE.bazel"],
     patches = [
         "//patches/rules_ruby:coverage.patch",
+        "//patches/rules_ruby:reproducible_install.patch",
         "//patches/rules_ruby:rubyinstaller_archive.patch",
         "//patches/rules_ruby:toolchains_hub.patch",
         "//patches/rules_ruby:toolchain_aliases.patch",

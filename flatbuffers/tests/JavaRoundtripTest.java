@@ -1,3 +1,5 @@
+package flatbuffers.tests;
+
 import com.google.flatbuffers.FlatBufferBuilder;
 import dx.api.Shape;
 import dx.base.Point;

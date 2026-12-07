@@ -1,3 +1,5 @@
+package thrift.tests;
+
 import dx.api.Shape;
 import dx.base.Point;
 import org.apache.thrift.TDeserializer;

@@ -133,9 +133,9 @@ java_test(
     name = "RoundtripTest",
     srcs = ["RoundtripTest.java"],
     jvm_flags = ["-Dorg.apache.avro.SERIALIZABLE_PACKAGES=dx.test,dx.avro"],
-    main_class = "RoundtripTest",
+    main_class = "avro.tests.RoundtripTest",
     tags = ["no-lint"],
-    test_class = "RoundtripTest",
+    test_class = "avro.tests.RoundtripTest",
     use_testrunner = False,
     deps = [":shapes_java"],
 )

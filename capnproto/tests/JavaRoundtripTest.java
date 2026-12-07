@@ -1,3 +1,5 @@
+package capnproto.tests;
+
 import dx.api.KindSchema;
 import dx.api.ShapeSchema;
 import java.nio.ByteBuffer;

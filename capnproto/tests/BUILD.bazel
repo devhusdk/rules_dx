@@ -132,9 +132,9 @@ capnproto_java_library(
 java_test(
     name = "JavaRoundtripTest",
     srcs = ["JavaRoundtripTest.java"],
-    main_class = "JavaRoundtripTest",
+    main_class = "capnproto.tests.JavaRoundtripTest",
     tags = ["no-lint"],
-    test_class = "JavaRoundtripTest",
+    test_class = "capnproto.tests.JavaRoundtripTest",
     use_testrunner = False,
     deps = [":shapes_java"],
 )

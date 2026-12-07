@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_tools//tools/cpp:toolchain_utils.bzl", "find_cpp_toolchain", "use_cpp_toolchain")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _LinkArgsInfo = provider(doc = "The arguments of an executable link.", fields = ["args"])
 
@@ -40,7 +41,7 @@ def _signed_impl(ctx):
     asserts.true(env, "-Wl,-adhoc_codesign" in args, "-Wl,-adhoc_codesign missing from the link line: %s" % args)
     return analysistest.end(env)
 
-_signed_test = analysistest.make(
+_signed_test = platform_analysistest(
     _signed_impl,
     config_settings = {"//command_line_option:platforms": str(Label("@llvm//platforms:macos_x86_64"))},
 )

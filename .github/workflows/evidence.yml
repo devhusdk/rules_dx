@@ -447,7 +447,7 @@ jobs:
           set -o pipefail
           checkout="$PWD"
           evidence="$RUNNER_TEMP/evidence"
-          bazel build --noshow_progress --remote_download_toplevel //cli/cli:dx 2>&1 | tail -n 20
+          bazel build --noshow_progress //cli/cli:dx 2>&1 | tail -n 20
           cp -L bazel-bin/cli/cli/dx "$RUNNER_TEMP/dx"
           starter() {
             set -e

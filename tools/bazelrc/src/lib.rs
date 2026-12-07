@@ -352,8 +352,8 @@ const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
         "Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.",
     ),
     (
-        "common:ci --remote_download_outputs=minimal",
-        "Under --config=ci, download only the outputs that local actions need; dx commands still ask for the outputs they read, and a step that reads bazel-bin passes --remote_download_toplevel.",
+        "common:ci --remote_download_toplevel",
+        "Under --config=ci, download only the outputs the command names, not every cached intermediate.",
     ),
     (
         "common:ci --experimental_collect_pressure_stall_indicators",

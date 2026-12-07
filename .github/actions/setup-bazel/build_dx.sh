@@ -9,7 +9,7 @@ flags=(
   --@rules_dx//config:clippy_output_diagnostics=true
   --@rules_dx//config:rustc_output_diagnostics=true
 )
-"${bazel}" build "${flags[@]}" --remote_download_toplevel //cli/cli:dx
+"${bazel}" build "${flags[@]}" //cli/cli:dx
 mkdir -p "${bin}"
 suffix=""
 if [[ ${RUNNER_OS:-} == Windows ]]; then

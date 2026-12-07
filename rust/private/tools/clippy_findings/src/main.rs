@@ -439,8 +439,8 @@ fn number_field(value: &Value, name: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{Finding, Lint, findings, orphan_problems, record_all};
-    use clippy_debt_table::{Counts, Table};
     use alloc::collections::BTreeSet;
+    use clippy_debt_table::{Counts, Table};
 
     const LEN_ZERO: &str = r#"{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"pkg/other.rs","line_start":1,"column_start":1,"is_primary":false},{"file_name":"pkg/lib.rs","line_start":5,"column_start":5,"is_primary":true}],"children":[],"rendered":"warning: length comparison to zero\n"}"#;
 

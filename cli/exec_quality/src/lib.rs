@@ -612,13 +612,15 @@ fn run_rounds(
         host: Some(head.as_str()),
     };
     let (mut collected, mut run) = run_round(&hosted(head), raw, env, kind, round, first)?;
+    collected.tag_host(head);
     for key in tail {
         let slot = Slot {
             shared: None,
             announce: false,
             host: Some(key.as_str()),
         };
-        let (next, next_run) = run_round(&hosted(key), raw, env, kind, round, slot)?;
+        let (mut next, next_run) = run_round(&hosted(key), raw, env, kind, round, slot)?;
+        next.tag_host(key);
         collected.absorb(next);
         run = run.absorb(next_run);
     }
@@ -1078,14 +1080,6 @@ fn report_host_failure(
     Ok(())
 }
 
-fn ledger_hosts(request: &QualityRequest) -> Vec<String> {
-    if request.platforms.is_empty() {
-        host_platform_key().into_iter().collect()
-    } else {
-        request.platforms.clone()
-    }
-}
-
 fn settle_changes(
     request: &QualityRequest,
     env: &mut Env<'_>,
@@ -1140,8 +1134,14 @@ fn settle_changes(
         !collected.changes.is_empty(),
     );
     quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
+    quality_ledger::settle(
+        request.command,
+        &quality_ledger::ledger_hosts(&request.platforms, host_platform_key()),
+        &collected.hosts,
+        workspace,
+        &mut status,
+    );
     if request.command == Command::Lint {
-        quality_ledger::apply(workspace, &ledger_hosts(request), &mut status);
         status.extend(generated_drift::findings(
             workspace,
             query_runner,

@@ -158,9 +158,8 @@ mod tests {
     #[test]
     fn allowed_adds_each_listed_host_to_the_canonical_entry() {
         let table = sample();
-        let count = |hosts: &[&str]| {
-            allowed(&table, "linux_x86_64", hosts, "a", "clippy::unwrap_used")
-        };
+        let count =
+            |hosts: &[&str]| allowed(&table, "linux_x86_64", hosts, "a", "clippy::unwrap_used");
         assert_eq!(count(&["linux_x86_64"]), 2);
         assert_eq!(count(&["windows_x86_64"]), 2);
         assert_eq!(
@@ -174,7 +173,13 @@ mod tests {
             1
         );
         assert_eq!(
-            allowed(&table, "linux_x86_64", &["linux_x86_64"], "b", "clippy::panic"),
+            allowed(
+                &table,
+                "linux_x86_64",
+                &["linux_x86_64"],
+                "b",
+                "clippy::panic"
+            ),
             0
         );
     }

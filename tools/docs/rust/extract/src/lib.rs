@@ -5,6 +5,7 @@ extern crate alloc;
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod lib_tests;
+mod relativize;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::fmt::Write as _;
 
@@ -578,9 +579,17 @@ impl<'a> Walker<'a> {
 }
 
 /// Runs `rust_extract` with the arguments after its name and returns the exit code.
+///
+/// `relativize DIR PROGRAM [ARG]...` runs `PROGRAM`, then strips the working directory from the
+/// JSON files under `DIR`.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
+    if let Some((first, rest)) = args.split_first()
+        && first == "relativize"
+    {
+        return relativize::run_process(rest);
+    }
     tool::run_process(
         "rust_extract",
         usage(),

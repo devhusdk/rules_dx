@@ -4,7 +4,7 @@ use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
-use std::process::{self, Command};
+use std::process::Command;
 
 const EXIT_USAGE: i32 = 2;
 
@@ -58,11 +58,11 @@ fn strip_tree(path: &Path, cwd: &str, windows: bool) -> io::Result<()> {
     Ok(())
 }
 
-fn run(args: &[String]) -> io::Result<i32> {
+fn run_command(args: &[String]) -> io::Result<i32> {
     let &[ref dir, ref program, ref rest @ ..] = args else {
         writeln!(
             io::stderr(),
-            "usage: rustdoc_relativize DIR PROGRAM [ARG]..."
+            "usage: rust_extract relativize DIR PROGRAM [ARG]..."
         )?;
         return Ok(EXIT_USAGE);
     };
@@ -79,13 +79,14 @@ fn run(args: &[String]) -> io::Result<i32> {
 }
 
 // LCOV_EXCL_START - reason: thin process shim, issue: 16148
-fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
-    match run(&args) {
-        Ok(code) => process::exit(code),
+/// Runs `rust_extract relativize DIR PROGRAM [ARG]...` and returns the exit code.
+pub(crate) fn run_process(args: &[String]) -> i32 {
+    match run_command(args) {
+        Ok(code) => code,
         Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "rustdoc_relativize: {error}");
-            process::exit(1);
+            let _ignored: io::Result<()> =
+                writeln!(io::stderr(), "rust_extract relativize: {error}");
+            1
         }
     }
 }
@@ -94,6 +95,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process;
 
     fn text(bytes: &[u8]) -> String {
         String::from_utf8_lossy(bytes).into_owned()

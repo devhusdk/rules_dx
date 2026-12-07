@@ -88,7 +88,6 @@ def _elixirc_impl(target, ctx):
     applets = coreutils(ctx)
     log = ctx.actions.declare_file("dx_elixirc/%s/%s.log" % (name, name))
     status = ctx.actions.declare_file("dx_elixirc/%s/%s.exit" % (name, name))
-    out_tree = ctx.actions.declare_directory("dx_elixirc/%s/out" % name)
 
     command = elixirc_command(
         env_program = applets.path + "/" + applet_file_name("env", applets.binary.basename),
@@ -97,7 +96,7 @@ def _elixirc_impl(target, ctx):
         coreutils_path = applets.path,
         erl_libs_path = erl_libs_path,
         env = attrs.env,
-        out = out_tree.path,
+        out = log.dirname + "/scratch",
         elixirc_opts = opts,
         srcs = [f.path for f in ctx.rule.files.srcs],
     )
@@ -105,12 +104,12 @@ def _elixirc_impl(target, ctx):
         mnemonic = "ElixircWarnings",
         progress_message = "elixirc diagnostics %{label}",
         executable = ctx.executable._capture,
-        arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--expand-bazel", "--"] + command,
+        arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--expand-bazel", "--relativize", "--"] + command,
         inputs = depset(
             direct = ctx.rule.files.srcs + ctx.rule.files.data + erl_libs_files,
             transitive = [erlang_runfiles.files, elixir_runfiles.files, applets.files],
         ),
-        outputs = [log, status, out_tree],
+        outputs = [log, status],
         resource_set = dx_medium_resources,
         toolchain = _TOOLCHAIN,
     )

@@ -718,3 +718,54 @@ fn rewritten_build_file_makes_the_unused_dep_change_stale() {
         vec![("p/BUILD.bazel".to_owned(), "stale_source")]
     );
 }
+
+#[test]
+fn editor_and_observer_artifacts_of_one_target_do_not_conflict() {
+    let harness = QualityWorkspace::new("one-target-two-artifacts");
+    harness.write_source("src/App.vue", "ab\n");
+    let original = dx_digest::blake3(b"ab\n").to_vec();
+    let fixed = dx_digest::blake3(b"Xb\n").to_vec();
+    let snapshot = |digest: &[u8]| proto::FileSnapshot {
+        path: "src/App.vue".to_owned(),
+        digest: digest.to_vec(),
+    };
+    let mut eslint = decode_validated(&result_full(
+        vec![],
+        vec![],
+        vec![harness.replacement_in("src/App.vue", b"X")],
+        vec![snapshot(&original)],
+    ))
+    .expect("eslint result");
+    eslint.terminal_snapshot = vec![snapshot(&fixed)];
+    let typos = result_full(vec![], vec![], vec![], vec![snapshot(&original)]);
+    let mut lines = vec![configured(&["//vue:components"])];
+    for (set, bytes) in [
+        ("0", encode_validated(&eslint).expect("encode")),
+        ("1", typos),
+    ] {
+        let artifact = harness.temp.join(format!("{set}.pb"));
+        fs::write(&artifact, bytes).expect("artifact");
+        lines.push(
+            serde_json::json!({
+                "id": {"namedSet": {"id": set}},
+                "namedSetOfFiles": {"files": [{"uri": format!("file://{}", artifact.display())}]},
+            })
+            .to_string(),
+        );
+    }
+    lines.push(
+        serde_json::json!({
+            "id": completion_id("//vue:components"),
+            "completed": {
+                "success": true,
+                "outputGroup": [{"name": "dx_results", "fileSets": [{"id": "0"}, {"id": "1"}]}],
+            },
+        })
+        .to_string(),
+    );
+    lines.push(LAST_EVENT.to_owned());
+    let collected = collect(&harness, &lines);
+    assert!(collected.conflicts.is_empty());
+    assert_eq!(collected.changes.len(), 1);
+    assert_eq!(collected.terminal_digests["src/App.vue"], fixed.as_slice());
+}

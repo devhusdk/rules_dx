@@ -37,19 +37,6 @@ struct Insert {
     target: String,
 }
 
-impl Staged {
-    fn absorb(&mut self, other: Self) {
-        self.tools.extend(other.tools);
-        fold_diagnostics(&mut self.initial, other.initial);
-        fold_diagnostics(&mut self.terminal, other.terminal);
-        self.changes.extend(other.changes);
-        self.digests.extend(other.digests);
-        self.originals.extend(other.originals);
-        self.unstable.extend(other.unstable);
-        self.build_deps.extend(other.build_deps);
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unstable {
     pub configuration: Option<String>,
@@ -652,15 +639,15 @@ fn stage_target(
     target: &dx_bep::TargetOutput,
     workspace: &Path,
     seen: &mut BTreeSet<PathBuf>,
-) -> Option<Staged> {
-    let mut staged = Staged::default();
+) -> Option<Vec<Staged>> {
+    let mut parts = Vec::new();
     for artifact in &target.artifacts {
         if !seen.insert(artifact.exec_path.clone()) {
             continue;
         }
-        staged.absorb(stage_artifact(&artifact.bytes, workspace)?);
+        parts.push(stage_artifact(&artifact.bytes, workspace)?);
     }
-    Some(staged)
+    Some(parts)
 }
 
 fn mark_removals_fixable(
@@ -712,7 +699,7 @@ pub(crate) fn collect_results_in(
             complete = false;
             continue;
         }
-        let Some(mut staged) = stage_target(target, workspace, &mut seen) else {
+        let Some(parts) = stage_target(target, workspace, &mut seen) else {
             problems.push(format!(
                 "{} reported an invalid quality result",
                 target.label
@@ -722,24 +709,29 @@ pub(crate) fn collect_results_in(
         if !target.artifacts.is_empty() {
             let _unused11 = reported.insert(target.label.clone());
         }
-        label_origins(&mut staged, target);
-        tools.extend(staged.tools.iter().cloned());
-        for mut item in staged.unstable {
-            item.label.clone_from(&target.label);
-            item.configuration.clone_from(&target.configuration);
-            unstable.push(item);
+        let mut target_initial = Vec::new();
+        for mut staged in parts {
+            label_origins(&mut staged, target);
+            tools.extend(staged.tools.iter().cloned());
+            for mut item in staged.unstable {
+                item.label.clone_from(&target.label);
+                item.configuration.clone_from(&target.configuration);
+                unstable.push(item);
+            }
+            merge_originals(&mut originals, &staged.originals);
+            build_dep_keys.extend(staged.build_deps);
+            fold_diagnostics(&mut target_initial, staged.initial);
+            // One producer per artifact so observers never conflict with editors.
+            producers.push(Producer {
+                label: target.label.clone(),
+                tools: staged.tools,
+                changes: staged.changes,
+                digests: staged.digests,
+                originals: staged.originals.clone(),
+                terminal: staged.terminal,
+            });
         }
-        merge_originals(&mut originals, &staged.originals);
-        build_dep_keys.extend(staged.build_deps);
-        initial.extend(staged.initial);
-        producers.push(Producer {
-            label: target.label.clone(),
-            tools: staged.tools,
-            changes: staged.changes,
-            digests: staged.digests,
-            originals: staged.originals.clone(),
-            terminal: staged.terminal,
-        });
+        initial.extend(target_initial);
     }
     unstable
         .sort_by(|left_value: &Unstable, second: &Unstable| left_value.label.cmp(&second.label));

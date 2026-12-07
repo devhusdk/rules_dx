@@ -23,6 +23,7 @@ _DEPS = [
 
 _SNAPSHOT_SRCS = [
     "//config:BUILD.bazel",
+    "//config:tool_defaults.bzl",
 ]
 
 _LANG_BUILDS = ["//%s:BUILD.bazel" % lang for lang in sorted(LANGS)]

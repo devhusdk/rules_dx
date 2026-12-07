@@ -2215,10 +2215,7 @@ fn widened_parity(
         .partition(|run| Path::new(&run.0[0]).ends_with(&binary));
     *recorded_spawns = rest;
     drop(recorded_spawns);
-    let ran: Vec<Spawn2> = spawns
-        .iter()
-        .map(|row| (row.0.iter().map(|arg| text_of(arg)).collect(), row.1.clone()))
-        .collect();
+    let ran = spawn_rows(&spawns);
     let names = |pairs: &[(&str, &str)]| -> Vec<String> {
         pairs.iter().map(|pair| pair.0.to_owned()).collect()
     };
@@ -2287,6 +2284,18 @@ fn widened_parity(
         "{tool_id} spawns one per step"
     );
     (ran, expected)
+}
+
+fn spawn_rows(spawns: &[Spawned]) -> Vec<Spawn2> {
+    spawns
+        .iter()
+        .map(|row| {
+            (
+                row.0.iter().map(|arg| text_of(arg)).collect(),
+                row.1.clone(),
+            )
+        })
+        .collect()
 }
 
 fn without_program(spawns: Vec<Spawn2>) -> Vec<Spawn2> {

@@ -270,7 +270,8 @@ mod tests {
     fn no_parser_declares_a_level_rule_list() {
         let lists: Vec<String> = parser_sources()
             .into_iter()
-            .filter(|pair| { let text = &pair.1;
+            .filter(|pair| {
+                let text = &pair.1;
                 [
                     "INFO_RULES",
                     "WARNING_RULES",

@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
+load("//rust/tests:path_mapping_tests.bzl", "path_mapping_tests")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
 
@@ -66,6 +67,39 @@ clippy_out_dir_test(
     name = "lint_dirty_clippy_out_dir_test",
     size = "small",
     target_under_test = ":lint_dirty_upstream",
+)
+
+rust_proc_macro(
+    name = "noop_derive",
+    srcs = ["noop_derive.rs"],
+    crate_root = "noop_derive.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+genrule(
+    name = "greet_env",
+    outs = ["greet.env"],
+    cmd = "echo DX_GREET_ENV=$@ > $@",
+    tags = ["manual"],
+)
+
+rust_library(
+    name = "greet_with_env",
+    srcs = ["greet.rs"],
+    crate_root = "greet.rs",
+    edition = "2024",
+    rustc_env_files = [":greet_env"],
+    tags = ["manual"],
+)
+
+path_mapping_tests(
+    name = "path_mapping",
+    size = "small",
+    binary = ":hello_upstream",
+    env_file_library = ":greet_with_env_upstream",
+    library = ":conformance_upstream",
+    proc_macro = ":noop_derive_upstream",
 )
 
 rust_library(

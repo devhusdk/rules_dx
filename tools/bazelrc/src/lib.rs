@@ -313,8 +313,8 @@ const OUTPUT_PATH_FLAGS: [Flag; 3] = [
         "On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.",
     ),
     (
-        "common --modify_execution_info=Rustc|RustcMetadata|Clippy|RustdocTest.*|FileWrite|CcAutoconf.*=-supports-path-mapping",
-        "Rust link arguments, rules_cc_autoconf results and the files that write paths for them spell the configuration path in strings, which path mapping rewrites in the inputs but not there.",
+        "common --modify_execution_info=FileWrite|CcAutoconf.*=-supports-path-mapping",
+        "rules_cc_autoconf results and the files that write paths for them spell the configuration path in strings, which path mapping rewrites in the inputs but not there; Rustc drops mapping itself when a C++ link string does.",
     ),
 ];
 

@@ -1,9 +1,11 @@
+# gazelle:ignore
+
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_python//python/cc:py_extension.bzl", "py_extension")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//python:defs.bzl", "python_test")
+load("//python:defs.bzl", "python_library", "python_test")
 
 # gazelle:resolve python dxlinked :dxlinked
 # gazelle:resolve python dxnative :dxnative
@@ -38,6 +40,16 @@ py_extension(
 )
 
 # keep
+python_library(
+    name = "stubs",
+    testonly = True,
+    srcs = [
+        "dxlinked.pyi",
+        "dxnative.pyi",
+    ],
+    imports = ["."],
+)
+
 python_test(
     name = "native_ext_test",
     testonly = True,
@@ -65,6 +77,7 @@ python_test(
     deps = [
         ":dxlinked",
         ":dxnative",
+        ":stubs",
     ] + select({
         "@platforms//os:windows": ["@rules_python//python/runfiles"],
         "//conditions:default": [],

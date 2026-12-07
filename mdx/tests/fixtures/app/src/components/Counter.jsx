@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 
+/** @param {{ start: number }} props */
 export default function Counter({ start }) {
 	const [count, setCount] = useState(start);
 	return (

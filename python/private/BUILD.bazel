@@ -13,6 +13,7 @@ python_library(
     name = "bench_plugin",
     srcs = ["dx_bench_plugin.py"],
     imports = ["."],
+    pyi_deps = ["@dx_quality_pypi//pytest"],
     visibility = ["//visibility:private"],
 )
 

@@ -13,6 +13,7 @@ load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//zig:defs.bzl", "zig_binary")
 
+# Demo images are one-shot binaries, and OCI image config has no HEALTHCHECK (trivy DS-0026).
 rust_binary(
     name = "hello",
     srcs = ["hello.rs"],
@@ -23,6 +24,7 @@ oci_image_from_binary(
     name = "image",
     binary = ":hello",
     structure_tests = ["image_structure_test.yaml"],
+    tags = ["dx:no-lint"],
 )
 
 oci_deploy(
@@ -38,6 +40,7 @@ oci_image_from_binary(
         "//deploy:linux_amd64",
         "//deploy:linux_arm64",
     ],
+    tags = ["dx:no-lint"],
 )
 
 go_binary(
@@ -49,6 +52,7 @@ go_binary(
 oci_image_from_binary(
     name = "image_go",
     binary = ":hello_go",
+    tags = ["dx:no-lint"],
 )
 
 cc_binary(
@@ -74,6 +78,7 @@ zig_binary(
 oci_image_from_binary(
     name = "image_zig",
     binary = ":hello_zig",
+    tags = ["dx:no-lint"],
 )
 
 python_binary(
@@ -88,6 +93,7 @@ oci_image_from_binary(
     base = "python",
     binary = ":hello_py",
     main = "deploy/private/image_demo/hello.py",
+    tags = ["dx:no-lint"],
 )
 
 java_binary(
@@ -101,6 +107,7 @@ oci_image_from_binary(
     name = "image_java",
     base = "java",
     binary = ":hello_java",
+    tags = ["dx:no-lint"],
 )
 
 js_binary(
@@ -114,6 +121,7 @@ oci_image_from_binary(
     base = "node",
     binary = ":hello_node",
     main = "deploy/private/image_demo/hello.js",
+    tags = ["dx:no-lint"],
 )
 
 csharp_binary(

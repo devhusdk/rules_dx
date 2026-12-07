@@ -56,16 +56,20 @@ def _ty_hook(target, _ctx, _resolved, _capability, _what, _shared):
     transitive = getattr(target[_PyInfo], "transitive_sources", None)
     if transitive == None:
         return real_context()
+
+    # rules_py keeps stubs and pyi_deps out of transitive_sources.
+    stubs = getattr(target[_PyInfo], "transitive_pyi_files", None)
+    sources = depset(transitive = [transitive] + ([stubs] if stubs else []))
     search_dirs = []
     search_paths = []
-    for f in transitive.to_list():
+    for f in sources.to_list():
         if not f.is_directory:
             continue
         search_dirs.append(f)
 
         # A generated package directory is imported from its parent.
         search_paths.append(f.path if f.short_path.endswith(".install") else f.dirname)
-    return real_context(early_inputs = search_dirs, resolve_lists = [real_resolve_list(transitive, ["py", "pyi"])], options = {"search_paths": search_paths})
+    return real_context(early_inputs = search_dirs, resolve_lists = [real_resolve_list(sources, ["py", "pyi"])], options = {"search_paths": search_paths})
 
 HOOK_ORDER = ["ty"]
 

@@ -65,8 +65,8 @@ no_build_paths_test(
         "api_json",
         "scratch",
     ],
-    targets = [":ledger_docs"],
     target_compatible_with = LINUX_X86_64,
+    targets = [":ledger_docs"],
 )
 
 real_source_target(

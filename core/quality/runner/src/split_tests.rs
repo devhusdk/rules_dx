@@ -652,11 +652,7 @@ fn parse_writes_the_same_result_whatever_the_scratch_root() {
     let stderr = format!(
         "error: cannot resolve {SCRATCH}/a.toml and {SCRATCH}\n  \u{250c}\u{2500} {SCRATCH}/a.toml:1:1\n"
     );
-    let mut capture = capture(vec![run(
-        staged_args(&fixture),
-        1i32,
-        stderr.into_bytes(),
-    )]);
+    let mut capture = capture(vec![run(staged_args(&fixture), 1i32, stderr.into_bytes())]);
     capture.convergence = Convergence::Stable;
     let first = parsed(&fixture, &capture).unwrap();
     let again = parsed(&fixture, &capture).unwrap();

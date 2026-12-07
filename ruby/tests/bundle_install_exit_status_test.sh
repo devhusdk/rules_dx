@@ -4,19 +4,22 @@ template="$TEST_SRCDIR/$TEMPLATE"
 work="$TEST_TMPDIR/work"
 
 render() {
-  rm -rf "$work" && mkdir -p "$work/bundle" || exit 1
-  sed \
-    -e 's|{env}||' \
-    -e 's|{bundle_path}|bundle|g' \
-    -e 's|{reproducible_paths}|reproducible_paths.rb|' \
-    -e "s|{ruby_path} {bundler_exe}|$1|" \
-    -e 's|{extra_args}||' \
-    -e "s|{binstubs_cmd}|$2|" \
-    "$template" >"$work/install.sh"
-  (cd "$work" && sh install.sh)
+	rm -rf "$work" && mkdir -p "$work/bundle" || exit 1
+	sed \
+		-e 's|{env}||' \
+		-e 's|{bundle_path}|bundle|g' \
+		-e 's|{reproducible_paths}|reproducible_paths.rb|' \
+		-e "s|{ruby_path} {bundler_exe}|$1|" \
+		-e 's|{extra_args}||' \
+		-e "s|{binstubs_cmd}|$2|" \
+		"$template" >"$work/install.sh"
+	(cd "$work" && sh install.sh)
 }
 
-fail() { echo "FAIL: $*" >&2; exit 1; }
+fail() {
+	echo "FAIL: $*" >&2
+	exit 1
+}
 
 render true true || fail "a successful install exited $?"
 render false true && fail "a failed install exited 0"

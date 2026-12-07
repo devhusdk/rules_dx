@@ -379,7 +379,8 @@ fn lex(source: &str) -> Lexed<'_> {
             }
             b'/' if next == Some(b'/') => {
                 i = line_end(bytes, i);
-                let _: Option<&str> = comments.insert(line, source.get(start..i).unwrap_or_default());
+                let _: Option<&str> =
+                    comments.insert(line, source.get(start..i).unwrap_or_default());
                 continue;
             }
             b'\\' if next == Some(b'\\') => {

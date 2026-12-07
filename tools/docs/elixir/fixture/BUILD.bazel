@@ -41,8 +41,8 @@ no_build_paths_test(
         "dump_json",
         "scratch",
     ],
-    targets = [":geometry_docs"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    targets = [":geometry_docs"],
 )
 
 beam_docs_shards_test(

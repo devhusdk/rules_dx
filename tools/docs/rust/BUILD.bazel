@@ -28,20 +28,38 @@ real_docs_shard_files(
 rust_binary(
     name = "rustdoc_relativize",
     srcs = ["rustdoc_relativize.rs"],
+    aliases = aliases(
+        package_name = "tools/docs/docs_rust",
+        normal = True,
+    ),
     crate_name = "rustdoc_relativize",
     crate_root = "rustdoc_relativize.rs",
+    deps = [],
 )
 
 rust_test(
     name = "rustdoc_relativize_test",
     size = "small",
+    aliases = aliases(
+        package_name = "tools/docs/docs_rust",
+        normal = True,
+        normal_dev = True,
+    ),
     crate = ":rustdoc_relativize",
+    deps = [],
 )
 
 rust_test(
     name = "rustdoc_json_paths_test",
     size = "small",
     srcs = ["rustdoc_json_paths_test.rs"],
+    aliases = aliases(
+        package_name = "tools/docs/docs_rust",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "rustdoc_json_paths_test",
+    crate_root = "rustdoc_json_paths_test.rs",
     data = [":fixture_rustdoc_json"],
     env = {"DX_FIXTURE_RUSTDOC": "$(rootpath :fixture_rustdoc_json)"},
     deps = ["//tools/testing:dx_testing"],

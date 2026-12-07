@@ -28,11 +28,10 @@ pub fn parse_bicep_lint(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let mut log: Value =
-        serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
-            detail: err.to_string(),
-            tool: TOOL,
-        })?;
+    let mut log: Value = serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
+        detail: err.to_string(),
+        tool: TOOL,
+    })?;
     let runs = log.get_mut("runs").and_then(|value| value.as_array_mut());
     for run in runs.into_iter().flatten() {
         let results = run

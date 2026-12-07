@@ -31,7 +31,10 @@ kotlin_library(
     name = "cli",
     testonly = True,
     srcs = ["Cli.kt"],
-    deps = ["//kotlin/tests/fixtures/kotlin_app/grades"],
+    deps = [
+        "//kotlin/tests/fixtures/kotlin_app/grades",
+        "@maven//:com_google_guava_guava",
+    ],
 )
 
 kotlin_binary(

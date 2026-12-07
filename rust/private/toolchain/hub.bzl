@@ -1,8 +1,8 @@
 """The rules_dx Rust toolchain hub: every rules_dx host triple, their musl variants, the Android tuples and the iOS environments."""
 
 load("@rules_rust//rust/platform:triple_mappings.bzl", "triple_to_constraint_set")
-load("@rules_rust//rust/private:repository_utils.bzl", "REAL_TOOLCHAIN_TYPES")
 load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains", "rustfmt_toolchain_tools_repository")
+load("@rules_rust//rust/private:repository_utils.bzl", "REAL_TOOLCHAIN_TYPES")
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
 load("//core:repo.bzl", "hub_repo")

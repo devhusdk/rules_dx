@@ -81,9 +81,12 @@ public final class WorkerTest {
     final ClassLoader dead = new FailingLoader();
     final ClassLoader cached = CompilerLoader.get(first, (urls, parent) -> dead);
     expect(cached.equals(dead), "the loader is cached", "");
+    CompilerLoader.get(second);
+    expect(CompilerLoader.get(first).equals(dead), "another toolchain keeps it cached", "");
+    Files.write(one, new byte[] {3, 3, 3});
     String closeError = "";
     try {
-      CompilerLoader.get(second);
+      CompilerLoader.get(first);
     } catch (IOException expected) {
       closeError = expected.getMessage();
     }

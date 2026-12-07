@@ -244,6 +244,15 @@ build --experimental_shrink_worker_pool
 # Cap the memory of all persistent workers together at 4 GB.
 build --experimental_total_worker_memory_limit_mb=4096
 
+# Run at most two javac check workers, since each holds its own JVM.
+build --worker_max_instances=JavacCheck=2
+
+# Run at most two kotlinc check workers.
+build --worker_max_instances=KotlincCheck=2
+
+# Run at most two scalac check workers.
+build --worker_max_instances=ScalacCheck=2
+
 # Under --config=ci, schedule local actions on every CPU.
 common:ci --local_resources=cpu=HOST_CPUS
 

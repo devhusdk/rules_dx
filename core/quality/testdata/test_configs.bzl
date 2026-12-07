@@ -7,7 +7,7 @@ visibility("private")
 
 MAX_TEST_CONFIGS = 26
 
-_TOOL_DEFAULTS = {"//config:" + name: label for name, label in TOOL_DEFAULTS.items()}
+_TOOL_DEFAULTS = {"//config:" + name: "//config" + label if label.startswith(":") else label for name, label in TOOL_DEFAULTS.items()}
 
 _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
     "//config:tool_dart": "//dart/private/tools:dart",

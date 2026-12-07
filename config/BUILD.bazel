@@ -12,15 +12,14 @@ package(default_visibility = ["//visibility:public"])
 
 default_workspace_policy(name = "default_workspace_policy")
 
-label_flag(
-    name = "workspace",
-    build_setting_default = ":default_workspace_policy",
-    scope = "target",
-)
-
 bool_flag(
     name = "warnings_as_errors",
     build_setting_default = True,
+)
+
+config_setting(
+    name = "warnings_as_errors_on",
+    flag_values = {":warnings_as_errors": "true"},
 )
 
 label_flag(
@@ -63,9 +62,10 @@ alias(
     actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else ":toolchains_gate_open_on",
 )
 
-config_setting(
-    name = "warnings_as_errors_on",
-    flag_values = {":warnings_as_errors": "true"},
+label_flag(
+    name = "workspace",
+    build_setting_default = ":default_workspace_policy",
+    scope = "target",
 )
 
 label_flag(
@@ -827,8 +827,14 @@ test_suite(
 )
 
 exports_files(
-    ["runtime_reset.bzl"],
-    visibility = ["//cli/prebuilt:__pkg__"],
+    [
+        "runtime_reset.bzl",
+        "tool_defaults.bzl",
+    ],
+    visibility = [
+        "//cli/prebuilt:__pkg__",
+        "//tools/api:__pkg__",
+    ],
 )
 
 real_source_target(

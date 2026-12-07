@@ -1,0 +1,15 @@
+load("//java:defs.bzl", "java_library")
+
+java_library(
+    name = "dep",
+    srcs = ["Dep.java"],
+    tags = ["manual"],
+)
+
+java_library(
+    name = "lib",
+    srcs = ["Lib.java"],
+    tags = ["manual"],
+    visibility = ["//java/tests:__pkg__"],
+    deps = [":dep"],
+)

@@ -32,24 +32,25 @@ public final class ScalacCheckTest {
         compilerRequest(
             args, part -> part.contains("scala-library") || part.contains("scala_library"));
     final Path dir = Files.createTempDirectory("scalac_check_test");
-    clean(dir);
-    strictFlags(dir);
-    wartremover(dir);
-    typeError();
-    deprecation(dir);
-    werror(dir);
-    unused(dir);
-    unusedOverridesInfo(dir);
-    guards(dir);
-    srcjar(dir);
-    javaSource(dir);
-    malformed();
-    settleDropsDepOnlyWerror();
-    settleKeepsMixedWerror();
-    missingDepWarningHasItsOwnCode();
-    analyzerKeyIsAccepted(dir);
-    directOptionsPairJarsWithTargets();
-    directWithoutAnalyzerFails(dir);
+    CheckTestSupport.runShard(
+        () -> clean(dir),
+        () -> strictFlags(dir),
+        () -> wartremover(dir),
+        ScalacCheckTest::typeError,
+        () -> deprecation(dir),
+        () -> werror(dir),
+        () -> unused(dir),
+        () -> unusedOverridesInfo(dir),
+        () -> guards(dir),
+        () -> srcjar(dir),
+        () -> javaSource(dir),
+        ScalacCheckTest::malformed,
+        ScalacCheckTest::settleDropsDepOnlyWerror,
+        ScalacCheckTest::settleKeepsMixedWerror,
+        ScalacCheckTest::missingDepWarningHasItsOwnCode,
+        () -> analyzerKeyIsAccepted(dir),
+        ScalacCheckTest::directOptionsPairJarsWithTargets,
+        () -> directWithoutAnalyzerFails(dir));
     System.out.println("ok");
   }
 

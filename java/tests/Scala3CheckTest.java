@@ -33,18 +33,19 @@ public final class Scala3CheckTest {
         compilerRequest(
             args, part -> part.contains("scala-library") || part.contains("scala3-library"));
     final Path dir = Files.createTempDirectory("scala3_check_test");
-    clean(dir);
-    strictFlags(dir);
-    wartremover(dir);
-    typeError();
-    deprecation(dir);
-    werror(dir);
-    unused(dir);
-    guards(dir);
-    badOption(dir);
-    srcjar(dir);
-    javaSource(dir);
-    malformed();
+    CheckTestSupport.runShard(
+        () -> clean(dir),
+        () -> strictFlags(dir),
+        () -> wartremover(dir),
+        Scala3CheckTest::typeError,
+        () -> deprecation(dir),
+        () -> werror(dir),
+        () -> unused(dir),
+        () -> guards(dir),
+        () -> badOption(dir),
+        () -> srcjar(dir),
+        () -> javaSource(dir),
+        Scala3CheckTest::malformed);
     System.out.println("ok");
   }
 

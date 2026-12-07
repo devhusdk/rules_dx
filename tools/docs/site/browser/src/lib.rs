@@ -259,6 +259,7 @@ impl Browser {
             .arg("--profile")
             .arg(&home)
             .arg("about:blank")
+            .env("HOME", &home)
             .env("MOZ_HEADLESS", "1")
             .env("MOZ_DISABLE_CONTENT_SANDBOX", "1")
             .env_remove("DISPLAY")
@@ -604,7 +605,13 @@ fn wait_for_control(
         }
         if let Some(status) = exited {
             return Err(Launch::Fatal(BrowserError::Exited {
-                report: format!("{}{}", missing_libraries(log), log_tail(log)),
+                report: format!(
+                    "{}{}\nprofile {} is_dir={}",
+                    missing_libraries(log),
+                    log_tail(log),
+                    home.display(),
+                    home.is_dir()
+                ),
                 status,
             }));
         }

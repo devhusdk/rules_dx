@@ -40,6 +40,7 @@ python_binary(
     dep_group = "ledger",
     imports = ["../.."],
     main = "broken_main.py",
+    tags = ["manual"],
 )
 
 python_test(

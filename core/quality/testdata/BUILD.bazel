@@ -25,7 +25,7 @@ load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_typecheck_subject")
 load(":real_typecheck_tests.bzl", "real_typecheck_fixture_tests")
-load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "crate_no_pipelining_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
+load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
 load(":test_configs_test.bzl", "quality_requirements_test", "test_configs_test")
 load(
@@ -1698,12 +1698,6 @@ pipelined_rmeta_paths_test(
     target_under_test = ":fixture_upstream_rust",
 )
 
-crate_no_pipelining_test(
-    name = "pulldown_cmark_no_pipelining_test",
-    size = "small",
-    target_under_test = "@crates//:pulldown-cmark",
-)
-
 upstream_rust_binary(
     name = "fixture_upstream_rust_bin",
     srcs = ["upstream_bin_main.rs"],
@@ -1906,7 +1900,6 @@ test_suite(
         ":fixture_upstream_rust_clippy_rmeta_inputs_test",
         ":fixture_upstream_rust_rmeta_paths_test",
         ":fixture_upstream_rust_rmeta_typecheck_test",
-        ":pulldown_cmark_no_pipelining_test",
         ":quality_cache_key_test",
         ":quality_cache_key_toml_test",
         ":quality_closure_resolves_avro_test",

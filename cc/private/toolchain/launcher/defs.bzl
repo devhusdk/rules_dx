@@ -6,7 +6,6 @@ visibility(["//cc/tests"])
 
 _PLATFORMS = "//command_line_option:platforms"
 
-# Under the msvcstl platform this resolves to Bazel's own launcher toolchain, not ours.
 _LAUNCHER = "@bazel_tools//tools/launcher:launcher"
 
 _CPUS = {
@@ -36,24 +35,13 @@ msvcstl_launcher = rule(
 )
 
 def launcher_cpus(host_constraints):
-    """Returns the Windows CPUs that need a source-built launcher.
-
-    Bazel ships a prebuilt launcher for a Windows host's own CPU and prefers it,
-    so only the other CPUs, or every CPU on a non-Windows host, build one.
-
-    Args:
-      host_constraints: the host platform's constraint labels.
-    """
+    """Returns the Windows CPUs that Bazel's prebuilt launcher does not cover."""
     if "@platforms//os:windows" not in host_constraints:
         return sorted(_CPUS)
     return sorted([cpu for cpu in _CPUS if "@platforms//cpu:" + cpu not in host_constraints])
 
 def launcher_toolchains(name):
-    """Declares a platform, a launcher and a launcher toolchain per Windows CPU that needs one.
-
-    Args:
-      name: prefix of the declared target names.
-    """
+    """Declares an msvcstl launcher toolchain per uncovered Windows CPU."""
     for cpu in launcher_cpus(HOST_CONSTRAINTS):
         prefix = name + "_" + _CPUS[cpu]
         native.platform(

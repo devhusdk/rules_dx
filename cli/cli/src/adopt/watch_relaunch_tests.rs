@@ -69,8 +69,11 @@ impl Watch {
                 .env("PROCESS_PROBE_APP_ARGS", app_args)
                 .env("PROCESS_PROBE_APP_DESCENDANT", "1");
         }
-        if let Some(root) = env::var_os("SystemRoot") {
-            command.env("SystemRoot", root);
+        // Without BAZEL_SH, dx on Windows downloads PortableGit before the first build.
+        for name in ["SystemRoot", "BAZEL_SH"] {
+            if let Some(value) = env::var_os(name) {
+                command.env(name, value);
+            }
         }
         #[cfg(windows)]
         {

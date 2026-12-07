@@ -829,7 +829,7 @@ def _acquire_runtime(ctx, extractor, cells):
                 ctx.symlink(text, "licenses/" + package.name + "/" + text.basename)
 
 def _place_vcruntime(ctx, runtime):
-    """Links the MSVC runtime DLLs from the repository whose BUILD.bazel file is runtime."""
+    """Copies the MSVC runtime DLLs from the repository whose BUILD.bazel file is runtime."""
     arch = "arm64" if "arm64" in ctx.attr.cell else "x64"
     redist = ctx.path(runtime).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/{}".format(VC_REDIST_VERSION, arch))
     if not redist.exists:
@@ -837,7 +837,7 @@ def _place_vcruntime(ctx, runtime):
     for directory in redist.readdir():
         for dll in directory.readdir():
             if dll.basename.lower() in VCRUNTIME_FILES:
-                ctx.symlink(dll, "bin/" + dll.basename)
+                ctx.copy(dll, "bin/" + dll.basename)
 
 def _normalize_frameworks(ctx):
     if not ctx.path("lib").exists:

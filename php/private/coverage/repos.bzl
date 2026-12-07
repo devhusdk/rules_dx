@@ -27,7 +27,7 @@ def _coverage_runtime_impl(rctx):
         for directory in redist.readdir():
             for dll in directory.readdir():
                 if dll.basename.lower() == "vcruntime140.dll":
-                    rctx.symlink(dll, "vcruntime140.dll")
+                    rctx.copy(dll, "vcruntime140.dll")
     for path in COVERAGE_RUNTIME_FILES:
         if not rctx.path(path).exists:
             fail(rctx.name + ": the coverage runtime has no " + path)

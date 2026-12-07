@@ -1,0 +1,14 @@
+Upstream: none (not filed yet: cuda_component returns reproducible repo_metadata when its archive is pinned)
+--- a/cuda/private/repositories.bzl
++++ b/cuda/private/repositories.bzl
+@@ -479,6 +479,10 @@
+             ),
+         )
+ 
++    if hasattr(repository_ctx, "repo_metadata"):
++        pinned = bool(repository_ctx.attr.sha256 or repository_ctx.attr.integrity)
++        return repository_ctx.repo_metadata(reproducible = pinned and bool(toolkit_version))
++
+ cuda_component = repository_rule(
+     implementation = _cuda_component_impl,
+     attrs = {

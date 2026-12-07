@@ -8,6 +8,8 @@ use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
 use core::mem;
+use dx_conventional as conventional;
+use dx_conventional::LOG_ARGS;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
     CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED,
@@ -31,8 +33,6 @@ use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter};
 use dx_process::Runner;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
 use dx_process_core::interrupted;
-use dx_update::conventional;
-use dx_update::conventional::LOG_ARGS;
 use relay::{Relay, Tee};
 use serde_json::{Value, json};
 use serde_sarif::sarif::Sarif;

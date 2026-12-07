@@ -31,7 +31,6 @@ rust_library(
         "src/backend/ruby.rs",
         "src/backend/swiftpm.rs",
         "src/backend/uv.rs",
-        "src/conventional.rs",
         "src/discover/bcr.rs",
         "src/discover/cabal.rs",
         "src/discover/cargo.rs",
@@ -120,7 +119,6 @@ rust_test(
         "src/backend/swiftpm.rs",
         "src/backend/uv.rs",
         "src/backend_tests.rs",
-        "src/conventional.rs",
         "src/discover/bcr.rs",
         "src/discover/cabal.rs",
         "src/discover/cargo.rs",
@@ -170,7 +168,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
-    compile_data = glob(["testdata/*.log"]) + [
+    compile_data = [
         "//:MODULE.bazel",
         "//third_party/dotnet:extension.bzl",
         "//third_party/dotnet:paket.dependencies",

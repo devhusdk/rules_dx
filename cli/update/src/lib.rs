@@ -6,8 +6,6 @@ extern crate alloc;
 pub mod accept;
 /// The backend module.
 pub mod backend;
-/// The conventional module.
-pub mod conventional;
 /// The discover module.
 pub mod discover;
 /// The edit module.

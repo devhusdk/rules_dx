@@ -9,6 +9,7 @@ mod generated_drift;
 mod link_check;
 mod quality_apply;
 mod quality_emit;
+mod quality_ledger;
 mod quality_patch;
 mod quality_reconcile;
 mod quality_reports;
@@ -52,7 +53,8 @@ use dx_output::{
 };
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::plan::{
-    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
+    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, host_platform_key,
+    plan_build_with, rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{
@@ -1076,6 +1078,14 @@ fn report_host_failure(
     Ok(())
 }
 
+fn ledger_hosts(request: &QualityRequest) -> Vec<String> {
+    if request.platforms.is_empty() {
+        host_platform_key().into_iter().collect()
+    } else {
+        request.platforms.clone()
+    }
+}
+
 fn settle_changes(
     request: &QualityRequest,
     env: &mut Env<'_>,
@@ -1131,6 +1141,7 @@ fn settle_changes(
     );
     quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
     if request.command == Command::Lint {
+        quality_ledger::apply(workspace, &ledger_hosts(request), &mut status);
         status.extend(generated_drift::findings(
             workspace,
             query_runner,

@@ -130,7 +130,7 @@ pub fn parse_pkl_eval(
     code: Option<i32>,
     known: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    as_text(TOOL, stdout)?;
+    let _: &str = as_text(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
     match code {
         Some(0) if errors.trim().is_empty() => Ok(Vec::new()),

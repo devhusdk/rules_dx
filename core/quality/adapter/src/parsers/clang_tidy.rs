@@ -306,7 +306,7 @@ mod tests {
         let clean = "warning: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument]\n1 warning generated.\n";
         assert_eq!(
             parse_clang_tidy(clean.as_bytes(), Some(0_i32), &[file]).expect("parsed"),
-            [] as [FileFinding; 0]
+            Vec::<FileFinding>::new()
         );
         for unplaced in [
             "error: unknown argument: '-foo' [clang-diagnostic-error]\n",

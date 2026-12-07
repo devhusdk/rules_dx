@@ -46,7 +46,7 @@ pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
             "ARG" if !seen_from => {
                 for arg in &rest {
                     if let Some((name, value)) = arg.split_once('=') {
-                        args.insert(name.to_owned(), unquote(value).to_owned());
+                        drop(args.insert(name.to_owned(), unquote(value).to_owned()));
                     }
                 }
             }
@@ -70,7 +70,7 @@ pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
                 if let (Some(word), Some(alias)) = (operands.next(), operands.next())
                     && word.eq_ignore_ascii_case("as")
                 {
-                    stages.insert(alias.to_ascii_lowercase());
+                    let _: bool = stages.insert(alias.to_ascii_lowercase());
                 }
             }
             "RUN" => {
@@ -101,7 +101,7 @@ fn split(source: &str) -> (Vec<Instruction>, Vec<(u64, u64)>) {
         let trimmed = raw.trim_start();
         if let Some(end) = heredocs.first() {
             if trimmed.trim_end() == end {
-                heredocs.remove(0);
+                drop(heredocs.remove(0));
             }
             if let Some(last) = instructions.last_mut() {
                 push_text(last, raw);

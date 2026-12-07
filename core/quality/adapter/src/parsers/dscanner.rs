@@ -70,8 +70,8 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         line: number(line_no)?,
         column: number(column)?,
     };
-    number(end_line)?;
-    number(end_column)?;
+    let _: u64 = number(end_line)?;
+    let _: u64 = number(end_column)?;
     let severity = match kind {
         "error" => ToolSeverity::Error,
         "warn" => ToolSeverity::Warning,
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn dscanner_is_clean_on_exit_zero_without_lines() {
-        assert_eq!(run(b"", 0).expect("parsed"), [] as [FileFinding; 0]);
+        assert_eq!(run(b"", 0).expect("parsed"), Vec::<FileFinding>::new());
     }
 
     #[test]

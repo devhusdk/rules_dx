@@ -89,9 +89,9 @@ impl<'a> StdNames<'a> {
                     continue;
                 }
                 if want_debug {
-                    names.debug.insert(name.text);
+                    let _: bool = names.debug.insert(name.text);
                 } else {
-                    names.std.insert(name.text);
+                    let _: bool = names.std.insert(name.text);
                 }
             }
         }
@@ -379,7 +379,7 @@ fn lex(source: &str) -> Lexed<'_> {
             }
             b'/' if next == Some(b'/') => {
                 i = line_end(bytes, i);
-                comments.insert(line, source.get(start..i).unwrap_or_default());
+                let _: Option<&str> = comments.insert(line, source.get(start..i).unwrap_or_default());
                 continue;
             }
             b'\\' if next == Some(b'\\') => {

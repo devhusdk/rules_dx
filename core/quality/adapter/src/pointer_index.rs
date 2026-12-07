@@ -110,14 +110,14 @@ fn walk_item(
     lines: &Lines<'_>,
     out: &mut BTreeMap<String, (u64, u64)>,
 ) -> Result<(), SyntaxAt> {
-    out.entry(pointer.to_owned()).or_insert(at);
+    let _: &mut (u64, u64) = out.entry(pointer.to_owned()).or_insert(at);
     match *item {
         toml_edit::Item::Table(ref table) => walk_table(table, pointer, at, lines, out),
         toml_edit::Item::ArrayOfTables(ref tables) => {
             for (n, table) in tables.iter().enumerate() {
                 let here = start(table.span(), lines, at)?;
                 let child = format!("{pointer}/{n}");
-                out.entry(child.clone()).or_insert(here);
+                let _: &mut (u64, u64) = out.entry(child.clone()).or_insert(here);
                 walk_table(table, &child, here, lines, out)?;
             }
             Ok(())
@@ -134,7 +134,7 @@ fn walk_value(
     lines: &Lines<'_>,
     out: &mut BTreeMap<String, (u64, u64)>,
 ) -> Result<(), SyntaxAt> {
-    out.entry(pointer.to_owned()).or_insert(at);
+    let _: &mut (u64, u64) = out.entry(pointer.to_owned()).or_insert(at);
     match *value {
         toml_edit::Value::Array(ref array) => {
             for (n, member) in array.iter().enumerate() {

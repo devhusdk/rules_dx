@@ -4,6 +4,7 @@ use crate::ToolSeverity;
 pub use crate::severity_gen::TOOL_SEVERITIES;
 
 /// Severity mapping for one tool, by rule-id prefix.
+#[derive(Debug, Clone, Copy)]
 pub struct ToolSeverityMap {
     /// Severities by rule-id prefix; the longest matching prefix wins.
     pub categories: &'static [(&'static str, ToolSeverity)],

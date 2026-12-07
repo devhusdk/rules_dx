@@ -55,7 +55,7 @@ fn located(line: &str) -> Option<(&str, &str, &str)> {
         return None;
     }
     let (number, after_number) = rest.split_once(':')?;
-    number.parse::<u64>().ok()?;
+    let _: u64 = number.parse::<u64>().ok()?;
     let after_column = match after_number.split_once(':') {
         Some((column, after)) if column.parse::<u64>().is_ok() => after,
         _ => after_number,

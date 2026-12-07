@@ -107,13 +107,13 @@ fn hunk_span(header: &str, body: &[&str]) -> Result<Hunk, ParseError> {
     for line in body {
         match line.chars().next() {
             Some('-') => {
-                first.get_or_insert(old);
+                let _: &mut u64 = first.get_or_insert(old);
                 last = last.max(old);
                 old += 1;
             }
             Some('+') => {
                 let anchor = old.saturating_sub(1).max(1);
-                first.get_or_insert(anchor);
+                let _: &mut u64 = first.get_or_insert(anchor);
                 last = last.max(anchor);
             }
             Some('\\') => {}

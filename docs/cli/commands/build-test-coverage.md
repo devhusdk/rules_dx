@@ -150,6 +150,8 @@ When stdout is not a terminal, dx passes Bazel these quiet flags: `--noshow_prog
 
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 
+On Linux outside CI, dx also passes `--sandbox_base=/dev/shm` when `/dev/shm` has at least 8 GiB free, which speeds up sandboxed actions. A `--sandbox_base` of your own wins.
+
 ## Protected flags
 
 dx sets these Bazel flags. If you pass another value after `--`, dx exits `2` before Bazel starts.

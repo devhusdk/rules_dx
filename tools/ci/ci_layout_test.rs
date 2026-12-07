@@ -1,4 +1,4 @@
-//! Checks that a pull request, a push to a branch and the merge queue run only the `check` job of `ci.yml` and the `docs` job of `docs.yml`.
+//! Checks that a pull request, a push to a branch and the merge queue run only the `check` job of `ci.yml` and the `docs` job of `docs.yml`, and that plain Bazel steps on Windows run with the bash dx uses.
 
 #[cfg(test)]
 mod tests {
@@ -72,5 +72,27 @@ mod tests {
                 "{yaml} must not count"
             );
         }
+    }
+
+    #[test]
+    fn plain_bazel_on_windows_gets_the_bash_dx_uses_before_its_first_plain_step() {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let position = |name: &str| {
+            steps
+                .iter()
+                .position(|step| step.get("name").and_then(Value::as_str) == Some(name))
+                .unwrap_or_else(|| panic!("no step named {name}"))
+        };
+        let align = position("Give plain Bazel the bash dx runs Bazel with");
+        assert!(position("dx check") < align);
+        assert!(align < position("Decide whether the consumer runs"));
+        assert!(
+            align < position("Stop the root workspace server before the consumer starts its own")
+        );
+        let code = ci_workflow::step_code(&steps[align]).join("\n");
+        assert!(
+            code.contains("BAZEL_SH=") && code.contains("$GITHUB_ENV"),
+            "{code}"
+        );
     }
 }

@@ -69,6 +69,16 @@ jobs:
         uses: ./.github/actions/assert-clean-tree
         with:
           path: .dx
+      - name: Give plain Bazel the bash dx runs Bazel with
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: |
+          cache="$(cygpath -u "${DX_CACHE_DIR:-$USERPROFILE/.cache/dx}")"
+          set -- "$cache"/portable-git/*/usr/bin/bash.exe
+          if [ -f "${!#}" ]; then
+            echo "BAZEL_SH=$(cygpath -m "${!#}")" >> "$GITHUB_ENV"
+          else
+            echo "::notice::dx did not provision PortableGit; plain Bazel keeps the runner's Git bash"
+          fi
       - name: List the changes that reach the files the consumer reads
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //:module_srcs -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"

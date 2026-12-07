@@ -303,7 +303,7 @@ const RESOURCE_FLAGS: [Flag; 15] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 4] = [
+const OUTPUT_PATH_FLAGS: [Flag; 5] = [
     (
         "common:linux --experimental_output_paths=strip",
         "On Linux, drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.",
@@ -319,6 +319,10 @@ const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     (
         "common --@rules_dx//config:cc_common_supports_path_mapping=true",
         "Keep Rustc link actions path mapped when a C++ link string names a generated file, since the pinned Bazel maps cc_common strings (bazelbuild/bazel#30789).",
+    ),
+    (
+        "common --experimental_static_exec_baseline",
+        "Name the exec configuration's output directory from default options, so exec tools build once across target configurations (bazelbuild/bazel#28989).",
     ),
 ];
 

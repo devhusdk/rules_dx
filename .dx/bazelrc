@@ -152,6 +152,9 @@ common --modify_execution_info=FileWrite|CcAutoconf.*=-supports-path-mapping
 # Keep Rustc link actions path mapped when a C++ link string names a generated file, since the pinned Bazel maps cc_common strings (bazelbuild/bazel#30789).
 common --@rules_dx//config:cc_common_supports_path_mapping=true
 
+# Name the exec configuration's output directory from default options, so exec tools build once across target configurations (bazelbuild/bazel#28989).
+common --experimental_static_exec_baseline
+
 # Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.
 common:ci --jobs=64
 

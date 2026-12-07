@@ -646,6 +646,26 @@ fn parse_reports_the_captured_check() {
     assert_eq!(result.replacements.len(), 1);
 }
 
+#[test]
+fn parse_writes_the_same_result_whatever_the_scratch_root() {
+    let fixture = fixture("lint", "a=1\n");
+    let stderr = format!(
+        "error: cannot resolve {SCRATCH}/a.toml and {SCRATCH}\n  \u{250c}\u{2500} {SCRATCH}/a.toml:1:1\n"
+    );
+    let mut capture = capture(vec![run(
+        staged_args(&fixture),
+        1i32,
+        stderr.into_bytes(),
+    )]);
+    capture.convergence = Convergence::Stable;
+    let first = parsed(&fixture, &capture).unwrap();
+    let again = parsed(&fixture, &capture).unwrap();
+    let message = &first.initial_diagnostics[0].message;
+    assert!(!message.contains("dx-scratch-"), "{message}");
+    assert_eq!(message, "cannot resolve a.toml and .");
+    assert_eq!(first, again);
+}
+
 fn bind_config(root: &Path, request: &Path, tool_id: &str) {
     let bound = root.join("bound.cfg");
     fs::write(&bound, "").unwrap();

@@ -21,11 +21,13 @@ def _conform_impl(ctx):
     for r in _roots(base.transitive_srcs.to_list()):
         args += ["--conform-includes", r]
     args += ["-o", out.dirname, root.path]
-    ctx.actions.run(
-        executable = ctx.executable._flatc,
+    # flatc writes schema paths relative to --bfbs-filenames and resolves symlinks first, so the root is the real directory of the schema or the path would hold the sandbox-to-checkout distance.
+    ctx.actions.run_shell(
+        command = 'flatc="$1"; root="$2"; shift 2; exec "$flatc" --bfbs-filenames "$(dirname "$(readlink -f "$root")")" "$@"',
+        tools = [ctx.executable._flatc],
         inputs = depset(transitive = [lib.transitive_srcs, base.transitive_srcs]),
         outputs = [out],
-        arguments = args,
+        arguments = [ctx.executable._flatc.path, root.path] + args,
         mnemonic = "FlatcConform",
         progress_message = "flatc --conform " + root.short_path,
     )

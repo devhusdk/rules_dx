@@ -1,5 +1,5 @@
 {
-  "checksum": "376320c7e1b379bf5d68cf807b9a0f4fe95ae6fcba80b46042fb6804cd76d371",
+  "checksum": "905c70e08b39e669cf682c936898a6d046f6b2b37d9124a2a6f142c62c1c4120",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -21460,7 +21460,6 @@
           ":build_script_build"
         ]
       },
-      "disable_pipelining": true,
       "library_target_name": "pulldown_cmark",
       "license": "MIT",
       "license_file": "LICENSE",

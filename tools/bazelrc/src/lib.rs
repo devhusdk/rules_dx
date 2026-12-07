@@ -240,7 +240,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 14] = [
+const RESOURCE_FLAGS: [Flag; 15] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -290,6 +290,10 @@ const RESOURCE_FLAGS: [Flag; 14] = [
         "Keep the repository contents cache under 100 GB.",
     ),
     (
+        "common --experimental_action_cache_gc_max_age=14d",
+        "Drop action cache entries unused for 14 days.",
+    ),
+    (
         "build --experimental_shrink_worker_pool",
         "Shrink persistent worker pools when memory runs low.",
     ),
@@ -314,7 +318,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
     (
         "common:ci --jobs=64",
         "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
@@ -322,10 +326,6 @@ const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
     (
         "common:ci --remote_cache_compression",
         "Under --config=ci, compress remote cache transfers.",
-    ),
-    (
-        "common:ci --experimental_remote_cache_compression_threshold=100",
-        "Under --config=ci, send blobs under 100 bytes uncompressed.",
     ),
     (
         "common:ci --remote_timeout=10m",
@@ -344,10 +344,6 @@ const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
         "Under --config=ci, retry a failed remote cache call 5 times.",
     ),
     (
-        "common:ci --experimental_remote_cache_eviction_retries=5",
-        "Under --config=ci, rebuild 5 times when the remote cache evicts an input.",
-    ),
-    (
         "common:ci --loading_phase_threads=32",
         "Under --config=ci, look up 32 repositories at once, since each remote contents cache lookup waits on the network.",
     ),
@@ -358,6 +354,18 @@ const CI_PERFORMANCE_FLAGS: [Flag; 12] = [
     (
         "common:ci --remote_download_toplevel",
         "Under --config=ci, download only the outputs the command names, not every cached intermediate.",
+    ),
+    (
+        "common:ci --experimental_collect_pressure_stall_indicators",
+        "Under --config=ci, record Linux pressure stall data in the profile.",
+    ),
+    (
+        "common:ci --experimental_collect_resource_estimation",
+        "Under --config=ci, record CPU and memory estimates of local actions in the profile.",
+    ),
+    (
+        "coverage:ci --experimental_fetch_all_coverage_outputs",
+        "Under --config=ci, fetch each test's whole coverage data directory from the remote cache.",
     ),
     (
         "common:ci-pr --noremote_upload_local_results",
@@ -1089,7 +1097,7 @@ mod tests {
             let line = &entry.0;
             let command = line.split_once(' ').expect("flag").0;
             assert!(
-                command == "common:ci" || command == "common:ci-pr",
+                matches!(command, "common:ci" | "common:ci-pr" | "coverage:ci"),
                 "{line}"
             );
             assert!(!line.contains("://"), "{line}");

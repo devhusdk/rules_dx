@@ -34,6 +34,7 @@ USER_MODULES = {
     "rules_rust_wasm_bindgen": "rules_rust_wasm_bindgen",
     "rules_swift": "rules_swift",
     "windows_support": "windows_support",
+    "with_cfg.bzl": "with_cfg",
 }
 
 ROOT_ONLY_PATCHES = {

@@ -116,6 +116,13 @@ single_version_override(
     version = "0.8.27",
 )
 
+single_version_override(
+    module_name = "with_cfg.bzl",
+    patch_strip = 1,
+    patches = ["//patches/with_cfg:fixed_values.patch"],
+    version = "0.12.0",
+)
+
 llvm_project = use_extension("@llvm//extensions:llvm.bzl", "llvm")
 llvm_project.configure(targets = ["AArch64"])
 use_repo(llvm_project, "llvm-project")

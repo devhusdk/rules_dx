@@ -41,6 +41,7 @@ real_source_target(
         "dep_srcs_tests.bzl",
         "identity_subject.bzl",
         "musl_toolchain_tests.bzl",
+        "path_mapping_tests.bzl",
         "platform_config_tests.bzl",
         "rust_clippy_tests.bzl",
         "toolchain_tests.bzl",

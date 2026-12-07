@@ -1,0 +1,21 @@
+Upstream: none (rules_dx only: --modify_execution_info keeps FileWrite unmapped, so a generated rustc_env_files file names the configuration output path)
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -1847,12 +1847,15 @@ def construct_arguments(
+         if rustc_env_attr:
+             target_has_location_expansion = has_location_expansion(rustc_env_attr.values())
+ 
++    # rustc reads a generated env file as text, so path mapping cannot rewrite it.
++    target_has_env_files = len([f for f in crate_info.rustc_env_files if not f.is_source]) > 0
++
+     args = struct(
+         process_wrapper_flags = process_wrapper_flags,
+         rustc_path = rustc_path,
+         rustc_flags = rustc_flags,
+         extra_rustc_flags = rust_flags_args,
+-        supports_path_mapping = not target_has_location_expansion and not has_unmapped_link_paths,
++        supports_path_mapping = not target_has_location_expansion and not has_unmapped_link_paths and not target_has_env_files,
+         all = all_args,
+     )
+ 

@@ -322,7 +322,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 14] = [
     (
         "common:ci --jobs=64",
         "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
@@ -370,6 +370,10 @@ const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
     (
         "coverage:ci --experimental_fetch_all_coverage_outputs",
         "Under --config=ci, fetch each test's whole coverage data directory from the remote cache.",
+    ),
+    (
+        "test:ci --test_summary=short_uncached",
+        "Under --config=ci, list only the tests that ran, not every cached one.",
     ),
     (
         "common:ci-pr --noremote_upload_local_results",
@@ -1101,7 +1105,10 @@ mod tests {
             let line = &entry.0;
             let command = line.split_once(' ').expect("flag").0;
             assert!(
-                matches!(command, "common:ci" | "common:ci-pr" | "coverage:ci"),
+                matches!(
+                    command,
+                    "common:ci" | "common:ci-pr" | "coverage:ci" | "test:ci"
+                ),
                 "{line}"
             );
             assert!(!line.contains("://"), "{line}");

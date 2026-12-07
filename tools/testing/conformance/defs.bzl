@@ -169,7 +169,10 @@ _coverage_off_transition = transition(
 
 WINDOWS_GCC_COVERAGE_OFF = ["-gcc_coverage_map_format"]
 
-def coverage_subject_settings(features, windows, instrumentation_filter):
+# One filter for every subject keeps the coverage configuration shared across packages.
+COVERAGE_INSTRUMENTATION_FILTER = "^//"
+
+def coverage_subject_settings(features, windows):
     """Returns the build settings of a coverage subject."""
     if windows:
         features = features + [f for f in WINDOWS_GCC_COVERAGE_OFF if f not in features]
@@ -177,12 +180,12 @@ def coverage_subject_settings(features, windows, instrumentation_filter):
         "//command_line_option:collect_code_coverage": True,
         "//command_line_option:features": features,
         "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": instrumentation_filter,
+        "//command_line_option:instrumentation_filter": COVERAGE_INSTRUMENTATION_FILTER,
         str(_FLAG): True,
     }
 
 def _coverage_transition_impl(settings, attr):
-    return coverage_subject_settings(settings["//command_line_option:features"], attr.windows, attr.instrumentation_filter)
+    return coverage_subject_settings(settings["//command_line_option:features"], attr.windows)
 
 _coverage_transition = transition(
     implementation = _coverage_transition_impl,
@@ -236,7 +239,6 @@ _coverage_off_subject = _subject_rule(
 _coverage_subject = _subject_rule(
     _coverage_transition,
     {
-        "instrumentation_filter": attr.string(mandatory = True),
         "windows": attr.bool(),
     },
     "Forwards a subject built with the subject flag and code coverage on.",
@@ -367,7 +369,7 @@ dx_conformance_manifest = rule(
     doc = "Writes one JSON with the entries of every language and the platforms of each.",
 )
 
-def dx_coverage_test(name, subject, covered_source, args = [], instrumented_packages = [], size = "small", **kwargs):
+def dx_coverage_test(name, subject, covered_source, args = [], size = "small", **kwargs):
     """Declares a coverage test that requires covered_source to be fully executed."""
     args_env = {"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}
     _coverage_off_subject(
@@ -394,7 +396,6 @@ def dx_coverage_test(name, subject, covered_source, args = [], instrumented_pack
     _coverage_subject(
         name = name + "_subject",
         subject = subject,
-        instrumentation_filter = ",".join(["^//%s[/:]" % package for package in [native.package_name()] + instrumented_packages]),
         windows = select({
             "@platforms//os:windows": True,
             "//conditions:default": False,
@@ -592,7 +593,6 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     _coverage_subject(
         name = prefix + "coverage_subject",
         subject = passing_test,
-        instrumentation_filter = "^//%s[/:]" % native.package_name(),
         windows = select({
             "@platforms//os:windows": True,
             "//conditions:default": False,

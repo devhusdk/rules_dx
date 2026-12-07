@@ -1,7 +1,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
-# gazelle:exclude libc_single_threaded.c
+# gazelle:exclude libc_single_threaded.S
 
 package(default_visibility = ["//visibility:public"])
 
@@ -38,12 +38,12 @@ cc_library(
     testonly = True,
     srcs = select({
         "//swift/private/platforms:is_linux_aarch64": [
-            "libc_single_threaded.c",
+            "libc_single_threaded.S",
             "@dx_swift_linux_aarch64//:usr/lib/clang/21/lib/linux/libclang_rt.asan-aarch64.a",
             "@dx_swift_linux_aarch64//:usr/lib/clang/21/lib/linux/libclang_rt.asan_static-aarch64.a",
         ],
         "//swift/private/platforms:is_linux_x86_64": [
-            "libc_single_threaded.c",
+            "libc_single_threaded.S",
             "@dx_swift_linux_x86_64//:usr/lib/clang/21/lib/linux/libclang_rt.asan-x86_64.a",
             "@dx_swift_linux_x86_64//:usr/lib/clang/21/lib/linux/libclang_rt.asan_static-x86_64.a",
         ],
@@ -102,7 +102,7 @@ filegroup(
         "*.bzl",
         "*.lock.json",
     ]) + ["BUILD.bazel"] + [
-        "libc_single_threaded.c",
+        "libc_single_threaded.S",
     ],
     visibility = ["//:__subpackages__"],
 )

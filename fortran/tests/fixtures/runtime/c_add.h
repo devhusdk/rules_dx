@@ -1,1 +1,1 @@
-int dx_c_add(int a, int b);
+int dx_c_add(int lhs, int rhs);

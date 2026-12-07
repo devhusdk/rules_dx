@@ -3,8 +3,8 @@
 
 #include "erlang/tests/fixtures/erlang_app/checksum/c_src/fnv1a.h"
 
-static const uint32_t FNV_OFFSET_BASIS = 2166136261u;
-static const uint32_t FNV_PRIME = 16777619u;
+static const uint32_t FNV_OFFSET_BASIS = 2166136261U;
+static const uint32_t FNV_PRIME = 16777619U;
 
 uint32_t fnv1a_32(const unsigned char *data, size_t len) {
   uint32_t hash = FNV_OFFSET_BASIS;

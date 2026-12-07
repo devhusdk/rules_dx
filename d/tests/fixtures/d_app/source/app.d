@@ -1,12 +1,11 @@
 /// The d-app command line program.
 module app;
 
-import std.stdio : write, writeln;
-
-import cli.options : nameFrom;
 import base.banner : banner;
 import base.greeting : greeting;
+import cli.options : nameFrom;
 import semver : SemVer;
+import std.stdio : write, writeln;
 
 void main(string[] args)
 {

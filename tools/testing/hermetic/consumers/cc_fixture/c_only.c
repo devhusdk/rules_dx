@@ -1,6 +1,6 @@
 #include <stdlib.h>
 
-int class_slot(void) {
+static int class_slot(void) {
   int class = 1;
   int *slot = malloc(sizeof *slot);
   if (slot == NULL) {
@@ -11,3 +11,5 @@ int class_slot(void) {
   free(slot);
   return class;
 }
+
+int main(void) { return class_slot() == 1 ? 0 : 1; }

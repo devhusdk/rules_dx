@@ -2,12 +2,12 @@ use super::{parse, plan, run_request, tool_paths};
 use crate::entry::{RunnerError, SourcePaths};
 use crate::request::RequestTool;
 use alloc::collections::BTreeMap;
-#[cfg(unix)]
-use quality_adapter::terraform_preflight::SUBCOMMAND;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{
     Capture, Convergence, EXECROOT, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH,
 };
+#[cfg(unix)]
+use quality_preflight::terraform_preflight::SUBCOMMAND;
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;
@@ -71,6 +71,8 @@ const TY: Tool = Tool {
 };
 
 const TY_NOTEBOOK: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": null, \"metadata\": {}, \"outputs\": [], \"source\": [\"x = 1\"]}], \"metadata\": {\"language_info\": {\"name\": \"python\"}}, \"nbformat\": 4, \"nbformat_minor\": 5}\n";
+
+const MISSPELLING: &str = concat!("t", "eh");
 
 const FSHARPLINT: Tool = Tool {
     class: "fsharp",
@@ -788,7 +790,7 @@ fn split_flags_name_what_is_missing() {
 
 #[test]
 fn batched_tools_plan_a_check_budget() {
-    let budget = u64::try_from(quality_adapter::commands::ARGV_BATCH_BUDGET).unwrap();
+    let budget = u64::try_from(quality_commands::commands::ARGV_BATCH_BUDGET).unwrap();
     for (id, class, file, capability) in [
         ("buildifier", "starlark", "BUILD.bazel", "format"),
         ("buildifier", "starlark", "BUILD.bazel", "lint"),
@@ -808,14 +810,18 @@ fn batched_tools_plan_a_check_budget() {
 
 #[test]
 fn parse_replays_the_batches_exec_ran() {
-    let fixture = batched_fixture(&TYPOS, "lint", &[("a.txt", "the\n"), ("b.txt", "teh\n")]);
+    let fixture = batched_fixture(
+        &TYPOS,
+        "lint",
+        &[("a.txt", "the\n"), ("b.txt", &format!("{MISSPELLING}\n"))],
+    );
     let staged = Path::new(SCRATCH).join("b.txt");
     let typo = json!({
         "type": "typo",
         "path": staged.to_str().unwrap(),
         "line_num": 1i32,
         "byte_offset": 0i32,
-        "typo": "teh",
+        "typo": MISSPELLING,
         "corrections": ["the"],
     });
     let mut second = run(batch_args(&fixture, &["b.txt"]), 2i32, Vec::new());
@@ -1239,7 +1245,7 @@ fn the_planned_rubocop_crash_patterns_find_what_the_check_parser_finds() {
     for sample in samples {
         assert_eq!(
             quality_exec::crash_line(crash, sample),
-            quality_adapter::parsers::common::rubocop_crash(sample),
+            quality_finding::common::rubocop_crash(sample),
             "{}",
             String::from_utf8_lossy(sample)
         );

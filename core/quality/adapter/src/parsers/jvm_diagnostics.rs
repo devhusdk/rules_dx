@@ -166,8 +166,7 @@ pub fn parse_jvm_diagnostics(
         dropped_warning.as_ref(),
         promote,
         files.first().copied(),
-    )
-    {
+    ) {
         findings.push(FileFinding {
             file: file.to_owned(),
             finding: Finding {

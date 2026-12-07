@@ -42,10 +42,7 @@ impl Resolved {
     }
 }
 
-pub(crate) fn resolve(
-    env_get: protocol::EnvGet<'_>,
-    cwd: &Path,
-) -> Result<Launch, LaunchError> {
+pub(crate) fn resolve(env_get: protocol::EnvGet<'_>, cwd: &Path) -> Result<Launch, LaunchError> {
     resolve_on(env_get, cwd, protocol::host_platform())
 }
 
@@ -206,7 +203,10 @@ fn is_bare_fast_command(args: &[OsString]) -> bool {
     match word(0) {
         Some("--help" | "-h" | "version" | "--version") => args.len() == 1,
         Some("worktree") => matches!(word(1), Some("hook" | "add" | "release")),
-        Some(_) => args.iter().skip(1).any(|arg| arg == "--help" || arg == "-h"),
+        Some(_) => args
+            .iter()
+            .skip(1)
+            .any(|arg| arg == "--help" || arg == "-h"),
         None => false,
     }
 }
@@ -214,9 +214,8 @@ fn is_bare_fast_command(args: &[OsString]) -> bool {
 fn from_source(cwd: &Path, own: bool, args: Vec<OsString>) -> Result<i32, LaunchError> {
     if own
         && is_bare_fast_command(&args)
-        && let Some(root) = protocol::find_module_file(cwd).and_then(|module| {
-            module.parent().map(Path::to_path_buf)
-        })
+        && let Some(root) = protocol::find_module_file(cwd)
+            .and_then(|module| module.parent().map(Path::to_path_buf))
     {
         let built = root.join(FAST_BIN);
         if built.is_file() {
@@ -288,7 +287,12 @@ mod tests {
         ] {
             assert!(is_bare_fast_command(&args(words)), "{words:?}");
         }
-        for words in [&["check"][..], &["worktree", "list"], &["version", "x"], &[]] {
+        for words in [
+            &["check"][..],
+            &["worktree", "list"],
+            &["version", "x"],
+            &[],
+        ] {
             assert!(!is_bare_fast_command(&args(words)), "{words:?}");
         }
     }

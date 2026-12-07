@@ -1,4 +1,4 @@
-use crate::parsers::common::FileFinding;
+use quality_finding::common::FileFinding;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};

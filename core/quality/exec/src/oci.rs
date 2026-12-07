@@ -38,7 +38,12 @@ fn put(header: &mut [u8; BLOCK], at: usize, bytes: &[u8]) {
     }
 }
 
-fn write_member(out: &mut impl io::Write, name: &str, size: u64, body: &mut impl io::Read) -> io::Result<()> {
+fn write_member(
+    out: &mut impl io::Write,
+    name: &str,
+    size: u64,
+    body: &mut impl io::Read,
+) -> io::Result<()> {
     if name.len() > NAME_LIMIT {
         return Err(invalid(format!("archive member name {name:?} is too long")));
     }
@@ -58,7 +63,9 @@ fn write_member(out: &mut impl io::Write, name: &str, size: u64, body: &mut impl
     out.write_all(&header)?;
     let copied = io::copy(body, out)?;
     if copied != size {
-        return Err(invalid(format!("{name} is {copied} bytes, expected {size}")));
+        return Err(invalid(format!(
+            "{name} is {copied} bytes, expected {size}"
+        )));
     }
     let padding = size.next_multiple_of(BLOCK_BYTES).saturating_sub(size);
     let _written = io::copy(&mut io::repeat(0).take(padding), out)?;
@@ -105,7 +112,8 @@ pub fn docker_archive(layout: &Path, archive: &Path) -> io::Result<()> {
             members.push(member);
         }
     }
-    let listing = json!([{ "Config": config_name, "RepoTags": [], "Layers": layer_names }]).to_string();
+    let listing =
+        json!([{ "Config": config_name, "RepoTags": [], "Layers": layer_names }]).to_string();
     let mut out = BufWriter::new(File::create(archive)?);
     write_member(
         &mut out,

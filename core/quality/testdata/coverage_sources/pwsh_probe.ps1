@@ -1,1 +1,1 @@
-Write-Output "ok"
+Write-Output 'ok'

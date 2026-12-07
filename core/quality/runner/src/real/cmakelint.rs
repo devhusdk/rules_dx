@@ -1,8 +1,8 @@
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
-use quality_adapter::parsers::common::FileFinding;
+use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::commands;
+use quality_commands::commands;
 
 use super::check::ToolDef;
 use super::split::{CheckInput, SplitCheck};

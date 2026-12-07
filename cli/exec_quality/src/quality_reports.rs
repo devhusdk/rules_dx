@@ -275,6 +275,7 @@ mod tests {
             terminal_digests: BTreeMap::from([("a.py".to_owned(), digest(TERMINAL.as_bytes()))]),
             original_digests: BTreeMap::from([("a.py".to_owned(), digest(ORIGINAL))]),
             conflicts: Vec::new(),
+            hosts: BTreeMap::new(),
             unstable: Vec::new(),
             complete: true,
             problems: Vec::new(),

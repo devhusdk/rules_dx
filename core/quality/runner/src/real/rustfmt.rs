@@ -1,8 +1,8 @@
-use quality_adapter::ToolSeverity;
-use quality_adapter::commands;
-use quality_adapter::exec::ChildOutput;
-use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::rustfmt::parse_rustfmt;
+use quality_commands::commands;
+use quality_commands::exec::ChildOutput;
+use quality_finding::ToolSeverity;
+use quality_finding::common::FileFinding;
 
 use super::check::ToolDef;
 use super::real_fix::Outcome;

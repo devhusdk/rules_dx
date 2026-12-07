@@ -1,8 +1,10 @@
 //! Parser for yamlfmt output.
 
-use super::common::{FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths};
-use crate::ToolSeverity;
-use crate::{ColumnEncoding, TextPosition};
+use quality_finding::ToolSeverity;
+use quality_finding::common::{
+    FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths,
+};
+use quality_finding::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "yamlfmt";
 const HEADER: &str = "The following files had formatting differences:";

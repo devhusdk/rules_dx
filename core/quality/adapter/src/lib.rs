@@ -19,13 +19,10 @@ pub mod zig_guard;
 
 use line_index::LineIndex;
 use quality_finding::{
-    ColumnEncoding, Finding, FixApplicability, Related, RelatedLocation, Suggestion, TextPosition,
-    ToolSeverity,
+    ColumnEncoding, Finding, FixApplicability, LINE_END, Related, RelatedLocation, Suggestion,
+    TextPosition, ToolSeverity,
 };
 use quality_result::proto::{self, Diagnostic};
-
-/// Column that stands for the end of a line.
-pub const LINE_END: u64 = u64::MAX;
 
 /// Largest text, in bytes, whose positions can be placed.
 pub const PLACEMENT_LIMIT: u64 = u32::MAX as u64 - 1;

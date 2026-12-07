@@ -4667,6 +4667,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_parsers_markup"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "quality_parsers_scripting"
 version = "0.0.0"
 dependencies = [

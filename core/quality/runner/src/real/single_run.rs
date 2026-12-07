@@ -4,8 +4,8 @@ use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, par
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
-use quality_adapter::parsers::typstyle::parse_typstyle;
-use quality_adapter::parsers::xml_check::parse_xml_check;
+use quality_parsers_markup::typstyle::parse_typstyle;
+use quality_parsers_markup::xml_check::parse_xml_check;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
 
 /// Tools that check every file in one process and parse its output.

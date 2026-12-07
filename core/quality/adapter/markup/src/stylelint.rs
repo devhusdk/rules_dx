@@ -1,7 +1,7 @@
 //! Parser for stylelint output.
 
-use super::common::{FileFinding, ParseError, code_name, known, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
+use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 /// Parses stylelint.
 ///
@@ -198,14 +198,16 @@ mod tests {
         let report = r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":27,"rule":"color-no-invalid-hex","text":"m","severity":"error"}]}]"#;
         let findings =
             parse_stylelint(report.as_bytes(), Some(2i32), &["/s/a.css"]).expect("parsed");
-        let placed = crate::place_finding(&findings[0].finding, "a.css", source).expect("placed");
+        let placed =
+            quality_adapter::place_finding(&findings[0].finding, "a.css", source).expect("placed");
         assert_eq!(placed.start_byte, Some(28));
         let end = "x\u{1f600}\n";
         let narrow = r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":4,"rule":"r","text":"m","severity":"error"}]}]"#;
         let narrow_findings =
             parse_stylelint(narrow.as_bytes(), Some(2i32), &["/s/a.css"]).expect("parsed");
         let narrow_placed =
-            crate::place_finding(&narrow_findings[0].finding, "a.css", end).expect("placed");
+            quality_adapter::place_finding(&narrow_findings[0].finding, "a.css", end)
+                .expect("placed");
         assert_eq!(narrow_placed.start_byte, Some(5));
     }
 }

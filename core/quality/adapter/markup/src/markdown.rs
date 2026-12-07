@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
+use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct MarkdownLine {
@@ -85,7 +85,7 @@ pub fn parse_markdown_findings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
+    use quality_finding::TextPosition;
 
     #[test]
     fn markdown_parses_workspace_keyed_findings() {

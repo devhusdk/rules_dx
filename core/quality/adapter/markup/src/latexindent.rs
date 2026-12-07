@@ -1,7 +1,7 @@
 //! Parser for latexindent output.
 
-use super::common::{FileFinding, ParseError, as_text, code_name, unformatted_at};
-use crate::ColumnEncoding;
+use quality_finding::ColumnEncoding;
+use quality_finding::common::{FileFinding, ParseError, as_text, code_name, unformatted_at};
 
 const HOME_WARNING: &str = "Use of uninitialized value $homeDir in concatenation";
 const TOOL: &str = "latexindent";

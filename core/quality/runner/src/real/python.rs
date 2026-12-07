@@ -1,6 +1,6 @@
-use quality_adapter::parsers::notebook_outputs::parse_notebook_outputs;
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
+use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
 use quality_parsers_scripting::pydoclint::parse_pydoclint;
 use quality_parsers_scripting::ruff::{parse_ruff, parse_ruff_format};
 use quality_parsers_scripting::ty::parse_ty;

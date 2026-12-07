@@ -1,9 +1,9 @@
 //! Parser for lychee output.
 
-use super::common::{
+use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
 };
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "lychee";
 

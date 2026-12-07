@@ -1,0 +1,115 @@
+load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY)
+
+rust_library(
+    name = "quality_parsers_markup",
+    srcs = [
+        "src/biome.rs",
+        "src/chktex.rs",
+        "src/djlint.rs",
+        "src/docstrfmt.rs",
+        "src/eslint.rs",
+        "src/gplint.rs",
+        "src/latexindent.rs",
+        "src/lib.rs",
+        "src/lychee.rs",
+        "src/markdown.rs",
+        "src/notebook_outputs.rs",
+        "src/prettier.rs",
+        "src/remark.rs",
+        "src/stylelint.rs",
+        "src/taplo.rs",
+        "src/tinymist.rs",
+        "src/tombi.rs",
+        "src/tsc.rs",
+        "src/typos.rs",
+        "src/typstyle.rs",
+        "src/vale.rs",
+        "src/xml_check.rs",
+        "src/yamlfmt.rs",
+        "src/yamllint.rs",
+    ],
+    aliases = aliases(
+        package_name = "core/quality/adapter/quality_parsers_markup",
+        normal = True,
+    ),
+    crate_name = "quality_parsers_markup",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(
+        package_name = "core/quality/adapter/quality_parsers_markup",
+        normal = True,
+    ) + [
+        "//core/quality/adapter/common:quality_finding",
+        "//core/quality/tools/xml:quality_xml_check",
+    ],
+)
+
+rust_test(
+    name = "quality_parsers_markup_test",
+    size = "small",
+    aliases = aliases(
+        package_name = "core/quality/adapter/quality_parsers_markup",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate = ":quality_parsers_markup",
+    data = [
+        "//:biome.json",
+        "//core/quality/artifacts:pins.json",
+        "//core/quality/testdata:biome_cfg/biome.json",
+    ],
+    env = {
+        "DX_BIOME_CFG_JSON": "$(rootpath //core/quality/testdata:biome_cfg/biome.json)",
+        "DX_BIOME_JSON": "$(rootpath //:biome.json)",
+        "DX_PINS_JSON": "$(rootpath //core/quality/artifacts:pins.json)",
+    },
+    deps = all_crate_deps(
+        package_name = "core/quality/adapter/quality_parsers_markup",
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/adapter/common:quality_finding",
+        "//core/quality/tools/xml:quality_xml_check",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+filegroup(
+    name = "parser_srcs",
+    srcs = glob(
+        ["src/*.rs"],
+        exclude = ["src/lib.rs"],
+    ),
+    visibility = ["//core/quality/adapter:__pkg__"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

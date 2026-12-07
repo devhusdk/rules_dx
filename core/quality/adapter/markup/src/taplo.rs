@@ -1,8 +1,10 @@
 //! Parser for taplo output.
 
-use super::common::{FileFinding, ParseError, code_name, finding, known, missing, unformatted_at};
-use crate::ToolSeverity;
-use crate::{ColumnEncoding, TextPosition};
+use quality_finding::ToolSeverity;
+use quality_finding::common::{
+    FileFinding, ParseError, code_name, finding, known, missing, unformatted_at,
+};
+use quality_finding::{ColumnEncoding, TextPosition};
 
 struct TaploBlock {
     column: u64,
@@ -188,7 +190,7 @@ pub fn parse_taplo_format_check(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
+    use quality_finding::TextPosition;
 
     const TAPLO_DIRTY_STDERR: &str = " INFO taplo:lint_files:collect_files: found files\nerror: invalid TOML\n  \u{250c}\u{2500} /s/dirty.toml:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n3 \u{2502} \u{2502} \n  \u{2502} \u{2570}^ expected value\n\nERROR taplo:lint_files: invalid file\n";
 

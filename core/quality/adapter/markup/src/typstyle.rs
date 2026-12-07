@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use super::common::{
+use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_relative, unformatted_at,
 };
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "typstyle";
 

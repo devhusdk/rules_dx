@@ -16,7 +16,7 @@ file android/tests/fixtures/adopt_android/app/src/main/java/org/example/adoptand
 file android/tests/fixtures/adopt_android/app/src/main/java/org/example/adoptandroid/NativeBridge.java
 file android/tests/fixtures/adopt_android/app/src/main/java/org/example/adoptandroid/Report.java
 file android/tests/fixtures/adopt_android/app/src/main/res/values/strings.xml
-file android/tests/fixtures/adopt_android/app/src/test/java/org/example/adoptandroid/ReportTest.java
+file android/tests/fixtures/adopt_android/app/src/test/java/org/example/adoptandroid/ReportCheck.java
 file android/tests/fixtures/adopt_android/native/BUILD.bazel
 file android/tests/fixtures/adopt_android/native/jni_bridge.cc
 file android/tests/fixtures/adopt_android/native/src/lib.rs

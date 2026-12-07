@@ -942,7 +942,7 @@ hermetic_qualification(
         "//android/tests/fixtures/adopt_android/app:src/main/java/org/example/adoptandroid/NativeBridge.java": "android/tests/fixtures/adopt_android/app/src/main/java/org/example/adoptandroid/NativeBridge.java",
         "//android/tests/fixtures/adopt_android/app:src/main/java/org/example/adoptandroid/Report.java": "android/tests/fixtures/adopt_android/app/src/main/java/org/example/adoptandroid/Report.java",
         "//android/tests/fixtures/adopt_android/app:src/main/res/values/strings.xml": "android/tests/fixtures/adopt_android/app/src/main/res/values/strings.xml",
-        "//android/tests/fixtures/adopt_android/app:src/test/java/org/example/adoptandroid/ReportTest.java": "android/tests/fixtures/adopt_android/app/src/test/java/org/example/adoptandroid/ReportTest.java",
+        "//android/tests/fixtures/adopt_android/app:src/test/java/org/example/adoptandroid/ReportCheck.java": "android/tests/fixtures/adopt_android/app/src/test/java/org/example/adoptandroid/ReportCheck.java",
         "//android/tests/fixtures/adopt_android/native:BUILD.bazel": "android/tests/fixtures/adopt_android/native/BUILD.bazel",
         "//android/tests/fixtures/adopt_android/native:jni_bridge.cc": "android/tests/fixtures/adopt_android/native/jni_bridge.cc",
         "//android/tests/fixtures/adopt_android/native:src/lib.rs": "android/tests/fixtures/adopt_android/native/src/lib.rs",

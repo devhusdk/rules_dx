@@ -17,7 +17,10 @@ exports_files(
 
 rust_library(
     name = "dx_docs_rust_extract",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/relativize.rs",
+    ],
     aliases = aliases(
         package_name = "tools/docs/rust/rust_extract",
         normal = True,
@@ -46,6 +49,7 @@ rust_test(
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
+        "src/relativize.rs",
     ],
     aliases = aliases(
         package_name = "tools/docs/rust/rust_extract",

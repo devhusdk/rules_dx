@@ -100,6 +100,7 @@ mod tests {
         let run = case.bazel(&[
             "build",
             "--config=ci",
+            "--lockfile_mode=update",
             &remote,
             "--disk_cache=",
             "--color=no",

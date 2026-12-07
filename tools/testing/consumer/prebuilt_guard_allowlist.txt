@@ -5,3 +5,5 @@
 # a consumer of one of those languages may build.
 label @@rules_dx+//lua/private/runtime:launcher lua  # C++; links liblua, which a Lua consumer already builds from the BCR lua module
 repo rules_dx++dx_pins+rules_scala scala  # upstream rules_scala workers (scalac, scalac_bootstrap, exe)
+label @@rules_dx+//cli/launcher:exec_launcher cc  # qt_launcher serves the release-pinned launcher; a tree without release pins builds it, for qmllint
+label @@rules_dx+//cli/launcher:exec_launcher_upstream cc  # the Rust binary under exec_launcher

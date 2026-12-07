@@ -6,15 +6,16 @@
 )]
 
 use dx_testing::env_file;
-use quality_adapter::parsers::common::FileFinding;
-use quality_adapter::parsers::eslint::parse_eslint;
 use quality_adapter::parsers::pmd::parse_pmd;
+use quality_finding::common::FileFinding;
+use quality_parsers_markup::eslint::parse_eslint;
 use std::path::{Path, PathBuf};
 
 use dx_testing::serde_json::Value;
-use quality_adapter::{ColumnEncoding, place_finding};
+use quality_adapter::place_finding;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::launch::ResolvedTool;
+use quality_finding::ColumnEncoding;
 
 struct Run {
     code: Option<i32>,

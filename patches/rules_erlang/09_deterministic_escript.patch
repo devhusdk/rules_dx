@@ -1,0 +1,19 @@
+Upstream: none (file at bazelverse/rules_erlang: escript zip entries carry the build time and the host time zone)
+diff --git a/private/escript_archive.bzl b/private/escript_archive.bzl
+--- a/private/escript_archive.bzl
++++ b/private/escript_archive.bzl
+@@ -105,10 +105,12 @@
+                 Acc#{{Dest => Bin}}
+         end
+     end, #{{}}, Entries),
+-ArchiveEntries = maps:to_list(UniqueEntries),
++Mtime = {{{{2010, 1, 1}}, {{0, 0, 0}}}},
++ArchiveEntries = [{{Dest, Bin, {{file_info, byte_size(Bin), regular, read_write, Mtime, Mtime, Mtime, 8#100644, 1, 0, 0, 0, 0, 0}}}}
++                  || {{Dest, Bin}} <- lists:sort(maps:to_list(UniqueEntries))],
+ ok = escript:create("{output}",
+                     [{headers}
+-                     {{archive, ArchiveEntries, []}}]),
++                     {{archive, ArchiveEntries, [{{extra, []}}]}}]),
+ io:format("done.~n", []),
+ halt().
+ '

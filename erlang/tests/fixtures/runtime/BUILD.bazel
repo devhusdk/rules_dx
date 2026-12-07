@@ -76,14 +76,12 @@ erlang_ct_suite_test(
 dx_coverage_test(
     name = "nif_coverage_test",
     covered_source = "fnv1a.c",
-    instrumented_packages = ["erlang/tests/fixtures/erlang_app"],
     subject = "//erlang/tests/fixtures/erlang_app/checksum:eunit",
 )
 
 dx_coverage_test(
     name = "nif_cpp_coverage_test",
     covered_source = "dx_cpp_a_nif.cc",
-    instrumented_packages = ["erlang/tests/fixtures/nif_cpp"],
     subject = "//erlang/tests/fixtures/nif_cpp:eunit",
 )
 

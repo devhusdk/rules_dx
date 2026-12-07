@@ -1245,7 +1245,7 @@ fn the_planned_rubocop_crash_patterns_find_what_the_check_parser_finds() {
     for sample in samples {
         assert_eq!(
             quality_exec::crash_line(crash, sample),
-            quality_adapter::parsers::common::rubocop_crash(sample),
+            quality_finding::common::rubocop_crash(sample),
             "{}",
             String::from_utf8_lossy(sample)
         );

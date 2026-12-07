@@ -1,6 +1,7 @@
 """Analysis test that Windows arm64 resolves the hermetic_launcher stub toolchains."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _TEMPLATE = "@hermetic_launcher//launcher:template_toolchain_type"
 _FINALIZER = "@hermetic_launcher//launcher:finalizer_toolchain_type"
@@ -26,7 +27,7 @@ def _impl(ctx):
 
 _WINDOWS_ARM64 = [str(Label("//tools/platforms:windows_arm64"))]
 
-_windows_arm64_test = analysistest.make(
+_windows_arm64_test = platform_analysistest(
     _impl,
     config_settings = {
         "//command_line_option:platforms": _WINDOWS_ARM64,

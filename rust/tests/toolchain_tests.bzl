@@ -1,5 +1,6 @@
 """Identity tests pinning the authoritative toolchain binding."""
 
+load("@rules_rust//rust/private:repository_utils.bzl", "BUILD_for_toolchain")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
@@ -32,6 +33,27 @@ _MUSL_FIXTURE = [struct(
 def _declared_types(build):
     return sorted({line.split('"')[1]: True for line in build.split("\n") if line.strip().startswith("toolchain_type = ")}.keys())
 
+_ALIAS_TYPES = {
+    "@rules_rust//cargo:toolchain_type": "cargo",
+    "@rules_rust//rust:toolchain": "rust",
+    "@rules_rust//rust:toolchain_type": "rust",
+    "@rules_rust//rust/clippy:toolchain_type": "clippy",
+    "@rules_rust//rust/rust_analyzer:toolchain_type": "rust_analyzer",
+    "@rules_rust//rust/rustdoc:toolchain_type": "rustdoc",
+    "@rules_rust//rust/rustfmt:toolchain_type": "rustfmt",
+}
+
+def _rules_rust_declared_type(alias):
+    """Returns the type `BUILD_for_toolchain` declares for `alias`, as the rules_rust repository rules call it."""
+    return _declared_types(BUILD_for_toolchain(
+        name = "t",
+        toolchain = "//:t",
+        toolchain_type = alias,
+        target_settings = [],
+        target_compatible_with = [],
+        exec_compatible_with = [],
+    ))
+
 _LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 
 def toolchain_identity_tests(name, size = "small"):
@@ -59,6 +81,11 @@ def toolchain_identity_tests(name, size = "small"):
                 "the hub declares each toolchain under its real type, which Bazel can filter, not an alias",
                 _declared_types(musl_build(_MUSL_FIXTURE, [])) + _declared_types(rustfmt_build(RUSTFMT_VERSION)),
                 [_REAL_TYPE_PREFIX + t for t in ["cargo", "clippy", "rust", "rustdoc"]] + [_REAL_TYPE_PREFIX + "rustfmt"],
+            ),
+            expect_equal(
+                "toolchains the rules_rust repository rules declare under an alias type land under its real type",
+                {alias: _rules_rust_declared_type(alias) for alias in _ALIAS_TYPES},
+                {alias: [_REAL_TYPE_PREFIX + real] for alias, real in _ALIAS_TYPES.items()},
             ),
             expect_equal(
                 "the rules_dx hub covers every rules_dx host, their musl variants, the Android tuples, the iOS environments and the wasm triples",

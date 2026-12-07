@@ -8,6 +8,7 @@ exports_files([
     "04_otp_tree.patch",
     "05_windows_cover.patch",
     "08_nif_profile_per_library.patch",
+    "09_deterministic_escript.patch",
     "toolchain_type_alias.patch",
 ])
 

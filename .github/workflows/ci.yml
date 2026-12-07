@@ -136,7 +136,7 @@ jobs:
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: List the targets the change affects, or none on push and the nightly
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //... -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //... --plan-only -- "${options[@]}" < /dev/null > "$RUNNER_TEMP/affected.jsonl"
       - name: Lint this shard's Rust targets for every host
         run: tools/ci/clippy_shard.sh ${{ strategy.job-index }} ${{ strategy.job-total }}
   nightly-failed:

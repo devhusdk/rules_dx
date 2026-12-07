@@ -1,6 +1,7 @@
 """Analysis tests that a native test runs under kcov or sancov on the platforms it names, and nowhere else."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load(":kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
 
 def _kcov_env_impl(ctx):
@@ -45,7 +46,7 @@ _COVERAGE = {
 }
 
 def _platform_test(platform):
-    return analysistest.make(
+    return platform_analysistest(
         _kcov_env_impl,
         attrs = _ATTRS,
         config_settings = _COVERAGE | {"//command_line_option:platforms": str(Label(platform))},
@@ -61,7 +62,7 @@ _PLATFORM_TESTS = {
     "//zig/private:kcov_macos_arm64": _zig_macos_test,
 }
 
-_off_test = analysistest.make(
+_off_test = platform_analysistest(
     _kcov_env_impl,
     attrs = _ATTRS,
     config_settings = {"//command_line_option:collect_code_coverage": False},
@@ -103,7 +104,7 @@ def _no_kcov_env_impl(ctx):
     asserts.false(env, RunEnvironmentInfo in target, "kcov env set: " + str(target[RunEnvironmentInfo].environment if RunEnvironmentInfo in target else {}))
     return analysistest.end(env)
 
-_unpinned_linux_test = analysistest.make(
+_unpinned_linux_test = platform_analysistest(
     _no_kcov_env_impl,
     config_settings = _COVERAGE | {"//command_line_option:platforms": str(Label("//zig/private:kcov_linux_x86_64"))},
 )

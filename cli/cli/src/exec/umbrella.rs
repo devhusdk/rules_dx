@@ -7,11 +7,12 @@ mod tests;
 use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
+use core::mem;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
     CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED,
     CODE_VERIFICATION_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
-    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, report_failed,
+    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase, report_failed,
     write_report_file,
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
@@ -19,9 +20,9 @@ use dx_exec_quality::check_build::SharedChecks;
 use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
 use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
-    nest_phase_event, notice_event, quality_started, read_event, report_event, with_correlation,
-    write_event,
+    FinishedCounts, NoticeEvent, OutputMode, PhaseWall, command_finished, command_started,
+    error_event, nest_phase_event, notice_event, quality_started, read_event, report_event,
+    with_correlation, write_event,
 };
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
@@ -39,6 +40,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
@@ -381,6 +383,7 @@ struct Run {
     skip_cause: String,
     stdout_exit: Option<i32>,
     stop_code: Option<i32>,
+    walls: Vec<PhaseWall>,
 }
 
 enum Step {
@@ -419,6 +422,7 @@ impl Run {
             skip_cause: String::from("an earlier phase failed"),
             stdout_exit: None,
             stop_code: None,
+            walls: Vec::new(),
         }
     }
 
@@ -1201,6 +1205,7 @@ fn run_step(
     if let Some(path) = capture {
         run.collector.require_capture(index, path);
     }
+    let started = Instant::now();
     let (
         PhaseRun {
             code,
@@ -1232,6 +1237,12 @@ fn run_step(
             err,
         )
     };
+    let elapsed = started.elapsed();
+    run.walls.push(PhaseWall::new(
+        label.to_owned(),
+        u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+        print_phase(output, base.actions, (label, elapsed), err),
+    ));
     if effects.touched() {
         run.last_touched = Some(index);
     }
@@ -1540,6 +1551,8 @@ fn finish_umbrella(
             code,
             &FinishedCounts {
                 actions: base.actions.total(),
+                bes_url: base.actions.bes_url(),
+                phases: mem::take(&mut run.walls),
                 results_complete: Some(complete),
                 ..FinishedCounts::default()
             },

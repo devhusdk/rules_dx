@@ -42,6 +42,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "fsc_logs.bzl",
         "fsc_tests.bzl",
     ],
     tags = ["corpus"],

@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 FactsInfo = provider(
     doc = "Facts gathered from a target and its dependencies.",
@@ -75,21 +76,21 @@ def _staged_impl(ctx):
 
 _STAGED_ATTRS = {"present": attr.string_list(), "absent": attr.string_list()}
 
-staged_fuzzer_test = analysistest.make(
+staged_fuzzer_test = platform_analysistest(
     _staged_impl,
     attrs = _STAGED_ATTRS,
     extra_target_under_test_aspects = [facts],
     config_settings = dict(_PLATFORM, **{_FUZZER: True}),
 )
 
-staged_coverage_test = analysistest.make(
+staged_coverage_test = platform_analysistest(
     _staged_impl,
     attrs = _STAGED_ATTRS,
     extra_target_under_test_aspects = [facts],
     config_settings = dict(_PLATFORM, **_COVERAGE),
 )
 
-staged_plain_test = analysistest.make(
+staged_plain_test = platform_analysistest(
     _staged_impl,
     attrs = _STAGED_ATTRS,
     extra_target_under_test_aspects = [facts],
@@ -103,7 +104,7 @@ def _libfuzzer_headers_impl(ctx):
     asserts.equals(env, [], [label for label in labels if "mingw" in label])
     return analysistest.end(env)
 
-libfuzzer_headers_test = analysistest.make(
+libfuzzer_headers_test = platform_analysistest(
     _libfuzzer_headers_impl,
     extra_target_under_test_aspects = [facts],
     config_settings = _PLATFORM,
@@ -115,7 +116,7 @@ def _no_copy_impl(ctx):
     asserts.false(env, "copy_to_directory" in kinds, "a build action copies the MSVC subset: %s" % kinds)
     return analysistest.end(env)
 
-no_copy_test = analysistest.make(
+no_copy_test = platform_analysistest(
     _no_copy_impl,
     extra_target_under_test_aspects = [facts],
     config_settings = _PLATFORM,
@@ -130,7 +131,7 @@ def _coverage_flags_impl(ctx):
             asserts.true(env, flag in action.argv, "%s missing: %s" % (flag, action.argv))
     return analysistest.end(env)
 
-coverage_flags_test = analysistest.make(
+coverage_flags_test = platform_analysistest(
     _coverage_flags_impl,
     config_settings = dict(_PLATFORM, **_COVERAGE),
 )
@@ -143,7 +144,7 @@ def _coverage_features_impl(ctx):
     asserts.false(env, "gcc_coverage_map_format" in enabled, "gcc_coverage_map_format is enabled: %s" % enabled)
     return analysistest.end(env)
 
-coverage_features_test = analysistest.make(
+coverage_features_test = platform_analysistest(
     _coverage_features_impl,
     config_settings = dict(_PLATFORM, **_COVERAGE),
 )
@@ -153,7 +154,7 @@ def _compiles_impl(ctx):
     asserts.true(env, len([a for a in analysistest.target_actions(env) if a.mnemonic == "CppCompile"]) > 0, "no compile action")
     return analysistest.end(env)
 
-fuzzer_accepted_test = analysistest.make(
+fuzzer_accepted_test = platform_analysistest(
     _compiles_impl,
     config_settings = dict(_PLATFORM, **{_FUZZER: True}),
 )
@@ -163,7 +164,7 @@ def _asan_rejected_impl(ctx):
     asserts.expect_failure(env, ctx.attr.message)
     return analysistest.end(env)
 
-asan_rejected_test = analysistest.make(
+asan_rejected_test = platform_analysistest(
     _asan_rejected_impl,
     attrs = {"message": attr.string()},
     expect_failure = True,

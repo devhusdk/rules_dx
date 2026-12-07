@@ -156,6 +156,23 @@ fn lint_scope_needs_affected_and_only_lint_and_check_take_it() {
 }
 
 #[test]
+fn plan_only_needs_affected_and_only_build_test_coverage_and_check_take_it() {
+    for command in ["build", "test", "coverage", "check"] {
+        let listed = parse(&strings(&[command, "--affected", "--plan-only"])).expect("plan-only");
+        assert!(listed.plan_only, "{command}");
+        let default = parse(&strings(&[command, "--affected"])).expect("default");
+        assert!(!default.plan_only, "{command}");
+        assert_eq!(
+            parse(&strings(&[command, "--plan-only"])),
+            Err(ArgsError::PlanOnlyNeedsAffected)
+        );
+    }
+    for command in ["lint", "format", "run"] {
+        drop(parse(&strings(&[command, "--affected", "--plan-only"])).unwrap_err());
+    }
+}
+
+#[test]
 fn check_coverage_takes_the_affected_or_the_whole_repository_scope() {
     for words in [
         &["check", "--coverage"][..],

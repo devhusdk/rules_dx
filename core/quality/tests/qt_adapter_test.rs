@@ -1,9 +1,9 @@
 //! Tests the Qt quality adapter.
 
 use dx_testing::env_file;
-use quality_adapter::parsers::common::{FileFinding, ParseError};
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
+use quality_finding::common::{FileFinding, ParseError};
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands::{Invocation, qmlformat_check, qmlformat_fix, qmllint_check};
@@ -80,10 +80,7 @@ fn qmlformat_output_parses_through_the_adapter() {
         name,
     )
     .expect("parsed");
-    assert_eq!(
-        clean,
-        [] as [quality_adapter::parsers::common::FileFinding; 0]
-    );
+    assert_eq!(clean, [] as [quality_finding::common::FileFinding; 0]);
 }
 
 fn scratch_file(name: &str, content: &str) -> (dx_test_scratch::TempDir, PathBuf) {
@@ -201,7 +198,7 @@ fn qmllint_clean_source_exits_zero_with_no_findings() {
     assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     assert_eq!(
         parsed.expect("parsed"),
-        [] as [quality_adapter::parsers::common::FileFinding; 0]
+        [] as [quality_finding::common::FileFinding; 0]
     );
 }
 
@@ -288,7 +285,7 @@ fn qmllint_declared_import_dir_resolves_a_module() {
     assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     assert_eq!(
         parsed.expect("parsed"),
-        [] as [quality_adapter::parsers::common::FileFinding; 0]
+        [] as [quality_finding::common::FileFinding; 0]
     );
 }
 
@@ -337,7 +334,7 @@ fn qmllint_settings_file_changes_results_only_when_declared() {
     assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     assert_eq!(
         honored.expect("parsed"),
-        [] as [quality_adapter::parsers::common::FileFinding; 0]
+        [] as [quality_finding::common::FileFinding; 0]
     );
 }
 
@@ -354,7 +351,7 @@ fn qmllint_columns_count_utf16_units() {
         .expect("string slice within bounds");
     let utf16 = before.encode_utf16().count() as u64 + 1;
     assert_ne!(utf16, before.chars().count() as u64 + 1);
-    assert_eq!(finding.encoding, quality_adapter::ColumnEncoding::Utf16);
+    assert_eq!(finding.encoding, quality_finding::ColumnEncoding::Utf16);
     assert_eq!(finding.start.column, utf16);
 }
 
@@ -382,6 +379,6 @@ fn qmllint_severity_flags_decide_the_exit_code() {
     assert_eq!(found.len(), 1);
     assert_eq!(
         found[0].finding.severity,
-        quality_adapter::ToolSeverity::Info
+        quality_finding::ToolSeverity::Info
     );
 }

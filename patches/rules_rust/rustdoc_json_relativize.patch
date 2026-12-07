@@ -1,0 +1,182 @@
+Upstream: devhusdk/rules_dx#16148
+diff -ruN a/util/process_wrapper/main.rs b/util/process_wrapper/main.rs
+--- a/util/process_wrapper/main.rs
++++ b/util/process_wrapper/main.rs
+@@ -15,6 +15,7 @@
+ mod flags;
+ mod options;
+ mod output;
++mod relativize;
+ mod rustc;
+ mod util;
+ 
+@@ -227,6 +228,18 @@
+                 ))
+             })?;
+         }
++        if let Some(relativize) = opts.relativize_output {
++            relativize::strip_prefix_in_tree(
++                std::path::Path::new(&relativize.path),
++                &relativize.prefix,
++            )
++            .map_err(|e| {
++                ProcessWrapperError(format!(
++                    "failed to relativize {}: {}",
++                    relativize.path, e
++                ))
++            })?;
++        }
+     }
+ 
+     exit(code)
+diff -ruN a/util/process_wrapper/options.rs b/util/process_wrapper/options.rs
+--- a/util/process_wrapper/options.rs
++++ b/util/process_wrapper/options.rs
+@@ -25,6 +25,12 @@
+ }
+ 
+ #[derive(Debug)]
++pub(crate) struct Relativize {
++    pub(crate) path: String,
++    pub(crate) prefix: String,
++}
++
++#[derive(Debug)]
+ pub(crate) struct Options {
+     // Contains the path to the child executable
+     pub(crate) executable: String,
+@@ -37,6 +43,9 @@
+     pub(crate) touch_file: Option<String>,
+     // If set to (source, dest) copies the source file to dest.
+     pub(crate) copy_output: Option<(String, String)>,
++    // If set, the files at this path (recursively) have the working directory prefix removed
++    // from their contents after the child process successfully terminated its execution.
++    pub(crate) relativize_output: Option<Relativize>,
+     // If set, redirects the child process stdout to this file.
+     pub(crate) stdout_file: Option<String>,
+     // If set, redirects the child process stderr to this file.
+@@ -64,6 +73,7 @@
+     let mut cargo_bin_name = None;
+     let mut touch_file = None;
+     let mut copy_output_raw = None;
++    let mut relativize_output_raw = None;
+     let mut stdout_file = None;
+     let mut stderr_file = None;
+     let mut output_file = None;
+@@ -111,6 +121,13 @@
+     );
+     flags.define_repeated_flag("--copy-output", "", &mut copy_output_raw);
+     flags.define_flag(
++        "--relativize-output",
++        "Remove the absolute working directory from the contents of the files at this path \
++         after the child process runs successfully. For tools, such as rustdoc's JSON output, \
++         that record absolute source paths and ignore --remap-path-prefix.",
++        &mut relativize_output_raw,
++    );
++    flags.define_flag(
+         "--stdout-file",
+         "Redirect subprocess stdout in this file.",
+         &mut stdout_file,
+@@ -274,6 +291,11 @@
+         })
+         .transpose()?;
+ 
++    let relativize_output = relativize_output_raw.map(|path| Relativize {
++        path,
++        prefix: current_dir.clone(),
++    });
++
+     let rustc_quit_on_rmeta = rustc_quit_on_rmeta_raw.is_some_and(|s| s == "true");
+     let rustc_output_format = rustc_output_format_raw
+         .map(|v| match v.as_str() {
+@@ -319,6 +341,7 @@
+         child_environment: vars,
+         touch_file,
+         copy_output,
++        relativize_output,
+         stdout_file,
+         stderr_file,
+         output_file,
+diff -ruN a/util/process_wrapper/relativize.rs b/util/process_wrapper/relativize.rs
+--- a/util/process_wrapper/relativize.rs
++++ b/util/process_wrapper/relativize.rs
+@@ -0,0 +1,79 @@
++use std::fs;
++use std::io;
++use std::path::Path;
++
++/// Replaces every `prefix` followed by a path separator with nothing in the files under `path`.
++/// Matches the JSON-escaped spelling too, which is how Windows paths appear in JSON.
++pub(crate) fn strip_prefix_in_tree(path: &Path, prefix: &str) -> io::Result<()> {
++    if fs::metadata(path)?.is_dir() {
++        for entry in fs::read_dir(path)? {
++            strip_prefix_in_tree(&entry?.path(), prefix)?;
++        }
++        return Ok(());
++    }
++    let contents = fs::read(path)?;
++    let mut stripped = contents.clone();
++    for needle in needles(prefix) {
++        stripped = replace_all(&stripped, needle.as_bytes());
++    }
++    if stripped != contents {
++        fs::write(path, stripped)?;
++    }
++    Ok(())
++}
++
++fn needles(prefix: &str) -> Vec<String> {
++    let mut found = Vec::new();
++    for separator in ['/', '\\'] {
++        let raw = format!("{prefix}{separator}");
++        let escaped = raw.replace('\\', "\\\\");
++        for needle in [escaped, raw] {
++            if !found.contains(&needle) {
++                found.push(needle);
++            }
++        }
++    }
++    found
++}
++
++fn replace_all(haystack: &[u8], needle: &[u8]) -> Vec<u8> {
++    let mut out = Vec::with_capacity(haystack.len());
++    let mut rest = haystack;
++    while let Some(at) = rest.windows(needle.len()).position(|window| window == needle) {
++        out.extend_from_slice(&rest[..at]);
++        rest = &rest[at + needle.len()..];
++    }
++    out.extend_from_slice(rest);
++    out
++}
++
++#[cfg(test)]
++mod test {
++    use super::*;
++
++    #[test]
++    fn strips_the_prefix_from_nested_files() {
++        let dir = std::env::temp_dir().join(format!("relativize_{}", std::process::id()));
++        fs::create_dir_all(dir.join("nested")).unwrap();
++        fs::write(dir.join("nested/a.json"), r#"{"f":"/exec/bazel-out/x.rs","g":"/execution/y"}"#).unwrap();
++        strip_prefix_in_tree(&dir, "/exec").unwrap();
++        assert_eq!(
++            fs::read_to_string(dir.join("nested/a.json")).unwrap(),
++            r#"{"f":"bazel-out/x.rs","g":"/execution/y"}"#
++        );
++        fs::remove_dir_all(&dir).unwrap();
++    }
++
++    #[test]
++    fn strips_the_json_escaped_windows_prefix() {
++        let dir = std::env::temp_dir().join(format!("relativize_win_{}", std::process::id()));
++        fs::create_dir_all(&dir).unwrap();
++        fs::write(dir.join("a.json"), r#""C:\\exec\\out\\g.rs""#).unwrap();
++        strip_prefix_in_tree(&dir, "C:\\exec").unwrap();
++        assert_eq!(
++            fs::read_to_string(dir.join("a.json")).unwrap(),
++            r#""out\\g.rs""#
++        );
++        fs::remove_dir_all(&dir).unwrap();
++    }
++}

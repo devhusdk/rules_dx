@@ -17,6 +17,7 @@ exports_files([
     "pipelined_rmeta_path.patch",
     "registered_toolchains_lazy.patch",
     "rust_analyzer_rustc_lib.patch",
+    "rustdoc_json_relativize.patch",
     "rustfmt_toolchain_optional_rust.patch",
     "static_archive_link_arg.patch",
     "std_repository.patch",

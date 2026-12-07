@@ -68,6 +68,7 @@ write_file(
 
 _INPUTS = [
     "//config:runtime_reset.bzl",
+    "//config:tool_defaults.bzl",
     "//patches/llvm:patches",
 ]
 

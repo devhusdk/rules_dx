@@ -1,6 +1,7 @@
 """Analysis test for the binary a grpc protoc plugin copies on macOS."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 def _native_plugin_impl(ctx):
     env = analysistest.begin(ctx)
@@ -10,7 +11,7 @@ def _native_plugin_impl(ctx):
         asserts.false(env, "_universal" in path, "the macOS plugin copies a universal binary, which needs a lipo toolchain: " + path)
     return analysistest.end(env)
 
-_native_plugin_test = analysistest.make(
+_native_plugin_test = platform_analysistest(
     _native_plugin_impl,
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))},
 )

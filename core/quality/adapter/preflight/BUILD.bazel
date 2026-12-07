@@ -1,0 +1,81 @@
+load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY)
+
+rust_library(
+    name = "quality_preflight",
+    srcs = [
+        "src/api_spec_preflight.rs",
+        "src/buf_preflight.rs",
+        "src/cloudformation_preflight.rs",
+        "src/lib.rs",
+        "src/regal_preflight.rs",
+        "src/sqlfluff_config.rs",
+        "src/sqlfluff_preflight.rs",
+        "src/terraform_preflight.rs",
+    ],
+    aliases = aliases(
+        package_name = "core/quality/adapter/quality_preflight",
+        normal = True,
+    ),
+    crate_name = "quality_preflight",
+    crate_root = "src/lib.rs",
+    visibility = VIS_QUALITY + [
+        "//api_spec/private/codegen:__pkg__",
+        "//cli/cli:__pkg__",
+    ],
+    deps = all_crate_deps(
+        package_name = "core/quality/adapter/quality_preflight",
+        normal = True,
+    ) + [
+        "//cli/path:dx_path",
+        "//core/quality/manifest:quality_manifest_lib",
+    ],
+)
+
+rust_test(
+    name = "quality_preflight_test",
+    size = "small",
+    aliases = aliases(
+        package_name = "core/quality/adapter/quality_preflight",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate = ":quality_preflight",
+    deps = all_crate_deps(
+        package_name = "core/quality/adapter/quality_preflight",
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/path:dx_path",
+        "//core/quality/manifest:quality_manifest_lib",
+    ],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

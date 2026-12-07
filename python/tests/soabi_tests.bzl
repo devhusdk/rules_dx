@@ -1,6 +1,7 @@
 """Analysis tests for the SOABI of the rules_dx python_3_12 py_cc toolchains."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _PY_CC_TOOLCHAIN_TYPE = "@rules_python//python/cc:toolchain_type"
 
@@ -12,7 +13,7 @@ def _soabi_impl(ctx):
     asserts.true(env, info.headers != None, "py_cc_toolchain has no headers")
     return analysistest.end(env)
 
-soabi_test = analysistest.make(
+soabi_test = platform_analysistest(
     _soabi_impl,
     attrs = {"soabi": attr.string(mandatory = True)},
 )
@@ -27,7 +28,7 @@ resolved_py_cc_toolchain = rule(
 )
 
 def _soabi_resolution_test(platform):
-    return analysistest.make(
+    return platform_analysistest(
         _soabi_impl,
         attrs = {"soabi": attr.string(mandatory = True)},
         config_settings = {

@@ -1,10 +1,10 @@
 use std::ffi::OsStr;
 
-use quality_adapter::commands;
-use quality_adapter::exec::MirrorContents;
+use quality_commands::commands;
+use quality_commands::exec::MirrorContents;
 
 use crate::StageSpec;
-use quality_adapter::launch::ResolvedTool;
+use quality_commands::launch::ResolvedTool;
 use quality_exec::schema::FILES;
 
 use super::{
@@ -1082,7 +1082,7 @@ impl RealBackend {
         refs: &[&Path],
         scratch: &Scratch,
     ) -> Result<Outcome, RunnerError> {
-        use quality_adapter::sqlfluff_preflight;
+        use quality_preflight::sqlfluff_preflight;
         use std::fs;
         let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
             return Err(missing_base(tool_id));

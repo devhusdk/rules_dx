@@ -5,14 +5,34 @@ mod tests {
     use dx_adopt::BzlImpact;
     use dx_plan::args::Command;
     use dx_plan::plan::registry;
+    use std::sync::LazyLock;
 
-    fn impact_of(path: &str) -> BzlImpact {
+    const PATHS: [&str; 8] = [
+        "core/quality/real_core.bzl",
+        "core/resources.bzl",
+        "core/quality/bundles.bzl",
+        "core/quality/bundle_repo.bzl",
+        "core/modules/quality_members.bzl",
+        "core/extensions.bzl",
+        "rust/private/quality/rust_clippy.bzl",
+        "core/quality/coverage_sources.bzl",
+    ];
+
+    static IMPACTS: LazyLock<Vec<(String, BzlImpact)>> = LazyLock::new(|| {
         let root = dx_testing::rules_dx_source().unwrap();
         let labels = registry::all_aspect_labels();
-        dx_adopt::bzl_impact(&root, &[path.to_owned()], &labels)
-            .unwrap_or_else(|error| panic!("bzl_impact {path}: {error}"))
-            .remove(path)
-            .unwrap_or_else(|| panic!("no impact for {path}"))
+        let paths = PATHS.map(str::to_owned);
+        dx_adopt::bzl_impact(&root, &paths, &labels)
+            .unwrap_or_else(|error| panic!("bzl_impact {PATHS:?}: {error}"))
+            .into_iter()
+            .collect()
+    });
+
+    fn impact_of(path: &str) -> BzlImpact {
+        let Some(entry) = IMPACTS.iter().find(|entry| entry.0 == path) else {
+            panic!("no impact for {path}");
+        };
+        entry.1.clone()
     }
 
     fn aspects_of(path: &str) -> (Vec<String>, Vec<String>, Vec<String>) {

@@ -76,6 +76,8 @@ const PURE_MODULES: &[&str] = &["attr"];
 
 const RULES_DX: &str = "rules_dx";
 
+type Dicts = HashMap<String, Vec<(String, String)>>;
+
 /// The `Str` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Str {
@@ -1792,7 +1794,7 @@ impl ModuleFile {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(source: &str) -> Result<Self, ModuleError> {
-        Self::parse_with(source, &dialect())
+        Self::parse_with(source, &dialect(), &Dicts::new())
     }
 
     /// The `parse_build` function.
@@ -1801,14 +1803,42 @@ impl ModuleFile {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_build(source: &str) -> Result<Self, ModuleError> {
+        Self::parse_build_resolving(source, &|_| None)
+    }
+
+    /// Like `parse_build`, but `NAME["key"]` reads as the string it holds when `NAME` is loaded from a `.bzl` whose top level assigns a dict literal of string keys and values.
+    ///
+    /// `read_bzl` returns the text of the file a load label names.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn parse_build_resolving(
+        source: &str,
+        read_bzl: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self, ModuleError> {
         let build = Dialect {
             enable_load: true,
             ..dialect()
         };
-        Self::parse_with(source, &build)
+        let mut dicts = Dicts::new();
+        if let Ok(ast) = AstModule::parse("BUILD.bazel", source.to_owned(), &build) {
+            for load in ast.loads() {
+                let Some(text) = read_bzl(load.module_id) else {
+                    continue;
+                };
+                for (local, symbol) in load.symbols {
+                    if let Some(entries) = string_dict(&text, symbol) {
+                        let _prior: Option<Vec<(String, String)>> =
+                            dicts.insert(local.to_owned(), entries);
+                    }
+                }
+            }
+        }
+        Self::parse_with(source, &build, &dicts)
     }
 
-    fn parse_with(source: &str, dialect: &Dialect) -> Result<Self, ModuleError> {
+    fn parse_with(source: &str, dialect: &Dialect, dicts: &Dicts) -> Result<Self, ModuleError> {
         let ast =
             AstModule::parse("MODULE.bazel", source.to_owned(), dialect).map_err(|error| {
                 ModuleError::Syntax {
@@ -1819,7 +1849,7 @@ impl ModuleFile {
                 }
             })?;
         let mut calls = Vec::new();
-        collect_calls(&ast, ast.statement(), &mut calls);
+        collect_calls(&ast, ast.statement(), dicts, &mut calls);
         Ok(Self {
             calls,
             source: source.to_owned(),
@@ -2621,15 +2651,55 @@ fn extension_arg<'life_a>(call: &'life_a Call, index: usize, key: &str) -> Optio
         .map(|literal| literal.value.as_str())
 }
 
-fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
+fn string_dict(source: &str, name: &str) -> Option<Vec<(String, String)>> {
+    let ast = parse_starlark(source).ok()?;
+    let statements = match ast.statement().node {
+        StmtP::Statements(ref statements) => statements.iter().collect(),
+        _ => vec![ast.statement()],
+    };
+    let mut found = None;
+    for statement in statements {
+        let StmtP::Assign(ref assign) = statement.node else {
+            continue;
+        };
+        let AssignTargetP::Identifier(ref ident) = assign.lhs.node else {
+            continue;
+        };
+        if ident.node.ident != name {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        let ExprP::Dict(ref entries) = assign.rhs.node else {
+            return None;
+        };
+        found = Some(
+            entries
+                .iter()
+                .map(|entry| Some((string_of(&entry.0)?, string_of(&entry.1)?)))
+                .collect::<Option<Vec<_>>>()?,
+        );
+    }
+    found
+}
+
+fn string_of(expr: &AstExpr) -> Option<String> {
+    match expr.node {
+        ExprP::Literal(AstLiteral::String(ref literal)) => Some(literal.node.clone()),
+        _ => None,
+    }
+}
+
+fn collect_calls(ast: &AstModule, stmt: &AstStmt, dicts: &Dicts, calls: &mut Vec<Call>) {
     match stmt.node {
         StmtP::Statements(ref stmts) => {
             for stmt in stmts {
-                collect_calls(ast, stmt, calls);
+                collect_calls(ast, stmt, dicts, calls);
             }
         }
         StmtP::Expression(ref expr) => {
-            if let Some(call) = read_call(ast, expr, None) {
+            if let Some(call) = read_call(ast, expr, dicts, None) {
                 calls.push(call);
             }
         }
@@ -2638,7 +2708,7 @@ fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
                 AssignTargetP::Identifier(ref ident) => Some(ident.node.ident.clone()),
                 AssignTargetP::Tuple(_) | AssignTargetP::Index(_) | AssignTargetP::Dot(..) => None,
             };
-            if let Some(call) = read_call(ast, &assign.rhs, binding) {
+            if let Some(call) = read_call(ast, &assign.rhs, dicts, binding) {
                 calls.push(call);
             }
         }
@@ -2655,7 +2725,12 @@ fn collect_calls(ast: &AstModule, stmt: &AstStmt, calls: &mut Vec<Call>) {
     }
 }
 
-fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option<Call> {
+fn read_call(
+    ast: &AstModule,
+    expr: &AstExpr,
+    dicts: &Dicts,
+    binding: Option<String>,
+) -> Option<Call> {
     let ExprP::Call(ref callee, ref args) = expr.node else {
         return None;
     };
@@ -2672,9 +2747,10 @@ fn read_call(ast: &AstModule, expr: &AstExpr, binding: Option<String>) -> Option
     };
     for arg in &args.args {
         match arg.node {
-            ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, value)),
+            ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, dicts, value)),
             ArgumentP::Named(ref key, ref value) => {
-                call.named.push((key.node.clone(), read_value(ast, value)));
+                call.named
+                    .push((key.node.clone(), read_value(ast, dicts, value)));
                 call.named_spans
                     .push(offset(arg.span.begin().get())..offset(arg.span.end().get()));
             }
@@ -2713,29 +2789,42 @@ fn callee_name(expr: &AstExpr) -> Option<String> {
     }
 }
 
-fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
+fn read_value(ast: &AstModule, dicts: &Dicts, expr: &AstExpr) -> Value {
     match expr.node {
         ExprP::Literal(AstLiteral::String(ref literal)) => Value::Str(Str {
             span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
             value: literal.node.clone(),
         }),
-        ExprP::List(ref items) => {
-            Value::List(items.iter().map(|item| read_value(ast, item)).collect())
-        }
+        ExprP::List(ref items) => Value::List(
+            items
+                .iter()
+                .map(|item| read_value(ast, dicts, item))
+                .collect(),
+        ),
         ExprP::Dict(ref entries) => Value::Dict(
             entries
                 .iter()
                 .map(|entry| {
                     let (key, value) = (&entry.0, &entry.1);
-                    (read_value(ast, key), read_value(ast, value))
+                    (read_value(ast, dicts, key), read_value(ast, dicts, value))
                 })
                 .collect(),
         ),
         ExprP::Identifier(ref ident) => Value::Ident(ident.node.ident.clone()),
+        ExprP::Index(ref pair) => resolve_index(dicts, &pair.0, &pair.1).map_or_else(
+            || Value::Computed {
+                line: line_of(ast, expr.span),
+            },
+            |value| {
+                Value::Str(Str {
+                    span: offset(expr.span.begin().get())..offset(expr.span.end().get()),
+                    value,
+                })
+            },
+        ),
         ExprP::Tuple(_)
         | ExprP::Dot(..)
         | ExprP::Call(..)
-        | ExprP::Index(_)
         | ExprP::Index2(_)
         | ExprP::Slice(..)
         | ExprP::Lambda(_)
@@ -2752,6 +2841,17 @@ fn read_value(ast: &AstModule, expr: &AstExpr) -> Value {
             line: line_of(ast, expr.span),
         },
     }
+}
+
+fn resolve_index(dicts: &Dicts, base: &AstExpr, key: &AstExpr) -> Option<String> {
+    let ExprP::Identifier(ref ident) = base.node else {
+        return None;
+    };
+    let wanted = string_of(key)?;
+    dicts
+        .get(&ident.node.ident)?
+        .iter()
+        .find_map(|entry| (entry.0 == wanted).then(|| entry.1.clone()))
 }
 
 fn line_of(ast: &AstModule, span: Span) -> usize {

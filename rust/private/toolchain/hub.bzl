@@ -1,6 +1,7 @@
 """The rules_dx Rust toolchain hub: every rules_dx host triple, their musl variants, the Android tuples and the iOS environments."""
 
 load("@rules_rust//rust/platform:triple_mappings.bzl", "triple_to_constraint_set")
+load("@rules_rust//rust/private:repository_utils.bzl", "REAL_TOOLCHAIN_TYPES")
 load("@rules_rust//rust/private:repositories.bzl", "COMPANION_TOOLCHAIN_TYPES", "DEFAULT_TOOLCHAIN_TRIPLES", "rust_register_toolchains", "rustfmt_toolchain_tools_repository")
 load("//android/private/platforms:defs.bzl", "rust_triples")
 load("//apple/private/ios:validate.bzl", "ios_rust_triples")
@@ -79,13 +80,6 @@ def musl_toolchains(constraints, version):
     own = {PLATFORM_TRIPLES[cell]: triple for cell, triple in MUSL_TRIPLES.items()}
     return _hub_toolchains(constraints, version, lambda exec_triple, target: own.get(exec_triple) == target and target in constraints)
 
-# Bazel cannot filter toolchains by an alias type, so the real types are named.
-_REAL_TYPES = {
-    "cargo_toolchain": "//rust/toolchain:cargo",
-    "clippy_toolchain": "//rust/toolchain:clippy",
-    "rustdoc_toolchain": "//rust/toolchain:rustdoc",
-}
-
 def _toolchain_with_companions(name, prefix, rust_toolchain, toolchain, target_settings):
     constraints = dict(
         exec_compatible_with = toolchain.exec_compatible_with,
@@ -94,7 +88,7 @@ def _toolchain_with_companions(name, prefix, rust_toolchain, toolchain, target_s
     )
     parts = [toolchain_target(name = name, toolchain = rust_toolchain, toolchain_type = str(Label("//rust/toolchain:rust")), **constraints)]
     for companion in COMPANION_TOOLCHAIN_TYPES:
-        parts.append(toolchain_target(name = prefix + "__" + companion, toolchain = "@{}_tools//:{}".format(prefix, companion), toolchain_type = str(Label(_REAL_TYPES[companion])), **constraints))
+        parts.append(toolchain_target(name = prefix + "__" + companion, toolchain = "@{}_tools//:{}".format(prefix, companion), toolchain_type = REAL_TOOLCHAIN_TYPES[COMPANION_TOOLCHAIN_TYPES[companion]], **constraints))
     return "\n".join(parts)
 
 _RUST_LLD_TOOLCHAIN = """

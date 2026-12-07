@@ -95,6 +95,8 @@ dx prints `dx: affected: resolving changes since <sha>` and then a summary on st
 
 `--output=json` adds `affected` to `command_started` with `base`, `changed_files`, `targets`, `widened` (a list of `scope` and `reason`), and `whole_repo`, true when the changes select every target. Then `check --affected` runs every test, or only the tests of `whole_repo_tests` when [dx.toml](config.md) sets it. `check --affected` adds `tests`. With `--coverage`, `tests` lists the tests of the `test` phase and `coverage_tests` the tests of the `coverage` phase.
 
+With `--plan-only` on `build`, `test`, `coverage` or `check`, `--output=json` prints `command_started` with `affected`, then `command_finished`, and text prints one affected target per line on stdout. Nothing is built, linted or tested, and the exit code is `0`.
+
 ### Errors
 
 All exit `2`.
@@ -105,3 +107,4 @@ All exit `2`.
 - A failed `bazel query`: `query_failed`, or `query_launch_failed` when it cannot start.
 - `--affected` with `--here`, or with scopes on `generate`, `security`, `license`, or `deploy`.
 - `--base` with `--since`, or without `--affected`.
+- `--plan-only` without `--affected`.

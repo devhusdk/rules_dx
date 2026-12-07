@@ -21,7 +21,7 @@ env:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
 
 jobs:
   check:
@@ -91,7 +91,7 @@ jobs:
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: List the targets the change affects, or none on push and the nightly
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //... -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //... --plan-only -- "${options[@]}" < /dev/null > "$RUNNER_TEMP/affected.jsonl"
       - name: Lint this shard's Rust targets for every host
         run: tools/ci/clippy_shard.sh ${{ strategy.job-index }} ${{ strategy.job-total }}
   e2e-scope:
@@ -114,7 +114,7 @@ jobs:
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
       - name: List the changes that reach the files the consumer reads
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //:module_srcs -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //:module_srcs --plan-only -- "${options[@]}" < /dev/null > "$RUNNER_TEMP/affected.jsonl"
       - name: Decide whether the consumer runs
         id: decide
         if: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}

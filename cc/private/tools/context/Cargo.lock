@@ -4614,7 +4614,6 @@ dependencies = [
  "globset",
  "line-index",
  "quick-xml",
- "saphyr-parser",
  "serde",
  "serde-sarif",
  "serde_json",
@@ -4622,6 +4621,25 @@ dependencies = [
  "thiserror 2.0.20",
  "toml_edit",
  "url",
+]
+
+[[package]]
+name = "quality_commands"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.20",
+ "url",
+]
+
+[[package]]
+name = "quality_finding"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -4653,8 +4671,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_parsers_markup"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quality_parsers_scripting"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "quality_policy"
 version = "0.0.0"
+
+[[package]]
+name = "quality_preflight"
+version = "0.0.0"
+dependencies = [
+ "saphyr-parser",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "quality_result"

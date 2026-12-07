@@ -49,7 +49,7 @@ dx_conformance_suite(
         "format_source": "format_dirty/Makefile",
         "lint_dirty": ":lint_dirty",
         "lint_line": 1,
-        "lint_rule": "minphony",
+        "lint_rule": "phonydeclared",
         "lint_source": "lint_dirty/Makefile",
     },
 )

@@ -134,6 +134,8 @@ impl ProjectedManifest {
             },
             tests: None,
             actions: None,
+            bes_url: None,
+            phases: Vec::new(),
         }
     }
 
@@ -642,6 +644,8 @@ mod tests {
                 effects: None,
                 tests: None,
                 actions: None,
+                bes_url: None,
+                phases: Vec::new(),
             }
         );
         assert_eq!(projected.exit_code(0), 0i32);

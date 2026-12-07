@@ -1,6 +1,6 @@
-use quality_adapter::commands;
 use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, parse_bicep_lint};
-use quality_adapter::parsers::common::FileFinding;
+use quality_commands::commands;
+use quality_finding::common::FileFinding;
 
 use super::check::ToolDef;
 use super::split::SplitCheck;

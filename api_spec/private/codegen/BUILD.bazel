@@ -20,7 +20,7 @@ rust_library(
     crate_name = "api_spec_codegen",
     crate_root = "lib.rs",
     visibility = ["//cli/cli:__pkg__"],
-    deps = ["//core/quality/adapter:quality_adapter"],
+    deps = ["//core/quality/adapter/preflight:quality_preflight"],
 )
 
 [rust_binary(

@@ -1,6 +1,7 @@
 """Analysis tests for the Windows tsc launcher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 def _bin_relative(ctx, file):
     return file.path[len(ctx.bin_dir.path) + 1:]
@@ -26,7 +27,7 @@ def _windows_launcher_impl(ctx):
     asserts.true(env, hasattr(target[OutputGroupInfo], "execroot_data_files"), "launcher lacks the execroot_data_files output group")
     return analysistest.end(env)
 
-windows_launcher_test = analysistest.make(
+windows_launcher_test = platform_analysistest(
     _windows_launcher_impl,
     attrs = {"tool": attr.label(default = "@npm_typescript//:tsc", executable = True, cfg = "target")},
 )
@@ -37,7 +38,7 @@ def _windows_select_impl(ctx):
     asserts.equals(env, ctx.attr.basename, executable.basename)
     return analysistest.end(env)
 
-windows_select_test = analysistest.make(
+windows_select_test = platform_analysistest(
     _windows_select_impl,
     attrs = {"basename": attr.string(mandatory = True)},
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64"))},
@@ -49,7 +50,7 @@ def _default_select_impl(ctx):
     asserts.equals(env, ctx.attr.tool.label, executable.owner)
     return analysistest.end(env)
 
-default_select_test = analysistest.make(
+default_select_test = platform_analysistest(
     _default_select_impl,
     attrs = {"tool": attr.label(default = "@npm_typescript//:tsc", executable = True, cfg = "target")},
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},

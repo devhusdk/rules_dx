@@ -4,8 +4,9 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core/quality:bundles.bzl", "format", "lint")
+load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//thrift:defs.bzl", "ThriftInfo")
-load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
@@ -188,6 +189,44 @@ quality_parse_inputs_capnp_test = analysistest.make(
     extra_target_under_test_aspects = [real_capnp_lint_aspect],
     config_settings = _DEFAULT,
 )
+
+def _plan_tool_files_impl(ctx):
+    """Checks the plan and parse actions list every tool file the request stages, as both read them outside the sandbox."""
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_under_test(env).actions
+    plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
+    asserts.equals(env, 1, len(plans), "one plan action")
+    if len(plans) != 1:
+        return analysistest.end(env)
+    inputs = plans[0].inputs.to_list()
+    requests = [f.path for f in inputs if f.basename.endswith("-request.json")]
+    docs = [json.decode(a.content) for a in actions if a.mnemonic == "FileWrite" and a.outputs.to_list()[0].path in requests]
+    asserts.equals(env, 1, len(docs), "one request file feeds the plan")
+    staged = [entry["exec"] for doc in docs for tool in doc["tools"].values() for entry in tool["files"]]
+    known = [f.path for f in inputs]
+    asserts.equals(env, [], [path for path in staged if path not in known], "plan does not list the tool files it stages")
+    short = [f.short_path for f in inputs]
+    want = [f.short_path for f in ctx.attr.config[DxNativeConfigInfo].closure.to_list()] if ctx.attr.config else []
+    asserts.equals(env, [], [path for path in want if path not in short], "plan does not list the config files it stages")
+    asserts.true(env, len(staged) > 1, "request stages at most one tool file, so the test checks little")
+    parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
+    asserts.true(env, len(parses) > 0, "no parse action")
+    for parse in parses:
+        parsed = [f.path for f in parse.inputs.to_list()]
+        asserts.equals(env, [], [path for path in staged if path not in parsed], "parse does not list the tool files it reads")
+    return analysistest.end(env)
+
+def _plan_tool_files_test(aspect, config):
+    return analysistest.make(
+        _plan_tool_files_impl,
+        attrs = {"config": attr.label(providers = [DxNativeConfigInfo])},
+        extra_target_under_test_aspects = [aspect],
+        config_settings = config,
+    )
+
+quality_plan_tool_files_kubernetes_test = _plan_tool_files_test(real_kubernetes_lint_aspect, _DEFAULT)
+
+quality_plan_tool_files_dotnet_test = _plan_tool_files_test(real_dotnet_lint_aspect, _SHARED)
 
 def _import_paths(target, kind):
     """The import paths the flattened closure staged before resolve lists took over."""

@@ -1,17 +1,23 @@
 #!/bin/sh
 # Checks a logcat capture of the shared-rust activity: lifecycle order, board, input.
 set -eu
-[ "$#" -ge 1 ] || { echo "usage: check_lifecycle.sh <logcat_file> [--expect-fail]" >&2; exit 2; }
+[ "$#" -ge 1 ] || {
+	echo "usage: check_lifecycle.sh <logcat_file> [--expect-fail]" >&2
+	exit 2
+}
 file="$1"
 if [ "${2:-}" = "--expect-fail" ]; then
-    if sh "$0" "${file}" > /dev/null 2>&1; then
-        echo "check_lifecycle: ${file} unexpectedly passed" >&2
-        exit 1
-    fi
-    echo "check_lifecycle: rejected as expected"
-    exit 0
+	if sh "$0" "${file}" >/dev/null 2>&1; then
+		echo "check_lifecycle: ${file} unexpectedly passed" >&2
+		exit 1
+	fi
+	echo "check_lifecycle: rejected as expected"
+	exit 0
 fi
-[ -f "${file}" ] || { echo "check_lifecycle: no logcat file ${file}" >&2; exit 2; }
+[ -f "${file}" ] || {
+	echo "check_lifecycle: no logcat file ${file}" >&2
+	exit 2
+}
 awk '
     BEGIN { n = split("create start resume pause stop destroy", seq, " "); k = 1 }
     {

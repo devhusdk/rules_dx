@@ -193,6 +193,28 @@ mod tests {
     }
 
     #[test]
+    fn the_repo_config_tries_github_archives_before_the_mirrors() {
+        let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
+        assert_eq!(
+            rewrites.amend("https://github.com/a/b/archive/refs/tags/v1.tar.gz"),
+            Ok(vec![
+                "https://github.com/a/b/archive/refs/tags/v1.tar.gz".to_owned(),
+                "https://mirror.bazel.build/github.com/a/b/archive/refs/tags/v1.tar.gz".to_owned(),
+                "https://bcr.cloudflaremirrors.com/github.com/a/b/archive/refs/tags/v1.tar.gz"
+                    .to_owned(),
+            ])
+        );
+        assert_eq!(
+            rewrites.amend("https://codeload.github.com/a/b/tar.gz/v1"),
+            Ok(vec![
+                "https://codeload.github.com/a/b/tar.gz/v1".to_owned(),
+                "https://mirror.bazel.build/github.com/a/b/archive/v1.tar.gz".to_owned(),
+                "https://bcr.cloudflaremirrors.com/github.com/a/b/archive/v1.tar.gz".to_owned(),
+            ])
+        );
+    }
+
+    #[test]
     fn a_blocked_host_is_rewritten_to_its_mirror_and_subdomains_stay_blocked() {
         let rewrites = parsed(
             "all_blocked_message See go/mirror\n\

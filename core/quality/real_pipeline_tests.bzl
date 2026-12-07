@@ -1,6 +1,7 @@
 """Unit tests for real-adapter pipeline construction."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools", "rustc_diagnostics_group")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
@@ -1249,13 +1250,13 @@ def _request_settings(pipelined):
         str(Label("@rules_rust//rust/settings:rustc_output_diagnostics")): True,
     }
 
-_rmeta_request_test = analysistest.make(
+_rmeta_request_test = platform_analysistest(
     _rmeta_request_impl,
     config_settings = _request_settings(True),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_full_request_test = analysistest.make(
+_full_request_test = platform_analysistest(
     _full_request_impl,
     config_settings = _request_settings(False),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
@@ -1285,7 +1286,7 @@ def _unsupported_platform_impl(ctx):
         asserts.equals(env, 1, len(groups.dx_skips.to_list()))
     return analysistest.end(env)
 
-_unsupported_platform_test = analysistest.make(
+_unsupported_platform_test = platform_analysistest(
     _unsupported_platform_impl,
     config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//qt:macos_arm64"))},
 )
@@ -1300,7 +1301,7 @@ def _marked_tool_impl(ctx):
     return analysistest.end(env)
 
 def _marked_tool_test(platform):
-    return analysistest.make(
+    return platform_analysistest(
         _marked_tool_impl,
         config_settings = {"//command_line_option:platforms": str(Label(platform))},
     )
@@ -1308,12 +1309,12 @@ def _marked_tool_test(platform):
 _zanuda_marked_test = _marked_tool_test("//core/quality:unsupported_tool_platform")
 _swift_format_marked_test = _marked_tool_test("//core/quality:unsupported_tool_platform")
 
-_zanuda_policy_test = analysistest.make(
+_zanuda_policy_test = platform_analysistest(
     _unsupported_platform_impl,
     config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//core/quality:windows_exec_platform"))},
 )
 
-_zanuda_policy_coverage_test = analysistest.make(
+_zanuda_policy_coverage_test = platform_analysistest(
     _unsupported_platform_impl,
     config_settings = {
         "//command_line_option:collect_code_coverage": True,

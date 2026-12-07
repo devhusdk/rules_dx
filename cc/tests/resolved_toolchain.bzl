@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_tools//tools/cpp:toolchain_utils.bzl", "find_cpp_toolchain", "use_cpp_toolchain")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 APPLE_SUPPORT_TOOLCHAIN_ID = str(Label("@apple_support//toolchain:toolchain"))
 
@@ -25,7 +26,7 @@ resolved_cc_toolchain = rule(
 def _analyzes_impl(ctx):
     return analysistest.end(analysistest.begin(ctx))
 
-_macos_arm64_analyzes_test = analysistest.make(
+_macos_arm64_analyzes_test = platform_analysistest(
     _analyzes_impl,
     config_settings = {"//command_line_option:platforms": [str(Label("//tools/platforms:macos_arm64"))]},
 )

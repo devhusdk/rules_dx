@@ -1,7 +1,6 @@
 """Analysis tests that the Perl toolchains resolved for a platform, xs and distribution do not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/modules:platforms.bzl", "PLATFORMS")
 
 _TARGET_TYPE = str(Label("//perl:toolchain_type"))
 _EXEC_TYPE = str(Label("//perl:exec_toolchain_type"))
@@ -51,7 +50,7 @@ _forward = rule(
     doc = "Forwards the Perl toolchains of resolved built for a platform, distribution and xs.",
     attrs = {
         "distribution": attr.string(mandatory = True, doc = "Value of the distribution flag."),
-        "platform": attr.string(mandatory = True, doc = "Label of the target and execution platform."),
+        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target and execution platform."),
         "resolved": attr.label(cfg = _at_platform_transition, providers = [_ResolvedInfo], mandatory = True, doc = "The resolved rule."),
         "xs": attr.bool(mandatory = True, doc = "Value of the xs flag."),
         "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
@@ -90,11 +89,10 @@ def perl_resolution_tests(name, size):
     tests = []
     for platform, distribution, xs, want in _CASES:
         case = "{}_{}".format(name, want)
-        native.platform(name = case + "_platform", constraint_values = PLATFORMS[platform]["constraints"])
         _forward(
             name = case + "_subject",
             distribution = distribution,
-            platform = str(native.package_relative_label(":" + case + "_platform")),
+            platform = "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows") else ""),
             resolved = ":" + name + "_resolved",
             tags = ["manual"],
             testonly = True,

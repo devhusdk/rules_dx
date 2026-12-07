@@ -1,5 +1,5 @@
 {
-  "checksum": "d7d543aea8aae2f89cd92b2845c214a1cb7651ebec74afcce7950ea428beecb5",
+  "checksum": "3c39b7e3b29b76ff80277f3beb341f2bf682cc5f5769e18b2d62090a725fb203",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -21670,10 +21670,6 @@
             "target": "quick_xml"
           },
           {
-            "id": "saphyr-parser 0.2.2",
-            "target": "saphyr_parser"
-          },
-          {
             "id": "serde 1.0.229",
             "target": "serde"
           },
@@ -21686,10 +21682,6 @@
             "target": "serde_json"
           },
           {
-            "id": "tempfile 3.27.0",
-            "target": "tempfile"
-          },
-          {
             "id": "thiserror 2.0.20",
             "target": "thiserror"
           },
@@ -21700,6 +21692,12 @@
           {
             "id": "url 2.5.9",
             "target": "url"
+          }
+        ],
+        "deps_dev": [
+          {
+            "id": "tempfile 3.27.0",
+            "target": "tempfile"
           }
         ],
         "edition": "2024"
@@ -21715,6 +21713,82 @@
         {
           "Library": {
             "crate_name": "quality_adapter",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
+    "quality_commands 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          },
+          {
+            "id": "tempfile 3.27.0",
+            "target": "tempfile"
+          },
+          {
+            "id": "thiserror 2.0.20",
+            "target": "thiserror"
+          }
+        ],
+        "deps_dev": [
+          {
+            "id": "url 2.5.9",
+            "target": "url"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "quality_commands",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "quality_commands",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "quality_commands",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
+    "quality_finding 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          },
+          {
+            "id": "thiserror 2.0.20",
+            "target": "thiserror"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "quality_finding",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "quality_finding",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "quality_finding",
             "crate_root": "src/lib.rs"
           }
         }
@@ -21832,6 +21906,68 @@
       ],
       "version": "0.0.0"
     },
+    "quality_parsers_markup 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "quality_parsers_markup",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "quality_parsers_markup",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "quality_parsers_markup",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
+    "quality_parsers_scripting 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "quality_parsers_scripting",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "quality_parsers_scripting",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "quality_parsers_scripting",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
     "quality_policy 0.0.0": {
       "common_attrs": {
         "edition": "2024"
@@ -21843,6 +21979,43 @@
       "name": "quality_policy",
       "repository": null,
       "targets": [],
+      "version": "0.0.0"
+    },
+    "quality_preflight 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "saphyr-parser 0.2.2",
+            "target": "saphyr_parser"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "deps_dev": [
+          {
+            "id": "tempfile 3.27.0",
+            "target": "tempfile"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "quality_preflight",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "quality_preflight",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "quality_preflight",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
       "version": "0.0.0"
     },
     "quality_result 0.0.0": {
@@ -34463,10 +34636,15 @@
     "qt_rust_bridge 0.0.0": "qt/private/tools/qt_rust_bridge",
     "qt_tests 0.0.0": "qt/qt_tests",
     "quality_adapter 0.0.0": "core/quality/quality_adapter",
+    "quality_commands 0.0.0": "core/quality/adapter/quality_commands",
+    "quality_finding 0.0.0": "core/quality/adapter/quality_finding",
     "quality_manifest 0.0.0": "core/quality/quality_manifest",
     "quality_markdown 0.0.0": "core/quality/quality_markdown",
     "quality_notebook 0.0.0": "core/quality/quality_notebook",
+    "quality_parsers_markup 0.0.0": "core/quality/adapter/quality_parsers_markup",
+    "quality_parsers_scripting 0.0.0": "core/quality/adapter/quality_parsers_scripting",
     "quality_policy 0.0.0": "core/quality_policy",
+    "quality_preflight 0.0.0": "core/quality/adapter/quality_preflight",
     "quality_result 0.0.0": "core/quality/quality_result",
     "quality_runner 0.0.0": "core/quality/quality_runner",
     "quality_tests 0.0.0": "core/quality/quality_tests",

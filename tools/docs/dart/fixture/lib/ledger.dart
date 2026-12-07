@@ -4,7 +4,7 @@ library;
 /// A running balance of added entries.
 class Ledger {
   /// Creates an empty ledger.
-  Ledger();
+  new();
 
   /// The current balance.
   int balance = 0;

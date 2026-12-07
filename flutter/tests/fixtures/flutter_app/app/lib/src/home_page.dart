@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import 'count_label.dart';
@@ -9,7 +9,7 @@ import 'tip_banner.dart';
 /// The home page.
 class HomePage extends StatelessWidget {
   /// Creates the page.
-  const HomePage({super.key, required this.model});
+  const new({super.key, required this.model});
 
   /// The parts model.
   final PartsModel model;

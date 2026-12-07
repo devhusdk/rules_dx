@@ -12,7 +12,7 @@ sub new {
 
 sub area {
     my ($self) = @_;
-    return $self->{width} * $self->{height};
+    return $self->_scale( $self->{width} ) * $self->{height};
 }
 
 sub _scale {

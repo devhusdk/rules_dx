@@ -8,6 +8,8 @@ use warnings;
 use English qw(-no_match_vars);
 use Module::CoreList;
 
+our $VERSION = '1.0';
+
 sub modules {
     my $release = Module::CoreList->find_version($OLD_PERL_VERSION)
       or die "Module::CoreList does not know Perl $OLD_PERL_VERSION\n";
@@ -27,16 +29,24 @@ if ( @ARGV && $ARGV[0] eq '--check' ) {
     my %have;
     while ( my $line = <$fh> ) {
         chomp $line;
-        $have{$line} = 1 if $line =~ /\S/;
+        if ( $line =~ /\S/msx ) {
+            $have{$line} = 1;
+        }
     }
     close $fh or die "close $ARGV[1]: $OS_ERROR\n";
     my @missing = grep { !exists $have{$_} } sort keys %want;
     my @extra   = grep { !exists $want{$_} } sort keys %have;
-    exit 0 unless @missing || @extra;
+    if ( !@missing && !@extra ) {
+        exit 0;
+    }
     warn
 "corelist.txt drifted from Perl $OLD_PERL_VERSION; regenerate with: bazel run //gazelle/perl:corelist_dump > gazelle/perl/corelist.txt\n";
-    warn "missing: $_\n" for @missing;
-    warn "extra: $_\n"   for @extra;
+    foreach my $name (@missing) {
+        warn "missing: $name\n";
+    }
+    foreach my $name (@extra) {
+        warn "extra: $name\n";
+    }
 
     if ( my $out = $ENV{TEST_UNDECLARED_OUTPUTS_DIR} ) {
         open my $w, '>', "$out/corelist.txt" or die "write: $OS_ERROR\n";

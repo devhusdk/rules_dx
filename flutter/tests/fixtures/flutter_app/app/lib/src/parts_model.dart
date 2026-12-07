@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 /// The parts the user has added, newest first.
 class PartsModel extends ChangeNotifier {
   /// Creates the model.
-  PartsModel(this._catalog);
+  new(this._catalog);
 
   final List<String> _catalog;
   final List<String> _parts = <String>[];

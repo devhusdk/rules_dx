@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Lists the parts.
 class PartsList extends StatelessWidget {
   /// Creates the list.
-  const PartsList({super.key, required this.parts});
+  const new({super.key, required this.parts});
 
   /// The parts.
   final List<String> parts;

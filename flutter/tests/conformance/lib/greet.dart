@@ -6,7 +6,7 @@ String greet(String name) => 'hello $name';
 /// Greets the world.
 class Greeting extends StatelessWidget {
   /// Creates the widget.
-  const Greeting({super.key});
+  const new({super.key});
 
   @override
   Widget build(BuildContext context) =>

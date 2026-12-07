@@ -253,7 +253,7 @@ platform_transition_filegroup(
         ":dxhello_bin",
         ":greet_shared",
     ],
-    target_platform = "//appimage:linux_arm64",
+    target_platform = "//tools/platforms:linux_arm64",
 )
 
 rust_test(

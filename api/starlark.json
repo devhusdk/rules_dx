@@ -8433,7 +8433,7 @@
             "name": "base"
           },
           {
-            "default": "[\"@rules_dx//deploy:linux_amd64\"]",
+            "default": "[\"@rules_dx//tools/platforms:linux_x86_64\"]",
             "mandatory": false,
             "name": "platforms"
           },
@@ -8471,6 +8471,11 @@
             "default": "None",
             "mandatory": false,
             "name": "testonly"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "target_compatible_with"
           }
         ]
       },

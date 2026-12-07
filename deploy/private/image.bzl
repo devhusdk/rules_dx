@@ -195,7 +195,7 @@ _jars_for_platform = rule(
     },
 )
 
-def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx//deploy:linux_amd64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
+def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx//tools/platforms:linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
     """Builds an OCI image holding binary and its runfiles under /app."""
     if not main and type(binary) == "string":
         main = image_default_main(base, binary, native.package_name())

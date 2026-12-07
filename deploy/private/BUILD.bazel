@@ -2281,7 +2281,7 @@ genrule(
 oci_deploy(
     name = "oci_demo",
     image_tar = ":oci_demo_tar",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     scan = "off",
 )
 
@@ -2306,7 +2306,7 @@ oci_layout_fixture(
 oci_deploy(
     name = "oci_demo_layout",
     image_tar = ":oci_demo_layout_dir",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     scan = "off",
 )
 

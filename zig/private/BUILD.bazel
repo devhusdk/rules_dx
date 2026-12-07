@@ -15,15 +15,6 @@ exports_files([
     "defs.bzl",
 ])
 
-platform(
-    name = "kcov_macos_arm64",
-    constraint_values = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:macos",
-    ],
-    visibility = ["//tools/coverage/kcov:__pkg__"],
-)
-
 zig_release_fast(
     name = "release_fast",
     value = select({

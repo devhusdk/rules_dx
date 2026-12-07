@@ -380,7 +380,7 @@ consumer_archive(
     app = ":ledger",
     min_runtime = "glibc-2.34",
     notice = "NOTICE",
-    platform = "@rules_dx//deploy:linux_amd64",
+    platform = "@rules_dx//tools/platforms:linux_x86_64",
     resources = [":runtime"],
 )
 ```
@@ -1246,7 +1246,7 @@ oci_image_from_binary(
 oci_deploy(
     name = "publish",
     image_tar = ":image",
-    platform = "@rules_dx//deploy:linux_amd64",
+    platform = "@rules_dx//tools/platforms:linux_x86_64",
 )
 ```
 
@@ -1283,9 +1283,9 @@ The binary and its runfiles go in one layer under `/app`. The entrypoint is
   with a layer from the managed toolchain, installed under `/opt/<base>` on
   the distroless `cc` image. The dotnet runtime runs with invariant
   globalization.
-- `platforms`: Bazel platform labels, `@rules_dx//deploy:linux_amd64` or
-  `@rules_dx//deploy:linux_arm64`, each at most once. Defaults to
-  `["@rules_dx//deploy:linux_amd64"]`.
+- `platforms`: Bazel platform labels, `@rules_dx//tools/platforms:linux_x86_64` or
+  `@rules_dx//tools/platforms:linux_arm64`, each at most once. Defaults to
+  `["@rules_dx//tools/platforms:linux_x86_64"]`.
 - `structure_tests`: container-structure-test config files, `.yaml`, `.yml`
   or `.json`, that `dx typecheck` runs against the image. Defaults to `[]`.
 - `tags`, `visibility`, `testonly`: passed on to the image targets.
@@ -1306,7 +1306,7 @@ load("@rules_dx//deploy:defs.bzl", "oci_deploy")
 oci_deploy(
     name = "oci_demo",
     image_tar = ":oci_demo_tar",
-    platform = "@rules_dx//deploy:linux_amd64",
+    platform = "@rules_dx//tools/platforms:linux_x86_64",
 )
 ```
 
@@ -1314,7 +1314,7 @@ oci_deploy(
   `.tar` or `.tar.gz`, or an OCI layout directory such as a rules_oci
   `oci_image`.
 - `platform`: required. The Bazel platform label of the image,
-  `@rules_dx//deploy:linux_amd64` or `@rules_dx//deploy:linux_arm64`. The
+  `@rules_dx//tools/platforms:linux_x86_64` or `@rules_dx//tools/platforms:linux_arm64`. The
   deploy records it as `linux/amd64` or `linux/arm64`.
 - `image_tag`: defaults to `latest`. At most 128 characters, and it must
   not start with `.` or `-`.

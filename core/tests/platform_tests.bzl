@@ -6,11 +6,11 @@ load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 def platform_probe_tests(name):
     platform_subject(
         name = name + "_arm64_subject",
-        platform = "//deploy:linux_arm64",
+        platform = "//tools/platforms:linux_arm64",
     )
     platform_subject(
         name = name + "_amd64_subject",
-        platform = "//deploy:linux_amd64",
+        platform = "//tools/platforms:linux_x86_64",
     )
     starlark_test(
         name = name,
@@ -37,11 +37,11 @@ aspect_field transitive_count=0""".format(n = name),
 def platforms_transition_tests(name):
     platforms_subject(
         name = name + "_split_subject",
-        platforms = [str(Label("//deploy:linux_arm64")), str(Label("//deploy:linux_amd64"))],
+        platforms = [str(Label("//tools/platforms:linux_arm64")), str(Label("//tools/platforms:linux_x86_64"))],
     )
     platforms_subject(
         name = name + "_one_subject",
-        platforms = [str(Label("//deploy:linux_arm64"))],
+        platforms = [str(Label("//tools/platforms:linux_arm64"))],
     )
     starlark_test(
         name = name,

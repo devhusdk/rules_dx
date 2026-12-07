@@ -447,7 +447,7 @@ rust_static_library(
 apple_macos_app(
     name = "ledger",
     srcs = ["main.m"],
-    platform = "@rules_dx//apple:macos_arm64",
+    platform = "@rules_dx//tools/platforms:macos_arm64",
     bundle_id = "com.example.ledger",
     version = "1.0",
     deployment = "14.0",

@@ -1315,7 +1315,7 @@ def _unsupported_platform_impl(ctx):
 
 _unsupported_platform_test = platform_analysistest(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//qt:macos_arm64"))},
+    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:macos_arm64"))},
 )
 
 _haskell_subject = config_subject_rule([real_haskell_lint_aspect], [OutputGroupInfo])

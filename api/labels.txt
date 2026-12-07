@@ -141,8 +141,6 @@
 //apple:ios_arm64 alias
 //apple:ios_sim_arm64 alias
 //apple:ios_x86_64 alias
-//apple:macos_arm64 platform
-//apple:macos_x86_64 platform
 //apple:simulator_runtime string_flag ""
 //apple:simulator_undeclared config_setting
 //capnproto:runtime_java alias
@@ -195,8 +193,6 @@
 //d:toolchain_type toolchain_type
 //dart:runfiles alias
 //deploy:bootstrap_offline runnable rust_binary
-//deploy:linux_amd64 platform
-//deploy:linux_arm64 platform
 //dotnet:bootstrap_toolchain_type toolchain_type
 //dotnet:toolchain_type toolchain_type
 //dx/launch:dx alias
@@ -218,9 +214,7 @@
 //julia:toolchain_type toolchain_type
 //lua:toolchain_type toolchain_type
 //msix:toolchain_type toolchain_type
-//msix:windows_arm64 platform
 //msix:windows_x86_32 platform
-//msix:windows_x86_64 platform
 //ocaml:bisect_ppx_rewriter alias
 //ocaml:dune alias
 //ocaml:emitter alias
@@ -242,7 +236,6 @@
 //powershell:toolchain_type toolchain_type
 //qt:linux_arm64 platform
 //qt:linux_x86_64 platform
-//qt:macos_arm64 platform
 //qt:windows_arm64 platform
 //qt:windows_x86_64 platform
 //ruby:toolchain_type toolchain_type

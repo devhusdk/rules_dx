@@ -314,7 +314,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     resources = [":stray_files"],
     tags = ["manual"],
 )
@@ -333,7 +333,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":two_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -369,7 +369,7 @@ consumer_archive(
     linkage = "shared",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -379,7 +379,7 @@ consumer_archive(
     format = "rar",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -388,7 +388,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     runtime = [":consumer_app"],
     tags = ["manual"],
 )
@@ -397,7 +397,7 @@ consumer_archive(
     name = "consumer_no_notice",
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -406,7 +406,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     resources = [":consumer_empty_files"],
     tags = ["manual"],
 )
@@ -416,7 +416,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_build_runtime"],
     tags = ["manual"],
 )
@@ -426,7 +426,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_runtime_no_notice"],
     tags = ["manual"],
 )
@@ -436,7 +436,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_os_runtime_files"],
     tags = ["manual"],
 )
@@ -446,7 +446,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_runtime_no_version"],
     tags = ["manual"],
 )
@@ -528,7 +528,7 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
     runtime = ["libplain.so"],
     tags = ["manual"],
 )

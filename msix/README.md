@@ -33,7 +33,7 @@ msix_package(
     identity_name = "Example.App",
     logo = "logo.png",
     notice = ["NOTICE.txt"],
-    platform = "@rules_dx//msix:windows_arm64",
+    platform = "@rules_dx//tools/platforms:windows_arm64_no_msvc",
     publisher = "CN=Example",
     version = "1.2.3.0",
 )
@@ -57,7 +57,7 @@ The target takes the `Identity` `Name`, `Publisher` and `Version` and the
 Attributes:
 
 - `platform`: a Windows platform label such as
-  `@rules_dx//msix:windows_arm64`. The package and its `binary`, `libs`
+  `@rules_dx//tools/platforms:windows_arm64_no_msvc`. The package and its `binary`, `libs`
   and `data` build for it. Unset uses the current target platform. Do not
   set it with `select()`. `target_compatible_with` only marks
   compatibility; it does not pick the platform.
@@ -103,7 +103,7 @@ Every `.exe` and `.dll` must match the package arch, or the build fails with
 
 ```sh
 bazel build //pkg:app
-bazel build //pkg:app --platforms=@rules_dx//msix:windows_arm64
+bazel build //pkg:app --platforms=@rules_dx//tools/platforms:windows_arm64_no_msvc
 ```
 
 The `platform` attribute and `--platforms` do the same thing.

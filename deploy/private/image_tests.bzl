@@ -4,9 +4,9 @@ load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":image.bzl", "image_binary_name", "image_default_main", "image_entrypoint", "image_runtime_dest")
 load(":validate_image.bzl", "image_options_error")
 
-_AMD64 = str(Label("//deploy:linux_amd64"))
+_AMD64 = str(Label("//tools/platforms:linux_x86_64"))
 
-_ARM64 = str(Label("//deploy:linux_arm64"))
+_ARM64 = str(Label("//tools/platforms:linux_arm64"))
 
 def image_unit_tests(name):
     starlark_test(
@@ -86,12 +86,12 @@ def image_unit_tests(name):
             expect_equal(
                 "image_options_error rejects an empty platform list",
                 image_options_error(":server", "static", []),
-                "oci_image_from_binary: want at least one platform, one of @rules_dx//deploy:linux_amd64, @rules_dx//deploy:linux_arm64",
+                "oci_image_from_binary: want at least one platform, one of @rules_dx//tools/platforms:linux_x86_64, @rules_dx//tools/platforms:linux_arm64",
             ),
             expect_equal(
                 "image_options_error rejects an unknown platform",
                 image_options_error(":server", "static", ["//other:windows"]),
-                "oci_image_from_binary: invalid platform '//other:windows': want one of @rules_dx//deploy:linux_amd64, @rules_dx//deploy:linux_arm64",
+                "oci_image_from_binary: invalid platform '//other:windows': want one of @rules_dx//tools/platforms:linux_x86_64, @rules_dx//tools/platforms:linux_arm64",
             ),
             expect_equal(
                 "image_options_error rejects a repeated platform",

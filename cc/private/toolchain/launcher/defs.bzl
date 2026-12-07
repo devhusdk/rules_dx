@@ -48,28 +48,32 @@ def launcher_cpus(host_constraints):
         return sorted(_CPUS)
     return sorted([cpu for cpu in _CPUS if "@platforms//cpu:" + cpu not in host_constraints])
 
-def launcher_toolchains():
-    """Declares a platform, a launcher and a launcher toolchain per Windows CPU that needs one."""
+def launcher_toolchains(name):
+    """Declares a platform, a launcher and a launcher toolchain per Windows CPU that needs one.
+
+    Args:
+      name: prefix of the declared target names.
+    """
     for cpu in launcher_cpus(HOST_CONSTRAINTS):
-        name = _CPUS[cpu]
+        prefix = name + "_" + _CPUS[cpu]
         native.platform(
-            name = name + "_msvcstl",
+            name = prefix + "_msvcstl",
             constraint_values = ["@llvm//constraints/cxxstdlib:msvcstl"],
-            parents = ["//tools/platforms:" + name],
+            parents = ["//tools/platforms:" + _CPUS[cpu]],
         )
         msvcstl_launcher(
-            name = name + "_launcher",
+            name = prefix + "_binary",
             binary = _LAUNCHER,
-            platform = ":" + name + "_msvcstl",
+            platform = ":" + prefix + "_msvcstl",
             tags = ["manual"],
         )
         native.toolchain(
-            name = name,
+            name = prefix,
             target_compatible_with = [
                 "@platforms//os:windows",
                 "@platforms//cpu:" + cpu,
                 "@llvm//constraints/cxxstdlib:libcxx",
             ],
-            toolchain = ":" + name + "_launcher",
+            toolchain = ":" + prefix + "_binary",
             toolchain_type = "@bazel_tools//tools/launcher:launcher_toolchain_type",
         )

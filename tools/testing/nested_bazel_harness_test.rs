@@ -112,6 +112,13 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
             .split_whitespace()
             .last()
             .expect("pinned version token");
+        let pinned_file = read_runfiles(".bazelversion");
+        let pin = pinned_file.trim();
+        assert_eq!(
+            tag,
+            pin.rsplit_once('/').map_or(pin, |(_, last)| last),
+            "the pinned binary is not the .bazelversion build"
+        );
         let expected = format!("Build label: {tag}");
         assert!(
             run.stdout.lines().any(|line| line.trim() == expected),

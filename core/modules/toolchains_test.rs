@@ -1,4 +1,4 @@
-//! The generated `toolchains/<lang>` packages cover the platform table and stay load-free, light and ordered.
+//! The generated `toolchains/<lang>` packages match the generator, cover the platform table and stay load-free, light and ordered.
 
 extern crate alloc;
 
@@ -128,6 +128,26 @@ mod tests {
         labels
     }
 
+    fn platform_labels(table: &Value, name: &str) -> BTreeSet<String> {
+        let row = &table["platforms"][name];
+        let mut labels = BTreeSet::new();
+        let os = &table["os"][row["os"].as_str().expect("os")];
+        labels.extend(
+            os.as_array()
+                .expect("os list")
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned),
+        );
+        labels.extend(iter::once(
+            table["cpu"][row["cpu"].as_str().expect("cpu")]
+                .as_str()
+                .expect("cpu label")
+                .to_owned(),
+        ));
+        labels
+    }
+
     fn hub_of(target: &str) -> String {
         let hub = target.split("//").next().expect("hub");
         hub.split('{').next().expect("hub").to_owned()
@@ -183,11 +203,46 @@ mod tests {
                 fs::read_to_string(root.join("toolchains").join(lang).join("BUILD.bazel"))
                     .expect("read BUILD.bazel");
             let generated = fs::read_to_string(out.path().join(lang)).expect("read generated");
+            let at = committed
+                .lines()
+                .zip(generated.lines())
+                .position(|(have, want)| have != want)
+                .unwrap_or_else(|| committed.lines().count().min(generated.lines().count()));
             assert!(
                 committed == generated,
-                "toolchains/{lang}/BUILD.bazel differs from the generator; run `bazel run //core/modules:update_lang_projections`"
+                "toolchains/{lang}/BUILD.bazel differs from the generator at line {}:\n- committed: {:?}\n+ generated: {:?}\nrun `bazel run //core/modules:update_lang_projections`",
+                at + 1,
+                committed.lines().nth(at),
+                generated.lines().nth(at)
             );
         }
+    }
+
+    #[test]
+    fn every_host_platform_has_a_toolchain() {
+        each_package(|lang, table, manifest, build| {
+            let have: BTreeSet<BTreeSet<String>> = toolchains(build)
+                .into_iter()
+                .map(|toolchain| toolchain.constraints)
+                .collect();
+            for (name, row) in table["platforms"].as_object().expect("platforms") {
+                let offered = manifest["platforms"]
+                    .as_array()
+                    .is_none_or(|list| list.iter().any(|item| item == name.as_str()));
+                let anywhere = have.contains(&BTreeSet::new());
+                let external = strings(&manifest["toolchains"]["external"]).contains(name);
+                if row["host"] == true && offered && !external {
+                    let mut wanted = platform_labels(table, name);
+                    let constraints = &manifest["toolchains"]["constraints"];
+                    wanted.extend(strings(&constraints["os"][row["os"].as_str().expect("os")]));
+                    wanted.extend(strings(&constraints["platform"][name.as_str()]));
+                    assert!(
+                        anywhere || have.contains(&wanted),
+                        "toolchains/{lang} has no toolchain for {name}"
+                    );
+                }
+            }
+        });
     }
 
     #[test]

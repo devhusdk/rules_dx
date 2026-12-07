@@ -715,6 +715,7 @@ fn the_consumer_materializes_from_dx_init() {
     let mut checked = 0usize;
     for known in MODULES {
         if !include.contains(&format!("module_name = \"{}\"", known.name)) {
+            assert!(known.opt_in, "{} is missing from {include}", known.name);
             continue;
         }
         for patch in known.patches {

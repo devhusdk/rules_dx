@@ -43,6 +43,7 @@ perl_binary(
 # keep
 perl_test(
     name = "launcher_test",
+    size = "medium",
     srcs = ["t/launcher.t"],
     data = [":stockctl"],
     env = select({

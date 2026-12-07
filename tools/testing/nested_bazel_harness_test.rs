@@ -99,14 +99,26 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
         let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
         assert_eq!(config.bazel, pinned);
         assert!(config.bazel.is_absolute(), "{}", config.bazel.display());
-        let version = read_runfiles(".bazelversion");
         let case = nested::case("pinned");
         fs::write(case.join("MODULE.bazel"), "module(name = \"pinned\")\n")
             .unwrap_or_else(|error| panic!("write MODULE.bazel: {error}"));
         let run = case.bazel(&["version"]);
         assert!(run.status.success(), "{}", run.combined());
-        let pin = version.trim();
-        let tag = pin.rsplit_once('/').map_or(pin, |(_, tag)| tag);
+        let own = dx_testing::run(&pinned, &["--version"], &[])
+            .unwrap_or_else(|error| panic!("pinned --version: {error}"));
+        assert!(own.status.success(), "{}", own.stderr);
+        let tag = own
+            .stdout
+            .split_whitespace()
+            .last()
+            .expect("pinned version token");
+        let pinned_file = read_runfiles(".bazelversion");
+        let pin = pinned_file.trim();
+        assert_eq!(
+            tag,
+            pin.rsplit_once('/').map_or(pin, |(_, last)| last),
+            "the pinned binary is not the .bazelversion build"
+        );
         let expected = format!("Build label: {tag}");
         assert!(
             run.stdout.lines().any(|line| line.trim() == expected),

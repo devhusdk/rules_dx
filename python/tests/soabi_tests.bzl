@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core/modules:python.bzl", "PYTHON_VERSION")
 
 _PY_CC_TOOLCHAIN_TYPE = "@rules_python//python/cc:toolchain_type"
 
@@ -9,7 +10,7 @@ def _soabi_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[platform_common.ToolchainInfo].py_cc_toolchain
     asserts.equals(env, ctx.attr.soabi, info.soabi)
-    asserts.equals(env, "3.12", info.python_version)
+    asserts.equals(env, PYTHON_VERSION, info.python_version)
     asserts.true(env, info.headers != None, "py_cc_toolchain has no headers")
     return analysistest.end(env)
 

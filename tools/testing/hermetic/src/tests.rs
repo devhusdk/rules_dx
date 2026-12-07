@@ -1,5 +1,6 @@
 use super::*;
 use core::time::Duration;
+use dx_adopt::user_patches::MODULES;
 use std::env;
 use std::env::consts::ARCH;
 use std::env::consts::EXE_SUFFIX;
@@ -711,11 +712,22 @@ fn the_consumer_materializes_from_dx_init() {
             "{include}"
         );
     }
-    assert!(
-        patches
-            .join("apple_support.macos_x86_64_adhoc_codesign.patch")
-            .is_file()
-    );
+    let mut checked = 0usize;
+    for known in MODULES {
+        if !include.contains(&format!("module_name = \"{}\"", known.name)) {
+            assert!(known.opt_in, "{} is missing from {include}", known.name);
+            continue;
+        }
+        for patch in known.patches {
+            if APPLE_SUPPORT_SKIP.contains(&(known.name, patch.file)) {
+                continue;
+            }
+            let written = patches.join(format!("{}.{}", known.name, patch.file));
+            assert!(written.is_file(), "{written:?}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 0, "no source patch was checked: {include}");
     for (module, file) in APPLE_SUPPORT_SKIP {
         assert!(!patches.join(format!("{module}.{file}")).exists(), "{file}");
     }

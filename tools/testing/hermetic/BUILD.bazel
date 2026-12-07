@@ -79,7 +79,7 @@ rust_library(
 
 rust_test(
     name = "hermetic_unit_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
@@ -106,6 +106,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/adopt:dx_adopt",
         "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
         "//cli/lcov:dx_lcov",

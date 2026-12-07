@@ -108,8 +108,10 @@ rust_test(
     crate_name = "toolchains_test",
     crate_root = "toolchains_test.rs",
     data = [
+        ":lang_projections",
         "//:MODULE.bazel",
         "//:lang_json",
+        "//core/quality:core_aspects.json",
         "//platforms:platforms.json",
         "//toolchains/d:BUILD.bazel",
         "//toolchains/dotnet:BUILD.bazel",
@@ -126,11 +128,13 @@ rust_test(
         "//toolchains/swift:BUILD.bazel",
         "//toolchains/zig:BUILD.bazel",
     ],
+    env = {"DX_LANG_PROJECTIONS": "$(rlocationpath :lang_projections)"},
     deps = all_crate_deps(
         package_name = "core/modules_tests",
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
     ],

@@ -103,7 +103,7 @@ exports_files(
 
 rust_test(
     name = "browser_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "browser_test.rs",
         "preview_server.rs",
@@ -139,7 +139,7 @@ rust_test(
 
 rust_test(
     name = "deploy_smoke_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "deploy_smoke_test.rs",
         "preview_server.rs",

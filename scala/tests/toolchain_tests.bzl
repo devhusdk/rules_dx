@@ -1,7 +1,9 @@
 """Analysis tests for the Scala toolchains rules_dx registers."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//scala/private/toolchain:config_extension.bzl", "SCALA_VERSIONS")
 
+_SCALA_3_VERSION = [version for version in SCALA_VERSIONS if version.startswith("3.")][0]
 _SCALA_TOOLCHAIN_TYPE = "@rules_scala//scala:toolchain_type"
 _TESTING_TOOLCHAIN_TYPE = "@rules_scala//testing/toolchain:testing_toolchain_type"
 
@@ -34,7 +36,7 @@ _stats_file_off_3_test = analysistest.make(
     _stats_file_off_impl,
     config_settings = {
         str(Label("//config:toolchains")): True,
-        str(Label("@rules_scala_config//:scala_version")): "3.3.9",
+        str(Label("@rules_scala_config//:scala_version")): _SCALA_3_VERSION,
     },
 )
 
@@ -111,7 +113,7 @@ _testing_resolved_2_13_test = analysistest.make(_testing_resolved_impl)
 
 _testing_resolved_3_test = analysistest.make(
     _testing_resolved_impl,
-    config_settings = {str(Label("@rules_scala_config//:scala_version")): "3.3.9"},
+    config_settings = {str(Label("@rules_scala_config//:scala_version")): _SCALA_3_VERSION},
 )
 
 def scala_testing_toolchain_tests(name, size = "small"):

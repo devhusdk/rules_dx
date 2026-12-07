@@ -4,9 +4,9 @@ tool="$1"
 want="$2"
 got="$("${tool}" --version)"
 case "${got}" in
-  *"${want}"*) ;;
-  *)
-    echo "expected version ${want}, got: ${got}" >&2
-    exit 1
-    ;;
+*"${want}"*) ;;
+*)
+	echo "expected version ${want}, got: ${got}" >&2
+	exit 1
+	;;
 esac

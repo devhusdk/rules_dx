@@ -6,16 +6,16 @@ image=""
 identity=""
 expected=""
 for arg in "$@"; do
-  case "${arg}" in
-    *.AppImage) image="${arg}" ;;
-    *.AppImage.identity.json) identity="${arg}" ;;
-    *) expected="${arg}" ;;
-  esac
+	case "${arg}" in
+	*.AppImage) image="${arg}" ;;
+	*.AppImage.identity.json) identity="${arg}" ;;
+	*) expected="${arg}" ;;
+	esac
 done
 
 fail() {
-  echo "FAIL: $*" >&2
-  exit 1
+	echo "FAIL: $*" >&2
+	exit 1
 }
 
 [ -n "${image}" ] || fail "no .AppImage argument"
@@ -43,26 +43,26 @@ root="${extract}/squashfs-root"
 [ -d "${root}" ] || fail "--appimage-extract made no squashfs-root"
 
 files=0
-sed -n '/^  "files": {$/,/^  }/p' "${identity}" | grep '^    "' > "${TEST_TMPDIR}/files.txt" || true
+sed -n '/^  "files": {$/,/^  }/p' "${identity}" | grep '^    "' >"${TEST_TMPDIR}/files.txt" || true
 while IFS= read -r line; do
-  path=$(printf '%s\n' "${line}" | sed 's/^    "\([^"]*\)": "\([0-9a-f]*\)",\{0,1\}$/\1/')
-  hash=$(printf '%s\n' "${line}" | sed 's/^    "\([^"]*\)": "\([0-9a-f]*\)",\{0,1\}$/\2/')
-  [ -f "${root}/${path}" ] || fail "identity names ${path}, not in the image"
-  got=$(sha256sum "${root}/${path}" | cut -d' ' -f1)
-  [ "${got}" = "${hash}" ] || fail "${path} is ${got}, identity says ${hash}"
-  files=$((files + 1))
-done < "${TEST_TMPDIR}/files.txt"
+	path=$(printf '%s\n' "${line}" | sed 's/^    "\([^"]*\)": "\([0-9a-f]*\)",\{0,1\}$/\1/')
+	hash=$(printf '%s\n' "${line}" | sed 's/^    "\([^"]*\)": "\([0-9a-f]*\)",\{0,1\}$/\2/')
+	[ -f "${root}/${path}" ] || fail "identity names ${path}, not in the image"
+	got=$(sha256sum "${root}/${path}" | cut -d' ' -f1)
+	[ "${got}" = "${hash}" ] || fail "${path} is ${got}, identity says ${hash}"
+	files=$((files + 1))
+done <"${TEST_TMPDIR}/files.txt"
 [ "${files}" -gt 0 ] || fail "identity lists no files"
 grep -q '^    "usr/lib/libgreet_shared.so": ' "${TEST_TMPDIR}/files.txt" || fail "identity lacks usr/lib/libgreet_shared.so"
 grep -q '^    "usr/share/dxappimage/greeting.txt": ' "${TEST_TMPDIR}/files.txt" || fail "identity lacks the resource"
 
 field() {
-  grep "^  \"$1\": " "${identity}" | sed 's/^  "[^"]*": "\([^"]*\)",\{0,1\}$/\1/'
+	grep "^  \"$1\": " "${identity}" | sed 's/^  "[^"]*": "\([^"]*\)",\{0,1\}$/\1/'
 }
 
 expect_field() {
-  actual="$(field "$1")"
-  [ "${actual}" = "$2" ] || fail "$1 is ${actual}, want $2"
+	actual="$(field "$1")"
+	[ "${actual}" = "$2" ] || fail "$1 is ${actual}, want $2"
 }
 
 image_sha=$(sha256sum "${relocated}" | cut -d' ' -f1)

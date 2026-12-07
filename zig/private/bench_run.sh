@@ -19,4 +19,7 @@ $1 == "bench" && NF == 4 && $3 ~ /^[0-9.]+$/ && $4 ~ /^[0-9]+$/ {
     printf "%s{\"name\":\"%s ns/op\",\"unit\":\"ns/op\",\"mean\":%s,\"stddev\":0,\"iterations\":%s}", (count++ ? "," : ""), $2, $3, $4
 }
 END { printf "]}\n"; exit count ? 0 : 3 }
-' "${log}" >"${out}/dx-bench.json" || { echo "bench_run: no bench lines in the output" >&2; exit 1; }
+' "${log}" >"${out}/dx-bench.json" || {
+	echo "bench_run: no bench lines in the output" >&2
+	exit 1
+}

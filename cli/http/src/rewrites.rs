@@ -199,8 +199,7 @@ mod tests {
             rewrites.amend("https://github.com/a/b/archive/refs/tags/v1.tar.gz"),
             Ok(vec![
                 "https://github.com/a/b/archive/refs/tags/v1.tar.gz".to_owned(),
-                "https://mirror.bazel.build/github.com/a/b/archive/refs/tags/v1.tar.gz"
-                    .to_owned(),
+                "https://mirror.bazel.build/github.com/a/b/archive/refs/tags/v1.tar.gz".to_owned(),
                 "https://bcr.cloudflaremirrors.com/github.com/a/b/archive/refs/tags/v1.tar.gz"
                     .to_owned(),
             ])

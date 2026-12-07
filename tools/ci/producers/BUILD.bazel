@@ -27,7 +27,6 @@ rust_binary(
         normal = True,
     ) + [
         "//cli/bep:dx_bep",
-        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//tools/ci/evidence_inputs",
         "//tools/testing:dx_testing",

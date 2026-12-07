@@ -58,9 +58,9 @@ rust_wasm_bindgen(
 # keep
 rust_binary(
     name = "wasm_hello_web",
-    srcs = ["src/main.rs"],
+    srcs = ["src/web_main.rs"],
     crate_name = "wasm_hello_bin",
-    crate_root = "src/main.rs",
+    crate_root = "src/web_main.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     wasm = "browser",

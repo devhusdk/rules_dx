@@ -34,8 +34,8 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::commands::{self, Invocation};
-use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
+use quality_commands::commands::{self, Invocation};
+use quality_commands::exec::{self, ChildOutput, MirrorFile, Scratch};
 use quality_exec::schema::Run;
 use quality_exec::{launcher, wrapper};
 
@@ -710,7 +710,7 @@ mod tests {
 
     #[test]
     fn spawn_argv_makes_the_binary_absolute() {
-        let invocation = quality_adapter::commands::Invocation {
+        let invocation = quality_commands::commands::Invocation {
             argv: vec![
                 OsString::from("bazel-out/bin/ruff"),
                 OsString::from("check"),

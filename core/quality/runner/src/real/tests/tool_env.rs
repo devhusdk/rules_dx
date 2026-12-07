@@ -2397,6 +2397,6 @@ fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
     );
 }
 
-fn dx_adapter_scratch() -> quality_adapter::exec::Scratch {
-    quality_adapter::exec::Scratch::create(&std::env::temp_dir()).expect("scratch")
+fn dx_adapter_scratch() -> quality_commands::exec::Scratch {
+    quality_commands::exec::Scratch::create(&std::env::temp_dir()).expect("scratch")
 }

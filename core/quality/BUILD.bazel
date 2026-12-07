@@ -677,7 +677,7 @@ rust_test(
     },
     tags = ["no-coverage"],
     deps = [
-        "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
         "//tools/testing:dx_testing",
     ],
 )

@@ -5,7 +5,7 @@
 
 use saphyr_parser::{Event, Parser};
 
-use crate::commands::plain_relative;
+use dx_path::plain_relative;
 use quality_manifest::yaml_index::scan_yaml;
 
 const URL: &str = "/capabilities/from/url";

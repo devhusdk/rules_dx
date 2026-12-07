@@ -4621,6 +4621,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_commands"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.20",
+ "url",
+]
+
+[[package]]
 name = "quality_manifest"
 version = "0.0.0"
 dependencies = [

@@ -92,7 +92,7 @@ fn violation(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::PERLCRITIC_FORMAT;
+    use quality_commands::commands::PERLCRITIC_FORMAT;
 
     const FIRST: &str = "/s/a.pl";
     const SECOND: &str = "/s/b.pl";

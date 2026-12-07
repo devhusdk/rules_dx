@@ -1,10 +1,10 @@
 use std::ffi::OsStr;
 
-use quality_adapter::commands;
-use quality_adapter::exec::MirrorContents;
+use quality_commands::commands;
+use quality_commands::exec::MirrorContents;
 
 use crate::StageSpec;
-use quality_adapter::launch::ResolvedTool;
+use quality_commands::launch::ResolvedTool;
 use quality_exec::schema::FILES;
 
 use super::{

@@ -12,9 +12,9 @@ use quality_adapter::parsers::pmd::parse_pmd;
 use std::path::{Path, PathBuf};
 
 use dx_testing::serde_json::Value;
-use quality_adapter::commands::{self, Invocation};
-use quality_adapter::launch::ResolvedTool;
 use quality_adapter::{ColumnEncoding, place_finding};
+use quality_commands::commands::{self, Invocation};
+use quality_commands::launch::ResolvedTool;
 
 struct Run {
     code: Option<i32>,

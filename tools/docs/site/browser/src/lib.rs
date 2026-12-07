@@ -259,7 +259,6 @@ impl Browser {
             .arg("--profile")
             .arg(&home)
             .arg("about:blank")
-            .env("HOME", &home)
             .env("MOZ_HEADLESS", "1")
             .env("MOZ_DISABLE_CONTENT_SANDBOX", "1")
             .env_remove("DISPLAY")

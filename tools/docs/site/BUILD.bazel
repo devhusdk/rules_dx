@@ -126,6 +126,7 @@ rust_test(
     },
     tags = [
         "no-coverage",
+        "no-sandbox",
         "resources:cpu:2",
         "resources:memory:2048",
     ],
@@ -162,6 +163,7 @@ rust_test(
     },
     tags = [
         "no-coverage",
+        "no-sandbox",
         "resources:cpu:2",
         "resources:memory:2048",
     ],

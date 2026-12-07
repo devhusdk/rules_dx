@@ -15,9 +15,6 @@ severity_gen(
 rust_library(
     name = "quality_adapter",
     srcs = [
-        "src/api_spec_preflight.rs",
-        "src/buf_preflight.rs",
-        "src/cloudformation_preflight.rs",
         "src/dockerfile_guard.rs",
         "src/json_schema.rs",
         "src/lib.rs",
@@ -158,11 +155,7 @@ rust_library(
         "src/parsers/zig_fmt.rs",
         "src/parsers/zizmor.rs",
         "src/pointer_index.rs",
-        "src/regal_preflight.rs",
         "src/severity.rs",
-        "src/sqlfluff_config.rs",
-        "src/sqlfluff_preflight.rs",
-        "src/terraform_preflight.rs",
         "src/zig_guard.rs",
     ],
     aliases = aliases(
@@ -175,10 +168,6 @@ rust_library(
     rustc_env = {
         "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
     },
-    visibility = VIS_QUALITY + [
-        "//api_spec/private/codegen:__pkg__",
-        "//cli/cli:__pkg__",
-    ],
     deps = all_crate_deps(
         package_name = "core/quality/quality_adapter",
         normal = True,
@@ -255,7 +244,7 @@ rust_binary(
     crate_name = "terraform_preflight",
     crate_root = "src/bin/terraform_preflight.rs",
     visibility = ["//visibility:public"],
-    deps = [":quality_adapter"],
+    deps = ["//core/quality/adapter/preflight:quality_preflight"],
 )
 
 exports_files(

@@ -4,8 +4,8 @@ use quality_adapter::parsers::common::FileFinding;
 use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::{sqlfluff_config, sqlfluff_preflight};
 use quality_commands::commands;
+use quality_preflight::{sqlfluff_config, sqlfluff_preflight};
 
 use super::check::ToolDef;
 use super::{

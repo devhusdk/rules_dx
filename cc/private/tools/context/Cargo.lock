@@ -4610,7 +4610,6 @@ dependencies = [
  "globset",
  "line-index",
  "quick-xml",
- "saphyr-parser",
  "serde",
  "serde-sarif",
  "serde_json",
@@ -4662,6 +4661,15 @@ dependencies = [
 [[package]]
 name = "quality_policy"
 version = "0.0.0"
+
+[[package]]
+name = "quality_preflight"
+version = "0.0.0"
+dependencies = [
+ "saphyr-parser",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "quality_result"

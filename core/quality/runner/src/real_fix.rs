@@ -1082,7 +1082,7 @@ impl RealBackend {
         refs: &[&Path],
         scratch: &Scratch,
     ) -> Result<Outcome, RunnerError> {
-        use quality_adapter::sqlfluff_preflight;
+        use quality_preflight::sqlfluff_preflight;
         use std::fs;
         let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
             return Err(missing_base(tool_id));

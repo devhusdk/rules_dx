@@ -1,6 +1,7 @@
 """Proof that a tool label still resolves on a host that has no real tool."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 visibility("//...")
 
@@ -9,7 +10,7 @@ def _impl(ctx):
     asserts.equals(env, ctx.attr.placeholder, analysistest.target_under_test(env).label.name)
     return analysistest.end(env)
 
-_test = analysistest.make(
+_test = platform_analysistest(
     _impl,
     attrs = {"placeholder": attr.string(mandatory = True)},
     config_settings = {"//command_line_option:platforms": str(Label("//core/platforms:macos_x86_64_host"))},

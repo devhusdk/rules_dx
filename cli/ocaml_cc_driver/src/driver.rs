@@ -60,11 +60,13 @@ pub(crate) fn plan(
     {
         planned.push(OsString::from(format!("-L{lib}")));
     }
-    if tool == "as" && set(env, "DX_OCAML_AS_DROP_DEBUG_PREFIX_MAP").is_some() {
+    if tool == "as" && set(env, "DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP").is_some() {
         let mut remaining = args.into_iter();
         while let Some(arg) = remaining.next() {
             if arg == "--debug-prefix-map" {
-                let _unused1 = remaining.next();
+                let mut flag = OsString::from("-fdebug-prefix-map=");
+                flag.push(remaining.next().unwrap_or_default());
+                planned.push(flag);
             } else {
                 planned.push(arg);
             }

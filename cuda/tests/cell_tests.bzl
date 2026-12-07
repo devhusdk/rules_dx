@@ -1,6 +1,7 @@
 """Analysis tests for which platform and compiler combinations accept CUDA targets."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH")
 
 _COMPILER = str(Label("//cc:compiler"))
@@ -22,7 +23,7 @@ def _compat_impl(ctx):
     return analysistest.end(env)
 
 def _make(platform, compiler):
-    return analysistest.make(
+    return platform_analysistest(
         _compat_impl,
         attrs = {"expected": attr.string_list()},
         config_settings = {

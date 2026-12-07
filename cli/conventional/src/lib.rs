@@ -1,3 +1,5 @@
+//! Conventional-commit parsing and release-note rendering.
+
 /// The log args constant.
 pub const LOG_ARGS: [&str; 3] = ["log", "--no-merges", "--format=%H%x00%s%x00%b%x1e"];
 
@@ -15,6 +17,7 @@ pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
     (Kind::Other, "Other"),
 ];
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// The kind type.
 pub enum Kind {
@@ -63,6 +66,7 @@ impl Kind {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// The commit type.
 pub struct Commit {

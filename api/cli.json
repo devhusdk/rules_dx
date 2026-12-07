@@ -1012,6 +1012,12 @@
         {
           "aliases": [],
           "defaults": [],
+          "name": "--plan-only",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
           "name": "--release",
           "values": []
         },
@@ -1153,6 +1159,12 @@
         {
           "aliases": [],
           "defaults": [],
+          "name": "--plan-only",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
           "name": "--release",
           "values": []
         },
@@ -1287,6 +1299,12 @@
           "aliases": [],
           "defaults": [],
           "name": "--here",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--plan-only",
           "values": []
         },
         {
@@ -1787,6 +1805,12 @@
           "aliases": [],
           "defaults": [],
           "name": "--max-findings",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--plan-only",
           "values": []
         },
         {

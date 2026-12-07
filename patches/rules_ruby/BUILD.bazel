@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "coverage.patch",
+    "reproducible_install.patch",
     "rubyinstaller_archive.patch",
     "toolchain_aliases.patch",
     "toolchain_type_alias.patch",

@@ -28,8 +28,8 @@ pub use failures::{
 pub use ledger::{EventGap, EventLedger};
 pub use log_tail::log_tail;
 pub use metrics::{
-    ActionSummary, BuildTotals, MnemonicTime, collect_action_summary, collect_build_totals,
-    collect_bytes_received,
+    ActionSummary, BuildTotals, MnemonicTime, collect_action_summary, collect_bes_url,
+    collect_build_totals, collect_bytes_received,
 };
 pub use outputs::{OutputAccount, OutputEvents, collect_account, read_output_events};
 pub use test_outputs::{

@@ -299,6 +299,8 @@
       "archives/ocaml__macos_arm64",
       "archives/opam_repository",
       "archives/rules_ocaml",
+      "archives/zstd-static__linux_arm64",
+      "archives/zstd-static__linux_x86_64",
       "archives/zstd-static__macos_arm64",
       "archives/zstd__linux_arm64",
       "archives/zstd__linux_x86_64",

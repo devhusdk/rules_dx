@@ -226,6 +226,45 @@ pub(crate) fn expand_root(
         .collect()
 }
 
+fn encode_prefix(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('%', "%#")
+        .replace('=', "%+")
+        .replace(':', "%.")
+}
+
+// The compiler rewrites the scratch and exec roots in every path it records, so outputs do not vary with them.
+pub(crate) fn path_prefix_map(root: &Path, scratch: &Path) -> String {
+    format!(
+        "/dx/scratch={}:/dx/root={}",
+        encode_prefix(scratch),
+        encode_prefix(root)
+    )
+}
+
+// The same remap for C objects, whose debug info records the build directory.
+pub(crate) fn c_prefix_flags(root: &Path, scratch: &Path) -> String {
+    format!(
+        " -ffile-prefix-map={}=/dx/scratch -ffile-prefix-map={}=/dx/root",
+        scratch.display(),
+        root.display()
+    )
+}
+
+// Never an rpath: a relative one resolves against the cwd, an absolute one names the sandbox.
+pub(crate) fn mkexe_command(mkexe: &str, lib: &Path, static_dir: Option<&Path>) -> String {
+    match static_dir {
+        // Only the static dir is on the search path, so -lzstd cannot resolve to the shared library.
+        // macOS ld otherwise prefers a dylib found in an earlier directory.
+        Some(dir) if cfg!(target_os = "macos") => {
+            format!("{mkexe} -Wl,-search_paths_first -L{}", dir.display())
+        }
+        Some(dir) => format!("{mkexe} -L{}", dir.display()),
+        None if cfg!(target_os = "macos") => mkexe.to_owned(),
+        None => format!("{mkexe} -L{}", lib.display()),
+    }
+}
+
 fn step_env(
     root: &Path,
     scratch: &Path,
@@ -241,38 +280,45 @@ fn step_env(
         let _unused2 = map.insert(key.to_owned(), value.to_string_lossy().into_owned());
     };
     let _unused3 = env.insert("DUNE_CACHE".to_owned(), "disabled".to_owned());
+    let _unused6 = env.insert(
+        "BUILD_PATH_PREFIX_MAP".to_owned(),
+        path_prefix_map(root, scratch),
+    );
+    if let Some(cc) = env.get_mut("CONDA_OCAML_CC") {
+        cc.push_str(&c_prefix_flags(root, scratch));
+    }
     set(&mut env, "HOME", &home);
     set(&mut env, "XDG_CACHE_HOME", &home.join(".cache"));
     set(&mut env, "XDG_CONFIG_HOME", &home.join(".config"));
     set(&mut env, "XDG_DATA_HOME", &home.join(".local"));
     set(&mut env, "TMPDIR", &tmp);
-    if cfg!(target_os = "macos") {
-        let lib_dir = ocaml_bin.join("../lib");
-        let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
-        let mut mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
-        let zstd = lib.join("libzstd.a");
-        if zstd.is_file() {
-            let static_dir = scratch.join("static");
-            fs::create_dir_all(&static_dir).map_err(|error| io("static", &error))?;
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(&zstd, static_dir.join("libzstd.a"))
-                .map_err(|error| io("libzstd.a", &error))?;
-            mkexe.push_str(&format!(
-                " -Wl,-search_paths_first -L{}",
-                static_dir.display()
-            ));
-        }
-        mkexe.push_str(&format!(" -Wl,-rpath,{}", lib.display()));
-        let _unused4 = env.insert("CONDA_OCAML_MKEXE".to_owned(), mkexe);
-    } else {
-        let lib_dir = ocaml_bin.join("../lib");
-        let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
-        let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
-        let _unused5 = env.insert(
-            "CONDA_OCAML_MKEXE".to_owned(),
-            format!("{mkexe} -L{} -Wl,-rpath,{}", lib.display(), lib.display()),
-        );
+    let lib_dir = ocaml_bin.join("../lib");
+    let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
+    let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
+    let mut static_dir = None;
+    // The zstd-static package puts libzstd.a next to the shared library. Link it in, so the
+    // outputs need no libzstd.so on the host and carry no rpath to find one.
+    let zstd = lib.join("libzstd.a");
+    if zstd.is_file() {
+        let dir = scratch.join("static");
+        fs::create_dir_all(&dir).map_err(|error| io("static", &error))?;
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&zstd, dir.join("libzstd.a"))
+            .map_err(|error| io("libzstd.a", &error))?;
+        static_dir = Some(dir);
     }
+    if !cfg!(target_os = "macos") {
+        // Bytecode run inside the action finds libzstd here; the outputs carry no rpath.
+        let search = match env.get("LD_LIBRARY_PATH") {
+            Some(old) if !old.is_empty() => format!("{}:{old}", lib.display()),
+            _ => lib.display().to_string(),
+        };
+        let _unused7 = env.insert("LD_LIBRARY_PATH".to_owned(), search);
+    }
+    let _unused4 = env.insert(
+        "CONDA_OCAML_MKEXE".to_owned(),
+        mkexe_command(&mkexe, &lib, static_dir.as_deref()),
+    );
     Ok(env)
 }
 

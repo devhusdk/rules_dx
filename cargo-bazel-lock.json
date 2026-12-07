@@ -1,5 +1,5 @@
 {
-  "checksum": "e8dfc9703767037fd6d9c1b7c9a744a70c9430fff79c1d7d899e0b2a0c92b6eb",
+  "checksum": "3c39b7e3b29b76ff80277f3beb341f2bf682cc5f5769e18b2d62090a725fb203",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -8241,6 +8241,27 @@
         {
           "Library": {
             "crate_name": "dx_config",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
+    "dx_conventional 0.0.0": {
+      "common_attrs": {
+        "edition": "2024"
+      },
+      "library_target_name": "dx_conventional",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "dx_conventional",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "dx_conventional",
             "crate_root": "src/lib.rs"
           }
         }
@@ -34512,6 +34533,7 @@
     "dx_cli 0.0.0": "cli/dx_cli",
     "dx_codegen 0.0.0": "cli/dx_codegen",
     "dx_config 0.0.0": "cli/dx_config",
+    "dx_conventional 0.0.0": "cli/dx_conventional",
     "dx_coverage_summary 0.0.0": "cli/dx_coverage_summary",
     "dx_depcheck 0.0.0": "cli/dx_depcheck",
     "dx_deploy_tools 0.0.0": "deploy/dx_deploy_tools",

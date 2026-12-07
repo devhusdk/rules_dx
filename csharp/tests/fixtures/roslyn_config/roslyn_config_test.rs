@@ -18,6 +18,31 @@ mod tests {
             .collect()
     }
 
+    fn sarif_text(key: &str) -> String {
+        let rel = env::var(key).unwrap_or_else(|_| panic!("{key} must name a sarif input"));
+        dx_testing::read(&dx_testing::resolve_runfiles(&rel))
+    }
+
+    #[test]
+    fn the_log_has_no_timings_and_only_execroot_relative_paths() {
+        let text = sarif_text("DX_DESIGN_SARIF");
+        assert!(
+            !text.contains("xecutionTime"),
+            "timing field left in the log"
+        );
+        assert!(
+            !text.contains("file://"),
+            "absolute file URI left in the log"
+        );
+        let log = dx_testing::read_json(&dx_testing::resolve_runfiles(
+            &env::var("DX_DESIGN_SARIF").expect("sarif input"),
+        ))
+        .expect("sarif json");
+        let uri = &log["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]
+            ["uri"];
+        assert_eq!(uri, "csharp/tests/fixtures/roslyn_config/Design.cs");
+    }
+
     #[test]
     fn the_config_reports_design_rules() {
         let found = rule_ids("DX_DESIGN_SARIF");

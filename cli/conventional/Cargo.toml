@@ -1,0 +1,9 @@
+[package]
+license = "Apache-2.0"
+name = "dx_conventional"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_conventional"
+path = "src/lib.rs"

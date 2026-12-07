@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use super::super::test_support::Harness;
     use super::*;
     use core::cell::RefCell;
     use dx_adopt::dependency_sets::Ecosystem;
@@ -1825,6 +1826,151 @@ mod tests {
         assert_eq!(lines[1], "{\"event\":\"x\"}");
     }
 
+    fn drive(root: &Path, words: &[&str], answers: &[&str]) -> (i32, Vec<Value>, usize) {
+        let invocation = args::parse(&cli::strings(words)).expect("parses");
+        let mut padded = answers.to_vec();
+        padded.extend(["", "", "", "", "", "", "", ""]);
+        let query = GitRunner::new(&padded);
+        let harness = Harness::new("plan-only");
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = execute_affected(
+            &invocation,
+            Env {
+                workspace: root,
+                runner: &runner,
+                query_runner: &query,
+                temp_dir: &harness.temp,
+                pid: 1,
+                nonce: 1,
+                out: &mut out,
+                err: &mut err,
+                ci: false,
+                audit_today: None,
+                actions: &harness.actions,
+                proc_root: &harness.proc_root,
+                edit_commit_json: None,
+            },
+        );
+        let events = String::from_utf8(out)
+            .expect("utf8")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json event"))
+            .collect();
+        let runs = runner.build_argv.borrow().len();
+        (code, events, runs)
+    }
+
+    fn plan_only_matches_the_started_event_of_the_build(
+        root: &Path,
+        command: &str,
+        answers: &[&str],
+    ) -> usize {
+        let listed = ["--affected", "--output=json"];
+        let old = [command, listed[0], listed[1], "--", "--nobuild"];
+        let new = [command, listed[0], listed[1], "--plan-only"];
+        let (_, built, _) = drive(root, &old, answers);
+        let (code, planned, runs) = drive(root, &new, answers);
+        assert_eq!(code, 0i32);
+        assert_eq!(runs, 0, "plan-only must not invoke the build tool");
+        assert_eq!(planned.first(), built.first(), "{command}");
+        assert_eq!(
+            planned.last().and_then(|event| event["event"].as_str()),
+            Some("command_finished")
+        );
+        assert_eq!(planned.len(), 2);
+        assert!(planned[0]["affected"].is_object());
+        runs
+    }
+
+    #[test]
+    fn plan_only_emits_the_started_event_of_a_whole_repo_plan() {
+        let dir = repo();
+        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        for command in ["build", "test", "check"] {
+            let _runs = plan_only_matches_the_started_event_of_the_build(dir.path(), command, &[]);
+        }
+    }
+
+    #[test]
+    fn plan_only_emits_the_started_event_of_a_fallback_plan() {
+        let dir = repo_with_whole_repo_tests();
+        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        for command in ["build", "test", "check"] {
+            let _runs = plan_only_matches_the_started_event_of_the_build(dir.path(), command, &[]);
+        }
+        let (_, planned, _) = drive(
+            dir.path(),
+            &["build", "--affected", "--output=json", "--plan-only"],
+            &[],
+        );
+        assert_eq!(planned[0]["affected"]["targets"], json!(["//..."]));
+    }
+
+    #[test]
+    fn plan_only_emits_the_started_event_of_a_widened_plan() {
+        let dir = repo();
+        let root = dir.path();
+        write(root, "defs.bzl", "x = 1\n").unwrap();
+        write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        write(root, "defs.bzl", "x = 2\n").unwrap();
+        let graph = graph();
+        let _runs = plan_only_matches_the_started_event_of_the_build(root, "build", &[&graph]);
+        let (_, planned, _) = drive(
+            root,
+            &["build", "--affected", "--output=json", "--plan-only"],
+            &[&graph],
+        );
+        assert_eq!(
+            planned[0]["affected"]["widened"],
+            json!([{"scope": "//a:all", "reason": "loads defs.bzl"}])
+        );
+    }
+
+    #[test]
+    fn plan_only_emits_the_started_event_of_a_narrow_plan() {
+        let dir = repo();
+        write(dir.path(), "a/a.txt", "changed\n").unwrap();
+        let graph = graph();
+        let _runs =
+            plan_only_matches_the_started_event_of_the_build(dir.path(), "build", &[&graph]);
+    }
+
+    #[test]
+    fn plan_only_emits_the_started_event_of_an_empty_plan() {
+        let dir = repo();
+        for command in ["build", "test", "check"] {
+            let _runs = plan_only_matches_the_started_event_of_the_build(dir.path(), command, &[]);
+        }
+    }
+
+    #[test]
+    fn plan_only_text_of_an_empty_plan_leaves_stdout_empty() {
+        let dir = repo();
+        let (code, out, err) = empty_exit(dir.path(), &["build", "--affected", "--plan-only"]);
+        assert_eq!(code, 0i32);
+        assert_eq!(out, "");
+        assert_eq!(err, "no affected targets\n");
+    }
+
+    #[test]
+    fn plan_only_text_lists_the_targets_without_building() {
+        let dir = repo();
+        write(dir.path(), "a/a.txt", "changed\n").unwrap();
+        let invocation =
+            args::parse(&cli::strings(&["build", "--affected", "--plan-only"])).expect("parses");
+        let (plan, _) = run(dir.path(), Command::Build, &[&graph()]);
+        let mut out = Vec::new();
+        assert_eq!(list_plan(&invocation, &plan, &mut out), 0i32);
+        assert_eq!(
+            String::from_utf8(out).expect("utf8"),
+            format!("{}\n", plan.targets.join("\n"))
+        );
+    }
+
     fn nested_repo(module: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
@@ -2559,6 +2705,18 @@ pub(crate) fn no_affected_targets(
     }
 }
 
+fn started_with_plan(
+    invocation: &Invocation,
+    plan: &AffectedPlan,
+) -> Result<Value, dx_output::OutputError> {
+    command_started(invocation.command.name(), invocation.started_mode()).map(|mut started| {
+        if let Some(map) = started.as_object_mut() {
+            drop(map.insert("affected".to_owned(), plan.json(invocation.command)));
+        }
+        started
+    })
+}
+
 fn finished_empty(
     invocation: &Invocation,
     plan: &AffectedPlan,
@@ -2566,19 +2724,15 @@ fn finished_empty(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let lint = invocation.command == Command::Check && !invocation.apply;
+    let lint = invocation.command == Command::Check && !invocation.apply && !invocation.plan_only;
     let json = invocation.output == OutputMode::Json;
     if json {
-        let started = command_started(invocation.command.name(), invocation.started_mode()).map(
-            |mut started| {
-                if let Some(map) = started.as_object_mut() {
-                    drop(map.insert("affected".to_owned(), plan.json(invocation.command)));
-                }
-                started
-            },
-        );
-        if let Err(exit) = emit_built(out, started) {
+        if let Err(exit) = emit_built(out, started_with_plan(invocation, plan)) {
             return exit;
+        }
+    } else if invocation.plan_only {
+        if writeln!(err, "no affected targets").is_err() {
+            return 1;
         }
     } else if no_affected_targets(invocation.output, out, err).is_err() {
         return 1;
@@ -2776,6 +2930,27 @@ pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<
     paths
 }
 
+fn list_plan(invocation: &Invocation, plan: &AffectedPlan, out: &mut dyn Write) -> i32 {
+    if invocation.output == OutputMode::Json {
+        if let Err(exit) = emit_built(out, started_with_plan(invocation, plan)) {
+            return exit;
+        }
+        if let Err(exit) = emit_event(out, &command_finished(0, &FinishedCounts::default())) {
+            return exit;
+        }
+        return 0;
+    }
+    let listing = plan.targets.iter().fold(String::new(), |mut text, label| {
+        text.push_str(label);
+        text.push('\n');
+        text
+    });
+    match check_stdout_write(out.write_all(listing.as_bytes())) {
+        Ok(()) => 0,
+        Err(exit) => exit,
+    }
+}
+
 pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
@@ -2805,6 +2980,9 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
         if let Some(warning) = plan.skipped_warning() {
             dx_output::write_stderr(err, format_args!("{warning}\n"));
         }
+    }
+    if invocation.plan_only {
+        return list_plan(invocation, &plan, out);
     }
     let mut next = invocation.clone();
     next.affected = false;

@@ -1,6 +1,7 @@
 """Analysis tests for the Rust quality aspects on a platform with and one without a Rust toolchain."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
@@ -31,7 +32,7 @@ def _missing_tools_impl(ctx):
     asserts.expect_failure(env, "no @rules_rust//rust/clippy:toolchain_type resolves for the target platform")
     return analysistest.end(env)
 
-_missing_tools_test = analysistest.make(
+_missing_tools_test = platform_analysistest(
     _missing_tools_impl,
     expect_failure = True,
     config_settings = {"//command_line_option:platforms": str(Label("//appimage:linux_riscv64"))},
@@ -44,7 +45,7 @@ def _make(platform):
         asserts.true(env, info.resolved, "rustfmt resolves for " + platform)
         return analysistest.end(env)
 
-    return analysistest.make(
+    return platform_analysistest(
         _impl,
         config_settings = {"//command_line_option:platforms": str(Label(platform))},
     )

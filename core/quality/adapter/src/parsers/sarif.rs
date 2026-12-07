@@ -125,7 +125,7 @@ fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, Pa
     Ok(url)
 }
 
-fn percent_decoded(path: &str) -> String {
+pub(super) fn percent_decoded(path: &str) -> String {
     let bytes = path.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;

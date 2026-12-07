@@ -73,7 +73,7 @@ def _env(ctx, tree):
     )
     if macos and not xcode:
         env["SDKROOT"] = _abs(sdk_root(cc.all_files.to_list()))
-    env["DX_OCAML_AS_DROP_DEBUG_PREFIX_MAP"] = "1"
+    env["DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP"] = "1"
     return struct(
         env = env,
         inputs = depset(tree + drivers + [ctx.executable._dx], transitive = [cc.all_files, applets.files]),

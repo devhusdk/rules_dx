@@ -16,10 +16,10 @@ function Add-Tally {
         [string]$Name,
         [int]$Count = 1
     )
-    Update-TallyStore -Name $Name -Delta $Count
+    Add-TallyStore -Name $Name -Delta $Count
 }
 
-function Update-TallyStore {
+function Add-TallyStore {
     param([string]$Name, [int]$Delta)
     $script:store[$Name] += $Delta
 }

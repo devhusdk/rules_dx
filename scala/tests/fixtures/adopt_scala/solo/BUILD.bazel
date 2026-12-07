@@ -1,3 +1,4 @@
+# gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 
@@ -7,7 +8,13 @@ scala_test(
     name = "pure_test",
     size = "small",
     srcs = ["PureTest.scala"],
-    deps = [":solo"],
+    deps = [
+        ":solo",
+        "@maven//:org_scalactic_scalactic_2_13",
+        "@maven//:org_scalatest_scalatest_compatible",
+        "@maven//:org_scalatest_scalatest_core_2_13",
+        "@maven//:org_scalatest_scalatest_flatspec_2_13",
+    ],
 )
 
 scala_library(

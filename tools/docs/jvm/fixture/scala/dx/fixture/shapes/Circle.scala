@@ -25,6 +25,7 @@ class Circle(val radius: Double) extends Shape {
     * @return
     *   the scaled circle
     */
+  @SuppressWarnings(Array("org.wartremover.warts.Overloading"))
   def scale(factor: Double): Circle = new Circle(radius * factor)
 
   /** Scales the radius by two factors, like [[scale(factor:Double)* scale]].
@@ -36,6 +37,7 @@ class Circle(val radius: Double) extends Shape {
     * @return
     *   the scaled circle
     */
+  @SuppressWarnings(Array("org.wartremover.warts.Overloading"))
   def scale(horizontal: Double, vertical: Double): Circle =
     new Circle(radius * horizontal * vertical)
 }

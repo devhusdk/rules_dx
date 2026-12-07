@@ -40,7 +40,11 @@ public final class Worker {
   }
 
   /** Runs the program. */
-  @SuppressWarnings("PMD.CloseResource") // System.out is the process's stream, never ours to close
+  @SuppressWarnings({
+    "PMD.CloseResource", // System.out is the process's stream, never ours to close
+    "AvoidObjectArrays", // the entry point forwards main's args
+    "SystemExitOutsideMain" // this is the shared main of the check tools
+  })
   public static void main(final String name, final String[] args, final Check check) {
     if (args.length == 1 && Objects.equals(args[0], "--persistent_worker")) {
       // stdout carries the protocol; anything a compiler prints there would corrupt it.
@@ -77,10 +81,9 @@ public final class Worker {
       if (message == null) {
         return;
       }
-      if (!(message instanceof Map<?, ?>)) {
+      if (!(message instanceof Map<?, ?> request)) {
         throw new IOException("work request is not a JSON object");
       }
-      final Map<?, ?> request = (Map<?, ?>) message;
       final List<String> lines = new ArrayList<>();
       final Object arguments = request.get("arguments");
       if (arguments instanceof List<?>) {
@@ -90,9 +93,10 @@ public final class Worker {
       }
       // JSON omits a zero requestId, as singleplex requests always have.
       final Object requestId = request.get("requestId");
-      final long responseId = requestId instanceof Number ? ((Number) requestId).longValue() : 0;
+      final long responseId = requestId instanceof Number number ? number.longValue() : 0;
       final ByteArrayOutputStream captured = new ByteArrayOutputStream();
-      final PrintStream capture = new PrintStream(captured, true, StandardCharsets.UTF_8);
+      final PrintStream capture =
+          new PrintStream(captured, /* autoFlush= */ true, StandardCharsets.UTF_8);
       int exit = 0;
       System.setOut(capture);
       System.setErr(capture);

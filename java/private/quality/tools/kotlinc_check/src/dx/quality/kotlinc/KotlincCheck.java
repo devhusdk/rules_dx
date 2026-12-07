@@ -72,35 +72,16 @@ public final class KotlincCheck {
       }
       final String value = line.substring(split + 1);
       switch (line.substring(0, split)) {
-        case "source":
-          sources.add(value);
-          break;
-        case "srcjar":
-          srcjars.add(value);
-          break;
-        case "classpath":
-          classpath.add(value);
-          break;
-        case "compiler":
-          compiler.add(value);
-          break;
-        case "plugin":
-          plugins.add(value);
-          break;
-        case "pluginopt":
-          pluginOptions.add(value);
-          break;
-        case "friend":
-          friends.add(value);
-          break;
-        case "kotlincopt":
-          options.add(value);
-          break;
-        case "module":
-          module = value;
-          break;
-        default:
-          throw new IOException("unknown request key: " + line.substring(0, split));
+        case "source" -> sources.add(value);
+        case "srcjar" -> srcjars.add(value);
+        case "classpath" -> classpath.add(value);
+        case "compiler" -> compiler.add(value);
+        case "plugin" -> plugins.add(value);
+        case "pluginopt" -> pluginOptions.add(value);
+        case "friend" -> friends.add(value);
+        case "kotlincopt" -> options.add(value);
+        case "module" -> module = value;
+        default -> throw new IOException("unknown request key: " + line.substring(0, split));
       }
     }
     if (compiler.isEmpty()) {
@@ -226,42 +207,31 @@ public final class KotlincCheck {
     @Override
     public Object invoke(final Object proxy, final Method method, final Object[] args)
         throws Throwable {
-      switch (method.getName()) {
-        case "report":
+      return switch (method.getName()) {
+        case "report" -> {
           record(args);
-          return null;
-        case "hasErrors":
-          return errors;
-        case "clear":
-          return null;
-        case "hashCode":
-          return System.identityHashCode(proxy);
-        case "equals":
-          return proxy == args[0];
-        case "toString":
-          return "KotlincCheck.Collector";
-        default:
-          throw new UnsupportedOperationException(method.toString());
-      }
+          yield null;
+        }
+        case "hasErrors" -> errors;
+        case "clear" -> null;
+        case "hashCode" -> System.identityHashCode(proxy);
+        case "equals" -> proxy == args[0];
+        case "toString" -> "KotlincCheck.Collector";
+        default -> throw new UnsupportedOperationException(method.toString());
+      };
     }
 
     private void record(final Object... args) throws ReflectiveOperationException {
       final String kind = String.valueOf(args[0]);
-      final String severity;
-      switch (kind) {
-        case "ERROR":
-        case "EXCEPTION":
-          severity = "error";
-          break;
-        case "WARNING":
-        case "STRONG_WARNING":
-          severity = "warning";
-          break;
-        case "INFO":
-          severity = "note";
-          break;
-        default:
-          return; // LOGGING and OUTPUT are not diagnostics.
+      final String severity =
+          switch (kind) {
+            case "ERROR", "EXCEPTION" -> "error";
+            case "WARNING", "STRONG_WARNING" -> "warning";
+            case "INFO" -> "note";
+            default -> null; // LOGGING and OUTPUT are not diagnostics.
+          };
+      if (severity == null) {
+        return;
       }
       if (Objects.equals(severity, "error")) {
         errors = true;

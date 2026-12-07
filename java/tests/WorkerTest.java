@@ -3,6 +3,9 @@ package dx.quality.worker;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringReader;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,27 +37,32 @@ public final class WorkerTest {
         new ByteArrayInputStream(requests.getBytes(StandardCharsets.UTF_8)),
         out,
         WorkerTest::check);
-    final String[] responses = out.toString(StandardCharsets.UTF_8).split("\n");
-    expect(responses.length == 2, "two responses", out.toString(StandardCharsets.UTF_8));
+    final List<String> responses = out.toString(StandardCharsets.UTF_8).lines().toList();
+    expect(responses.size() == 2, "two responses", out.toString(StandardCharsets.UTF_8));
 
-    final Map<?, ?> response = (Map<?, ?>) Json.read(new java.io.StringReader(responses[0]));
+    final Map<?, ?> response = (Map<?, ?>) Json.read(new StringReader(responses.get(0)));
     expect(
-        Long.valueOf(0).equals(response.get("exitCode")), "first request succeeds", responses[0]);
+        Long.valueOf(0).equals(response.get("exitCode")),
+        "first request succeeds",
+        responses.get(0));
     expect(
         ("printed" + System.lineSeparator()).equals(response.get("output")),
         "stdout goes to the response",
-        responses[0]);
+        responses.get(0));
     expect(
         Objects.equals(Files.readString(first), "source=a \"b\"\u00e9"),
         "log written to output=",
         Files.readString(first));
 
-    final Map<?, ?> failed = (Map<?, ?>) Json.read(new java.io.StringReader(responses[1]));
-    expect(Long.valueOf(1).equals(failed.get("exitCode")), "check failure is exit 1", responses[1]);
+    final Map<?, ?> failed = (Map<?, ?>) Json.read(new StringReader(responses.get(1)));
+    expect(
+        Long.valueOf(1).equals(failed.get("exitCode")),
+        "check failure is exit 1",
+        responses.get(1));
     expect(
         String.valueOf(failed.get("output")).contains("worker_test: java.io.IOException: boom"),
         "failure is reported",
-        responses[1]);
+        responses.get(1));
     expect(!Files.exists(second), "no log on failure", second.toString());
     System.out.println("ok");
   }
@@ -68,14 +76,14 @@ public final class WorkerTest {
   }
 
   // The loader is closed by CompilerLoader, which is what this test exercises.
-  @SuppressWarnings("PMD.CloseResource")
+  @SuppressWarnings({"PMD.CloseResource", "BanClassLoader"})
   private static void closeFailureDropsTheCachedLoader(final Path dir) throws IOException {
     final Path one = Files.write(dir.resolve("one.jar"), new byte[] {1});
     final Path two = Files.write(dir.resolve("two.jar"), new byte[] {2, 2});
     final List<String> first = List.of(one.toString());
     final List<String> second = List.of(two.toString());
-    final java.net.URLClassLoader dead =
-        new java.net.URLClassLoader(new java.net.URL[0]) {
+    final URLClassLoader dead =
+        new URLClassLoader(new URL[0]) {
           @Override
           public void close() throws IOException {
             throw new IOException("close failed");
@@ -85,7 +93,7 @@ public final class WorkerTest {
     expect(cached.equals(dead), "the loader is cached", "");
     try {
       CompilerLoader.get(second);
-      expect(false, "the failed close is reported", "");
+      expect(/* condition= */ false, "the failed close is reported", "");
     } catch (IOException expected) {
       expect(Objects.equals(expected.getMessage(), "close failed"), "the close error surfaces", "");
     }

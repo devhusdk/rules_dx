@@ -19,7 +19,7 @@ public class ClasspathTest {
 
   /** Test case: owned classes come from the billing jar. */
   @Test
-  public void ownedClassesComeFromTheBillingJar() throws Exception {
+  public void ownedClassesComeFromTheBillingJar() throws URISyntaxException {
     assertTrue(jarOf(Invoice.class).getFileName().toString().startsWith("libbilling"));
     assertEquals(jarOf(Invoice.class), jarOf(InvoiceReader.class));
     assertEquals(jarOf(Invoice.class), jarOf(BuildInfo.class));
@@ -27,7 +27,7 @@ public class ClasspathTest {
 
   /** Test case: dependency classes come from their own jars. */
   @Test
-  public void dependencyClassesComeFromTheirOwnJars() throws Exception {
+  public void dependencyClassesComeFromTheirOwnJars() throws URISyntaxException {
     assertNotEquals(jarOf(Invoice.class), jarOf(JsonParser.class));
     assertNotEquals(jarOf(Invoice.class), jarOf(ImmutableList.class));
     assertTrue(jarOf(JsonParser.class).getFileName().toString().contains("gson"));

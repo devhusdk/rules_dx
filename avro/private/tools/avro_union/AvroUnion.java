@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaParseException;
 import org.apache.avro.idl.IdlReader;
@@ -58,7 +59,7 @@ public final class AvroUnion {
     if (input.toString().endsWith(".avdl")) {
       return new IdlReader()
           .parse(
-              input.toAbsolutePath().getParent().toUri(),
+              Objects.requireNonNull(input.toAbsolutePath().getParent()).toUri(),
               Files.readString(input, StandardCharsets.UTF_8))
           .getNamedSchemas();
     }

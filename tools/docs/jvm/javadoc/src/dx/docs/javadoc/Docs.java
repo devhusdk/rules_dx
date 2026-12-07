@@ -92,8 +92,8 @@ final class Docs {
     final TreePath path = trees.getPath(element);
     final Doc doc = new Doc();
     Doc inherited = null;
-    if (element instanceof ExecutableElement) {
-      final ExecutableElement overridden = overridden((ExecutableElement) element);
+    if (element instanceof ExecutableElement executable) {
+      final ExecutableElement overridden = overridden(executable);
       if (overridden != null) {
         inherited = of(overridden);
       }
@@ -127,18 +127,15 @@ final class Docs {
 
   private static void block(final Renderer renderer, final Doc doc, final DocTree tag) {
     switch (tag.getKind()) {
-      case PARAM:
+      case PARAM -> {
         final ParamTree param = (ParamTree) tag;
         if (!param.isTypeParameter()) {
           doc.params.put(
               param.getName().getName().toString(), renderer.render(param.getDescription()));
         }
-        break;
-      case RETURN:
-        doc.returns = renderer.render(((ReturnTree) tag).getDescription());
-        break;
-      case THROWS:
-      case EXCEPTION:
+      }
+      case RETURN -> doc.returns = renderer.render(((ReturnTree) tag).getDescription());
+      case THROWS, EXCEPTION -> {
         final ThrowsTree thrown = (ThrowsTree) tag;
         final String description = renderer.render(thrown.getDescription());
         doc.throwsLines.add(
@@ -146,27 +143,20 @@ final class Docs {
                 + thrown.getExceptionName().getSignature()
                 + "`"
                 + (description.isEmpty() ? "" : ": " + description));
-        break;
-      case DEPRECATED:
-        doc.deprecated = renderer.render(((DeprecatedTree) tag).getBody());
-        break;
-      case SEE:
-        doc.seeLines.add(renderer.render(((SeeTree) tag).getReference()));
-        break;
-      case SINCE:
-        doc.since = renderer.render(((SinceTree) tag).getBody());
-        break;
-      default:
-        break;
+      }
+      case DEPRECATED -> doc.deprecated = renderer.render(((DeprecatedTree) tag).getBody());
+      case SEE -> doc.seeLines.add(renderer.render(((SeeTree) tag).getReference()));
+      case SINCE -> doc.since = renderer.render(((SinceTree) tag).getBody());
+      default -> {}
     }
   }
 
   private ExecutableElement overridden(final ExecutableElement method) {
-    final Element owner = method.getEnclosingElement();
-    if (!(owner instanceof TypeElement) || method.getModifiers().contains(Modifier.STATIC)) {
+    if (!(method.getEnclosingElement() instanceof TypeElement owner)
+        || method.getModifiers().contains(Modifier.STATIC)) {
       return null;
     }
-    return search(method, (TypeElement) owner, (TypeElement) owner, new TreeSet<>());
+    return search(method, owner, owner, new TreeSet<>());
   }
 
   private ExecutableElement search(
@@ -175,10 +165,10 @@ final class Docs {
       final TypeElement from,
       final Set<String> seen) {
     for (final TypeMirror supertype : types.directSupertypes(from.asType())) {
-      if (!(supertype instanceof DeclaredType)) {
+      if (!(supertype instanceof DeclaredType declared)) {
         continue;
       }
-      final TypeElement parent = (TypeElement) ((DeclaredType) supertype).asElement();
+      final TypeElement parent = (TypeElement) declared.asElement();
       if (!seen.add(parent.getQualifiedName().toString())) {
         continue;
       }
@@ -246,22 +236,15 @@ final class Docs {
   }
 
   private static String entity(final String name) {
-    switch (name) {
-      case "lt":
-        return "<";
-      case "gt":
-        return ">";
-      case "amp":
-        return "&";
-      case "quot":
-        return "\"";
-      case "apos":
-        return "'";
-      case "nbsp":
-        return " ";
-      default:
-        return "&" + name + ";";
-    }
+    return switch (name) {
+      case "lt" -> "<";
+      case "gt" -> ">";
+      case "amp" -> "&";
+      case "quot" -> "\"";
+      case "apos" -> "'";
+      case "nbsp" -> " ";
+      default -> "&" + name + ";";
+    };
   }
 
   /** Renders inline doc trees of one comment as Markdown. */
@@ -298,39 +281,22 @@ final class Docs {
 
     private void node(final DocTree node) {
       switch (node.getKind()) {
-        case TEXT:
-          text(((TextTree) node).getBody());
-          break;
-        case ENTITY:
+        case TEXT -> text(((TextTree) node).getBody());
+        case ENTITY -> {
           final String entity = entity(((EntityTree) node).getName().toString());
           append(pre != null ? entity : escape(entity));
-          break;
-        case START_ELEMENT:
-          start((StartElementTree) node);
-          break;
-        case END_ELEMENT:
-          end(((EndElementTree) node).getName().toString());
-          break;
-        case CODE:
-        case LITERAL:
+        }
+        case START_ELEMENT -> start((StartElementTree) node);
+        case END_ELEMENT -> end(((EndElementTree) node).getName().toString());
+        case CODE, LITERAL -> {
           final String body = ((LiteralTree) node).getBody().getBody();
           append(pre != null ? body : code(body));
-          break;
-        case LINK:
-        case LINK_PLAIN:
-          link((LinkTree) node);
-          break;
-        case REFERENCE:
-          append(reference((ReferenceTree) node, null, node));
-          break;
-        case INHERIT_DOC:
-          append(inherited == null ? "" : inherited.body);
-          break;
-        case COMMENT:
-          break;
-        default:
-          append(escape(node.toString()));
-          break;
+        }
+        case LINK, LINK_PLAIN -> link((LinkTree) node);
+        case REFERENCE -> append(reference((ReferenceTree) node, null, node));
+        case INHERIT_DOC -> append(inherited == null ? "" : inherited.body);
+        case COMMENT -> {}
+        default -> append(escape(node.toString()));
       }
     }
 
@@ -349,54 +315,32 @@ final class Docs {
     private void start(final StartElementTree tree) {
       final String name = tree.getName().toString().toLowerCase(Locale.ROOT);
       switch (name) {
-        case "p":
-          append(pre != null ? "" : "\n\n");
-          break;
-        case "br":
-          append(pre != null ? "\n" : "  \n");
-          break;
-        case "code":
-          append(pre != null ? "" : "`");
-          break;
-        case "pre":
-          pre = "";
-          break;
-        case "ul":
-        case "ol":
+        case "p" -> append(pre != null ? "" : "\n\n");
+        case "br" -> append(pre != null ? "\n" : "  \n");
+        case "code" -> append(pre != null ? "" : "`");
+        case "pre" -> pre = "";
+        case "ul", "ol" -> {
           lists.push(Objects.equals(name, "ol"));
           append("\n\n");
-          break;
-        case "li":
+        }
+        case "li" -> {
           if (pre == null && !out.endsWith("\n\n")) {
             out = out.replaceAll("\\s+$", "");
           }
           append(lists.isEmpty() || !lists.peek() ? "\n- " : "\n1. ");
-          break;
-        case "em":
-        case "i":
-          append("*");
-          break;
-        case "strong":
-        case "b":
-          append("**");
-          break;
-        default:
-          append(pre != null ? "" : escape(tree.toString()));
-          break;
+        }
+        case "em", "i" -> append("*");
+        case "strong", "b" -> append("**");
+        default -> append(pre != null ? "" : escape(tree.toString()));
       }
     }
 
     private void end(final String raw) {
       final String name = raw.toLowerCase(Locale.ROOT);
       switch (name) {
-        case "p":
-        case "li":
-        case "br":
-          break;
-        case "code":
-          append(pre != null ? "" : "`");
-          break;
-        case "pre":
+        case "p", "li", "br" -> {}
+        case "code" -> append(pre != null ? "" : "`");
+        case "pre" -> {
           if (pre != null) {
             final String block = dedent(pre);
             int longest = 0;
@@ -409,29 +353,20 @@ final class Docs {
             out += "\n\n" + fence + "\n" + block + "\n" + fence + "\n\n";
             pre = null;
           }
-          break;
-        case "ul":
-        case "ol":
+        }
+        case "ul", "ol" -> {
           if (!lists.isEmpty()) {
             lists.pop();
           }
           append("\n\n");
-          break;
-        case "em":
-        case "i":
-          append("*");
-          break;
-        case "strong":
-        case "b":
-          append("**");
-          break;
-        default:
-          append(pre != null ? "" : escape("</" + raw + ">"));
-          break;
+        }
+        case "em", "i" -> append("*");
+        case "strong", "b" -> append("**");
+        default -> append(pre != null ? "" : escape("</" + raw + ">"));
       }
     }
 
-    private String dedent(final String block) {
+    private static String dedent(final String block) {
       final String[] lines = block.replaceAll("^\\n+|\\s+$", "").split("\n", -1);
       int indent = Integer.MAX_VALUE;
       for (final String line : lines) {

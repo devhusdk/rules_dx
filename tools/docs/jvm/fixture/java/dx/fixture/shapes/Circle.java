@@ -75,7 +75,7 @@ public class Circle implements Shape {
     // Nothing to do.
   }
 
-  private double secret(double value) {
+  private static double secret(double value) {
     return value * value;
   }
 }

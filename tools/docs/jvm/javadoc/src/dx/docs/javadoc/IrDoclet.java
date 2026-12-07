@@ -178,37 +178,28 @@ public final class IrDoclet implements Doclet {
   private void emitMember(
       final DocletEnvironment environment, final TypeElement owner, final Element member) {
     switch (member.getKind()) {
-      case CLASS:
-      case INTERFACE:
-      case ENUM:
-      case ANNOTATION_TYPE:
-        type(environment, (TypeElement) member);
-        break;
-      case CONSTRUCTOR:
-      case METHOD:
-        emit(
-            member,
-            member.getKind() == ElementKind.CONSTRUCTOR ? "constructor" : "method",
-            Names.qualified(member),
-            names.overload((ExecutableElement) member),
-            executableSignature((ExecutableElement) member),
-            owner);
-        break;
-      case FIELD:
-      case ENUM_CONSTANT:
-        emit(
-            member,
-            fieldKind((VariableElement) member),
-            Names.qualified(member),
-            null,
-            fieldSignature((VariableElement) member),
-            owner);
-        break;
-      default:
+      case CLASS, INTERFACE, ENUM, ANNOTATION_TYPE -> type(environment, (TypeElement) member);
+      case CONSTRUCTOR, METHOD ->
+          emit(
+              member,
+              member.getKind() == ElementKind.CONSTRUCTOR ? "constructor" : "method",
+              Names.qualified(member),
+              names.overload((ExecutableElement) member),
+              executableSignature((ExecutableElement) member),
+              owner);
+      case FIELD, ENUM_CONSTANT ->
+          emit(
+              member,
+              fieldKind((VariableElement) member),
+              Names.qualified(member),
+              null,
+              fieldSignature((VariableElement) member),
+              owner);
+      default -> {
         if (Objects.equals(member.getKind().name(), "RECORD")) {
           type(environment, (TypeElement) member);
         }
-        break;
+      }
     }
   }
 
@@ -223,16 +214,12 @@ public final class IrDoclet implements Doclet {
   }
 
   private static String kindOf(final TypeElement element) {
-    switch (element.getKind()) {
-      case INTERFACE:
-        return "interface";
-      case ENUM:
-        return "enum";
-      case ANNOTATION_TYPE:
-        return "annotation";
-      default:
-        return Objects.equals(element.getKind().name(), "RECORD") ? "record" : "class";
-    }
+    return switch (element.getKind()) {
+      case INTERFACE -> "interface";
+      case ENUM -> "enum";
+      case ANNOTATION_TYPE -> "annotation";
+      default -> Objects.equals(element.getKind().name(), "RECORD") ? "record" : "class";
+    };
   }
 
   private static String fieldKind(final VariableElement element) {
@@ -277,8 +264,7 @@ public final class IrDoclet implements Doclet {
     final Docs.Doc doc = docs.of(element);
     final List<ApiRecordWriter.Param> params = new ArrayList<>();
     ApiRecordWriter.Returns returns = null;
-    if (element instanceof ExecutableElement) {
-      final ExecutableElement executable = (ExecutableElement) element;
+    if (element instanceof ExecutableElement executable) {
       params.addAll(parameters(executable, doc));
       returns = returnsOf(executable, doc);
     }
@@ -327,16 +313,15 @@ public final class IrDoclet implements Doclet {
       return null;
     }
     final Element parent = element.getEnclosingElement();
-    if (parent instanceof PackageElement && !((PackageElement) parent).isUnnamed()) {
-      return ((PackageElement) parent).getQualifiedName().toString();
+    if (parent instanceof PackageElement pack && !pack.isUnnamed()) {
+      return pack.getQualifiedName().toString();
     }
     return parent instanceof TypeElement ? Names.qualified(parent) : null;
   }
 
   private List<String> implementsOf(final Element element) {
     final List<String> implementsTypes = new ArrayList<>();
-    if (element instanceof TypeElement) {
-      final TypeElement type = (TypeElement) element;
+    if (element instanceof TypeElement type) {
       final TypeMirror superclass = type.getSuperclass();
       if (superclass.getKind() == TypeKind.DECLARED) {
         final String name = names.erasedQualified(superclass);
@@ -353,7 +338,7 @@ public final class IrDoclet implements Doclet {
     return implementsTypes;
   }
 
-  private String annotations(final Element element) {
+  private static String annotations(final Element element) {
     final StringBuilder out = new StringBuilder();
     for (final AnnotationMirror mirror : element.getAnnotationMirrors()) {
       final Element annotation = mirror.getAnnotationType().asElement();
@@ -366,6 +351,7 @@ public final class IrDoclet implements Doclet {
         }
       }
       if (documented) {
+        @SuppressWarnings("AnnotationMirrorToString") // the name is shortened below
         final String text = mirror.toString();
         final int open = text.indexOf('(');
         final String head = open < 0 ? text : text.substring(0, open);
@@ -376,7 +362,7 @@ public final class IrDoclet implements Doclet {
     return out.toString();
   }
 
-  private String modifiers(
+  private static String modifiers(
       final Element element, final List<String> allowed, final boolean inInterface) {
     final StringBuilder out = new StringBuilder();
     for (final String name : allowed) {
@@ -406,16 +392,12 @@ public final class IrDoclet implements Doclet {
   }
 
   private static String typeKeyword(final ElementKind kind) {
-    switch (kind) {
-      case INTERFACE:
-        return "interface";
-      case ENUM:
-        return "enum";
-      case ANNOTATION_TYPE:
-        return "@interface";
-      default:
-        return Objects.equals(kind.name(), "RECORD") ? "record" : "class";
-    }
+    return switch (kind) {
+      case INTERFACE -> "interface";
+      case ENUM -> "enum";
+      case ANNOTATION_TYPE -> "@interface";
+      default -> Objects.equals(kind.name(), "RECORD") ? "record" : "class";
+    };
   }
 
   private String typeSignature(final TypeElement element) {
@@ -523,11 +505,10 @@ public final class IrDoclet implements Doclet {
   }
 
   private static String literal(final Object value) {
-    if (value instanceof String) {
-      return stringLiteral((String) value);
+    if (value instanceof String string) {
+      return stringLiteral(string);
     }
-    if (value instanceof Character) {
-      final char ch = (Character) value;
+    if (value instanceof Character ch) {
       return ch == '\'' || ch == '\\'
           ? "'\\" + ch + "'"
           : ch < 0x20 ? String.format(Locale.ROOT, "'\\u%04x'", (int) ch) : "'" + ch + "'";
@@ -543,7 +524,8 @@ public final class IrDoclet implements Doclet {
 
   private static String stringLiteral(final String value) {
     final StringBuilder out = new StringBuilder("\"");
-    for (final char ch : value.toCharArray()) {
+    for (int index = 0; index < value.length(); index++) {
+      final char ch = value.charAt(index);
       if (ch == '"' || ch == '\\') {
         out.append('\\').append(ch);
       } else if (ch == '\n') {

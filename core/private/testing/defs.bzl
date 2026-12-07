@@ -329,8 +329,13 @@ def _analysis_test_impl(ctx):
         expected = ctx.attr.expected_observations
         if _target_is_windows(ctx) and ctx.attr.windows_expected_observations != "":
             expected = ctx.attr.windows_expected_observations
+        compared = [
+            line
+            for line in observed
+            if not any([line.startswith(prefix) for prefix in ctx.attr.ignored_observations])
+        ]
         records.append({
-            "actual": "\n".join(observed),
+            "actual": "\n".join(compared),
             "expected": expected.strip(),
             "kind": "equal",
             "name": "observations",
@@ -364,6 +369,9 @@ _common_attrs = {
     "windows_expected_observations": attr.string(
         doc = "Expected observation text used instead on Windows targets.",
         default = "",
+    ),
+    "ignored_observations": attr.string_list(
+        doc = "Observed lines starting with any of these prefixes are left out of the comparison.",
     ),
     "file_blocks": attr.label_keyed_string_dict(
         doc = "Map from file targets to JSON lists of multi-line blocks each file must contain.",
@@ -449,7 +457,7 @@ _MODES = {
     "unit": _starlark_unit_test,
 }
 
-def starlark_test(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
+def starlark_test(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", ignored_observations = [], file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
     """Instantiates one test target in the given mode."""
     if mode not in _MODES:
         fail("starlark_test: unknown mode '" + mode + "': want one of " +
@@ -461,13 +469,14 @@ def starlark_test(name, *, mode, checks = [], subjects = [], expected_observatio
         subjects = subjects,
         expected_observations = expected_observations,
         windows_expected_observations = windows_expected_observations,
+        ignored_observations = ignored_observations,
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
         **kwargs
     )
 
-def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
+def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", ignored_observations = [], file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
     """Instantiates the harness of starlark_test as a non-test executable."""
     if mode not in _BINARIES:
         fail("starlark_binary: unknown mode '" + mode + "': want one of " +
@@ -479,6 +488,7 @@ def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observat
         subjects = subjects,
         expected_observations = expected_observations,
         windows_expected_observations = windows_expected_observations,
+        ignored_observations = ignored_observations,
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},

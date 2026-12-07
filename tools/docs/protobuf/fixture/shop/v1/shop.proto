@@ -54,6 +54,6 @@ message WatchResponse {
 service ShopService {
   // Reads one order.
   rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
-  // Streams every change to one order.
-  rpc Watch(WatchRequest) returns (stream WatchResponse);
+  // Reads the latest change to one order.
+  rpc Watch(WatchRequest) returns (WatchResponse);
 }

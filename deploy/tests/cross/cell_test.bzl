@@ -12,5 +12,5 @@ def _link_impl(ctx):
 
 aarch64_link_test = platform_analysistest(
     _link_impl,
-    config_settings = {"//command_line_option:platforms": str(Label("//appimage:linux_arm64"))},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_arm64"))},
 )

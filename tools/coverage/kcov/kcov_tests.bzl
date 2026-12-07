@@ -53,11 +53,11 @@ def _platform_test(platform):
     )
 
 _linux_test = _platform_test("//tools/platforms:linux_x86_64")
-_zig_macos_test = _platform_test("//zig/private:kcov_macos_arm64")
+_zig_macos_test = _platform_test("//tools/platforms:macos_arm64")
 
 _PLATFORM_TESTS = {
     "//tools/platforms:linux_x86_64": _linux_test,
-    "//zig/private:kcov_macos_arm64": _zig_macos_test,
+    "//tools/platforms:macos_arm64": _zig_macos_test,
 }
 
 _off_test = platform_analysistest(
@@ -78,7 +78,7 @@ def dx_kcov_env_test(name, target, upstream, instrumented, linux_platform, other
     """
     _platform_rule(linux_platform)(name = name, size = "small", target_under_test = target, kcov = True, upstream_name = upstream, instrumented = instrumented, target_compatible_with = linux_host)
     for platform in other_platforms:
-        _platform_rule(platform)(name = name + "_" + Label(platform).name, size = "small", target_under_test = target, kcov = False, sancov = platform in sancov_platforms, upstream_name = upstream)
+        _platform_rule(platform)(name = name + "_kcov_" + Label(platform).name, size = "small", target_under_test = target, kcov = False, sancov = platform in sancov_platforms, upstream_name = upstream)
     _off_test(name = name + "_off", size = "small", target_under_test = target, kcov = False)
 
 def _no_kcov_probe_impl(ctx):

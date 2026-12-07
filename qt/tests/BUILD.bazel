@@ -86,7 +86,7 @@ platform_transition_binary(
     binary = ":probe",
     tags = ["manual"],
     target_compatible_with = _MACOS_ARM64,
-    target_platform = "//qt:macos_arm64",
+    target_platform = "//tools/platforms:macos_arm64",
 )
 
 cc_toolchain_binary(
@@ -357,7 +357,7 @@ platform_transition_binary(
     binary = ":gui_check",
     tags = ["manual"],
     target_compatible_with = _MACOS_ARM64,
-    target_platform = "//qt:macos_arm64",
+    target_platform = "//tools/platforms:macos_arm64",
 )
 
 cc_toolchain_binary(

@@ -49,8 +49,8 @@ IMAGE_RUNTIMES = {
 }
 
 IMAGE_PLATFORM_LABELS = {
-    "linux/amd64": "@rules_dx//deploy:linux_amd64",
-    "linux/arm64": "@rules_dx//deploy:linux_arm64",
+    "linux/amd64": "@rules_dx//tools/platforms:linux_x86_64",
+    "linux/arm64": "@rules_dx//tools/platforms:linux_arm64",
 }
 
 IMAGE_LABEL_PLATFORMS = {str(Label(label)): platform for platform, label in IMAGE_PLATFORM_LABELS.items()}

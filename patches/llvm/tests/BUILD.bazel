@@ -37,7 +37,7 @@ platform_transition_filegroup(
     name = "aarch64_builtins",
     srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
     target_compatible_with = ["@platforms//os:linux"],
-    target_platform = "//appimage:linux_arm64",
+    target_platform = "//tools/platforms:linux_arm64",
 )
 
 platform(

@@ -46,15 +46,6 @@ platform(
 )
 
 platform(
-    name = "macos_arm64",
-    constraint_values = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:macos",
-    ],
-    visibility = ["//visibility:public"],
-)
-
-platform(
     name = "windows_arm64",
     constraint_values = [
         "@llvm//constraints/windows/abi:msvc",

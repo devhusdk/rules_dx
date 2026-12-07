@@ -35,7 +35,7 @@ def _unit_checks():
         expect_equal("host cell linux x86_64", qt_host_cell(["@platforms//os:linux", "@platforms//cpu:x86_64"]), "linux_x86_64"),
         expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:macos"]), "macos_arm64"),
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
-        expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//qt:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")]), [str(Label("//qt:macos_arm64"))]),
+        expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")]), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label("//qt:linux_arm64")]), []),
         expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
         expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),

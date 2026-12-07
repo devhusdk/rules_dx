@@ -35,7 +35,7 @@ def _missing_tools_impl(ctx):
 _missing_tools_test = platform_analysistest(
     _missing_tools_impl,
     expect_failure = True,
-    config_settings = {"//command_line_option:platforms": str(Label("//appimage:linux_riscv64"))},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_riscv64"))},
 )
 
 def _make(platform):
@@ -51,7 +51,7 @@ def _make(platform):
     )
 
 _linux_x86_64_test = _make("//tools/platforms:linux_x86_64")
-_linux_riscv64_test = _make("//appimage:linux_riscv64")
+_linux_riscv64_test = _make("//tools/platforms:linux_riscv64")
 
 def rustfmt_platform_tests(name, size):
     """Declares the format aspect and missing-toolchain analysis tests for linux_x86_64 and linux_riscv64."""

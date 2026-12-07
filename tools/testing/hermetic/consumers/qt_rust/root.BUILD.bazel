@@ -5,7 +5,7 @@ platform(
 
 platform(
     name = "qt_macos_arm64",
-    parents = ["@rules_dx//qt:macos_arm64"],
+    parents = ["@rules_dx//tools/platforms:macos_arm64"],
 )
 
 platform(

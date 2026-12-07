@@ -27,15 +27,15 @@ oci_image_from_binary(
 oci_deploy(
     name = "publish",
     image_tar = ":image",
-    platform = "//deploy:linux_amd64",
+    platform = "//tools/platforms:linux_x86_64",
 )
 
 oci_image_from_binary(
     name = "image_multi",
     binary = ":hello",
     platforms = [
-        "//deploy:linux_amd64",
-        "//deploy:linux_arm64",
+        "//tools/platforms:linux_x86_64",
+        "//tools/platforms:linux_arm64",
     ],
 )
 

@@ -242,7 +242,7 @@ def build_script_compiler_tests(name, target):
 
 cross_build_script_tool_inputs_test = platform_analysistest(
     _tool_inputs_test_impl,
-    config_settings = {"//command_line_option:platforms": str(Label("@rules_dx//appimage:linux_arm64")), _COMPILER: "llvm"},
+    config_settings = {"//command_line_option:platforms": str(Label("@rules_dx//tools/platforms:linux_arm64")), _COMPILER: "llvm"},
 )
 
 def _cross_gcc_impl(ctx):
@@ -279,7 +279,7 @@ def _cross_llvm_impl(ctx):
         asserts.false(env, "dx_gcc" in value, "{} is GCC under llvm: {}".format(name, value))
     return analysistest.end(env)
 
-_CROSS = {"//command_line_option:platforms": str(Label("@rules_dx//appimage:linux_arm64"))}
+_CROSS = {"//command_line_option:platforms": str(Label("@rules_dx//tools/platforms:linux_arm64"))}
 _cross_gcc_test = platform_analysistest(_cross_gcc_impl, config_settings = dict(_CROSS, **{
     _COMPILER: "gcc",
     "//command_line_option:experimental_propagate_custom_flag": [_COMPILER, _TOOLCHAINS],

@@ -290,15 +290,14 @@ hub_exec_probe = rule(
     },
 )
 
+def _platform_label(platform):
+    """Returns the shared platform label with the same constraints as the artifact platform."""
+    return "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows_") else "")
+
 def hub_selection_tests(name):
     """Declares the standalone tool artifact selection tests."""
     for platform in ARTIFACT_PLATFORMS:
         constraint_values = [_CONSTRAINT_LABELS[attr] for attr in PLATFORM_CONSTRAINTS[platform]]
-        native.platform(
-            name = "platform_" + platform,
-            constraint_values = constraint_values,
-            visibility = ["//visibility:public"],
-        )
         native.config_setting(
             name = platform,
             constraint_values = constraint_values,
@@ -315,7 +314,7 @@ def hub_selection_tests(name):
                 branch = ":" + fixture + "_" + _FIXTURE_TOOL,
                 expected = "@" + resolved[platform] + "//:tool",
                 platform = platform,
-                platform_target = ":platform_" + platform,
+                platform_target = _platform_label(platform),
             )
             subjects.append(":" + probe)
     _selection_fixture("host", _HOSTS)
@@ -329,7 +328,7 @@ def hub_selection_tests(name):
         expected = "@" + _HOSTS[_FIXTURE_TOOL]["windows_x86_64"] + "//:tool",
         middle = ":exec_middle",
         platform = "windows_x86_64",
-        platform_target = ":platform_windows_x86_64",
+        platform_target = _platform_label("windows_x86_64"),
         target = ":host_" + _FIXTURE_TOOL,
     )
     subjects.append(":complete_" + _FIXTURE_TOOL + "_exec_windows")

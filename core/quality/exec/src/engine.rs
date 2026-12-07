@@ -5,7 +5,7 @@ use crate::schema::{
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::spawn::{self, Output};
-use crate::{expanded, launcher, quoted_parent_dirs, tokenized, wrapper};
+use crate::{Root, expanded, launcher, quoted_parent_dirs, scrubbed, tokenized, wrapper};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -47,6 +47,13 @@ struct Engine<'plan> {
 struct Session {
     live: Vec<String>,
     scratch: Scratch,
+}
+
+struct Spawned {
+    args: Vec<String>,
+    out: Output,
+    real_dirs: Vec<String>,
+    tmp_dir: Option<String>,
 }
 
 impl Engine<'_> {
@@ -92,20 +99,22 @@ impl Engine<'_> {
         Ok(batches)
     }
 
-    /// Reads the files a command's outputs name that the spawn left behind, tokenized like the standard output; a file it did not write is absent from the capture, so a parser sees the same missing file the full runner does.
+    /// Reads the files a command's outputs name that the spawn left behind, under their tokenized paths; a file it did not write is absent from the capture, so a parser sees the same missing file the full runner does.
     fn captured(
         tool: &str,
         command: &Command,
         root: &str,
         exec_root: &str,
+        roots: &[Root<'_>],
     ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
         let mut files = BTreeMap::new();
         for template in &command.outputs {
             let path = expanded(template, root, exec_root);
             match fs::read(&path) {
                 Ok(bytes) => {
-                    let _unused =
-                        files.insert(path.replace(root, SCRATCH), tokenized(&bytes, root));
+                    let name =
+                        String::from_utf8_lossy(&tokenized(path.as_bytes(), roots)).into_owned();
+                    let _unused = files.insert(name, bytes);
                 }
                 Err(err) if err.kind() == io::ErrorKind::NotFound => {}
                 Err(err) => return Err(failed(tool, format!("read output {path}: {err}"))),
@@ -405,20 +414,27 @@ impl Engine<'_> {
     }
 
     fn record(
-        args: Vec<String>,
-        out: &Output,
-        files: BTreeMap<String, Vec<u8>>,
+        tool: &str,
+        command: &Command,
+        spawned: Spawned,
         root: &str,
+        exec_root: &str,
         optional: bool,
-    ) -> Run {
-        Run {
-            args,
-            code: out.code,
-            files,
+    ) -> Result<Run, ExecError> {
+        let roots = spawned.roots(root, exec_root);
+        let files = Self::captured(tool, command, root, exec_root, &roots)?;
+        let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
+        Ok(Run {
+            code: spawned.out.code,
+            files: files
+                .into_iter()
+                .map(|(path, bytes)| (path, fixed(&bytes)))
+                .collect(),
             optional,
-            stderr: tokenized(&out.stderr, root),
-            stdout: tokenized(&out.stdout, root),
-        }
+            stderr: fixed(&spawned.out.stderr),
+            stdout: fixed(&spawned.out.stdout),
+            args: spawned.args,
+        })
     }
 
     /// Runs a step over the manifest documents of an earlier step's output, once for the files the stage owns and once for each other file; returns whether every spawn exited 0.
@@ -451,16 +467,16 @@ impl Engine<'_> {
                 write_made(tool, &path, text.as_bytes())?;
                 paths.push(path);
             }
-            let (args, out) = self.spawn(tool, &step.command, scratch, &paths)?;
-            passed &= out.code == Some(0i32);
-            let outputs = Self::captured(tool, &step.command, root, &exec_root)?;
+            let spawned = self.spawn(tool, &step.command, scratch, &paths)?;
+            passed &= spawned.out.code == Some(0i32);
             runs.push(Self::record(
-                args,
-                &out,
-                outputs,
+                tool,
+                &step.command,
+                spawned,
                 root,
+                &exec_root,
                 optional || step.optional,
-            ));
+            )?);
         }
         Ok(passed)
     }
@@ -526,7 +542,7 @@ impl Engine<'_> {
         command: &Command,
         scratch: &Scratch,
         files: &[String],
-    ) -> Result<(Vec<String>, Output), ExecError> {
+    ) -> Result<Spawned, ExecError> {
         let root = utf8_root(scratch)?;
         let argv = self.expand(command, root, files)?;
         if cfg!(windows)
@@ -607,13 +623,19 @@ impl Engine<'_> {
         }
         let out = spawn::run(&os_argv, &cwd, &env, self.timeout)
             .map_err(|err| failed(tool, format!("spawn: {err}")))?;
-        drop(short_tmp);
+        let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
+        let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);
         let recorded = argv
             .iter()
             .skip(1)
             .map(|arg| arg.replace(root, SCRATCH).replace(&exec_root, EXECROOT))
             .collect();
-        Ok((recorded, out))
+        Ok(Spawned {
+            args: recorded,
+            out,
+            real_dirs,
+            tmp_dir,
+        })
     }
 
     /// Runs the fix over a batch, `names` being the workspace paths of `files`; each group runs on the batch files it names and the batch is accepted only when every spawn is.
@@ -651,7 +673,7 @@ impl Engine<'_> {
         session: &Session,
         files: &[String],
     ) -> Result<bool, ExecError> {
-        let (_args, out) = self.spawn(tool, command, &session.scratch, files)?;
+        let out = self.spawn(tool, command, &session.scratch, files)?.out;
         if let Some(line) = crash_line(&fix.crash, &out.stderr) {
             return Err(failed(tool, format!("fixer crashed: {line}")));
         }
@@ -723,20 +745,24 @@ impl Engine<'_> {
                 failing |= !passed;
                 continue;
             }
-            let (args, out) = self.spawn(tool, &step.command, scratch, files)?;
-            passed = out.code == Some(0i32);
+            let spawned = self.spawn(tool, &step.command, scratch, files)?;
+            passed = spawned.out.code == Some(0i32);
             failing |= !passed;
             if let Some(template) = step.stdout_to.as_ref().filter(|_| passed) {
-                write_made(tool, &expanded(template, root, &exec_root), &out.stdout)?;
+                write_made(
+                    tool,
+                    &expanded(template, root, &exec_root),
+                    &spawned.out.stdout,
+                )?;
             }
-            let outputs = Self::captured(tool, &step.command, root, &exec_root)?;
             runs.push(Self::record(
-                args,
-                &out,
-                outputs,
+                tool,
+                &step.command,
+                spawned,
                 root,
+                &exec_root,
                 optional || step.optional,
-            ));
+            )?);
         }
         Ok(failing)
     }
@@ -777,6 +803,15 @@ impl Engine<'_> {
             .map_err(|err| failed(tool, format!("path tool {}: {err}", helper.name)))?;
         }
         Ok(dir)
+    }
+}
+
+impl Spawned {
+    fn roots<'text>(&'text self, scratch: &'text str, exec_root: &'text str) -> Vec<Root<'text>> {
+        let mut roots = vec![Root::scratch(scratch), Root::execroot(exec_root)];
+        roots.extend(self.real_dirs.iter().map(|dir| Root::execroot(dir)));
+        roots.extend(self.tmp_dir.as_deref().map(Root::short_tmp));
+        roots
     }
 }
 
@@ -876,6 +911,64 @@ fn glob(pattern: &[char], text: &[char]) -> bool {
 
 fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {
     ExecError(format!("{tool}: {detail}"))
+}
+
+fn real_roots(
+    exec_root: &Path,
+    command: &Command,
+    argv: &[String],
+    scratch: &str,
+    exec_text: &str,
+) -> Vec<String> {
+    let named: Vec<String> = command
+        .resolve_args
+        .iter()
+        .map(|template| expanded(template, scratch, exec_text))
+        .collect();
+    let planned = argv
+        .first()
+        .into_iter()
+        .chain(command.path_tools.iter().map(|helper| &helper.binary))
+        .chain(&named);
+    let tail: PathBuf = exec_root
+        .components()
+        .rev()
+        .take(2)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let mut dirs = Vec::new();
+    let mut found = |dir: &Path| {
+        if dir != exec_root
+            && let Some(text) = dir.to_str()
+            && !dirs.iter().any(|known| known == text)
+        {
+            dirs.push(text.to_owned());
+        }
+    };
+    if let Ok(canonical) = fs::canonicalize(exec_root) {
+        found(&without_verbatim(canonical));
+    }
+    for path in planned {
+        let rel = Path::new(path)
+            .strip_prefix(exec_root)
+            .unwrap_or_else(|_| Path::new(path));
+        if rel.is_absolute() || rel.as_os_str().is_empty() {
+            continue;
+        }
+        let Ok(resolved) = fs::canonicalize(exec_root.join(rel)) else {
+            continue;
+        };
+        let canonical = without_verbatim(resolved);
+        if canonical.ends_with(rel)
+            && let Some(dir) = canonical.ancestors().nth(rel.components().count())
+            && dir.ends_with(&tail)
+        {
+            found(dir);
+        }
+    }
+    dirs
 }
 
 fn utf8_root(scratch: &Scratch) -> Result<&str, ExecError> {

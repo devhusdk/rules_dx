@@ -1,7 +1,13 @@
 #include <stdio.h>
 
+#include "known.h"
+
 #ifdef DX_PRINT_RVA
-extern char __ImageBase;
+#include <windows.h>
+
+#include <libloaderapi.h>
+#include <minwindef.h>
+#include <stdint.h>
 #endif
 
 __attribute__((noinline)) int dx_known_function(int value) {
@@ -13,8 +19,9 @@ int main(void) {
   enum { kSample = 6 };
   printf("%d\n", dx_known_function(kSample));
 #ifdef DX_PRINT_RVA
+  const HMODULE base = GetModuleHandleW(NULL);
   printf("%lld\n",
-         (long long)((char *)&dx_known_function - (char *)&__ImageBase));
+         (long long)((uintptr_t)&dx_known_function - (uintptr_t)base));
 #endif
   return 0;
 }

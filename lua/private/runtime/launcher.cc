@@ -21,10 +21,12 @@ namespace {
 using rules_cc::cc::runfiles::Runfiles;
 
 constexpr std::string_view kEntrySuffix = ".luaentry";
-constexpr std::string_view kModulesKey = "dx.lua.modules";
-constexpr std::string_view kContextKey = "dx.lua.context";
-constexpr std::string_view kCoverageModule = "dx_coverage";
+constexpr const char *kModulesKey = "dx.lua.modules";
+constexpr const char *kContextKey = "dx.lua.context";
+constexpr const char *kCoverageModule = "dx_coverage";
 constexpr size_t kExeSuffixLength = 4;
+// LUA_GLIBK through LUA_UTF8LIBK: the low ten bits.
+constexpr int kAllLibs = 0x3FF;
 
 struct Entry {
   std::string main;
@@ -115,7 +117,7 @@ Entry LoadEntry(const std::string &argv0) {
 }
 
 Context *GetContext(lua_State *state) {
-  lua_getfield(state, LUA_REGISTRYINDEX, kContextKey.data());
+  lua_getfield(state, LUA_REGISTRYINDEX, kContextKey);
   auto *context = static_cast<Context *>(lua_touserdata(state, -1));
   lua_pop(state, 1);
   return context;
@@ -137,7 +139,7 @@ int PushMessage(lua_State *state, const std::string &message) {
 
 int MapSearcher(lua_State *state) {
   const char *name = luaL_checkstring(state, 1);
-  lua_getfield(state, LUA_REGISTRYINDEX, kModulesKey.data());
+  lua_getfield(state, LUA_REGISTRYINDEX, kModulesKey);
   lua_getfield(state, -1, name);
   if (lua_isnil(state, -1)) {
     return PushMessage(state, std::string("no module '") + name +
@@ -174,7 +176,7 @@ int RunfilesSources(lua_State *state) {
   lua_newtable(state);
   lua_pushstring(state, GetContext(state)->main.c_str());
   lua_rawseti(state, -2, 1);
-  lua_getfield(state, LUA_REGISTRYINDEX, kModulesKey.data());
+  lua_getfield(state, LUA_REGISTRYINDEX, kModulesKey);
   lua_Integer next = 2;
   lua_pushnil(state);
   while (lua_next(state, -2) != 0) {
@@ -195,14 +197,14 @@ int OpenRunfiles(lua_State *state) {
 
 void ConfigurePackage(lua_State *state, const Entry &entry, Context *context) {
   lua_pushlightuserdata(state, context);
-  lua_setfield(state, LUA_REGISTRYINDEX, kContextKey.data());
+  lua_setfield(state, LUA_REGISTRYINDEX, kContextKey);
 
   lua_newtable(state);
   for (const auto &[module, rlocation] : entry.modules) {
     lua_pushstring(state, rlocation.c_str());
     lua_setfield(state, -2, module.c_str());
   }
-  lua_setfield(state, LUA_REGISTRYINDEX, kModulesKey.data());
+  lua_setfield(state, LUA_REGISTRYINDEX, kModulesKey);
 
   lua_getglobal(state, "package");
   lua_pushstring(state, "");
@@ -257,7 +259,7 @@ void SetArgs(lua_State *state, const std::string &script,
 
 bool StartCoverage(lua_State *state) {
   lua_getglobal(state, "require");
-  lua_pushstring(state, kCoverageModule.data());
+  lua_pushstring(state, kCoverageModule);
   return lua_pcall(state, 1, 0, 0) == LUA_OK;
 }
 
@@ -266,7 +268,7 @@ void ReportError(lua_State *state) {
   lua_close(state);
 }
 
-int Run(int argc, char **argv) {
+int Run(int argc, const char *const *argv) {
   if (argc < 1 || argv[0] == nullptr || argv[0][0] == '\0') {
     Die("argv[0] is empty");
   }
@@ -296,7 +298,7 @@ int Run(int argc, char **argv) {
   // docs/cli/commands/build-test-coverage.md
   lua_pushboolean(state, 1);
   lua_setfield(state, LUA_REGISTRYINDEX, "LUA_NOENV");
-  luaL_openlibs(state);
+  luaL_openselectedlibs(state, kAllLibs, 0);
   ConfigurePackage(state, entry, &context);
   SetArgs(state, script, argv, argc);
   if (entry.modules.count(std::string(kCoverageModule)) != 0 &&
@@ -325,12 +327,13 @@ int Run(int argc, char **argv) {
 
 } // namespace
 
-int main(int argc, char **argv) {
+int main(int argc, char *const *argv) {
   try {
     return Run(argc, argv);
   } catch (const std::exception &failure) {
-    Die(failure.what());
+    std::cerr << "lua: " << failure.what() << '\n';
   } catch (...) {
-    Die("unknown failure");
+    std::cerr << "lua: unknown failure\n";
   }
+  return 1;
 }

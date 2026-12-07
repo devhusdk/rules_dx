@@ -8,7 +8,9 @@ use crate::schema::{
 use crate::scratch::Scratch;
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
-use crate::{detokenized, execute, launcher, quoted_parent_dirs, run_cli, spawn, tokenized};
+use crate::{
+    Root, detokenized, execute, launcher, quoted_parent_dirs, run_cli, scrubbed, spawn, tokenized,
+};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use std::env;
@@ -27,6 +29,14 @@ const SOCKET_PATH_LIMIT: usize = 104;
 #[cfg(unix)]
 /// A plugin socket name under a temp dir, such as tflint's `plugin123456789`.
 const SOCKET_NAME: &str = "/plugin1234567890123";
+
+type TokenCase<'case> = (
+    &'case [Root<'case>],
+    &'case [Root<'case>],
+    &'case str,
+    &'case str,
+    &'case str,
+);
 
 fn fake_tool() -> String {
     let rel = env::var("DX_FAKE_TOOL").expect("DX_FAKE_TOOL");
@@ -61,6 +71,7 @@ fn command(mode: &str) -> Command {
         outputs: Vec::new(),
         path_tools: Vec::new(),
         runfiles: Runfiles::None,
+        scrub: Vec::new(),
         short_tmp: false,
         resolve_program: false,
         resolve_args: Vec::new(),
@@ -193,19 +204,22 @@ fn env_templates_expand_the_exec_root() {
     let root = temp("env_execroot");
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![fake_tool(), "env".to_owned(), "TEXMFCNF".to_owned()]);
-    check.env.push((
-        "TEXMFCNF".to_owned(),
-        format!("{EXECROOT}{MAIN_SEPARATOR}tex{MAIN_SEPARATOR}web2c"),
-    ));
-    only.checks = vec![step(check)];
+    let web2c = format!("{EXECROOT}{MAIN_SEPARATOR}tex{MAIN_SEPARATOR}web2c");
+    check.env.push(("TEXMFCNF".to_owned(), web2c.clone()));
+    let mut printing = step(check);
+    printing.stdout_to = Some(format!("{EXECROOT}{MAIN_SEPARATOR}printed.txt"));
+    only.checks = vec![printing];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
     };
     assert_eq!(
-        String::from_utf8_lossy(&run.stdout).trim_end(),
+        fs::read_to_string(root.join("printed.txt"))
+            .expect("printed")
+            .trim_end(),
         root.join("tex").join("web2c").to_str().expect("utf8")
     );
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim_end(), web2c);
 }
 
 #[test]
@@ -222,15 +236,8 @@ fn argv_templates_expand_the_exec_root() {
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
     };
-    let probe = root.join("probe.toml");
-    let probe = probe.to_str().expect("utf8");
-    assert_eq!(
-        run.args,
-        vec![
-            "check".to_owned(),
-            format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml")
-        ]
-    );
+    let probe = format!("{EXECROOT}{MAIN_SEPARATOR}probe.toml");
+    assert_eq!(run.args, vec!["check".to_owned(), probe.clone()]);
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
         format!("{probe}: lower\n")
@@ -798,7 +805,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 18");
+    assert_eq!(older.0, "schema_version 6 is not 19");
 }
 
 #[test]
@@ -859,9 +866,10 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
+    let under = tree.strip_prefix(&root).expect("under the exec root");
     assert_eq!(
         String::from_utf8_lossy(&run.stdout).trim_end(),
-        tree.to_str().expect("utf8")
+        Path::new(EXECROOT).join(under).to_str().expect("utf8")
     );
 }
 
@@ -890,9 +898,10 @@ fn an_own_if_present_command_points_the_program_at_its_manifest() {
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
+    let under = manifest.strip_prefix(&root).expect("under the exec root");
     assert_eq!(
         String::from_utf8_lossy(&run.stdout).trim_end(),
-        manifest.to_str().expect("utf8")
+        Path::new(EXECROOT).join(under).to_str().expect("utf8")
     );
 }
 
@@ -1043,22 +1052,6 @@ fn cli_writes_the_capture() {
     assert_eq!(capture.runs.len(), 1usize);
     assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);
     assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
-}
-
-#[test]
-fn output_tokenizes_a_windows_root_raw_and_json_escaped() {
-    let root = "C:\\s\\dx-scratch-1";
-    let output = br#"raw C:\s\dx-scratch-1\a.php json "C:\\s\\dx-scratch-1\\a.php""#;
-    let tokens = tokenized(output, root);
-    assert_eq!(
-        String::from_utf8_lossy(&tokens),
-        r#"raw ${scratch}\a.php json "${scratch_json}\\a.php""#
-    );
-    assert_eq!(detokenized(&tokens, root), output);
-    assert_eq!(
-        tokenized(b"/tmp/x/a /tmp/x", "/tmp/x"),
-        b"${scratch}/a ${scratch}"
-    );
 }
 
 #[test]
@@ -1442,21 +1435,6 @@ fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
     );
 }
 
-#[test]
-fn output_tokenizes_the_forward_slash_form_of_a_windows_root() {
-    let root = "C:\\s\\dx-scratch-1";
-    let output = b"flatc C:/s/dx-scratch-1/schema/a.fbs: C:/s/dx-scratch-1/schema/b.fbs";
-    let tokens = tokenized(output, root);
-    assert_eq!(
-        String::from_utf8_lossy(&tokens),
-        "flatc ${scratch}/schema/a.fbs: ${scratch}/schema/b.fbs"
-    );
-    assert_eq!(
-        detokenized(&tokens, root),
-        b"flatc C:\\s\\dx-scratch-1/schema/a.fbs: C:\\s\\dx-scratch-1/schema/b.fbs"
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn a_resolve_program_command_spawns_the_canonical_path() {
@@ -1545,12 +1523,15 @@ fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
     check.short_tmp = true;
-    only.checks = vec![step(check)];
+    let mut printing = step(check);
+    printing.stdout_to = Some(format!("{EXECROOT}/printed.txt"));
+    only.checks = vec![printing];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    let [ref run] = *capture.runs.as_slice() else {
-        panic!("one run")
-    };
-    let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
+    assert_eq!(capture.runs.len(), 1usize);
+    let printed = fs::read_to_string(root.join("printed.txt"))
+        .expect("printed")
+        .trim_end()
+        .to_owned();
     let dir = Path::new(&printed);
     assert!(
         dir.file_name()
@@ -1581,17 +1562,260 @@ fn a_short_tmp_dir_is_private() {
 }
 
 #[test]
-fn output_tokenizes_a_root_whose_slashes_a_json_writer_escaped() {
-    let root = "/tmp/dx-scratch-1";
-    let output =
-        br#"{"files":{"\/tmp\/dx-scratch-1\/a.php":{}},"plain":"/tmp/dx-scratch-1/a.php"}"#;
-    let tokens = tokenized(output, root);
+fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_replay() {
+    let windows = [
+        Root::scratch(r"C:\s\dx-scratch-1"),
+        Root::execroot(r"C:\e\execroot\_main"),
+    ];
+    let windows_replay = [Root::scratch(r"D:\t\dx-scratch-9"), Root::execroot(r"D:\x")];
+    let unix = [
+        Root::execroot("/e/execroot/_main"),
+        Root::scratch("/e/execroot/_main/tmp/dx-scratch-1"),
+        Root::execroot("/b/execroot/_main"),
+        Root::short_tmp("/tmp/dxtmp-1"),
+    ];
+    let unix_replay = [
+        Root::scratch("/w/dx-scratch-7"),
+        Root::execroot("/x"),
+        Root::short_tmp("/t"),
+    ];
+    let cases: [TokenCase<'_>; 10] = [
+        (
+            &windows,
+            &windows_replay,
+            r#"raw C:\s\dx-scratch-1\a.php json "C:\\s\\dx-scratch-1\\a.php""#,
+            r#"raw ${scratch}\a.php json "${scratch_json}\\a.php""#,
+            r#"raw D:\t\dx-scratch-9\a.php json "D:\\t\\dx-scratch-9\\a.php""#,
+        ),
+        (
+            &windows,
+            &windows_replay,
+            "flatc C:/s/dx-scratch-1/a.fbs c:/s/dx-scratch-1/b.fbs",
+            "flatc ${scratch}/a.fbs ${scratch}/b.fbs",
+            r"flatc D:\t\dx-scratch-9/a.fbs D:\t\dx-scratch-9/b.fbs",
+        ),
+        (
+            &windows,
+            &windows_replay,
+            r"at \\?\C:\e\execroot\_main\x.cs and \\?\c:\e\execroot\_main\y.cs and c:\e\execroot\_main",
+            r"at ${execroot}\x.cs and ${execroot}\y.cs and ${execroot}",
+            r"at D:\x\x.cs and D:\x\y.cs and D:\x",
+        ),
+        (
+            &windows,
+            &windows_replay,
+            r#"{"uri":"C:\/e\/execroot\/_main\/x.cs"}"#,
+            r#"{"uri":"${execroot_json_slashes}\/x.cs"}"#,
+            r#"{"uri":"D:\\x\/x.cs"}"#,
+        ),
+        (
+            &unix,
+            &unix_replay,
+            r#"{"files":{"\/e\/execroot\/_main\/tmp\/dx-scratch-1\/a.php":{}},"plain":"/e/execroot/_main/tmp/dx-scratch-1/a.php"}"#,
+            r#"{"files":{"${scratch_json_slashes}\/a.php":{}},"plain":"${scratch}/a.php"}"#,
+            r#"{"files":{"\/w\/dx-scratch-7\/a.php":{}},"plain":"/w/dx-scratch-7/a.php"}"#,
+        ),
+        (
+            &unix,
+            &unix_replay,
+            "/e/execroot/_main/a.cc /b/execroot/_main/bazel-out/x.jar",
+            "${execroot}/a.cc ${execroot}/bazel-out/x.jar",
+            "/x/a.cc /x/bazel-out/x.jar",
+        ),
+        (
+            &unix,
+            &unix_replay,
+            "socket /tmp/dxtmp-1/plugin1 /tmp/x/a /tmp/x",
+            "socket ${short_tmp}/plugin1 /tmp/x/a /tmp/x",
+            "socket /t/plugin1 /tmp/x/a /tmp/x",
+        ),
+        (
+            &unix,
+            &unix_replay,
+            "no root here",
+            "no root here",
+            "no root here",
+        ),
+        (
+            &unix,
+            &unix_replay,
+            "/e/execroot/_main2/a /b/execroot/_mainline:/tmp/dxtmp-10 /b/execroot/_main:/tmp/dxtmp-1",
+            "/e/execroot/_main2/a /b/execroot/_mainline:/tmp/dxtmp-10 ${execroot}:${short_tmp}",
+            "/e/execroot/_main2/a /b/execroot/_mainline:/tmp/dxtmp-10 /x:/t",
+        ),
+        (
+            &[],
+            &[],
+            "/e/execroot/_main",
+            "/e/execroot/_main",
+            "/e/execroot/_main",
+        ),
+    ];
+    for (roots, replay, output, tokens, restored) in cases {
+        let got = tokenized(output.as_bytes(), roots);
+        assert_eq!(String::from_utf8_lossy(&got), tokens, "{output}");
+        assert_eq!(
+            String::from_utf8_lossy(&detokenized(&got, replay)),
+            restored,
+            "{output}"
+        );
+    }
+}
+
+#[test]
+fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
+    let cases: [(&str, &str, &str); 9] = [
+        (
+            r#""duration":#"#,
+            r#"{"duration":1002521,"errors":0}"#,
+            r#"{"duration":0,"errors":0}"#,
+        ),
+        (
+            "#/#/# #:#:# ",
+            "2026/12/07 06:56:21 Using output mode: json\n2026/12/07 06:56:22 done",
+            "0/0/0 0:0:0 Using output mode: json\n0/0/0 0:0:0 done",
+        ),
+        (
+            r#"time="*""#,
+            r#"time="2026-12-07T06:56:22Z" level=fatal"#,
+            r#"time="" level=fatal"#,
+        ),
+        (
+            "in #.# seconds",
+            "Formatted 1 file (1 changed) in 0.01 seconds.",
+            "Formatted 1 file (1 changed) in 0.0 seconds.",
+        ),
+        (
+            r#""ReportID": "*""#,
+            "  \"ReportID\": \"01a24f49-f182\",\n",
+            "  \"ReportID\": \"\",\n",
+        ),
+        (
+            "validated in #ms",
+            "a.yaml: validated in 20ms\nb.yaml: validated in ms",
+            "a.yaml: validated in 0ms\nb.yaml: validated in ms",
+        ),
+        ("x*", "xab\nxc", "x\nx"),
+        ("", "kept", "kept"),
+        ("#", "kept", "kept"),
+    ];
+    for (pattern, output, fixed) in cases {
+        assert_eq!(
+            String::from_utf8_lossy(&scrubbed(output.as_bytes(), &[pattern.to_owned()])),
+            fixed,
+            "{pattern}"
+        );
+    }
+    let root = temp("scrub");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        "a.yaml: validated in 20ms".to_owned(),
+    ]);
+    check.scrub = vec!["validated in #ms".to_owned()];
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     assert_eq!(
-        String::from_utf8_lossy(&tokens),
-        r#"{"files":{"${scratch_json_slashes}\/a.php":{}},"plain":"${scratch}/a.php"}"#
+        String::from_utf8_lossy(&capture.runs[0].stdout),
+        "a.yaml: validated in 0ms\n"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_capture_names_the_exec_root_its_real_copy_and_the_short_tmp_only_by_token() {
+    let root = temp("capture-roots");
+    let exec_root = root.join("sandbox/1/execroot/_main");
+    let real = root.join("out/execroot/_main");
+    for dir in [&exec_root, &real] {
+        fs::create_dir_all(dir.join("bin")).expect("bin");
+    }
+    spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join("tool"))
+        .expect("copy tool");
+    symlink(
+        real.join("bin").join("tool"),
+        exec_root.join("bin").join("tool"),
+    )
+    .expect("symlink");
+    let parent = root.join("scratch");
+    fs::create_dir_all(&parent).expect("scratch parent");
+    let tool = format!("{EXECROOT}/bin/tool");
+    let mut argv0 = running(vec![tool.clone(), "argv0".to_owned()]);
+    argv0.resolve_program = true;
+    let echo = running(vec![
+        tool.clone(),
+        "echo".to_owned(),
+        exec_root.join("data").to_str().expect("utf8").to_owned(),
+    ]);
+    let mut short = running(vec![tool, "env".to_owned(), "TMPDIR".to_owned()]);
+    short.short_tmp = true;
+    let mut only = stage(&["a.toml"], None);
+    only.checks = [argv0, echo, short]
+        .into_iter()
+        .enumerate()
+        .map(|(at, check)| Step {
+            stdout_to: Some(format!("{SCRATCH_PARENT}/printed-{at}.txt")),
+            ..step(check)
+        })
+        .collect();
+    let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+    let capture = execute(&planned, &exec_root, &parent, Duration::from_secs(60)).expect("execute");
+    let printed: Vec<String> = (0..3usize)
+        .map(|at| {
+            fs::read_to_string(parent.join(format!("printed-{at}.txt")))
+                .expect("printed")
+                .trim_end()
+                .to_owned()
+        })
+        .collect();
     assert_eq!(
-        detokenized(&tokens, "/work/dx-scratch-7"),
-        br#"{"files":{"\/work\/dx-scratch-7\/a.php":{}},"plain":"/work/dx-scratch-7/a.php"}"#
+        printed[0],
+        real.join("bin").join("tool").to_str().expect("utf8")
+    );
+    assert_eq!(printed[1], exec_root.join("data").to_str().expect("utf8"));
+    assert!(printed[2].contains(SHORT_PREFIX), "{}", printed[2]);
+    let stdout: Vec<String> = capture
+        .runs
+        .iter()
+        .map(|run| String::from_utf8_lossy(&run.stdout).trim_end().to_owned())
+        .collect();
+    assert_eq!(
+        stdout,
+        ["${execroot}/bin/tool", "${execroot}/data", "${short_tmp}"]
+    );
+    let json = capture.to_json();
+    assert!(!json.contains(root.to_str().expect("utf8")), "{json}");
+    assert!(!json.contains(SHORT_PREFIX), "{json}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
+    let root = temp("external-tool");
+    let exec_root = root.join("sandbox/1/execroot/_main");
+    let repo = root.join("out/external/repo");
+    fs::create_dir_all(exec_root.join("external")).expect("external");
+    fs::create_dir_all(repo.join("bin")).expect("bin");
+    spawn::copy_executable(Path::new(&fake_tool()), &repo.join("bin").join("tool"))
+        .expect("copy tool");
+    symlink(&repo, exec_root.join("external").join("repo")).expect("symlink");
+    let parent = root.join("scratch");
+    fs::create_dir_all(&parent).expect("scratch parent");
+    let output = root.join("out/execroot/_main/bazel-out/x");
+    let output_text = output.to_str().expect("utf8").to_owned();
+    let mut echo = running(vec![
+        format!("{EXECROOT}/external/repo/bin/tool"),
+        "echo".to_owned(),
+        output_text.clone(),
+    ]);
+    echo.resolve_program = true;
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(echo)];
+    let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+    let capture = execute(&planned, &exec_root, &parent, Duration::from_secs(60)).expect("execute");
+    assert_eq!(
+        String::from_utf8_lossy(&capture.runs[0].stdout).trim_end(),
+        output_text
     );
 }

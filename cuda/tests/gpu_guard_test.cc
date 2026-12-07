@@ -4,6 +4,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+
+#include <errhandlingapi.h>
 #endif
 
 namespace {
@@ -17,11 +19,11 @@ TEST(GpuGuardTest, NormalCallbackReturnsZero) {
 }
 
 #ifdef _WIN32
-void RaiseAccessViolation(void *) {
-  RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
-}
-
 constexpr unsigned long kAccessViolationCode = 0xC0000005UL;
+
+void RaiseAccessViolation(void * /*ctx*/) {
+  RaiseException(kAccessViolationCode, 0, 0, nullptr);
+}
 
 TEST(GpuGuardTest, AccessViolationReturnsCode) {
   EXPECT_EQ(dx_gpu_guarded(&RaiseAccessViolation, nullptr),

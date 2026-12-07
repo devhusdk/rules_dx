@@ -14,7 +14,9 @@ fn message(result: Result<(), BuildError>) -> String {
 }
 
 fn write(dir: &Path, name: &str, text: &str) -> String {
-    let path = dir.join(name);
+    let path = name
+        .split('/')
+        .fold(dir.to_path_buf(), |joined, part| joined.join(part));
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("a writable parent");
     }

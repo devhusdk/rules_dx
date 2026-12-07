@@ -140,6 +140,15 @@ build:dx_build_release --host_compilation_mode=opt
 # The dx_toolchain config builds toolchains unoptimized.
 build:dx_toolchain --compilation_mode=fastbuild
 
+# On Linux, drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.
+common:linux --experimental_output_paths=strip
+
+# On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.
+common:macos --experimental_output_paths=strip
+
+# Rust link arguments, rules_cc_autoconf results and the files that write paths for them spell the configuration path in strings, which path mapping rewrites in the inputs but not there.
+common --modify_execution_info=Rustc|RustcMetadata|Clippy|RustdocTest.*|FileWrite|CcAutoconf.*=-supports-path-mapping
+
 # Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.
 common:ci --jobs=64
 

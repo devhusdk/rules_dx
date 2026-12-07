@@ -1565,7 +1565,7 @@ py_wheel_rule(
     ],
     version = "1.3",
     deps = [
-        "//deploy/private/native_probe/dx_native_probe:_linked",
+        "//deploy/private/native_probe/dx_native_probe:ext_linked",
         "//deploy/private/native_probe/dx_native_probe:srcs",
     ],
 )

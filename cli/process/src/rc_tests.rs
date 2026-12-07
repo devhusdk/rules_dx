@@ -16,6 +16,8 @@ const SYSTEM_RC: &str = "/programdata/bazel.bazelrc";
 #[cfg(not(windows))]
 const SYSTEM_RC: &str = "/etc/bazel.bazelrc";
 
+const GIB: u64 = 1 << 30;
+
 const SHARE_4: LocalShare = LocalShare {
     cpus: 4,
     memory_mb: 8192,
@@ -27,12 +29,15 @@ struct Machine {
 }
 
 impl Machine {
+    /// The host's `/dev/shm` must not leak into the expected options.
     fn contents_policy(&self) -> BazelRcPolicy {
-        BazelRcPolicy::from_env(
+        let mut policy = BazelRcPolicy::from_env(
             &|name| self.env.get(name).cloned(),
             Path::new("/ws"),
             &|path| self.files.get(path).cloned(),
-        )
+        );
+        policy.sandbox_base = None;
+        policy
     }
 
     fn env(mut self, name: &'static str, value: &str) -> Self {
@@ -389,6 +394,7 @@ fn local_policy() -> BazelRcPolicy {
         rc_color: BazelRcColor::NONE,
         read_user_rc: true,
         remote_cache_read_only: false,
+        sandbox_base: None,
         slot_heap_arg: None,
         slot_idle_secs: None,
     }
@@ -1578,5 +1584,82 @@ fn an_rc_or_argument_flag_wins_over_the_contents_cache_default() {
         !policy
             .verb_options("build", None, &user)
             .contains(&contents_flag())
+    );
+}
+
+fn shm_choice(machine: &Machine, linux: bool, ci: bool, free: Option<u64>) -> Option<String> {
+    let lines = sections::load_rc(
+        &|name| machine.env.get(name).cloned(),
+        Path::new("/ws"),
+        &|path| machine.files.get(path).cloned(),
+        true,
+        &[],
+    );
+    choose_sandbox_base(&lines, linux, ci, free)
+}
+
+#[test]
+fn dev_shm_hosts_the_sandbox_only_on_roomy_linux_outside_ci() {
+    let machine = Machine::local();
+    let shm = Some("/dev/shm".to_owned());
+    assert_eq!(shm_choice(&machine, true, false, Some(8 * GIB)), shm);
+    assert_eq!(shm_choice(&machine, true, false, Some(8 * GIB - 1)), None);
+    assert_eq!(shm_choice(&machine, true, false, Some(64 << 20u32)), None);
+    assert_eq!(shm_choice(&machine, true, false, None), None);
+    assert_eq!(shm_choice(&machine, true, true, Some(64 * GIB)), None);
+    assert_eq!(shm_choice(&machine, false, false, Some(64 * GIB)), None);
+}
+
+#[test]
+fn an_rc_sandbox_base_keeps_dx_from_adding_its_own() {
+    for text in [
+        "build --sandbox_base=/mnt/fast\n",
+        "build --experimental_sandbox_base=/mnt/fast\n",
+        "build --sandbox_base /mnt/fast\n",
+        "build:fast --sandbox_base=/mnt/fast\n",
+        "common:ci --experimental_sandbox_base=/mnt/fast\n",
+    ] {
+        for path in ["/ws/.bazelrc", "/home/u/.bazelrc", SYSTEM_RC] {
+            let machine = Machine::local().file(path, text);
+            assert_eq!(
+                shm_choice(&machine, true, false, Some(64 * GIB)),
+                None,
+                "{path}: {text}"
+            );
+        }
+    }
+    let unrelated = Machine::local().file("/ws/.bazelrc", "build --sandbox_debug\n");
+    assert!(shm_choice(&unrelated, true, false, Some(64 * GIB)).is_some());
+}
+
+#[test]
+fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
+    let mut policy = Machine::local().policy();
+    policy.sandbox_base = Some("/dev/shm".to_owned());
+    assert_eq!(
+        policy
+            .verb_options("test", None, &[])
+            .last()
+            .map(String::as_str),
+        Some("--sandbox_base=/dev/shm")
+    );
+    for user in [
+        &["--sandbox_base=/x"][..],
+        &["--sandbox_base", "/x"],
+        &["--experimental_sandbox_base=/x"],
+        &["--experimental_sandbox_base", "/x"],
+    ] {
+        let tokens: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
+        assert!(
+            !policy
+                .verb_options("test", None, &tokens)
+                .iter()
+                .any(|option| option.starts_with("--sandbox_base")),
+            "{tokens:?}"
+        );
+    }
+    assert_eq!(
+        policy.verb_options("query", None, &[]),
+        Vec::<String>::new()
     );
 }

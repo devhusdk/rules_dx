@@ -41,12 +41,9 @@ use dx_output::{
     ActionCounts, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
 };
 use dx_path::state;
-use dx_process::Runner;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::plan::BuildPlan;
-use dx_plan::plan::{
-    SHM_SANDBOX_DIR, WorkflowVerb, bep_path, plan_workflow, results_path, run_id, shm_sandbox_option,
-};
+use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow, results_path, run_id};
 use dx_plan::reports::{Destination, PlannedReport, StandardFormat, plan_reports};
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::ResolvedScope;
@@ -72,7 +69,7 @@ struct Launch<'a> {
     query_runner: &'a dyn QueryRunner,
     reports: &'a ReportSet,
     run_id: &'a str,
-    runner: &'a dyn Runner,
+    runner: &'a dyn dx_process::Runner,
     tally: &'a ActionTally,
     trace: Option<&'a str>,
     verb: WorkflowVerb,
@@ -231,14 +228,7 @@ fn execute_checked(
         Ok(parts) => parts,
         Err(exit) => return exit,
     };
-    let plan = match plan_for(
-        invocation,
-        runner,
-        verb,
-        &resolved,
-        &bazel_options,
-        &bep_text,
-    ) {
+    let plan = match plan_for(invocation, verb, &resolved, &bazel_options, &bep_text) {
         Ok(plan) => plan,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     };
@@ -435,7 +425,6 @@ fn announce_plan(
 
 fn plan_for(
     invocation: &Invocation,
-    runner: &dyn Runner,
     verb: WorkflowVerb,
     resolved: &ResolvedScope,
     bazel_options: &[String],
@@ -446,14 +435,7 @@ fn plan_for(
     } else {
         Some(invocation.build_mode())
     };
-    let mut options = Vec::new();
-    options.extend(shm_sandbox_option(
-        cfg!(target_os = "linux"),
-        dx_process::is_ci(),
-        runner.free_disk_bytes(Path::new(SHM_SANDBOX_DIR)),
-        bazel_options,
-    ));
-    options.extend_from_slice(bazel_options);
+    let mut options = bazel_options.to_vec();
     if let Some(dir) = invocation
         .vendor
         .as_deref()

@@ -28,12 +28,6 @@ pub const BENCH_FLAGS: [&str; 5] = [
     "--test_env=DX_BENCH=1",
 ];
 
-/// Free bytes `/dev/shm` needs before it hosts the sandbox.
-pub const SHM_SANDBOX_MIN_FREE_BYTES: u64 = 8 << 30u32;
-
-/// The tmpfs directory that can host the sandbox.
-pub const SHM_SANDBOX_DIR: &str = "/dev/shm";
-
 /// Coverage sources aspect flag.
 #[must_use]
 #[inline]
@@ -42,22 +36,6 @@ pub fn coverage_sources_aspect_flag() -> String {
         "--aspects={}",
         super::rules_dx_label(dx_lcov::SOURCES_ASPECT)
     )
-}
-
-/// Sandbox base option.
-#[must_use]
-#[inline]
-pub fn shm_sandbox_option(
-    linux: bool,
-    ci: bool,
-    shm_free: Option<u64>,
-    user_options: &[String],
-) -> Option<String> {
-    let user_chose = user_options
-        .iter()
-        .any(|option| option.starts_with("--sandbox_base"));
-    let roomy = shm_free.is_some_and(|free| free >= SHM_SANDBOX_MIN_FREE_BYTES);
-    (linux && !ci && roomy && !user_chose).then(|| format!("--sandbox_base={SHM_SANDBOX_DIR}"))
 }
 
 const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
@@ -198,26 +176,6 @@ mod tests {
             excluded: Vec::new(),
             kept: Vec::new(),
         }
-    }
-
-    #[test]
-    fn shm_sandbox_needs_linux_room_and_no_ci() {
-        let gib = 1u64 << 30u32;
-        let want = Some("--sandbox_base=/dev/shm".to_owned());
-        let user = vec!["--sandbox_base=/tmp/x".to_owned()];
-        assert_eq!(shm_sandbox_option(true, false, Some(8 * gib), &[]), want);
-        assert_eq!(
-            shm_sandbox_option(true, false, Some(8 * gib - 1), &[]),
-            None
-        );
-        assert_eq!(
-            shm_sandbox_option(true, false, Some(64 << 20u32), &[]),
-            None
-        );
-        assert_eq!(shm_sandbox_option(true, false, None, &[]), None);
-        assert_eq!(shm_sandbox_option(true, true, Some(64 * gib), &[]), None);
-        assert_eq!(shm_sandbox_option(false, false, Some(64 * gib), &[]), None);
-        assert_eq!(shm_sandbox_option(true, false, Some(64 * gib), &user), None);
     }
 
     #[test]

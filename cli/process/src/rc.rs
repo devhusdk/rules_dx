@@ -40,6 +40,9 @@ const GC_MAX_SIZE_FLAG: &str = "--experimental_disk_cache_gc_max_size";
 const GC_MAX_AGE_FLAG: &str = "--experimental_disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
 const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
+const SANDBOX_BASE_FLAGS: [&str; 2] = ["--sandbox_base", "--experimental_sandbox_base"];
+const SHM_DIR: &str = "/dev/shm";
+const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const PROFILE_FLAG: &str = "--profile";
 const EXECUTION_LOG_FLAG: &str = "--execution_log_compact_file";
 const EXECUTION_LOG_FLAGS: [&str; 3] = [
@@ -70,6 +73,7 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     rc_color: BazelRcColor::NONE,
     read_user_rc: false,
     remote_cache_read_only: false,
+    sandbox_base: None,
     slot_heap_arg: None,
     slot_idle_secs: None,
 };
@@ -250,6 +254,8 @@ pub struct BazelRcPolicy {
     pub read_user_rc: bool,
     /// Remote cache read only.
     pub remote_cache_read_only: bool,
+    /// Sandbox base dx adds, when no rc file sets one and `/dev/shm` has room.
+    pub sandbox_base: Option<String>,
     /// Slot heap arg.
     pub slot_heap_arg: Option<String>,
     /// Slot idle secs.
@@ -393,6 +399,12 @@ impl BazelRcPolicy {
             rc_color: BazelRcColor::from_lines(&lines),
             read_user_rc: true,
             remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
+            sandbox_base: choose_sandbox_base(
+                &lines,
+                cfg!(target_os = "linux"),
+                ci,
+                crate::disk_space(Path::new(SHM_DIR)).map(|space| space.free),
+            ),
             slot_heap_arg: active_idle_secs
                 .filter(|_| !user_sets_heap(&lines, env_get))
                 .map(|_| slot_pool::slot_heap_arg(slot_pool::available_memory())),
@@ -459,6 +471,11 @@ impl BazelRcPolicy {
         {
             options.push("--noremote_upload_local_results".to_owned());
         }
+        if let Some(base) = self.sandbox_base.as_ref()
+            && !SANDBOX_BASE_FLAGS.into_iter().any(user_sets_flag)
+        {
+            options.push(format!("--sandbox_base={base}"));
+        }
         if let Some(secs) = self.gc_idle_delay_secs
             && !user_sets_flag(GC_IDLE_DELAY_FLAG)
         {
@@ -495,6 +512,18 @@ impl BazelRcPolicy {
         }
         options
     }
+}
+
+// Any rc line counts, config sections included: a flag on the command line would beat it.
+fn choose_sandbox_base(
+    lines: &[sections::Line],
+    linux: bool,
+    ci: bool,
+    shm_free: Option<u64>,
+) -> Option<String> {
+    let roomy = shm_free.is_some_and(|free| free >= SHM_MIN_FREE_BYTES);
+    (linux && !ci && roomy && !sections::any_line_sets(lines, &SANDBOX_BASE_FLAGS))
+        .then(|| SHM_DIR.to_owned())
 }
 
 fn rc_resource_in_effect(options: &[String], resource: &str) -> bool {

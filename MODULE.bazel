@@ -29,6 +29,7 @@ single_version_override(
         "//patches/rules_rust:registered_toolchains_lazy.patch",
         "//patches/rules_rust:rustfmt_toolchain_optional_rust.patch",
         "//patches/rules_rust:build_script_tools_inputs.patch",
+        "//patches/rules_rust:build_script_out_dir_filelist.patch",
     ],
     version = "0.75.0",
 )

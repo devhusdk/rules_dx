@@ -19,7 +19,7 @@ def _checks():
         expect_contains("the exec toolchain needs only an OCaml exec cell", toolchains_build(), "exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:vm\",\n    toolchain_type = \"" + EXEC_TOOLCHAIN_TYPE + "\","),
         expect_contains("stdlib_cmis falls back to an empty filegroup", hub_build(), "\"//conditions:default\": \":none\""),
         expect_equal("the hub holds no toolchain", hub_build().count("toolchain("), 0),
-        expect_equal("linux packages", sorted([p.name for p in linux.packages]), ["ocaml", "zstd"]),
+        expect_equal("linux packages", sorted([p.name for p in linux.packages]), ["ocaml", "zstd", "zstd-static"]),
         expect_contains("ocaml package names the version", ocaml.archive.urls[0], "ocaml_linux-64-" + OCAML_VERSION + "-"),
         expect_equal("macos packages", sorted(macos.keys()), ["ocaml", "zstd", "zstd-static"]),
         expect_contains("macos zstd version", macos["zstd"].archive.urls[0], "/zstd-1.5.7-"),

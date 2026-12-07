@@ -139,3 +139,20 @@ fn inherited_sdkroot_keeps_its_expanded_root() {
         Some("/exec/external/macos_sdk/sysroot")
     );
 }
+
+#[test]
+fn link_args_carry_no_rpath() {
+    let lib = Path::new("/abs/lib");
+    for static_dir in [None, Some(Path::new("/scratch/static"))] {
+        let args = mkexe_command("cc -o", lib, static_dir);
+        assert!(!args.contains("rpath"), "{args}");
+    }
+}
+
+#[test]
+fn prefix_map_encodes_separators() {
+    assert_eq!(
+        path_prefix_map(Path::new("/a:b"), Path::new("/c=d")),
+        "/dx/scratch=/c%+d:/dx/root=/a%.b"
+    );
+}

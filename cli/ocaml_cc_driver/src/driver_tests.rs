@@ -114,17 +114,20 @@ fn archiver_translates_to_libtool() {
 }
 
 #[test]
-fn as_drops_the_debug_prefix_map_pair_when_asked() {
+fn as_spells_the_debug_prefix_map_the_clang_way_when_asked() {
     let planned = plan(
         "as",
         &env(&[
             ("CONDA_OCAML_AS", "clang -c"),
-            ("DX_OCAML_AS_DROP_DEBUG_PREFIX_MAP", "1"),
+            ("DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP", "1"),
         ]),
         words(&["--debug-prefix-map", "a=b", "-o", "x.o"]),
     )
     .unwrap();
-    assert_eq!(planned.args, words(&["-c", "-o", "x.o"]));
+    assert_eq!(
+        planned.args,
+        words(&["-c", "-fdebug-prefix-map=a=b", "-o", "x.o"])
+    );
 }
 
 #[test]

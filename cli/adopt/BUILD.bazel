@@ -60,6 +60,7 @@ rust_library(
         "//tools/docs/support_matrix:__pkg__",
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
+        "//tools/testing/hermetic:__pkg__",
         "//tools/testing/nested:__pkg__",
     ],
     # keep

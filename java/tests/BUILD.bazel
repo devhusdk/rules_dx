@@ -71,7 +71,7 @@ java_test(
 # keep
 java_test(
     name = "kotlinc_check_test",
-    size = "small",
+    size = "medium",
     srcs = ["KotlincCheckTest.java"],
     args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
     data = ["//java/private/quality/tools/kotlinc_check:compiler_jars"],
@@ -203,6 +203,7 @@ real_source_target(
         "BUILD.bazel",
         "jmh_tests.bzl",
         "jvm_compile_tests.bzl",
+        "unused_deps_map_test.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

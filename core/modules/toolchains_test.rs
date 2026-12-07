@@ -9,6 +9,7 @@ mod tests {
 
     use core::iter;
     use serde_json::Value;
+    use std::env;
     use std::fs;
 
     struct Toolchain {
@@ -127,26 +128,6 @@ mod tests {
         labels
     }
 
-    fn platform_labels(table: &Value, name: &str) -> BTreeSet<String> {
-        let row = &table["platforms"][name];
-        let mut labels = BTreeSet::new();
-        let os = &table["os"][row["os"].as_str().expect("os")];
-        labels.extend(
-            os.as_array()
-                .expect("os list")
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned),
-        );
-        labels.extend(iter::once(
-            table["cpu"][row["cpu"].as_str().expect("cpu")]
-                .as_str()
-                .expect("cpu label")
-                .to_owned(),
-        ));
-        labels
-    }
-
     fn hub_of(target: &str) -> String {
         let hub = target.split("//").next().expect("hub");
         hub.split('{').next().expect("hub").to_owned()
@@ -166,30 +147,47 @@ mod tests {
     }
 
     #[test]
-    fn every_host_platform_has_a_toolchain() {
-        each_package(|lang, table, manifest, build| {
-            let have: BTreeSet<BTreeSet<String>> = toolchains(build)
-                .into_iter()
-                .map(|toolchain| toolchain.constraints)
-                .collect();
-            for (name, row) in table["platforms"].as_object().expect("platforms") {
-                let offered = manifest["platforms"]
-                    .as_array()
-                    .is_none_or(|list| list.iter().any(|item| item == name.as_str()));
-                let anywhere = have.contains(&BTreeSet::new());
-                let external = strings(&manifest["toolchains"]["external"]).contains(name);
-                if row["host"] == true && offered && !external {
-                    let mut wanted = platform_labels(table, name);
-                    let constraints = &manifest["toolchains"]["constraints"];
-                    wanted.extend(strings(&constraints["os"][row["os"].as_str().expect("os")]));
-                    wanted.extend(strings(&constraints["platform"][name.as_str()]));
-                    assert!(
-                        anywhere || have.contains(&wanted),
-                        "toolchains/{lang} has no toolchain for {name}"
-                    );
-                }
-            }
-        });
+    fn committed_toolchains_match_the_generator() {
+        let root = dx_testing::rules_dx_source().unwrap();
+        let generator = dx_testing::rlocation(
+            &env::var("DX_LANG_PROJECTIONS").expect("DX_LANG_PROJECTIONS names the generator"),
+        )
+        .expect("generator runfile");
+        let out = dx_test_scratch::scratch("toolchains").unwrap();
+        let langs = packages(&root);
+        assert!(!langs.is_empty(), "no toolchains/<lang> package");
+        let core_aspects = format!(
+            "core_aspects={}",
+            root.join("core/quality/core_aspects.json").display()
+        );
+        let platforms = format!(
+            "platforms_json={}",
+            root.join("platforms/platforms.json").display()
+        );
+        let outputs: Vec<String> = langs
+            .iter()
+            .map(|lang| format!("toolchains/{lang}={}", out.path().join(lang).display()))
+            .collect();
+        let manifests: Vec<String> = langs
+            .iter()
+            .map(|lang| root.join(lang).join("lang.json").display().to_string())
+            .collect();
+        let mut args = vec![core_aspects.as_str(), platforms.as_str()];
+        args.extend(outputs.iter().map(String::as_str));
+        args.push("--");
+        args.extend(manifests.iter().map(String::as_str));
+        let run = dx_testing::run(&generator, &args, &[]).expect("run the generator");
+        assert!(run.status.success(), "{}", run.stderr);
+        for lang in &langs {
+            let committed =
+                fs::read_to_string(root.join("toolchains").join(lang).join("BUILD.bazel"))
+                    .expect("read BUILD.bazel");
+            let generated = fs::read_to_string(out.path().join(lang)).expect("read generated");
+            assert!(
+                committed == generated,
+                "toolchains/{lang}/BUILD.bazel differs from the generator; run `bazel run //core/modules:update_lang_projections`"
+            );
+        }
     }
 
     #[test]

@@ -8471,6 +8471,11 @@
             "default": "None",
             "mandatory": false,
             "name": "testonly"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "target_compatible_with"
           }
         ]
       },

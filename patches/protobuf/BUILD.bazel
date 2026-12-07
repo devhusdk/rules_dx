@@ -1,10 +1,8 @@
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "registered_toolchains_lazy.patch",
-    "upb_encoder_clang_cl_arm64.patch",
 ])
 
 real_source_target(
@@ -26,9 +24,4 @@ filegroup(
         allow_empty = True,
     ),
     visibility = ["//:__subpackages__"],
-)
-
-build_test(
-    name = "upb_encoder_builds_test",
-    targets = ["@protobuf//upb/wire"],
 )

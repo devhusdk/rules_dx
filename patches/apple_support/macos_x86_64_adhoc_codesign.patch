@@ -1,4 +1,4 @@
-Upstream: none yet. The Xcode linker signs only arm64 outputs by default, so macOS x86_64 links pass -adhoc_codesign too. Drop when an apple_support release signs every macOS link.
+Upstream: bazelbuild/apple_support#709
 --- a/toolchain/BUILD
 +++ b/toolchain/BUILD
 @@ -382,6 +382,12 @@

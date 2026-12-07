@@ -24,6 +24,7 @@ scala_bench(
     size = "large",
     timeout = "long",
     srcs = ["Sum.scala"],
+    tags = ["manual"],
 )
 
 dx_runner_attr_test(
@@ -39,6 +40,7 @@ scala_bench(
     name = "compile_attr_bench",
     srcs = ["Sum.scala"],
     scalacopts = ["-deprecation"],
+    tags = ["manual"],
 )
 
 jmh_compile_flag_test(

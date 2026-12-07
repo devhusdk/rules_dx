@@ -231,9 +231,9 @@ fn baseline_from_zip(archive: &Path, name: &str) -> Result<Vec<u8>, DxError> {
 }
 
 fn bench_expression(resolved: &ResolvedScope) -> String {
+    let tests = format!("tests({})", exclude::query_set(resolved));
     format!(
-        "attr(tags, \"[\\[ ]dx-bench[,\\]]\", tests({}))",
-        exclude::query_set(resolved)
+        "attr(tags, \"[\\[ ]dx-bench[,\\]]\", {tests}) except attr(tags, \"[\\[ ]manual[,\\]]\", {tests})"
     )
 }
 
@@ -665,13 +665,13 @@ mod tests {
         };
         assert_eq!(
             bench_expression(&resolved),
-            "attr(tags, \"[\\[ ]dx-bench[,\\]]\", tests(set(\"//app:b\")))"
+            "attr(tags, \"[\\[ ]dx-bench[,\\]]\", tests(set(\"//app:b\"))) except attr(tags, \"[\\[ ]manual[,\\]]\", tests(set(\"//app:b\")))"
         );
         resolved.targets = vec!["//...".to_owned()];
         resolved.excluded = vec!["//third_party/...".to_owned()];
         assert_eq!(
             bench_expression(&resolved),
-            "attr(tags, \"[\\[ ]dx-bench[,\\]]\", tests((set(\"//...\") except set(\"//third_party/...\"))))"
+            "attr(tags, \"[\\[ ]dx-bench[,\\]]\", tests((set(\"//...\") except set(\"//third_party/...\")))) except attr(tags, \"[\\[ ]manual[,\\]]\", tests((set(\"//...\") except set(\"//third_party/...\"))))"
         );
     }
 

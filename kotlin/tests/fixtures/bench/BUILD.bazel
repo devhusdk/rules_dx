@@ -24,6 +24,7 @@ kotlin_bench(
     size = "large",
     timeout = "long",
     srcs = ["Sum.kt"],
+    tags = ["manual"],
 )
 
 dx_runner_attr_test(
@@ -39,6 +40,7 @@ kotlin_bench(
     name = "compile_attr_bench",
     srcs = ["Sum.kt"],
     module_name = "dx_bench_module",
+    tags = ["manual"],
 )
 
 jmh_compile_flag_test(

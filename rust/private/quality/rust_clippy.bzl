@@ -16,6 +16,8 @@ DxClippyInfo = provider(
 
 UNUSED_CRATE_DEPENDENCIES = "--force-warn=unused_crate_dependencies"
 
+PRINT_FULL_TYPES = "--verbose"
+
 TEST_EXEMPT_LINTS = [
     "clippy::exit",
     "clippy::expect_used",
@@ -84,7 +86,7 @@ def _dx_clippy_aspect_impl(target, ctx):
         crate_info = crate_info,
         config = _package_clippy_config(crate_info, ctx.label, ctx.file._config),
         cap_at_warnings = True,
-        extra_clippy_flags = flags + [UNUSED_CRATE_DEPENDENCIES],
+        extra_clippy_flags = flags + [UNUSED_CRATE_DEPENDENCIES, PRINT_FULL_TYPES],
         error_format = error_format,
         clippy_diagnostics_file = diagnostics,
     )

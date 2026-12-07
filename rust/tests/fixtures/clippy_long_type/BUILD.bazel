@@ -1,0 +1,31 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_diagnostics")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//rust/tests:__pkg__"],
+)
+
+rust_library(
+    name = "long_type",
+    srcs = ["lib.rs"],
+    crate_name = "clippy_long_type",
+    crate_root = "lib.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+clippy_diagnostics(
+    name = "long_type_diagnostics",
+    dep = ":long_type",
+    tags = ["manual"],
+)
+
+rebuilt_identical_test(
+    name = "clippy_diagnostics_identical_test",
+    size = "small",
+    target = ":long_type_diagnostics",
+    target_compatible_with = LINUX_X86_64,
+)

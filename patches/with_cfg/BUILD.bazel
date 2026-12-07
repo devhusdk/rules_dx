@@ -1,11 +1,37 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":fixed_values_tests.bzl", "fixed_values_subjects")
 
 exports_files(["fixed_values.patch"])
 
+string_flag(
+    name = "flag",
+    build_setting_default = "default",
+    values = [
+        "default",
+        "set",
+    ],
+)
+
+starlark_test(
+    name = "fixed_values_test",
+    expected_observations = """subject //patches/with_cfg:probe_plain
+field value=set
+subject //patches/with_cfg:probe_select
+field value=set""",
+    ignored_observations = ["aspect_field "],
+    mode = "analysis",
+    subjects = fixed_values_subjects("probe"),
+)
+
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "fixed_values_tests.bzl",
+    ],
     tags = ["corpus"],
 )
 

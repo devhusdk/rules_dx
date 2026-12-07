@@ -12,13 +12,11 @@ diff --git a/with_cfg/private/builder.bzl b/with_cfg/private/builder.bzl
  load(":wrapper.bzl", "make_wrapper")
  
  visibility("private")
-@@ -83,8 +83,15 @@
+@@ -83,8 +83,13 @@
      if attrs_to_reset and not original_settings_label:
          fail("reset_on_attrs() can only be used together with resettable()")
  
-+    # Only select() values need a rule attribute to be resolved per target. The
-+    # others go into the transition directly, so they don't count toward the
-+    # attribute limit of the rule.
++    # Only select() values need a rule attribute.
 +    fixed_values = {setting: value for setting, value in values.items() if not is_select(value)}
 +    values = {setting: value for setting, value in values.items() if is_select(value)}
 +

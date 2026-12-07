@@ -3,6 +3,13 @@
 load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
+def runtime_reset_scala(version, versions, carried):
+    """Returns the Scala version entry, empty when no second version exists to carry."""
+    others = [other for other in versions if other != version]
+    if not others:
+        return {}
+    return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
+
 RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(Label(default))
     for name, default in TOOL_DEFAULTS.items()
@@ -30,7 +37,6 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_py//py/private/interpreter:python_version"): "",
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
-    Label("@rules_scala_config//:scala_version"): SCALA_VERSION,
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): [],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
@@ -38,7 +44,7 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
     Label("//rust/private/toolchain:test_browser"): "chrome",
     Label("//zig/private/toolchain:mode"): "auto",
-}
+} | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
 
 RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//config:off_tool"))
@@ -67,7 +73,6 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_py//py/private/interpreter:python_version"): "3.13",
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
-    Label("@rules_scala_config//:scala_version"): [version for version in SCALA_VERSIONS if version != SCALA_VERSION][0],
     Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
@@ -75,4 +80,4 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
     Label("//rust/private/toolchain:test_browser"): "firefox",
     Label("//zig/private/toolchain:mode"): "release_fast",
-}
+} | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)

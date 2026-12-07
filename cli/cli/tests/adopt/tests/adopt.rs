@@ -103,15 +103,15 @@ fn init_in_an_empty_dir() {
     let (_guard, root, home) = setup("adopt-empty");
     init(&root, &home);
     for file in [
-        ".dx/pins",
-        "dx",
-        "tools/dx.cmd",
         "MODULE.bazel",
         ".bazelversion",
         "AGENTS.md",
         ".github/workflows/ci.yml",
     ] {
         assert!(root.join(file).is_file(), "missing {file}");
+    }
+    for file in [".dx/pins", "dx", "tools/dx.cmd"] {
+        assert!(!root.join(file).exists(), "init wrote {file}");
     }
     for file in [
         "dx.toml",
@@ -209,22 +209,16 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
         ("PATH", path.as_str()),
         ("STUB_ARGS", stub_args_text.as_str()),
     ];
-    let version_file = root.join(".dx/pins");
-    let pins = read(&version_file);
-    let built = pins
-        .split_whitespace()
-        .next()
-        .expect(".dx/pins names the dx version")
+    let module_file = root.join("MODULE.bazel");
+    let module = read(&module_file);
+    let built = module
+        .split("bazel_dep(name = \"rules_dx\", version = \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("MODULE.bazel pins rules_dx")
         .to_owned();
     let older = "0.0.0-older";
-    let launchers = [root.join("dx"), root.join("tools/dx.cmd")];
-    let fresh: Vec<String> = launchers.iter().map(|path| read(path)).collect();
-    write(&version_file, &format!("{older}\n"));
-    let module_file = root.join("MODULE.bazel");
-    write(&module_file, &read(&module_file).replace(&built, older));
-    for (path, text) in launchers.iter().zip(&fresh) {
-        write(path, &text.replace(&built, older));
-    }
+    write(&module_file, &module.replace(&built, older));
     let check = dx_with_env(&root, &home, &["upgrade", "--to", &built], &env);
     assert_eq!(check.code, 1i32, "{}", check.stderr);
     assert!(check.stderr.contains("upgrade_pending"), "{}", check.stderr);
@@ -238,11 +232,8 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     let before = kept();
     let apply = dx_with_env(&root, &home, &["upgrade", "--to", &built, "--apply"], &env);
     assert_eq!(apply.code, 0i32, "{}", apply.stderr);
-    assert_eq!(read(&version_file), pins);
     assert_eq!(before, kept());
-    for (path, text) in launchers.iter().zip(&fresh) {
-        assert_eq!(&read(path), text);
-    }
+    assert_eq!(read(&module_file), module);
     let calls = read(&stub_args);
     assert!(calls.contains("mod deps --lockfile_mode="), "{calls}");
     assert!(!calls.contains(" run "), "{calls}");

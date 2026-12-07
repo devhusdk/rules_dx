@@ -9,7 +9,6 @@ use quality_adapter::parsers::dscanner::parse_dscanner;
 use quality_adapter::parsers::fortitude::parse_fortitude;
 use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::gofumpt::parse_gofumpt;
-use quality_adapter::parsers::julia_format::parse_julia_format;
 use quality_adapter::parsers::latexindent::parse_latexindent;
 use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
@@ -21,6 +20,7 @@ use quality_adapter::parsers::tinymist::parse_tinymist;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::zig_guard;
+use quality_parsers_scripting::julia_format::parse_julia_format;
 
 use super::check::{CheckCall, ToolDef, in_file};
 use super::split::{SplitCheck, required_config};

@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known_native};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_adapter::parsers::common::{FileFinding, ParseError, code_name, known_native};
+use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "selene";
 

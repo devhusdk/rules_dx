@@ -1,5 +1,5 @@
 {
-  "checksum": "316b1b4984c96337cfc00e6e674d9d3ddd4682abe9b8ff02502df8569d871b05",
+  "checksum": "9ff9d26a75532ae5e4778c081eed83cb23cb12c40a4fd496e0fcde4fac00f42d",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -21854,6 +21854,37 @@
       ],
       "version": "0.0.0"
     },
+    "quality_parsers_scripting 0.0.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "serde 1.0.229",
+            "target": "serde"
+          },
+          {
+            "id": "serde_json 1.0.151",
+            "target": "serde_json"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "quality_parsers_scripting",
+      "license": "Apache-2.0",
+      "license_ids": [
+        "Apache-2.0"
+      ],
+      "name": "quality_parsers_scripting",
+      "repository": null,
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "quality_parsers_scripting",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.0.0"
+    },
     "quality_policy 0.0.0": {
       "common_attrs": {
         "edition": "2024"
@@ -34525,6 +34556,7 @@
     "quality_manifest 0.0.0": "core/quality/quality_manifest",
     "quality_markdown 0.0.0": "core/quality/quality_markdown",
     "quality_notebook 0.0.0": "core/quality/quality_notebook",
+    "quality_parsers_scripting 0.0.0": "core/quality/adapter/quality_parsers_scripting",
     "quality_policy 0.0.0": "core/quality_policy",
     "quality_preflight 0.0.0": "core/quality/adapter/quality_preflight",
     "quality_result 0.0.0": "core/quality/quality_result",

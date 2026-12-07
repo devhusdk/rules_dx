@@ -1,8 +1,10 @@
 //! Parser for ty output.
 
-use super::common::{FileFinding, ParseError, finding, lines, located, missing, require_findings};
-use crate::ToolSeverity;
-use crate::{ColumnEncoding, TextPosition};
+use quality_adapter::ToolSeverity;
+use quality_adapter::parsers::common::{
+    FileFinding, ParseError, finding, lines, located, missing, require_findings,
+};
+use quality_adapter::{ColumnEncoding, TextPosition};
 
 fn ty_diagnostic<'input>(
     line: &'input str,
@@ -99,7 +101,7 @@ pub fn parse_ty(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
+    use quality_adapter::TextPosition;
 
     #[test]
     fn ty_reports_concise_diagnostics() {

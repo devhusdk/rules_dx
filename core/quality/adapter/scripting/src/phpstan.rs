@@ -1,8 +1,10 @@
 //! Parser for phpstan output.
 
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_adapter::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, require_findings};
+use quality_adapter::parsers::common::{
+    FileFinding, ParseError, as_text, code_name, finding, require_findings,
+};
 
 const TOOL: &str = "phpstan";
 

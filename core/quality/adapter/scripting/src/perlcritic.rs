@@ -1,9 +1,11 @@
 //! Parser for perlcritic output.
 
-use crate::ToolSeverity;
-use crate::{ColumnEncoding, TextPosition};
+use quality_adapter::ToolSeverity;
+use quality_adapter::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, known};
+use quality_adapter::parsers::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known,
+};
 
 const TOOL: &str = "perlcritic";
 

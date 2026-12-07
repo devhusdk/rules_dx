@@ -11,11 +11,7 @@ use quality_adapter::parsers::modfmt::parse_modfmt;
 use quality_adapter::parsers::nixfmt::parse_nixfmt;
 use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
 use quality_adapter::parsers::pkl::parse_pkl;
-use quality_adapter::parsers::psscriptanalyzer::{
-    parse_psscriptanalyzer, parse_psscriptanalyzer_format,
-};
 use quality_adapter::parsers::regal::parse_regal;
-use quality_adapter::parsers::shfmt::parse_shfmt;
 use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::topiary::parse_topiary;
@@ -26,6 +22,10 @@ use quality_adapter::parsers::yamlfmt::parse_yamlfmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_commands::commands;
+use quality_parsers_scripting::psscriptanalyzer::{
+    parse_psscriptanalyzer, parse_psscriptanalyzer_format,
+};
+use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_preflight::{regal_preflight, terraform_preflight};
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};

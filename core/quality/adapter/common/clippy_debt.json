@@ -1,0 +1,31 @@
+{
+  "linux_x86_64": {
+    "quality_finding": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 8,
+      "clippy::as_conversions": 3,
+      "clippy::exhaustive_enums": 5,
+      "clippy::exhaustive_structs": 6,
+      "clippy::missing_const_for_fn": 3,
+      "clippy::missing_inline_in_public_items": 2,
+      "clippy::option_if_let_else": 1,
+      "clippy::semicolon_if_nothing_returned": 1,
+      "clippy::shadow_reuse": 10,
+      "unused_results": 2
+    },
+    "quality_finding_test": {
+      "clippy::absolute_paths": 1,
+      "clippy::arithmetic_side_effects": 8,
+      "clippy::as_conversions": 3,
+      "clippy::exhaustive_enums": 5,
+      "clippy::exhaustive_structs": 6,
+      "clippy::missing_const_for_fn": 3,
+      "clippy::missing_inline_in_public_items": 2,
+      "clippy::option_if_let_else": 1,
+      "clippy::rest_pattern_accessible_field": 8,
+      "clippy::semicolon_if_nothing_returned": 1,
+      "clippy::shadow_reuse": 10,
+      "unused_results": 2
+    }
+  }
+}

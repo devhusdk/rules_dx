@@ -1,6 +1,7 @@
 """Analysis tests that a musl target resolves the musl GHC and a glibc target the glibc one."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 _TYPE = str(Label("//haskell:toolchain_type"))
 
@@ -21,7 +22,7 @@ def _resolution_test_impl(ctx):
     return analysistest.end(env)
 
 def _resolution_test(target):
-    return analysistest.make(
+    return platform_analysistest(
         _resolution_test_impl,
         attrs = {"suffix": attr.string()},
         config_settings = {

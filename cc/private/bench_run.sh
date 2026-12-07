@@ -21,4 +21,7 @@ $1 ~ /^"/ && $2 ~ /^[0-9]+$/ && $5 ~ /^[a-z]+$/ {
     printf "%s{\"name\":\"%s %s\",\"unit\":\"%s\",\"mean\":%s,\"stddev\":0,\"iterations\":%s}", (count++ ? "," : ""), name, $5, $5, $3, $2
 }
 END { printf "]}\n"; exit count ? 0 : 3 }
-' "${log}" >"${out}/dx-bench.json" || { echo "bench_run: no benchmark results in the output" >&2; exit 1; }
+' "${log}" >"${out}/dx-bench.json" || {
+	echo "bench_run: no benchmark results in the output" >&2
+	exit 1
+}

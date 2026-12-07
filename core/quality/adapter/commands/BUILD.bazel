@@ -1,0 +1,105 @@
+load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY)
+
+rust_library(
+    name = "quality_commands",
+    srcs = [
+        "src/commands.rs",
+        "src/exec.rs",
+        "src/launch.rs",
+        "src/lib.rs",
+    ],
+    aliases = aliases(
+        package_name = "core/quality/adapter/quality_commands",
+        normal = True,
+    ),
+    crate_name = "quality_commands",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(
+        package_name = "core/quality/adapter/quality_commands",
+        normal = True,
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/path:dx_path",
+        "//cli/process_core:dx_process_core",
+        "//core/quality/exec:quality_exec_lib",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_test(
+    name = "quality_commands_test",
+    size = "small",
+    srcs = [
+        "src/commands.rs",
+        "src/commands_tests.rs",
+        "src/config_discovery_tests.rs",
+        "src/exec.rs",
+        "src/launch.rs",
+        "src/launch_tests.rs",
+        "src/lib.rs",
+    ],
+    aliases = aliases(
+        package_name = "core/quality/adapter/quality_commands",
+        normal = True,
+        normal_dev = True,
+    ),
+    coverage_lib = ":quality_commands",
+    crate_name = "quality_commands",
+    crate_root = "src/lib.rs",
+    data = [
+        "//cli/generate:tool_configs.rs",
+        "//javascript/private/ide:node_tool",
+        "//python/private/ide:python_tool",
+        "//tools/testing/process_probe",
+    ],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
+        "DX_TOOL_CONFIGS": "$(rootpath //cli/generate:tool_configs.rs)",
+        "DX_TEST_NODE": "$(rootpath //javascript/private/ide:node_tool)",
+        "DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)",
+    },
+    deps = all_crate_deps(
+        package_name = "core/quality/adapter/quality_commands",
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/path:dx_path",
+        "//cli/process_core:dx_process_core",
+        "//core/quality/exec:quality_exec_lib",
+        "//tools/testing:dx_testing",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

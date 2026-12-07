@@ -62,10 +62,7 @@ const ALLOW: [&str; 4] = ["check", "test", "build", "status"];
 
 const EXPORT_ALLOW: [&str; 2] = ["DX_WORKTREE_SESSION", "DX_WORKTREE_HOLDER"];
 
-const ASK: [&str; 2] = [
-    "Bash(dx deploy --apply *)",
-    "Bash(dx deploy * --apply*)",
-];
+const ASK: [&str; 2] = ["Bash(dx deploy --apply *)", "Bash(dx deploy * --apply*)"];
 
 /// The `HookFile` struct.
 #[derive(Debug, Clone, Copy)]
@@ -98,10 +95,7 @@ pub struct Outcome {
 }
 
 fn hook_command(kind: Kind) -> String {
-    format!(
-        "dx worktree hook {}",
-        kind.word()
-    )
+    format!("dx worktree hook {}", kind.word())
 }
 
 fn entries(file: &HookFile) -> Vec<(&'static str, Option<&'static str>, String)> {
@@ -673,11 +667,7 @@ mod tests {
         assert_eq!(missing_ask(&settings), Vec::<String>::new());
         assert_eq!(allow_rules().len(), 6);
         assert!(!allow_rules().iter().any(|rule| rule.contains("deploy")));
-        assert!(
-            ask_rules()
-                .iter()
-                .all(|rule| rule.contains("dx deploy"))
-        );
+        assert!(ask_rules().iter().all(|rule| rule.contains("dx deploy")));
         for file in [&CODEX, &GEMINI] {
             let text = fs::read_to_string(dir.path().join(file.path)).expect("file");
             assert!(!text.contains("permissions"), "{}", file.path);

@@ -288,18 +288,12 @@ mod tests {
         assert!(fixture.run_with_bazel(bin.path(), &["a"]).status.success());
         fs::write(
             root.join("MODULE.bazel"),
-            format!(
-                "module(name = \"rules_dx\")\n{}",
-                module(VERSION)
-            ),
+            format!("module(name = \"rules_dx\")\n{}", module(VERSION)),
         )
         .expect("override");
         assert!(fixture.run_with_bazel(bin.path(), &["b"]).status.success());
         let calls = fs::read_to_string(log).expect("log");
-        assert_eq!(
-            calls,
-            "run @rules_dx//:dx -- a\nrun //cli/cli:dx -- b\n"
-        );
+        assert_eq!(calls, "run @rules_dx//:dx -- a\nrun //cli/cli:dx -- b\n");
         assert_eq!(fixture.server.hits(), 0usize);
     }
 

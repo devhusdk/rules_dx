@@ -148,6 +148,9 @@ pub enum ArgsError {
         /// The option.
         option: &'static str,
     },
+    #[error("option \"--plan-only\" requires \"--affected\"")]
+    /// The plan only needs affected variant.
+    PlanOnlyNeedsAffected,
     #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
     /// The platforms need check variant.
     PlatformsNeedCheck,

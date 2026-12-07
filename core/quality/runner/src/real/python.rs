@@ -1,9 +1,9 @@
-use quality_adapter::commands;
-use quality_adapter::parsers::common::FileFinding;
-use quality_adapter::parsers::notebook_outputs::parse_notebook_outputs;
-use quality_adapter::parsers::pydoclint::parse_pydoclint;
-use quality_adapter::parsers::ruff::{parse_ruff, parse_ruff_format};
-use quality_adapter::parsers::ty::parse_ty;
+use quality_commands::commands;
+use quality_finding::common::FileFinding;
+use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
+use quality_parsers_scripting::pydoclint::parse_pydoclint;
+use quality_parsers_scripting::ruff::{parse_ruff, parse_ruff_format};
+use quality_parsers_scripting::ty::parse_ty;
 
 use super::check::{CheckCall, ToolDef};
 use super::split::SplitCheck;
@@ -292,7 +292,7 @@ fn place_notebook_finding(
     };
     let start = found.finding.start;
     let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
-    let place = |position: quality_adapter::TextPosition| {
+    let place = |position: quality_finding::TextPosition| {
         let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
         let (target_row, target_column) = if end_cell == cell {
             (end_row, position.column)
@@ -301,7 +301,7 @@ fn place_notebook_finding(
         };
         parsed_nb
             .locate(cell, target_row, target_column)
-            .map(|(line, column)| quality_adapter::TextPosition { line, column })
+            .map(|(line, column)| quality_finding::TextPosition { line, column })
             .ok_or_else(unplaced)
     };
     found.finding.start = place(start)?;

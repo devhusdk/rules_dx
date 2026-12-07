@@ -1,0 +1,58 @@
+{
+  "linux_x86_64": {
+    "quality_commands": {
+      "clippy::absolute_paths": 15,
+      "clippy::arithmetic_side_effects": 24,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 4,
+      "clippy::exhaustive_structs": 9,
+      "clippy::impl_trait_in_params": 4,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_errors_doc": 6,
+      "clippy::missing_inline_in_public_items": 213,
+      "clippy::module_name_repetitions": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::or_fun_call": 1,
+      "clippy::shadow_reuse": 9,
+      "clippy::single_char_lifetime_names": 7,
+      "clippy::too_long_first_doc_paragraph": 7,
+      "missing_debug_implementations": 3,
+      "unused_results": 9
+    },
+    "quality_commands_test": {
+      "clippy::absolute_paths": 82,
+      "clippy::arithmetic_side_effects": 26,
+      "clippy::assertions_on_result_states": 13,
+      "clippy::decimal_literal_representation": 1,
+      "clippy::default_numeric_fallback": 29,
+      "clippy::else_if_without_else": 1,
+      "clippy::exhaustive_enums": 4,
+      "clippy::exhaustive_structs": 9,
+      "clippy::impl_trait_in_params": 4,
+      "clippy::missing_asserts_for_indexing": 1,
+      "clippy::missing_const_for_fn": 1,
+      "clippy::missing_errors_doc": 6,
+      "clippy::missing_inline_in_public_items": 213,
+      "clippy::module_name_repetitions": 1,
+      "clippy::option_if_let_else": 2,
+      "clippy::or_fun_call": 1,
+      "clippy::shadow_reuse": 10,
+      "clippy::shadow_unrelated": 10,
+      "clippy::single_char_lifetime_names": 7,
+      "clippy::std_instead_of_alloc": 1,
+      "clippy::too_long_first_doc_paragraph": 7,
+      "missing_debug_implementations": 3,
+      "unused_results": 11
+    }
+  },
+  "windows_arm64": {
+    "quality_commands_test": {
+      "clippy::redundant_clone": 1
+    }
+  },
+  "windows_x86_64": {
+    "quality_commands_test": {
+      "clippy::redundant_clone": 1
+    }
+  }
+}

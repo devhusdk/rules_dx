@@ -322,7 +322,9 @@ pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<
 
 /// The platform whose quality aspects run. Unit tests assert on the full aspect set, which only
 /// the reference host runs, so they must not depend on the host that happens to run them.
-fn host_platform_key() -> Option<String> {
+#[must_use]
+#[inline]
+pub fn host_platform_key() -> Option<String> {
     if cfg!(test) {
         return Some("linux_x86_64".to_owned());
     }

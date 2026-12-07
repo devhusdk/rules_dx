@@ -409,6 +409,7 @@ where
         since,
         base,
         lint_scope,
+        plan_only,
         serve,
         port,
         host,
@@ -507,6 +508,9 @@ where
     }
     if lint_scope.is_some() && !affected {
         return Err(ArgsError::LintScopeNeedsAffected);
+    }
+    if plan_only && !affected {
+        return Err(ArgsError::PlanOnlyNeedsAffected);
     }
     if affected && here {
         return Err(ArgsError::AffectedWithHere);
@@ -868,6 +872,7 @@ where
         since,
         base,
         lint_closure: lint_scope.as_deref() == Some("closure"),
+        plan_only,
         affected_handoff: None,
         serve,
         port,

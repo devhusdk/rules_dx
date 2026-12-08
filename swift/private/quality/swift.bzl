@@ -1,7 +1,7 @@
 """Swift real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member", "real_target_tool")
 
 TOOLS = {
     "swift_format": {
@@ -10,7 +10,7 @@ TOOLS = {
         "kind": "setting",
         "resources": "light",
         "shard": "swift",
-        "target_tool": True,
+        "target_tool": real_target_tool("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_format_fallback"),
     },
     "swift_lint": {
         "config": real_config_flag("//config:config_swift_lint"),
@@ -18,7 +18,7 @@ TOOLS = {
         "kind": "setting",
         "resources": "light",
         "shard": "swift",
-        "target_tool": True,
+        "target_tool": real_target_tool("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_lint_fallback"),
     },
     "swiftc": {
         "engine": "split",

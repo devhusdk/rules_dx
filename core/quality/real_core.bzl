@@ -21,28 +21,18 @@ _TOOL_FLAG_ATTRS = {name: attr.label(default = Label("//config:" + name)) for na
 
 _SPLIT_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
-_REAL_TOOLCHAIN_FILES = ["clippy_driver", "rustc", "rustfmt"]
+def real_target_tool(rules, defs, tool):
+    """A setting tool's wrapper owner: the rules to use, the file that loads them and the tool target."""
+    return struct(rules = rules, defs = defs, tool = tool)
 
-_TARGET_TOOL_OWNERS = {
-    "dart": ("dart_library, dart_binary or dart_test", "@rules_dx//dart:defs.bzl", "@rules_dx//config:tool_dart_fallback"),
-    "swift_format": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_format_fallback"),
-    "swift_lint": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_lint_fallback"),
-    "zig_ast_check": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_ast_check_fallback"),
-    "zig_fmt": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_fmt_fallback"),
-    "perlcritic": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perlcritic_default"),
-    "perltidy": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perltidy_fallback"),
-    "julia_format": ("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//config:tool_julia_format_fallback"),
-}
-
-def _tool_files_to_run(target, binary, tool, what):
+def _tool_files_to_run(target, binary, tool, owner, what):
     """Returns the flag's tool, else the one the target carries."""
     ftr = binary[DefaultInfo].files_to_run
     if ftr != None and ftr.executable != None:
         return ftr
     if QualityToolsInfo in target and tool in target[QualityToolsInfo].tools:
         return target[QualityToolsInfo].tools[tool]
-    wrappers, defs, wrapper = _TARGET_TOOL_OWNERS[tool]
-    fail(what + ": " + tool + " has no executable; use " + wrappers + " from " + defs + ", or set --@rules_dx//config:tool_" + tool + "=" + wrapper)
+    fail(what + ": " + tool + " has no executable; use " + owner.rules + " from " + owner.defs + ", or set --@rules_dx//config:tool_" + tool + "=" + owner.tool)
 
 def real_tool_flag(spec, tool):
     """The name after tool_ of the //config flag a table tool reads."""
@@ -121,8 +111,8 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                 extra[tool] = tool_target[DefaultInfo].default_runfiles.files.to_list()
             if spec.get("run_tool", True):
                 run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
-        elif spec.get("target_tool", False):
-            ftr = _tool_files_to_run(target, tool_target, tool, what)
+        elif "target_tool" in spec:
+            ftr = _tool_files_to_run(target, tool_target, tool, spec["target_tool"], what)
             binaries[tool] = ftr.executable
             run_tools.append((tool, ftr))
         else:
@@ -140,7 +130,7 @@ def real_config_flag(label):
     """A tool table's config entry: the flag's label, and the attr that reads it."""
     return struct(label = label, attr = attr.label(default = label))
 
-def real_tool_table_shape_error(table):
+def real_tool_table_shape_error(table, toolchain_files = []):
     """Returns the first broken shape rule in a real tool table, else an empty string."""
     for tool in sorted(table.keys()):
         spec = table[tool]
@@ -167,13 +157,13 @@ def real_tool_table_shape_error(table):
             return prefix + "sets fallback outside the setting and file kinds"
         if kind != "setting" and "target_tool" in spec:
             return prefix + "sets target_tool outside the setting kind"
-        if spec.get("target_tool", False) and tool not in _TARGET_TOOL_OWNERS:
-            return prefix + "has no wrapper owner in _TARGET_TOOL_OWNERS"
+        if "target_tool" in spec and not all([hasattr(spec["target_tool"], field) for field in ["rules", "defs", "tool"]]):
+            return prefix + "has no wrapper owner: target_tool must be real_target_tool(rules, defs, tool)"
         if kind != "executable" and ("extra" in spec or "run_tool" in spec):
             return prefix + "sets extra or run_tool outside the executable kind"
         if spec.get("extra", "files") not in ["files", "runfiles"]:
             return prefix + "names unknown extra '" + str(spec.get("extra")) + "'"
-        if (kind == "toolchain") != ("toolchain_file" in spec) or spec.get("toolchain_file", "rustc") not in _REAL_TOOLCHAIN_FILES:
+        if (kind == "toolchain") != ("toolchain_file" in spec) or ("toolchain_file" in spec and spec["toolchain_file"] not in toolchain_files):
             return prefix + "needs a known toolchain_file exactly when its kind is toolchain"
         for pair in spec.get("env", []):
             if type(pair) != "list" or len(pair) != 2 or type(pair[0]) != "string" or type(pair[1]) != "string":
@@ -636,7 +626,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     marked = {tool: True for tool in stage_tools if cfg.tools[tool]["kind"] in ["executable", "file"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)}
     target_unavailable = getattr(target[QualityToolsInfo], "unavailable", []) if QualityToolsInfo in target else []
     for tool in stage_tools:
-        if cfg.tools[tool].get("target_tool", False) and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
+        if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
             marked[tool] = True
     unavailable = real_unavailable_tools(cfg.tools, stage_tools, delegated, pinned_counts, marked)
     skip_groups = {}
@@ -886,7 +876,7 @@ def real_quality_resource_set(cfg, tools):
 
 def real_tool_table_error(cfg):
     """Validates the real tool table and that a built shard runs every tool capability."""
-    error = real_tool_table_shape_error(cfg.tools)
+    error = real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
     if error != "":
         return error
     wired = real_wired_capabilities(cfg)

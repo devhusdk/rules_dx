@@ -324,7 +324,12 @@ mod tests {
             };
             if kind.is_dir() && !name.starts_with('.') && !SKIPPED_DIRS.contains(&name.as_str()) {
                 bzl_files(root, &path, out);
-            } else if kind.is_file() && name.ends_with(".bzl") {
+            } else if !kind.is_dir()
+                && !kind.is_symlink()
+                && Path::new(&name)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
+            {
                 let text = fs::read_to_string(entry.path())
                     .unwrap_or_else(|error| panic!("{path}: {error}"));
                 let _previous = out.insert(path, text);

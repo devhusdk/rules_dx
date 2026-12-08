@@ -6,7 +6,7 @@
 use crate::fatbin::{library_search_paths, needed_libraries};
 use crate::machine;
 use core::any::Any;
-use core::fmt::Debug;
+use core::fmt::{self, Debug};
 use core::iter;
 use dx_deploy_tools::{archive_extract, archive_listing};
 use std::fs;
@@ -15,14 +15,25 @@ use std::process::Command;
 
 /// A consumer archive unpacked into a scratch directory that lives as long as this value.
 pub struct Unpacked {
-    _guard: Box<dyn Any>,
+    /// The guard.
+    pub guard: Box<dyn Any>,
     /// The dir.
     pub dir: PathBuf,
     /// The scratch.
     pub scratch: PathBuf,
 }
 
+impl fmt::Debug for Unpacked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Unpacked")
+            .field("dir", &self.dir)
+            .field("scratch", &self.scratch)
+            .finish_non_exhaustive()
+    }
+}
+
 /// One GCC consumer archive and what it must hold, for one CPU architecture.
+#[derive(Debug)]
 pub struct GccArchive<'a> {
     /// The app.
     pub app: &'a str,
@@ -68,7 +79,7 @@ pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
     let dir = scratch.join("out");
     let _unused1 = must(archive_extract(archive, &dir), "extract archive");
     Unpacked {
-        _guard: Box::new(guard),
+        guard: Box::new(guard),
         dir,
         scratch,
     }
@@ -93,7 +104,7 @@ pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
 
 /// Checks that a GCC archive lists the expected members and runs on a clean environment.
 #[inline]
-pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
+pub fn assert_gcc_archive(archive: &Path, case: &GccArchive<'_>) {
     let mut names = listing(archive);
     names.sort();
     assert_eq!(names, case.members);
@@ -114,7 +125,7 @@ pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
 
     let app = dir.join(case.app);
     let meta = must(fs::symlink_metadata(&app), "stat app");
-    assert!(meta.file_type().is_file(), "app is not a regular file");
+    assert!(meta.is_file(), "app is not a regular file");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;

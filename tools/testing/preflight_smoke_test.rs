@@ -45,7 +45,7 @@ fn macos_host_arch(arm64: Option<bool>, uname: &str) -> String {
 
 #[cfg(target_os = "macos")]
 fn sysctl(key: &str) -> Option<String> {
-    let output = std::process::Command::new("/usr/sbin/sysctl")
+    let output = Command::new("/usr/sbin/sysctl")
         .args(["-n", key])
         .output()
         .ok()?;
@@ -56,41 +56,41 @@ fn sysctl(key: &str) -> Option<String> {
 }
 
 #[cfg(not(windows))]
-fn uname_m() -> String {
+fn uname_m() -> Result<String, String> {
     let output = Command::new("uname")
         .arg("-m")
         .output()
-        .expect("uname -m must execute");
-    assert!(
-        output.status.success(),
-        "uname -m failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
+        .map_err(|err| format!("uname -m must execute: {err}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "uname -m failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(target_os = "macos")]
-fn host_arch() -> String {
-    macos_host_arch(
+fn host_arch() -> Result<String, String> {
+    Ok(macos_host_arch(
         parse_sysctl_flag(sysctl("hw.optional.arm64").as_deref()),
-        &uname_m(),
-    )
+        &uname_m()?,
+    ))
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-fn host_arch() -> String {
-    normalize_arch(&uname_m())
+fn host_arch() -> Result<String, String> {
+    Ok(normalize_arch(&uname_m()?))
 }
 
 #[cfg(windows)]
-fn host_arch() -> String {
+fn host_arch() -> Result<String, String> {
     if let Ok(native) = std::env::var("PROCESSOR_ARCHITEW6432") {
-        return normalize_arch(&native);
+        return Ok(normalize_arch(&native));
     }
-    normalize_arch(
-        &std::env::var("PROCESSOR_ARCHITECTURE")
-            .unwrap_or_else(|_| panic!("PROCESSOR_ARCHITECTURE must be set")),
-    )
+    std::env::var("PROCESSOR_ARCHITECTURE")
+        .map(|arch| normalize_arch(&arch))
+        .map_err(|err| format!("PROCESSOR_ARCHITECTURE must be set: {err}"))
 }
 
 #[cfg(target_os = "macos")]
@@ -108,34 +108,36 @@ const fn translated() -> bool {
     false
 }
 
-fn staged_machine(path: &Path) -> String {
+fn staged_machine(path: &Path) -> Result<String, String> {
     use std::io::Read as _;
     let mut head = Vec::with_capacity(4096);
-    File::open(path)
+    let _unused = File::open(path)
         .and_then(|file| file.take(4096).read_to_end(&mut head))
-        .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
+        .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
     dx_testing_image::machine(&head)
-        .unwrap_or_else(|| panic!("{} is not an ELF, PE or thin Mach-O image", path.display()))
+        .ok_or_else(|| format!("{} is not an ELF, PE or thin Mach-O image", path.display()))
 }
 
-fn assert_native(name: &str, path: &Path) {
-    let machine = staged_machine(path);
-    assert!(
-        machine == host_arch() && machine == binary_arch(),
+fn assert_native(name: &str, path: &Path) -> Result<(), String> {
+    let machine = staged_machine(path)?;
+    if machine == host_arch()? && machine == binary_arch() {
+        return Ok(());
+    }
+    Err(format!(
         "{}: staged {name} at {} is {machine}",
-        report(),
+        report()?,
         path.display()
-    );
+    ))
 }
 
-fn report() -> String {
-    format!(
+fn report() -> Result<String, String> {
+    Ok(format!(
         "preflight host={} translated={} host_arch={} binary_arch={}",
         OS,
         translated(),
-        host_arch(),
+        host_arch()?,
         binary_arch()
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -145,12 +147,12 @@ mod tests {
     #[test]
     fn dx_builds_and_executes() {
         let dx = dx_testing::env_file("DX_PREFLIGHT_DX");
-        assert_native("dx", &dx);
+        assert_native("dx", &dx).expect("staged binary must be native");
         let run = dx_testing::run(&dx, &["--help"], &[]).expect("dx must execute");
         assert!(
             run.status.success(),
             "{}: dx --help failed: {}",
-            report(),
+            report().expect("report"),
             run.combined()
         );
         assert!(
@@ -158,10 +160,10 @@ mod tests {
                 .lines()
                 .any(|line| line.trim_end_matches('\r') == DX_USAGE),
             "{}: dx --help printed no {DX_USAGE:?} line: {}",
-            report(),
+            report().expect("report"),
             run.combined()
         );
-        drop(writeln!(io::stdout(), "{}", report()));
+        drop(writeln!(io::stdout(), "{}", report().expect("report")));
     }
 
     #[test]
@@ -180,35 +182,35 @@ mod tests {
         assert!(
             !stdout.contains("unsupported_platform") && !stderr.contains("unsupported_platform"),
             "{}: dx refused its own host: {stdout}{stderr}",
-            report()
+            report().expect("report")
         );
         assert!(
             output.status.success(),
             "{}: dx completion bash failed: {stdout}{stderr}",
-            report()
+            report().expect("report")
         );
-        assert!(!stdout.trim().is_empty(), "{}: empty completion", report());
-        drop(writeln!(io::stdout(), "{}", report()));
+        assert!(!stdout.trim().is_empty(), "{}: empty completion", report().expect("report"));
+        drop(writeln!(io::stdout(), "{}", report().expect("report")));
     }
 
     #[test]
     fn native_fixture_builds_and_runs() {
         let hello = dx_testing::env_file("DX_PREFLIGHT_HELLO");
-        assert_native("hello", &hello);
+        assert_native("hello", &hello).expect("staged binary must be native");
         let run = dx_testing::run(&hello, &[], &[]).expect("hello must execute");
         assert!(
             run.status.success(),
             "{}: hello failed: {}",
-            report(),
+            report().expect("report"),
             run.combined()
         );
         assert_eq!(
             run.stdout.trim_end_matches(['\r', '\n']),
             "hello 42",
             "{}: unexpected hello output",
-            report()
+            report().expect("report")
         );
-        drop(writeln!(io::stdout(), "{}", report()));
+        drop(writeln!(io::stdout(), "{}", report().expect("report")));
     }
 
     #[test]
@@ -218,7 +220,7 @@ mod tests {
             matches!(binary, "x86_64" | "aarch64"),
             "unexpected binary arch {binary}"
         );
-        let host = host_arch();
+        let host = host_arch().expect("host arch");
         assert!(
             matches!(host.as_str(), "x86_64" | "aarch64"),
             "unexpected host arch {host}"
@@ -228,14 +230,14 @@ mod tests {
             binary,
             "emulated execution: host {host} differs from binary {binary}"
         );
-        assert!(!translated(), "emulated execution: {}", report());
+        assert!(!translated(), "emulated execution: {}", report().expect("report"));
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         assert_eq!(
             parse_sysctl_flag(sysctl("hw.optional.arm64").as_deref()),
             Some(true),
             "hw.optional.arm64 must read 1 on Apple silicon"
         );
-        drop(writeln!(io::stdout(), "{}", report()));
+        drop(writeln!(io::stdout(), "{}", report().expect("report")));
     }
 
     #[test]

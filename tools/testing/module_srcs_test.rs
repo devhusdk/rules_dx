@@ -74,7 +74,7 @@ fn load_parser_follows_multi_line_and_repository_forms() {
     );
     let resolved: Vec<Option<Bzl>> = labels
         .iter()
-        .map(|item| resolve(item, "core/quality"))
+        .map(|item| resolve(item, "core/quality").expect("well-formed label"))
         .collect();
     assert_eq!(
         resolved,
@@ -98,7 +98,9 @@ fn area_module_srcs_carry_the_load_closure_of_their_entry_points() {
         .iter()
         .map(|label| {
             (
-                resolve(label, "").expect("entry points stay in rules_dx"),
+                resolve(label, "")
+                    .expect("well-formed label")
+                    .expect("entry points stay in rules_dx"),
                 "ENTRY_POINTS".to_owned(),
             )
         })

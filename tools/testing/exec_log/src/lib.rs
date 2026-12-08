@@ -16,6 +16,7 @@ const ORIGIN_LINES: usize = 5;
 /// Log.
 pub type Log = BTreeMap<String, String>;
 
+#[derive(Debug)]
 enum Node {
     Directory {
         path: String,
@@ -48,17 +49,16 @@ enum Value<'a> {
 #[derive(Clone)]
 enum Why {
     ArgsOrEnv,
-    Inputs(Rc<Vec<String>>),
+    Inputs(Rc<[String]>),
     NotInFirst,
     SameInputs,
 }
 
 /// Exec log.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct ExecLog {
     nodes: BTreeMap<u64, Node>,
-    /// Spawns.
-    pub spawns: Vec<Spawn>,
+    spawns: Vec<Spawn>,
 }
 
 struct Fields<'a> {
@@ -69,26 +69,26 @@ struct Fields<'a> {
 #[derive(Debug, Default)]
 pub struct Spawn {
     /// Args.
-    pub args: Vec<String>,
+    args: Vec<String>,
     /// Cache hit.
-    pub cache_hit: bool,
+    cache_hit: bool,
     /// Digest.
-    pub digest: String,
+    digest: String,
     /// Env.
-    pub env: BTreeMap<String, String>,
+    env: BTreeMap<String, String>,
     input_set: u64,
     /// Label.
-    pub label: String,
+    label: String,
     /// Mnemonic.
-    pub mnemonic: String,
+    mnemonic: String,
     outputs: Vec<u64>,
     /// Remote cacheable.
-    pub remote_cacheable: bool,
+    remote_cacheable: bool,
     /// Runner.
-    pub runner: String,
+    runner: String,
     tool_set: u64,
     /// Total millis.
-    pub total_millis: u64,
+    total_millis: u64,
 }
 
 struct Tracer<'a> {
@@ -268,7 +268,7 @@ impl ExecLog {
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         let mut decoder = StreamingDecoder::new(bytes).map_err(|err| err.to_string())?;
         let mut raw = Vec::new();
-        decoder
+        let _unused = decoder
             .read_to_end(&mut raw)
             .map_err(|err| err.to_string())?;
 
@@ -295,7 +295,7 @@ impl ExecLog {
                 }
             }
             if let Some(node) = node {
-                let _unused = log.nodes.insert(id, node);
+                let _replaced = log.nodes.insert(id, node);
             }
         }
         Ok(log)
@@ -394,11 +394,11 @@ impl<'a> Tracer<'a> {
                 if differing(&old_inputs, &new_inputs).is_empty() {
                     Why::SameInputs
                 } else {
-                    Why::Inputs(Rc::new(self.origins(&old_inputs, &new_inputs)?))
+                    Why::Inputs(Rc::from(self.origins(&old_inputs, &new_inputs)?))
                 }
             }
         };
-        let _unused = self.memo.insert(at, why.clone());
+        let _previous = self.memo.insert(at, why.clone());
         Ok(why)
     }
 }
@@ -555,8 +555,8 @@ fn file(bytes: &[u8]) -> Result<(String, String), String> {
     Ok((path, hash))
 }
 
-fn ids(value: Value<'_>, into: &mut Vec<u64>) -> Result<(), String> {
-    match value {
+fn ids(value: &Value<'_>, into: &mut Vec<u64>) -> Result<(), String> {
+    match *value {
         Value::Varint(id) => into.push(id),
         Value::Bytes(mut packed) => {
             while !packed.is_empty() {
@@ -571,8 +571,8 @@ fn input_set(bytes: &[u8]) -> Result<Node, String> {
     let (mut direct, mut transitive) = (Vec::new(), Vec::new());
     for field in Fields::new(bytes) {
         match field? {
-            (4, value) => ids(value, &mut transitive)?,
-            (5, value) => ids(value, &mut direct)?,
+            (4, value) => ids(&value, &mut transitive)?,
+            (5, value) => ids(&value, &mut direct)?,
             _ => {}
         }
     }
@@ -589,8 +589,8 @@ fn pair(bytes: &[u8]) -> Result<(String, String), String> {
     let (mut name, mut value) = (String::new(), String::new());
     for field in Fields::new(bytes) {
         match field? {
-            (1, Value::Bytes(bytes)) => name = text(bytes)?,
-            (2, Value::Bytes(bytes)) => value = text(bytes)?,
+            (1, Value::Bytes(part)) => name = text(part)?,
+            (2, Value::Bytes(part)) => value = text(part)?,
             _ => {}
         }
     }
@@ -898,7 +898,7 @@ mod tests {
                 .map(|at| (at, file(&format!("src{at}.txt"), hash)))
                 .collect();
             let _unused = nodes.insert(8, set(&[1, 2, 3, 4, 5, 6, 7]));
-            let _unused = nodes.insert(9, file("out", hash));
+            let _previous = nodes.insert(9, file("out", hash));
             ExecLog {
                 nodes,
                 spawns: vec![genrule("//:all", 8, 9, hash, 100)],
@@ -1130,7 +1130,7 @@ mod tests {
 
     #[test]
     fn garbage_is_an_error() {
-        read(b"not zstd").unwrap_err();
+        let _unused = read(b"not zstd").unwrap_err();
     }
 
     fn genrule(label: &str, input_set: u64, output: u64, digest: &str, millis: u64) -> Spawn {
@@ -1150,8 +1150,8 @@ mod tests {
     #[test]
     fn input_ids_read_packed_and_unpacked() {
         let mut found = Vec::new();
-        ids(Value::Bytes(&[0x07, 0x02]), &mut found).unwrap();
-        ids(Value::Varint(9), &mut found).unwrap();
+        ids(&Value::Bytes(&[0x07, 0x02]), &mut found).unwrap();
+        ids(&Value::Varint(9), &mut found).unwrap();
         assert_eq!(found, [7, 2, 9]);
     }
 

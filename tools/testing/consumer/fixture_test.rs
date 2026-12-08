@@ -30,16 +30,16 @@ fn workspace_path(rel: &str) -> &str {
     }
 }
 
-fn fixture(lang: &str) -> BTreeMap<String, String> {
+fn fixture(lang: &str) -> Result<BTreeMap<String, String>, String> {
     let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
-        .unwrap_or_else(|error| panic!("DX_CONSUMER_JSON: {error}"));
+        .map_err(|error| format!("DX_CONSUMER_JSON: {error}"))?;
     let files: BTreeMap<String, String> = serde_json::from_str(&dx_testing::read_text(&snapshot))
-        .unwrap_or_else(|error| panic!("{}: {error}", snapshot.display()));
+        .map_err(|error| format!("{}: {error}", snapshot.display()))?;
     let prefix = format!("{lang}/tests/consumer/");
-    files
+    Ok(files
         .into_iter()
         .filter_map(|(path, text)| Some((path.strip_prefix(&prefix)?.to_owned(), text)))
-        .collect()
+        .collect())
 }
 
 fn workspace(files: &BTreeMap<String, String>) -> PathBuf {
@@ -63,9 +63,10 @@ fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
         .collect()
 }
 
-fn init(root: &Path, licenses: &[String]) -> dx_testing::Run {
+fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
     let home_dir = root.with_file_name("home");
-    fs::create_dir_all(&home_dir).unwrap_or_else(|error| panic!("{}: {error}", home_dir.display()));
+    fs::create_dir_all(&home_dir)
+        .map_err(|error| format!("{}: {error}", home_dir.display()))?;
     let home = dx_testing::path_text(&home_dir);
     let dx = dx_testing::env_file("DX_BIN");
     let bin_dir = root.with_file_name("bin");
@@ -85,16 +86,16 @@ fn init(root: &Path, licenses: &[String]) -> dx_testing::Run {
         ("USERPROFILE", home.as_str()),
     ];
     let mut command = dx_testing::command_for(&dx, &envs)
-        .unwrap_or_else(|error| panic!("{}: {error}", dx.display()));
+        .map_err(|error| format!("{}: {error}", dx.display()))?;
     let _unused = command
         .current_dir(root)
         .args(["init", "--apply", "--workspace"])
         .arg(root);
     for id in licenses {
-        let _unused = command.args(["--accept-license", id]);
+        let _accepted = command.args(["--accept-license", id]);
     }
     dx_testing::run_command(&mut command, Duration::from_secs(60))
-        .unwrap_or_else(|error| panic!("dx init --apply: {error}"))
+        .map_err(|error| format!("dx init --apply: {error}"))
 }
 
 fn differences(files: &BTreeMap<String, String>, root: &Path) -> Vec<String> {
@@ -119,7 +120,7 @@ mod tests {
     #[test]
     fn init_writes_the_checked_in_files() {
         let lang = dx_testing::env_text("DX_CONSUMER_LANG");
-        let files = fixture(&lang);
+        let files = fixture(&lang).expect("consumer fixture");
         for required in ["BUILD.bazel", STORED_MODULE] {
             assert!(
                 files.contains_key(required),
@@ -131,7 +132,7 @@ mod tests {
             "{lang}/tests/consumer holds no source file"
         );
         let root = workspace(&files);
-        let run = init(&root, &accepted_ids(&files));
+        let run = init(&root, &accepted_ids(&files)).expect("consumer init");
         let line = format!("init {lang}");
         let pending = dx_testing::read_text(&dx_testing::env_file("DX_CONSUMER_PENDING"))
             .lines()

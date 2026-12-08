@@ -958,7 +958,7 @@ mod tests {
             needed_libraries(&binary).unwrap(),
             vec!["KERNEL32.dll", "cudart64_13.dll"]
         );
-        assert_eq!(device_code(&binary).unwrap(), [] as [Entry; 0]);
+        assert_eq!(device_code(&binary).unwrap(), []);
     }
 
     #[test]

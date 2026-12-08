@@ -7,28 +7,28 @@ use std::sync::{Mutex, PoisonError};
 
 static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
-fn write(path: &Path, bytes: &[u8]) {
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
-            .unwrap_or_else(|err| panic!("cannot create {}: {err}", parent.display()));
+            .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
     }
-    fs::write(path, bytes).unwrap_or_else(|err| panic!("cannot write {}: {err}", path.display()));
+    fs::write(path, bytes).map_err(|err| format!("cannot write {}: {err}", path.display()))
 }
 
 /// A fork during the copy inherits the write fd and exec of `exe` fails with ETXTBSY.
-fn spawn_copy(exe: &Path, cmd: &mut Command) -> Child {
+fn spawn_copy(exe: &Path, cmd: &mut Command) -> Result<Child, String> {
     let _guard = SPAWN_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)
-        .unwrap_or_else(|err| panic!("cannot copy the harness to {}: {err}", exe.display()));
+    let _unused = fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)
+        .map_err(|err| format!("cannot copy the harness to {}: {err}", exe.display()))?;
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .unwrap_or_else(|err| panic!("cannot run {}: {err}", exe.display()))
+        .map_err(|err| format!("cannot run {}: {err}", exe.display()))
 }
 
-fn run_case(name: &str, expected: &str, actual: &str) -> Output {
-    let scratch = dx_test_scratch::scratch(&format!("starlark-harness-exit-{name}")).unwrap();
+fn run_case(name: &str, expected: &str, actual: &str) -> Result<Output, String> {
+    let scratch = dx_test_scratch::scratch(&format!("starlark-harness-exit-{name}"))?;
     let dir = scratch.path();
     let exe = dir.join(format!("probe_test{EXE_SUFFIX}"));
     let manifest = serde_json::json!({
@@ -43,17 +43,18 @@ fn run_case(name: &str, expected: &str, actual: &str) -> Output {
     write(
         &dir.join("probe_test.runfiles/_main/pkg/case.starlark_manifest.json"),
         manifest.to_string().as_bytes(),
-    );
+    )?;
     let mut cmd = Command::new(&exe);
-    cmd.env(
-        "STARLARK_HARNESS_MANIFEST",
-        "_main/pkg/case.starlark_manifest.json",
-    )
-    .current_dir(dir);
-    let child = spawn_copy(&exe, &mut cmd);
+    let _unused = cmd
+        .env(
+            "STARLARK_HARNESS_MANIFEST",
+            "_main/pkg/case.starlark_manifest.json",
+        )
+        .current_dir(dir);
+    let child = spawn_copy(&exe, &mut cmd)?;
     child
         .wait_with_output()
-        .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()))
+        .map_err(|err| format!("cannot wait for {}: {err}", exe.display()))
 }
 
 #[cfg(test)]
@@ -62,7 +63,7 @@ mod tests {
 
     #[test]
     fn a_failing_check_exits_one_and_prints_the_fail_line() {
-        let output = run_case("off", "3", "2");
+        let output = run_case("off", "3", "2").expect("run case");
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(
@@ -79,7 +80,7 @@ mod tests {
 
     #[test]
     fn passing_checks_exit_zero() {
-        let output = run_case("sum", "3", "3");
+        let output = run_case("sum", "3", "3").expect("run case");
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(
@@ -100,14 +101,14 @@ mod tests {
         let dir = scratch.path();
         let exe = dir.join(format!("probe_test{EXE_SUFFIX}"));
         let mut cmd = Command::new(&exe);
-        cmd.env_remove("STARLARK_HARNESS_MANIFEST").current_dir(dir);
-        let child = spawn_copy(&exe, &mut cmd);
+        let _unused = cmd.env_remove("STARLARK_HARNESS_MANIFEST").current_dir(dir);
+        let child = spawn_copy(&exe, &mut cmd).expect("spawn copy");
         let output = child
             .wait_with_output()
             .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()));
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(1i32), "{stderr}");
-        assert_eq!(output.stdout, [] as [u8; 0]);
+        assert_eq!(output.stdout, Vec::<u8>::new());
         assert!(
             stderr.starts_with("starlark_harness: missing environment"),
             "{stderr}"

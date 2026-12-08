@@ -197,6 +197,44 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_clean_check_skips_the_wiring_but_still_checks_the_locks() {
+        let (mut harness, hub) = composer_set("generate-clean-notes");
+        write_settled(&harness, &format!("php/{}", hub.manifest), "{}");
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        let resolver = hub.resolver.as_deref().expect("resolver");
+        let note =
+            format!("dx: lock of web not checked: {resolver} is incompatible with this platform");
+        let mut launches = Vec::new();
+        for label in ["first", "second"] {
+            harness
+                .query
+                .script_stdout(&format!("@{resolver}:lock incompatible\n"));
+            let (code, out, err) = harness.run(&["generate"]);
+            assert_eq!(code, 0i32, "{label}: {out}{err}");
+            assert_eq!(err.matches(&note).count(), 1, "{label}: {err}");
+            launches.push(harness.build_argv.borrow().len());
+        }
+        assert_eq!(launches[1], launches[0], "the second check is a clean hit");
+        let calls = harness.query.calls.borrow();
+        assert_eq!(calls.len(), 2, "every check probes the resolver: {calls:?}");
+    }
+
+    #[test]
+    fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
+        let mut wiring = Wiring::default();
+        let mut err = Vec::new();
+        for note in ["before", "lock", "after"] {
+            wiring.info(&mut err, note.to_owned());
+        }
+        let body = clean_body(&wiring, 1..2);
+        assert_eq!(
+            recorded_notes(&body),
+            Some((vec!["before".to_owned()], vec!["after".to_owned()]))
+        );
+        assert_eq!(recorded_notes(b"clean\n[\"old\"]"), None, "an older record");
+    }
+
     fn module_launches(harness: &Harness) -> usize {
         harness
             .build_argv
@@ -1715,6 +1753,7 @@ mod tests {
 mod generate_delivery_tests;
 
 use core::cell::RefCell;
+use core::ops::Range;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common;
@@ -1747,6 +1786,9 @@ use std::fs;
 use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// The first line of a clean check's record.
+const CLEAN: &[u8] = b"clean\n";
 
 #[derive(Default)]
 struct Wiring {
@@ -1827,7 +1869,11 @@ fn finish_incomplete_generate(
     code
 }
 
-fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &ResolvedScope) -> Wiring {
+/// The module wiring, and the manifests without a lock unless they could not be read.
+fn wire_module(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+) -> (Wiring, Option<Vec<&'static str>>) {
     let mut wiring = Wiring::default();
     let workspace = env.workspace;
     let apply = request.applies();
@@ -1836,7 +1882,7 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
         Ok(unlocked) => unlocked,
         Err(error) => {
             wiring.failed(env.err, format!("lock hubs not read: {error}"));
-            return wiring;
+            return (wiring, None);
         }
     };
     let mut seeded_cargo = false;
@@ -1883,8 +1929,7 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
     if seeded_cargo {
         fill_cargo_lock(request, env, &mut wiring);
     }
-    lock_sets(request, env, &mut wiring, &unlocked, resolved);
-    wiring
+    (wiring, Some(unlocked))
 }
 
 fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
@@ -2528,10 +2573,24 @@ fn run_generate_request(
     };
     let apply = request.applies();
     let clean_stamp = (!apply).then(|| clean_stamp(request, env.workspace, &resolved));
-    let unchanged = clean_stamp
+    let recorded = clean_stamp
         .as_ref()
-        .is_some_and(|stamp| stamp.read().is_some());
-    let mut wiring = wire_module(request, &mut env, &resolved);
+        .and_then(SourceStamp::read)
+        .and_then(|body| recorded_notes(&body));
+    let unchanged = recorded.is_some();
+    let (mut wiring, unlocked, after) = if let Some((before, after)) = recorded {
+        // The clean check had every manifest locked.
+        (replay_notes(env.err, before), Some(Vec::new()), after)
+    } else {
+        let (wiring, unlocked) = wire_module(request, &mut env);
+        (wiring, unlocked, Vec::new())
+    };
+    // Resolvers read the user's environment, config files and registries, which no stamp covers.
+    let locks_from = wiring.notices.len();
+    if let Some(manifests) = unlocked.as_deref() {
+        lock_sets(request, &mut env, &mut wiring, manifests, &resolved);
+    }
+    let locks = locks_from..wiring.notices.len();
     let Generated {
         bazel_code,
         projected,
@@ -2540,15 +2599,21 @@ fn run_generate_request(
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
-    wire(
-        env.workspace,
-        apply,
-        env.err,
-        &mut wiring,
-        "loaded rule sets",
-        "a bazel_dep for each rule set the BUILD files load",
-        dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
-    );
+    if unchanged {
+        for note in after {
+            wiring.info(env.err, note);
+        }
+    } else {
+        wire(
+            env.workspace,
+            apply,
+            env.err,
+            &mut wiring,
+            "loaded rule sets",
+            "a bazel_dep for each rule set the BUILD files load",
+            dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
+        );
+    }
     let at_root = generate_scope_visits(&resolved, ".");
     let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
     if apply || ((at_root || crate_inputs) && !unchanged) {
@@ -2566,7 +2631,7 @@ fn run_generate_request(
         && matches!(gazelle, GazelleStatus::Completed)
         && projected.is_clean()
     {
-        stamp.write(b"clean\n");
+        stamp.write(&clean_body(&wiring, locks));
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
@@ -2592,6 +2657,35 @@ fn run_generate_request(
     }
     *kind = next_kind;
     code
+}
+
+/// A clean check's record: the wiring notes before and after the lock checks, which a later
+/// skipped check repeats around the lock checks it still runs.
+fn clean_body(wiring: &Wiring, locks: Range<usize>) -> Vec<u8> {
+    let messages = |notices: &[dx_output::NoticeEvent]| -> Vec<String> {
+        notices
+            .iter()
+            .map(|notice| notice.message.clone())
+            .collect()
+    };
+    let before = wiring.notices.get(..locks.start).unwrap_or_default();
+    let after = wiring.notices.get(locks.end..).unwrap_or_default();
+    let mut body = CLEAN.to_vec();
+    body.extend(serde_json::to_vec(&(messages(before), messages(after))).unwrap_or_default());
+    body
+}
+
+/// The notes of a clean check's record; None for a record in another format.
+fn recorded_notes(body: &[u8]) -> Option<(Vec<String>, Vec<String>)> {
+    serde_json::from_slice(body.strip_prefix(CLEAN)?).ok()
+}
+
+fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
+    let mut wiring = Wiring::default();
+    for note in notes {
+        wiring.info(err, note);
+    }
+    wiring
 }
 
 /// Records that a check proposed nothing, keyed on every input the check reads.

@@ -180,8 +180,8 @@ fn covered(workspace: &Path, dir: &Path, walked: &Walked) -> bool {
         .any(|file| file.starts_with(&under))
 }
 
-/// The `--override_module` and `file://` `--registry` directories and the imports of a
-/// `bazelrc` text or command line.
+/// The `--override_module` and `file://` `--registry` directories and the imports and
+/// `--bazelrc` files of a `bazelrc` text or command line.
 fn hits(text: &str) -> Vec<Hit> {
     let mut found = Vec::new();
     for line in text
@@ -206,6 +206,16 @@ fn hits(text: &str) -> Vec<Hit> {
                 };
                 if let Some((_, path)) = value.and_then(|assign| assign.split_once('=')) {
                     found.push(Hit::Dir(unquoted(path).to_owned()));
+                }
+            }
+            if let Some(rest) = token.strip_prefix("--bazelrc") {
+                let value = if rest.is_empty() {
+                    words.next()
+                } else {
+                    rest.strip_prefix('=')
+                };
+                if let Some(rc) = value {
+                    found.push(Hit::Import(unquoted(rc).to_owned()));
                 }
             }
             if let Some(rest) = token.strip_prefix("--registry") {
@@ -426,6 +436,24 @@ mod tests {
         let imported = key(&e2e, &[]).unwrap();
         write(outside.path(), "extra.rc", "common --enable_bzlmod\n").unwrap();
         assert_ne!(key(&e2e, &[]).unwrap(), imported, "an rc file outside");
+    }
+
+    #[test]
+    fn a_bazelrc_startup_flag_is_an_rc_import() {
+        let scratch = outer();
+        let e2e = scratch.path().join("e2e");
+        let outside = dx_test_scratch::scratch("dx-resolve-module-bazelrc-").unwrap();
+        let rc = outside.path().join("extra.rc");
+        write(outside.path(), "extra.rc", "common --noenable_bzlmod\n").unwrap();
+        for flag in [
+            format!("--bazelrc={}", rc.display()),
+            format!("--bazelrc {}", rc.display()),
+        ] {
+            let before = key(&e2e, &[flag.as_str()]).unwrap();
+            write(outside.path(), "extra.rc", "common --enable_bzlmod\n").unwrap();
+            assert_ne!(key(&e2e, &[flag.as_str()]).unwrap(), before, "{flag}");
+            write(outside.path(), "extra.rc", "common --noenable_bzlmod\n").unwrap();
+        }
     }
 
     #[test]

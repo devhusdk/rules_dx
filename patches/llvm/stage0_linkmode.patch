@@ -1,0 +1,66 @@
+Upstream: hermeticbuild/hermetic-llvm#1000
+
+--- a/tests/runtime_reset/BUILD.bazel
++++ b/tests/runtime_reset/BUILD.bazel
+@@ -1,4 +1,4 @@
+-load(":runtime_reset_test.bzl", "bin_dir_probe", "reset_roots", "runtime_bin_dir_probe", "runtime_reset_test", "stage0_bin_dir_probe")
++load(":runtime_reset_test.bzl", "bin_dir_probe", "reset_roots", "runtime_bin_dir_probe", "runtime_reset_test", "stage0_bin_dir_probe", "stage0_dynamic_bin_dir_probe", "stage0_runtime_bin_dir_probe")
+ 
+ bin_dir_probe(name = "probe")
+ 
+@@ -9,15 +9,21 @@
+     probe = ":probe",
+ )
+ 
++stage0_runtime_bin_dir_probe(name = "stage0_runtime_probe")
++
++stage0_dynamic_bin_dir_probe(name = "stage0_dynamic_probe")
++
+ reset_roots(
+     name = "roots",
+     instrumented = [
+         ":runtime_probe",
+         ":stage0_probe",
++        ":stage0_dynamic_probe",
+     ],
+     plain = [
+         ":runtime_probe",
+         ":stage0_probe",
++        ":stage0_runtime_probe",
+     ],
+     tags = ["manual"],
+ )
+--- a/tests/runtime_reset/runtime_reset_test.bzl
++++ b/tests/runtime_reset/runtime_reset_test.bzl
+@@ -20,6 +20,17 @@
+     "stage1",
+ ).build()
+ 
++stage0_runtime_bin_dir_probe, _stage0_runtime_bin_dir_probe_internal = configure_builder_for_runtimes(
++    with_cfg(bin_dir_probe),
++    "stage0",
++).build()
++
++stage0_dynamic_bin_dir_probe, _stage0_dynamic_bin_dir_probe_internal = configure_builder_for_runtimes(
++    with_cfg(bin_dir_probe),
++    "stage0",
++    "dynamic",
++).build()
++
+ def _stage0_bin_dir_probe_impl(ctx):
+     return [DefaultInfo(files = depset([ctx.file.probe]))]
+ 
+--- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
++++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+@@ -54,9 +54,10 @@
+         runtime_stage,
+     )
+ 
++    # Linkmode changes only Windows stage0 builds, which have no stage0 shared runtimes.
+     builder.set(
+         Label("//runtimes:linkmode"),
+-        linkmode,
++        "static" if runtime_stage == "stage0" else linkmode,
+     )
+ 
+     if sanitizers == False:

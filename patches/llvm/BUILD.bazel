@@ -20,6 +20,7 @@ exports_files([
     "prebuilt_runtimes_toolchain.patch",
     "macos_adhoc_codesign.patch",
     "glibc_crt1_runtime_configuration.patch",
+    "stage0_linkmode.patch",
 ])
 
 real_source_target(

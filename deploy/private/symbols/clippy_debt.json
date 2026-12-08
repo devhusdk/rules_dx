@@ -1,32 +1,12 @@
 {
   "linux_x86_64": {
     "dx_symbols": {
-      "clippy::absolute_paths": 1,
-      "clippy::match_same_arms": 1,
-      "clippy::missing_trait_methods": 2,
-      "clippy::pattern_type_mismatch": 1,
-      "clippy::rest_pattern_accessible_field": 19,
-      "clippy::shadow_reuse": 1
+      "clippy::match_same_arms": 1
     },
     "dx_symbols_test": {
-      "clippy::absolute_paths": 1,
-      "clippy::match_same_arms": 1,
-      "clippy::missing_trait_methods": 2,
-      "clippy::pattern_type_mismatch": 1,
-      "clippy::rest_pattern_accessible_field": 20,
-      "clippy::shadow_reuse": 1
-    },
-    "symbols_dsym": {
-      "clippy::absolute_paths": 1
-    },
-    "symbols_pdb": {
-      "clippy::absolute_paths": 1
-    },
-    "symbols_split": {
-      "clippy::absolute_paths": 1
+      "clippy::match_same_arms": 1
     },
     "symbols_test": {
-      "clippy::similar_names": 1,
       "unused_results": 2
     }
   },

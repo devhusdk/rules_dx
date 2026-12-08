@@ -1,12 +1,10 @@
 {
   "linux_x86_64": {
     "dx_env_test": {
-      "clippy::as_conversions": 2,
       "clippy::unneeded_field_pattern": 36,
       "trivial_casts": 2
     },
     "env_bin_test": {
-      "clippy::missing_trait_methods": 3,
       "clippy::unneeded_field_pattern": 3
     }
   },

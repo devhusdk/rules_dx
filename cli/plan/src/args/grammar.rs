@@ -172,10 +172,6 @@ pub enum Ci {
 }
 
 #[derive(Debug, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent on/off options, one per command line flag"
-)]
 pub(crate) struct Flags {
     pub accept: Vec<String>,
     pub accept_license: Vec<String>,

@@ -1,12 +1,4 @@
 {
-  "linux_x86_64": {
-    "needs_test": {
-      "clippy::absolute_paths": 1
-    },
-    "qt_test": {
-      "clippy::absolute_paths": 2
-    }
-  },
   "macos_arm64": {
     "consumer_identity_test_macos_arm64": {
       "clippy::absolute_paths": 1,

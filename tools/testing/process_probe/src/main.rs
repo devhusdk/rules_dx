@@ -138,10 +138,6 @@ struct Failure {
     message: String,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one field per command-line switch"
-)]
 #[derive(Debug, Default)]
 struct Plan {
     alive_lock: Option<String>,

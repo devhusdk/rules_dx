@@ -964,10 +964,6 @@ fn module_files(
         })
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
 fn module_change(
     paths: &[String],
     workspace: &Path,
@@ -1484,10 +1480,6 @@ fn widen_impact(
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
 /// Resolves the affected selection for a set of git changes.
 #[inline]
 pub fn resolve_affected(

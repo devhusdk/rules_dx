@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "app_test": {
-      "clippy::tests_outside_test_module": 1
-    }
-  }
-}

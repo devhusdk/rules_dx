@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "maven_lock_lib": {
-      "clippy::exhaustive_structs": 2
-    }
-  }
-}

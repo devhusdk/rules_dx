@@ -5,9 +5,6 @@
     },
     "cargo_deny_test": {
       "clippy::needless_borrowed_reference": 3
-    },
-    "release_assets_test": {
-      "clippy::pattern_type_mismatch": 1
     }
   },
   "windows_arm64": {

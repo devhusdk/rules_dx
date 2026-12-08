@@ -125,10 +125,6 @@ pub(crate) const LINT_ASPECT: &str =
 pub(crate) const TYPECHECK_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag switches one fake behavior"
-)]
 pub(crate) struct Harness {
     pub _temp_guard: tempfile::TempDir,
     pub _workspace_guard: tempfile::TempDir,

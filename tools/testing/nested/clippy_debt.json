@@ -1,14 +1,4 @@
 {
-  "linux_x86_64": {
-    "dx_nested": {
-      "clippy::module_name_repetitions": 1,
-      "clippy::rest_pattern_accessible_field": 1
-    },
-    "dx_nested_test": {
-      "clippy::module_name_repetitions": 1,
-      "clippy::rest_pattern_accessible_field": 1
-    }
-  },
   "macos_arm64": {
     "dx_nested_test": {
       "clippy::absolute_paths": 3,

@@ -1,8 +1,0 @@
-{
-  "linux_x86_64": {
-    "compile_test": {
-      "clippy::else_if_without_else": 3,
-      "clippy::option_if_let_else": 1
-    }
-  }
-}

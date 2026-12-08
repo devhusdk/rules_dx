@@ -355,10 +355,6 @@ fn resolve_build_slots_wait(
         .ok_or(ArgsError::BadBuildSlotsWait { origin, value })
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
 fn parse_inner<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -963,10 +959,6 @@ mod startup_tests {
     }
 
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one linear sequence of steps read top to bottom"
-    )]
     fn early_output_flag_reads_the_last_spelling_before_passthrough() {
         assert_eq!(
             early_output_flag(&strings(&["lint", "--output=json"])),

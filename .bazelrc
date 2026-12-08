@@ -4,6 +4,13 @@ try-import %workspace%/.dx/bazelrc
 test:clippy_lint --test_tag_filters=dx-clippy-lint
 test:clippy_lint --build_tests_only
 build:clippy_all_hosts --//rust/private/quality:all_hosts
+common --@rules_dx//config:clippy_flag=-Amissing_docs
+common --@rules_dx//config:clippy_flag=-Aclippy::too_long_first_doc_paragraph
+common --@rules_dx//config:clippy_flag=-Aclippy::doc_markdown
+common --@rules_dx//config:clippy_flag=-Aclippy::doc_link_with_quotes
+common --@rules_dx//config:clippy_flag=-Aclippy::doc_broken_link
+common --@rules_dx//config:clippy_flag=-Aclippy::doc_comment_double_space_linebreaks
+common --@rules_dx//config:clippy_flag=-Aclippy::doc_link_code
 
 coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 

@@ -415,10 +415,6 @@ impl UmbrellaRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent on/off options, one per command line flag"
-)]
 /// Invocation.
 pub struct Invocation {
     /// Accept.

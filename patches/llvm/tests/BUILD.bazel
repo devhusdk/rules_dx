@@ -5,6 +5,7 @@ load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
 load(
@@ -190,6 +191,24 @@ rust_test(
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
+)
+
+nested_bazel_test(
+    name = "prebuilt_runtimes_consumer_test",
+    srcs = ["prebuilt_runtimes_consumer_test.rs"],
+    data = [
+        "//:module_srcs",
+        "@llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28",
+    ],
+    env = {"DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)"},
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested",
+    ],
 )
 
 test_suite(

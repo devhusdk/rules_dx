@@ -35,9 +35,9 @@ mod tests {
             _cwd: &Path,
             env: &[(&str, &str)],
         ) -> io::Result<dx_process::ChildStatus> {
-            let busy = !crate::test_support::slot_settles_free(&self.dir, 1);
             let launch = self.seen.borrow().len();
             let marked = env.contains(&(SLOT_ENV_VAR, "1"));
+            let busy = crate::test_support::slot_busy(&self.dir, 1, marked);
             self.seen.borrow_mut().push((argv.to_vec(), busy, marked));
             Ok(dx_process::ChildStatus::exited(
                 self.codes[launch.min(self.codes.len() - 1)],

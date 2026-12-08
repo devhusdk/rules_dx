@@ -197,6 +197,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_clean_check_repeats_its_wiring_notes_without_rewiring() {
+        let (mut harness, hub) = composer_set("generate-clean-notes");
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        let resolver = hub.resolver.as_deref().expect("resolver");
+        harness
+            .query
+            .script_stdout(&format!("@{resolver}:lock incompatible\n"));
+        let note =
+            format!("dx: lock of web not checked: {resolver} is incompatible with this platform");
+        for label in ["first", "second"] {
+            let (code, out, err) = harness.run(&["generate"]);
+            assert_eq!(code, 0i32, "{label}: {out}{err}");
+            assert!(err.contains(&note), "{label}: {err}");
+        }
+        let calls = harness.query.calls.borrow();
+        assert_eq!(
+            calls.len(),
+            1,
+            "the second check probes no resolver: {calls:?}"
+        );
+    }
+
     fn module_launches(harness: &Harness) -> usize {
         harness
             .build_argv
@@ -1748,6 +1771,9 @@ use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// The first line of a clean check's record.
+const CLEAN: &[u8] = b"clean\n";
+
 #[derive(Default)]
 struct Wiring {
     failed: bool,
@@ -2528,10 +2554,15 @@ fn run_generate_request(
     };
     let apply = request.applies();
     let clean_stamp = (!apply).then(|| clean_stamp(request, env.workspace, &resolved));
-    let unchanged = clean_stamp
+    let recorded = clean_stamp
         .as_ref()
-        .is_some_and(|stamp| stamp.read().is_some());
-    let mut wiring = wire_module(request, &mut env, &resolved);
+        .and_then(SourceStamp::read)
+        .and_then(|body| recorded_notes(&body));
+    let unchanged = recorded.is_some();
+    let mut wiring = match recorded {
+        Some(notes) => replay_notes(env.err, notes),
+        None => wire_module(request, &mut env, &resolved),
+    };
     let Generated {
         bazel_code,
         projected,
@@ -2540,15 +2571,17 @@ fn run_generate_request(
         Ok(generated) => generated,
         Err(exit) => return exit,
     };
-    wire(
-        env.workspace,
-        apply,
-        env.err,
-        &mut wiring,
-        "loaded rule sets",
-        "a bazel_dep for each rule set the BUILD files load",
-        dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
-    );
+    if !unchanged {
+        wire(
+            env.workspace,
+            apply,
+            env.err,
+            &mut wiring,
+            "loaded rule sets",
+            "a bazel_dep for each rule set the BUILD files load",
+            dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
+        );
+    }
     let at_root = generate_scope_visits(&resolved, ".");
     let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
     if apply || ((at_root || crate_inputs) && !unchanged) {
@@ -2566,7 +2599,7 @@ fn run_generate_request(
         && matches!(gazelle, GazelleStatus::Completed)
         && projected.is_clean()
     {
-        stamp.write(b"clean\n");
+        stamp.write(&clean_body(&wiring));
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
@@ -2592,6 +2625,31 @@ fn run_generate_request(
     }
     *kind = next_kind;
     code
+}
+
+/// A clean check's record, with the wiring notes a later skipped check repeats.
+fn clean_body(wiring: &Wiring) -> Vec<u8> {
+    let notes: Vec<&str> = wiring
+        .notices
+        .iter()
+        .map(|notice| notice.message.as_str())
+        .collect();
+    let mut body = CLEAN.to_vec();
+    body.extend(serde_json::to_vec(&notes).unwrap_or_default());
+    body
+}
+
+/// The notes of a clean check's record; None for a record from before notes were kept.
+fn recorded_notes(body: &[u8]) -> Option<Vec<String>> {
+    serde_json::from_slice(body.strip_prefix(CLEAN)?).ok()
+}
+
+fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
+    let mut wiring = Wiring::default();
+    for note in notes {
+        wiring.info(err, note);
+    }
+    wiring
 }
 
 /// Records that a check proposed nothing, keyed on every input the check reads.

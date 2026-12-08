@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_rust#4485, bazelbuild/rules_rust#4486
+Upstream: bazelbuild/rules_rust#4485, bazelbuild/rules_rust#4486, bazelbuild/rules_rust#4491
 diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.bzl
 --- a/rust/private/repository_utils.bzl
 +++ b/rust/private/repository_utils.bzl

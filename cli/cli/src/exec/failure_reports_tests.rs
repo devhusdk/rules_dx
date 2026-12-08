@@ -1,4 +1,4 @@
-use super::test_support::{Harness, invocation};
+use super::test_support::{Harness, cut_off_bep, invocation};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::ErrorKind;
@@ -184,14 +184,11 @@ fn a_successful_run_writes_an_empty_complete_report() {
 
 #[test]
 fn a_truncated_event_stream_marks_the_report_incomplete() {
-    let harness = with_bep(
-        "fr-incomplete",
-        7,
-        vec![
-            action("//c:bin", "CppLink", None),
-            r#"{"id":{"actionCompleted":{"prim"#.to_owned(),
-        ],
-    );
+    let harness = Harness {
+        bep_tail: cut_off_bep(&action("//d:bin", "CppLink", None)),
+        unterminated_bep: true,
+        ..with_bep("fr-incomplete", 7, vec![action("//c:bin", "CppLink", None)])
+    };
     let (code, _, _) = harness.run(&["build", "--report=failures=f.json"]);
     assert_eq!(code, 7i32);
     let report = read_report(&harness, "f.json");

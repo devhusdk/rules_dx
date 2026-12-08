@@ -46,9 +46,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 pub use workflow::{WorkflowVerb, plan_workflow, workflow_protected};
 
-pub(crate) const BEP_FLAG_NAME: &str = "build_event_json_file";
+pub(crate) const BEP_FLAG_NAME: &str = "build_event_binary_file";
 
-pub(crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_json_file_path_conversion=false";
+pub(crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_binary_file_path_conversion=false";
 
 /// The docs shard output group.
 pub const DOCS_SHARD_OUTPUT_GROUP: &str = "dx_docs_shards";
@@ -227,12 +227,12 @@ pub(crate) fn bep_guards() -> Vec<ProtectedFlag> {
         ProtectedFlag::new(Vec::new(), BEP_FLAG_NAME.to_owned(), None),
         ProtectedFlag::new(
             Vec::new(),
-            "build_event_json_file_path_conversion".to_owned(),
+            "build_event_binary_file_path_conversion".to_owned(),
             Some(BEP_PATH_CONVERSION_FLAG.to_owned()),
         ),
         ProtectedFlag::new(
-            vec!["--nobuild_event_json_file_path_conversion".to_owned()],
-            "nobuild_event_json_file_path_conversion".to_owned(),
+            vec!["--nobuild_event_binary_file_path_conversion".to_owned()],
+            "nobuild_event_binary_file_path_conversion".to_owned(),
             None,
         ),
     ]

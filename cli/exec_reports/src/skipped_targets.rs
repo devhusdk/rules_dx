@@ -1,4 +1,4 @@
-use dx_bep::{EventGap, EventLedger};
+use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_path::state::SKIPPED_TARGETS;
@@ -7,7 +7,7 @@ use dx_plan::resolve;
 use dx_plan::resolve::{GraphCache, QueryRunner, SelectionContext};
 use serde_json::Value;
 use std::fs::File;
-use std::io::{BufRead as _, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::path::Path;
 
 const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
@@ -31,17 +31,14 @@ pub struct SkipLanguage {
 }
 
 /// Read skipped.
+#[must_use]
 #[inline]
 pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
     let Ok(file) = File::open(bep) else {
         return Vec::new();
     };
     let mut ledger = EventLedger::default();
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
-        if let Ok(Value::Object(object)) = serde_json::from_str(&line) {
-            ledger.observe(&object);
-        }
-    }
+    let _read = for_each_event(BufReader::new(file), |event| ledger.observe(&event));
     ledger
         .gaps(&["targetCompleted"])
         .into_iter()
@@ -404,7 +401,7 @@ mod tests {
     fn reads_only_skipped_targets() {
         let dir = env::temp_dir().join(format!("dx-skipped-{}", process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let bep = dir.join("bep.json");
+        let bep = dir.join("bep.bin");
         let done = serde_json::json!({
             "id": {"targetCompleted": {"label": "//a:ok", "configuration": {"id": "c"}}},
             "completed": {"success": true},
@@ -415,7 +412,7 @@ mod tests {
             skipped_line("//a:y"),
             done
         );
-        fs::write(&bep, text).unwrap();
+        fs::write(&bep, dx_bep_testing::encode_stream(&text).unwrap()).unwrap();
         assert_eq!(read_skipped(&bep).len(), 2);
         fs::remove_dir_all(&dir).unwrap();
     }

@@ -1,3 +1,4 @@
+use super::super::test_support::{encode_bep, printf_octal};
 use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
 use std::process::{Command, Stdio};
@@ -6,9 +7,9 @@ const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbaze
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*|*" test "*|*" coverage "*) ;; *) exit 0 ;; esac
 for arg in "$@"; do
-  case "$arg" in --build_event_json_file=*) bep="${arg#--build_event_json_file=}" ;; esac
+  case "$arg" in --build_event_binary_file=*) bep="${arg#--build_event_binary_file=}" ;; esac
 done
-printf '%s\n' "$FAKE_BEP_LINE" > "$bep"
+printf "$FAKE_BEP" > "$bep"
 exit 1
 "#;
 const DIAGNOSTIC: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"ünï/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[],"children":[]}],"rendered":null}"#;
@@ -65,7 +66,10 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
-        .env("FAKE_BEP_LINE", bep)
+        .env(
+            "FAKE_BEP",
+            printf_octal(&encode_bep(&bep).expect("bep fixture")),
+        )
         .stdin(Stdio::null())
         .output()
         .expect("dx runs");

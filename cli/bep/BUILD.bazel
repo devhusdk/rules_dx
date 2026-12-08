@@ -32,8 +32,9 @@ rust_library(
         package_name = "cli/dx_bep",
         normal = True,
     ) + [
+        "//cli/bep/proto:build_event_stream_rs",
         "//cli/path:dx_path",
-        "@crates//:serde_json",
+        "//rust:prost",
     ],
 )
 
@@ -50,7 +51,12 @@ rust_test(
         package_name = "cli/dx_bep",
         normal = True,
         normal_dev = True,
-    ) + ["//cli/path:dx_path"],
+    ) + [
+        "//cli/bep/proto:build_event_stream_rs",
+        "//cli/bep/testing:dx_bep_testing",
+        "//cli/path:dx_path",
+        "//rust:prost",
+    ],
 )
 
 real_source_target(

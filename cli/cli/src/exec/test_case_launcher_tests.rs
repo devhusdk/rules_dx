@@ -3,6 +3,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use dx_plan::disk::WARN_BELOW_ENV;
+
+use super::super::test_support::{encode_bep, printf_octal};
 use serde_json::{Value, json};
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
@@ -10,9 +12,9 @@ const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbaze
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" test "*) ;; *) exit 0 ;; esac
 for arg in "$@"; do
-  case "$arg" in --build_event_json_file=*) bep="${arg#--build_event_json_file=}" ;; esac
+  case "$arg" in --build_event_binary_file=*) bep="${arg#--build_event_binary_file=}" ;; esac
 done
-printf '%s\n' "$FAKE_BEP" > "$bep"
+printf "$FAKE_BEP" > "$bep"
 exit "$FAKE_EXIT"
 "#;
 
@@ -90,7 +92,10 @@ fn run(
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
-        .env("FAKE_BEP", bep)
+        .env(
+            "FAKE_BEP",
+            printf_octal(&encode_bep(&bep).expect("bep fixture")),
+        )
         .env("FAKE_EXIT", exit.to_string())
         .stdin(Stdio::null())
         .output()

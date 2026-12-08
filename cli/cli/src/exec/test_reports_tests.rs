@@ -1,7 +1,8 @@
 use super::test_support::{
-    Harness, coverage_harness, coverage_minimums, event, events_of_kind, graph_rule, invocation,
-    json_events, test_flaky_summary_line, test_result_full_line, test_result_identity_line,
-    test_result_line, test_summary_line, write_bep_artifact, write_manifest_sources,
+    Harness, coverage_harness, coverage_minimums, cut_off_bep, event, events_of_kind, graph_rule,
+    invocation, json_events, test_flaky_summary_line, test_result_full_line,
+    test_result_identity_line, test_result_line, test_summary_line, write_bep_artifact,
+    write_manifest_sources,
 };
 use core::fmt::Write as _;
 use dx_plan::args;
@@ -919,7 +920,8 @@ fn unreadable_bep_is_operational() {
 #[test]
 fn invalid_bep_is_operational() {
     let harness = Harness {
-        raw_bep: Some(vec![String::from("not json")]),
+        bep_tail: dx_bep_testing::UNDECODABLE_FRAME.to_vec(),
+        raw_bep: Some(Vec::new()),
         ..Harness::new("test-badbep")
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
@@ -975,10 +977,11 @@ fn cut_off_bep_keeps_bazel_code_and_results() {
     let uri = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_91 = Harness {
         bazel_code: 37,
-        raw_bep: Some(vec![
-            test_result_line("//a:t", &[(String::from("test.xml"), uri)]),
-            String::from(r#"{"id":{"testRes"#),
-        ]),
+        bep_tail: cut_off_bep(&test_result_line("//b:t", &[])),
+        raw_bep: Some(vec![test_result_line(
+            "//a:t",
+            &[(String::from("test.xml"), uri)],
+        )]),
         unterminated_bep: true,
         ..harness
     };
@@ -998,7 +1001,7 @@ fn cut_off_bep_keeps_bazel_code_and_results() {
     assert!(
         incomplete["message"]
             .as_str()
-            .is_some_and(|message| message.contains("build events end early: line 2")),
+            .is_some_and(|message| message.contains("build events end early: event 2")),
         "{out}"
     );
     let document: serde_json::Value = serde_json::from_slice(
@@ -1019,10 +1022,11 @@ fn cut_off_bep_with_bazel_success_is_operational() {
     let harness = Harness::new("test-cutbep-passed");
     let uri = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_90 = Harness {
-        raw_bep: Some(vec![
-            test_result_line("//a:t", &[(String::from("test.xml"), uri)]),
-            String::from(r#"{"id":{"testRes"#),
-        ]),
+        bep_tail: cut_off_bep(&test_result_line("//b:t", &[])),
+        raw_bep: Some(vec![test_result_line(
+            "//a:t",
+            &[(String::from("test.xml"), uri)],
+        )]),
         unterminated_bep: true,
         ..harness
     };

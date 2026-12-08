@@ -682,7 +682,8 @@ mod tests {
     #[test]
     fn managed_live_malformed_bep_is_operational() {
         let harness = Harness {
-            raw_bep: Some(vec!["{not json".to_owned()]),
+            bep_tail: dx_bep_testing::UNDECODABLE_FRAME.to_vec(),
+            raw_bep: Some(Vec::new()),
             ..Harness::new("managed-bad-bep")
         };
         let (code, _, err) = harness.run(&["sync"]);

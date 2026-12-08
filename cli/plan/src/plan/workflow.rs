@@ -289,8 +289,8 @@ mod tests {
     #[test]
     fn workflow_plan_keeps_build_event_paths_local() {
         for conflicting in [
-            "--build_event_json_file_path_conversion",
-            "--build_event_json_file_path_conversion=true",
+            "--build_event_binary_file_path_conversion",
+            "--build_event_binary_file_path_conversion=true",
         ] {
             let err = plan_workflow(
                 WorkflowVerb::Build,
@@ -309,7 +309,7 @@ mod tests {
         let plan = plan_workflow(
             WorkflowVerb::Build,
             &resolved(&[]),
-            &strings(&["--nobuild_event_json_file_path_conversion"]),
+            &strings(&["--nobuild_event_binary_file_path_conversion"]),
             Some("/tmp/bep.json"),
             Some(BuildMode::Dev),
             &[],
@@ -318,7 +318,7 @@ mod tests {
         assert!(
             plan.argv
                 .iter()
-                .any(|arg| arg == "--build_event_json_file_path_conversion=false")
+                .any(|arg| arg == "--build_event_binary_file_path_conversion=false")
         );
         let plan_second = plan_workflow(
             WorkflowVerb::Build,
@@ -333,7 +333,7 @@ mod tests {
             !plan_second
                 .argv
                 .iter()
-                .any(|arg| arg.starts_with("--build_event_json_file")),
+                .any(|arg| arg.starts_with("--build_event_binary_file")),
             "{plan_second:?}"
         );
     }
@@ -579,7 +579,7 @@ mod tests {
         let err_second = plan_workflow(
             WorkflowVerb::Test,
             &resolved(&[]),
-            &strings(&["--build_event_json_file=/tmp/other.json"]),
+            &strings(&["--build_event_binary_file=/tmp/other.json"]),
             Some("/tmp/bep.json"),
             Some(BuildMode::Dev),
             &[],
@@ -708,8 +708,8 @@ mod tests {
         for flag in [
             COVERAGE_COMBINED_REPORT_FLAG,
             DOWNLOAD_TOPLEVEL_FLAG,
-            "--build_event_json_file=/tmp/bep.json",
-            "--build_event_json_file_path_conversion=false",
+            "--build_event_binary_file=/tmp/bep.json",
+            "--build_event_binary_file_path_conversion=false",
         ] {
             assert!(position(flag) > remote, "{flag}: {plan:?}");
         }

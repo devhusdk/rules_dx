@@ -63,6 +63,7 @@ rust_test(
         "//cli/apply:dx_apply",
         "//cli/audit:dx_audit",
         "//cli/bep:dx_bep",
+        "//cli/bep/testing:dx_bep_testing",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/output:dx_output",

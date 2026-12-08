@@ -48,7 +48,7 @@ impl RunTempDir {
 #[must_use]
 #[inline]
 pub fn bep_path(temp_dir: &Path, pid: u32, nonce: u64) -> PathBuf {
-    temp_dir.join(format!("dx-bep-{pid}-{nonce}.json"))
+    temp_dir.join(format!("dx-bep-{pid}-{nonce}.bin"))
 }
 
 /// Results path.
@@ -200,13 +200,13 @@ mod tests {
         let gone = base_second.join("dx-run-999999-abc");
         fs::create_dir_all(&gone).expect("gone dir");
         fs::write(gone.join(OWNER_LOCK), b"").expect("gone lock");
-        fs::write(gone.join("dx-bep-1-0.json"), b"{}").expect("gone file");
+        fs::write(gone.join("dx-bep-1-0.bin"), b"{}").expect("gone file");
         let (live, _) = create_run_temp_dir(base_second, process::id()).expect("live dir");
         let unlocked = base_second.join("dx-run-1-nolock");
         fs::create_dir_all(&unlocked).expect("nolock dir");
         let old_format = base_second.join("dx-run-abcdef");
         fs::create_dir_all(&old_format).expect("old dir");
-        let bep = base_second.join("dx-bep-1-0.json");
+        let bep = base_second.join("dx-bep-1-0.bin");
         fs::write(&bep, b"{}").expect("bep");
         remove_stale_run_dirs(base_second);
         assert!(!gone.exists(), "a dir with an unlocked owner must go");
@@ -239,7 +239,7 @@ mod tests {
         let dir = Path::new("/tmp/dx");
         assert_eq!(
             bep_path(dir, 42, 0),
-            PathBuf::from("/tmp/dx/dx-bep-42-0.json")
+            PathBuf::from("/tmp/dx/dx-bep-42-0.bin")
         );
         assert_ne!(bep_path(dir, 42, 0), bep_path(dir, 42, 1));
         assert_ne!(bep_path(dir, 42, 0), bep_path(dir, 43, 0));

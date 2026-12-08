@@ -32,8 +32,12 @@ fn a_tool_dropped_by_two_targets_is_noted_once() {
     ];
     lines.extend(target("//a:a", "1"));
     lines.extend(target("//b:b", "2"));
-    let bep = dir.path().join("events.json");
-    fs::write(&bep, lines.join("\n")).expect("bep");
+    let bep = dir.path().join("events.bin");
+    fs::write(
+        &bep,
+        dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode"),
+    )
+    .expect("bep");
     assert_eq!(
         read_skip_notes(
             &read_output_events(&bep).expect("events"),
@@ -50,8 +54,12 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
     let note = "hlint: skipped, no pinned artifact for this execution platform\n";
     let mut lines = vec![named_set(dir.path(), "1", note)];
     lines.extend(target("//a:a", "1"));
-    let bep = dir.path().join("events.json");
-    fs::write(&bep, lines.join("\n")).expect("bep");
+    let bep = dir.path().join("events.bin");
+    fs::write(
+        &bep,
+        dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode"),
+    )
+    .expect("bep");
     let foreign = dx_bep::Foreign {
         aspects: ["q:a.bzl%real_lint_aspect".to_owned()].into(),
         labels: BTreeSet::new(),

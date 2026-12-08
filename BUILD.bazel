@@ -5,12 +5,14 @@ load("//javascript:defs.bzl", "javascript_library")
 
 # gazelle:dx_fixture_testonly true
 # gazelle:resolve rust dx_deploy_tools //deploy/private:dx_deploy_tools
+# gazelle:resolve rust build_event_stream_proto //cli/bep/proto:build_event_stream_rs
 # gazelle:resolve rust doc_ir_proto //tools/docs/ir/proto:doc_ir_proto_rs
 # gazelle:resolve rust marker_proto //core/env/private/proto:marker_proto_rs
 # gazelle:resolve rust proto //core/quality/result/proto:result_proto_rs
 # gazelle:resolve rust result_proto //core/quality/result/proto:result_proto_rs
 # gazelle:resolve rust stardoc_output_proto //tools/api/stardoc:stardoc_output_proto_rs
 # gazelle:resolve rust runfiles @rules_rust//rust/runfiles
+# gazelle:resolve rust chrono @crates//:chrono
 # gazelle:resolve rust serde @crates//:serde
 # gazelle:resolve rust serde_json @crates//:serde_json
 # gazelle:resolve rust similar @crates//:similar
@@ -470,6 +472,8 @@ filegroup(
         "//cli/atomic_fs:module_srcs",
         "//cli/audit:module_srcs",
         "//cli/bep:module_srcs",
+        "//cli/bep/proto:module_srcs",
+        "//cli/bep/testing:module_srcs",
         "//cli/binfmt:module_srcs",
         "//cli/cli:module_srcs",
         "//cli/codegen:module_srcs",

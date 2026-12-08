@@ -510,7 +510,8 @@ mod tests {
         let trace = include_str!("testdata/bazel_profile.json");
         let metrics = include_str!("testdata/bazel_build_metrics.json");
         let mut report = build(trace, None, None).expect("report");
-        report.totals = dx_bep::collect_build_totals(metrics.as_bytes());
+        let encoded = dx_bep_testing::encode_stream(metrics).expect("encode metrics");
+        report.totals = dx_bep::collect_build_totals(encoded.as_slice());
         assert!(!report.critical.is_empty(), "expected non-empty");
         assert!(report.critical_micros > 0);
         assert!(!report.slowest.is_empty(), "expected non-empty");

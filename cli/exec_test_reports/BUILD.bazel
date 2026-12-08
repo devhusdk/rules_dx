@@ -58,6 +58,7 @@ rust_test(
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/bep:dx_bep",
+        "//cli/bep/testing:dx_bep_testing",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",

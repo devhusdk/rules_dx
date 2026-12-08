@@ -1094,7 +1094,7 @@ fn write_report_file_resolves_absolute_destinations_as_given() {
 #[test]
 fn collect_targets_names_the_failure_by_stage() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let bep = dir.path().join("missing.json");
+    let bep = dir.path().join("missing.bin");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("absent");
     let message = error.message();
     assert_eq!(error.exit_code(), 1i32);
@@ -1107,7 +1107,7 @@ fn collect_targets_names_the_failure_by_stage() {
     assert_eq!(error.exit_code(), 1i32);
     assert!(message.contains("invalid BEP config"), "{message}");
 
-    fs::write(&bep, "{not json").expect("bep");
+    fs::write(&bep, [0x02, 0xff, 0xfe]).expect("bep");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("bad");
     let message = error.message();
     assert_eq!(error.exit_code(), 1i32);
@@ -1115,19 +1115,20 @@ fn collect_targets_names_the_failure_by_stage() {
 }
 
 #[test]
-fn collect_targets_rejects_a_cut_off_last_line() {
+fn collect_targets_rejects_a_cut_off_last_event() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let bep = dir.path().join("cut.json");
-    fs::write(
-        &bep,
-        "{\"id\": {\"namedSetOfFiles\": {\"id\": \"1\"}}}\n{\"id\":{\"targetCo",
+    let bep = dir.path().join("cut.bin");
+    let mut bytes = dx_bep_testing::encode_stream(
+        "{\"id\":{\"namedSet\":{\"id\":\"1\"}}}\n{\"id\":{\"targetCompleted\":{\"label\":\"//a:b\"}}}",
     )
-    .expect("bep");
+    .expect("encode");
+    let _cut = bytes.pop();
+    fs::write(&bep, bytes).expect("bep");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("cut");
     let message = error.message();
     assert_eq!(error.exit_code(), 1i32);
     assert!(
-        message.starts_with("invalid build events: line 2: invalid JSON"),
+        message.starts_with("invalid build events: event 2: cut off"),
         "{message}"
     );
 }

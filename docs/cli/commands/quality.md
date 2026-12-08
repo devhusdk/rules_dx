@@ -241,6 +241,8 @@ dx lint -- --@rules_dx//config:tool_<name>=//tools:my_tool
 
 A flag that names any other target fails analysis and says how to wrap it.
 
+An override applies to the targets dx checks. Tools that a build runs on the execution platform, such as code generators, are built with the pinned default, so an override does not rebuild them.
+
 rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
 
 Tools with an override flag: `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `gofumpt`, `gotype`, `qmlformat`, `qmllint`, `julia_format`, `zig_ast_check`, `zig_fmt`, `swift_format`, `swift_lint`, `dart`, `perlcritic`, `perltidy`, `erlfmt`, `elvis`, `dialyzer`, `jet`, `julialint`, `luals`, `phpcs`, `phpstan`, `sorbet`, `mix_format`, `credo`, `ormolu`, `nixfmt`, `flatc`.

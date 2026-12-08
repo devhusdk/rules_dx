@@ -849,6 +849,38 @@ def qmlformat_flag_tests(name, subject):
         ":" + name + "_unset_test",
     ]
 
+_ToolFlagProbeInfo = provider("The ruff binary basename the tool flag gave a probe, here and in its exec dep.", fields = ["seen", "exec_seen"])
+
+def _ruff_basename(ctx):
+    """Returns the basename of the ruff binary the tool flag names in this configuration."""
+    return quality_tool_single_file(ctx.attr._ruff, "ruff").basename
+
+def _tool_flag_probe_impl(ctx):
+    """Reports the ruff binary this configuration sees and the one its exec dep saw."""
+    exec_seen = ctx.attr.exec_probe[_ToolFlagProbeInfo].seen if ctx.attr.exec_probe else None
+    return [_ToolFlagProbeInfo(seen = _ruff_basename(ctx), exec_seen = exec_seen)]
+
+_tool_flag_probe = rule(
+    implementation = _tool_flag_probe_impl,
+    attrs = {
+        "exec_probe": attr.label(cfg = "exec", providers = [_ToolFlagProbeInfo]),
+        "_ruff": attr.label(default = _TOOL_FLAG),
+    },
+)
+
+def _exec_scope_impl(ctx):
+    """Asserts the ruff override reaches the target configuration and stops at the exec transition."""
+    env = analysistest.begin(ctx)
+    probe = analysistest.target_under_test(env)[_ToolFlagProbeInfo]
+    asserts.equals(env, "alternate_ruff_bin", probe.seen)
+    asserts.true(env, probe.exec_seen in ["ruff", "ruff.exe"], "exec ruff must be the managed binary, got " + str(probe.exec_seen))
+    return analysistest.end(env)
+
+_exec_scope_test = analysistest.make(
+    _exec_scope_impl,
+    config_settings = {str(Label(_TOOL_FLAG)): str(Label("//core/quality/testdata:alternate_ruff_tool"))},
+)
+
 def tool_override_tests(name, subject):
     """Instantiates the ruff override selection and rejection proofs."""
     _tool_override_default_test(
@@ -879,9 +911,26 @@ def tool_override_tests(name, subject):
         target = _subject(name + "_rejects_raw_test_subject", subject, "ruff_raw"),
         expected_failure_substring = "--@rules_dx//config:tool_ruff names @@//core/quality/testdata:alternate_ruff, which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"@@//core/quality/testdata:alternate_ruff\") from @rules_dx//core:defs.bzl",
     )
+    _tool_flag_probe(
+        name = name + "_exec_scope_exec_probe",
+        tags = ["manual"],
+        testonly = True,
+    )
+    _tool_flag_probe(
+        name = name + "_exec_scope_probe",
+        exec_probe = ":" + name + "_exec_scope_exec_probe",
+        tags = ["manual"],
+        testonly = True,
+    )
+    _exec_scope_test(
+        name = name + "_exec_scope_test",
+        size = "small",
+        target_under_test = ":" + name + "_exec_scope_probe",
+    )
     return [
         ":" + name + "_default_test",
         ":" + name + "_selected_test",
+        ":" + name + "_exec_scope_test",
         ":" + name + "_rejects_pair_test",
         ":" + name + "_rejects_empty_test",
         ":" + name + "_rejects_raw_test",

@@ -36,8 +36,11 @@ pub mod repository_query;
 pub mod rule_graph;
 /// The run deploy module.
 pub mod run_deploy;
+pub(crate) mod rust_facts;
 /// The selection module.
 pub mod selection;
+/// The source stamp module.
+pub mod source_stamp;
 /// The test map module.
 pub mod test_map;
 /// The types module.
@@ -72,6 +75,7 @@ pub use run_deploy::{
     DeployInfo, check_deployable, deploy_label_hint, resolve_deploy, resolve_run,
 };
 pub use selection::{SelectionContext, repository_options};
+pub use source_stamp::SourceStamp;
 #[cfg(test)]
 pub use test_map::map_owners_to_tests_with_selection;
 pub use test_map::set_expression;

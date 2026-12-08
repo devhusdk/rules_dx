@@ -19,6 +19,14 @@ use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v2";
 
+/// Extensions of files a module extension has no reason to read. An edit to one cannot change
+/// what `bazel mod deps` answers, so the module key ignores them.
+const CODE_EXTENSIONS: [&str; 33] = [
+    "rs", "py", "go", "java", "kt", "kts", "scala", "c", "cc", "cpp", "cxx", "h", "hh", "hpp",
+    "cs", "fs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "swift", "rb", "php", "lua", "ex", "exs",
+    "erl", "hs", "ml", "zig", "md",
+];
+
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -52,6 +60,17 @@ pub struct GraphCache {
 }
 
 impl GraphCache {
+    /// New, keyed on everything `bazel mod deps` can read: graph inputs by content, other files
+    /// by size and mtime, and code files not at all.
+    #[inline]
+    #[must_use]
+    pub fn for_module_inputs(workspace: &Path, file: &str, argv: &[String]) -> Self {
+        Self {
+            path: state::local_dir(workspace).join(file),
+            key: cache_key(argv, workspace, Sources::Data),
+        }
+    }
+
     /// New.
     #[inline]
     #[must_use]
@@ -70,16 +89,6 @@ impl GraphCache {
         let bytes = fs::read(&self.path).ok()?;
         let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
         (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
-    }
-
-    /// New, keyed also on the size and mtime of every source file.
-    #[inline]
-    #[must_use]
-    pub fn with_source_stamps(workspace: &Path, file: &str, argv: &[String]) -> Self {
-        Self {
-            path: state::local_dir(workspace).join(file),
-            key: cache_key(argv, workspace, Sources::Stamps),
-        }
     }
 
     /// Write.
@@ -138,14 +147,27 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
 }
 
+/// The workspace files that make up a cache key.
+pub(super) struct Walked {
+    /// Every other file.
+    pub(super) files: Vec<String>,
+    /// Graph inputs, read by content.
+    pub(super) inputs: Vec<String>,
+}
+
 /// What the key records about files that are not graph inputs.
 #[derive(Clone, Copy)]
 enum Sources {
+    Data,
     Names,
-    Stamps,
 }
 
-fn is_graph_input(name: &str) -> bool {
+fn is_code(name: &str) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, extension)| CODE_EXTENSIONS.contains(&extension))
+}
+
+pub(super) fn is_graph_input(name: &str) -> bool {
     matches!(
         name,
         "BUILD"
@@ -167,11 +189,11 @@ fn is_graph_input(name: &str) -> bool {
 /// Bazel's `bazel-*` symlinks appear in the workspace root once any build ran. They are not
 /// sources and Bazel ignores them, so they must not change the key: a job that built its tools
 /// first would otherwise never share a graph with one that fetched them.
-fn is_convenience_link(name: &str, dir: &str) -> bool {
+pub(super) fn is_convenience_link(name: &str, dir: &str) -> bool {
     dir.is_empty() && name.starts_with("bazel-")
 }
 
-fn source_stamp(path: &Path) -> String {
+pub(super) fn source_stamp(path: &Path) -> String {
     let Ok(meta) = fs::metadata(path) else {
         return String::from("?");
     };
@@ -226,7 +248,7 @@ where
     })
 }
 
-fn cache_key(argv: &[String], workspace: &Path, sources: Sources) -> Option<String> {
+pub(super) fn walk(workspace: &Path) -> Option<Walked> {
     let mut inputs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     let local = format!("{LOCAL_DIR}/");
@@ -247,21 +269,36 @@ fn cache_key(argv: &[String], workspace: &Path, sources: Sources) -> Option<Stri
     }
     inputs.sort();
     inputs.dedup();
+    files.sort();
+    Some(Walked { files, inputs })
+}
+
+/// The request and the content of every graph input, one line each.
+pub(super) fn head_text(argv: &[String], workspace: &Path, inputs: &[String]) -> Option<String> {
     let mut text = format!("{FORMAT}\n{}\n", argv.join("\0"));
-    let digests = par_map(&inputs, |rel| input_digest(&workspace.join(rel)));
+    let digests = par_map(inputs, |rel| input_digest(&workspace.join(rel)));
     for (rel, digest) in inputs.iter().zip(digests) {
         writeln!(text, "{} {rel}", digest?).ok()?;
     }
-    files.sort();
+    Some(text)
+}
+
+fn cache_key(argv: &[String], workspace: &Path, sources: Sources) -> Option<String> {
+    let Walked { inputs, files } = walk(workspace)?;
+    let mut text = head_text(argv, workspace, &inputs)?;
     match sources {
         Sources::Names => {
             for rel in &files {
                 writeln!(text, "- {rel}").ok()?;
             }
         }
-        Sources::Stamps => {
-            let stamps = par_map(&files, |rel| source_stamp(&workspace.join(rel)));
-            for (rel, stamp) in files.iter().zip(stamps) {
+        Sources::Data => {
+            let data: Vec<&String> = files
+                .iter()
+                .filter(|rel| !is_code(rel.rsplit('/').next().unwrap_or(rel)))
+                .collect();
+            let stamps = par_map(&data, |rel| source_stamp(&workspace.join(rel.as_str())));
+            for (rel, stamp) in data.iter().zip(stamps) {
                 writeln!(text, "- {rel} {stamp}").ok()?;
             }
         }
@@ -388,29 +425,40 @@ mod tests {
     }
 
     #[test]
-    fn stamped_sources_invalidate_on_every_input_edit() {
+    fn module_inputs_ignore_code_and_track_everything_else() {
         let scratch = workspace();
         let root = scratch.path();
+        write(root, "pkg/Cargo.toml", "[package]\n").unwrap();
         let argv = graph_argv();
-        let stamp = || GraphCache::with_source_stamps(root, "stamp", &argv);
-        stamp().write(b"clean\n");
-        assert_eq!(stamp().read().as_deref(), Some(&b"clean\n"[..]));
+        let cache = || GraphCache::for_module_inputs(root, "fresh", &argv);
+        cache().write(b"current\n");
+        assert_eq!(cache().read().as_deref(), Some(&b"current\n"[..]));
         for (rel, text) in [
             ("pkg/a.py", "x = 22\n"),
+            ("pkg/new.rs", "fn f() {}\n"),
+            ("pkg/notes.md", "# notes\n"),
+        ] {
+            write(root, rel, text).unwrap();
+            assert!(cache().read().is_some(), "{rel} keeps the key");
+        }
+        for (rel, text) in [
+            ("pkg/Cargo.toml", "[package]\nname = \"x\"\n"),
+            ("pkg/Cargo.lock", "version = 3\n"),
+            ("cargo-bazel-lock.json", "{}\n"),
             ("pkg/BUILD.bazel", "# edit\n"),
             ("pkg/defs.bzl", "# edit\n"),
             ("MODULE.bazel", "module(name = \"w\", version = \"1\")\n"),
             ("MODULE.bazel.lock", "{}\n"),
-            (".bazelrc", "build --jobs=2\n"),
+            (".bazelrc", "common --registry=file:///r\n"),
             ("user.bazelrc", "build --jobs=3\n"),
             (".bazelversion", "9.4.0\n"),
         ] {
             write(root, rel, text).unwrap();
-            assert_eq!(stamp().read(), None, "{rel} invalidates");
-            stamp().write(b"clean\n");
-            assert!(stamp().read().is_some(), "{rel} settles");
+            assert_eq!(cache().read(), None, "{rel} invalidates");
+            cache().write(b"current\n");
+            assert!(cache().read().is_some(), "{rel} settles");
         }
-        let other = GraphCache::with_source_stamps(root, "stamp", &strings(&["other"]));
+        let other = GraphCache::for_module_inputs(root, "fresh", &strings(&["other"]));
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 

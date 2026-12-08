@@ -180,6 +180,66 @@ mod tests {
         }
     }
 
+    fn module_launches(harness: &Harness) -> usize {
+        harness
+            .build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| {
+                argv.iter().any(|arg| arg == "mod") && argv.iter().any(|arg| arg == "deps")
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_rust_comment_edit_skips_generate_and_other_edits_skip_only_the_module_check() {
+        let harness = module_lock_workspace("generate-fact-stamp", "check", "kept\n");
+        harness.write_source("pkg/BUILD.bazel", "");
+        harness.write_source("pkg/lib.rs", "use serde::Serialize;\nfn f() {}\n");
+        let run = |label: &str| {
+            let (code, out, err) = harness.run(&["generate"]);
+            assert_eq!(code, 0i32, "{label}: {out}{err}");
+            (harness.build_argv.borrow().len(), module_launches(&harness))
+        };
+        let (first, first_mods) = run("first");
+        assert!(first_mods > 0, "the first check reads the module graph");
+
+        harness.write_source(
+            "pkg/lib.rs",
+            "// note\nuse serde::Serialize;\nfn f() {} /* x */\n",
+        );
+        assert_eq!(
+            run("comment"),
+            (first, first_mods),
+            "a comment edit launches nothing"
+        );
+        assert_eq!(run("comment again"), (first, first_mods));
+
+        for (path, text) in [
+            ("pkg/lib.rs", "use serde::Deserialize;\nfn f() {}\n"),
+            ("pkg/new.rs", "fn g() {}\n"),
+            ("pkg/a.py", "x = 1\n"),
+        ] {
+            let (before, before_mods) = run("before");
+            harness.write_source(path, text);
+            let (after, after_mods) = run(path);
+            assert!(after > before, "{path} reruns generate");
+            assert_eq!(after_mods, before_mods, "{path} keeps the module check");
+        }
+
+        for (path, text) in [
+            ("MODULE.bazel", "module(name = \"app\", version = \"1\")\n"),
+            (".bazelrc", "common --registry=file:///r\n"),
+            (".bazelversion", "9.4.0\n"),
+            ("pkg/Cargo.toml", "[package]\n"),
+        ] {
+            let (_, before_mods) = run("before");
+            harness.write_source(path, text);
+            let (_, after_mods) = run(path);
+            assert!(after_mods > before_mods, "{path} reruns the module check");
+        }
+    }
+
     fn module_lock(harness: &Harness) -> String {
         fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
     }
@@ -1648,7 +1708,7 @@ use dx_exec_reports::uv_tools;
 use dx_output::{
     FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
 };
-use dx_path::state::GENERATE_CLEAN;
+use dx_path::state::{GENERATE_CLEAN, MODULE_FRESH};
 use dx_plan::args::Command;
 use dx_plan::args::{GenerateRequest, Invocation};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
@@ -1658,14 +1718,14 @@ use dx_plan::plan::{
     generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::GraphCache;
+use dx_plan::resolve::{GraphCache, SourceStamp};
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_update::backend;
 use std::env;
 use std::fs;
 use std::io;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 struct Wiring {
@@ -1837,11 +1897,18 @@ fn root_lock(
     }
     let apply = request.applies();
     let digests_due = at_root || crate_inputs;
-    let check_digests = || crate_digests(env.runner, env.workspace, &head);
+    let check_digests = || {
+        fresh_unless_cached(&module_fresh(env.workspace, &head, "digests"), || {
+            crate_digests(env.runner, env.workspace, &head)
+        })
+    };
     let early_digests = (!apply && digests_due).then(check_digests);
     let digests_current = matches!(early_digests, Some(Ok(Freshness::Current)));
     if !apply && !digests_current {
-        match dx_process::root_lock::check(env.runner, env.workspace, &head) {
+        let checked = fresh_unless_cached(&module_fresh(env.workspace, &head, "check"), || {
+            dx_process::root_lock::check(env.runner, env.workspace, &head)
+        });
+        match checked {
             Ok(Freshness::Stale { code }) => {
                 wiring.pending(
                     env.err,
@@ -1872,7 +1939,17 @@ fn root_lock(
         }
     }
     if apply {
-        match dx_process::root_lock::refresh(env.runner, env.workspace, &head) {
+        let cache = module_fresh(env.workspace, &head, "refresh");
+        let refreshed = if cache.read().is_some() {
+            Ok(RootLock::Unchanged)
+        } else {
+            let run = dx_process::root_lock::refresh(env.runner, env.workspace, &head);
+            if matches!(run, Ok(RootLock::Unchanged)) {
+                cache.write(b"unchanged\n");
+            }
+            run
+        };
+        match refreshed {
             Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
             Ok(_) => {}
             Err(error) => {
@@ -1894,6 +1971,55 @@ fn root_lock(
         Ok(_) => {}
         Err(error) => wiring.failed(env.err, format!("crate lockfiles not checked: {error}")),
     }
+}
+
+/// Remembers that `bazel mod deps` found the module graph current for these exact inputs.
+fn module_fresh(workspace: &Path, head: &dx_process::BazelHead, variant: &str) -> GraphCache {
+    let home_rc = env::var_os("HOME").map(|home| Path::new(&home).join(".bazelrc"));
+    let rcs = home_rc
+        .iter()
+        .map(PathBuf::as_path)
+        .chain([Path::new("/etc/bazel.bazelrc")]);
+    let mut key = vec![variant.to_owned(), head.argv("mod").join("\0")];
+    key.extend(rcs.map(|rc| {
+        let stamp = fs::metadata(rc)
+            .ok()
+            .map(|meta| (meta.len(), meta.modified().ok()));
+        format!("{} {stamp:?}", rc.display())
+    }));
+    key.push(exe_stamp());
+    key.extend(
+        env::vars()
+            .filter(|(name, _)| name.starts_with("BAZEL") || name.starts_with("CARGO_BAZEL"))
+            .map(|(name, value)| format!("{name}={value}")),
+    );
+    GraphCache::for_module_inputs(workspace, &format!("{MODULE_FRESH}/{variant}"), &key)
+}
+
+/// Runs `check` unless the inputs of the last passing check are all unchanged.
+fn fresh_unless_cached(
+    cache: &GraphCache,
+    check: impl FnOnce()
+        -> Result<dx_process::root_lock::Freshness, dx_process::root_lock::RefreshError>,
+) -> Result<dx_process::root_lock::Freshness, dx_process::root_lock::RefreshError> {
+    use dx_process::root_lock::Freshness;
+    if cache.read().is_some() {
+        return Ok(Freshness::Current);
+    }
+    let checked = check();
+    if matches!(checked, Ok(Freshness::Current)) {
+        cache.write(b"current\n");
+    }
+    checked
+}
+
+fn exe_stamp() -> String {
+    env::current_exe()
+        .and_then(fs::metadata)
+        .ok()
+        .map_or_else(String::new, |meta| {
+            format!("{} {:?}", meta.len(), meta.modified().ok())
+        })
 }
 
 fn lock_sets(
@@ -2446,22 +2572,15 @@ fn clean_stamp(
     request: &GenerateRequest,
     workspace: &Path,
     resolved: &ResolvedScope,
-) -> GraphCache {
+) -> SourceStamp {
     let mut key = vec![
         GENERATE_CLEAN.to_owned(),
         generate_scope_json(resolved),
         request.bazel_options.join("\0"),
         request.bazel_startup_options.join("\0"),
     ];
-    key.push(
-        env::current_exe()
-            .and_then(fs::metadata)
-            .ok()
-            .map_or_else(String::new, |meta| {
-                format!("{} {:?}", meta.len(), meta.modified().ok())
-            }),
-    );
-    GraphCache::with_source_stamps(workspace, GENERATE_CLEAN, &key)
+    key.push(exe_stamp());
+    SourceStamp::new(workspace, GENERATE_CLEAN, &key)
 }
 
 fn gazelle_writes(request: &GenerateRequest) -> bool {

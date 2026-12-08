@@ -200,7 +200,8 @@ pub fn run(options: &DocOptions) -> Result<(), DartDocError> {
     let scratch = Path::new(&options.scratch);
     let stage = scratch.join("stage");
     let result = stage_tree(&plan, &stage).and_then(|()| dart_doc(options, scratch, &stage));
-    result.and(empty_dir(scratch))
+    let cleaned = empty_dir(scratch);
+    result.and(cleaned)
 }
 
 fn empty_dir(dir: &Path) -> Result<(), DartDocError> {
@@ -385,13 +386,13 @@ fn link(target: &Path, at: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn link(target: &Path, at: &Path) -> std::io::Result<()> {
+fn link(target: &Path, at: &Path) -> io::Result<()> {
     fs::copy(target, at).map(|_| ())
 }
 
 fn dart_doc(options: &DocOptions, home: &Path, stage: &Path) -> Result<(), DartDocError> {
     let mut command = Command::new(&options.dart);
-    command
+    let _unused = command
         .env("HOME", home)
         .env("PUB_CACHE", home.join("pub"))
         .arg("doc")

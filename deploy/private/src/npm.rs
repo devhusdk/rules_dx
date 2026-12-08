@@ -912,6 +912,7 @@ mod tests {
     use flate2::read::GzDecoder;
     #[cfg(unix)]
     use std::fs::Permissions;
+    use std::io::Read as _;
     use std::process::Command;
 
     #[cfg(unix)]
@@ -985,7 +986,7 @@ mod tests {
         assert_eq!(previous.as_deref(), Some("1.0.0"));
         assert_eq!(
             npm_published("not json"),
-            [] as [(alloc::string::String, alloc::string::String); 0]
+            <[(String, String); 0]>::default()
         );
     }
 
@@ -1073,14 +1074,13 @@ mod tests {
         );
         assert_eq!(npm_tar_members(&good).expect("members").len(), 1);
         let mut tar = Vec::new();
-        use std::io::Read as _;
-        GzDecoder::new(File::open(&good).expect("open tgz"))
+        let _unused = GzDecoder::new(File::open(&good).expect("open tgz"))
             .read_to_end(&mut tar)
             .expect("decode");
         tar[100] ^= 1;
         let bad = scratch.path().join("bad.tgz");
         fs::write(&bad, dx_archive::gzip(&tar).expect("gz")).expect("write bad");
-        npm_tar_members(&bad).unwrap_err();
+        let _unused2 = npm_tar_members(&bad).unwrap_err();
     }
 
     fn nested_npm_package(root: &Path) -> Vec<PathBuf> {
@@ -1168,7 +1168,7 @@ mod tests {
             dx_archive::Format::TarGz,
             dx_archive::Limits::default(),
             |entry, _| {
-                modes.insert(entry.name.to_owned(), entry.mode.expect("mode"));
+                let _unused = modes.insert(entry.name.to_owned(), entry.mode.expect("mode"));
                 Ok(())
             },
         )
@@ -1241,7 +1241,7 @@ mod tests {
             error_next.to_string().contains("ambiguous package root"),
             "{error_next}"
         );
-        npm_package_paths(&[]).unwrap_err();
+        let _unused = npm_package_paths(&[]).unwrap_err();
     }
 
     fn hermetic_node_npm() -> (PathBuf, PathBuf) {

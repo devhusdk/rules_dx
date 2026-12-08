@@ -3,7 +3,7 @@ use core::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use pgp::composed::{ArmorOptions, Deserializable, DetachedSignature, SignedSecretKey};
+use pgp::composed::{ArmorOptions, Deserializable as _, DetachedSignature, SignedSecretKey};
 use pgp::crypto::hash::HashAlgorithm;
 use pgp::types::Password;
 
@@ -503,7 +503,7 @@ pub(crate) fn maven_build_file_repo(
     }
     let mut staged = vec![(jar_src, jar_base), (pom_src, pom_base)];
     for classifier_row in files.classified {
-        let (ref classifier, src) = *classifier_row;
+        let (classifier, src) = *classifier_row;
         staged.push((src, format!("{artifact}-{version}-{classifier}.jar")));
     }
     for (src, base) in staged {
@@ -546,15 +546,15 @@ fn maven_pom_fields(pom: &[u8]) -> Result<HashMap<String, String>, MavenError> {
         match event {
             Event::Start(start) => {
                 let name = String::from_utf8_lossy(start.local_name().as_ref()).into_owned();
-                root.get_or_insert_with(|| name.clone());
+                let _unused1 = root.get_or_insert_with(|| name.clone());
                 stack.push(name);
-                fields.entry(stack.join("/")).or_insert_with(String::new);
+                let _unused2 = fields.entry(stack.join("/")).or_insert_with(String::new);
             }
             Event::Empty(start) => {
                 let name = String::from_utf8_lossy(start.local_name().as_ref()).into_owned();
-                root.get_or_insert_with(|| name.clone());
+                let _unused1 = root.get_or_insert_with(|| name.clone());
                 stack.push(name);
-                fields.entry(stack.join("/")).or_insert_with(String::new);
+                let _unused2 = fields.entry(stack.join("/")).or_insert_with(String::new);
                 drop(stack.pop());
             }
             Event::End(_) => {
@@ -716,7 +716,7 @@ fn maven_bundle_walk(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) ->
         let kind = entry_checked.file_type()?;
         if kind.is_dir() {
             maven_bundle_walk(&entry_checked.path(), &format!("{path}/"), out)?;
-        } else if kind.is_file() && name != "maven-metadata.xml" {
+        } else if !kind.is_dir() && !kind.is_symlink() && name != "maven-metadata.xml" {
             out.push((path, fs::read(entry_checked.path())?));
         }
     }
@@ -864,7 +864,8 @@ fn maven_api_compare(
     baseline_jar: &Path,
 ) -> Result<Outcome, MavenError> {
     let mut cmd = scrubbed_command(java, &[PUBLISH_CHILD_ENV_KEEP], &[]);
-    cmd.arg("-jar")
+    let _unused1 = cmd
+        .arg("-jar")
         .arg(japicmp)
         .arg("--old")
         .arg(baseline_jar)
@@ -1175,7 +1176,7 @@ pub(crate) mod tests {
 
     fn test_key(signing_subkey: bool) -> (String, String) {
         let mut params = SecretKeyParamsBuilder::default();
-        params
+        let _unused1 = params
             .key_type(KeyType::Ed25519Legacy)
             .can_certify(true)
             .can_sign(!signing_subkey)
@@ -1184,11 +1185,12 @@ pub(crate) mod tests {
             .primary_user_id("dx maven test <maven-test@example.invalid>".into());
         if signing_subkey {
             let mut sub = SubkeyParamsBuilder::default();
-            sub.key_type(KeyType::Ed25519Legacy)
+            let _unused2 = sub
+                .key_type(KeyType::Ed25519Legacy)
                 .can_sign(true)
                 .can_encrypt(EncryptionCaps::None)
                 .passphrase(Some(PASSPHRASE.to_owned()));
-            params.subkeys(vec![sub.build().expect("subkey params")]);
+            let _unused3 = params.subkeys(vec![sub.build().expect("subkey params")]);
         }
         let secret = params
             .build()
@@ -1331,7 +1333,7 @@ pub(crate) mod tests {
         let payload = fs::read(dx_testing::env_file("MAVEN_GNUPG_PAYLOAD")).expect("payload");
         let asc = fs::read_to_string(dx_testing::env_file("MAVEN_GNUPG_SIGNATURE")).expect("asc");
         maven_verify_detached(&public, &payload, &asc).expect("gnupg signature verifies");
-        let mut flipped = payload.clone();
+        let mut flipped = payload;
         flipped[0] ^= 1;
         assert!(matches!(
             maven_verify_detached(&public, &flipped, &asc),
@@ -1577,7 +1579,7 @@ pub(crate) mod tests {
         let first = maven_bundle_zip(&house).expect("zip");
         let second = maven_bundle_zip(&house).expect("zip again");
         assert_eq!(first, second);
-        let names = dx_archive::zip_names(io::Cursor::new(first)).expect("names");
+        let names = dx_archive::zip_names(Cursor::new(first)).expect("names");
         let dir = "com/example/maven_demo/1.0.0/";
         let mut want = Vec::new();
         for base in ["maven_demo-1.0.0.jar", "maven_demo-1.0.0.pom"] {
@@ -1633,7 +1635,7 @@ pub(crate) mod tests {
             stream.write_all(reply.as_bytes()).expect("reply");
             send.send(seen).expect("send");
         }));
-        Stub { url, request }
+        Stub { request, url }
     }
 
     fn test_client() -> dx_http::Client {
@@ -1672,7 +1674,7 @@ pub(crate) mod tests {
             })
             .expect("multipart content type");
         assert!(text.contains(&format!("--{boundary}\r\nContent-Disposition: form-data; name=\"bundle\"; filename=\"bundle.zip\"\r\nContent-Type: application/octet-stream\r\n\r\n")));
-        assert!(seen.windows(zip.len()).any(|window| window == &zip[..]));
+        assert!(seen.windows(zip.len()).any(|window| window == &*zip));
         assert!(text.ends_with(&format!("\r\n--{boundary}--\r\n")));
     }
 
@@ -1785,7 +1787,7 @@ pub(crate) mod tests {
                 .iter()
                 .all(|body| !body.contains("PRIVATE KEY") && !body.contains(PASSPHRASE))
         );
-        vars.pop();
+        let _unused1 = vars.pop();
         vars.push(("MAVEN_GPG_PASSPHRASE", Some("wrong")));
         assert_eq!(with_env(&vars, run), 1i32);
     }

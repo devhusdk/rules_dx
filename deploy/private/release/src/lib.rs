@@ -39,6 +39,8 @@ pub use deploy::{
     release_deploy_tool_main, signing_deploy,
 };
 pub use ledger::{LedgerError, OpRecord, OpState, ledger_exit, render_ledger};
+pub use provenance::ProvenanceError;
+pub use spdx::SpdxError;
 pub use tool::release_tool_run;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -484,7 +486,7 @@ pub enum SbomError {
     /// A manifest could not be read.
     Manifest(DxError),
     /// The provenance statement is not valid.
-    Provenance(provenance::ProvenanceError),
+    Provenance(ProvenanceError),
     /// The provenance statement is not valid JSON.
     ProvenanceJson(serde_json::Error),
     /// The document could not be rendered.
@@ -492,7 +494,7 @@ pub enum SbomError {
     /// The runtimes table could not be read.
     Runtimes(runtimes::RuntimesError),
     /// The SPDX document is not valid.
-    Spdx(spdx::SpdxError),
+    Spdx(SpdxError),
     /// The SPDX document is not valid JSON.
     SpdxJson(serde_json::Error),
 }
@@ -575,9 +577,9 @@ pub enum SigningError {
     Sign(String),
 }
 
-impl core::fmt::Display for SigningError {
+impl fmt::Display for SigningError {
     #[inline]
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoAssets => f.write_str("signing: need at least one artifact"),
             Self::NoIdentity => f.write_str(
@@ -871,7 +873,7 @@ pub(crate) fn pretty_json<T>(value: &T) -> Result<String, FingerprintError>
 where
     T: serde::Serialize + ?Sized,
 {
-    let value = serde_json::to_value(value).map_err(dx_fingerprint::FingerprintError::from)?;
+    let value = serde_json::to_value(value).map_err(FingerprintError::from)?;
     dx_fingerprint::to_json_ascii_pretty(&value)
 }
 
@@ -885,14 +887,14 @@ pub fn bin_usage(prog: &str, usage: &str) -> i32 {
 
 /// Reports that a target could not be written and returns its exit code.
 #[inline]
-pub fn bin_cannot_write(prog: &str, target: &Path, error: impl core::fmt::Display) -> i32 {
+pub fn bin_cannot_write(prog: &str, target: &Path, error: impl fmt::Display) -> i32 {
     eprintln!("{prog}: cannot write {}: {error}", target.display());
     1
 }
 
 /// Reports a failure and returns its exit code.
 #[inline]
-pub fn bin_error(diagnostic: impl core::fmt::Display) -> i32 {
+pub fn bin_error(diagnostic: impl fmt::Display) -> i32 {
     eprintln!("{diagnostic}");
     1
 }
@@ -2056,8 +2058,8 @@ pub fn notice_verify_files(
     if !notice_text.starts_with("NOTICE for ") {
         return Err(NoticeError::NoRoot);
     }
-    join_notice_entries(&manifest_text, text_files)?;
-    verify_notice_text(&notice_text, &entries).map_err(NoticeError::Text)?;
+    let _unused = join_notice_entries(&manifest_text, text_files)?;
+    let _unused2 = verify_notice_text(&notice_text, &entries).map_err(NoticeError::Text)?;
     Ok(format!("notice OK: {} entries bundled\n", entries.len()))
 }
 

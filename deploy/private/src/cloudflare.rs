@@ -705,16 +705,16 @@ fn pages_deploy_staged(
         return pages_fail(err, name, &error.to_string());
     }
     let mut command = Command::new(wrangler);
-    command
+    let _unused1 = command
         .args(pages_wrangler_args(&staged, launch.project, launch.branch))
         .env_clear()
         .current_dir(work)
         .stdin(Stdio::null());
     for key_row in &env.passthrough {
         let (ref key, ref value) = *key_row;
-        command.env(key, value);
+        let _unused2 = command.env(key, value);
     }
-    command
+    let _unused3 = command
         .env("CLOUDFLARE_API_TOKEN", &env.token)
         .env("CLOUDFLARE_ACCOUNT_ID", launch.account_id)
         .env("BAZEL_BINDIR", ".")

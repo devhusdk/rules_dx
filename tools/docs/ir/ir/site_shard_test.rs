@@ -9,15 +9,15 @@ use shard_test_support::symbol;
 const SHARD: &str = "tools/docs/rust/fixture/_dx_docs/docs_fixture.ir.pb";
 const CHANGED: &str = "tools/docs/rust/fixture/_dx_docs/docs_fixture_changed.ir.pb";
 
-fn decoded(rel: &str) -> DocIr {
+fn decoded(rel: &str) -> Result<DocIr, String> {
     let path = dx_testing::resolve_runfiles(rel);
-    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("read {rel}: {error}"));
-    decode_shard(&bytes).unwrap_or_else(|error| panic!("{rel} does not decode: {error:?}"))
+    let bytes = std::fs::read(&path).map_err(|error| format!("read {rel}: {error}"))?;
+    decode_shard(&bytes).map_err(|error| format!("{rel} does not decode: {error:?}"))
 }
 
 #[test]
 fn the_fixture_shard_names_public_items_once() {
-    let shard = decoded(SHARD);
+    let shard = decoded(SHARD).unwrap();
     assert_eq!(
         (shard.language.as_str(), shard.package.as_str()),
         ("rust", "docs_fixture")
@@ -37,7 +37,7 @@ fn the_fixture_shard_names_public_items_once() {
 
 #[test]
 fn symbols_carry_signatures_docs_and_repo_sources() {
-    let shard = decoded(SHARD);
+    let shard = decoded(SHARD).unwrap();
     let add = symbol(&shard, "rust:docs_fixture:add").unwrap();
     assert_eq!(add.kind, i32::from(SymbolKind::Function));
     assert_eq!(
@@ -61,7 +61,7 @@ fn symbols_carry_signatures_docs_and_repo_sources() {
 
 #[test]
 fn a_crate_root_reexport_is_an_alias_of_the_canonical_symbol() {
-    let shard = decoded(SHARD);
+    let shard = decoded(SHARD).unwrap();
     let circle = symbol(&shard, "rust:docs_fixture:shapes.Circle").unwrap();
     assert_eq!(
         circle
@@ -74,7 +74,7 @@ fn a_crate_root_reexport_is_an_alias_of_the_canonical_symbol() {
 
 #[test]
 fn build_script_output_is_marked_generated() {
-    let shard = decoded(SHARD);
+    let shard = decoded(SHARD).unwrap();
     let generated = symbol(&shard, "rust:docs_fixture:GENERATED_VERSION").unwrap();
     let source = generated
         .source
@@ -89,7 +89,7 @@ fn build_script_output_is_marked_generated() {
 
 #[test]
 fn the_crate_features_select_the_documented_items() {
-    let shard = decoded(SHARD);
+    let shard = decoded(SHARD).unwrap();
     assert!(
         shard
             .symbols
@@ -106,7 +106,7 @@ fn the_crate_features_select_the_documented_items() {
 
 #[test]
 fn a_changed_signature_reaches_the_shard() {
-    let changed = decoded(CHANGED);
+    let changed = decoded(CHANGED).unwrap();
     let add = symbol(&changed, "rust:docs_fixture:add").unwrap();
     assert_eq!(
         add.signature_text,

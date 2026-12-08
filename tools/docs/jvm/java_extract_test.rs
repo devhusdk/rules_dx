@@ -355,9 +355,12 @@ mod tests {
         assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing source"), "{stderr}");
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_JAVA")]);
-        let (code, stderr) = driver.run(&manifest, &driver.classpath(&["no-such.jar"]));
-        assert_eq!(code, 1i32, "{stderr}");
-        assert!(stderr.contains("missing classpath entry"), "{stderr}");
+        let (jar_code, jar_stderr) = driver.run(&manifest, &driver.classpath(&["no-such.jar"]));
+        assert_eq!(jar_code, 1i32, "{jar_stderr}");
+        assert!(
+            jar_stderr.contains("missing classpath entry"),
+            "{jar_stderr}"
+        );
         assert!(!driver.out().exists());
     }
 
@@ -390,9 +393,12 @@ mod tests {
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
         assert_eq!(code, 0i32, "{stderr}");
         let shard = driver.dir.join("out.ir.pb");
-        let (code, stderr) = convert(&driver.out(), &manifest, &shard);
-        assert_eq!(code, 1i32, "{stderr}");
-        assert!(stderr.contains("no public symbols"), "{stderr}");
+        let (convert_code, convert_stderr) = convert(&driver.out(), &manifest, &shard);
+        assert_eq!(convert_code, 1i32, "{convert_stderr}");
+        assert!(
+            convert_stderr.contains("no public symbols"),
+            "{convert_stderr}"
+        );
         assert!(!shard.exists());
     }
 

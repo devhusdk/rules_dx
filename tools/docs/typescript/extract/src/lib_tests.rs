@@ -11,7 +11,7 @@ fn settings() -> Settings {
     }
 }
 
-fn project(children: Value) -> String {
+fn project(children: &Value) -> String {
     json!({"schemaVersion": "2.0", "variant": "project", "kind": 1_i32, "name": "geo", "children": children}).to_string()
 }
 
@@ -59,13 +59,13 @@ fn unit_alias() -> Value {
     })
 }
 
-fn convert_ok(children: Value) -> DocIr {
+fn convert_ok(children: &Value) -> DocIr {
     convert(&project(children), &settings()).expect("a valid project converts")
 }
 
 #[test]
 fn a_function_becomes_a_symbol_with_signature_docs_and_source() {
-    let shard = convert_ok(json!([scale()]));
+    let shard = convert_ok(&json!([scale()]));
     assert_eq!(shard.language, "typescript");
     assert_eq!(shard.package, "geo");
     let symbol = &shard.symbols[0];
@@ -93,7 +93,7 @@ fn a_function_becomes_a_symbol_with_signature_docs_and_source() {
 
 #[test]
 fn symbols_are_sorted_and_aliases_expose_their_members() {
-    let shard = convert_ok(json!([scale(), unit_alias()]));
+    let shard = convert_ok(&json!([scale(), unit_alias()]));
     let ids: Vec<&str> = shard
         .symbols
         .iter()
@@ -123,7 +123,7 @@ fn overloads_get_numbered_ids() {
         .as_array_mut()
         .expect("signatures")
         .push(second);
-    let shard = convert_ok(json!([first]));
+    let shard = convert_ok(&json!([first]));
     let ids: Vec<&str> = shard
         .symbols
         .iter()
@@ -150,7 +150,7 @@ fn private_members_are_not_documented() {
     });
     class["extendedTypes"] =
         json!([{"type": "reference", "name": "Base", "typeArguments": [number()]}]);
-    let shard = convert_ok(json!([class]));
+    let shard = convert_ok(&json!([class]));
     let ids: Vec<&str> = shard
         .symbols
         .iter()
@@ -170,7 +170,7 @@ fn a_re_export_points_at_its_target() {
         "id": 20_i32, "name": "resize", "variant": "declaration", "kind": 4_194_304_i32,
         "flags": {}, "target": 1_i32, "sources": source("src/index.ts", 1)
     });
-    let shard = convert_ok(json!([scale(), alias]));
+    let shard = convert_ok(&json!([scale(), alias]));
     assert!(
         shard
             .symbols
@@ -198,7 +198,7 @@ fn a_dangling_re_export_is_an_error() {
         "id": 20_i32, "name": "resize", "variant": "declaration", "kind": 4_194_304_i32,
         "flags": {}, "target": 99_i32
     });
-    let error = convert(&project(json!([alias])), &settings()).expect_err("no target");
+    let error = convert(&project(&json!([alias])), &settings()).expect_err("no target");
     assert!(error.contains("does not resolve"), "{error}");
 }
 
@@ -213,7 +213,7 @@ fn a_value_and_a_type_with_one_name_get_distinct_ids() {
         "id": 31_i32, "name": "Color", "variant": "declaration", "kind": 2_097_152_i32,
         "flags": {}, "type": number(), "sources": source("src/c.ts", 2)
     });
-    let shard = convert_ok(json!([value, alias]));
+    let shard = convert_ok(&json!([value, alias]));
     let ids: Vec<&str> = shard
         .symbols
         .iter()
@@ -243,7 +243,7 @@ fn a_namespace_merged_with_a_value_gets_a_distinct_id() {
             "flags": {}, "type": number(), "sources": source("src/d.ts", 5)
         }]
     });
-    let shard = convert_ok(json!([class, namespace]));
+    let shard = convert_ok(&json!([class, namespace]));
     let ids: Vec<&str> = shard
         .symbols
         .iter()
@@ -280,7 +280,7 @@ fn a_re_export_of_overloads_points_at_the_first_overload() {
         "id": 20_i32, "name": "resize", "variant": "declaration", "kind": 4_194_304_i32,
         "flags": {}, "target": 1_i32, "sources": source("src/index.ts", 1)
     });
-    let shard = convert_ok(json!([overloaded, alias]));
+    let shard = convert_ok(&json!([overloaded, alias]));
     let first = shard
         .symbols
         .iter()
@@ -317,7 +317,7 @@ fn interface_call_and_index_signatures_are_rendered() {
             "type": {"type": "intrinsic", "name": "unknown"}
         }]
     });
-    let shard = convert_ok(json!([interface]));
+    let shard = convert_ok(&json!([interface]));
     assert_eq!(
         shard.symbols[0].signature_text,
         "interface Fn {\n  Fn(x: number): string;\n  [key: string]: unknown;\n}"
@@ -326,7 +326,7 @@ fn interface_call_and_index_signatures_are_rendered() {
 
 #[test]
 fn a_wrong_or_missing_schema_version_fails() {
-    let mut document: Value = serde_json::from_str(&project(json!([scale()]))).expect("json");
+    let mut document: Value = serde_json::from_str(&project(&json!([scale()]))).expect("json");
     document["schemaVersion"] = json!("3.0");
     let wrong_version = convert(&document.to_string(), &settings()).expect_err("wrong version");
     assert!(
@@ -356,7 +356,7 @@ fn malformed_and_empty_extractions_fail() {
     let not_project =
         convert("{\"variant\": \"declaration\"}", &settings()).expect_err("not a project");
     assert!(not_project.contains("not a project"), "{not_project}");
-    let empty = convert(&project(json!([])), &settings()).expect_err("empty");
+    let empty = convert(&project(&json!([])), &settings()).expect_err("empty");
     assert!(empty.contains("no public symbols"), "{empty}");
 }
 
@@ -364,7 +364,7 @@ fn malformed_and_empty_extractions_fail() {
 fn unsupported_kinds_and_unsafe_sources_fail() {
     let odd =
         json!({"id": 1_i32, "name": "x", "variant": "declaration", "kind": 8192_i32, "flags": {}});
-    let unsupported = convert(&project(json!([odd])), &settings()).expect_err("unsupported kind");
+    let unsupported = convert(&project(&json!([odd])), &settings()).expect_err("unsupported kind");
     assert!(
         unsupported.contains("unsupported TypeDoc reflection kind 8192"),
         "{unsupported}"
@@ -372,59 +372,59 @@ fn unsupported_kinds_and_unsafe_sources_fail() {
     let mut escaping = scale();
     escaping["signatures"][0]["sources"] = source("../outside.ts", 1);
     let escaping_error =
-        convert(&project(json!([escaping])), &settings()).expect_err("escaping source");
+        convert(&project(&json!([escaping])), &settings()).expect_err("escaping source");
     assert!(escaping_error.contains("invalid IR"), "{escaping_error}");
 }
 
 #[test]
 fn duplicate_ids_fail() {
-    let error = convert(&project(json!([scale(), scale()])), &settings()).expect_err("duplicate");
+    let error = convert(&project(&json!([scale(), scale()])), &settings()).expect_err("duplicate");
     assert!(error.contains("invalid IR"), "{error}");
 }
 
-fn rendered(ty: Value) -> String {
-    render_type(&ty).expect("a supported type renders")
+fn rendered(ty: &Value) -> String {
+    render_type(ty).expect("a supported type renders")
 }
 
 #[test]
 fn types_render_with_the_parentheses_typescript_needs() {
     let string = json!({"type": "intrinsic", "name": "string"});
     let union = json!({"type": "union", "types": [number(), string]});
-    assert_eq!(rendered(union.clone()), "number | string");
+    assert_eq!(rendered(&union), "number | string");
     assert_eq!(
-        rendered(json!({"type": "array", "elementType": union})),
+        rendered(&json!({"type": "array", "elementType": union})),
         "(number | string)[]"
     );
     assert_eq!(
         rendered(
-            json!({"type": "typeOperator", "operator": "readonly", "target": {"type": "array", "elementType": number()}})
+            &json!({"type": "typeOperator", "operator": "readonly", "target": {"type": "array", "elementType": number()}})
         ),
         "readonly number[]"
     );
     assert_eq!(
         rendered(
-            json!({"type": "tuple", "elements": [number(), {"type": "namedTupleMember", "name": "s", "isOptional": true, "element": string}]})
+            &json!({"type": "tuple", "elements": [number(), {"type": "namedTupleMember", "name": "s", "isOptional": true, "element": string}]})
         ),
         "[number, s?: string]"
     );
     assert_eq!(
-        rendered(json!({"type": "literal", "value": "cm"})),
+        rendered(&json!({"type": "literal", "value": "cm"})),
         "\"cm\""
     );
-    assert_eq!(rendered(json!({"type": "literal", "value": 3_i32})), "3");
-    assert_eq!(rendered(json!({"type": "literal", "value": null})), "null");
+    assert_eq!(rendered(&json!({"type": "literal", "value": 3_i32})), "3");
+    assert_eq!(rendered(&json!({"type": "literal", "value": null})), "null");
     assert_eq!(
-        rendered(json!({"type": "literal", "value": {"value": "12", "negative": true}})),
+        rendered(&json!({"type": "literal", "value": {"value": "12", "negative": true}})),
         "-12n"
     );
     assert_eq!(
         rendered(
-            json!({"type": "reference", "name": "Color", "qualifiedName": "Property.Color", "package": "csstype"})
+            &json!({"type": "reference", "name": "Color", "qualifiedName": "Property.Color", "package": "csstype"})
         ),
         "Property.Color"
     );
     assert_eq!(
-        rendered(json!({"type": "reference", "name": "Map", "typeArguments": [number(), string]})),
+        rendered(&json!({"type": "reference", "name": "Map", "typeArguments": [number(), string]})),
         "Map<number, string>"
     );
 }
@@ -434,17 +434,17 @@ fn function_and_object_types_render() {
     let function = json!({"type": "reflection", "declaration": {"signatures": [{
         "name": "__type", "parameters": [{"name": "n", "type": number(), "flags": {}}], "type": number()
     }]}});
-    assert_eq!(rendered(function.clone()), "(n: number) => number");
+    assert_eq!(rendered(&function), "(n: number) => number");
     assert_eq!(
-        rendered(json!({"type": "array", "elementType": function})),
+        rendered(&json!({"type": "array", "elementType": function})),
         "((n: number) => number)[]"
     );
     let object = json!({"type": "reflection", "declaration": {"children": [
         {"name": "a", "flags": {"isOptional": true}, "type": number()}
     ], "indexSignatures": [{"parameters": [{"name": "k", "type": {"type": "intrinsic", "name": "string"}}], "type": number()}]}});
-    assert_eq!(rendered(object), "{ a?: number; [k: string]: number }");
+    assert_eq!(rendered(&object), "{ a?: number; [k: string]: number }");
     assert_eq!(
-        rendered(json!({"type": "reflection", "declaration": {}})),
+        rendered(&json!({"type": "reflection", "declaration": {}})),
         "{}"
     );
 }
@@ -454,53 +454,53 @@ fn advanced_types_render() {
     let item_value = json!({"type": "reference", "name": "T"});
     assert_eq!(
         rendered(
-            json!({"type": "conditional", "checkType": item_value, "extendsType": number(), "trueType": item_value, "falseType": number()})
+            &json!({"type": "conditional", "checkType": item_value, "extendsType": number(), "trueType": item_value, "falseType": number()})
         ),
         "T extends number ? T : number"
     );
     assert_eq!(
         rendered(
-            json!({"type": "indexedAccess", "objectType": item_value, "indexType": {"type": "literal", "value": "a"}})
+            &json!({"type": "indexedAccess", "objectType": item_value, "indexType": {"type": "literal", "value": "a"}})
         ),
         "T[\"a\"]"
     );
     assert_eq!(
-        rendered(json!({"type": "query", "queryType": {"type": "reference", "name": "x"}})),
+        rendered(&json!({"type": "query", "queryType": {"type": "reference", "name": "x"}})),
         "typeof x"
     );
     assert_eq!(
         rendered(
-            json!({"type": "predicate", "name": "v", "asserts": true, "targetType": number()})
+            &json!({"type": "predicate", "name": "v", "asserts": true, "targetType": number()})
         ),
         "asserts v is number"
     );
     assert_eq!(
         rendered(
-            json!({"type": "mapped", "parameter": "K", "parameterType": item_value, "templateType": number(), "readonlyModifier": "+", "optionalModifier": "-"})
+            &json!({"type": "mapped", "parameter": "K", "parameterType": item_value, "templateType": number(), "readonlyModifier": "+", "optionalModifier": "-"})
         ),
         "{ readonly [K in T]-?: number }"
     );
     assert_eq!(
-        rendered(json!({"type": "templateLiteral", "head": "a-", "tail": [[number(), ""]]})),
+        rendered(&json!({"type": "templateLiteral", "head": "a-", "tail": [[number(), ""]]})),
         "`a-${number}`"
     );
     assert_eq!(
-        rendered(json!({"type": "inferred", "name": "U", "constraint": number()})),
+        rendered(&json!({"type": "inferred", "name": "U", "constraint": number()})),
         "infer U extends number"
     );
     assert_eq!(
-        rendered(json!({"type": "optional", "elementType": number()})),
+        rendered(&json!({"type": "optional", "elementType": number()})),
         "number?"
     );
     assert_eq!(
         rendered(
-            json!({"type": "rest", "elementType": {"type": "array", "elementType": number()}})
+            &json!({"type": "rest", "elementType": {"type": "array", "elementType": number()}})
         ),
         "...number[]"
     );
     assert_eq!(
         rendered(
-            json!({"type": "intersection", "types": [item_value, {"type": "union", "types": [number(), item_value]}]})
+            &json!({"type": "intersection", "types": [item_value, {"type": "union", "types": [number(), item_value]}]})
         ),
         "T & (number | T)"
     );
@@ -528,7 +528,7 @@ fn a_symbol_without_sources_is_an_error_naming_it() {
         .expect("signature")
         .remove("sources");
     let _unused4 = bare.as_object_mut().expect("node").remove("sources");
-    let error = convert(&project(json!([bare])), &settings()).expect_err("no sources");
+    let error = convert(&project(&json!([bare])), &settings()).expect_err("no sources");
     assert!(error.contains("'scale'"), "{error}");
     assert!(error.contains("no sources"), "{error}");
 }
@@ -577,7 +577,7 @@ fn run_writes_a_valid_shard_and_reports_file_errors() {
         source_prefix: "lib".to_owned(),
         typedoc,
     };
-    fs::write(path("ok.json"), project(json!([scale()]))).expect("write");
+    fs::write(path("ok.json"), project(&json!([scale()]))).expect("write");
     run(&options(path("ok.json"), path("o.pb"))).expect("extracts");
     let bytes = fs::read(path("o.pb")).expect("shard");
     let shard = documentation_ir::decode_shard(&bytes).expect("a valid shard");

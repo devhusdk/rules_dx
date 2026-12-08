@@ -155,7 +155,7 @@ impl fmt::Display for PypiError {
             Self::InvalidIdentity(ref base) => {
                 write!(f, "invalid distribution name or version in {base:?}")
             }
-            Self::Basename(ref source) => write!(f, "{source}"),
+            Self::Basename(ref source) | Self::TempDir(ref source) => write!(f, "{source}"),
             Self::OpenWheel {
                 ref name,
                 ref source,
@@ -262,7 +262,6 @@ impl fmt::Display for PypiError {
                 write!(f, "pypi-attestations wrote no {}", path.display())
             }
             Self::InvalidBaseline(ref baseline) => write!(f, "invalid api_baseline '{baseline}'"),
-            Self::TempDir(ref source) => write!(f, "{source}"),
             Self::Griffe(ref source) => write!(f, "griffe: {source}"),
             Self::ApiCheck(ref source) => write!(f, "{source}"),
         }
@@ -369,10 +368,12 @@ impl FilenameTags {
             platforms: self.platforms.join("."),
             path: path.to_owned(),
         };
-        if lower.ends_with(".pyd") && on("linux") {
+        if lower.rsplit_once('.').is_some_and(|(_, ext)| ext == "pyd") && on("linux") {
             return Err(wrong_platform());
         }
-        if lower.ends_with(".so") && self.platforms.iter().any(|part| part.starts_with("win")) {
+        if lower.rsplit_once('.').is_some_and(|(_, ext)| ext == "so")
+            && self.platforms.iter().any(|part| part.starts_with("win"))
+        {
             return Err(wrong_platform());
         }
         let wrong_abi = |built: String| PypiError::WrongAbi {

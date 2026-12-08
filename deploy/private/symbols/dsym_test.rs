@@ -1,25 +1,27 @@
 //! Tests the dSYM symbol bundles.
 
-use dx_testing::env_file;
+use dx_testing::{env_file, must};
 use std::path::{Path, PathBuf};
 
 fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
     let argv: Vec<&str> = core::iter::once(subcommand)
         .chain(args.iter().copied())
         .collect();
-    dx_testing::run(&env_file("DX"), &argv, &[]).unwrap()
+    must(dx_testing::run(&env_file("DX"), &argv, &[]), subcommand)
 }
 
 fn read(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    must(std::fs::read(path), &path.display().to_string())
 }
 
 fn entry(var: &str, suffix: &str) -> PathBuf {
-    let list = std::env::var(var).unwrap_or_else(|_| panic!("{var} must list the symbols"));
-    let rel = list
-        .split_whitespace()
-        .find(|item| item.ends_with(suffix))
-        .unwrap_or_else(|| panic!("{var} has no {suffix}"));
+    let list = must(std::env::var(var), &format!("{var} must list the symbols"));
+    let rel = must(
+        list.split_whitespace()
+            .find(|item| item.ends_with(suffix))
+            .ok_or(suffix),
+        &format!("{var} has no {suffix}"),
+    );
     dx_testing::resolve_runfiles(rel)
 }
 
@@ -43,7 +45,7 @@ fn symbolizes_known_function_from_the_dsym_alone() {
             let addr = words.next()?;
             words
                 .any(|token| token.trim_start_matches('_') == "dx_known_function")
-                .then(|| addr.to_string())
+                .then(|| addr.to_owned())
         })
         .expect("dx_known_function in the dSYM");
     let obj = format!("--obj={}", dwarf.display());
@@ -88,7 +90,7 @@ fn manifest_matches_the_binary_and_its_dsym() {
             .unwrap()
             .starts_with("Contents/Resources/DWARF/")
     );
-    assert!(!json["dsymutil"].as_str().unwrap_or("").is_empty());
+    assert_ne!(json["dsymutil"].as_str().unwrap_or(""), "");
     assert_eq!(
         json["sha256"].as_str().unwrap(),
         dx_testing::sha256_file(&binary).unwrap()

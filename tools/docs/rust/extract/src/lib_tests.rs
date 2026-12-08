@@ -63,7 +63,7 @@ fn function(inputs: Value, output: Value) -> Value {
 
 fn crate_json(items: Vec<Value>, root_items: &[u32]) -> Value {
     let mut index = serde_json::Map::new();
-    index.insert(
+    let _unused = index.insert(
         "100".to_owned(),
         item(
             100,
@@ -74,7 +74,7 @@ fn crate_json(items: Vec<Value>, root_items: &[u32]) -> Value {
         ),
     );
     for entry in items {
-        index.insert(entry["id"].to_string(), entry);
+        let _unused2 = index.insert(entry["id"].to_string(), entry);
     }
     json!({
         "root": 100,
@@ -730,10 +730,10 @@ fn glob_names_follow_rusts_shadowing_rules() {
         ],
         &[1, 3, 8, 9],
     );
-    let shard = run(&ambiguous).expect("ambiguous");
+    let ambiguous_shard = run(&ambiguous).expect("ambiguous");
     for id in ["rust:demo:a.S", "rust:demo:b.S"] {
         assert!(
-            symbol(&shard, id)
+            symbol(&ambiguous_shard, id)
                 .relations
                 .is_none_or(|item| item.reexported_as.is_empty())
         );

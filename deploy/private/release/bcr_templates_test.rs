@@ -105,7 +105,8 @@ mod tests {
         assert_eq!(platforms_for("linux", "x86_64"), LINUX);
         assert_eq!(platforms_for("linux", "aarch64"), ["ubuntu2204_arm64"]);
         assert_eq!(platforms_for("windows", "aarch64"), ["windows"]);
-        assert!(platforms_for("freebsd", "x86_64").is_empty());
+        let no_platforms: &[&str] = &[];
+        assert_eq!(platforms_for("freebsd", "x86_64"), no_platforms);
     }
 
     #[test]

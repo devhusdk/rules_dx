@@ -213,7 +213,7 @@ pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
     }
     let trimmed = branch.trim_matches(|ch| ch == '.' || ch == '-');
     let mut branch_owned = trimmed.to_owned();
-    if branch_owned.ends_with(".lock") {
+    if branch_owned.strip_suffix(".lock").is_some() {
         branch_owned.push_str("-release");
     }
     branch_owned

@@ -77,9 +77,8 @@ impl fmt::Display for GithubError {
             Self::UnknownRegistry(ref registry) => {
                 write!(f, "unknown attestation registry '{registry}'")
             }
-            Self::Git(ref source) => write!(f, "{source}"),
+            Self::Git(ref source) | Self::Gh(ref source) => write!(f, "{source}"),
             Self::NoTagAtHead => f.write_str("tag = \"current\" but no tag points at HEAD"),
-            Self::Gh(ref source) => write!(f, "{source}"),
             Self::GhFailed(ref exit) => write!(f, "gh release view failed with {exit}"),
             Self::AssetSize {
                 ref name,
@@ -384,7 +383,7 @@ fn github_asset_bases(srcs: &[&PathBuf]) -> io::Result<Vec<String>> {
                 ),
             ));
         }
-        seen.insert(base.clone(), src.as_path());
+        let _unused1 = seen.insert(base.clone(), src.as_path());
         bases.push(base);
     }
     Ok(bases)
@@ -442,7 +441,7 @@ fn previous_release(
     workspace: Option<OsString>,
 ) -> Result<(String, Vec<(String, u64)>), GithubError> {
     let mut cmd = scrubbed_command(gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
-    cmd.args([
+    let _unused1 = cmd.args([
         "release",
         "view",
         "--json",
@@ -451,7 +450,7 @@ fn previous_release(
         PREVIOUS_RELEASE_JQ,
     ]);
     if let Some(dir) = workspace {
-        cmd.current_dir(dir);
+        let _unused2 = cmd.current_dir(dir);
     }
     let out = run_publish(&mut cmd).map_err(GithubError::Gh)?;
     if !out.success() {
@@ -723,14 +722,13 @@ pub(crate) fn github_main_checked(
             .map_err(|error| error.to_string())
         };
         let concluded = outcomes.and_then(|outcomes_next| {
-            let results: Vec<_> = outcomes_next
+            outcomes_next
                 .into_iter()
                 .map(|outcome| {
                     conclude("github_deploy", mode_next, tag_text_ref, outcome)
                         .map_err(|error| error.to_string())
                 })
-                .collect();
-            results.into_iter().collect::<Result<(), String>>()
+                .fold(Ok(()), Result::and)
         });
         if let Err(message) = concluded {
             drop(writeln!(io::stderr(), "{message}"));
@@ -820,9 +818,9 @@ pub(crate) fn github_main_checked(
             None => Vec::new(),
         };
         let mut cmd = scrubbed_command(gh_ref, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
-        cmd.arg("release").arg("create").arg(tag_next);
+        let _unused1 = cmd.arg("release").arg("create").arg(tag_next);
         for bundle in &bundles {
-            match path::absolute(bundle) {
+            let _unused2 = match path::absolute(bundle) {
                 Ok(path) => cmd.arg(path),
                 Err(error) => {
                     drop(writeln!(
@@ -835,7 +833,7 @@ pub(crate) fn github_main_checked(
             };
         }
         for src in &assets_owned {
-            match path::absolute(src) {
+            let _unused3 = match path::absolute(src) {
                 Ok(path) => cmd.arg(path),
                 Err(error) => {
                     drop(writeln!(
@@ -847,7 +845,7 @@ pub(crate) fn github_main_checked(
                 }
             };
         }
-        cmd.arg("--draft").arg("--verify-tag");
+        let _unused4 = cmd.arg("--draft").arg("--verify-tag");
         if let Some(ref text) = notes_text_next {
             let file = outdir.join("notes.md");
             if let Err(error) = fs::create_dir_all(outdir).and_then(|()| fs::write(&file, text)) {
@@ -858,11 +856,12 @@ pub(crate) fn github_main_checked(
                 ));
                 return 1;
             }
-            cmd.arg("--notes-file")
+            let _unused5 = cmd
+                .arg("--notes-file")
                 .arg(path::absolute(&file).unwrap_or(file));
         }
         if let Some(workspace_next) = workspace {
-            cmd.current_dir(workspace_next);
+            let _unused6 = cmd.current_dir(workspace_next);
         }
         match run_publish(&mut cmd) {
             Ok(out) if out.success() => {

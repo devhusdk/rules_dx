@@ -14,7 +14,7 @@ mod tests {
     }
 
     fn missing(rloc: &str) -> io::Result<PathBuf> {
-        Err(io::Error::new(io::ErrorKind::NotFound, rloc.to_string()))
+        Err(io::Error::new(io::ErrorKind::NotFound, rloc.to_owned()))
     }
 
     fn argv(n: usize) -> Vec<String> {
@@ -42,17 +42,17 @@ mod tests {
             serde_json::from_str::<ReleaseDeployConfig>(BCR),
             Ok(ReleaseDeployConfig::Bcr(_))
         ));
-        assert_eq!(signing_cfg().asset_rlocs, vec!["w/bin".to_string()]);
+        assert_eq!(signing_cfg().asset_rlocs, vec!["w/bin".to_owned()]);
     }
 
     #[test]
     fn bad_configs_are_rejected() {
         let extra = BCR.replace("\"version\"", "\"extra\":1,\"version\"");
-        serde_json::from_str::<ReleaseDeployConfig>(&extra).unwrap_err();
+        let _unused1 = serde_json::from_str::<ReleaseDeployConfig>(&extra).unwrap_err();
         let kind = BCR.replace("\"bcr\"", "\"nope\"");
-        serde_json::from_str::<ReleaseDeployConfig>(&kind).unwrap_err();
+        let _unused2 = serde_json::from_str::<ReleaseDeployConfig>(&kind).unwrap_err();
         let missing = BCR.replace("\"version\":\"1.2.3\",", "");
-        serde_json::from_str::<ReleaseDeployConfig>(&missing).unwrap_err();
+        let _unused3 = serde_json::from_str::<ReleaseDeployConfig>(&missing).unwrap_err();
     }
 
     #[test]
@@ -62,11 +62,11 @@ mod tests {
             .unwrap_or_default();
         assert!(error.contains("unknown variant"), "{error}");
         let github = r#"{"kind":"github","config":{}}"#;
-        let error = serde_json::from_str::<ReleaseDeployConfig>(github)
+        let github_error = serde_json::from_str::<ReleaseDeployConfig>(github)
             .err()
-            .map(|error| error.to_string())
+            .map(|err| err.to_string())
             .unwrap_or_default();
-        assert!(error.contains("unknown variant"), "{error}");
+        assert!(github_error.contains("unknown variant"), "{github_error}");
     }
 
     #[test]
@@ -74,13 +74,15 @@ mod tests {
         let error = bcr_deploy(&bcr_cfg("1.0.0"), &argv(2), true, &ok).unwrap_err();
         assert!(error.to_string().contains("takes no extra args"), "{error}");
         assert!(matches!(error, DeployError::BcrArgs));
-        let error = signing_deploy(&signing_cfg(), &argv(3), true, &ok).unwrap_err();
+        let signing_error = signing_deploy(&signing_cfg(), &argv(3), true, &ok).unwrap_err();
         assert!(
-            error.to_string().contains("at most an output directory"),
-            "{error}"
+            signing_error
+                .to_string()
+                .contains("at most an output directory"),
+            "{signing_error}"
         );
-        assert!(matches!(error, DeployError::SigningArgs));
-        signing_deploy(&signing_cfg(), &argv(2), true, &ok).unwrap();
+        assert!(matches!(signing_error, DeployError::SigningArgs));
+        let _unused1 = signing_deploy(&signing_cfg(), &argv(2), true, &ok).unwrap();
     }
 
     #[test]
@@ -96,13 +98,14 @@ mod tests {
                 ok(rloc)
             }
         };
-        let error = signing_deploy(&signing_cfg(), &argv(1), true, &only_cosign).unwrap_err();
+        let signing_error =
+            signing_deploy(&signing_cfg(), &argv(1), true, &only_cosign).unwrap_err();
         assert_eq!(
-            error.to_string(),
+            signing_error.to_string(),
             "signing: runfile not found for 'c/cosign'"
         );
         assert!(matches!(
-            error,
+            signing_error,
             DeployError::Runfile {
                 prefix: "signing",
                 ..
@@ -247,7 +250,7 @@ impl fmt::Display for DeployError {
             Self::SigningArgs => f.write_str(
                 "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time",
             ),
-            Self::Runfile { ref prefix, ref rloc, .. } => {
+            Self::Runfile { prefix, ref rloc, .. } => {
                 write!(f, "{prefix}: runfile not found for '{rloc}'")
             }
             Self::Bcr(ref source) => source.fmt(f),

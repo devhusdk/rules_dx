@@ -142,7 +142,7 @@ fn reject_case_duplicates(chosen: &[Public<'_>]) -> Result<(), ExtractError> {
                 rel: public.file.rel.clone(),
             })));
         }
-        seen.insert(key, public);
+        let _unused = seen.insert(key, public);
     }
     Ok(())
 }

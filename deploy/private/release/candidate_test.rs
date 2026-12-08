@@ -222,11 +222,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         if !text.contains("\"state\": \"failed\"") {
             return Ok(text);
         }
-        let value: serde_json::Value = serde_json::from_str(&text).expect("ledger json");
-        Err(value["records"][0]["detail"]
+        let value: serde_json::Value =
+            serde_json::from_str(&text).map_err(|error| error.to_string())?;
+        let detail = value["records"][0]["detail"]
             .as_str()
-            .expect("detail")
-            .to_owned())
+            .ok_or("ledger record has no detail")?;
+        Err(detail.to_owned())
     }
 
     fn live_run(fixture: &Fixture, commit: &str) -> Result<String, String> {
@@ -761,10 +762,11 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             "{error}"
         );
         assert!(!dst.exists());
-        let error = build_source_archive(&fixture.path("missing"), &fixture.candidate(), &dst, &[])
-            .expect_err("non-repo")
-            .to_string();
-        assert!(error.contains("is not in"), "{error}");
+        let non_repo_error =
+            build_source_archive(&fixture.path("missing"), &fixture.candidate(), &dst, &[])
+                .expect_err("non-repo")
+                .to_string();
+        assert!(non_repo_error.contains("is not in"), "{non_repo_error}");
     }
 
     #[cfg(unix)]
@@ -856,23 +858,33 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             "{error}"
         );
         let prefix = source.replace("\"rules_dx-1.2.3-rc1\"", "\"rules_dx-1.2.3\"");
-        let error = bcr_candidate_error(&prefix, "rules_dx", VERSION, &digest).expect_err("prefix");
+        let prefix_error =
+            bcr_candidate_error(&prefix, "rules_dx", VERSION, &digest).expect_err("prefix");
         assert!(
-            error.to_string().contains("strip_prefix mismatch"),
-            "{error}"
+            prefix_error.to_string().contains("strip_prefix mismatch"),
+            "{prefix_error}"
         );
-        let error = bcr_candidate_error(&source, "rules_dx", VERSION, &"0".repeat(64))
+        let integrity_error = bcr_candidate_error(&source, "rules_dx", VERSION, &"0".repeat(64))
             .expect_err("integrity");
-        assert!(matches!(error, BcrError::IntegrityMismatch { .. }));
-        assert!(error.to_string().contains("integrity mismatch"), "{error}");
+        assert!(matches!(
+            integrity_error,
+            BcrError::IntegrityMismatch { .. }
+        ));
+        assert!(
+            integrity_error.to_string().contains("integrity mismatch"),
+            "{integrity_error}"
+        );
         assert!(matches!(
             Candidate::new("0.0.0", &fixture.head),
             Err(CandidateError::Bcr(BcrError::UnpublishableVersion))
         ));
-        let error = stage_local_registry(Path::new("relative"), &candidate, &archive)
+        let registry_error = stage_local_registry(Path::new("relative"), &candidate, &archive)
             .expect_err("relative registry")
             .to_string();
-        assert!(error.contains("must be absolute"), "{error}");
+        assert!(
+            registry_error.contains("must be absolute"),
+            "{registry_error}"
+        );
     }
 
     #[test]
@@ -1139,7 +1151,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         let candidate = Candidate::new(VERSION, &"0".repeat(40)).expect("candidate");
         let out = fixture.path("unknown");
-        write_release_source(&fixture.repo, &candidate, &out, &[]).unwrap_err();
+        let _unused = write_release_source(&fixture.repo, &candidate, &out, &[]).unwrap_err();
         assert!(!out.join("source.json").exists());
     }
 
@@ -1153,10 +1165,13 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         assert!(error.contains("must be absolute"), "{error}");
         let out = fixture.path("conflict");
         write(&out.join("source.json"), b"{}\n");
-        let error = write_release_source(&fixture.repo, &candidate, &out, &[])
+        let conflict_error = write_release_source(&fixture.repo, &candidate, &out, &[])
             .expect_err("conflict")
             .to_string();
-        assert!(error.contains("different bytes"), "{error}");
+        assert!(
+            conflict_error.contains("different bytes"),
+            "{conflict_error}"
+        );
         assert!(!out.join(format!("rules_dx-{VERSION}.tar.gz")).exists());
     }
 }

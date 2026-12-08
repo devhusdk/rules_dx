@@ -75,11 +75,14 @@ pub(crate) enum DeployConfig {
 #[non_exhaustive]
 pub(crate) struct ArchiveConfig {
     /// The app runfiles location.
-    pub app_rloc: String,
+    #[serde(rename = "app_rloc")]
+    pub app: String,
     /// The checksum runfiles location.
-    pub checksum_rloc: String,
+    #[serde(rename = "checksum_rloc")]
+    pub checksum: String,
     /// The tarball runfiles location.
-    pub tarball_rloc: String,
+    #[serde(rename = "tarball_rloc")]
+    pub tarball: String,
 }
 
 /// Settings for the github deploy target.
@@ -668,12 +671,9 @@ where
 
 pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
     match *config {
-        DeployConfig::Archive(ref archive) => crate::archive_main(
-            &archive.app_rloc,
-            &archive.tarball_rloc,
-            &archive.checksum_rloc,
-            argv,
-        ),
+        DeployConfig::Archive(ref archive) => {
+            crate::archive_main(&archive.app, &archive.tarball, &archive.checksum, argv)
+        }
         DeployConfig::Github(ref github) => github::github_main_checked(
             &github.asset_rlocs,
             &github.deploy_name,
@@ -957,7 +957,7 @@ mod tests {
     fn parse(text: &str) -> Result<DeployConfig, String> {
         let dir = scratch_dir();
         let path = dir.path().join("demo.deploy.json");
-        fs::write(&path, text).expect("write config");
+        fs::write(&path, text).map_err(|error| format!("cannot write config: {error}"))?;
         load_deploy_config_from(Some(path.into_os_string()), &|_| {
             Err(io::Error::new(io::ErrorKind::NotFound, "unused"))
         })
@@ -975,9 +975,9 @@ mod tests {
         assert_eq!(
             config,
             Ok(DeployConfig::Archive(ArchiveConfig {
-                app_rloc: "_main/a.txt".to_owned(),
-                tarball_rloc: "_main/a.tar.gz".to_owned(),
-                checksum_rloc: "_main/a.tar.gz.sha256".to_owned(),
+                app: "_main/a.txt".to_owned(),
+                tarball: "_main/a.tar.gz".to_owned(),
+                checksum: "_main/a.tar.gz.sha256".to_owned(),
             }))
         );
     }
@@ -1385,9 +1385,9 @@ mod tests {
         let argv = vec!["prog".to_owned(), "out".to_owned(), "extra".to_owned()];
         let configs = [
             DeployConfig::Archive(ArchiveConfig {
-                app_rloc: "a".to_owned(),
-                tarball_rloc: "b".to_owned(),
-                checksum_rloc: "c".to_owned(),
+                app: "a".to_owned(),
+                tarball: "b".to_owned(),
+                checksum: "c".to_owned(),
             }),
             DeployConfig::Github(GithubConfig {
                 deploy_name: "demo".to_owned(),

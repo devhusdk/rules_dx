@@ -284,9 +284,9 @@ mod tests {
             "tampered.source.json",
             &text.replace("v1.2.3-rc1/rules_dx-1.2.3-rc1", "v9.9.9/rules_dx-9.9.9"),
         );
-        let error = bcr_candidate_error(&read(&tampered), "rules_dx", CANDIDATE_VERSION, &digest)
+        let err = bcr_candidate_error(&read(&tampered), "rules_dx", CANDIDATE_VERSION, &digest)
             .expect_err("a tampered url must not pass");
-        assert!(error.to_string().contains("url mismatch"), "got {error}");
+        assert!(err.to_string().contains("url mismatch"), "got {err}");
     }
 
     #[test]

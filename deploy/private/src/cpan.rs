@@ -70,66 +70,56 @@ pub(crate) enum CpanError {
 }
 
 impl fmt::Display for CpanError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::NotTarGz { ref file_name } => {
-                write!(formatter, "{file_name} is not a .tar.gz dist")
+                write!(f, "{file_name} is not a .tar.gz dist")
             }
             Self::BadFileName { ref file_name } => {
-                write!(
-                    formatter,
-                    "{file_name} is not named <Dist>-<version>.tar.gz"
-                )
+                write!(f, "{file_name} is not named <Dist>-<version>.tar.gz")
             }
             Self::Open {
                 ref path,
                 ref source,
-            } => write!(formatter, "cannot open {}: {source}", path.display()),
+            } => write!(f, "cannot open {}: {source}", path.display()),
             Self::InvalidDist {
                 ref file_name,
                 ref source,
             } => {
-                write!(formatter, "{file_name} is not a valid dist: {source}")
+                write!(f, "{file_name} is not a valid dist: {source}")
             }
             Self::NoMeta {
                 ref file_name,
                 ref stem,
             } => {
-                write!(
-                    formatter,
-                    "{file_name} has no {stem}/META.json or {stem}/META.yml"
-                )
+                write!(f, "{file_name} has no {stem}/META.json or {stem}/META.yml")
             }
             Self::PackageMismatch {
                 ref actual,
                 ref expected,
             } => write!(
-                formatter,
+                f,
                 "package mismatch: dist is {actual}, BUILD declares {expected}"
             ),
             Self::VersionMismatch {
                 ref actual,
                 ref expected,
             } => write!(
-                formatter,
+                f,
                 "version mismatch: dist is {actual}, BUILD declares {expected}"
             ),
             Self::NoFileName { ref path } => {
-                write!(
-                    formatter,
-                    "cpan_deploy: {} has no file name",
-                    path.display()
-                )
+                write!(f, "cpan_deploy: {} has no file name", path.display())
             }
-            Self::Read(ref source) => write!(formatter, "cpan_deploy: {source}"),
+            Self::Read(ref source) => write!(f, "cpan_deploy: {source}"),
             Self::Transport {
                 ref url,
                 ref message,
             } => {
-                write!(formatter, "cpan_deploy: upload to {url} failed: {message}")
+                write!(f, "cpan_deploy: upload to {url} failed: {message}")
             }
             Self::Rejected { ref status } => write!(
-                formatter,
+                f,
                 "cpan_deploy: PAUSE rejected CPAN_API_USER and CPAN_API_TOKEN (HTTP {status})"
             ),
             Self::Status {
@@ -137,7 +127,7 @@ impl fmt::Display for CpanError {
                 ref status,
                 ref body,
             } => write!(
-                formatter,
+                f,
                 "cpan_deploy: upload to {url} failed with HTTP {status}: {body}"
             ),
         }

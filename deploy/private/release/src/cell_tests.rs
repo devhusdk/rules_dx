@@ -69,7 +69,7 @@ struct Fixture {
 }
 
 pub(crate) struct Release {
-    dir: tempfile::TempDir,
+    pub dir: tempfile::TempDir,
     pub expected: Expected,
     pub matrix: Vec<Cell>,
 }
@@ -114,13 +114,13 @@ where
     T: Into<u64>,
 {
     let mut remaining: u64 = value.into();
-    (0..size_of::<T>())
-        .map(|_| {
-            let byte = u8::try_from(remaining & 0xff).expect("byte");
-            remaining >>= 8u32;
-            byte
-        })
-        .collect()
+    iter::repeat_with(|| {
+        let byte = u8::try_from(remaining & 0xff).expect("byte");
+        remaining >>= 8u32;
+        byte
+    })
+    .take(size_of::<T>())
+    .collect()
 }
 
 fn be<T>(value: T) -> Vec<u8>
@@ -724,8 +724,8 @@ fn qualify_rejects_format_name_digest_and_rebuild_mismatches() {
     let record = qualify(&inputs, &FakeRunner::new());
     assert_failed(&record, "format", "archive is zip, want tar.gz");
     let renamed = fixture.inputs.archive.with_file_name("renamed.zip");
-    fs::copy(&fixture.inputs.archive, &renamed).expect("copy");
-    let mut inputs_2 = fixture.inputs.clone();
+    let _unused = fs::copy(&fixture.inputs.archive, &renamed).expect("copy");
+    let mut inputs_2 = fixture.inputs;
     inputs_2.archive = renamed;
     let record_2 = qualify(&inputs_2, &FakeRunner::new());
     assert_failed(&record_2, "format", "archive is named renamed.zip");
@@ -764,7 +764,7 @@ fn qualify_blocks_every_later_check_when_extraction_fails() {
         assert_failed(&record, name, "blocked: extract failed");
     }
     assert_eq!(check_names(&record), CHECKS);
-    assert_eq!(record.members, [] as [Member; 0]);
+    assert_eq!(record.members, Vec::<Member>::new());
     fs::remove_file(&fixture.inputs.archive).expect("rm");
     let record_2 = qualify(
         &QualifyInputs {
@@ -909,7 +909,7 @@ pub(crate) fn release() -> Release {
             record.render().expect("render"),
         )
         .expect("record");
-        fs::copy(
+        let _unused = fs::copy(
             &fixture.inputs.archive,
             dir.path().join("archives").join(cell.archive_name()),
         )
@@ -1022,7 +1022,7 @@ fn verify_rejects_failed_skipped_and_missing_checks() {
 fn verify_rejects_missing_duplicate_unknown_and_malformed_records() {
     let release = release();
     let records = release.records();
-    fs::copy(records.join(TAR), records.join("zz-copy.json")).expect("copy");
+    let _unused = fs::copy(records.join(TAR), records.join("zz-copy.json")).expect("copy");
     assert_error(&release, "duplicate record");
     fs::remove_file(records.join("zz-copy.json")).expect("rm");
     fs::rename(records.join(TAR), records.join("unknown.json")).expect("mv");

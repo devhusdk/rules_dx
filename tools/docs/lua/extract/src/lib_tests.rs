@@ -67,9 +67,10 @@ fn skips_local_functions_and_marks_missing_docs() {
     bare["summary"] = json!("");
     let shard = convert(&document(vec![item("lfunction", "hidden"), bare]), "geo").unwrap();
     assert_eq!(shard.symbols.len(), 2);
-    let bare = symbol(&shard, "geo.bare");
+    let bare_symbol = symbol(&shard, "geo.bare");
     assert!(
-        bare.extensions
+        bare_symbol
+            .extensions
             .iter()
             .any(|item| item.key == KEY_INCOMPLETE)
     );
@@ -88,29 +89,35 @@ fn rejects_unknown_formats_and_kinds() {
         "LDoc JSON format 2 is not supported, expected 1"
     );
     let odd = document(vec![item("spaceship", "x")]);
-    let error = convert(&odd, "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::UnknownItemType { .. }));
+    let odd_error = convert(&odd, "geo").unwrap_err();
+    assert!(matches!(odd_error, LuaExtractError::UnknownItemType { .. }));
     assert_eq!(
-        error.to_string(),
+        odd_error.to_string(),
         "LDoc JSON module 'geo' item 'x' has unknown item type 'spaceship'"
     );
-    let error = convert("[]", "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::NotObject { .. }));
-    assert_eq!(error.to_string(), "LDoc JSON is not an object");
-    let error = convert(&document(vec![]), "bad package").unwrap_err();
-    assert!(matches!(error, LuaExtractError::InvalidPackage { .. }));
-    assert_eq!(error.to_string(), "invalid package 'bad package'");
-    let error = convert(&document(vec![json!(1u64)]), "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::NotObject { .. }));
+    let not_object_error = convert("[]", "geo").unwrap_err();
+    assert!(matches!(
+        not_object_error,
+        LuaExtractError::NotObject { .. }
+    ));
+    assert_eq!(not_object_error.to_string(), "LDoc JSON is not an object");
+    let package_error = convert(&document(vec![]), "bad package").unwrap_err();
+    assert!(matches!(
+        package_error,
+        LuaExtractError::InvalidPackage { .. }
+    ));
+    assert_eq!(package_error.to_string(), "invalid package 'bad package'");
+    let entry_error = convert(&document(vec![json!(1u64)]), "geo").unwrap_err();
+    assert!(matches!(entry_error, LuaExtractError::NotObject { .. }));
     assert_eq!(
-        error.to_string(),
+        entry_error.to_string(),
         "LDoc JSON module 'geo' 'items' entry 0 is not an object"
     );
     let generated = document(vec![]).replace("\"generated\":false", "\"generated\":1");
-    let error = convert(&generated, "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::Json(_)));
+    let generated_error = convert(&generated, "geo").unwrap_err();
+    assert!(matches!(generated_error, LuaExtractError::Json(_)));
     assert_eq!(
-        error.to_string(),
+        generated_error.to_string(),
         "LDoc JSON module 'geo' 'generated' is not a boolean"
     );
 }

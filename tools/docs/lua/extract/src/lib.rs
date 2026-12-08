@@ -315,7 +315,7 @@ fn member_symbol(
         many => Some(Returns {
             r#type: many
                 .iter()
-                .map(|item| string(item, "type", &item_at))
+                .map(|entry| string(entry, "type", &item_at))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
                 .filter(|text| !text.is_empty())
@@ -323,7 +323,7 @@ fn member_symbol(
                 .join(", "),
             doc: many
                 .iter()
-                .map(|raw| string(raw, "doc", &item_at).map(|item| normalize(&item)))
+                .map(|raw| string(raw, "doc", &item_at).map(|text| normalize(&text)))
                 .collect::<Result<Vec<_>, _>>()?
                 .into_iter()
                 .filter(|doc| !doc.is_empty())
@@ -376,7 +376,7 @@ fn member_symbol(
         parent.config,
     );
     let examples = strings(item, "usage", &item_at)?;
-    symbol.examples = examples.iter().map(|item| normalize(item)).collect();
+    symbol.examples = examples.iter().map(|example| normalize(example)).collect();
     Ok(Some(symbol))
 }
 

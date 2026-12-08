@@ -508,10 +508,10 @@ pub enum PresetError {
 
 impl core::fmt::Display for PresetError {
     #[inline]
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::OwnedCollision { lines } => write!(
-                formatter,
+                f,
                 "preset.update: root .bazelrc duplicates preset lines; reconcile (remove owned duplicates, keep project overrides explicit): {lines}"
             ),
         }
@@ -519,7 +519,7 @@ impl core::fmt::Display for PresetError {
 }
 
 impl core::error::Error for PresetError {}
-/// Render the preset for the rules_dx repository.
+/// Render the preset for the `rules_dx` repository.
 #[must_use]
 #[inline]
 pub fn render(repo: &str) -> String {
@@ -715,7 +715,7 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     ];
     for entry in exempt.iter().flat_map(|group| group.iter()) {
         let line = &entry.0;
-        lines.remove(*line);
+        let _unused = lines.remove(*line);
     }
     lines
 }
@@ -1119,12 +1119,12 @@ mod tests {
         let clean = "import %workspace%/.dx/bazelrc\nbuild --jobs=2\n";
         assert_eq!(
             owned_collisions_in_content(clean, &rendered),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
         let blank = "# only\n\n";
         assert_eq!(
             owned_collisions_in_content(blank, &rendered),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -1138,7 +1138,7 @@ mod tests {
         ] {
             assert_eq!(
                 owned_collisions_in_content(root, &rendered),
-                [] as [String; 0],
+                Vec::<String>::new(),
                 "{root}"
             );
         }

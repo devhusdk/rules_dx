@@ -578,7 +578,7 @@ fn parse_auth_params(text: &str) -> Result<Vec<(String, String)>, RegistryError>
             .peek()
             .is_some_and(|ch| *ch == ',' || ch.is_whitespace())
         {
-            chars.next();
+            let _unused1 = chars.next();
         }
         if chars.peek().is_none() {
             return Ok(params);
@@ -592,14 +592,14 @@ fn parse_auth_params(text: &str) -> Result<Vec<(String, String)>, RegistryError>
                 return Err(malformed());
             }
             key.push(ch);
-            chars.next();
+            let _unused2 = chars.next();
         }
         if key.is_empty() || chars.next() != Some('=') {
             return Err(malformed());
         }
         let mut value = String::new();
         if chars.peek() == Some(&'"') {
-            chars.next();
+            let _unused3 = chars.next();
             loop {
                 match chars.next() {
                     Some('"') => break,
@@ -614,11 +614,11 @@ fn parse_auth_params(text: &str) -> Result<Vec<(String, String)>, RegistryError>
                     break;
                 }
                 value.push(ch);
-                chars.next();
+                let _unused4 = chars.next();
             }
         }
         while chars.peek().is_some_and(|ch| ch.is_whitespace()) {
-            chars.next();
+            let _unused5 = chars.next();
         }
         if chars.peek().is_some_and(|ch| *ch != ',') {
             return Err(malformed());

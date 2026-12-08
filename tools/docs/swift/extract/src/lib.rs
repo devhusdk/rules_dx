@@ -482,8 +482,8 @@ fn declares(line: &str, keywords: &[&str], name: &str) -> bool {
             }
             let hit = if *keyword == "case" {
                 rest.split(',').any(|part| {
-                    let trimmed = part.trim_start();
-                    trimmed
+                    let candidate = part.trim_start();
+                    candidate
                         .strip_prefix(name)
                         .is_some_and(|tail| !tail.starts_with(is_ident))
                 })

@@ -87,62 +87,62 @@ pub(crate) struct PubApiCheck<'api> {
 }
 
 impl fmt::Display for PubError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::Stage(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::Io(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::TempDir(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::Refused(ref message) => formatter.write_str(message),
+            Self::Stage(ref source) => write!(f, "pub_deploy: {source}"),
+            Self::Io(ref source) => write!(f, "pub_deploy: {source}"),
+            Self::TempDir(ref source) => write!(f, "pub_deploy: {source}"),
+            Self::Refused(ref message) => f.write_str(message),
             Self::NameMismatch {
                 ref found,
                 ref target,
             } => write!(
-                formatter,
+                f,
                 "pub_deploy: {} is {}, target is {target}; refusing",
                 manifest_name(),
                 found.as_deref().unwrap_or("(missing)")
             ),
             Self::NoChangelog => {
-                formatter.write_str("pub_deploy: package has no CHANGELOG.md; pub.dev wants one")
+                f.write_str("pub_deploy: package has no CHANGELOG.md; pub.dev wants one")
             }
             Self::NoChangelogHeading { ref version } => write!(
-                formatter,
+                f,
                 "pub_deploy: CHANGELOG.md has no heading for version {version}"
             ),
-            Self::Run(ref source) => write!(formatter, "pub_deploy: {source}"),
+            Self::Run(ref source) => write!(f, "pub_deploy: {source}"),
             Self::ToolFailed {
                 step,
                 ref status,
                 ref lines,
             } => {
-                write!(formatter, "pub_deploy: {step} failed with {status}")?;
+                write!(f, "pub_deploy: {step} failed with {status}")?;
                 for line in lines {
-                    write!(formatter, "\npub: {line}")?;
+                    write!(f, "\npub: {line}")?;
                 }
                 Ok(())
             }
             Self::ToolNotFound { tool } => {
-                write!(formatter, "pub_deploy: '{tool}' CLI not found on PATH")
+                write!(f, "pub_deploy: '{tool}' CLI not found on PATH")
             }
             Self::InvalidBaseline { ref baseline } => {
-                write!(formatter, "pub_deploy: invalid api_baseline '{baseline}'")
+                write!(f, "pub_deploy: invalid api_baseline '{baseline}'")
             }
             #[cfg(unix)]
-            Self::FlutterSdk(ref source) => write!(formatter, "pub_deploy: flutter SDK: {source}"),
+            Self::FlutterSdk(ref source) => write!(f, "pub_deploy: flutter SDK: {source}"),
             #[cfg(unix)]
             Self::BadFlutterDart { ref path } => {
-                write!(formatter, "pub_deploy: bad flutter dart {}", path.display())
+                write!(f, "pub_deploy: bad flutter dart {}", path.display())
             }
             #[cfg(not(unix))]
             Self::FlutterUnsupported => {
-                formatter.write_str("pub_deploy: flutter SDK trees are not supported here")
+                f.write_str("pub_deploy: flutter SDK trees are not supported here")
             }
             Self::BaselineExport(ref source) => {
-                write!(formatter, "pub_deploy: api compat: {source}")
+                write!(f, "pub_deploy: api compat: {source}")
             }
-            Self::JoinPaths(ref source) => write!(formatter, "pub_deploy: {source}"),
-            Self::Apitool(ref source) => write!(formatter, "pub_deploy: dart_apitool: {source}"),
-            Self::ApiCheck(ref source) => write!(formatter, "{source}"),
+            Self::JoinPaths(ref source) => write!(f, "pub_deploy: {source}"),
+            Self::Apitool(ref source) => write!(f, "pub_deploy: dart_apitool: {source}"),
+            Self::ApiCheck(ref source) => write!(f, "{source}"),
         }
     }
 }

@@ -122,6 +122,7 @@ CONSUMER_BAZEL_DEPS = {
     "rules_oci": struct(floor = "2.3.5", tested = "2.3.5"),
     "aspect_bazel_lib": struct(floor = "2.22.5", tested = "2.22.5"),
     "jq.bzl": struct(floor = "0.4.0", tested = "0.4.0"),
+    "yq.bzl": struct(floor = "0.3.5", tested = "0.3.5"),
     "rules_pkg": struct(floor = "1.3.0", tested = "1.3.0"),
     "lua": struct(floor = LUA_VERSION, tested = LUA_VERSION),
     "rules_py": struct(floor = RULES_PY_VERSION, tested = RULES_PY_VERSION),

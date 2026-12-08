@@ -1,34 +1,42 @@
+//! Exports the ledger C ABI for the native linker fixture.
+
 #![expect(
     unsafe_code,
     reason = "exports an unmangled C symbol for the native linker fixture"
 )]
 
-use std::ffi::{CStr, c_char};
+use core::ffi::{CStr, c_char};
 
+/// # Safety
+/// `raw` must be null or point to a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub extern "C" fn ledger_total(text: *const c_char) -> i64 {
-    if text.is_null() {
+pub unsafe extern "C" fn ledger_total(raw: *const c_char) -> i64 {
+    if raw.is_null() {
         return -1;
     }
     // SAFETY: the caller passes a non-null NUL-terminated string.
-    let Ok(text) = unsafe { CStr::from_ptr(text) }.to_str() else {
+    let Ok(text) = unsafe { CStr::from_ptr(raw) }.to_str() else {
         return -1;
     };
-    let mut total = 0;
+    let mut total: i64 = 0;
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        let Some((_, cents)) = line.rsplit_once(' ') else {
+        let Some((_, amount)) = line.rsplit_once(' ') else {
             return -1;
         };
-        let Ok(cents) = cents.parse::<i64>() else {
+        let Ok(cents) = amount.parse::<i64>() else {
             return -1;
         };
-        total += cents;
+        let Some(sum) = total.checked_add(cents) else {
+            return -1;
+        };
+        total = sum;
     }
     total
 }
 
+/// Exported C symbol naming the SDK the fixture was built for.
 #[unsafe(no_mangle)]
-pub extern "C" fn ledger_platform() -> *const c_char {
+pub const extern "C" fn ledger_platform() -> *const c_char {
     if cfg!(all(target_os = "ios", target_abi = "sim")) {
         c"iphonesimulator".as_ptr()
     } else {

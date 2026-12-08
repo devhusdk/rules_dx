@@ -1,14 +1,18 @@
+//! Exports the shared task core to Swift through a C ABI.
+
 #![expect(
     unsafe_code,
     reason = "exports an unmangled C symbol for the native linker fixture"
 )]
 
-use std::ffi::{CStr, c_char};
+use core::ffi::{CStr, c_char};
 
 use shared_tasks::{Board, reply};
 
+/// # Safety
+/// `board` must be null or point to a NUL-terminated string.
 #[unsafe(no_mangle)]
-pub extern "C" fn shared_core_open(board: *const c_char) -> i32 {
+pub unsafe extern "C" fn shared_core_open(board: *const c_char) -> i32 {
     if board.is_null() {
         return -1;
     }

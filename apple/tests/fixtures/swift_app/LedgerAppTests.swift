@@ -19,7 +19,7 @@ final class LedgerAppTests: XCTestCase {
     XCTAssertEqual(String(cString: ledger_platform()), "iphonesimulator")
   }
 
-  func testHostAppLoadedTheBundledEntries() throws {
+  @MainActor func testHostAppLoadedTheBundledEntries() throws {
     let delegate = try XCTUnwrap(UIApplication.shared.delegate)
     XCTAssertTrue(NSStringFromClass(type(of: delegate)).contains("LedgerAppDelegate"))
     let path = try XCTUnwrap(Bundle.main.path(forResource: "entries", ofType: "txt"))

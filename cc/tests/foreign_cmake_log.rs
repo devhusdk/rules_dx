@@ -40,6 +40,11 @@ mod tests {
     }
 
     #[test]
+    fn the_gcc_archive_is_deterministic() {
+        assert!(gcc_log().contains("/ar qcD libz.a "));
+    }
+
+    #[test]
     fn switching_compiler_reconfigures() {
         let (clang, gcc) = (log(), gcc_log());
         assert_ne!(clang, gcc);

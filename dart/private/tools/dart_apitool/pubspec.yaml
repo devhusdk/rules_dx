@@ -7,3 +7,6 @@ dependencies:
   colorize_lumberdash: any
   dart_apitool: 0.23.2
   lumberdash: any
+dependency_overrides:
+  analyzer: 14.7.0
+  package_config: 3.0.0

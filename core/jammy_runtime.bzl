@@ -68,13 +68,13 @@ JAMMY_RUNTIME = {
             sha256 = "29ef3d289b272704b75141906c8f683db0f2bdb0942061366691333bfb289bdc",
         ),
         struct(
-            deb = "libssl3_3.0.2-0ubuntu1.30_amd64.deb",
+            deb = "libssl3_3.0.2-0ubuntu1.31_amd64.deb",
             pool = "main/o/openssl",
             libraries = {"libcrypto.so.3": "usr/lib/x86_64-linux-gnu/libcrypto.so.3"},
             license = "Apache-2.0",
             copyright = "usr/share/doc/libssl3/copyright",
             package = "libssl3",
-            sha256 = "d1b4636e32ac6d3b95d583ac05ac548b1aa248414bae1c51b14f54be0f8fd7bc",
+            sha256 = "b8ace115e360edf9e1da646a5a3c8f5fa8f721b9db613081a81634039b7a868e",
         ),
     ],
     "linux_arm64": [
@@ -124,13 +124,13 @@ JAMMY_RUNTIME = {
             sha256 = "59d244119e6129c7e9c0897491c0e210e925d15881b2dedcf8965ceb4fbf1aa3",
         ),
         struct(
-            deb = "libssl3_3.0.2-0ubuntu1.30_arm64.deb",
+            deb = "libssl3_3.0.2-0ubuntu1.31_arm64.deb",
             pool = "main/o/openssl",
             libraries = {"libcrypto.so.3": "usr/lib/aarch64-linux-gnu/libcrypto.so.3"},
             license = "Apache-2.0",
             copyright = "usr/share/doc/libssl3/copyright",
             package = "libssl3",
-            sha256 = "1c4b8cc736eed8a0caafc385f854fa6852382221d84be4795f1d19a52b9fec53",
+            sha256 = "2d22fbeab7d42b8d1b380359d861f0fb5041978e1756c6fe3a2345c2b1c34b51",
         ),
     ],
 }

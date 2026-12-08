@@ -1,8 +1,15 @@
 import vue from "eslint-plugin-vue";
 import tseslint from "typescript-eslint";
 
+const layoutRulesOff = Object.fromEntries(
+	Object.entries(vue.rules)
+		.filter(([, rule]) => rule.meta.type === "layout")
+		.map(([name]) => [`vue/${name}`, "off"]),
+);
+
 export default [
 	...vue.configs["flat/recommended"],
+	{ files: ["**/*.vue"], rules: layoutRulesOff },
 	{
 		files: ["**/*.vue"],
 		languageOptions: { parserOptions: { parser: "@typescript-eslint/parser" } },

@@ -1,0 +1,9 @@
+producer //core/quality/testdata:matrix_vue_eslint_shipped_prettier_clean
+capability LINT
+stages 1
+stage eslint classes=vue sources=core/quality/testdata/eslint_shipped/prettier_clean.vue
+completed_rounds 1
+convergence STABLE
+initial 0
+terminal 0
+replacements 0

@@ -447,6 +447,11 @@ mod tests {
             write(root, rel, text).unwrap();
             assert!(cache().read().is_some(), "{rel} keeps the key");
         }
+        write(root, "registry/bazel_registry.json", "{}\n").unwrap();
+        let registry_rc = format!(
+            "common --registry=file://{}\n",
+            root.join("registry").display()
+        );
         for (rel, text) in [
             ("pkg/Cargo.toml", "[package]\nname = \"x\"\n"),
             ("pkg/Cargo.lock", "version = 3\n"),
@@ -455,7 +460,7 @@ mod tests {
             ("pkg/defs.bzl", "# edit\n"),
             ("MODULE.bazel", "module(name = \"w\", version = \"1\")\n"),
             ("MODULE.bazel.lock", "{}\n"),
-            (".bazelrc", "common --registry=file:///r\n"),
+            (".bazelrc", &registry_rc),
             ("user.bazelrc", "build --jobs=3\n"),
             (".bazelversion", "9.4.0\n"),
         ] {

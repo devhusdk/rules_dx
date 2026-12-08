@@ -13,7 +13,7 @@ package(
 # keep
 vue_library(
     name = "hello_lib",
-    srcs = ["Hello.vue"],
+    srcs = ["HelloGreeting.vue"],
     deps = [":helper_lib"],
 )
 
@@ -29,7 +29,7 @@ vue_test(
     size = "small",
     srcs = ["Hello.test.js"],
     data = [
-        ":Hello.vue",
+        ":HelloGreeting.vue",
         ":helper_lib",
     ],
     node_modules = "//:node_modules",

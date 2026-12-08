@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import Counter from "./components/Counter.vue";
-import Header from "./components/Header.vue";
+import ClickCounter from "./components/ClickCounter.vue";
+import SiteHeader from "./components/SiteHeader.vue";
 import { useCountStore } from "./stores/count";
 
 const store = useCountStore();
 </script>
 
 <template>
-  <Header title="Hello from Vue" />
-  <Counter :start="2" @change="store.record" />
-  <p class="total">Last change: {{ store.total }}</p>
+  <div class="app">
+    <component :is="SiteHeader" title="Hello from Vue" />
+    <component :is="ClickCounter" :start="2" @counted="store.record" />
+    <p class="total">Last change: {{ store.total }}</p>
+  </div>
 </template>

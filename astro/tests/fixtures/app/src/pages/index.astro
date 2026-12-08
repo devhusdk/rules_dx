@@ -12,8 +12,8 @@ import Header from "../components/Header.astro";
   </head>
   <body>
     <Header title="Hello from Astro" />
-    <img src={logo.src} width={logo.width} height={logo.height} alt="Logo" />
-    <Card heading="Counter" count={2}>
+    <img alt="Logo" height={logo.height} src={logo.src} width={logo.width} />
+    <Card count={2} heading="Counter">
       <Counter client:load start={2} />
     </Card>
   </body>

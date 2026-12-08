@@ -1,4 +1,4 @@
-Upstream: none (upstream PR not yet posted; drop when a rules_apple release uses the individual rules_cc bzl_library targets)
+Upstream: bazelbuild/rules_apple#3166
 diff --git a/apple/BUILD b/apple/BUILD
 index cdecb419..09dcab93 100644
 --- a/apple/BUILD

@@ -4,7 +4,7 @@ load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 
 _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 
@@ -30,7 +30,7 @@ TOOLS = {
         "kind": "setting",
         "resources": "medium",
         "shard": "julia",
-        "target_tool": True,
+        "target_tool": real_target_tool("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//config:tool_julia_format_fallback"),
     },
 }
 

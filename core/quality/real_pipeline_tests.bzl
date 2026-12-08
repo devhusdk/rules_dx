@@ -8,12 +8,13 @@ load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources",
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//go/private:go_analysis.bzl", "go_lang_version")
+load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "real_supported_classes")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "authorize_classes", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
-load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups")
+load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
 visibility("private")
@@ -101,11 +102,13 @@ _FILE_TOOL = {"capabilities": ["lint"], "kind": "file", "resources": "light", "s
 
 _TOOLCHAIN_TOOL = {"capabilities": ["lint"], "kind": "toolchain", "resources": "heavy", "shard": "rust", "toolchain_file": "clippy_driver"}
 
+_OWNER = real_target_tool("sentinel_rules", "sentinel_defs", "sentinel_tool")
+
 _SETTING_TOOL = {"capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
 
 def _shape_error(table):
     """real_tool_table_shape_error with a config attr on each tool that takes one."""
-    return real_tool_table_shape_error({tool: spec | ({"config": struct(label = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))} if takes_config(tool) else {}) for tool, spec in table.items()})
+    return real_tool_table_shape_error({tool: spec | ({"config": struct(label = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))} if takes_config(tool) else {}) for tool, spec in table.items()}, RUST_TOOLCHAIN.files)
 
 def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
@@ -708,7 +711,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a marked target-carried setting tool is unavailable",
-                real_unavailable_tools({"swift_lint": _FILE_TOOL | {"kind": "setting", "target_tool": True}}, ["swift_lint"], {}, {}, {"swift_lint": True}),
+                real_unavailable_tools({"swift_lint": _FILE_TOOL | {"kind": "setting", "target_tool": _OWNER}}, ["swift_lint"], {}, {}, {"swift_lint": True}),
                 ["swift_lint"],
             ),
             expect_equal(
@@ -746,7 +749,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a tool without a native config takes no config attr",
-                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"config": struct(label = "sentinel"), "target_tool": True}}),
+                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"config": struct(label = "sentinel"), "target_tool": _OWNER}}),
                 "real aspects: table tool 'zig_fmt' reads no native config and must not set a config attr",
             ),
             expect_equal(
@@ -771,7 +774,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a setting tool takes only one of fallback and target_tool",
-                _shape_error({"qmlformat": _SETTING_TOOL | {"fallback": "x", "target_tool": True}}),
+                _shape_error({"qmlformat": _SETTING_TOOL | {"fallback": "x", "target_tool": _OWNER}}),
                 "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
@@ -856,7 +859,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a setting tool carried by the target may run the split engine",
-                _shape_error({"zig_fmt": _SETTING_TOOL | {"engine": "split", "target_tool": True}}),
+                _shape_error({"zig_fmt": _SETTING_TOOL | {"engine": "split", "target_tool": _OWNER}}),
                 "",
             ),
             expect_equal(
@@ -871,27 +874,32 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "target_tool stays on setting tools",
-                _shape_error({"biome": _FILE_TOOL | {"target_tool": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"target_tool": _OWNER}}),
                 "real aspects: table tool 'biome' sets target_tool outside the setting kind",
             ),
             expect_equal(
                 "a target_tool needs a wrapper owner",
                 _shape_error({"qmlformat": _SETTING_TOOL | {"target_tool": True}}),
-                "real aspects: table tool 'qmlformat' has no wrapper owner in _TARGET_TOOL_OWNERS",
+                "real aspects: table tool 'qmlformat' has no wrapper owner: target_tool must be real_target_tool(rules, defs, tool)",
+            ),
+            expect_equal(
+                "a target_tool owner names its rules, defs and tool",
+                _shape_error({"qmlformat": _SETTING_TOOL | {"target_tool": struct(rules = "r", defs = "d")}}),
+                "real aspects: table tool 'qmlformat' has no wrapper owner: target_tool must be real_target_tool(rules, defs, tool)",
             ),
             expect_equal(
                 "perlcritic is an owned target_tool with lint",
-                _shape_error({"perlcritic": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": True}}),
+                _shape_error({"perlcritic": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
                 "",
             ),
             expect_equal(
                 "zig_ast_check is an owned target_tool",
-                _shape_error({"zig_ast_check": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": True}}),
+                _shape_error({"zig_ast_check": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
                 "",
             ),
             expect_equal(
                 "perltidy is an owned target_tool",
-                _shape_error({"perltidy": _SETTING_TOOL | {"target_tool": True}}),
+                _shape_error({"perltidy": _SETTING_TOOL | {"target_tool": _OWNER}}),
                 "",
             ),
             expect_equal(

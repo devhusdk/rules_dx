@@ -1,6 +1,6 @@
 """Perl real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member", "real_target_tool")
 
 TOOLS = {
     "perlcritic": {
@@ -9,7 +9,7 @@ TOOLS = {
         "kind": "setting",
         "resources": "light",
         "shard": "perl",
-        "target_tool": True,
+        "target_tool": real_target_tool("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perlcritic_default"),
     },
     "perltidy": {
         "config": real_config_flag("//config:config_perltidy"),
@@ -17,7 +17,7 @@ TOOLS = {
         "kind": "setting",
         "resources": "light",
         "shard": "perl",
-        "target_tool": True,
+        "target_tool": real_target_tool("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perltidy_fallback"),
     },
 }
 

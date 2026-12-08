@@ -173,7 +173,7 @@ HOOKS = {
 
 RECOGNIZER = _rust_sources
 
-TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = _toolchain_file, runtime_files = rust_toolchain_runtime_files)
+TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = _toolchain_file, files = ["clippy_driver", "rustc", "rustfmt"], runtime_files = rust_toolchain_runtime_files)
 
 _CFG = real_config(
     tools = TOOLS,

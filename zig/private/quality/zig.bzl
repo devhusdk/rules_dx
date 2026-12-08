@@ -1,7 +1,7 @@
 """Zig real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 
 TOOLS = {
     "zig": {
@@ -16,14 +16,14 @@ TOOLS = {
         "kind": "setting",
         "resources": "light",
         "shard": "zig",
-        "target_tool": True,
+        "target_tool": real_target_tool("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_ast_check_fallback"),
     },
     "zig_fmt": {
         "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "zig",
-        "target_tool": True,
+        "target_tool": real_target_tool("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_fmt_fallback"),
     },
 }
 

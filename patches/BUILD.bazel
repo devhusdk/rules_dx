@@ -81,6 +81,7 @@ py_unittest_test(
         "//patches/gcc_toolchain:patches",
         "//patches/rules_dart:patches",
         "//patches/rules_flutter:patches",
+        "//patches/rules_scala:patches",
     ],
     env = {
         "PATCHES": " ".join([
@@ -88,6 +89,7 @@ py_unittest_test(
             "$(rootpaths //patches/gcc_toolchain:patches)",
             "$(rootpaths //patches/rules_dart:patches)",
             "$(rootpaths //patches/rules_flutter:patches)",
+            "$(rootpaths //patches/rules_scala:patches)",
         ]),
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
     },

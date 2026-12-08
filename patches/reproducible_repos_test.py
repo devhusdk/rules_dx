@@ -12,17 +12,29 @@ AUDITED_MODULES = [
     "gcc_toolchain",
     "rules_dart",
     "rules_flutter",
+    "rules_scala",
     "tar.bzl",
 ]
 NOT_REPRODUCIBLE = {
     "rules_flutter": {"flutter/private/flutter_source_files.bzl"},
 }
+ARCHIVE = re.compile(r'dx_pins\.archive\(\s*name = "([^"]+)",(.*?)\n\)', re.DOTALL)
 UNREPRODUCIBLE_METADATA = re.compile(r"repo_metadata\(\s*reproducible\s*=\s*False")
 
 
 def read(path: str) -> str:
     """Return the text of the file."""
     return Path(path).read_text(encoding="utf-8")
+
+
+def archive_patches(module_text: str) -> dict[str, tuple[str, list[str]]]:
+    """Return {module: ("", [patch names])} for each dx_pins.archive that has patches."""
+    found: dict[str, tuple[str, list[str]]] = {}
+    for name, body in ARCHIVE.findall(module_text):
+        names = re.findall(r'"//patches/[^:"]+:([^"]+\.patch)"', body)
+        if names:
+            found[name] = ("", names)
+    return found
 
 
 def patch_files() -> dict[tuple[str, ...], str]:
@@ -51,7 +63,8 @@ class ReproducibleReposTest(unittest.TestCase):
 
     def test_patches_keep_repositories_reproducible(self) -> None:
         """Check patches keep repositories reproducible."""
-        applied = render.overrides(read(os.environ["ROOT_MODULE"]))
+        root = read(os.environ["ROOT_MODULE"])
+        applied = {**archive_patches(root), **render.overrides(root)}
         files = patch_files()
         for module in AUDITED_MODULES:
             for patch in applied.get(module, (None, []))[1]:
@@ -60,6 +73,11 @@ class ReproducibleReposTest(unittest.TestCase):
                     assert made - NOT_REPRODUCIBLE.get(module, set()) == set(), (
                         "keeps a repository out of the remote repo contents cache"
                     )
+
+    def test_audits_the_patches_of_an_archive(self) -> None:
+        """Check audits the patches of an archive."""
+        root = read(os.environ["ROOT_MODULE"])
+        assert "reproducible_jvm_import.patch" in archive_patches(root)["rules_scala"][1]
 
     def test_detects_a_patch_that_makes_a_repository_not_reproducible(self) -> None:
         """Check detects a patch that makes a repository not reproducible."""

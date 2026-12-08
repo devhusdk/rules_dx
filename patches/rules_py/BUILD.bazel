@@ -10,6 +10,7 @@ exports_files([
     "pep517_msvc.patch",
     "pinned_pbs_index.patch",
     "pytest_rootdir.patch",
+    "sdist_build_paths.patch",
     "uv_extensions_bzl.patch",
     "venv_bin_files.patch",
     "win32_x86_32.patch",

@@ -14,6 +14,7 @@ from rpds import HashTrieMap
 
 PE32_PLUS_MAGIC = 0x20B
 EXPECTED_MAP_SIZE = 2
+EXTENSION_AND_SBOM = 2
 
 
 def pe_imports(data: bytes) -> list[str]:
@@ -80,6 +81,18 @@ class RustSdistTest(unittest.TestCase):
             f"wheel RECORD sha256 {hashlib.sha256(record.encode()).hexdigest()}\n"
         )
         assert "rpds/__init__.py" in record
+
+    def test_no_execroot_paths(self) -> None:
+        """The extension and the SBOMs do not record the build's execroot."""
+        dist = metadata.distribution("rpds-py")
+        files = [
+            f
+            for f in dist.files or []
+            if "/sboms/" in str(f) or str(f).endswith((".so", ".pyd"))
+        ]
+        assert len(files) >= EXTENSION_AND_SBOM, files
+        for f in files:
+            assert b"execroot" not in pathlib.Path(f.locate()).read_bytes(), f
 
     @unittest.skipUnless(sys.platform == "win32", "PE imports only exist on Windows")
     def test_windows_extension_imports(self) -> None:

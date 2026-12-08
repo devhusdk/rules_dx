@@ -259,6 +259,17 @@ rust_test(
 )
 
 rust_test(
+    name = "clippy_driver_test",
+    size = "small",
+    srcs = ["clippy_driver_test.rs"],
+    crate_root = "clippy_driver_test.rs",
+    data = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
+    env = {"CLIPPY_DRIVER": "$(CLIPPY_DRIVER_RLOCATIONPATH)"},
+    toolchains = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
     name = "clippy_debt_orphan_check_test",
     size = "small",
     srcs = ["clippy_debt_orphan_check_test.rs"],

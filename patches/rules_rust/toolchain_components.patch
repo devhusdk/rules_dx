@@ -250,7 +250,7 @@ diff --git a/rust/private/clippy_toolchain.bzl b/rust/private/clippy_toolchain.b
 new file mode 100644
 --- /dev/null
 +++ b/rust/private/clippy_toolchain.bzl
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,263 @@
 +"""The `clippy_toolchain` rule and helpers for rules which run Clippy."""
 +
 +load("//rust/private:common.bzl", "rust_common")
@@ -259,10 +259,11 @@ new file mode 100644
 +
 +def _clippy_toolchain_impl(ctx):
 +    # `clippy-driver` is a rustc driver: it loads `librustc_driver` from
-+    # `../lib` relative to itself. The toolchain derives a sysroot of its own
-+    # from the one of its `rust_toolchain`, mirroring it and adding its
-+    # binaries to `bin/`. Actions which run Clippy use this sysroot alone.
-+    # See `//rust/private:sysroot.bzl`.
++    # `../lib` relative to its real path. The toolchain derives a sysroot of
++    # its own from the one of its `rust_toolchain`, mirroring it and copying
++    # its binaries to `bin/`, since they come from a repository without the
++    # compiler. Actions which run Clippy use this sysroot alone. See
++    # `//rust/private:sysroot.bzl`.
 +    rust_toolchain = companion_rust_toolchain(ctx, "clippy")
 +    bins = [ctx.file.clippy_driver]
 +    if ctx.file.cargo_clippy:
@@ -273,6 +274,7 @@ new file mode 100644
 +        base_path = rust_toolchain.sysroot,
 +        base_files = rust_toolchain.sysroot_files,
 +        bins = bins,
++        copy_bins_on = rust_toolchain.exec_triple.system,
 +    )
 +    clippy_driver = sysroot.bins[ctx.file.clippy_driver.basename]
 +    cargo_clippy = sysroot.bins[ctx.file.cargo_clippy.basename] if ctx.file.cargo_clippy else None
@@ -324,9 +326,8 @@ new file mode 100644
 +The toolchain derives its sysroot from the one of its `rust_toolchain`: the
 +same `rustc`, libraries and standard library, plus `bin/clippy-driver` and
 +`bin/cargo-clippy`. `clippy-driver` is a rustc driver which loads
-+`librustc_driver` from beside itself, so actions running Clippy use the derived
-+sysroot, and that sysroot is complete even where symlinks are materialized as
-+copies.
++`librustc_driver` from beside its real path, so the toolchain copies both
++binaries into the derived sysroot and actions running Clippy use it.
 +
 +`clippy-driver` must come from the same Rust release as `rustc`. The `rust`
 +module extension declares one `clippy_toolchain` in the repository of every
@@ -650,7 +651,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      "dev_components": attr.bool(
          doc = "Whether to download the rustc-dev components (defaults to False). Requires version to be \"nightly\".",
          default = False,
-@@ -343,12 +426,25 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
+@@ -343,12 +426,23 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
      "opt_level": attr.string_dict(
          doc = "Rustc optimization levels. For more details see the documentation for `rust_toolchain.opt_level`.",
      ),
@@ -660,9 +661,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
 +        doc = (
 +            "A label to any file in the repository holding the `rustc` component (and `llvm-tools` and " +
 +            "`rust-mingw`) when it is not in `components`. The `rust_toolchain` declared here takes the " +
-+            "compiler, its libraries and its tools from there, so one download serves every target triple. " +
-+            "A repository holding `clippy` without `rustc` links that repository's libraries beside " +
-+            "`clippy-driver`, which loads them relative to its own location."
++            "compiler, its libraries and its tools from there, so one download serves every target triple."
 +        ),
      ),
      "sha256s": attr.string_dict(
@@ -678,52 +677,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      "strip_level": attr.string_dict(
          doc = "Rustc strip levels. For more details see the documentation for `rust_toolchain.strip_level`.",
      ),
-@@ -407,9 +503,56 @@ def _resolve_nightly_version(iso_date):
-             break
-     return result
- 
-+def _repository_root(ctx, anchor):
-+    """The root directory of the repository a label points into.
-+
-+    Args:
-+        ctx (repository_ctx): The repository's context.
-+        anchor (Label): A label to any file in the other repository.
-+
-+    Returns:
-+        path: The repository's root. Resolving it fetches that repository.
-+    """
-+    root = ctx.path(anchor)
-+    for _ in [segment for segment in anchor.package.split("/") + anchor.name.split("/") if segment]:
-+        root = root.dirname
-+    return root
-+
-+def _link_compiler_libraries(ctx, compiler_root, exec_triple):
-+    """Link the libraries of the compiler repository at `compiler_root` beside the binaries of this one.
-+
-+    `lib/` is linked whole, or entry by entry where the repository has a
-+    `lib/` of its own. On Windows the DLLs live beside the executables, so
-+    those of the compiler's `bin/` are linked into `bin/` as well.
-+    `repository_ctx.symlink` makes junctions for directories there and, where
-+    symbolic links are not enabled, copies files.
-+
-+    Args:
-+        ctx (repository_ctx): The repository's context.
-+        compiler_root (path): The root of the compiler repository.
-+        exec_triple (struct): The triple the tools run on.
-+    """
-+    lib = ctx.path("lib")
-+    if lib.exists:
-+        for entry in compiler_root.get_child("lib").readdir():
-+            if not lib.get_child(entry.basename).exists:
-+                ctx.symlink(entry, "lib/" + entry.basename)
-+    else:
-+        ctx.symlink(compiler_root.get_child("lib"), "lib")
-+
-+    if exec_triple.system == "windows":
-+        for entry in compiler_root.get_child("bin").readdir():
-+            if entry.basename.endswith(".dll") and not ctx.path("bin/" + entry.basename).exists:
-+                ctx.symlink(entry, "bin/" + entry.basename)
-+
+@@ -410,6 +504,11 @@ def _resolve_nightly_version(iso_date):
  def _rust_toolchain_tools_repository_impl(ctx):
      """The implementation of the rust toolchain tools repository rule."""
      sha256s = dict(ctx.attr.sha256s)
@@ -735,7 +689,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      iso_date = None
      version = ctx.attr.version
      version_array = version.split("/")
-@@ -431,63 +574,82 @@ def _rust_toolchain_tools_repository_impl(ctx):
+@@ -431,63 +530,68 @@ def _rust_toolchain_tools_repository_impl(ctx):
              toolchain_version = resolved
  
      exec_triple = triple(ctx.attr.exec_triple)
@@ -786,18 +740,6 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
 +            return "@@{}//:{}".format(repository.repo_name, target)  # buildifier: disable=canonical-repository
 +        return "//:{}".format(target)
 +
-+    # A rustc driver loads `librustc_driver` relative to its own real path
-+    # (see `//rust/private:sysroot.bzl`), so a repository holding Clippy
-+    # without the compiler links the compiler repository's libraries beside
-+    # `clippy-driver`, as a rustup toolchain has them. Resolving a path in
-+    # another repository may restart this rule, so it happens before any
-+    # download.
-+    compiler_root = None
-+    if COMPONENT.clippy in components and COMPONENT.rustc not in components:
-+        if not rustc_anchor:
-+            fail("{}: `clippy` without `rustc` in `components` needs `rustc_anchor`, whose libraries `clippy-driver` loads".format(ctx.name))
-+        compiler_root = _repository_root(ctx, rustc_anchor)
-+
 +    build_components = []
 +
 +    if COMPONENT.rustc in components:
@@ -827,8 +769,6 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
 +        )
 +        build_components.append(clippy_content)
 +        sha256s.update(clippy_sha256)
-+        if compiler_root:
-+            _link_compiler_libraries(ctx, compiler_root, exec_triple)
  
 -    # Not all target triples are expected to have dev components
 -    if ctx.attr.rustfmt_version:
@@ -865,7 +805,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          llvm_tools_content, llvm_tools_sha256 = load_llvm_tools(
              ctx = ctx,
              target_triple = exec_triple,
-@@ -497,18 +659,20 @@ def _rust_toolchain_tools_repository_impl(ctx):
+@@ -497,18 +601,20 @@ def _rust_toolchain_tools_repository_impl(ctx):
          build_components.append(llvm_tools_content)
          sha256s.update(llvm_tools_sha256)
  
@@ -896,7 +836,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          rust_mingw_content, rust_mingw_sha256 = load_rust_mingw(
              ctx = ctx,
              target_triple = exec_triple,
-@@ -517,45 +681,11 @@ def _rust_toolchain_tools_repository_impl(ctx):
+@@ -517,45 +623,11 @@ def _rust_toolchain_tools_repository_impl(ctx):
          )
          build_components.append(rust_mingw_content)
          sha256s.update(rust_mingw_sha256)
@@ -945,7 +885,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          rustc_dev_sha256 = load_rustc_dev_nightly(
              ctx = ctx,
              target_triple = target_triple,
-@@ -564,6 +694,69 @@ def _rust_toolchain_tools_repository_impl(ctx):
+@@ -564,6 +636,69 @@ def _rust_toolchain_tools_repository_impl(ctx):
          )
          sha256s.update(rustc_dev_sha256)
  
@@ -1015,7 +955,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      ctx.file("WORKSPACE.bazel", """workspace(name = "{}")""".format(
          ctx.name,
      ))
-@@ -589,8 +782,17 @@ def _rust_toolchain_tools_repository_impl(ctx):
+@@ -589,8 +724,17 @@ def _rust_toolchain_tools_repository_impl(ctx):
  
  rust_toolchain_tools_repository = repository_rule(
      doc = (
@@ -1035,7 +975,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          "\n" +
          "A given instance of this rule should be accompanied by a toolchain_repository_proxy " +
          "invocation to declare its toolchains to Bazel; the indirection allows separating toolchain " +
-@@ -666,6 +868,83 @@ toolchain_repository_proxy = repository_rule(
+@@ -666,6 +810,81 @@ toolchain_repository_proxy = repository_rule(
      implementation = _toolchain_repository_proxy_impl,
  )
  
@@ -1092,8 +1032,6 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
 +            declare_toolchains = False,
 +            dlltool = dlltool if is_compiler else None,
 +            dev_components = dev_components if is_compiler else False,
-+            # Clippy links the compiler's libraries beside `clippy-driver`.
-+            rustc_anchor = None if is_compiler else repositories[COMPONENT.rustc],
 +            **kwargs
 +        )
 +    return repositories
@@ -1119,7 +1057,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
  # N.B. A "proxy repository" is needed to allow for registering the toolchain (with constraints)
  # without actually downloading the toolchain.
  def rust_toolchain_repository(
-@@ -680,7 +959,6 @@ def rust_toolchain_repository(
+@@ -680,7 +899,6 @@ def rust_toolchain_repository(
          allocator_library = None,
          global_allocator_library = None,
          dlltool = None,
@@ -1127,7 +1065,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          edition = None,
          dev_components = False,
          extra_rustc_flags = None,
-@@ -695,6 +973,11 @@ def rust_toolchain_repository(
+@@ -695,6 +913,11 @@ def rust_toolchain_repository(
      """Assembles a remote repository for the given toolchain params, produces a proxy repository \
      to contain the toolchain declaration, and registers the toolchains.
  
@@ -1139,7 +1077,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      Args:
          name (str): The name of the generated repository
          version (str): The version of the tool among "nightly", "beta", or an exact version.
-@@ -707,8 +990,6 @@ def rust_toolchain_repository(
+@@ -707,8 +930,6 @@ def rust_toolchain_repository(
          allocator_library (str, optional): Target that provides allocator functions when rust_library targets are embedded in a cc_binary.
          global_allocator_library (str, optional): Target that provides allocator functions when a global allocator is used with cc_common.link.
          dlltool (str, optional): Target that provides the `dlltool` binary used to generate import libraries. Defaults to the `dlltool.exe` shipped in `rust-mingw` when both the exec and target triples are `*-pc-windows-gnu`. See `rust_toolchain.dlltool`.
@@ -1148,7 +1086,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          edition (str, optional): The rust edition to be used by default (2015, 2018, or 2021). If absent, every rule is required to specify its `edition` attribute.
          dev_components (bool, optional): Whether to download the rustc-dev components.
              Requires version to be "nightly". Defaults to False.
-@@ -739,6 +1020,21 @@ def rust_toolchain_repository(
+@@ -739,6 +960,21 @@ def rust_toolchain_repository(
  
      tools_repo_name = "{}_tools".format(name)
  
@@ -1170,7 +1108,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      rust_toolchain_tools_repository(
          name = tools_repo_name,
          exec_triple = exec_triple,
-@@ -747,7 +1043,6 @@ def rust_toolchain_repository(
+@@ -747,7 +983,6 @@ def rust_toolchain_repository(
          dlltool = dlltool,
          target_triple = target_triple,
          version = version,
@@ -1178,7 +1116,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          edition = edition,
          dev_components = dev_components,
          extra_rustc_flags = extra_rustc_flags,
-@@ -759,6 +1054,10 @@ def rust_toolchain_repository(
+@@ -759,6 +994,10 @@ def rust_toolchain_repository(
          auth = auth,
          netrc = netrc,
          auth_patterns = auth_patterns,
@@ -1189,7 +1127,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      )
  
      channel_target_settings = ["@rules_rust//rust/toolchain/channel:{}".format(channel)] if channel else []
-@@ -1084,7 +1383,6 @@ def rust_repository_set(
+@@ -1084,7 +1323,6 @@ def rust_repository_set(
          global_allocator_library = None,
          dlltool = None,
          extra_target_triples = {},
@@ -1197,7 +1135,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          edition = None,
          dev_components = False,
          extra_rustc_flags = None,
-@@ -1103,6 +1401,12 @@ def rust_repository_set(
+@@ -1103,6 +1341,12 @@ def rust_repository_set(
      """Assembles a remote repository for the given toolchain params, produces a proxy repository \
      to contain the toolchain declaration.
  
@@ -1210,7 +1148,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      Args:
          name (str): The name of the generated repository
          versions (list, optional): A list of toolchain versions to download. This parameter only accepts one versions
-@@ -1115,8 +1419,6 @@ def rust_repository_set(
+@@ -1115,8 +1359,6 @@ def rust_repository_set(
          dlltool (str, optional): Target that provides the `dlltool` binary used to generate import libraries. Defaults to the `dlltool.exe` shipped in `rust-mingw` when both the exec and target triples are `*-pc-windows-gnu`. See `rust_toolchain.dlltool`.
          extra_target_triples (list or map, optional): Additional rust-style targets that this set of
              toolchains should support. If a map, values should be (optional) target_compatible_with lists for that particular target triple.
@@ -1219,7 +1157,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          edition (str, optional): The rust edition to be used by default (2015, 2018, or 2021). If absent, every rule is
              required to specify its `edition` attribute.
          dev_components (bool, optional): Whether to download the rustc-dev components.
-@@ -1144,6 +1446,7 @@ def rust_repository_set(
+@@ -1144,6 +1386,7 @@ def rust_repository_set(
      """
  
      all_toolchain_details = {}
@@ -1227,7 +1165,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      for toolchain in _get_toolchain_repositories(
          name = name,
          exec_triple = exec_triple,
-@@ -1153,6 +1456,25 @@ def rust_repository_set(
+@@ -1153,6 +1396,25 @@ def rust_repository_set(
          aliases = aliases,
          compact_windows_names = compact_windows_names,
      ):
@@ -1253,7 +1191,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          toolchain_extra_exec_rustc_flags = _get_flags_for_triple(
              "extra_exec_rustc_flags",
              extra_exec_rustc_flags,
-@@ -1176,7 +1498,6 @@ def rust_repository_set(
+@@ -1176,7 +1438,6 @@ def rust_repository_set(
              dlltool = dlltool,
              target_triple = toolchain.target_triple,
              version = toolchain.channel.version,
@@ -1261,7 +1199,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
              edition = edition,
              dev_components = dev_components,
              extra_rustc_flags = toolchain_extra_rustc_flags,
-@@ -1188,6 +1509,10 @@ def rust_repository_set(
+@@ -1188,6 +1449,10 @@ def rust_repository_set(
              auth = auth,
              netrc = netrc,
              auth_patterns = auth_patterns,
@@ -1399,7 +1337,7 @@ diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.b
          llvm_cov_label = repr(llvm_cov_label),
          llvm_profdata_label = repr(llvm_profdata_label),
          llvm_lib_label = repr(llvm_lib_label),
-@@ -520,25 +522,84 @@ def BUILD_for_rust_toolchain(
+@@ -520,6 +522,65 @@ def BUILD_for_rust_toolchain(
          iso_date = repr(iso_date),
      )
  
@@ -1465,25 +1403,6 @@ diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.b
  _build_file_for_toolchain_template = """\
  toolchain(
      name = "{name}",
-     exec_compatible_with = {exec_constraint_sets_serialized},
-     target_compatible_with = {target_constraint_sets_serialized},
-     toolchain = "{toolchain}",
-     toolchain_type = "{toolchain_type}",
-     {target_settings}
- )
- """
- 
- def BUILD_for_toolchain(
-         name,
-         toolchain,
-         toolchain_type,
-         target_settings,
-         target_compatible_with,
-         exec_compatible_with):
-     target_settings_value = "target_settings = {},".format(json.encode(target_settings)) if target_settings else "# target_settings = []"
- 
-     return _build_file_for_toolchain_template.format(
-         name = name,
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
@@ -2034,7 +1953,7 @@ diff --git a/rust/private/sysroot.bzl b/rust/private/sysroot.bzl
 new file mode 100644
 --- /dev/null
 +++ b/rust/private/sysroot.bzl
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,424 @@
 +"""Helpers for laying out Rust tools in a generated sysroot.
 +
 +A sysroot is the directory tree a Rust distribution installs into: `bin/` for
@@ -2060,10 +1979,9 @@ new file mode 100644
 +  `/proc/self/exe`, dyld the path it opened), so a symlink to a binary only
 +  loads libraries beside the binary itself, never beside the symlink. The
 +  generated trees below are symlinks wherever Bazel keeps them as such, so
-+  every binary they point at must have the libraries beside its real file.
-+  `rust_toolchain_tools_repository` sees to that for the repositories it
-+  lays out: a repository holding Clippy without the compiler links the
-+  compiler's `lib/` beside it.
++  every binary they point at must have the libraries beside its real file,
++  or be copied into the tree: `clippy_toolchain` copies `clippy-driver`,
++  which comes from a repository without the compiler.
 +  Either way `bin/<tool>` needs the compiler libraries at a fixed relative
 +  path.
 +
@@ -2341,7 +2259,30 @@ new file mode 100644
 +
 +    return symlink
 +
-+def derive_sysroot(*, ctx, name, base_path, base_files, bins):
++def _copy_sysroot_bin(*, ctx, name, target, exec_system):
++    """Copy an executable into `bin/` so that it loads the libraries of the tree."""
++    copy = ctx.actions.declare_file("{}/bin/{}".format(name, target.basename))
++    if exec_system == "windows":
++        ctx.actions.run(
++            executable = "cmd.exe",
++            arguments = ["/C", "copy", "/Y", target.path.replace("/", "\\"), copy.path.replace("/", "\\")],
++            inputs = [target],
++            outputs = [copy],
++            mnemonic = "RustSysrootCopy",
++            use_default_shell_env = True,
++        )
++    else:
++        ctx.actions.run_shell(
++            command = 'cp -f "$1" "$2"',
++            arguments = [target.path, copy.path],
++            inputs = [target],
++            outputs = [copy],
++            mnemonic = "RustSysrootCopy",
++            use_default_shell_env = True,
++        )
++    return copy
++
++def derive_sysroot(*, ctx, name, base_path, base_files, bins, copy_bins_on = None):
 +    """Lay out a sysroot under `name` that mirrors another one and adds tools to its `bin/`.
 +
 +    Companion toolchains such as `rustdoc_toolchain` derive their sysroot from
@@ -2352,7 +2293,8 @@ new file mode 100644
 +    `../lib` and `rustc` beside itself, and the tree can be passed as
 +    `--sysroot`. Where symlinks stay symlinks, a tool loads its libraries from
 +    its real location rather than from the tree (see the module docs), so a
-+    binary must come from a repository laid out like a distribution.
++    binary must come from a repository laid out like a distribution, or be
++    copied with `copy_bins_on`.
 +
 +    Args:
 +        ctx (ctx): The toolchain's context object.
@@ -2360,6 +2302,7 @@ new file mode 100644
 +        base_path (str): The path of the base sysroot (`rust_toolchain`'s `sysroot`).
 +        base_files (depset[File]): The files of the base sysroot, all under `base_path`.
 +        bins (list[File]): Binaries to place in `bin/`, replacing base entries of the same name.
++        copy_bins_on (str, optional): The system of the execution platform, to copy `bins` rather than link them.
 +
 +    Returns:
 +        struct: `anchor`, a `File` at the root of the tree; `path` and
@@ -2371,7 +2314,10 @@ new file mode 100644
 +    prefix = base_path + "/"
 +    added = {}
 +    for binary in bins:
-+        added[binary.basename] = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = binary)
++        if copy_bins_on:
++            added[binary.basename] = _copy_sysroot_bin(ctx = ctx, name = name, target = binary, exec_system = copy_bins_on)
++        else:
++            added[binary.basename] = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = binary)
 +    replaced = {"bin/" + basename: True for basename in added}
 +
 +    files = list(added.values())
@@ -2914,33 +2860,6 @@ new file mode 100644
 +rustdoc_toolchain = _rustdoc_toolchain
 +rustdoc_toolchain_alias = _rustdoc_toolchain_alias
 +find_rustdoc = _find_rustdoc
-diff --git a/rust/toolchain/BUILD.bazel b/rust/toolchain/BUILD.bazel
---- a/rust/toolchain/BUILD.bazel
-+++ b/rust/toolchain/BUILD.bazel
-@@ -1,4 +1,6 @@
-+load("//rust/private:clippy_toolchain.bzl", "clippy_toolchain_alias")
- load("//rust/private:rust_analyzer.bzl", "rust_analyzer_toolchain_alias")
-+load("//rust/private:rustdoc_toolchain.bzl", "rustdoc_toolchain_alias")
- load("//rust/private:rustfmt.bzl", "rustfmt_toolchain_alias")
- load("//rust/private:toolchain_utils.bzl", "rust_toolchain_alias", "toolchain_files", "toolchain_files_for_target")
- 
-@@ -42,6 +44,16 @@ rustfmt_toolchain_alias(
-     name = "current_rustfmt_toolchain",
- )
- 
-+clippy_toolchain_alias(
-+    name = "current_clippy_toolchain",
-+    tags = ["manual"],
-+)
-+
-+rustdoc_toolchain_alias(
-+    name = "current_rustdoc_toolchain",
-+    tags = ["manual"],
-+)
-+
- rust_analyzer_toolchain_alias(
-     name = "current_rust_analyzer_toolchain",
-     tags = ["manual"],
 diff --git a/rust/toolchain.bzl b/rust/toolchain.bzl
 --- a/rust/toolchain.bzl
 +++ b/rust/toolchain.bzl
@@ -2975,3 +2894,30 @@ diff --git a/rust/toolchain.bzl b/rust/toolchain.bzl
  
  def current_rust_analyzer_toolchain(name, **kwargs):
      """Deprecated: use `rust_analyzer_toolchain_alias`.
+diff --git a/rust/toolchain/BUILD.bazel b/rust/toolchain/BUILD.bazel
+--- a/rust/toolchain/BUILD.bazel
++++ b/rust/toolchain/BUILD.bazel
+@@ -1,4 +1,6 @@
++load("//rust/private:clippy_toolchain.bzl", "clippy_toolchain_alias")
+ load("//rust/private:rust_analyzer.bzl", "rust_analyzer_toolchain_alias")
++load("//rust/private:rustdoc_toolchain.bzl", "rustdoc_toolchain_alias")
+ load("//rust/private:rustfmt.bzl", "rustfmt_toolchain_alias")
+ load("//rust/private:toolchain_utils.bzl", "rust_toolchain_alias", "toolchain_files", "toolchain_files_for_target")
+ 
+@@ -42,6 +44,16 @@ rustfmt_toolchain_alias(
+     name = "current_rustfmt_toolchain",
+ )
+ 
++clippy_toolchain_alias(
++    name = "current_clippy_toolchain",
++    tags = ["manual"],
++)
++
++rustdoc_toolchain_alias(
++    name = "current_rustdoc_toolchain",
++    tags = ["manual"],
++)
++
+ rust_analyzer_toolchain_alias(
+     name = "current_rust_analyzer_toolchain",
+     tags = ["manual"],

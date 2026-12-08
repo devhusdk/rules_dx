@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: cmake archives with the D modifier when the toolchain's GNU ar flags have it)
+Upstream: https://github.com/bazel-contrib/rules_foreign_cc/pull/1622 (issue https://github.com/bazel-contrib/rules_foreign_cc/issues/1621)
 diff --git a/foreign_cc/private/cmake_script.bzl b/foreign_cc/private/cmake_script.bzl
 --- a/foreign_cc/private/cmake_script.bzl
 +++ b/foreign_cc/private/cmake_script.bzl

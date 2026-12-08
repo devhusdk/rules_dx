@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: perl_download always checks a hash, so it can mark the repository reproducible for the repository contents cache)
+Upstream: https://github.com/bazel-contrib/rules_perl/pull/144 (issue https://github.com/bazel-contrib/rules_perl/issues/143)
 diff --git a/perl/repo.bzl b/perl/repo.bzl
 --- a/perl/repo.bzl
 +++ b/perl/repo.bzl

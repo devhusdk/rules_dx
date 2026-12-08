@@ -555,16 +555,16 @@ fn take_sets_the_share() {
     let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(600, 9 << 30, 1 << 30);
     let other = try_take(&dir, 2, "other").expect("try").expect("other");
     let (slot, _, _) = take_gate(&gate);
-    let want = dx_process::rc::LocalShare::new(600, 3072);
+    let want = rc::LocalShare::new(600, 3072);
     assert_eq!(slot.share(), Some(want));
-    assert_eq!(dx_process::rc::share(), Some(want));
+    assert_eq!(rc::share(), Some(want));
     drop(slot);
-    assert_eq!(dx_process::rc::share(), None);
+    assert_eq!(rc::share(), None);
     drop(other);
     let plain = Gate::new(dir, 2, "plain".to_owned(), false);
     let (slot, _, _) = take_gate(&plain);
     assert_eq!(slot.share(), None);
-    assert_eq!(dx_process::rc::share(), None);
+    assert_eq!(rc::share(), None);
 }
 
 #[test]
@@ -574,7 +574,7 @@ fn share_shrinks_when_another_slot_is_taken() {
         let dir = scratch.path().join("slots");
         let gate = Gate::new(dir.clone(), 2, "me".to_owned(), false).sharing(12, 12 << 30, 0);
         let (slot, _, _) = take_gate(&gate);
-        let share = || dx_process::rc::share().map(|share| (share.cpus, share.memory_mb));
+        let share = || rc::share().map(|share| (share.cpus, share.memory_mb));
         assert_eq!(share(), Some((12, 10 << 10i32)));
         let other = try_take(&dir, 2, "other").expect("try").expect("other");
         assert_eq!(share(), Some((12, 5 << 10i32)));
@@ -694,15 +694,15 @@ fn nested_reuses_the_share() {
             _ => None,
         }
     };
-    dx_process::rc::set_share(None);
+    rc::set_share(None);
     inherit_share(&env(None, "cpu=5,memory=700"));
-    assert_eq!(dx_process::rc::share(), None);
+    assert_eq!(rc::share(), None);
     inherit_share(&env(Some("1"), "cpu=5,memory=bad"));
-    assert_eq!(dx_process::rc::share(), None);
+    assert_eq!(rc::share(), None);
     inherit_share(&env(Some("1"), "cpu=5,memory=700"));
-    let want = dx_process::rc::LocalShare::new(5, 700);
-    assert_eq!(dx_process::rc::share(), Some(want));
-    dx_process::rc::clear_share(&want);
+    let want = rc::LocalShare::new(5, 700);
+    assert_eq!(rc::share(), Some(want));
+    rc::clear_share(&want);
 }
 
 fn rules_dx_layout(prefix: &str) -> tempfile::TempDir {

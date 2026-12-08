@@ -1,0 +1,1 @@
+# gazelle:resolve kotlin com.thirdparty.Multimap //third_party:multimap

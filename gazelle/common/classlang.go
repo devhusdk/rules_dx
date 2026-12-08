@@ -26,6 +26,7 @@ type ClassLangSpec struct {
 	External       string
 	Tests          *TestSpec
 	TestMergeable  []string
+	API            *APISpec
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -52,6 +53,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		External:       s.External,
+		API:            s.API,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
 				LanguageName: s.LanguageName,

@@ -1,0 +1,10 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+# gazelle:resolve kotlin com.thirdparty.Multimap //third_party:multimap
+
+kotlin_library(
+    name = "lib",
+    srcs = ["Api.kt"],
+    visibility = ["//visibility:public"],
+    deps = ["//third_party:multimap"],
+)

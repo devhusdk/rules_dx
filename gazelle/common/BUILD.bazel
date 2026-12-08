@@ -37,6 +37,7 @@ go_library(
     srcs = [
         "ancestor.go",
         "android.go",
+        "api.go",
         "buildsnapshot.go",
         "classlang.go",
         "directive.go",

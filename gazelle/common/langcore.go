@@ -857,6 +857,7 @@ type ResolveSpec struct {
 	Lookups             func(pkg, name string) []string
 	MarkUsed            func(name string) bool
 	SkipDep             func(dep label.Label) bool
+	Optional            func(name string) bool
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
@@ -939,6 +940,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 					}
 					continue
 				case len(ext) > 1:
+					if spec.Optional != nil && spec.Optional(name) {
+						continue
+					}
 					spec.FailAmbiguous(from, name, formatLabels(ext))
 					continue
 				}
@@ -946,9 +950,15 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
 				hint = spec.MissingExternalHint(from.Pkg, name)
 			}
+			if spec.Optional != nil && spec.Optional(name) {
+				continue
+			}
 			spec.FailUnresolved(from, name, hint)
 		default:
 			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from }) {
+				continue
+			}
+			if spec.Optional != nil && spec.Optional(name) {
 				continue
 			}
 			spec.FailAmbiguous(from, name, FormatMatches(matches))

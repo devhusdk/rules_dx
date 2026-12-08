@@ -3,7 +3,7 @@ Upstream: hermeticbuild/hermetic-llvm#1016
 diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 --- a/runtimes/BUILD.bazel
 +++ b/runtimes/BUILD.bazel
-@@ -519,6 +519,7 @@
+@@ -518,6 +518,7 @@
      srcs = ["prebuilt.bzl"],
      visibility = ["//visibility:public"],
      deps = [
@@ -30,15 +30,16 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
  
  def prebuilt_runtimes_settings(platforms = PREBUILT_RUNTIMES):
      """Declares the config settings that match when the prebuilt runtimes of a platform apply.
-@@ -12,10 +21,16 @@
+@@ -11,12 +20,18 @@
+             `prebuilt_enabled`, which matches for any of them.
      """
      for platform in platforms:
-         selects.config_setting_group(
++        selects.config_setting_group(
 +            name = "prebuilt_" + platform + "_target",
 +            match_any = _platform_configs(platform),
 +            visibility = ["//visibility:public"],
 +        )
-+        selects.config_setting_group(
+         selects.config_setting_group(
              name = "prebuilt_" + platform,
              match_all = [
                  "//runtimes:prebuilt_eligible",
@@ -48,6 +49,7 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 +            visibility = ["//visibility:public"],
          )
  
+     settings = [":prebuilt_" + platform for platform in platforms]
 diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD.bazel
 --- a/tests/prebuilt_runtimes/BUILD.bazel
 +++ b/tests/prebuilt_runtimes/BUILD.bazel
@@ -66,37 +68,6 @@ diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD
  prebuilt_runtimes_settings(_INDEX)
  
  write_file(
-diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
---- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
-+++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
-@@ -50,6 +50,18 @@
-     config_settings = _config(**{str(Label("//runtimes:prefer_prebuilt")): False}),
- )
- 
-+_no_libc_platform_test = analysistest.make(
-+    _file_test_impl,
-+    attrs = _file_test_attrs,
-+    config_settings = {_PLATFORM: str(Label("//tests/prebuilt_runtimes:linux_x86_64_no_libc"))},
-+)
-+
-+_other_libc_test = analysistest.make(
-+    _file_test_impl,
-+    attrs = _file_test_attrs,
-+    config_settings = {_PLATFORM: str(Label("//platforms:linux_x86_64_gnu.2.31"))},
-+)
-+
- _other_platform_test = analysistest.make(
-     _file_test_impl,
-     attrs = _file_test_attrs,
-@@ -72,6 +84,8 @@
-         "source_bootstrap": (_source_bootstrap_test, with_index, "source.txt"),
-         "not_preferred": (_not_preferred_test, with_index, "source.txt"),
-         "other_platform": (_other_platform_test, with_index, "source.txt"),
-+        "no_libc_platform": (_no_libc_platform_test, with_index, "prebuilt.txt"),
-+        "other_libc": (_other_libc_test, with_index, "source.txt"),
-         "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
-     }
-     for case, (test, target, expected) in tests.items():
 diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runtimes/consumer/BUILD.bazel
 --- a/tests/prebuilt_runtimes/consumer/BUILD.bazel
 +++ b/tests/prebuilt_runtimes/consumer/BUILD.bazel
@@ -142,3 +113,34 @@ diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runti
 +    with_index = ":probe_with_index",
 +    with_empty_index = ":probe_with_empty_index",
 +)
+diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+--- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
++++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+@@ -50,6 +50,18 @@
+     config_settings = _config(**{str(Label("//runtimes:prefer_prebuilt")): False}),
+ )
+ 
++_no_libc_platform_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: str(Label("//tests/prebuilt_runtimes:linux_x86_64_no_libc"))},
++)
++
++_other_libc_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: str(Label("//platforms:linux_x86_64_gnu.2.31"))},
++)
++
+ _other_platform_test = analysistest.make(
+     _file_test_impl,
+     attrs = _file_test_attrs,
+@@ -72,6 +84,8 @@
+         "source_bootstrap": (_source_bootstrap_test, with_index, "source.txt"),
+         "not_preferred": (_not_preferred_test, with_index, "source.txt"),
+         "other_platform": (_other_platform_test, with_index, "source.txt"),
++        "no_libc_platform": (_no_libc_platform_test, with_index, "prebuilt.txt"),
++        "other_libc": (_other_libc_test, with_index, "source.txt"),
+         "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
+     }
+     for case, (test, target, expected) in tests.items():

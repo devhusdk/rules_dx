@@ -49,7 +49,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
  
  _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
  
-@@ -192,10 +194,90 @@
+@@ -192,10 +194,95 @@
      },
  )
  
@@ -85,13 +85,18 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +def _prebuilt_runtimes_build_file(platform):
 +    lines = [
 +        "load(\"@bazel_lib//lib:copy_to_directory.bzl\", \"copy_to_directory\")",
++        "load(\"@bazel_skylib//rules/directory:directory.bzl\", \"directory\")",
++        "load(\"@bazel_skylib//rules/directory:subdirectory.bzl\", \"subdirectory\")",
 +        "",
 +        "package(default_visibility = [\"//visibility:public\"])",
 +        "",
 +    ]
 +    for entry in prebuilt_runtimes_entries(platform):
 +        for name in entry.names:
-+            if entry.directory:
++            if entry.subdirectory:
++                lines.append("directory(name = {}, srcs = glob([{}]))".format(repr(name + "_files"), repr(entry.path + "/**")))
++                lines.append("subdirectory(name = {}, parent = {}, path = {})".format(repr(name), repr(name + "_files"), repr(entry.path)))
++            elif entry.directory:
 +                lines.append("copy_to_directory(name = {}, srcs = glob([{}]), root_paths = [{}])".format(repr(name), repr(entry.path + "/**"), repr(entry.path)))
 +            else:
 +                lines.append("filegroup(name = {}, srcs = [{}])".format(repr(name), repr(entry.path)))
@@ -141,7 +146,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
      return []
  
  def _get_llvm_version(mctx):
-@@ -242,6 +324,7 @@
+@@ -242,6 +329,7 @@
          llvm_version = llvm_version,
      )
      _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
@@ -173,9 +178,10 @@ diff --git a/prebuilt/llvm/llvm_release.bzl b/prebuilt/llvm/llvm_release.bzl
 diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 --- a/prebuilt/runtimes/archive.bzl
 +++ b/prebuilt/runtimes/archive.bzl
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,123 @@
 +"""Archives of the runtimes built from source for one platform."""
 +
++load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 +load("@tar.bzl", "mtree_mutate", "mtree_spec", "tar")
 +load("//prebuilt/runtimes:layout.bzl", "prebuilt_runtimes_entries")
 +
@@ -183,11 +189,19 @@ diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 +    tree = ctx.actions.declare_directory(ctx.label.name)
 +    args = ctx.actions.args()
 +    args.add(tree.path)
++    inputs = []
 +    for target, path in ctx.attr.files.items():
-+        args.add_all([target.files.to_list()[0].path, path])
++        if DirectoryInfo in target:
++            directory = target[DirectoryInfo]
++            inputs.append(directory.transitive_files)
++            for file in directory.transitive_files.to_list():
++                args.add_all([file.path, path + file.path.removeprefix(directory.path)])
++        else:
++            inputs.append(target.files)
++            args.add_all([target.files.to_list()[0].path, path])
 +
 +    ctx.actions.run_shell(
-+        inputs = depset(transitive = [target.files for target in ctx.attr.files]),
++        inputs = depset(transitive = inputs),
 +        outputs = [tree],
 +        arguments = [args],
 +        command = """\
@@ -322,7 +336,7 @@ diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
 diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 --- a/prebuilt/runtimes/layout.bzl
 +++ b/prebuilt/runtimes/layout.bzl
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,44 @@
 +"""Layout of the prebuilt runtimes archives."""
 +
 +PREBUILT_RUNTIMES_PLATFORMS = [
@@ -334,8 +348,8 @@ diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 +    "macos_aarch64",
 +]
 +
-+def _entry(path, source, names, directory = False):
-+    return struct(path = path, source = source, names = names, directory = directory)
++def _entry(path, source, names, directory = False, subdirectory = False):
++    return struct(path = path, source = source, names = names, directory = directory, subdirectory = subdirectory)
 +
 +_COMMON = [
 +    _entry("lib/libclang_rt.builtins.a", "@llvm-project//compiler-rt:clang_rt.builtins.static", ["clang_rt.builtins.static"]),
@@ -343,6 +357,7 @@ diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 +    _entry("include/libcxx_public", "@llvm-project//libcxx:libcxx_public_headers_directory", ["libcxx_public_headers_directory"], directory = True),
 +    _entry("include/libcxx_detail", "@llvm-project//libcxx:libcxx_detail_headers_directory", ["libcxx_detail_headers_directory"], directory = True),
 +    _entry("include/libcxxabi", "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory", ["libcxxabi_headers_include_search_directory"], directory = True),
++    _entry("include/compiler-rt", "@llvm-project//compiler-rt:sanitizers_headers_include_search_directory", ["sanitizers_headers_include_search_directory"], subdirectory = True),
 +]
 +
 +_LINUX = [
@@ -770,6 +785,23 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 +    }
 +    branches["//conditions:default"] = source
 +    return select(branches)
+diff --git a/sanitizers/BUILD.bazel b/sanitizers/BUILD.bazel
+--- a/sanitizers/BUILD.bazel
++++ b/sanitizers/BUILD.bazel
+@@ -1,3 +1,5 @@
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
++
+ # TODO(zbarsky): This can't be a `exports_files` because rules_cc only accepts labels
+ filegroup(
+     name = "ubsan_ignore",
+@@ -13,6 +15,6 @@
+ 
+ alias(
+     name = "sanitizers_headers_include_search_directory",
+-    actual = "@llvm-project//compiler-rt:sanitizers_headers_include_search_directory",
++    actual = prebuilt_select("sanitizers_headers_include_search_directory", "@llvm-project//compiler-rt:sanitizers_headers_include_search_directory"),
+     visibility = ["//visibility:public"],
+ )
 diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD.bazel
 --- a/tests/prebuilt_runtimes/BUILD.bazel
 +++ b/tests/prebuilt_runtimes/BUILD.bazel

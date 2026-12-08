@@ -1,5 +1,6 @@
 """Rules that stage the runtimes of an archive and of the source side by side."""
 
+load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@llvm//prebuilt/runtimes:layout.bzl", "prebuilt_runtimes_entries")
 
 _TAR_TOOLCHAIN_TYPE = "@tar.bzl//tar/toolchain:type"
@@ -29,9 +30,15 @@ def _source_tree_impl(ctx):
     args.add(tree.path)
     inputs = []
     for target, path in ctx.attr.files.items():
-        files = target[DefaultInfo].files
-        inputs.append(files)
-        args.add_all([files.to_list()[0].path, path])
+        if DirectoryInfo in target:
+            directory = target[DirectoryInfo]
+            inputs.append(directory.transitive_files)
+            for file in directory.transitive_files.to_list():
+                args.add_all([file.path, path + file.path.removeprefix(directory.path)])
+        else:
+            files = target[DefaultInfo].files
+            inputs.append(files)
+            args.add_all([files.to_list()[0].path, path])
 
     ctx.actions.run_shell(
         inputs = depset(transitive = inputs),

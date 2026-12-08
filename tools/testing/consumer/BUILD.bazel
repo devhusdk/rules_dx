@@ -141,10 +141,18 @@ analysis_srcs(
     srcs = ["//:module_srcs"],
 )
 
+filegroup(
+    name = "guard_placeholder",
+    testonly = True,
+    srcs = [":guard_module_srcs"],
+    output_group = "placeholder",
+)
+
 PREBUILT_GUARD_DATA = [
     "prebuilt_guard_allowlist.txt",
     ":guard_inputs",
     ":guard_module_srcs",
+    ":guard_placeholder",
     "//cli/prebuilt:dx_hub_targets",
     "//cli/prebuilt:go_hub_targets",
     "//cli/prebuilt:python_hub_targets",
@@ -154,6 +162,7 @@ PREBUILT_GUARD_DATA = [
 ]
 
 PREBUILT_GUARD_ENV = {
+    "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath :guard_placeholder)",
     "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
     "DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",

@@ -390,13 +390,15 @@ pub fn problems(
     problems
 }
 
-/// Whether `path` is what a repository recorded: a directory, a non-empty file, or a tree of them.
+/// Whether `path` is what a repository recorded: a directory, a file other than `placeholder`, or a tree of them.
 #[inline]
 #[must_use]
-pub fn real_input(path: &Path, recorded: Recorded) -> bool {
+pub fn real_input(path: &Path, recorded: Recorded, placeholder: &Path) -> bool {
     match recorded {
         Recorded::Dir => path.is_dir(),
-        Recorded::File => fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0),
+        Recorded::File => {
+            fs::canonicalize(path).is_ok_and(|real| real.is_file() && real != placeholder)
+        }
         Recorded::Tree => fs::read_dir(path).is_ok_and(|entries| {
             entries.flatten().all(|entry| {
                 let child = entry.path();
@@ -405,7 +407,7 @@ pub fn real_input(path: &Path, recorded: Recorded) -> bool {
                 } else {
                     Recorded::File
                 };
-                real_input(&child, kind)
+                real_input(&child, kind, placeholder)
             })
         }),
     }

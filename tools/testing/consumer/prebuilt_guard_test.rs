@@ -349,14 +349,16 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
     }
 }
 
-/// Whether a consumer of `langs` roots the hub target of a tool released for `platform`.
 /// The `rules_dx` inputs the repositories of `case` recorded that `rules` holds only as placeholders.
 fn placeholder_inputs(case: &Case, rules: &Path) -> Vec<String> {
+    let key = dx_testing::env_text("DX_ANALYSIS_PLACEHOLDER");
+    let placeholder = dx_testing::rlocation(key.trim())
+        .and_then(fs::canonicalize)
+        .unwrap_or_else(|error| panic!("DX_ANALYSIS_PLACEHOLDER: {error}"));
     let info = case.bazel(&["info", "output_base"]);
     assert!(info.status.success(), "bazel info: {}", info.combined());
     let external = Path::new(info.stdout.trim()).join("external");
-    let mut recorded =
-        fs::read_to_string(case.root().join("MODULE.bazel.lock")).unwrap_or_default();
+    let mut recorded = dx_testing::read_text(&case.root().join("MODULE.bazel.lock"));
     let entries =
         fs::read_dir(&external).unwrap_or_else(|error| panic!("{}: {error}", external.display()));
     for entry in entries {
@@ -373,16 +375,17 @@ fn placeholder_inputs(case: &Case, rules: &Path) -> Vec<String> {
     }
     recorded_rules_dx_inputs(&recorded)
         .into_iter()
-        .filter(|entry| !real_input(&rules.join(&entry.0), entry.1))
+        .filter(|entry| !real_input(&rules.join(&entry.0), entry.1, &placeholder))
         .map(|entry| {
             format!(
-                "a repository reads {} ({:?}), which analysis_srcs leaves out or empty",
+                "a repository reads {} ({:?}), which analysis_srcs leaves out or replaces with a placeholder",
                 entry.0, entry.1
             )
         })
         .collect()
 }
 
+/// Whether a consumer of `langs` roots the hub target of a tool released for `platform`.
 fn rooted(platform: &str, langs: &[&str]) -> bool {
     platform != "any" || langs.iter().any(|lang| JVM_LANGS.contains(lang))
 }

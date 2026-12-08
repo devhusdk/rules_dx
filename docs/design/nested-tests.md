@@ -64,7 +64,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Every nested test has `requires-network` and `network-consumer`, so `dx test` skips it unless `--test_tag_filters=` is empty. `NESTED_BAZEL_NETWORK_ENV` and `STARTER_CONSUMER_TAGS` are deleted.
 - A nested test keeps `resources:nested_bazel:1`, `resources:cpu:2` and `resources:memory:2560`.
 - The result is cached. Its inputs are the pinned Bazel, the shim, `module_srcs` and the fixture.
-- A nested test that only runs `query` or `cquery`, like the prebuilt guards, takes `module_srcs` filtered by `analysis_srcs` instead. It keeps the `.bazel`, `.bzl` and `.json` files and the lockfile, and puts an empty placeholder at the path of every other file, so globs still match. The consumer reads `rules_dx` from the runfiles tree, so editing a README or a script leaves the test cached and editing a `.bzl` reruns it. The guards fail when a repository records a placeholder as an input.
+- A nested test that only runs `query` or `cquery`, like the prebuilt guards, takes `module_srcs` filtered by `analysis_srcs` instead. It keeps files with the extensions `.bazel`, `.build`, `.bzl`, `.json`, `.lock`, `.mod`, `.patch`, `.sum`, `.toml` and `.yaml`, and files named `.bazelignore`, `.bazelversion`, `.npmrc`, `BUILD` and `dscanner_githash.txt`. Every other file becomes a symlink to one empty placeholder file, so globs still match. The consumer reads `rules_dx` from the runfiles tree, so editing a README or a script leaves the test cached and editing a kept file reruns it. The guards fail when a repository records the placeholder as an input; a file a repository reads needs its extension or name on the list.
 
 ### Size
 

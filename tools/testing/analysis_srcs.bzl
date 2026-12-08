@@ -31,10 +31,13 @@ def _analysis_srcs_impl(ctx):
             kept.append(file)
         else:
             placeholders[file.short_path] = placeholder
-    return [DefaultInfo(
-        files = depset(kept),
-        runfiles = ctx.runfiles(files = kept, symlinks = placeholders),
-    )]
+    return [
+        DefaultInfo(
+            files = depset(kept),
+            runfiles = ctx.runfiles(files = kept, symlinks = placeholders),
+        ),
+        OutputGroupInfo(placeholder = depset([placeholder])),
+    ]
 
 analysis_srcs = rule(
     implementation = _analysis_srcs_impl,

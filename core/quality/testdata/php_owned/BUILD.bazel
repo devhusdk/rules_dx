@@ -6,5 +6,4 @@ php_library(
     name = "type_dirty",
     testonly = True,
     srcs = ["TypeDirty.php"],
-    tags = ["manual"],
 )

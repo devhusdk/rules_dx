@@ -42,7 +42,6 @@ _PROJECTS = {
         project = _PROJECTS[tool][0] + ":pyproject.toml",
         python_files = "@{}//:files".format(_PLATFORMS[platform][1]),
         python_marker = "@{}//:BUILD.bazel".format(_PLATFORMS[platform][1]),
-        tags = ["manual"],
         tool_main = "//core/quality/tools/python:{}_main.py".format(PYTHON_BUNDLE_TOOLS[tool].launcher),
         tool_modules = ["//core/quality/tools/python:tool_bootstrap.py"] + _MODULES.get(tool, []),
         uv_platform = _PLATFORMS[platform][0],
@@ -59,7 +58,6 @@ filegroup(
         for tool in sorted(PYTHON_BUNDLE_TOOLS)
         for platform in TOOLS[tool].platforms
     ],
-    tags = ["manual"],
 )
 
 real_source_target(

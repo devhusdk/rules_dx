@@ -8,5 +8,4 @@ exports_files(["Strict.java"])
 java_library(
     name = "strict",
     srcs = ["Strict.java"],
-    tags = ["manual"],
 )

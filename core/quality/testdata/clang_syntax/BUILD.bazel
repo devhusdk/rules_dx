@@ -80,20 +80,17 @@ cc_library(
     ],
     aspect_hints = [":tidy_config"],
     visibility = ["//core/quality:__pkg__"],
-    tags = ["manual"],
 )
 
 cc_library(
     name = "cpp_dep",
     srcs = ["cpp_dep.cc"],
-    tags = ["manual"],
 )
 
 cc_library(
     name = "header_only_cpp_dep",
     hdrs = ["widget.h"],
     visibility = ["//core/quality:__pkg__"],
-    tags = ["manual"],
     deps = [":cpp_dep"],
 )
 
@@ -105,7 +102,6 @@ cc_library(
         "//conditions:default": ["-std=c++17"],
     }),
     visibility = ["//core/quality:__pkg__"],
-    tags = ["manual"],
 )
 
 cc_library(
@@ -157,7 +153,6 @@ cc_library(
     srcs = ["tidy_dirty.c"],
     aspect_hints = [":tidy_config"],
     local_defines = ["TIDY_DEFINE=1"],
-    tags = ["manual"],
     deps = [":dep"],
 )
 
@@ -165,7 +160,6 @@ cc_library(
     name = "tidy_crt",
     srcs = ["tidy_crt.c"],
     aspect_hints = [":tidy_config"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -184,20 +178,17 @@ cc_library(
 cc_objc_library(
     name = "clean_objc",
     srcs = ["clean.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
 cc_objc_library(
     name = "dirty_objc",
     srcs = ["dirty.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
 cc_objc_library(
     name = "tidy_dirty_objc",
     srcs = ["tidy_dirty.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )

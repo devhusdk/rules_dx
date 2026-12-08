@@ -25,20 +25,17 @@ rst_library(
     name = "todo_rst",
     srcs = ["todo.rst"],
     aspect_hints = ["//core/quality/tests/fixtures/prose-docs:docs_vale"],
-    tags = ["manual"],
 )
 
 asciidoc_library(
     name = "todo_adoc",
     srcs = ["todo.adoc"],
     aspect_hints = ["//core/quality/tests/fixtures/prose-docs:docs_vale"],
-    tags = ["manual"],
 )
 
 typst_library(
     name = "messy",
     srcs = ["messy.typ"],
-    tags = ["manual"],
 )
 
 real_source_target(

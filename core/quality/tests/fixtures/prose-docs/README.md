@@ -8,7 +8,7 @@ Documents in four families, linted and formatted by `dx`: reStructuredText and A
 | `guide` | Two `.rst` pages that depend on `shared`. |
 | `handbook` | Two `.adoc` pages that depend on `shared`. |
 | `paper` | A Typst document with an imported file, and a LaTeX document with an input file. |
-| `drafts` | Files with findings. Every target is tagged `manual`, so `bazel build //...` skips them. |
+| `drafts` | Files with findings. They build clean; the findings show up only when a quality check runs. |
 
 The policy in `BUILD.bazel` selects the tools. `docs.vale.ini` binds a non-default Vale config. `latexindent.yaml` binds the LaTeX indent config. Both are attached with `aspect_hints`.
 

@@ -20,7 +20,6 @@ rust_library(
         "split.rs",
     ],
     crate_root = "lib.rs",
-    tags = ["manual"],
 )
 
 rust_test(
@@ -32,34 +31,29 @@ cc_library(
     name = "header_lib",
     srcs = ["header.cc"],
     hdrs = ["header.h"],
-    tags = ["manual"],
 )
 
 cc_library(
     name = "helper_lib",
     testonly = True,
     srcs = ["helper.cc"],
-    tags = ["manual"],
 )
 
 genrule(
     name = "gen",
     outs = ["gen.cc"],
     cmd = "echo 'int gen_value(void) { return 5; }' > $@",
-    tags = ["manual"],
 )
 
 coverage_fixture(
     name = "dep_lib",
     srcs = ["dep.cc"],
-    tags = ["manual"],
 )
 
 coverage_fixture(
     name = "dep_test",
     testonly = True,
     srcs = ["dep_test.cc"],
-    tags = ["manual"],
     deps = [
         ":dep_lib",
         ":helper_lib",
@@ -69,7 +63,6 @@ coverage_fixture(
 coverage_fixture(
     name = "generated_lib",
     srcs = [":gen"],
-    tags = ["manual"],
 )
 
 coverage_fixture(
@@ -78,7 +71,6 @@ coverage_fixture(
         "@platforms//cpu:arm64": ["arm.cc"],
         "//conditions:default": [],
     }),
-    tags = ["manual"],
 )
 
 perl_test(
@@ -90,7 +82,6 @@ zig_library(
     name = "calc_lib",
     import_name = "calc",
     main = "calc.zig",
-    tags = ["manual"],
 )
 
 zig_test(
@@ -120,7 +111,6 @@ d_test(
 fortran_library(
     name = "fcalc_lib",
     srcs = ["calc.f90"],
-    tags = ["manual"],
 )
 
 fortran_test(

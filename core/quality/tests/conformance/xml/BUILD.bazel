@@ -15,7 +15,6 @@ xml_library(
 xml_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.xml"],
-    tags = ["manual"],
 )
 
 dx_family_lint_tests(

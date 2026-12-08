@@ -8,11 +8,9 @@ package(
 lua_library(
     name = "mismatch",
     srcs = ["mismatch.lua"],
-    tags = ["manual"],
 )
 
 lua_library(
     name = "undocumented",
     srcs = ["undocumented.lua"],
-    tags = ["manual"],
 )

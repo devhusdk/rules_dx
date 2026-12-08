@@ -262,7 +262,6 @@ genrule(
 upstream_cc_library(
     name = "fixture_upstream_cc_generated",
     hdrs = [":upstream_generated_header"],
-    tags = ["manual"],
 )
 
 no_context_cc(
@@ -419,7 +418,6 @@ real_source_target(
     name = "fixture_real_markdown_dirty",
     aspect_hints = [":vale_cfg"],
     markdown_srcs = ["real_dirty.md"],
-    tags = ["manual"],
 )
 
 real_source_target(
@@ -491,7 +489,6 @@ real_source_target(
 real_source_target(
     name = "fixture_real_cc_format_dirty",
     c_srcs = ["real_format_dirty.c"],
-    tags = ["manual"],
 )
 
 real_source_target(
@@ -502,13 +499,11 @@ real_source_target(
 real_source_target(
     name = "fixture_real_shell_dirty",
     shell_srcs = ["real_dirty.sh"],
-    tags = ["manual"],
 )
 
 real_source_target(
     name = "fixture_real_shell_format_dirty",
     shell_srcs = ["real_format_dirty.sh"],
-    tags = ["manual"],
 )
 
 real_source_target(
@@ -518,7 +513,6 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_text_dirty",
-    tags = ["manual"],
     text_srcs = ["real_dirty.txt"],
 )
 
@@ -757,7 +751,6 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
-    tags = ["manual"],
     target = ":fixture_real_cc_format_dirty",
 )
 
@@ -766,12 +759,10 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
-    tags = ["manual"],
     target = ":fixture_real_shell_dirty",
 )
 
 real_aspect_subject(
-    tags = ["manual"],
     target = ":fixture_real_shell_format_dirty",
 )
 
@@ -780,7 +771,6 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
-    tags = ["manual"],
     target = ":fixture_real_text_dirty",
 )
 
@@ -850,7 +840,6 @@ js_tool_binary(
     name = "ambiguous_node_subject",
     entry_point = ":real_clean.js",
     js_binary = ":ambiguous_nodes",
-    tags = ["manual"],
 )
 
 windows_failure_test(
@@ -939,7 +928,6 @@ real_aspect_subject(
 real_source_target(
     name = "fixture_real_java",
     java_srcs = ["real_clean.java"],
-    tags = ["manual"],
 )
 
 real_source_target(
@@ -965,7 +953,6 @@ real_source_target(
     name = "fixture_real_scala_dirty",
     aspect_hints = [":scalafmt_cfg"],
     scala_srcs = ["real_dirty.scala"],
-    tags = ["manual"],
 )
 
 real_source_target(
@@ -989,7 +976,6 @@ pmd_config(
 )
 
 real_aspect_subject(
-    tags = ["manual"],
     target = ":fixture_real_java",
 )
 
@@ -1006,7 +992,6 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
-    tags = ["manual"],
     target = ":fixture_real_scala_dirty",
 )
 
@@ -1222,25 +1207,21 @@ qml_sources(
 qml_sources(
     name = "qml_clean",
     srcs = ["Clean.qml"],
-    tags = ["manual"],
 )
 
 qml_sources(
     name = "qml_dirty",
     srcs = ["Dirty.qml"],
-    tags = ["manual"],
 )
 
 qml_sources(
     name = "qml_void",
     srcs = ["VoidDirty.qml"],
-    tags = ["manual"],
 )
 
 qml_sources(
     name = "qml_unformatted",
     srcs = ["Unformatted.qml"],
-    tags = ["manual"],
 )
 
 qml_subject(
@@ -1252,119 +1233,102 @@ qml_subject(
 erlang_subject(
     name = "erlang_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//erlang/tests/fixtures/runtime:erlang_app",
 )
 
 erlang_lint_subject(
     name = "erlang_lint_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//erlang/tests/fixtures/runtime:erlang_app",
 )
 
 erlang_typecheck_subject(
     name = "erlang_typecheck_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//erlang/tests/fixtures/runtime:erlang_app",
 )
 
 erlang_typecheck_subject(
     name = "elixir_typecheck_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//elixir/tests/fixtures/runtime:erlang_app",
 )
 
 php_lint_subject(
     name = "php_lint_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//php/tests/fixtures/hello:greeter",
 )
 
 lua_typecheck_subject(
     name = "lua_typecheck_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//lua/tests/runtime:lib",
 )
 
 ruby_typecheck_subject(
     name = "ruby_typecheck_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//ruby/tests/fixtures/hello:hello_lib",
 )
 
 php_typecheck_subject(
     name = "php_typecheck_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//php/tests/fixtures/hello:greeter",
 )
 
 elixir_subject(
     name = "elixir_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//elixir/tests/fixtures/runtime:erlang_app",
 )
 
 elixir_lint_subject(
     name = "elixir_lint_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//elixir/tests/fixtures/runtime:erlang_app",
 )
 
 perl_subject(
     name = "perl_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//perl/tests/fixtures/runtime:dx_probe",
 )
 
 perl_lint_subject(
     name = "perl_lint_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//perl/tests/fixtures/runtime:dx_probe",
 )
 
 zig_subject(
     name = "zig_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//zig/tests/fixtures/hello:greet",
 )
 
 zig_lint_subject(
     name = "zig_lint_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//zig/tests/fixtures/hello:greet",
 )
 
 dart_subject(
     name = "dart_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//dart/tests/fixtures/runtime:greet",
 )
 
 julia_subject(
     name = "julia_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//julia/tests/fixtures/hello:Greet",
 )
 
 julia_typecheck_subject(
     name = "julia_typecheck_subject",
     testonly = True,
-    tags = ["manual"],
     target = "//julia/tests/fixtures/hello:Greet",
 )
 
@@ -1434,13 +1398,11 @@ real_typecheck_fixture_tests(
 java_library(
     name = "spotbugs_clean",
     srcs = ["spotbugs_matrix/SpotbugsClean.java"],
-    tags = ["manual"],
 )
 
 java_library(
     name = "spotbugs_dirty",
     srcs = ["spotbugs_matrix/SpotbugsDirty.java"],
-    tags = ["manual"],
 )
 
 real_result_cases(name = "real_results")
@@ -1712,7 +1674,6 @@ upstream_rust_binary(
     crate_name = "fixture_upstream_rust_bin_noclippy",
     edition = "2021",
     tags = [
-        "manual",
         "no_clippy",
     ],
     deps = [":fixture_upstream_rust"],
@@ -1723,7 +1684,6 @@ upstream_rust_proc_macro(
     srcs = ["upstream_proc_macro.rs"],
     crate_name = "fixture_upstream_rust_proc_macro",
     edition = "2021",
-    tags = ["manual"],
 )
 
 clippy_rmeta_inputs_test(

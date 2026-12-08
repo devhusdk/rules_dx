@@ -1046,15 +1046,15 @@ pub(crate) fn check_branch(pool: &Pool, branch: &str) -> Result<(), WorktreeErro
 pub(crate) fn refresh(pool: &Pool, host: &dyn Host) -> Result<Vec<Warning>, WorktreeError> {
     let mut warnings = Vec::new();
     stop_check(host)?;
-    if git::succeeds(&pool.main, &["remote", "get-url", "origin"]) {
-        let fetched = git::run_until(
-            &pool.main,
-            &["fetch", "--quiet", "origin"],
-            Duration::from_secs(300),
-            &|| host.interrupted(),
-        );
-        if let Err(error) = fetched {
-            stop_check(host)?;
+    let fetched = git::run_until(
+        &pool.main,
+        &["fetch", "--quiet", "origin"],
+        Duration::from_secs(300),
+        &|| host.interrupted(),
+    );
+    if let Err(error) = fetched {
+        stop_check(host)?;
+        if git::succeeds(&pool.main, &["remote", "get-url", "origin"]) {
             warnings.push(Warning {
                 code: "fetch_failed",
                 message: format!("cannot fetch origin, using local refs: {error}"),

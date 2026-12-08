@@ -188,6 +188,10 @@ pub(super) fn checkouts(cwd: &Path) -> Result<Vec<Checkout>, WorktreeError> {
 
 pub(super) fn common_worktree(common: &Path) -> Option<PathBuf> {
     let config_path = common.join("config");
+    let text = fs::read_to_string(&config_path).ok()?;
+    if !text.to_ascii_lowercase().contains("worktree") {
+        return None;
+    }
     let config = config_path.to_str()?;
     let value = line(
         common,
@@ -460,6 +464,17 @@ pub(super) fn lock_digest(repo: &Path, reference: &str) -> Option<String> {
 }
 
 pub(super) fn admin_dir(checkout: &Path) -> Option<PathBuf> {
+    if let Ok(text) = fs::read_to_string(checkout.join(".git"))
+        && let Some(target) = text
+            .lines()
+            .next()
+            .and_then(|first| first.strip_prefix("gitdir:"))
+    {
+        let dir = checkout.join(target.trim());
+        if dir.join("HEAD").is_file() {
+            return Some(dir);
+        }
+    }
     line(checkout, &["rev-parse", "--absolute-git-dir"])
         .ok()
         .filter(|dir| !dir.is_empty())

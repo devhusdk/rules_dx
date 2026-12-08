@@ -30,7 +30,7 @@ func main() {
 	fmt.Println(addr.Port)
 	s := grpc.NewServer()
 	pb.RegisterGreeterServiceServer(s, greeter{})
-	if err := s.Serve(lis); err != nil {
-		panic(err)
+	if serveErr := s.Serve(lis); serveErr != nil {
+		panic(serveErr)
 	}
 }

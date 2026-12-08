@@ -5,8 +5,8 @@
 extern "C" {
 #endif
 
-int covered(int x);
-int uncovered(int x);
+int covered(int value);
+int uncovered(int value);
 
 #ifdef __cplusplus
 }

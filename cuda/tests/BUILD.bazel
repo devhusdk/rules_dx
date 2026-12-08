@@ -456,6 +456,7 @@ failure_test(
 cc_library(
     name = "local_component",
     srcs = ["local_component.cc"],
+    hdrs = ["local_component.h"],
 )
 
 cuda_component_library(

@@ -81,7 +81,7 @@ pub fn parse_pydoclint(
             });
         } else {
             let header = raw.trim_end();
-            known_spelled(TOOL, files, header)?;
+            let _unused = known_spelled(TOOL, files, header)?;
             current = Some(header);
         }
     }

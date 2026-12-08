@@ -198,8 +198,7 @@ fn diff_files<'input>(
 }
 
 fn is_header_pair(lines: &core::iter::Peekable<core::str::Lines<'_>>) -> bool {
-    let mut ahead = lines.clone();
-    let (Some(old), Some(new)) = (ahead.next(), ahead.next()) else {
+    let (Some(old), Some(new)) = (lines.clone().next(), lines.clone().nth(1)) else {
         return false;
     };
     match (old.strip_prefix("--- "), new.strip_prefix("+++ ")) {

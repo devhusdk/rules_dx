@@ -231,9 +231,9 @@ mod tests {
             .expect_err("converter failure");
         assert!(matches!(err, ParseError::Incomplete { .. }), "{err}");
         let config = r#"{"Code": "E100", "Text": "E100 [--config] Runtime error\n\npath '/s/nope.ini' does not exist"}"#;
-        let err =
+        let config_err =
             parse_vale(config.as_bytes(), Some(2i32), &["/s/vale/doc.rst"]).expect_err("config");
-        assert!(matches!(err, ParseError::ValeConfig { .. }), "{err}");
+        assert!(matches!(config_err, ParseError::ValeConfig { .. }), "{config_err}");
     }
 
     #[test]

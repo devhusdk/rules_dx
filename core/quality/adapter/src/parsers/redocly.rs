@@ -25,7 +25,7 @@ fn lexical(path: &Path) -> Option<String> {
                 }
             }
             other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
-                clean.push(other.as_os_str())
+                clean.push(other.as_os_str());
             }
         }
     }
@@ -260,8 +260,8 @@ mod tests {
             parse(&report(0, 1, &body), Some(0i32)).expect("abs").len(),
             1
         );
-        let body = problem("struct", "warn", "api\\\\schemas\\\\pet.yaml", 2, 1);
-        let findings = parse(&report(0, 1, &body), Some(0i32)).expect("windows");
+        let windows_body = problem("struct", "warn", "api\\\\schemas\\\\pet.yaml", 2, 1);
+        let findings = parse(&report(0, 1, &windows_body), Some(0i32)).expect("windows");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert!(
             findings[0]
@@ -276,10 +276,10 @@ mod tests {
         let body = problem("struct", "error", "api/elsewhere.yaml", 1, 1);
         assert!(matches!(
             parse(&report(1, 0, &body), Some(1i32)),
-            Err(ParseError::UnknownFile { tool: _, path: _ })
+            Err(ParseError::UnknownFile { .. })
         ));
-        let body = problem("struct", "error", "../../etc/passwd", 1, 1);
-        assert!(parse(&report(1, 0, &body), Some(1i32)).err().is_some());
+        let escaping_body = problem("struct", "error", "../../etc/passwd", 1, 1);
+        assert!(parse(&report(1, 0, &escaping_body), Some(1i32)).err().is_some());
     }
 
     #[test]
@@ -287,11 +287,11 @@ mod tests {
         let body = problem("struct", "error", "api/openapi.yaml", 1, 1);
         assert!(matches!(
             parse(&report(3, 0, &body), Some(1i32)),
-            Err(ParseError::Incomplete { tool: _, detail: _ })
+            Err(ParseError::Incomplete { .. })
         ));
         assert!(matches!(
             parse(&report(1, 2, &body), Some(1i32)),
-            Err(ParseError::Incomplete { tool: _, detail: _ })
+            Err(ParseError::Incomplete { .. })
         ));
     }
 

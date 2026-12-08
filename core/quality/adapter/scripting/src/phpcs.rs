@@ -220,8 +220,8 @@ mod tests {
         let actual = parse_phpcs(out, Some(0i32), &["/s/a.php"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
         let empty = br#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":{}}"#;
-        let actual = parse_phpcs(empty, Some(0i32), &[]).expect("clean");
-        assert!(actual.is_empty(), "{actual:?}");
+        let blank = parse_phpcs(empty, Some(0i32), &[]).expect("clean");
+        assert!(blank.is_empty(), "{blank:?}");
     }
 
     #[test]
@@ -230,7 +230,8 @@ mod tests {
             let err = parse_phpcs(b"ERROR: boom\n", code, &["/s/a.php"]).expect_err("failed");
             assert!(err.to_string().contains("ERROR: boom"), "{err}");
         }
-        parse_phpcs(REPORT.as_bytes(), Some(16i32), &["/s/a.php"]).expect_err("bitmask above 3");
+        let _unused = parse_phpcs(REPORT.as_bytes(), Some(16i32), &["/s/a.php"])
+            .expect_err("bitmask above 3");
     }
 
     #[test]
@@ -240,22 +241,26 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
         let skewed = warnings.replace(r#""warnings":1,"fixable""#, r#""warnings":0,"fixable""#);
-        parse_phpcs(skewed.as_bytes(), Some(0i32), &["/s/a.php"]).expect_err("totals disagree");
+        let _unused =
+            parse_phpcs(skewed.as_bytes(), Some(0i32), &["/s/a.php"]).expect_err("totals disagree");
     }
 
     #[test]
     fn phpcs_fails_closed_on_inconsistent_reports() {
         let files = ["/s/a.php"];
-        parse_phpcs(b"not json", Some(1i32), &files).expect_err("not JSON");
-        parse_phpcs(b"[]", Some(1i32), &files).expect_err("not a report");
+        let _unused = parse_phpcs(b"not json", Some(1i32), &files).expect_err("not JSON");
+        let _unused1 = parse_phpcs(b"[]", Some(1i32), &files).expect_err("not a report");
         let clean = br#"{"totals":{"errors":0,"warnings":0,"fixable":0},"files":[]}"#;
-        parse_phpcs(clean, Some(2i32), &files).expect_err("non-zero without findings");
-        parse_phpcs(REPORT.as_bytes(), Some(1i32), &["/s/other.php"]).expect_err("unchecked file");
+        let _unused2 =
+            parse_phpcs(clean, Some(2i32), &files).expect_err("non-zero without findings");
+        let _unused3 = parse_phpcs(REPORT.as_bytes(), Some(1i32), &["/s/other.php"])
+            .expect_err("unchecked file");
         let skewed = REPORT.replace(
             r#""errors":1,"warnings":1,"fixable""#,
             r#""errors":2,"warnings":1,"fixable""#,
         );
-        parse_phpcs(skewed.as_bytes(), Some(1i32), &files).expect_err("totals disagree");
+        let _unused4 =
+            parse_phpcs(skewed.as_bytes(), Some(1i32), &files).expect_err("totals disagree");
     }
 
     #[test]

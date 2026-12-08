@@ -305,10 +305,10 @@ mod tests {
                 producer: "//core/env:alpha".into(),
             })
         );
-        let mut shard = sample();
-        shard.entries.clear();
+        let mut no_entries = sample();
+        no_entries.entries.clear();
         assert_eq!(
-            validate(&shard),
+            validate(&no_entries),
             Err(Error::EmptyEntries {
                 producer: "//core/env:alpha".into(),
             })
@@ -323,11 +323,7 @@ mod tests {
             assert!(
                 matches!(
                     validate(&shard),
-                    Err(Error::BadKey {
-                        key: _,
-                        producer: _,
-                        reason: _
-                    })
+                    Err(Error::BadKey { .. })
                 ),
                 "key {key:?} must fail",
             );
@@ -338,11 +334,7 @@ mod tests {
             assert!(
                 matches!(
                     validate(&shard),
-                    Err(Error::BadValue {
-                        key: _,
-                        producer: _,
-                        reason: _
-                    })
+                    Err(Error::BadValue { .. })
                 ),
                 "value {value:?} must fail",
             );
@@ -354,11 +346,7 @@ mod tests {
             assert!(
                 matches!(
                     validate(&shard),
-                    Err(Error::BadExecPath {
-                        path: _,
-                        producer: _,
-                        reason: _
-                    })
+                    Err(Error::BadExecPath { .. })
                 ),
                 "exec path {path:?} must fail",
             );

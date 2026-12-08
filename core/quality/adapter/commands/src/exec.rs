@@ -123,7 +123,7 @@ fn ensure_no_symlink_prefix(root: &Path, path: &Path, rel: &Path) -> io::Result<
             Normal(part) => current.push(part),
             CurDir => {}
             ParentDir => {
-                current.pop();
+                let _unused = current.pop();
             }
             RootDir | Prefix(_) => {
                 return Err(io::Error::new(
@@ -287,6 +287,8 @@ mod tests {
         let scratch = Scratch::create(&parent).expect("scratch");
         let root = scratch.root().to_owned();
         assert!(root.is_dir());
+        #[cfg(unix)]
+        let linked_target = source.clone();
         let staged = materialize(
             &scratch,
             &[
@@ -296,7 +298,7 @@ mod tests {
                 },
                 MirrorFile {
                     mirror_rel: PathBuf::from("taplo.toml"),
-                    contents: MirrorContents::Link(source.clone()),
+                    contents: MirrorContents::Link(source),
                 },
             ],
         )
@@ -336,7 +338,7 @@ mod tests {
         #[cfg(unix)]
         assert_eq!(
             std::fs::read_link(root.join("taplo.toml")).expect("symlink preferred on unix"),
-            source,
+            linked_target,
         );
         drop(scratch);
         assert!(!root.exists(), "scratch is removed on drop");
@@ -784,9 +786,9 @@ mod tests {
         )
         .expect("spawn");
         assert_eq!(fail.code, Some(3));
-        assert!(spawn(&[OsStr::new("/nonexistent-dx-tool")], &cwd, &env).is_err());
+        let _unused = spawn(&[OsStr::new("/nonexistent-dx-tool")], &cwd, &env).unwrap_err();
         let empty: Vec<&OsStr> = Vec::new();
-        assert!(spawn(&empty, &cwd, &env).is_err());
+        let _unused1 = spawn(&empty, &cwd, &env).unwrap_err();
     }
 
     #[test]

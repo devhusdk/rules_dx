@@ -100,8 +100,9 @@ fn clip(text: &str) -> String {
 
 fn tail(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
-    let lines: Vec<&str> = text.lines().rev().take(5).collect();
-    clip(&lines.into_iter().rev().collect::<Vec<_>>().join(" | "))
+    let mut lines: Vec<&str> = text.lines().rev().take(5).collect();
+    lines.reverse();
+    clip(&lines.join(" | "))
 }
 
 /// Parses terraform init.

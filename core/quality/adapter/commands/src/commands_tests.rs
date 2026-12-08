@@ -23,8 +23,10 @@ fn assert_argv(invocation: &Invocation, flags: &[&str], pairs: &[(&str, &str)]) 
         let flag = &entry.0;
         let value = &entry.1;
         assert!(
-            argv.windows(2)
-                .any(|pair| pair[0] == *flag && pair[1] == *value),
+            argv.windows(2).any(|pair| {
+                assert!(pair.len() > 1);
+                pair[0] == *flag && pair[1] == *value
+            }),
             "{flag} {value} in {argv:?}"
         );
     }
@@ -711,16 +713,16 @@ fn jvm_format_checks_list_paths_and_fixes_rewrite() {
     assert_argv(&fix, &["--replace"], &[]);
     assert_eq!(fix.cwd_rel, "");
     let kt = Path::new("/scratch/src/Hello.kt");
-    let check = ktfmt_check(Path::new(BIN), &[kt]);
+    let kt_check = ktfmt_check(Path::new(BIN), &[kt]);
     assert_argv(
-        &check,
+        &kt_check,
         &["--kotlinlang-style", "--dry-run", "--set-exit-if-changed"],
         &[],
     );
-    assert_eq!(check.cwd_rel, "");
-    let fix = ktfmt_fix(Path::new(BIN), &[kt]);
-    assert_argv(&fix, &["--kotlinlang-style"], &[]);
-    assert_eq!(fix.cwd_rel, "");
+    assert_eq!(kt_check.cwd_rel, "");
+    let kt_fix = ktfmt_fix(Path::new(BIN), &[kt]);
+    assert_argv(&kt_fix, &["--kotlinlang-style"], &[]);
+    assert_eq!(kt_fix.cwd_rel, "");
 }
 
 #[test]
@@ -905,11 +907,15 @@ fn structured_checks_encode_pinned_shapes_part2() {
     let qml = Path::new("/scratch/qml/Main.qml");
     let check = qmlformat_check(Path::new(BIN), &[qml], None);
     assert_argv(&check, &["/scratch/qml/Main.qml"], &[]);
-    let fix = qmlformat_fix(Path::new(BIN), &[qml], None);
-    assert_argv(&fix, &["-i"], &[]);
+    let qml_fix = qmlformat_fix(Path::new(BIN), &[qml], None);
+    assert_argv(&qml_fix, &["-i"], &[]);
     let config = Path::new("/scratch/qml/.qmlformat.ini");
-    let check = qmlformat_check(Path::new(BIN), &[qml], Some(config));
-    assert_argv(&check, &[], &[("-s", "/scratch/qml/.qmlformat.ini")]);
+    let qml_check_bound = qmlformat_check(Path::new(BIN), &[qml], Some(config));
+    assert_argv(
+        &qml_check_bound,
+        &[],
+        &[("-s", "/scratch/qml/.qmlformat.ini")],
+    );
     let lint = qmllint_check(Path::new(BIN), &[qml], &[], true);
     assert_argv(&lint, &[], &[("-W", "0"), ("--json", "-")]);
     let isolated = qmllint_check(
@@ -1595,12 +1601,12 @@ fn ansible_lint_check_offline_sarif_with_project_dir_and_optional_config() {
             ("-c", "/scratch/.ansible-lint"),
         ],
     );
-    let context = AnsibleLintContext {
+    let unconfigured = AnsibleLintContext {
         config: None,
         collections: &[],
         project_dir: root,
     };
-    let without = ansible_lint_check(Path::new(BIN), &[file], &context);
+    let without = ansible_lint_check(Path::new(BIN), &[file], &unconfigured);
     assert_argv(
         &without,
         &["--offline"],
@@ -1832,11 +1838,15 @@ fn file_family_lint_checks_are_check_only() {
         })
     );
     let feature = Path::new("/scratch/a.feature");
-    let launch = ResolvedTool::direct("gplint", Path::new(BIN));
-    let check =
-        gplint_check(&launch, &[feature], Path::new("/scratch/.gplintrc")).expect("resolves");
+    let gplint_launch = ResolvedTool::direct("gplint", Path::new(BIN));
+    let gplint_invocation = gplint_check(
+        &gplint_launch,
+        &[feature],
+        Path::new("/scratch/.gplintrc"),
+    )
+    .expect("resolves");
     assert_argv(
-        &check,
+        &gplint_invocation,
         &[],
         &[
             ("-f", "json"),
@@ -2313,7 +2323,7 @@ fn batched_probe_spawns_deliver_every_byte() {
             .split('\n')
             .map(str::to_owned)
             .collect();
-        lines.pop();
+        let _unused = lines.pop();
         delivered.extend(lines);
     }
     let mut expected: Vec<String> = Vec::new();
@@ -2347,7 +2357,7 @@ fn probe_spawn_preserves_shell_metacharacters() {
         .split('\n')
         .map(str::to_owned)
         .collect();
-    lines.pop();
+    let _unused = lines.pop();
     let expected: Vec<String> = core::iter::once("--print-argv".to_owned())
         .chain(tricky.iter().map(|arg| arg.to_string_lossy().into_owned()))
         .collect();
@@ -2362,9 +2372,11 @@ fn spotbugs_check_rejects_aux_jar_that_cannot_be_joined() {
         "/scratch/a:b.jar"
     };
     let java = Path::new("/scratch/src/Hello.java");
-    assert!(spotbugs_check(Path::new(BIN), &[java], &[Path::new(bad)], "default", None).is_err());
+    let _unused = spotbugs_check(Path::new(BIN), &[java], &[Path::new(bad)], "default", None)
+        .expect_err("unjoinable aux jar is refused");
     let colon_target = Path::new("/scratch/src/He:llo.java");
-    assert!(spotbugs_check(Path::new(BIN), &[colon_target], &[], "default", None).is_ok());
+    let _unused1 = spotbugs_check(Path::new(BIN), &[colon_target], &[], "default", None)
+        .expect("colon in target is kept");
 }
 
 #[expect(
@@ -2479,8 +2491,9 @@ fn kubeconform_pins_local_schema_locations() {
             .any(|arg| arg.contains("ignore-missing-schemas"))
     );
     let loose = r#"{"kubernetes_version":"1.31.0","core_dir":"c","crd_dir":"d"}"#;
-    let config = kubeconform_config(config_path, loose.as_bytes()).expect("defaults");
-    let argv = argv_strings(&kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv"));
+    let loose_config = kubeconform_config(config_path, loose.as_bytes()).expect("defaults");
+    let argv =
+        argv_strings(&kubeconform_check(Path::new(BIN), &loose_config, &[doc]).expect("argv"));
     assert!(!argv.contains(&"-skip".to_owned()));
     assert!(argv.contains(&"-schema-location".to_owned()));
 }
@@ -2508,20 +2521,19 @@ fn kubeconform_config_refuses_remote_or_escaping_locations() {
         r#"{"kubernetes_version":"1.31.0","core_dir":"c"}"#,
     ];
     for text in bad {
-        assert!(
-            kubeconform_config(config_path, text.as_bytes()).is_err(),
-            "{text}"
-        );
+        let _unused = kubeconform_config(config_path, text.as_bytes()).expect_err(text);
     }
     let ok = r#"{"kubernetes_version":"1.31.0","core_dir":"c","crd_dir":"d"}"#;
-    assert!(kubeconform_config(Path::new("/scratch/cfg/k.json"), ok.as_bytes()).is_err());
+    let _unused = kubeconform_config(Path::new("/scratch/cfg/k.json"), ok.as_bytes())
+        .expect_err("config not named k.kubeconform is refused");
     let remote = KubeconformConfig {
         kubernetes_version: "1.31.0".to_owned(),
         skip_kinds: Vec::new(),
         core_dir: PathBuf::from("https://example.com"),
         crd_dir: PathBuf::from("/d"),
     };
-    assert!(kubeconform_check(Path::new(BIN), &remote, &[]).is_err());
+    let _unused2 = kubeconform_check(Path::new(BIN), &remote, &[])
+        .expect_err("remote core dir is refused");
 }
 
 #[test]

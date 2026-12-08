@@ -165,6 +165,6 @@ mod tests {
         assert_eq!(index.locate("/h/0/n"), (5, 1));
         assert_eq!(index.locate("/h/1/n"), (7, 1));
         assert_eq!(index.locate("/h/1/i/p"), (8, 7));
-        assert!(toml_index("a = \n").is_err());
+        let _unused = toml_index("a = \n").unwrap_err();
     }
 }

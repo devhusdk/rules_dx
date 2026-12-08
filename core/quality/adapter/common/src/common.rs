@@ -246,7 +246,7 @@ pub fn known_lexical<'input>(
             Component::CurDir => {}
             Component::ParentDir => valid &= clean.pop(),
             other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
-                clean.push(other.as_os_str())
+                clean.push(other.as_os_str());
             }
         }
     }
@@ -826,7 +826,7 @@ pub fn rewrite_format(
     file: &str,
     encoding: ColumnEncoding,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    as_text(tool, stdout)?;
+    let _unused = as_text(tool, stdout)?;
     if code != Some(0i32) {
         return Err(ParseError::Shape {
             detail: format!("exit {} (want 0)", code_name(code)),
@@ -903,7 +903,7 @@ pub fn strip_ansi(line: &str) -> String {
     let mut chars = line.chars().peekable();
     while let Some(ch) = chars.next() {
         if ch == '\u{1b}' && chars.peek() == Some(&'[') {
-            chars.next();
+            let _unused = chars.next();
             for next in chars.by_ref() {
                 if ('@'..='~').contains(&next) {
                     break;

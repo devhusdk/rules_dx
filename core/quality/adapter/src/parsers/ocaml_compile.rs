@@ -272,10 +272,7 @@ mod tests {
         let err =
             "File \"bazel-out/k8/bin/ocaml/__obazl/A.ml\", line 2, characters 0-1:\nError: bad\n";
         let error = parse_ocaml_compile(err.as_bytes(), Some(2i32), &FILES).expect_err("foreign");
-        assert!(
-            matches!(error, ParseError::UnknownFile { tool: _, path: _ }),
-            "{error}"
-        );
+        assert!(matches!(error, ParseError::UnknownFile { .. }), "{error}");
         assert!(error.to_string().contains("__obazl/A.ml"), "{error}");
     }
 }

@@ -22,7 +22,7 @@ pub fn parse_perltidy(
     input: &[u8],
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    as_text(TOOL, input)?;
+    let _unused = as_text(TOOL, input)?;
     let stderr = as_text(TOOL, stderr)?;
     match code {
         Some(2) => Ok(vec![syntax_finding(stderr, file)]),
@@ -92,8 +92,8 @@ mod tests {
     fn perltidy_is_clean_when_output_matches_input() {
         let actual = run(TIDY, b"", 0, TIDY).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = run(b"", b"", 0, b"").expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let blank = run(b"", b"", 0, b"").expect("parsed");
+        assert!(blank.is_empty(), "{blank:?}");
     }
 
     #[test]

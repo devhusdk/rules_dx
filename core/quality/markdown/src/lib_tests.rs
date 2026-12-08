@@ -170,9 +170,9 @@ fn unicode_anchors_resolve() {
     let text = "# T\n\n## \u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}\n\n## \u{4f60}\u{597d}\n\nSee [ru](#\u{43f}\u{440}\u{438}\u{432}\u{435}\u{442}) and [zh](#\u{4f60}\u{597d}).\n";
     let outcome = check_markdown(text);
     assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
-    let text = "# T\n\n## \u{1f604} emoji\n\n## \u{c6}\u{fa}\u{171}\n\nSee [e](#-emoji) and [a](#\u{e6}\u{fa}\u{171}).\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    let emoji_text = "# T\n\n## \u{1f604} emoji\n\n## \u{c6}\u{fa}\u{171}\n\nSee [e](#-emoji) and [a](#\u{e6}\u{fa}\u{171}).\n";
+    let emoji_outcome = check_markdown(emoji_text);
+    assert!(emoji_outcome.findings.is_empty(), "{:?}", emoji_outcome.findings);
 }
 
 #[test]
@@ -345,7 +345,7 @@ fn cli_unreadable_file_fails_closed() {
 #[test]
 fn cli_non_utf8_reports_path() {
     let mut files = cli_files(&[("/exec/messy.md", "# T\n\nSee [gone](gone.md).\n")]);
-    files.insert("/exec/bad.md".to_owned(), vec![0xff, 0xfe]);
+    let _unused = files.insert("/exec/bad.md".to_owned(), vec![0xff, 0xfe]);
     let (code, out, err) = run_harness(
         &files,
         &[
@@ -490,14 +490,15 @@ fn cli_kind_limits_the_reported_findings() {
     let source = "a.md=/exec/a.md";
     let (code, out, _) = run_harness(&files, &["--source", source]);
     assert_eq!((code, out.len()), (0i32, 1), "{out:?}");
-    let (code, out, _) = run_harness(&files, &["--source", source, "--kind", "heading-hierarchy"]);
-    assert_eq!(code, 0i32);
-    assert!(out.is_empty(), "{out:?}");
-    let (code, out, _) = run_harness(
+    let (heading_code, heading_out, _) =
+        run_harness(&files, &["--source", source, "--kind", "heading-hierarchy"]);
+    assert_eq!(heading_code, 0i32);
+    assert!(heading_out.is_empty(), "{heading_out:?}");
+    let (fence_code, fence_out, _) = run_harness(
         &files,
         &["--source", source, "--kind", "missing-code-fence-language"],
     );
-    assert_eq!((code, out.len()), (0i32, 1), "{out:?}");
+    assert_eq!((fence_code, fence_out.len()), (0i32, 1), "{fence_out:?}");
 }
 
 #[test]

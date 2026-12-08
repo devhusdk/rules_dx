@@ -62,7 +62,7 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
         .trim();
     let (rule, severity, message) = match body
         .strip_prefix('[')
-        .and_then(|rest| rest.split_once("] "))
+        .and_then(|after| after.split_once("] "))
     {
         Some((rule, text)) if !rule.is_empty() => {
             (rule.to_owned(), ToolSeverity::Warning, text.to_owned())

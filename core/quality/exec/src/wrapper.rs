@@ -11,7 +11,7 @@ fn quote(text: &str) -> String {
 
 fn unix_wrapper(binary: &str, args: &[String], env: &[(String, String)]) -> String {
     let mut out = String::from("#!/bin/sh\n");
-    for &(ref key, ref value) in env {
+    for (key, value) in env {
         out.push_str(&format!("{key}={}\nexport {key}\n", quote(value)));
     }
     out.push_str("unset PATH\n");
@@ -33,7 +33,7 @@ fn windows_wrapper(
             .any(|ch| matches!(ch, '%' | '"' | '^' | '!' | '\n' | '\r'))
     };
     let mut out = String::from("@echo off\r\n");
-    for &(ref key, ref value) in env {
+    for (key, value) in env {
         if bad(key) || bad(value) {
             return Err(format!("unsafe character in {key} value"));
         }
@@ -190,34 +190,32 @@ mod tests {
     fn concurrent_wrapper_writes_and_spawns_never_hit_a_busy_executable() {
         let dir = crate::tests::temp("path_wrapper_race");
         let failures: Vec<String> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..16)
-                .map(|worker| {
-                    let dir = dir.clone();
-                    scope.spawn(move || {
-                        let mut failed = Vec::new();
-                        for round in 0..40 {
-                            let name = format!("tool{worker}_{round}");
-                            let wrote =
-                                super::write_path_wrapper(&dir, &name, "/bin/true", &[], &[]);
-                            let ran = wrote.map_err(std::io::Error::other).and_then(|()| {
-                                crate::spawn::run(
-                                    &[dir.join(&name).into_os_string()],
-                                    &dir,
-                                    &[],
-                                    crate::spawn::TIMEOUT,
-                                )
-                                .map(|out| out.code)
-                            });
-                            match ran {
-                                Ok(Some(0)) => {}
-                                Ok(code) => failed.push(format!("{name}: exit {code:?}")),
-                                Err(err) => failed.push(format!("{name}: {err}")),
-                            }
+            let mut handles = Vec::new();
+            for worker in 0..16 {
+                let dir = dir.clone();
+                handles.push(scope.spawn(move || {
+                    let mut failed = Vec::new();
+                    for round in 0..40 {
+                        let name = format!("tool{worker}_{round}");
+                        let wrote = super::write_path_wrapper(&dir, &name, "/bin/true", &[], &[]);
+                        let ran = wrote.map_err(std::io::Error::other).and_then(|()| {
+                            crate::spawn::run(
+                                &[dir.join(&name).into_os_string()],
+                                &dir,
+                                &[],
+                                crate::spawn::TIMEOUT,
+                            )
+                            .map(|out| out.code)
+                        });
+                        match ran {
+                            Ok(Some(0)) => {}
+                            Ok(code) => failed.push(format!("{name}: exit {code:?}")),
+                            Err(err) => failed.push(format!("{name}: {err}")),
                         }
-                        failed
-                    })
-                })
-                .collect();
+                    }
+                    failed
+                }));
+            }
             handles
                 .into_iter()
                 .flat_map(|handle| handle.join().expect("worker"))

@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: deb_install links with busybox, deletes inside the repository and takes {arch} from architecture, so a patchelf install is reproducible)
+Upstream: lukasoyen/bazel_linux_packages#260 (symlink relink only; {arch} from architecture stays rules_dx only)
 --- a/apt/extensions.bzl
 +++ b/apt/extensions.bzl
 @@ -181,7 +181,7 @@ INSTALL_ATTR = {

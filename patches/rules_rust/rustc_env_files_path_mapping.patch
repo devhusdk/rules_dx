@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: --modify_execution_info keeps FileWrite unmapped, so a generated rustc_env_files file names the configuration output path)
+Upstream: bazelbuild/rules_rust#4547 (issue bazelbuild/rules_rust#4546)
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl

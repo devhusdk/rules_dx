@@ -1,14 +1,16 @@
 #include "lib.h"
 
-int covered(int x) {
 #ifdef ALT_BUILD
-  if (x > 100) {
-    return x;
+enum { ALT_LIMIT = 100 };
+#endif
+
+int covered(int value) {
+#ifdef ALT_BUILD
+  if (value > ALT_LIMIT) {
+    return value;
   }
 #endif
-  return x + 1;
+  return value + 1;
 }
 
-int uncovered(int x) {
-  return x * 2;
-}
+int uncovered(int value) { return value * 2; }

@@ -1,0 +1,139 @@
+Upstream: hermeticbuild/hermetic-llvm#1022
+
+--- /dev/null
++++ b/tests/runtime_consumer_reset/BUILD.bazel
+@@ -0,0 +1,15 @@
++load(":runtime_consumer_reset_test.bzl", "consumer_probe", "consumer_roots", "runtime_consumer_reset_test")
++
++consumer_probe(name = "probe")
++
++consumer_roots(
++    name = "roots",
++    carried = ":probe",
++    plain = ":probe",
++    tags = ["manual"],
++)
++
++runtime_consumer_reset_test(
++    name = "runtime_consumer_reset_test",
++    target_under_test = ":roots",
++)
+--- /dev/null
++++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+@@ -0,0 +1,87 @@
++"""Tests that settings the runtimes reset leave the runtime wrappers of their consumers in one configuration."""
++
++load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS")
++load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
++load("//toolchain/runtimes:runtime_configuration.bzl", "runtime_target")
++
++def _probe_impl(ctx):
++    out = ctx.actions.declare_file(ctx.label.name + ".txt")
++    ctx.actions.write(out, "")
++    return [DefaultInfo(files = depset([out]))]
++
++_probe = rule(implementation = _probe_impl)
++
++consumer_probe = runtime_target(_probe)
++
++_RootsInfo = provider(
++    doc = "Output roots of a runtime wrapper chain, outermost first.",
++    fields = ["roots"],
++)
++
++def _roots_aspect_impl(_target, ctx):
++    roots = [ctx.bin_dir.path]
++    actual = getattr(ctx.rule.attr, "actual", None)
++    if actual:
++        roots += actual[_RootsInfo].roots
++    return [_RootsInfo(roots = roots)]
++
++_roots_aspect = aspect(
++    implementation = _roots_aspect_impl,
++    attr_aspects = ["actual"],
++)
++
++def _settings(table, coverage, race):
++    return {str(setting): value for setting, value in table.items()} | {
++        "//command_line_option:collect_code_coverage": coverage,
++        "//command_line_option:instrument_test_targets": coverage,
++        "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
++        "@@rules_go+//go/config:race": race,
++        "@@rules_go+//go/private/rules:original_race": "false" if race else "",
++    }
++
++_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, False).keys()
++
++def _plain_impl(_settings_in, _attr):
++    return _settings(RUNTIME_RESET_SETTINGS, False, False)
++
++def _carried_impl(_settings_in, _attr):
++    return _settings(RUNTIME_RESET_CARRIED, True, True)
++
++_plain_transition = transition(
++    implementation = _plain_impl,
++    inputs = [],
++    outputs = _OUTPUTS,
++)
++
++_carried_transition = transition(
++    implementation = _carried_impl,
++    inputs = [],
++    outputs = _OUTPUTS,
++)
++
++ConsumerRootsInfo = provider(
++    doc = "Output roots of one runtime reached from two configurations.",
++    fields = ["carried", "plain"],
++)
++
++def _consumer_roots_impl(ctx):
++    return [ConsumerRootsInfo(
++        carried = ctx.attr.carried[0][_RootsInfo].roots,
++        plain = ctx.attr.plain[0][_RootsInfo].roots,
++    )]
++
++consumer_roots = rule(
++    implementation = _consumer_roots_impl,
++    attrs = {
++        "carried": attr.label(cfg = _carried_transition, aspects = [_roots_aspect]),
++        "plain": attr.label(cfg = _plain_transition, aspects = [_roots_aspect]),
++    },
++)
++
++def _runtime_consumer_reset_test_impl(ctx):
++    env = analysistest.begin(ctx)
++    roots = analysistest.target_under_test(env)[ConsumerRootsInfo]
++    asserts.equals(env, roots.plain, roots.carried)
++    return analysistest.end(env)
++
++runtime_consumer_reset_test = analysistest.make(_runtime_consumer_reset_test_impl)
+--- a/toolchain/runtimes/runtime_configuration.bzl
++++ b/toolchain/runtimes/runtime_configuration.bzl
+@@ -3,6 +3,7 @@
+ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+ load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+ load("//config:defs.bzl", "SANITIZERS")
++load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "runtime_reset_transition_settings")
+ 
+ _CONSUMER = "//toolchain/runtimes:consumer"
+ _CONSUMER_PLATFORMS = "//toolchain/runtimes:consumer_platforms"
+@@ -35,7 +36,8 @@
+ 
+ def _record_consumer_impl(settings, _attr):
+     host_platform = settings[_HOST_PLATFORM]
+-    result = {_CONSUMER: json.encode({
++    # The runtime resets these anyway, so its wrappers need not split on them.
++    result = runtime_reset_transition_settings() | {_CONSUMER: json.encode({
+         "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
+         "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES],
+         "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
+@@ -56,7 +58,7 @@
+         _MACOS_MINIMUM_OS,
+         _PLATFORMS,
+     ] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
+-    outputs = [_CONSUMER] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
++    outputs = [_CONSUMER] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS + runtime_reset_transition_settings().keys(),
+ )
+ 
+ def _restore_consumer_impl(settings, _attr):

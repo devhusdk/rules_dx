@@ -21,6 +21,7 @@ exports_files([
     "macos_adhoc_codesign.patch",
     "glibc_crt1_runtime_configuration.patch",
     "stage0_linkmode.patch",
+    "runtime_consumer_reset.patch",
 ])
 
 real_source_target(

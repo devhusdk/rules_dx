@@ -1,4 +1,5 @@
-Upstream: fixed upstream in 0.197
+Upstream: bazelbuild/bazel-central-registry#12144
+elfutils 0.197 fixes the deadlock in commit 4dca93a091; the BCR pull request above adds that release.
 --- a/src/parsers/elf-parser.cc
 +++ b/src/parsers/elf-parser.cc
 @@ -176,6 +176,16 @@

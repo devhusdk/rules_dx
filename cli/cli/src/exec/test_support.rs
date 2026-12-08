@@ -429,9 +429,13 @@ impl Harness {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
-        let base = workspace.join(BASE_CONFIG_PATH);
-        std::fs::create_dir_all(base.parent().expect("parent")).expect("base dir");
-        std::fs::write(base, "[extend]\nuseDefault = true\n").expect("write gitleaks base");
+        // Settled, so a clean stamp of the workspace is recorded.
+        dx_test_scratch::write_settled(
+            &workspace,
+            BASE_CONFIG_PATH,
+            "[extend]\nuseDefault = true\n",
+        )
+        .expect("write gitleaks base");
         Self {
             _temp_guard: temp_guard,
             _workspace_guard: workspace_guard,

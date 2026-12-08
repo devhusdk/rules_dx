@@ -14,6 +14,7 @@ use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{self, Component, Path, PathBuf};
 use std::process::Command;
+use std::time::SystemTime;
 
 use dx_process_core::capture;
 pub use tempfile::TempDir;
@@ -118,6 +119,25 @@ pub fn write(root: &Path, rel: &str, text: &str) -> Result<(), String> {
             .map_err(|err| format!("test scratch creates {}: {err}", parent.display()))?;
     }
     fs::write(&full, text).map_err(|err| format!("test scratch writes {}: {err}", full.display()))
+}
+
+/// Writes like [`write`], with an mtime an hour old, so a stamp of the file is not racy.
+///
+/// # Errors
+///
+/// Fails like [`write`], or when the mtime cannot be set.
+#[inline]
+pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
+    write(root, rel, text)?;
+    let full = root.join(rel);
+    let past = SystemTime::now()
+        .checked_sub(Duration::from_secs(3600))
+        .ok_or("test scratch has no time an hour ago")?;
+    fs::File::options()
+        .write(true)
+        .open(&full)
+        .and_then(|file| file.set_modified(past))
+        .map_err(|err| format!("test scratch ages {}: {err}", full.display()))
 }
 
 /// Points a git command at a sandbox so it ignores the ambient repository and config.

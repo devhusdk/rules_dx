@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use super::changed::common_git_dir;
-use super::graph_cache::{Walked, head_text, keyed_stamp, par_map, source_stamp, stamp_of, walk};
+use super::graph_cache::{Walked, head_text, par_map, stamp_of, walk};
 use super::rust_facts::comment_free_digest;
 use dx_path::state;
 
@@ -20,9 +20,11 @@ struct Entry {
     stamp: String,
 }
 
-/// A Rust file as it is now.
+/// A Rust file as it is before the run.
 #[derive(Debug)]
 struct Tracked {
+    /// The comment-free digest, recorded or read before the run.
+    facts: Option<String>,
     racy: bool,
     rel: String,
     stamp: String,
@@ -37,8 +39,7 @@ impl Tracked {
 /// Records that a run found nothing to change, keyed on every file the run reads.
 ///
 /// Rust files are keyed on their comment-free text, so a comment edit leaves the stamp valid.
-/// Every other file is keyed on its name, size and mtime, and also its content while the mtime
-/// is too recent to vouch for it.
+/// Every other file is keyed on its name and stamp, and a racy one keeps the stamp from being written.
 ///
 /// A checkout's stamp that goes stale is also looked up by content in a store shared by every
 /// worktree of the repository, so a fresh worktree of a state that was already checked skips the run.
@@ -49,6 +50,7 @@ pub struct SourceStamp {
     head: String,
     key: Option<String>,
     path: PathBuf,
+    racy: bool,
     rust: Vec<Tracked>,
     workspace: PathBuf,
 }
@@ -90,6 +92,7 @@ impl SourceStamp {
             head: String::new(),
             key: None,
             path,
+            racy: false,
             rust: Vec::new(),
             workspace: workspace.to_path_buf(),
         };
@@ -104,24 +107,35 @@ impl SourceStamp {
         stamp.files = files.iter().filter(|rel| *rel != ".git").cloned().collect();
         let (rust, other): (Vec<&String>, Vec<&String>) =
             files.iter().partition(|rel| is_rust(rel));
-        let other_stamps = par_map(&other, |rel| keyed_stamp(&workspace.join(rel.as_str())));
-        for (rel, other_stamp) in other.iter().zip(other_stamps) {
+        let other_stamps = par_map(&other, |rel| stamp_of(&workspace.join(rel.as_str())));
+        for (rel, (other_stamp, racy)) in other.iter().zip(other_stamps) {
+            stamp.racy |= racy;
             if writeln!(text, "- {rel} {other_stamp}").is_err() {
                 return stamp;
             }
         }
-        let rust_stamps = par_map(&rust, |rel| stamp_of(&workspace.join(rel.as_str())));
-        for (rel, (rust_stamp, racy)) in rust.iter().zip(rust_stamps) {
+        for rel in &rust {
             if writeln!(text, "- {rel}").is_err() {
                 return stamp;
             }
-            stamp.rust.push(Tracked {
+        }
+        let key = dx_digest::sha256_hex(text.as_bytes());
+        let stored = stamp.stored(&key).map(|(entries, _, _)| entries);
+        stamp.rust = par_map(&rust, |rel| {
+            let (now, racy) = stamp_of(&workspace.join(rel.as_str()));
+            let known = stored
+                .as_ref()
+                .and_then(|map| map.get(rel.as_str()))
+                .filter(|entry| !racy && entry.stamp == now);
+            let facts = known.map_or_else(|| stamp.facts_of(rel), |entry| entry.facts.clone());
+            Tracked {
+                facts,
                 racy,
                 rel: (*rel).clone(),
-                stamp: rust_stamp,
-            });
-        }
-        stamp.key = Some(dx_digest::sha256_hex(text.as_bytes()));
+                stamp: now,
+            }
+        });
+        stamp.key = Some(key);
         stamp
     }
 
@@ -150,23 +164,17 @@ impl SourceStamp {
             return None;
         }
         let mut moved = false;
-        let mut entries = Vec::with_capacity(self.rust.len());
         for file in &self.rust {
             let known = stored.get(&file.rel)?;
-            let facts = if known.stamp == file.stamp {
-                known.facts.clone()
-            } else {
-                let now = self.facts_of(&file.rel)?;
-                if known.facts.as_deref() != Some(now.as_str()) {
+            if known.stamp != file.stamp {
+                if file.facts.is_none() || known.facts != file.facts {
                     return None;
                 }
                 moved = true;
-                Some(now)
-            };
-            entries.push((file.rel.as_str(), file.recorded(), facts));
+            }
         }
         if moved {
-            self.store(key, &entries, &body);
+            self.store(key, &body);
         }
         Some(body.into_bytes())
     }
@@ -193,11 +201,14 @@ impl SourceStamp {
         Some(self.shared_dir()?.join(self.content_key()?))
     }
 
-    fn store(&self, key: &str, entries: &[(&str, &str, Option<String>)], body: &str) {
+    fn store(&self, key: &str, body: &str) {
+        if self.racy {
+            return;
+        }
         let mut content = format!("{key}\n");
-        for entry in entries {
-            let facts = entry.2.as_deref().unwrap_or_default();
-            if writeln!(content, "{}\t{}\t{facts}", entry.0, entry.1).is_err() {
+        for file in &self.rust {
+            let facts = file.facts.as_deref().unwrap_or_default();
+            if writeln!(content, "{}\t{}\t{facts}", file.rel, file.recorded()).is_err() {
                 return;
             }
         }
@@ -215,8 +226,8 @@ impl SourceStamp {
         parse(&fs::read_to_string(&self.path).ok()?, key)
     }
 
-    /// Write. Digests recorded for files that have not moved since are kept, even from a stamp
-    /// written under another key, so only the files that changed are read again.
+    /// Write. The Rust facts are the ones read before the run, so an edit during the run is
+    /// never recorded as clean.
     #[inline]
     pub fn write(&self, body: &[u8]) {
         self.write_local(body);
@@ -224,28 +235,9 @@ impl SourceStamp {
     }
 
     fn write_local(&self, body: &[u8]) {
-        let Some(key) = self.key.as_deref() else {
-            return;
-        };
-        let stored = self.stored(key).map(|(entries, _, _)| entries);
-        let facts = par_map(&self.rust, |file| {
-            let known = stored
-                .as_ref()
-                .and_then(|map| map.get(&file.rel))
-                .filter(|entry| entry.stamp == file.stamp)
-                .and_then(|entry| entry.facts.clone());
-            known.or_else(|| {
-                let facts = self.facts_of(&file.rel)?;
-                (source_stamp(&self.workspace.join(&file.rel)) == file.stamp).then_some(facts)
-            })
-        });
-        let entries: Vec<_> = self
-            .rust
-            .iter()
-            .zip(facts)
-            .map(|(file, known)| (file.rel.as_str(), file.recorded(), known))
-            .collect();
-        self.store(key, &entries, &String::from_utf8_lossy(body));
+        if let Some(key) = self.key.as_deref() {
+            self.store(key, &String::from_utf8_lossy(body));
+        }
     }
 }
 
@@ -298,7 +290,8 @@ fn parse(text: &str, key: &str) -> Option<(HashMap<String, Entry>, String, bool)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_test_scratch::write;
+    // Fixtures are settled, so a clean stamp of them is recorded.
+    use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
     use std::time::UNIX_EPOCH;
 
@@ -323,7 +316,7 @@ mod tests {
 
     /// Writes `text` with an mtime of `at`.
     fn write_at(root: &Path, rel: &str, text: &str, at: SystemTime) {
-        write(root, rel, text).unwrap();
+        dx_test_scratch::write(root, rel, text).unwrap();
         fs::File::options()
             .write(true)
             .open(root.join(rel))
@@ -376,29 +369,45 @@ mod tests {
         assert_eq!(stamp(root).read(), None);
     }
 
+    fn future() -> SystemTime {
+        UNIX_EPOCH
+            .checked_add(Duration::from_hours(1_000_000))
+            .unwrap()
+    }
+
     #[test]
-    fn a_racy_file_is_checked_by_content() {
+    fn a_racy_file_keeps_the_stamp_unwritten() {
         let scratch = workspace();
         let root = scratch.path();
-        let future = UNIX_EPOCH
-            .checked_add(Duration::from_hours(1_000_000))
-            .unwrap();
-        write_at(root, "pkg/a.py", "x = 1\n", future);
+        write_at(root, "pkg/a.py", "x = 1\n", future());
+        stamp(root).write(b"clean\n");
+        assert_eq!(stamp(root).read(), None);
+        write(root, "pkg/a.py", "x = 1\n").unwrap();
+        settled(root);
+    }
+
+    #[test]
+    fn a_racy_rust_file_is_recorded_with_the_facts_read_before_the_run() {
+        let scratch = workspace();
+        let root = scratch.path();
         write_at(
             root,
             "pkg/lib.rs",
             "use serde::Serialize;\nfn f() {}\n",
-            future,
+            future(),
         );
         settled(root);
-        for (rel, text) in [
-            ("pkg/a.py", "x = 2\n"),
-            ("pkg/lib.rs", "use serde::Serialize;\nfn g() {}\n"),
-        ] {
-            write_at(root, rel, text, future);
-            assert_eq!(stamp(root).read(), None, "{rel}");
-            settled(root);
-        }
+        let recorded = fs::read_to_string(root.join(".dx/local/stamp")).unwrap();
+        assert!(recorded.contains("\tracy\t"), "{recorded}");
+        let before_run = stamp(root);
+        write_at(
+            root,
+            "pkg/lib.rs",
+            "use serde::Serialize;\nfn g() {}\n",
+            future(),
+        );
+        before_run.write(b"clean\n");
+        assert_eq!(stamp(root).read(), None, "an edit during the run");
     }
 
     #[test]
@@ -449,7 +458,7 @@ mod tests {
         assert!(first.is_some());
         let recorded = fs::read_to_string(root.join(".dx/local/stamp")).unwrap();
         assert!(
-            recorded.contains(&source_stamp(&root.join("pkg/lib.rs"))),
+            recorded.contains(&stamp_of(&root.join("pkg/lib.rs")).0),
             "{recorded}"
         );
         assert_eq!(stamp(root).read(), first);
@@ -509,7 +518,7 @@ mod tests {
         ] {
             write(&root, rel, &fs::read_to_string(from.join(rel)).unwrap()).unwrap();
         }
-        fs::write(root.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
+        write(&root, ".git", &format!("gitdir: {}\n", gitdir.display())).unwrap();
         root
     }
 
@@ -625,8 +634,14 @@ mod tests {
         let source = workspace();
         let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
         let first = worktree(scratch.path(), "one", source.path());
-        fs::create_dir_all(scratch.path().join("target")).unwrap();
-        symlink(scratch.path().join("target"), first.join("pkg/link")).unwrap();
+        let target = scratch.path().join("target");
+        fs::create_dir_all(&target).unwrap();
+        let past = SystemTime::now().checked_sub(Duration::from_hours(1));
+        fs::File::open(&target)
+            .unwrap()
+            .set_modified(past.unwrap())
+            .unwrap();
+        symlink(&target, first.join("pkg/link")).unwrap();
         settled(&first);
         let second = worktree(scratch.path(), "two", source.path());
         symlink(scratch.path().join("target"), second.join("pkg/link")).unwrap();

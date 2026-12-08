@@ -142,12 +142,17 @@ mod tests {
         harness
     }
 
+    /// Writes `text` old enough for a clean stamp to record it.
+    fn write_settled(harness: &Harness, path: &str, text: &str) {
+        dx_test_scratch::write_settled(&harness.workspace, path, text).expect("write");
+    }
+
     #[test]
     fn a_clean_check_is_not_rerun_until_an_input_changes() {
         let harness = module_lock_workspace("generate-clean-stamp", "check", "kept\n");
-        harness.write_source("pkg/BUILD.bazel", "");
-        harness.write_source("pkg/defs.bzl", "");
-        harness.write_source("pkg/a.py", "x = 1\n");
+        write_settled(&harness, "pkg/BUILD.bazel", "");
+        write_settled(&harness, "pkg/defs.bzl", "");
+        write_settled(&harness, "pkg/a.py", "x = 1\n");
         let launches = || harness.build_argv.borrow().len();
         let run = |label: &str| {
             let (code, out, err) = harness.run(&["generate"]);
@@ -167,7 +172,7 @@ mod tests {
             (".bazelversion", "9.4.0\n"),
         ] {
             let before = launches();
-            harness.write_source(path, text);
+            write_settled(&harness, path, text);
             run(path);
             assert!(launches() > before, "{path} reruns generate");
             let settled = launches();
@@ -180,11 +185,11 @@ mod tests {
         }
         let outside = dx_test_scratch::scratch("dx-generate-outside-rc-").expect("scratch");
         let rc = outside.path().join("extra.rc");
-        fs::write(&rc, "build --jobs=1\n").expect("rc");
-        harness.write_source(".bazelrc", &format!("import {}\n", rc.display()));
+        dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=1\n").expect("rc");
+        write_settled(&harness, ".bazelrc", &format!("import {}\n", rc.display()));
         run("import");
         let imported = launches();
-        fs::write(&rc, "build --jobs=2\n").expect("rc");
+        dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=2\n").expect("rc");
         run("outside rc");
         assert!(
             launches() > imported,
@@ -206,8 +211,8 @@ mod tests {
     #[test]
     fn a_rust_comment_edit_skips_generate_and_other_edits_skip_only_the_module_check() {
         let harness = module_lock_workspace("generate-fact-stamp", "check", "kept\n");
-        harness.write_source("pkg/BUILD.bazel", "");
-        harness.write_source("pkg/lib.rs", "use serde::Serialize;\nfn f() {}\n");
+        write_settled(&harness, "pkg/BUILD.bazel", "");
+        write_settled(&harness, "pkg/lib.rs", "use serde::Serialize;\nfn f() {}\n");
         let run = |label: &str| {
             let (code, out, err) = harness.run(&["generate"]);
             assert_eq!(code, 0i32, "{label}: {out}{err}");
@@ -216,7 +221,8 @@ mod tests {
         let (first, first_mods) = run("first");
         assert!(first_mods > 0, "the first check reads the module graph");
 
-        harness.write_source(
+        write_settled(
+            &harness,
             "pkg/lib.rs",
             "// note\nuse serde::Serialize;\nfn f() {} /* x */\n",
         );
@@ -233,7 +239,7 @@ mod tests {
             ("pkg/a.py", "x = 1\n"),
         ] {
             let (before, before_mods) = run("before");
-            harness.write_source(path, text);
+            write_settled(&harness, path, text);
             let (after, after_mods) = run(path);
             assert!(after > before, "{path} reruns generate");
             assert_eq!(after_mods, before_mods, "{path} keeps the module check");
@@ -246,7 +252,7 @@ mod tests {
             ("pkg/Cargo.toml", "[package]\n"),
         ] {
             let (_, before_mods) = run("before");
-            harness.write_source(path, text);
+            write_settled(&harness, path, text);
             let (_, after_mods) = run(path);
             assert!(after_mods > before_mods, "{path} reruns the module check");
         }

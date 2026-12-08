@@ -8,6 +8,7 @@ load("//python:defs.bzl", "python_test")
 load("//python/private:defs.bzl", "python_main", "python_main_rejection", "python_test_rejection")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load(":exec_python_version_tests.bzl", "exec_python_version_test", "exec_tool", "python_version_probe")
 load(":runtime_tests.bzl", "python_runtime_unit_tests")
 load(":sdist_cargo_vendor.bzl", "parse_cargo_lock", "parse_uv_lock_sdist")
 load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "soabi_test")
@@ -133,6 +134,7 @@ real_source_target(
         "sdist_cargo_vendor.bzl",
         "sdist_cargo_vendor_extension.bzl",
         "soabi_tests.bzl",
+        "exec_python_version_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
@@ -363,4 +365,21 @@ dx_wrapper_contract_tests(
         "library": "//python/tests/fixtures/hello:hello_lib",
         "test": "//python/tests/fixtures/hello:hello_test",
     },
+)
+
+python_version_probe(
+    name = "python_version_probe",
+    testonly = True,
+)
+
+exec_tool(
+    name = "python_version_exec_tool",
+    testonly = True,
+    tool = ":python_version_probe",
+)
+
+exec_python_version_test(
+    name = "exec_python_version_test",
+    size = "small",
+    target_under_test = ":python_version_exec_tool",
 )

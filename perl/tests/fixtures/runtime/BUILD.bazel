@@ -20,8 +20,15 @@ perl_binary(
 perl_test(
     name = "probe_test",
     srcs = ["t/probe.t"],
-    data = ["data.txt"],
-    env = {"DATA_FILE": "$(rlocationpath data.txt)"},
+    data = [
+        "data.txt",
+        "@rules_perl//perl:current_toolchain",
+    ],
+    env = {
+        "DATA_FILE": "$(rlocationpath data.txt)",
+        "TOOLCHAIN_PERL": "$(PERL_RLOCATIONPATH)",
+    },
+    toolchains = ["@rules_perl//perl:current_toolchain"],
     deps = [
         ":dx_probe",
         "@rules_perl//perl/runfiles",

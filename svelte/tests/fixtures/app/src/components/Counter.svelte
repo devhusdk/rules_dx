@@ -5,7 +5,7 @@
     start,
     onchange,
   }: { start: number; onchange: (value: number) => void } = $props();
-  let count = $state(start);
+  let count = $derived(start);
   let label = $derived(`Count: ${count}`);
 
   function increment(): void {

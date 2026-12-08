@@ -12,7 +12,7 @@ tsc_framework_cases(
     srcs = {
         "bad": "bad.vue",
         "broken": "broken.vue",
-        "clean": "clean.vue",
+        "clean": "CleanDouble.vue",
     },
     diagnostics = {
         "bad": """bad.vue(2,18): error TS2305: Module '"./lib.js"' has no exported member 'missing'.
@@ -37,7 +37,7 @@ vue_library(
     name = "ambient",
     testonly = True,
     srcs = [
-        "ambient.vue",
+        "AmbientLogo.vue",
         "env.d.ts",
     ],
 )

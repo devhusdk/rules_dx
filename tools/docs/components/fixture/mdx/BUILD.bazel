@@ -22,10 +22,18 @@ js_library(
     srcs = ["tsconfig.json"],
 )
 
+js_library(
+    name = "side_effect",
+    srcs = ["side_effect.mjs"],
+)
+
 mdx_library(
     name = "ui_library",
     srcs = glob(["src/*.mdx"]),
-    deps = [":tsconfig"],
+    deps = [
+        ":side_effect",
+        ":tsconfig",
+    ],
 )
 
 exports_files(["src/Intro.mdx"])

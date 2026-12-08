@@ -15,9 +15,11 @@ export const limit = 10
  * @param {string} name Who to greet.
  * @returns {string}
  */
-export function greet(name) {
+export function greet(/** @type {string} */ name) {
   return "hi " + name
 }
+
+{/** @typedef {{ title: string, size: number }} Props */}
 
 Hello {props.title}.
 

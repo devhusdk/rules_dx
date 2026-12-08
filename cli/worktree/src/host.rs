@@ -1738,11 +1738,6 @@ mod tests {
     use std::process::Stdio;
     use std::time;
 
-    /// An absolute path below the filesystem root in the form `resolved` returns, so Windows drive prefixes compare equal.
-    fn rooted(path: &str) -> PathBuf {
-        resolved(Path::new("/")).join(path.trim_start_matches('/'))
-    }
-
     #[cfg(target_os = "linux")]
     const OWN: ProcOwner = ProcOwner {
         uid: 1000,
@@ -1791,6 +1786,11 @@ mod tests {
             self.mount(&dir, "rw");
             dir
         }
+    }
+
+    /// An absolute path below the filesystem root in the form `resolved` returns, so Windows drive prefixes compare equal.
+    fn rooted(path: &str) -> PathBuf {
+        resolved(Path::new("/")).join(path.trim_start_matches('/'))
     }
 
     #[test]

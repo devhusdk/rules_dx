@@ -29,7 +29,8 @@ js_library(
 
 mdx_library(
     name = "ui_library",
-    srcs = glob(["src/*.mdx"]) + ["node_fs.d.ts"],
+    srcs = glob(["src/*.mdx"]),
+    types = ["node_fs.d.ts"],
     deps = [
         ":side_effect",
         ":tsconfig",

@@ -301,7 +301,6 @@ func addMember(tree *treesitter.Tree, into map[string][]string, imports map[stri
 		tree.Walk(n, func(t *treesitter.Node) bool {
 			switch tree.Type(t) {
 			case "modifiers", "parameter_modifiers", "annotation":
-				// An annotation is not part of the type a caller sees, so it never needs the annotation's jar.
 				return false
 			case "user_type":
 				if fqn := importedType(tree, t, imports); fqn != "" {

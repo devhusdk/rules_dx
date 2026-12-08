@@ -1375,7 +1375,7 @@ fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     } = env;
     let graph_memo = MemoizedGraphQuery::new(query_runner);
     let fix_apply = request.applies();
-    // A run that applies writes files mid-phase (gazelle's BUILD files), so it lists afresh.
+    // An applying run writes files mid-phase.
     let _files = (!fix_apply).then(FileSnapshot::begin);
     let base = Base {
         actions,

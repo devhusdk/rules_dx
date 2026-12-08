@@ -142,9 +142,6 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-# The clang driver links every MinGW DLL and executable with -lmingw32,
-# -lmingwex and -lmoldname, so the CRT search directory must hold those
-# archives under their upstream names.
 cc_shared_library(
     name = "mingw_coff_dll",
     testonly = True,

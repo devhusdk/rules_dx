@@ -128,8 +128,14 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
             "bazel query found no {package} rule in the {named} consumer"
         );
     }
-    let (check, docs) = guard_aspects(&dx_adopt::file_extensions(case.root()));
-    write_guard_packages(&case, &check, &docs, &targets, &target_roots);
+    let (check, docs) = guard_aspects(
+        &runfile("DX_GUARD_INPUTS"),
+        &dx_adopt::file_extensions(case.root()),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let check_labels: Vec<&str> = check.iter().map(String::as_str).collect();
+    let docs_labels: Vec<&str> = docs.iter().map(String::as_str).collect();
+    write_guard_packages(&case, &check_labels, &docs_labels, &targets, &target_roots);
     let query = format!("deps({})", roots.join(" + "));
     let run = cquery(&case, "--output=label_kind", &query);
     assert!(run.status.success(), "bazel cquery: {}", run.combined());

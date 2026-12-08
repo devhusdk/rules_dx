@@ -3,8 +3,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_plan::args::Command;
-use dx_plan::plan::registry::{Consumer, aspects_for};
+use serde_json::Value;
 use std::io::Result as IoResult;
 use std::path::Path;
 
@@ -279,20 +278,47 @@ pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Guard aspects.
+/// The `check` and `docs` aspects of a `guard_inputs` table that `marks` select.
+///
+/// # Errors
+///
+/// Returns `Err` when `table` is not a `guard_inputs` table.
 #[inline]
-#[must_use]
-pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&'static str>) {
-    let consumer = Consumer { extensions };
-    let mut check: Vec<&'static str> = Vec::new();
-    for command in [Command::Format, Command::Lint, Command::Typecheck] {
-        for aspect in aspects_for(command, consumer) {
-            if !check.contains(&aspect) {
-                check.push(aspect);
+pub fn guard_aspects(
+    table: &str,
+    marks: &BTreeSet<String>,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let json: Value =
+        serde_json::from_str(table).map_err(|error| format!("guard inputs: {error}"))?;
+    let pick = |key: &str| -> Result<Vec<String>, String> {
+        let entries = json
+            .get(key)
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("guard inputs: no `{key}` list"))?;
+        let mut picked = Vec::new();
+        for entry in entries {
+            let aspect = entry
+                .get("aspect")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("guard inputs: a `{key}` entry has no aspect"))?;
+            let requires = entry
+                .get("requires")
+                .and_then(Value::as_array)
+                .ok_or_else(|| format!("guard inputs: {aspect} has no `requires` list"))?;
+            let met = |options: &Value| {
+                options.as_array().is_some_and(|list| {
+                    list.iter()
+                        .filter_map(Value::as_str)
+                        .any(|mark| marks.contains(mark))
+                })
+            };
+            if requires.iter().all(met) {
+                picked.push(aspect.to_owned());
             }
         }
-    }
-    (check, aspects_for(Command::Docs, consumer))
+        Ok(picked)
+    };
+    Ok((pick("check")?, pick("docs")?))
 }
 
 /// Java binary only.
@@ -754,14 +780,52 @@ mod tests {
     }
 
     #[test]
+    fn guard_aspects_need_one_mark_of_every_required_set() {
+        let table = r#"{"check": [
+            {"aspect": "both", "requires": [[".a"], ["tool:b"]]},
+            {"aspect": "always", "requires": []},
+            {"aspect": "never", "requires": [[]]}
+        ], "docs": [{"aspect": "docs", "requires": [[".a", ".c"]]}]}"#;
+        let picked = |given: &[&str]| {
+            let marks = given.iter().map(|mark| (*mark).to_owned()).collect();
+            guard_aspects(table, &marks).expect("guard inputs table")
+        };
+        assert_eq!(
+            picked(&[".a"]),
+            (vec!["always".to_owned()], vec!["docs".to_owned()])
+        );
+        assert_eq!(
+            picked(&[".a", "tool:b"]).0,
+            ["both".to_owned(), "always".to_owned()]
+        );
+        assert_eq!(picked(&[".c"]).1, ["docs".to_owned()]);
+        assert_eq!(
+            guard_aspects("{}", &BTreeSet::new()),
+            Err("guard inputs: no `check` list".to_owned())
+        );
+    }
+
+    #[test]
     fn guard_aspects_follow_the_consumer_languages() {
+        let key = dx_testing::env_text("DX_GUARD_INPUTS");
+        let path = dx_testing::rlocation(key.trim()).expect("guard inputs runfile");
+        let table = dx_testing::read_text(&path);
+        let aspects =
+            |marks: &BTreeSet<String>| guard_aspects(&table, marks).expect("guard inputs table");
         let go = BTreeSet::from([".go".to_owned()]);
-        let (check, docs) = guard_aspects(&go);
-        assert!(check.contains(&"go/private/quality:go.bzl%real_go_lint_aspect"));
-        assert!(docs.contains(&"tools/docs/go:aspect.bzl%real_go_docs_aspect"));
+        let (check, docs) = aspects(&go);
+        assert!(
+            check
+                .iter()
+                .any(|label| label == "go/private/quality:go.bzl%real_go_lint_aspect")
+        );
+        assert!(
+            docs.iter()
+                .any(|label| label == "tools/docs/go:aspect.bzl%real_go_docs_aspect")
+        );
         assert!(!check.iter().chain(&docs).any(|label| label.contains("jvm")));
         let java = BTreeSet::from([".java".to_owned()]);
-        let (check, docs) = guard_aspects(&java);
+        let (check, docs) = aspects(&java);
         assert!(
             check
                 .iter()
@@ -782,7 +846,7 @@ mod tests {
                 .any(|label| label.starts_with("kotlin/private/quality"))
         );
         let kotlin = BTreeSet::from([".kt".to_owned()]);
-        let (check, _) = guard_aspects(&kotlin);
+        let (check, _) = aspects(&kotlin);
         assert!(
             check
                 .iter()

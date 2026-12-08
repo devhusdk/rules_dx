@@ -1,5 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
@@ -22,7 +24,7 @@ rust_library(
     deps = [
         "//cli/archive:dx_archive",
         "//cli/families:dx_families",
-        "//cli/plan:dx_plan",
+        "@crates//:serde_json",
     ],
 )
 
@@ -38,13 +40,36 @@ rust_binary(
     ],
 )
 
+rust_binary(
+    name = "guard_inputs_tool",
+    testonly = True,
+    srcs = ["guard_inputs.rs"],
+    crate_root = "guard_inputs.rs",
+    deps = [
+        "//cli/plan:dx_plan",
+        "@crates//:serde_json",
+    ],
+)
+
+run_binary(
+    name = "guard_inputs",
+    testonly = True,
+    outs = ["generated/guard_inputs.json"],
+    args = ["$(execpath generated/guard_inputs.json)"],
+    tool = ":guard_inputs_tool",
+)
+
 run_binary(
     name = "check_tools_generated",
     testonly = True,
-    srcs = ["//core/quality/testdata:aspect_tools"],
+    srcs = [
+        ":guard_inputs",
+        "//core/quality/testdata:aspect_tools",
+    ],
     outs = ["generated/check_tools.txt"],
     args = [
         "$(execpath //core/quality/testdata:aspect_tools)",
+        "$(execpath :guard_inputs)",
         "$(execpath generated/check_tools.txt)",
     ],
     tool = ":check_tools",
@@ -61,13 +86,15 @@ rust_test(
     size = "small",
     compile_data = ["prebuilt_guard_allowlist.txt"],
     crate = ":prebuilt_guard",
+    data = [":guard_inputs"],
+    env = {"DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)"},
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_library(
     name = "consumer_network",
     testonly = True,
     srcs = [
-        "cold_start_test.rs",
         "consumer_network.rs",
         "prebuilt_guard_test.rs",
     ],
@@ -92,6 +119,12 @@ rust_test(
     name = "consumer_network_lib_test",
     size = "small",
     crate = ":consumer_network",
+)
+
+rust_test(
+    name = "cold_start_test",
+    size = "small",
+    srcs = ["cold_start_test.rs"],
     data = COLD_START_LISTS + [
         "//core/modules:cold_start_byte_budget.json",
     ],
@@ -99,6 +132,7 @@ rust_test(
         "DX_COLD_START_BYTE_BUDGET": "$(rlocationpath //core/modules:cold_start_byte_budget.json)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
     },
+    deps = ["//tools/testing:dx_testing"],
 )
 
 analysis_srcs(
@@ -109,6 +143,7 @@ analysis_srcs(
 
 PREBUILT_GUARD_DATA = [
     "prebuilt_guard_allowlist.txt",
+    ":guard_inputs",
     ":guard_module_srcs",
     "//cli/prebuilt:dx_hub_targets",
     "//cli/prebuilt:go_hub_targets",
@@ -120,6 +155,7 @@ PREBUILT_GUARD_DATA = [
 
 PREBUILT_GUARD_ENV = {
     "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
+    "DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
     "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",
@@ -166,4 +202,28 @@ real_source_target(
         "fixtures.bzl",
     ],
     tags = ["corpus"],
+)
+
+PREBUILT_GUARD_TESTS = [
+    "//tools/testing/consumer:go_prebuilt_guard_test",
+    "//tools/testing/consumer:java_prebuilt_guard_test",
+    "//tools/testing/consumer:rust_prebuilt_guard_test",
+]
+
+genquery(
+    name = "prebuilt_guard_plan_deps",
+    expression = "kind('_rust_forward rule|rust_library rule', rdeps(deps(set(%s)), //cli/plan:dx_plan)) except //cli/plan:dx_plan" % " ".join(PREBUILT_GUARD_TESTS),
+    scope = PREBUILT_GUARD_TESTS,
+)
+
+write_file(
+    name = "no_plan_deps",
+    out = "no_plan_deps.txt",
+    content = [],
+)
+
+diff_test(
+    name = "prebuilt_guard_plan_deps_test",
+    file1 = ":prebuilt_guard_plan_deps",
+    file2 = ":no_plan_deps",
 )

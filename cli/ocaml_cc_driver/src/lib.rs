@@ -6,6 +6,9 @@
 
 extern crate alloc;
 
+mod compile;
+#[cfg(test)]
+mod compile_tests;
 mod driver;
 #[cfg(test)]
 mod driver_tests;
@@ -22,17 +25,21 @@ use std::path::Path;
 /// Implements is driver.
 #[inline]
 pub fn is_driver(argv0: &OsStr) -> bool {
-    Path::new(argv0)
-        .file_stem()
-        .and_then(OsStr::to_str)
-        .and_then(|stem| stem.strip_prefix(driver::PREFIX))
-        .is_some_and(|tool| driver::TOOLS.contains(&tool))
+    compile::is_compile(argv0)
+        || Path::new(argv0)
+            .file_stem()
+            .and_then(OsStr::to_str)
+            .and_then(|stem| stem.strip_prefix(driver::PREFIX))
+            .is_some_and(|tool| driver::TOOLS.contains(&tool))
 }
 
 #[must_use]
 /// Implements run tool.
 #[inline]
 pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
+    if compile::is_compile(argv0) {
+        return exit_code(compile::run(args));
+    }
     exit_code(driver::run(argv0, args))
 }
 

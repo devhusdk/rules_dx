@@ -7,6 +7,7 @@ package(default_visibility = ["//visibility:public"])
 rust_library(
     name = "ocaml_cc_driver",
     srcs = [
+        "src/compile.rs",
         "src/driver.rs",
         "src/dune.rs",
         "src/lib.rs",
@@ -32,6 +33,8 @@ rust_test(
     name = "ocaml_cc_driver_test",
     size = "small",
     srcs = [
+        "src/compile.rs",
+        "src/compile_tests.rs",
         "src/driver.rs",
         "src/driver_tests.rs",
         "src/dune.rs",

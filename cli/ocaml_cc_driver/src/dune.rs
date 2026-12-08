@@ -226,7 +226,7 @@ pub(crate) fn expand_root(
         .collect()
 }
 
-fn encode_prefix(path: &Path) -> String {
+pub(crate) fn encode_prefix(path: &Path) -> String {
     path.to_string_lossy()
         .replace('%', "%#")
         .replace('=', "%+")

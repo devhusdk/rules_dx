@@ -75,13 +75,19 @@ def cc_drivers(ctx):
         links.append(link)
     return links
 
+def _compile_launcher(ctx):
+    """Links dx as the program every compile action runs; it maps the sandbox directory out of the outputs."""
+    launcher = ctx.actions.declare_file(ctx.label.name + "_cc/dx-ocaml-compile")
+    ctx.actions.symlink(output = launcher, target_file = ctx.executable._dx, is_executable = True)
+    return launcher
+
 def _compiler_lib(ctx):
     return ctx.file.compiler.dirname.rpartition("/")[0] + "/lib"
 
 def _compiler_stdlib(ctx):
     return _compiler_lib(ctx) + "/ocaml"
 
-def _native_fields(ctx):
+def _native_fields(ctx, base):
     cc = find_cc_toolchain(ctx)
     features = cc_common.configure_features(
         ctx = ctx,
@@ -91,37 +97,43 @@ def _native_fields(ctx):
     )
     tool = lambda action: cc_common.get_tool_for_action(feature_configuration = features, action_name = action)
     drivers = cc_drivers(ctx)
-    return {
-        "cc_files": depset(drivers + [ctx.executable._dx] + ctx.files.stdlib + ctx.files.runtime_libs, transitive = [cc.all_files]),
-        "cc_link_env_vars": native_cc_env(
-            cc = tool(ACTION_NAMES.c_compile),
-            assembler = tool(ACTION_NAMES.assemble),
-            linker = tool(ACTION_NAMES.cpp_link_executable),
-            archiver = tool(ACTION_NAMES.cpp_link_static_library),
-            path = drivers[0].dirname,
-            macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]),
-            lib = _compiler_lib(ctx),
-            stdlib = _compiler_stdlib(ctx),
-            link_env = cc_common.get_environment_variables(
-                feature_configuration = features,
-                action_name = ACTION_NAMES.cpp_link_executable,
-                variables = cc_common.empty_variables(),
-            ),
+    env = dict(base["cc_link_env_vars"])
+    env["DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP"] = "1"
+    env.update(native_cc_env(
+        cc = tool(ACTION_NAMES.c_compile),
+        assembler = tool(ACTION_NAMES.assemble),
+        linker = tool(ACTION_NAMES.cpp_link_executable),
+        archiver = tool(ACTION_NAMES.cpp_link_static_library),
+        path = drivers[0].dirname,
+        macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]),
+        lib = _compiler_lib(ctx),
+        stdlib = _compiler_stdlib(ctx),
+        link_env = cc_common.get_environment_variables(
+            feature_configuration = features,
+            action_name = ACTION_NAMES.cpp_link_executable,
+            variables = cc_common.empty_variables(),
         ),
+    ))
+    return {
+        "cc_files": depset(drivers, transitive = [base["cc_files"], cc.all_files]),
+        "cc_link_env_vars": env,
         "cc_toolchain": "clang",
     }
 
 def _dx_ocaml_toolchain_impl(ctx):
     upstream = ctx.attr.adapter[platform_common.ToolchainInfo]
+    launcher = _compile_launcher(ctx)
     extra = {
-        "cc_files": depset(ctx.files.stdlib + ctx.files.runtime_libs),
-        "cc_link_env_vars": {"OCAMLLIB": _compiler_stdlib(ctx)},
+        "cc_files": depset([launcher, ctx.executable._dx, ctx.file.compiler] + ctx.files.stdlib + ctx.files.runtime_libs),
+        "cc_link_env_vars": {"DX_OCAML_COMPILER": ctx.file.compiler.path, "OCAMLLIB": _compiler_stdlib(ctx)},
+        "compiler": launcher,
         "dllibs": ctx.files.dllibs,
         "dllibs_path": ctx.files.dllibs[0].dirname,
+        "sigcompiler": launcher,
         "vmruntime": ctx.executable.vmruntime,
     }
     if ctx.attr.native:
-        extra.update(_native_fields(ctx))
+        extra.update(_native_fields(ctx, extra))
     return [platform_common.ToolchainInfo(**toolchain_fields(upstream, extra))]
 
 dx_ocaml_toolchain = rule(

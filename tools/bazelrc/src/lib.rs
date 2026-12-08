@@ -323,6 +323,21 @@ const RESOURCE_FLAGS: [Flag; 19] = [
     ),
 ];
 
+const SANDBOX_FLAGS: [Flag; 3] = [
+    (
+        "build:linux --experimental_inmemory_sandbox_stashes",
+        "On Linux, keep reusable sandboxes in server memory instead of on disk.",
+    ),
+    (
+        "build:macos --experimental_inmemory_sandbox_stashes",
+        "On macOS, keep reusable sandboxes in server memory instead of on disk.",
+    ),
+    (
+        "build:ci --noexperimental_inmemory_sandbox_stashes",
+        "Under --config=ci, keep sandboxes on disk, since a macOS runner has 7 GB of memory.",
+    ),
+];
+
 const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     (
         "common:linux --experimental_output_paths=strip",
@@ -438,7 +453,12 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
     ),
     (
         "Performance: build speed and the dx compilation configs.",
-        &[&BUILD_PROFILES, &OUTPUT_PATH_FLAGS, &CI_PERFORMANCE_FLAGS],
+        &[
+            &BUILD_PROFILES,
+            &SANDBOX_FLAGS,
+            &OUTPUT_PATH_FLAGS,
+            &CI_PERFORMANCE_FLAGS,
+        ],
     ),
     (
         "Resources: memory, CPU and cache limits for the host.",

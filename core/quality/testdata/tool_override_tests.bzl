@@ -843,7 +843,7 @@ def qmlformat_flag_tests(name, subject):
         name = name + "_unset_test",
         size = "small",
         target = _subject(name + "_unset_test_subject", subject, "shared"),
-        expected_failure_substring = "--@rules_dx//config:tool_qmlformat",
+        expected_failure_substring = "set --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback",
     )
     return [
         ":" + name + "_unset_test",
@@ -877,7 +877,7 @@ def tool_override_tests(name, subject):
         name = name + "_rejects_raw_test",
         size = "small",
         target = _subject(name + "_rejects_raw_test_subject", subject, "ruff_raw"),
-        expected_failure_substring = "--@rules_dx//config:tool_ruff names @@//core/quality/testdata:alternate_ruff, which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"@@//core/quality/testdata:alternate_ruff\") from @rules_dx//core/quality:quality_tool.bzl",
+        expected_failure_substring = "--@rules_dx//config:tool_ruff names @@//core/quality/testdata:alternate_ruff, which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"@@//core/quality/testdata:alternate_ruff\") from @rules_dx//core:defs.bzl",
     )
     return [
         ":" + name + "_default_test",

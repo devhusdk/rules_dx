@@ -8,7 +8,7 @@ TOOLS = {
     "luals": {
         "config": real_config_flag("//config:config_luals"),
         "engine": "split",
-        "fallback": "@rules_dx//lua/private/tools:luals",
+        "fallback": "@rules_dx//config:tool_luals_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "lua",

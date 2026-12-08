@@ -24,14 +24,14 @@ _SPLIT_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 _REAL_TOOLCHAIN_FILES = ["clippy_driver", "rustc", "rustfmt"]
 
 _TARGET_TOOL_OWNERS = {
-    "dart": ("dart_library, dart_binary or dart_test", "@rules_dx//dart:defs.bzl", "@rules_dx//dart/private/tools:dart"),
-    "swift_format": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//swift/private/tools:swift_format"),
-    "swift_lint": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//swift/private/tools:swift_format"),
-    "zig_ast_check": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//zig/private/tools:zig"),
-    "zig_fmt": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//zig/private/tools:zig"),
-    "perlcritic": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//perl/private/tools:perlcritic"),
-    "perltidy": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//perl/private/tools:perltidy"),
-    "julia_format": ("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//julia/private/tools:julia_format"),
+    "dart": ("dart_library, dart_binary or dart_test", "@rules_dx//dart:defs.bzl", "@rules_dx//config:tool_dart_fallback"),
+    "swift_format": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_format_fallback"),
+    "swift_lint": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_lint_fallback"),
+    "zig_ast_check": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_ast_check_fallback"),
+    "zig_fmt": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_fmt_fallback"),
+    "perlcritic": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perlcritic_default"),
+    "perltidy": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perltidy_fallback"),
+    "julia_format": ("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//config:tool_julia_format_fallback"),
 }
 
 def _tool_files_to_run(target, binary, tool, what):
@@ -41,8 +41,8 @@ def _tool_files_to_run(target, binary, tool, what):
         return ftr
     if QualityToolsInfo in target and tool in target[QualityToolsInfo].tools:
         return target[QualityToolsInfo].tools[tool]
-    wrappers, defs, tool_label = _TARGET_TOOL_OWNERS[tool]
-    fail(what + ": " + tool + " has no executable; use " + wrappers + " from " + defs + ", or set --@rules_dx//config:tool_" + tool + " to a dx_quality_tool of " + tool_label)
+    wrappers, defs, wrapper = _TARGET_TOOL_OWNERS[tool]
+    fail(what + ": " + tool + " has no executable; use " + wrappers + " from " + defs + ", or set --@rules_dx//config:tool_" + tool + "=" + wrapper)
 
 def real_tool_flag(spec, tool):
     """The name after tool_ of the //config flag a table tool reads."""
@@ -53,7 +53,11 @@ def _tool_binary(cfg, ctx, tool):
     return quality_tool_binary(getattr(ctx.attr, "_" + tool), real_tool_flag(cfg.tools[tool], tool))
 
 def _fallback_error(what, cfg, tool, why):
-    return what + ": " + tool + " " + why + "; set --@rules_dx//config:tool_" + real_tool_flag(cfg.tools[tool], tool) + " to a dx_quality_tool of " + cfg.tools[tool]["fallback"]
+    fallback = cfg.tools[tool]["fallback"]
+    flag = "--@rules_dx//config:tool_" + real_tool_flag(cfg.tools[tool], tool)
+    if fallback.startswith("@"):
+        return what + ": " + tool + " " + why + "; set " + flag + "=" + fallback
+    return what + ": " + tool + " " + why + "; set " + flag + " to a dx_quality_tool of " + fallback
 
 def _unique(items):
     """Returns items without repeats, in first-seen order."""

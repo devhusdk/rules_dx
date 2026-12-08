@@ -7,7 +7,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 TOOLS = {
     "sorbet": {
         "engine": "split",
-        "fallback": "@rules_dx//ruby/private/tools:sorbet",
+        "fallback": "@rules_dx//config:tool_sorbet_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "ruby",

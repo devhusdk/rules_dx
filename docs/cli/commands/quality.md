@@ -227,7 +227,7 @@ Every tool runs from a managed executable. To use your own build, wrap it in a `
 
 ```starlark
 # tools/BUILD.bazel
-load("@rules_dx//core/quality:quality_tool.bzl", "dx_quality_tool")
+load("@rules_dx//core:defs.bzl", "dx_quality_tool")
 
 dx_quality_tool(
     name = "my_tool",
@@ -240,6 +240,8 @@ dx lint -- --@rules_dx//config:tool_<name>=//tools:my_tool
 ```
 
 A flag that names any other target fails analysis and says how to wrap it.
+
+rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
 
 Tools with an override flag: `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `gofumpt`, `gotype`, `qmlformat`, `qmllint`, `julia_format`, `zig_ast_check`, `zig_fmt`, `swift_format`, `swift_lint`, `dart`, `perlcritic`, `perltidy`, `erlfmt`, `elvis`, `dialyzer`, `jet`, `julialint`, `luals`, `phpcs`, `phpstan`, `sorbet`, `mix_format`, `credo`, `ormolu`, `nixfmt`, `flatc`.
 

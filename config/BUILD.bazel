@@ -8,8 +8,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
-load(":tool_defaults.bzl", "TOOL_DEFAULTS")
-load(":tool_flag.bzl", "quality_tool_flag")
+load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -538,20 +537,13 @@ filegroup(
     srcs = [],
 )
 
-quality_tool_flag(
-    name = "tool_ruff",
-    binary = TOOL_DEFAULTS["tool_ruff"],
-)
+quality_tool_flag(name = "tool_ruff")
 
-quality_tool_flag(
-    name = "tool_pydoclint",
-    binary = TOOL_DEFAULTS["tool_pydoclint"],
-)
+quality_tool_flag(name = "tool_pydoclint")
 
-quality_tool_flag(
-    name = "tool_ty",
-    binary = TOOL_DEFAULTS["tool_ty"],
-)
+quality_tool_flag(name = "tool_ty")
+
+quality_tool_fallbacks()
 
 dx_unavailable_tool(
     name = "off_tool_stub",
@@ -564,561 +556,237 @@ dx_quality_tool(
     binary = ":off_tool_stub",
 )
 
-quality_tool_flag(
-    name = "tool_hlint",
-    binary = TOOL_DEFAULTS["tool_hlint"],
-)
+quality_tool_flag(name = "tool_hlint")
 
-quality_tool_flag(
-    name = "tool_weeder",
-    binary = TOOL_DEFAULTS["tool_weeder"],
-)
+quality_tool_flag(name = "tool_weeder")
 
-quality_tool_flag(
-    name = "tool_jet",
-    binary = TOOL_DEFAULTS["tool_jet"],
-)
+quality_tool_flag(name = "tool_jet")
 
-quality_tool_flag(
-    name = "tool_julialint",
-    binary = TOOL_DEFAULTS["tool_julialint"],
-)
+quality_tool_flag(name = "tool_julialint")
 
-quality_tool_flag(
-    name = "tool_luals",
-    binary = TOOL_DEFAULTS["tool_luals"],
-)
+quality_tool_flag(name = "tool_luals")
 
-quality_tool_flag(
-    name = "tool_nixfmt",
-    binary = TOOL_DEFAULTS["tool_nixfmt"],
-)
+quality_tool_flag(name = "tool_nixfmt")
 
-quality_tool_flag(
-    name = "tool_ormolu",
-    binary = TOOL_DEFAULTS["tool_ormolu"],
-)
+quality_tool_flag(name = "tool_ormolu")
 
-quality_tool_flag(
-    name = "tool_pkl",
-    binary = TOOL_DEFAULTS["tool_pkl"],
-)
+quality_tool_flag(name = "tool_pkl")
 
-quality_tool_flag(
-    name = "tool_sorbet",
-    binary = TOOL_DEFAULTS["tool_sorbet"],
-)
+quality_tool_flag(name = "tool_sorbet")
 
-quality_tool_flag(
-    name = "tool_stylua",
-    binary = TOOL_DEFAULTS["tool_stylua"],
-)
+quality_tool_flag(name = "tool_stylua")
 
-quality_tool_flag(
-    name = "tool_gersemi",
-    binary = TOOL_DEFAULTS["tool_gersemi"],
-)
+quality_tool_flag(name = "tool_gersemi")
 
-quality_tool_flag(
-    name = "tool_opa",
-    binary = TOOL_DEFAULTS["tool_opa"],
-)
+quality_tool_flag(name = "tool_opa")
 
-quality_tool_flag(
-    name = "tool_regal",
-    binary = TOOL_DEFAULTS["tool_regal"],
-)
+quality_tool_flag(name = "tool_regal")
 
-quality_tool_flag(
-    name = "tool_actionlint",
-    binary = TOOL_DEFAULTS["tool_actionlint"],
-)
+quality_tool_flag(name = "tool_actionlint")
 
-quality_tool_flag(
-    name = "tool_buildifier",
-    binary = TOOL_DEFAULTS["tool_buildifier"],
-)
+quality_tool_flag(name = "tool_buildifier")
 
-quality_tool_flag(
-    name = "tool_lychee",
-    binary = TOOL_DEFAULTS["tool_lychee"],
-)
+quality_tool_flag(name = "tool_lychee")
 
-quality_tool_flag(
-    name = "tool_markdown_check",
-    binary = TOOL_DEFAULTS["tool_markdown_check"],
-)
+quality_tool_flag(name = "tool_markdown_check")
 
-quality_tool_flag(
-    name = "tool_notebook_outputs",
-    binary = TOOL_DEFAULTS["tool_notebook_outputs"],
-)
+quality_tool_flag(name = "tool_notebook_outputs")
 
-quality_tool_flag(
-    name = "tool_shellcheck",
-    binary = TOOL_DEFAULTS["tool_shellcheck"],
-)
+quality_tool_flag(name = "tool_shellcheck")
 
-quality_tool_flag(
-    name = "tool_taplo",
-    binary = TOOL_DEFAULTS["tool_taplo"],
-)
+quality_tool_flag(name = "tool_taplo")
 
-quality_tool_flag(
-    name = "tool_tombi",
-    binary = TOOL_DEFAULTS["tool_tombi"],
-)
+quality_tool_flag(name = "tool_tombi")
 
-quality_tool_flag(
-    name = "tool_zizmor",
-    binary = TOOL_DEFAULTS["tool_zizmor"],
-)
+quality_tool_flag(name = "tool_zizmor")
 
-quality_tool_flag(
-    name = "tool_hadolint",
-    binary = TOOL_DEFAULTS["tool_hadolint"],
-)
+quality_tool_flag(name = "tool_hadolint")
 
-quality_tool_flag(
-    name = "tool_container_structure_test",
-    binary = TOOL_DEFAULTS["tool_container_structure_test"],
-)
+quality_tool_flag(name = "tool_container_structure_test")
 
-quality_tool_flag(
-    name = "tool_trivy",
-    binary = TOOL_DEFAULTS["tool_trivy"],
-)
+quality_tool_flag(name = "tool_trivy")
 
-quality_tool_flag(
-    name = "tool_helm",
-    binary = TOOL_DEFAULTS["tool_helm"],
-)
+quality_tool_flag(name = "tool_helm")
 
-quality_tool_flag(
-    name = "tool_kubeconform",
-    binary = TOOL_DEFAULTS["tool_kubeconform"],
-)
+quality_tool_flag(name = "tool_kubeconform")
 
-quality_tool_flag(
-    name = "tool_gofumpt",
-    binary = TOOL_DEFAULTS["tool_gofumpt"],
-)
+quality_tool_flag(name = "tool_gofumpt")
 
-quality_tool_flag(
-    name = "tool_modfmt",
-    binary = TOOL_DEFAULTS["tool_modfmt"],
-)
+quality_tool_flag(name = "tool_modfmt")
 
-quality_tool_flag(
-    name = "tool_govet",
-    binary = TOOL_DEFAULTS["tool_govet"],
-)
+quality_tool_flag(name = "tool_govet")
 
-quality_tool_flag(
-    name = "tool_errcheck",
-    binary = TOOL_DEFAULTS["tool_errcheck"],
-)
+quality_tool_flag(name = "tool_errcheck")
 
-quality_tool_flag(
-    name = "tool_staticcheck",
-    binary = TOOL_DEFAULTS["tool_staticcheck"],
-)
+quality_tool_flag(name = "tool_staticcheck")
 
-quality_tool_flag(
-    name = "tool_gotype",
-    binary = TOOL_DEFAULTS["tool_gotype"],
-)
+quality_tool_flag(name = "tool_gotype")
 
-quality_tool_flag(
-    name = "tool_capnp",
-    binary = TOOL_DEFAULTS["tool_capnp"],
-)
+quality_tool_flag(name = "tool_capnp")
 
-quality_tool_flag(
-    name = "tool_flatc",
-    binary = TOOL_DEFAULTS["tool_flatc"],
-)
+quality_tool_flag(name = "tool_flatc")
 
-quality_tool_flag(
-    name = "tool_thrift",
-    binary = TOOL_DEFAULTS["tool_thrift"],
-)
+quality_tool_flag(name = "tool_thrift")
 
-quality_tool_flag(
-    name = "tool_avro",
-    binary = TOOL_DEFAULTS["tool_avro"],
-)
+quality_tool_flag(name = "tool_avro")
 
-quality_tool_flag(
-    name = "tool_terraform",
-    binary = TOOL_DEFAULTS["tool_terraform"],
-)
+quality_tool_flag(name = "tool_terraform")
 
-quality_tool_flag(
-    name = "tool_credo",
-    binary = TOOL_DEFAULTS["tool_credo"],
-)
+quality_tool_flag(name = "tool_credo")
 
-quality_tool_flag(
-    name = "tool_dialyzer",
-    binary = TOOL_DEFAULTS["tool_dialyzer"],
-)
+quality_tool_flag(name = "tool_dialyzer")
 
-quality_tool_flag(
-    name = "tool_elvis",
-    binary = TOOL_DEFAULTS["tool_elvis"],
-)
+quality_tool_flag(name = "tool_elvis")
 
-quality_tool_flag(
-    name = "tool_erlfmt",
-    binary = TOOL_DEFAULTS["tool_erlfmt"],
-)
+quality_tool_flag(name = "tool_erlfmt")
 
-quality_tool_flag(
-    name = "tool_mix_format",
-    binary = TOOL_DEFAULTS["tool_mix_format"],
-)
+quality_tool_flag(name = "tool_mix_format")
 
-quality_tool_flag(
-    name = "tool_qmlformat",
-    binary = TOOL_DEFAULTS["tool_qmlformat"],
-)
+quality_tool_flag(name = "tool_qmlformat")
 
 filegroup(name = "no_qmlformat")
 
-quality_tool_flag(
-    name = "tool_qmllint",
-    binary = TOOL_DEFAULTS["tool_qmllint"],
-)
+quality_tool_flag(name = "tool_qmllint")
 
-quality_tool_flag(
-    name = "tool_swift_format",
-    binary = TOOL_DEFAULTS["tool_swift_format"],
-)
+quality_tool_flag(name = "tool_swift_format")
 
 filegroup(name = "no_swift_format")
 
-quality_tool_flag(
-    name = "tool_swift_lint",
-    binary = TOOL_DEFAULTS["tool_swift_lint"],
-)
+quality_tool_flag(name = "tool_swift_lint")
 
 filegroup(name = "no_swift_lint")
 
-quality_tool_flag(
-    name = "tool_zig_ast_check",
-    binary = TOOL_DEFAULTS["tool_zig_ast_check"],
-)
+quality_tool_flag(name = "tool_zig_ast_check")
 
 filegroup(name = "no_zig_ast_check")
 
-quality_tool_flag(
-    name = "tool_zig_fmt",
-    binary = TOOL_DEFAULTS["tool_zig_fmt"],
-)
+quality_tool_flag(name = "tool_zig_fmt")
 
 filegroup(name = "no_zig_fmt")
 
-quality_tool_flag(
-    name = "tool_dart",
-    binary = TOOL_DEFAULTS["tool_dart"],
-)
+quality_tool_flag(name = "tool_dart")
 
 filegroup(name = "no_dart")
 
-quality_tool_flag(
-    name = "tool_phpcs",
-    binary = TOOL_DEFAULTS["tool_phpcs"],
-)
+quality_tool_flag(name = "tool_phpcs")
 
-quality_tool_flag(
-    name = "tool_phpstan",
-    binary = TOOL_DEFAULTS["tool_phpstan"],
-)
+quality_tool_flag(name = "tool_phpstan")
 
-quality_tool_flag(
-    name = "tool_perlcritic",
-    binary = TOOL_DEFAULTS["tool_perlcritic"],
-)
+quality_tool_flag(name = "tool_perlcritic")
 
-quality_tool_flag(
-    name = "tool_perltidy",
-    binary = TOOL_DEFAULTS["tool_perltidy"],
-)
+quality_tool_flag(name = "tool_perltidy")
 
 filegroup(name = "no_perltidy")
 
-quality_tool_flag(
-    name = "tool_julia_format",
-    binary = TOOL_DEFAULTS["tool_julia_format"],
-)
+quality_tool_flag(name = "tool_julia_format")
 
 filegroup(name = "no_julia_format")
 
-quality_tool_flag(
-    name = "tool_ansible_lint",
-    binary = TOOL_DEFAULTS["tool_ansible_lint"],
-)
+quality_tool_flag(name = "tool_ansible_lint")
 
-quality_tool_flag(
-    name = "tool_bicep",
-    binary = TOOL_DEFAULTS["tool_bicep"],
-)
+quality_tool_flag(name = "tool_bicep")
 
-quality_tool_flag(
-    name = "tool_biome",
-    binary = TOOL_DEFAULTS["tool_biome"],
-)
+quality_tool_flag(name = "tool_biome")
 
-quality_tool_flag(
-    name = "tool_buf",
-    binary = TOOL_DEFAULTS["tool_buf"],
-)
+quality_tool_flag(name = "tool_buf")
 
-quality_tool_flag(
-    name = "tool_cfn_lint",
-    binary = TOOL_DEFAULTS["tool_cfn_lint"],
-)
+quality_tool_flag(name = "tool_cfn_lint")
 
-quality_tool_flag(
-    name = "tool_checkmake",
-    binary = TOOL_DEFAULTS["tool_checkmake"],
-)
+quality_tool_flag(name = "tool_checkmake")
 
-quality_tool_flag(
-    name = "tool_chktex",
-    binary = TOOL_DEFAULTS["tool_chktex"],
-)
+quality_tool_flag(name = "tool_chktex")
 
-quality_tool_flag(
-    name = "tool_clang_format",
-    binary = TOOL_DEFAULTS["tool_clang_format"],
-)
+quality_tool_flag(name = "tool_clang_format")
 
-quality_tool_flag(
-    name = "tool_cmakelint",
-    binary = TOOL_DEFAULTS["tool_cmakelint"],
-)
+quality_tool_flag(name = "tool_cmakelint")
 
-quality_tool_flag(
-    name = "tool_csharpier",
-    binary = TOOL_DEFAULTS["tool_csharpier"],
-)
+quality_tool_flag(name = "tool_csharpier")
 
-quality_tool_flag(
-    name = "tool_cue",
-    binary = TOOL_DEFAULTS["tool_cue"],
-)
+quality_tool_flag(name = "tool_cue")
 
-quality_tool_flag(
-    name = "tool_deadnix",
-    binary = TOOL_DEFAULTS["tool_deadnix"],
-)
+quality_tool_flag(name = "tool_deadnix")
 
-quality_tool_flag(
-    name = "tool_detekt",
-    binary = TOOL_DEFAULTS["tool_detekt"],
-)
+quality_tool_flag(name = "tool_detekt")
 
-quality_tool_flag(
-    name = "tool_djlint",
-    binary = TOOL_DEFAULTS["tool_djlint"],
-)
+quality_tool_flag(name = "tool_djlint")
 
-quality_tool_flag(
-    name = "tool_docstrfmt",
-    binary = TOOL_DEFAULTS["tool_docstrfmt"],
-)
+quality_tool_flag(name = "tool_docstrfmt")
 
-quality_tool_flag(
-    name = "tool_dscanner",
-    binary = TOOL_DEFAULTS["tool_dscanner"],
-)
+quality_tool_flag(name = "tool_dscanner")
 
-quality_tool_flag(
-    name = "tool_eslint",
-    binary = TOOL_DEFAULTS["tool_eslint"],
-)
+quality_tool_flag(name = "tool_eslint")
 
-quality_tool_flag(
-    name = "tool_fantomas",
-    binary = TOOL_DEFAULTS["tool_fantomas"],
-)
+quality_tool_flag(name = "tool_fantomas")
 
-quality_tool_flag(
-    name = "tool_fortitude",
-    binary = TOOL_DEFAULTS["tool_fortitude"],
-)
+quality_tool_flag(name = "tool_fortitude")
 
-quality_tool_flag(
-    name = "tool_fsharplint",
-    binary = TOOL_DEFAULTS["tool_fsharplint"],
-)
+quality_tool_flag(name = "tool_fsharplint")
 
-quality_tool_flag(
-    name = "tool_google_java_format",
-    binary = TOOL_DEFAULTS["tool_google_java_format"],
-)
+quality_tool_flag(name = "tool_google_java_format")
 
-quality_tool_flag(
-    name = "tool_gplint",
-    binary = TOOL_DEFAULTS["tool_gplint"],
-)
+quality_tool_flag(name = "tool_gplint")
 
-quality_tool_flag(
-    name = "tool_graphql_eslint",
-    binary = TOOL_DEFAULTS["tool_graphql_eslint"],
-)
+quality_tool_flag(name = "tool_graphql_eslint")
 
-quality_tool_flag(
-    name = "tool_jsonnet_lint",
-    binary = TOOL_DEFAULTS["tool_jsonnet_lint"],
-)
+quality_tool_flag(name = "tool_jsonnet_lint")
 
-quality_tool_flag(
-    name = "tool_jsonnetfmt",
-    binary = TOOL_DEFAULTS["tool_jsonnetfmt"],
-)
+quality_tool_flag(name = "tool_jsonnetfmt")
 
-quality_tool_flag(
-    name = "tool_keep_sorted",
-    binary = TOOL_DEFAULTS["tool_keep_sorted"],
-)
+quality_tool_flag(name = "tool_keep_sorted")
 
-quality_tool_flag(
-    name = "tool_ktfmt",
-    binary = TOOL_DEFAULTS["tool_ktfmt"],
-)
+quality_tool_flag(name = "tool_ktfmt")
 
-quality_tool_flag(
-    name = "tool_latexindent",
-    binary = TOOL_DEFAULTS["tool_latexindent"],
-)
+quality_tool_flag(name = "tool_latexindent")
 
-quality_tool_flag(
-    name = "tool_mbake",
-    binary = TOOL_DEFAULTS["tool_mbake"],
-)
+quality_tool_flag(name = "tool_mbake")
 
-quality_tool_flag(
-    name = "tool_pkl_lsp",
-    binary = TOOL_DEFAULTS["tool_pkl_lsp"],
-)
+quality_tool_flag(name = "tool_pkl_lsp")
 
-quality_tool_flag(
-    name = "tool_pmd",
-    binary = TOOL_DEFAULTS["tool_pmd"],
-)
+quality_tool_flag(name = "tool_pmd")
 
-quality_tool_flag(
-    name = "tool_prettier",
-    binary = TOOL_DEFAULTS["tool_prettier"],
-)
+quality_tool_flag(name = "tool_prettier")
 
-quality_tool_flag(
-    name = "tool_psscriptanalyzer",
-    binary = TOOL_DEFAULTS["tool_psscriptanalyzer"],
-)
+quality_tool_flag(name = "tool_psscriptanalyzer")
 
-quality_tool_flag(
-    name = "tool_redocly",
-    binary = TOOL_DEFAULTS["tool_redocly"],
-)
+quality_tool_flag(name = "tool_redocly")
 
-quality_tool_flag(
-    name = "tool_remark",
-    binary = TOOL_DEFAULTS["tool_remark"],
-)
+quality_tool_flag(name = "tool_remark")
 
-quality_tool_flag(
-    name = "tool_rubocop",
-    binary = TOOL_DEFAULTS["tool_rubocop"],
-)
+quality_tool_flag(name = "tool_rubocop")
 
-quality_tool_flag(
-    name = "tool_scalafix",
-    binary = TOOL_DEFAULTS["tool_scalafix"],
-)
+quality_tool_flag(name = "tool_scalafix")
 
-quality_tool_flag(
-    name = "tool_scalafmt",
-    binary = TOOL_DEFAULTS["tool_scalafmt"],
-)
+quality_tool_flag(name = "tool_scalafmt")
 
-quality_tool_flag(
-    name = "tool_selene",
-    binary = TOOL_DEFAULTS["tool_selene"],
-)
+quality_tool_flag(name = "tool_selene")
 
-quality_tool_flag(
-    name = "tool_shfmt",
-    binary = TOOL_DEFAULTS["tool_shfmt"],
-)
+quality_tool_flag(name = "tool_shfmt")
 
-quality_tool_flag(
-    name = "tool_spotbugs",
-    binary = TOOL_DEFAULTS["tool_spotbugs"],
-)
+quality_tool_flag(name = "tool_spotbugs")
 
-quality_tool_flag(
-    name = "tool_sqlfluff",
-    binary = TOOL_DEFAULTS["tool_sqlfluff"],
-)
+quality_tool_flag(name = "tool_sqlfluff")
 
-quality_tool_flag(
-    name = "tool_stylelint",
-    binary = TOOL_DEFAULTS["tool_stylelint"],
-)
+quality_tool_flag(name = "tool_stylelint")
 
-quality_tool_flag(
-    name = "tool_tflint",
-    binary = TOOL_DEFAULTS["tool_tflint"],
-)
+quality_tool_flag(name = "tool_tflint")
 
-quality_tool_flag(
-    name = "tool_tinymist",
-    binary = TOOL_DEFAULTS["tool_tinymist"],
-)
+quality_tool_flag(name = "tool_tinymist")
 
-quality_tool_flag(
-    name = "tool_topiary",
-    binary = TOOL_DEFAULTS["tool_topiary"],
-)
+quality_tool_flag(name = "tool_topiary")
 
-quality_tool_flag(
-    name = "tool_typos",
-    binary = TOOL_DEFAULTS["tool_typos"],
-)
+quality_tool_flag(name = "tool_typos")
 
-quality_tool_flag(
-    name = "tool_typstyle",
-    binary = TOOL_DEFAULTS["tool_typstyle"],
-)
+quality_tool_flag(name = "tool_typstyle")
 
-quality_tool_flag(
-    name = "tool_vale",
-    binary = TOOL_DEFAULTS["tool_vale"],
-)
+quality_tool_flag(name = "tool_vale")
 
-quality_tool_flag(
-    name = "tool_xml_check",
-    binary = TOOL_DEFAULTS["tool_xml_check"],
-)
+quality_tool_flag(name = "tool_xml_check")
 
-quality_tool_flag(
-    name = "tool_yamlfmt",
-    binary = TOOL_DEFAULTS["tool_yamlfmt"],
-)
+quality_tool_flag(name = "tool_yamlfmt")
 
-quality_tool_flag(
-    name = "tool_yamllint",
-    binary = TOOL_DEFAULTS["tool_yamllint"],
-)
+quality_tool_flag(name = "tool_yamllint")
 
-quality_tool_flag(
-    name = "tool_zanuda",
-    binary = TOOL_DEFAULTS["tool_zanuda"],
-)
+quality_tool_flag(name = "tool_zanuda")
 
 alias(
     name = "clippy_output_diagnostics",

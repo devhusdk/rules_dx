@@ -11,14 +11,14 @@ TOOLS = {
     "credo": {
         "config": real_config_flag("//config:config_credo"),
         "engine": "split",
-        "fallback": "@rules_dx//elixir/private/tools:credo",
+        "fallback": "@rules_dx//config:tool_credo_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",
     },
     "dialyzer": {
         "engine": "split",
-        "fallback": "@rules_dx//erlang/private/tools:dialyzer",
+        "fallback": "@rules_dx//config:tool_dialyzer_default",
         "kind": "setting",
         "reads_staged_names": True,
         "resources": "heavy",
@@ -35,7 +35,7 @@ TOOLS = {
     "elvis": {
         "config": real_config_flag("//config:config_elvis"),
         "engine": "split",
-        "fallback": "@rules_dx//erlang/private/tools:elvis",
+        "fallback": "@rules_dx//config:tool_elvis_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
@@ -48,7 +48,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "erlfmt": {
-        "fallback": "@rules_dx//erlang/private/tools:erlfmt",
+        "fallback": "@rules_dx//config:tool_erlfmt_default",
         "engine": "split",
         "kind": "setting",
         "resources": "medium",
@@ -56,7 +56,7 @@ TOOLS = {
     },
     "mix_format": {
         "config": real_config_flag("//config:config_mix_format"),
-        "fallback": "@rules_dx//elixir/private/tools:mix_format",
+        "fallback": "@rules_dx//config:tool_mix_format_default",
         "engine": "split",
         "kind": "setting",
         "resources": "medium",
@@ -115,7 +115,7 @@ def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
         return without(resolved, "dialyzer")
     tool_target = quality_tool_binary(ctx.attr._dialyzer, "dialyzer")
     if DialyzerToolInfo not in tool_target:
-        fail(what + ": dialyzer needs PLTs; set --@rules_dx//config:tool_dialyzer to a dx_quality_tool of @rules_dx//erlang/private/tools:dialyzer")
+        fail(what + ": dialyzer needs PLTs; set --@rules_dx//config:tool_dialyzer=@rules_dx//config:tool_dialyzer_default")
 
     plts = []
     seen_plts = {}

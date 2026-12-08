@@ -3187,6 +3187,25 @@
       {
         "attrs": [
           {
+            "default": "",
+            "mandatory": true,
+            "name": "binary",
+            "type": "LABEL"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name",
+            "type": "NAME"
+          }
+        ],
+        "executable": false,
+        "name": "dx_quality_tool",
+        "test": false
+      },
+      {
+        "attrs": [
+          {
             "default": "False",
             "mandatory": false,
             "name": "allow_generated",

@@ -84,6 +84,10 @@ load(
     _zizmor_config = "zizmor_config",
 )
 load(
+    "//core/quality:quality_tool.bzl",
+    _dx_quality_tool = "dx_quality_tool",
+)
+load(
     "//core/quality:source_libraries.bzl",
     _cue_library = "cue_library",
     _gherkin_library = "gherkin_library",
@@ -135,6 +139,7 @@ docs_site = _docs_site
 docstrfmt_config = _docstrfmt_config
 dscanner_config = _dscanner_config
 dx_generated_policy = _dx_generated_policy
+dx_quality_tool = _dx_quality_tool
 elvis_config = _elvis_config
 errcheck_config = _errcheck_config
 eslint_config = _eslint_config

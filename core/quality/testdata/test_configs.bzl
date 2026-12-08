@@ -14,27 +14,21 @@ _TESTDATA = "//core/quality/testdata:"
 
 QUALITY_TOOL_WRAPPERS = {
     "alternate_ruff_tool": ":alternate_ruff",
-    "dart_tool": "//dart/private/tools:dart",
     "errcheck_as_govet_tool": "//go/private/tools/analysis/dx_go:dx_errcheck",
-    "julia_format_tool": "//julia/private/tools:julia_format",
     "no_ruff_tool": ":no_ruff",
-    "perltidy_tool": "//perl/private/tools:perltidy",
-    "qmlformat_tool": "@dx_qt//:qmlformat",
-    "swift_format_tool": "//swift/private/tools:swift_format",
     "two_ruffs_tool": ":two_ruffs",
-    "zig_tool": "//zig/private/tools:zig",
 }
 
 _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
-    "//config:tool_dart": _TESTDATA + "dart_tool",
+    "//config:tool_dart": "//config:tool_dart_fallback",
     "//config:tool_govet": _TESTDATA + "errcheck_as_govet_tool",
-    "//config:tool_julia_format": _TESTDATA + "julia_format_tool",
-    "//config:tool_perltidy": _TESTDATA + "perltidy_tool",
-    "//config:tool_qmlformat": _TESTDATA + "qmlformat_tool",
-    "//config:tool_swift_format": _TESTDATA + "swift_format_tool",
-    "//config:tool_swift_lint": _TESTDATA + "swift_format_tool",
-    "//config:tool_zig_ast_check": _TESTDATA + "zig_tool",
-    "//config:tool_zig_fmt": _TESTDATA + "zig_tool",
+    "//config:tool_julia_format": "//config:tool_julia_format_fallback",
+    "//config:tool_perltidy": "//config:tool_perltidy_fallback",
+    "//config:tool_qmlformat": "//config:tool_qmlformat_fallback",
+    "//config:tool_swift_format": "//config:tool_swift_format_fallback",
+    "//config:tool_swift_lint": "//config:tool_swift_lint_fallback",
+    "//config:tool_zig_ast_check": "//config:tool_zig_ast_check_fallback",
+    "//config:tool_zig_fmt": "//config:tool_zig_fmt_fallback",
 })
 
 def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, breaking_against = "//config:buf_breaking_none"):

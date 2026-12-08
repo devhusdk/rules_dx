@@ -11,7 +11,7 @@ _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 TOOLS = {
     "jet": {
         "engine": "split",
-        "fallback": "@rules_dx//julia/private/tools/jet:jet",
+        "fallback": "@rules_dx//config:tool_jet_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "julia",
@@ -20,7 +20,7 @@ TOOLS = {
     "julialint": {
         "config": real_config_flag("//config:config_julialint"),
         "engine": "split",
-        "fallback": "@rules_dx//julia/private/tools/lint:julialint",
+        "fallback": "@rules_dx//config:tool_julialint_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "julia",

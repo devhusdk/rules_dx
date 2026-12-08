@@ -75,7 +75,7 @@ TOOLS = {
     "qmlformat": {
         "config": real_config_flag("//config:config_qmlformat"),
         "engine": "split",
-        "fallback": "@dx_qt//:qmlformat",
+        "fallback": "@rules_dx//config:tool_qmlformat_fallback",
         "kind": "setting",
         "resources": "light",
         "shard": "cc",
@@ -83,7 +83,7 @@ TOOLS = {
     "qmllint": {
         "config": real_config_flag("//config:config_qmllint"),
         "engine": "split",
-        "fallback": "@dx_qt//:qmllint",
+        "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "reads_resolves": True,
         "resources": "medium",

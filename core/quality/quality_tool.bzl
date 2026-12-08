@@ -21,7 +21,7 @@ dx_quality_tool = rule(
 def quality_tool_binary(flag_target, tool):
     """Returns the execution-platform tool target the tool_<tool> flag names; an incompatible wrapper, which has no files, stands for itself."""
     if DxQualityToolInfo not in flag_target and flag_target[DefaultInfo].files.to_list():
-        fail("--@rules_dx//config:tool_" + tool + " names " + str(flag_target.label) + ", which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"" + str(flag_target.label) + "\") from @rules_dx//core/quality:quality_tool.bzl")
+        fail("--@rules_dx//config:tool_" + tool + " names " + str(flag_target.label) + ", which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"" + str(flag_target.label) + "\") from @rules_dx//core:defs.bzl")
     return flag_target[DxQualityToolInfo].binary if DxQualityToolInfo in flag_target else flag_target
 
 def quality_tool_single_file(flag_target, tool):

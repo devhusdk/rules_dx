@@ -10,6 +10,8 @@ use super::{
     is_plain_relative, local_path_for_bep_file,
 };
 
+const GAP_KINDS: &[&str] = &["targetConfigured", "targetCompleted"];
+
 #[derive(Debug)]
 struct RawFile {
     line: u64,
@@ -194,14 +196,14 @@ where
     R: BufRead,
 {
     let mut events = OutputEvents::default();
-    let mut ledger = EventLedger::default();
+    let mut ledger = EventLedger::tracking(GAP_KINDS);
     let mut lines = EventLines::new(reader);
     if let Err(error) = read_events(&mut lines, &mut events, &mut ledger) {
         events.error = Some(error);
         return events;
     }
     events.ended = ledger.ended();
-    events.gaps = ledger.gaps(&["targetConfigured", "targetCompleted"]);
+    events.gaps = ledger.gaps(GAP_KINDS);
     events.tail = lines.tail;
     events
 }

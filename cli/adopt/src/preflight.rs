@@ -21,6 +21,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("with_cfg.bzl", "0.12.0"),
     ("windows_support", "0.4.1"),
     ("google_benchmark", "1.10.0"),
+    ("libpfm", "4.11.0.bcr.2"),
     ("rules_python", "2.5.1"),
     ("rules_go", "0.65.0"),
     ("gazelle", "0.54.0"),

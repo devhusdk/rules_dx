@@ -60,22 +60,23 @@ fn wired(
     files: &[String],
     license_ids: &BTreeSet<String>,
     table: &AspectTools,
+    inputs: &str,
 ) -> Result<BTreeSet<String>, String> {
     let module = licenses::render_license_accept("", license_ids);
     let marks =
         dx_adopt::project_quality_marks(files, &module, None).map_err(|error| error.to_string())?;
-    let (aspects, _) = prebuilt_guard::guard_aspects(&marks);
+    let (aspects, _) = prebuilt_guard::guard_aspects(inputs, &marks)?;
     Ok(aspects
         .into_iter()
-        .flat_map(|aspect| match table.get(aspect) {
+        .flat_map(|aspect| match table.get(&aspect) {
             Some(tools) => tools.iter().cloned().collect::<Vec<_>>(),
             None => vec![format!("aspect:{aspect}")],
         })
         .collect())
 }
 
-fn report(table: &AspectTools) -> Result<String, String> {
-    let baseline = wired(&project_files(&[]), &BTreeSet::new(), table)?;
+fn report(table: &AspectTools, inputs: &str) -> Result<String, String> {
+    let baseline = wired(&project_files(&[]), &BTreeSet::new(), table, inputs)?;
     let mut text = String::from(HEADER);
     text.push_str(&line("baseline", &baseline));
     for language in dx_families::language_names() {
@@ -89,7 +90,7 @@ fn report(table: &AspectTools) -> Result<String, String> {
             .filter(|entry| entry.language == language)
             .flat_map(|entry| entry.licenses.iter().map(|license| license.id.clone()))
             .collect();
-        let extra: BTreeSet<String> = wired(&project_files(&marks), &license_ids, table)?
+        let extra: BTreeSet<String> = wired(&project_files(&marks), &license_ids, table, inputs)?
             .difference(&baseline)
             .cloned()
             .collect();
@@ -110,12 +111,14 @@ fn line(name: &str, wired: &BTreeSet<String>) -> String {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let [input, output] = args.as_slice() else {
-        return Err("usage: check_tools <aspect_tools.json> <out>".to_owned());
+    let [input, guard_inputs, output] = args.as_slice() else {
+        return Err("usage: check_tools <aspect_tools.json> <guard_inputs.json> <out>".to_owned());
     };
     let text = fs::read_to_string(input).map_err(|error| format!("{input}: {error}"))?;
+    let inputs =
+        fs::read_to_string(guard_inputs).map_err(|error| format!("{guard_inputs}: {error}"))?;
     let table = aspect_tools(&text)?;
-    fs::write(output, report(&table)?).map_err(|error| format!("{output}: {error}"))
+    fs::write(output, report(&table, &inputs)?).map_err(|error| format!("{output}: {error}"))
 }
 
 fn main() -> ExitCode {

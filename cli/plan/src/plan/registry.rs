@@ -210,25 +210,30 @@ pub fn aspects_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str
 }
 
 fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
+    aspect_requirements(label)
+        .iter()
+        .all(|any| any.iter().any(|mark| consumer.extensions.contains(mark)))
+}
+
+/// The mark sets of which a consumer needs one mark each for the aspect `label` to run; none when it always runs.
+#[must_use]
+#[inline]
+pub fn aspect_requirements(label: &str) -> Vec<Vec<String>> {
     let (file, name) = label.split_once('%').unwrap_or((label, ""));
     if let Some(row) = dx_families::core_scoped_quality()
         .iter()
         .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
     {
-        return row.wanted(consumer.extensions);
+        return row.requirements();
     }
     if let Some(language) = quality_owner(file) {
-        return language.wanted(consumer.extensions);
+        return language.requirements();
     }
     dx_families::docs_languages()
         .iter()
         .find(|language| language.bzl == file)
-        .is_none_or(|language| {
-            language
-                .file_extensions
-                .iter()
-                .any(|extension| consumer.extensions.contains(extension))
-        })
+        .map(|language| vec![language.file_extensions.clone()])
+        .unwrap_or_default()
 }
 
 /// Runs on.

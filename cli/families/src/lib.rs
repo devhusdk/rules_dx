@@ -262,6 +262,24 @@ impl QualityFiles {
             .collect()
     }
 
+    /// The mark sets that each need one mark present to select these aspects.
+    #[inline]
+    #[must_use]
+    pub fn requirements(&self) -> Vec<Vec<String>> {
+        let present = self
+            .file_extensions
+            .iter()
+            .chain(&self.file_names)
+            .cloned()
+            .chain(self.licenses.iter().map(|id| license_mark(id)))
+            .collect();
+        let mut all = vec![present];
+        if !self.tools.is_empty() {
+            all.push(self.tools.iter().map(|id| tool_mark(id)).collect());
+        }
+        all
+    }
+
     /// Whether the aspects run on `platform`.
     #[inline]
     #[must_use]
@@ -273,17 +291,9 @@ impl QualityFiles {
     #[inline]
     #[must_use]
     pub fn wanted(&self, marks: &BTreeSet<String>) -> bool {
-        let present = self
-            .file_extensions
+        self.requirements()
             .iter()
-            .chain(&self.file_names)
-            .any(|mark| marks.contains(mark))
-            || self
-                .licenses
-                .iter()
-                .any(|id| marks.contains(&license_mark(id)));
-        present
-            && (self.tools.is_empty() || self.tools.iter().any(|id| marks.contains(&tool_mark(id))))
+            .all(|any| any.iter().any(|mark| marks.contains(mark)))
     }
 }
 

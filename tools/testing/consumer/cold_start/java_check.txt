@@ -1,5 +1,5 @@
 # The repositories a fresh Java-only consumer fetches for its `dx check` analysis alone, one
-# canonical name per line. //tools/testing/consumer:consumer_network_lib_test checks its format.
+# canonical name per line. //tools/testing/consumer:cold_start_test checks its format.
 _main
 apple_support+
 apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains

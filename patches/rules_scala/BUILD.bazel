@@ -6,6 +6,7 @@ exports_files([
     "manifest_only_wrapper.patch",
     "protobuf_repo_name.patch",
     "reproducible_jvm_import.patch",
+    "srcjar_sha256.patch",
     "toolchain_type_alias.patch",
     "windows_coverage_launcher.patch",
 ])

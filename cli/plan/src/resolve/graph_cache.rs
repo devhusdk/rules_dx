@@ -49,8 +49,7 @@ impl<'runner> PersistentGraphQuery<'runner> {
     }
 }
 
-/// Graph cache: one entry per key under the cache's own directory, so answers for other
-/// scopes survive until [`KEEP`] newer ones replace them.
+/// Graph cache: one entry per key, the [`KEEP`] newest kept.
 #[derive(Debug)]
 pub struct GraphCache {
     dir: PathBuf,
@@ -99,7 +98,7 @@ impl GraphCache {
         content.extend_from_slice(key.as_bytes());
         content.push(b'\n');
         content.extend_from_slice(body);
-        // Before keyed entries the cache was a single file at the directory's path.
+        // The old single-file cache.
         if self.dir.is_file() {
             drop(fs::remove_file(&self.dir));
         }
@@ -361,7 +360,7 @@ fn prune(dir: &Path) {
     let mut aged: Vec<(SystemTime, PathBuf)> = entries
         .flatten()
         .filter_map(|entry| {
-            // Skip a concurrent writer's staging file.
+            // Not a staging file.
             let name = entry.file_name();
             if !name.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit) {
                 return None;
@@ -533,16 +532,12 @@ mod tests {
         assert_eq!(fake.calls().len(), 2, "an added file can match a glob");
         assert_eq!(added.stdout, b"two\n");
 
-        fs::remove_file(root.join("pkg/new.py")).unwrap();
+        fs::remove_file(root.join("pkg/a.py")).unwrap();
         let deleted = PersistentGraphQuery::new(&fake)
             .run_query(&argv, root)
             .unwrap();
-        assert_eq!(
-            fake.calls().len(),
-            2,
-            "the first tree's graph is still kept"
-        );
-        assert_eq!(deleted.stdout, b"one\n");
+        assert_eq!(fake.calls().len(), 3, "a deleted file can leave a glob");
+        assert_eq!(deleted.stdout, b"three\n");
     }
 
     #[test]

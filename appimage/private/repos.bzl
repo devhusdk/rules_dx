@@ -1,7 +1,7 @@
 """Hermetic AppImage tool acquisition."""
 
 load("//core:fetch.bzl", "fetch_pinned")
-load("//core:host.bzl", "host_cell")
+load("//core:host.bzl", "host_cell_of")
 load(":pins.bzl", "ARCHES", "RUNTIMES", "TOOLS", "TOOL_BINARIES")
 
 HUB_NAME = "dx_appimage_tools"
@@ -51,8 +51,12 @@ def host_error(cell):
         return "AppImage tools are only pinned for linux_x86_64 and linux_arm64, not " + cell
     return ""
 
+def tools_build(os_name, arch):
+    """Returns the BUILD text of the tool repository for a host os name and arch."""
+    return unsupported_build() if host_error(host_cell_of(os_name, arch)) else hub_build()
+
 def _tools_impl(rctx):
-    cell = host_cell(rctx)
+    cell = host_cell_of(rctx.attr.os, rctx.attr.arch)
     if host_error(cell):
         rctx.file("BUILD.bazel", unsupported_build())
         return rctx.repo_metadata(reproducible = True)
@@ -84,10 +88,14 @@ def _tools_impl(rctx):
     for name in TOOL_BINARIES:
         rctx.symlink("extract/squashfs-root/usr/bin/" + name, "bin/" + name)
     rctx.delete("appimagetool.AppImage")
-    rctx.file("BUILD.bazel", hub_build())
+    rctx.file("BUILD.bazel", tools_build(rctx.attr.os, rctx.attr.arch))
     return rctx.repo_metadata(reproducible = True)
 
 tools_repo = repository_rule(
     implementation = _tools_impl,
+    attrs = {
+        "arch": attr.string(mandatory = True, doc = "Host cpu name, as `module_ctx.os.arch` reports it."),
+        "os": attr.string(mandatory = True, doc = "Host os name, as `module_ctx.os.name` reports it."),
+    },
     doc = "Downloads the pinned appimagetool and the type 2 runtimes.",
 )

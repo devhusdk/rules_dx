@@ -1,7 +1,7 @@
 """AppImage pin, host and name-rule coverage."""
 
 load("//appimage/private:pins.bzl", "RUNTIMES", "SUPPORTED_CELLS", "TOOLS", "TOOL_BINARIES")
-load("//appimage/private:repos.bzl", "host_arch", "host_error", "hub_build", "unsupported_build")
+load("//appimage/private:repos.bzl", "host_arch", "host_error", "hub_build", "tools_build", "unsupported_build")
 load("//appimage/private:validate.bzl", "appimage_name_errors")
 load("//core:host.bzl", "host_cell_of")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
@@ -27,6 +27,10 @@ def _checks():
         expect_equal("linux arm64 host has no error", host_error(host_cell_of("linux", "aarch64")), ""),
         expect_contains("riscv host", host_error(host_cell_of("linux", "riscv64")), "only pinned for linux_x86_64 and linux_arm64"),
         expect_contains("windows host", host_error(host_cell_of("windows 11", "amd64")), "only pinned for linux_x86_64 and linux_arm64"),
+        expect_equal("linux amd64 attrs select the tools", tools_build("Linux", "amd64"), hub_build()),
+        expect_equal("linux aarch64 attrs select the tools", tools_build("linux", "aarch64"), hub_build()),
+        expect_equal("mac attrs select the unsupported hub", tools_build("Mac OS X", "aarch64"), unsupported_build()),
+        expect_equal("windows attrs select the unsupported hub", tools_build("Windows 11", "amd64"), unsupported_build()),
         expect_contains("hub exposes the tools", hub_build(), '"bin/appimagetool"'),
         expect_contains("other hosts mark the tools incompatible", unsupported_build(), 'target_compatible_with = ["@platforms//:incompatible"]'),
         expect_contains("other hosts expose every hub target", unsupported_build(), '["tools", "runtime_x86_64", "runtime_aarch64"]'),

@@ -22,7 +22,7 @@ def _impl(ctx):
         tools = [ctx.executable._uv, ctx.file._interpreter],
         outputs = [out],
         env = {"PYTHON_EXEC": ctx.file._interpreter.path},
-        execution_requirements = {"requires-network": "1", "no-sandbox": "1"},
+        execution_requirements = {"requires-network": "1"},
         mnemonic = "PythonToolBundle",
         progress_message = "Bundling %{label}",
     )

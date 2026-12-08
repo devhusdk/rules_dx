@@ -92,15 +92,6 @@ PLATFORM_SUPPORT = platform_support(
 
 HERMETIC_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-QUALIFICATION_TAGS = [
-    "hermetic-qualification",
-    "no-cache",
-    "no-coverage",
-    "no-remote",
-    "no-sandbox",
-    "requires-network",
-]
-
 def hermetic_qualification(
         name,
         languages,

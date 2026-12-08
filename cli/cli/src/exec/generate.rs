@@ -1718,7 +1718,8 @@ use dx_plan::plan::{
     generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::{GraphCache, SourceStamp};
+use dx_plan::resolve::GraphCache;
+use dx_plan::resolve::source_stamp::SourceStamp;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_update::backend;
 use std::env;

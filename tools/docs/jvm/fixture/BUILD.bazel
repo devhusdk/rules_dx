@@ -58,7 +58,6 @@ java_doc_shard(
     name = "paint_nodep_docs",
     lib = ":paint",
     package = "paint",
-    tags = ["manual"],
 )
 
 write_file(
@@ -70,13 +69,11 @@ write_file(
         "class Hidden {}",
         "",
     ],
-    tags = ["manual"],
 )
 
 java_library(
     name = "empty",
     srcs = [":empty_src"],
-    tags = ["manual"],
 )
 
 java_doc_shard(
@@ -106,13 +103,11 @@ write_file(
         "}",
         "",
     ],
-    tags = ["manual"],
 )
 
 java_library(
     name = "reexport",
     srcs = [":reexport_src"],
-    tags = ["manual"],
     exports = [":shapes"],
     deps = [":shapes"],
 )
@@ -121,7 +116,6 @@ java_doc_shard(
     name = "reexport_docs",
     lib = ":reexport",
     package = "reexport",
-    tags = ["manual"],
 )
 
 kotlin_library(
@@ -156,7 +150,6 @@ kotlin_doc_shard(
     name = "kotlin_paint_nodep_docs",
     lib = ":kotlin_paint",
     package = "paint",
-    tags = ["manual"],
 )
 
 scala_library(
@@ -191,7 +184,6 @@ scala_doc_shard(
     name = "scala_paint_nodep_docs",
     lib = ":scala_paint",
     package = "paint",
-    tags = ["manual"],
 )
 
 docs_site(

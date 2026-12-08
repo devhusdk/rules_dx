@@ -94,7 +94,6 @@ appimage_package(
     desktop = "fixtures/dxhello/dxhello.desktop",
     icon = "fixtures/dxhello/dxhello.png",
     notice = ["fixtures/dxhello/NOTICE.txt"],
-    tags = ["manual"],
     version = "1.0.0",
 )
 
@@ -163,7 +162,6 @@ appimage_package(
         "fixtures/dxhello/NOTICE.txt",
         ":notice_files",
     ],
-    tags = ["manual"],
     version = "1.0.0",
 )
 
@@ -175,7 +173,6 @@ appimage_package(
     desktop = "fixtures/dxhello/dxhello.desktop",
     icon = "fixtures/dxhello/dxhello.png",
     notice = ["fixtures/dxhello/NOTICE.txt"],
-    tags = ["manual"],
     version = "1.0.0",
 )
 

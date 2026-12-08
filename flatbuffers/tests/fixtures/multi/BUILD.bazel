@@ -12,7 +12,6 @@ flatbuffers_library(
         "one.fbs",
         "two.fbs",
     ],
-    tags = ["manual"],
 )
 
 real_source_target(

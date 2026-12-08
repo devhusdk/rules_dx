@@ -248,7 +248,6 @@ failure_test(
 synthetic_bindgen(
     name = "wasm_missing_wasm",
     flavor = "missing_wasm",
-    tags = ["manual"],
 )
 
 javascript_wasm_bindgen_library(
@@ -266,7 +265,6 @@ failure_test(
 synthetic_bindgen(
     name = "wasm_missing_snippets",
     flavor = "missing_snippets",
-    tags = ["manual"],
 )
 
 javascript_wasm_bindgen_library(

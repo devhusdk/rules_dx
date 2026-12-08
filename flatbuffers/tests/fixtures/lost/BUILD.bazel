@@ -10,7 +10,6 @@ exports_files(["hidden.fbs"])
 flatbuffers_library(
     name = "lost",
     srcs = ["lost.fbs"],
-    tags = ["manual"],
 )
 
 flatbuffers_java_library(

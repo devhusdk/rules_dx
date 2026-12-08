@@ -830,7 +830,6 @@ apple_ios_xcframework(
         "@apple_support//platforms:ios_arm64",
         "@apple_support//platforms:ios_sim_arm64",
     ],
-    tags = ["manual"],
     version = "1.0",
 )
 

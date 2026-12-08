@@ -577,7 +577,6 @@ def apple_ios_app(
             name = name + "_infoplist",
             out = name + "_Info.plist",
             content = [_INFO_PLIST],
-            tags = ["manual"],
             testonly = testonly,
             visibility = ["//visibility:private"],
         )
@@ -997,7 +996,6 @@ def apple_ios_xcframework(
             name = name + "_infoplist",
             out = name + "_Info.plist",
             content = [_FRAMEWORK_INFO_PLIST],
-            tags = ["manual"],
             testonly = testonly,
             visibility = ["//visibility:private"],
         )

@@ -60,6 +60,9 @@ build:linux --linkopt=-Wno-unused-command-line-argument
 # On Linux, keep it quiet for host tools too.
 build:linux --host_linkopt=-Wno-unused-command-line-argument
 
+# On Linux, sandboxed actions have no network unless tagged requires-network.
+build:linux --sandbox_default_allow_network=false
+
 # On Windows, build runfiles trees only for actions that run.
 build:windows --nobuild_runfile_links
 
@@ -92,6 +95,9 @@ common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0
 
 # On macOS, give host-tool Cargo build scripts the same macOS 14.0 deployment target.
 common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0
+
+# On macOS, sandboxed actions have no network unless tagged requires-network.
+build:macos --sandbox_default_allow_network=false
 
 # Run Java targets on the downloaded JDK 25, not a host JDK.
 build --java_runtime_version=remotejdk_25

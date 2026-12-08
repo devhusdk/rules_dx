@@ -49,7 +49,6 @@ export const strict = [
 			"vue/prefer-prop-type-boolean-first": "error",
 			"vue/require-default-export": "error",
 			"vue/require-explicit-slots": "error",
-			"vue/restricted-component-names": "error",
 			"vue/v-if-else-key": "error",
 		},
 	},

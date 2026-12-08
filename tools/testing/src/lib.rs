@@ -646,6 +646,14 @@ where
     result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
 }
 
+fn module_runfile() -> Result<PathBuf, String> {
+    find_runfile("MODULE.bazel").map_err(|error| {
+        format!(
+            "runfile MODULE.bazel: {error}; add //:module_srcs or an area module_srcs to the test's data"
+        )
+    })
+}
+
 fn opened_runfiles() -> &'static Result<runfiles::Runfiles, String> {
     static OPENED: OnceLock<Result<runfiles::Runfiles, String>> = OnceLock::new();
     OPENED.get_or_init(|| runfiles::Runfiles::create().map_err(|error| error.to_string()))
@@ -783,6 +791,20 @@ pub fn rlocation_key(rel: &str) -> String {
     format!("{workspace}/{rel}")
 }
 
+/// The `rules_dx` checkout as the test's runfiles hold it: files outside the test's data are absent.
+///
+/// # Errors
+///
+/// Returns an error when the `MODULE.bazel` runfile is missing.
+#[inline]
+pub fn rules_dx_runfiles() -> Result<PathBuf, String> {
+    let module = module_runfile()?;
+    let root = module
+        .parent()
+        .ok_or_else(|| format!("no runfiles root above {}", module.display()))?;
+    Ok(without_verbatim(root))
+}
+
 /// Rules dx source.
 ///
 /// # Errors
@@ -790,11 +812,7 @@ pub fn rlocation_key(rel: &str) -> String {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn rules_dx_source() -> Result<PathBuf, String> {
-    let module = find_runfile("MODULE.bazel").map_err(|error| {
-        format!(
-            "runfile MODULE.bazel: {error}; add //:module_srcs or an area module_srcs to the test's data"
-        )
-    })?;
+    let module = module_runfile()?;
     let real =
         fs::canonicalize(&module).map_err(|error| format!("{}: {error}", module.display()))?;
     let checkout = real

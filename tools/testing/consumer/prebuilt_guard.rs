@@ -4,6 +4,7 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
+use std::fs;
 use std::io::Result as IoResult;
 use std::path::Path;
 
@@ -43,6 +44,18 @@ pub struct BundleTool {
     pub launcher: String,
     /// Name.
     pub name: String,
+}
+
+/// How a repository rule or module extension recorded a file it read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Recorded {
+    /// Whether a directory exists.
+    Dir,
+    /// The contents of a file.
+    File,
+    /// Every file under a directory.
+    Tree,
 }
 
 /// Target root.
@@ -375,6 +388,47 @@ pub fn problems(
     let mut problems = unlisted(found, allowed);
     problems.extend(stale(found, allowed));
     problems
+}
+
+/// Whether `path` is what a repository recorded: a directory, a non-empty file, or a tree of them.
+#[inline]
+#[must_use]
+pub fn real_input(path: &Path, recorded: Recorded) -> bool {
+    match recorded {
+        Recorded::Dir => path.is_dir(),
+        Recorded::File => fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0),
+        Recorded::Tree => fs::read_dir(path).is_ok_and(|entries| {
+            entries.flatten().all(|entry| {
+                let child = entry.path();
+                let kind = if child.is_dir() {
+                    Recorded::Tree
+                } else {
+                    Recorded::File
+                };
+                real_input(&child, kind)
+            })
+        }),
+    }
+}
+
+/// The `rules_dx` paths that `text`, marker files or a lockfile, records as repository inputs.
+#[inline]
+#[must_use]
+pub fn recorded_rules_dx_inputs(text: &str) -> BTreeMap<String, Recorded> {
+    text.split(['"', '\n'])
+        .filter_map(|entry| {
+            let (kind, rest) = entry.trim().split_once(":@@rules_dx+//")?;
+            let (path, value) = rest.split_once(' ').unwrap_or((rest, ""));
+            let recorded = match (kind, value) {
+                ("DIRTREE", _) => Recorded::Tree,
+                ("FILE", "DIR") => Recorded::Dir,
+                ("FILE", "ENOENT") => return None,
+                ("FILE", _) => Recorded::File,
+                _ => return None,
+            };
+            Some((path.to_owned(), recorded))
+        })
+        .collect()
 }
 
 /// Release platform.
@@ -916,6 +970,27 @@ mod tests {
                 "compiles java_binary rule @@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream (exec)",
                 "no longer compiled, remove it from the allowlist: @@rules_dx+//gone:tool",
             ]
+        );
+    }
+
+    #[test]
+    fn recorded_inputs_keep_rules_dx_files_dirs_and_trees() {
+        let marker = "FILE:@@rules_dx+//lang.json 4cb0\n\
+                      FILE:@@rules_dx+//go/tests/repo DIR\n\
+                      FILE:@@rules_dx+//gone.bzl ENOENT\n\
+                      DIRTREE:@@rules_dx+//cc/vendor 5538\n\
+                      FILE:@@rules_go+//go/def.bzl 868a\n\
+                      ENV:DX_HOME /home\n";
+        let lock =
+            "\"recordedInputs\": [\"FILE:@@rules_dx+//pins.json 1c59\", \"REPO_MAPPING:,a b\"]";
+        assert_eq!(
+            recorded_rules_dx_inputs(&format!("{marker}{lock}")),
+            BTreeMap::from([
+                ("cc/vendor".to_owned(), Recorded::Tree),
+                ("go/tests/repo".to_owned(), Recorded::Dir),
+                ("lang.json".to_owned(), Recorded::File),
+                ("pins.json".to_owned(), Recorded::File),
+            ])
         );
     }
 

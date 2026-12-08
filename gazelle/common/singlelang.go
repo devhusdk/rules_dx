@@ -85,6 +85,7 @@ type SingleLang struct {
 	ignores   []*IgnoreEntry
 	generated GeneratedRels
 	exposed   exposedAPI
+	uses      map[string]map[string]map[string]bool
 }
 
 func NewSingleLang(spec SingleLangSpec) *SingleLang { return &SingleLang{spec: spec} }
@@ -94,6 +95,7 @@ func (l *SingleLang) Before(context.Context) {
 	l.ignores = nil
 	l.generated = GeneratedRels{}
 	l.exposed = nil
+	l.uses = nil
 	Errors.Reset()
 }
 
@@ -195,9 +197,6 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 	if r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
 		isSource = l.spec.IsIndexSource
 	}
-	if f != nil {
-		l.indexAPI(r, filepath.Dir(f.Path), isSource)
-	}
 	var specs []resolve.ImportSpec
 	seen := make(map[string]bool)
 	add := func(imp string) {
@@ -220,8 +219,16 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			}
 			add(imp)
 		}
-		if l.spec.QualifiedIDs != nil && f != nil {
-			for _, id := range l.spec.QualifiedIDs(filepath.Join(filepath.Dir(f.Path), src)) {
+		if f == nil {
+			continue
+		}
+		path := filepath.Join(filepath.Dir(f.Path), src)
+		if l.spec.API != nil {
+			for _, id := range l.indexSource(path) {
+				add(id)
+			}
+		} else if l.spec.QualifiedIDs != nil {
+			for _, id := range l.spec.QualifiedIDs(path) {
 				add(id)
 			}
 		}

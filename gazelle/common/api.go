@@ -9,12 +9,40 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
-// APISpec describes how a language finds types a callee exposes in its signatures.
+// ClassAPISpec describes how a class language finds types a callee exposes in its signatures.
+type ClassAPISpec struct {
+	// Scan parses a library source once for its package and, per class, the imported types each public member's signature names.
+	Scan func(content []byte) (pkg string, exposed map[string]map[string][]string, err error)
+	// Uses maps each class a source reaches to the members it reaches on that class.
+	Uses func(content []byte) map[string]map[string]bool
+}
+
+// APISpec describes how a language indexes exposed types and finds the members a caller reaches.
 type APISpec struct {
-	// Exposed maps each class to its members and the imported types their signatures name.
-	Exposed func(content []byte) map[string]map[string][]string
-	// Used returns the identifiers a source mentions.
-	Used func(content []byte) map[string]bool
+	// Index reads a library source once and returns its qualified ids and the types its public members expose.
+	Index func(path string) ([]string, map[string]map[string][]string)
+	// Uses maps each class a source reaches to the members it reaches on that class.
+	Uses func(content []byte) map[string]map[string]bool
+}
+
+func (s *ClassAPISpec) spec(packageIDs bool, identity func(string) string) *APISpec {
+	return &APISpec{
+		Uses: s.Uses,
+		Index: func(path string) ([]string, map[string]map[string][]string) {
+			content, err := ReadSource(path)
+			if err != nil {
+				return nil, nil
+			}
+			pkg, exposed, err := s.Scan(content)
+			if err != nil {
+				return nil, nil
+			}
+			if !packageIDs {
+				return nil, exposed
+			}
+			return jvmIDs(path, pkg, identity), exposed
+		},
+	}
 }
 
 type exposedAPI map[string]map[string][]string
@@ -57,18 +85,20 @@ func (l *SingleLang) apiImports(c *config.Config, r *rule.Rule, pkg string, name
 	for _, name := range names {
 		have[name] = true
 	}
-	var used map[string]bool
+	var uses map[string]map[string]bool
 	extra := make(map[string]bool)
 	for _, name := range names {
 		for _, class := range l.exposed.classes(name) {
-			if used == nil {
-				used = l.usedNames(c, r, pkg)
+			if uses == nil {
+				uses = l.ruleUses(c, r, pkg)
 			}
-			for member, types := range l.exposed[class] {
-				if !used[member] {
-					continue
-				}
-				for _, t := range types {
+			reached := uses[class]
+			// A wildcard import leaves the caller naming the class by its simple name.
+			if class != name {
+				reached = mergeSets(reached, uses[class[strings.LastIndex(class, ".")+1:]])
+			}
+			for member := range reached {
+				for _, t := range l.exposed[class][member] {
 					if !have[t] {
 						extra[t] = true
 					}
@@ -84,39 +114,56 @@ func (l *SingleLang) apiImports(c *config.Config, r *rule.Rule, pkg string, name
 	return out
 }
 
-func (l *SingleLang) usedNames(c *config.Config, r *rule.Rule, pkg string) map[string]bool {
-	used := make(map[string]bool)
+func mergeSets(a, b map[string]bool) map[string]bool {
+	if len(b) == 0 {
+		return a
+	}
+	out := make(map[string]bool, len(a)+len(b))
+	for k := range a {
+		out[k] = true
+	}
+	for k := range b {
+		out[k] = true
+	}
+	return out
+}
+
+func (l *SingleLang) ruleUses(c *config.Config, r *rule.Rule, pkg string) map[string]map[string]bool {
+	out := make(map[string]map[string]bool)
 	for _, src := range r.AttrStrings(l.spec.ImportAttr) {
 		if !l.spec.IsImportSource(src) {
 			continue
 		}
-		content, err := ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(pkg), src))
-		if err != nil {
-			continue
-		}
-		for name := range l.spec.API.Used(content) {
-			used[name] = true
+		for class, members := range l.sourceUses(filepath.Join(c.RepoRoot, filepath.FromSlash(pkg), src)) {
+			out[class] = mergeSets(out[class], members)
 		}
 	}
-	return used
+	return out
 }
 
-// indexAPI records the exposed signatures of a library's non-test sources.
-func (l *SingleLang) indexAPI(r *rule.Rule, dir string, isSource func(string) bool) {
-	if l.spec.API == nil {
-		return
+func (l *SingleLang) sourceUses(path string) map[string]map[string]bool {
+	if uses, ok := l.uses[path]; ok {
+		return uses
 	}
-	for _, src := range r.AttrStrings(l.spec.ImportAttr) {
-		if !isSource(src) || l.spec.IsTestSource != nil && l.spec.IsTestSource(src) {
-			continue
-		}
-		content, err := ReadSource(filepath.Join(dir, src))
-		if err != nil {
-			continue
-		}
+	content, err := ReadSource(path)
+	if err != nil {
+		return nil
+	}
+	if l.uses == nil {
+		l.uses = make(map[string]map[string]map[string]bool)
+	}
+	l.uses[path] = l.spec.API.Uses(content)
+	return l.uses[path]
+}
+
+// indexSource records a library source's exposed signatures and returns its qualified ids.
+func (l *SingleLang) indexSource(path string) []string {
+	ids, exposed := l.spec.API.Index(path)
+	if len(exposed) > 0 {
 		if l.exposed == nil {
 			l.exposed = make(exposedAPI)
 		}
-		l.exposed.merge(l.spec.API.Exposed(content))
+		l.exposed.merge(exposed)
 	}
+	return ids
 }

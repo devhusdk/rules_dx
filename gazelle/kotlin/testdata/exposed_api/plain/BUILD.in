@@ -1,1 +1,3 @@
 # gazelle:resolve kotlin com.thirdparty.Multimap //third_party:multimap
+# gazelle:resolve kotlin com.thirdparty.Http //third_party:http
+# gazelle:resolve kotlin com.thirdparty.Secret //third_party:secret

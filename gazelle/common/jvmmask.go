@@ -289,7 +289,14 @@ func JVMQualifiedIDs(path string, parsePackage func(content []byte) (string, err
 		return nil
 	}
 	pkg, err := parsePackage(content)
-	if err != nil || pkg == "" {
+	if err != nil {
+		return nil
+	}
+	return jvmIDs(path, pkg, identity)
+}
+
+func jvmIDs(path, pkg string, identity func(name string) string) []string {
+	if pkg == "" {
 		return nil
 	}
 	return []string{pkg, pkg + "." + identity(filepath.Base(path))}

@@ -81,6 +81,10 @@ func ParseImports(content []byte) []string {
 func ParsePackage(content []byte) (string, error) {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
+	return packageOf(tree)
+}
+
+func packageOf(tree *treesitter.Tree) (string, error) {
 	var names []string
 	if tree.Root == nil {
 		return "", nil

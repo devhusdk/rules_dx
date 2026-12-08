@@ -44,16 +44,20 @@ pub struct SourceStamp {
 
 impl SourceStamp {
     /// The digest of every input's content, which no worktree's mtimes can change.
+    ///
+    /// None when the key is unknown or any input cannot be read.
     fn content_key(&self) -> Option<&str> {
+        let _key = self.key.as_deref()?;
         self.content
             .get_or_init(|| {
                 let digests = par_map(&self.files, |rel| {
                     fs::read(self.workspace.join(rel))
-                        .map_or_else(|_| String::from("?"), |bytes| dx_digest::sha256_hex(&bytes))
+                        .ok()
+                        .map(|bytes| dx_digest::sha256_hex(&bytes))
                 });
                 let mut text = self.head.clone();
                 for (rel, digest) in self.files.iter().zip(digests) {
-                    writeln!(text, "{digest} {rel}").ok()?;
+                    writeln!(text, "{} {rel}", digest?).ok()?;
                 }
                 Some(dx_digest::sha256_hex(text.as_bytes()))
             })
@@ -156,7 +160,14 @@ impl SourceStamp {
     }
 
     fn read_shared(&self) -> Option<Vec<u8>> {
-        let body = fs::read(self.shared_path()?).ok()?;
+        let path = self.shared_path()?;
+        let body = fs::read(&path).ok()?;
+        drop(
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(SystemTime::now())),
+        );
         self.write_local(&body);
         Some(body)
     }
@@ -516,5 +527,69 @@ mod tests {
         settled(&first);
         assert!(!old.exists());
         assert!(fresh.exists());
+    }
+
+    #[test]
+    fn an_unreadable_walk_shares_nothing() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        settled(&first);
+        let broken = SourceStamp::new(&first, "stamp", &strings(&["generate"]));
+        let unkeyed = SourceStamp {
+            key: None,
+            content: OnceLock::new(),
+            ..broken
+        };
+        assert_eq!(unkeyed.content_key(), None);
+        assert_eq!(unkeyed.shared_path(), None);
+        assert_eq!(unkeyed.read_shared(), None);
+        let shared = scratch.path().join(".git/dx/stamp");
+        let before = fs::read_dir(&shared).unwrap().count();
+        unkeyed.publish(b"clean\n");
+        assert_eq!(fs::read_dir(&shared).unwrap().count(), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_symlink_is_never_shared() {
+        use std::os::unix::fs::symlink;
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        fs::create_dir_all(scratch.path().join("target")).unwrap();
+        symlink(scratch.path().join("target"), first.join("pkg/link")).unwrap();
+        settled(&first);
+        let second = worktree(scratch.path(), "two", source.path());
+        symlink(scratch.path().join("target"), second.join("pkg/link")).unwrap();
+        assert_eq!(stamp(&second).read(), None);
+    }
+
+    #[test]
+    fn a_shared_hit_refreshes_the_entry() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        settled(&first);
+        let shared = scratch.path().join(".git/dx/stamp");
+        let entry = fs::read_dir(&shared)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let aged = SystemTime::now()
+            .checked_sub(Duration::from_hours(10 * 24))
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&entry)
+            .unwrap()
+            .set_modified(aged)
+            .unwrap();
+        let second = worktree(scratch.path(), "two", source.path());
+        assert!(stamp(&second).read().is_some());
+        let modified = fs::metadata(&entry).unwrap().modified().unwrap();
+        assert!(modified > aged + Duration::from_hours(24));
     }
 }

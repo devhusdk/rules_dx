@@ -68,7 +68,7 @@ dx generate [--apply] [--here] [--affected] [--diff] [scope ...] [-- bazel-optio
 
 Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-A check that found nothing to change does not run again until a file it reads changes. A worktree of the same repository whose files have the same content reuses that result.
+A check that found nothing to change does not run again until something it depends on changes: a workspace file, any `bazelrc` or `.bazeliskrc` file Bazel reads, the `bazel` or `dx` binary, or a `BAZEL*`, `CARGO_BAZEL*`, `REPIN`, `USE_BAZEL_VERSION` or Bazel-facing `DX_*` variable. A worktree of the same repository whose files have the same content reuses that result.
 
 ## Scopes
 

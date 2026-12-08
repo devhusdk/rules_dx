@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use dx_module_bazel::{ModuleFile, include_rel};
 use dx_path::state::DX_DIR;
 
-use super::graph_cache::{Walked, data_lines, input_lines, request_text, walk};
+use super::graph_cache::{Walked, data_lines, environment_line, input_lines, request_text, walk};
 
 /// Everything `bazel mod deps` can read, scanned once: graph inputs by content and other files
 /// by size and mtime, in the workspace and in every override directory the walk does not cover.
@@ -25,14 +25,15 @@ impl ModuleScan {
         Some(dx_digest::sha256_hex(text.as_bytes()))
     }
 
-    /// New. `flags` are the places besides the workspace that may carry `--override_module`:
-    /// the command line and the text of the user-level `bazelrc` files. A scan that cannot
-    /// name its override directories has no key, so nothing is cached.
+    /// New, for a run with these Bazel `startup` options. `flags` are the places besides the
+    /// workspace that may carry `--override_module`: the command line and the text of the
+    /// user-level `bazelrc` files. A scan that cannot name its override directories has no
+    /// key, so nothing is cached.
     #[inline]
     #[must_use]
-    pub fn new(workspace: &Path, flags: &[String]) -> Self {
+    pub fn new(workspace: &Path, startup: &[String], flags: &[String]) -> Self {
         Self {
-            body: scan(workspace, flags),
+            body: scan(workspace, startup, flags),
             workspace: workspace.to_path_buf(),
         }
     }
@@ -116,20 +117,13 @@ impl Found {
     }
 }
 
-fn scan(workspace: &Path, flags: &[String]) -> Option<String> {
+fn scan(workspace: &Path, startup: &[String], flags: &[String]) -> Option<String> {
     let walked = walk(workspace)?;
     let mut body = String::new();
+    environment_line(&mut body, workspace, startup)?;
     input_lines(&mut body, workspace, "", &walked.inputs)?;
     data_lines(&mut body, workspace, "", &walked.files)?;
     let found = Found::read(workspace, flags)?;
-    for rc in &found.rcs {
-        let digest = match fs::read(rc) {
-            Ok(bytes) => dx_digest::sha256_hex(&bytes),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => String::from("absent"),
-            Err(_) => return None,
-        };
-        writeln!(body, "rc {digest} {}", rc.display()).ok()?;
-    }
     let canonical = fs::canonicalize(workspace).ok()?;
     for declared in &found.dirs {
         let dir = fs::canonicalize(declared).ok()?;
@@ -257,7 +251,7 @@ mod tests {
     const ARGV: &[&str] = &["mod", "deps"];
 
     fn key(root: &Path, flags: &[&str]) -> Option<String> {
-        ModuleScan::new(root, &strings(flags)).key(&strings(ARGV))
+        ModuleScan::new(root, &[], &strings(flags)).key(&strings(ARGV))
     }
 
     fn outer() -> tempfile::TempDir {
@@ -304,7 +298,8 @@ mod tests {
         let scratch = outer();
         let e2e = scratch.path().join("e2e");
         let argv = strings(ARGV);
-        let cache = || GraphCache::for_module_scan(&ModuleScan::new(&e2e, &[]), "fresh", &argv);
+        let cache =
+            || GraphCache::for_module_scan(&ModuleScan::new(&e2e, &[], &[]), "fresh", &argv);
         cache().write(b"current\n");
         assert_eq!(cache().read().as_deref(), Some(&b"current\n"[..]));
         write(
@@ -366,7 +361,7 @@ mod tests {
             "local_path_override(module_name = \"x\", path = \"cuda\")\n",
         )
         .unwrap();
-        let body = scan(scratch.path(), &[]).unwrap();
+        let body = scan(scratch.path(), &[], &[]).unwrap();
         assert!(!body.contains("override "), "{body}");
     }
 
@@ -406,7 +401,7 @@ mod tests {
             "local_path_override(module_name = \"r\", path = \"/\")\n",
         )
         .unwrap();
-        let body = scan(scratch.path(), &[]).unwrap();
+        let body = scan(scratch.path(), &[], &[]).unwrap();
         assert!(!body.contains("override "), "{body}");
     }
 
@@ -445,15 +440,11 @@ mod tests {
         let outside = dx_test_scratch::scratch("dx-resolve-module-bazelrc-").unwrap();
         let rc = outside.path().join("extra.rc");
         write(outside.path(), "extra.rc", "common --noenable_bzlmod\n").unwrap();
-        for flag in [
-            format!("--bazelrc={}", rc.display()),
-            format!("--bazelrc {}", rc.display()),
-        ] {
-            let before = key(&e2e, &[flag.as_str()]).unwrap();
-            write(outside.path(), "extra.rc", "common --enable_bzlmod\n").unwrap();
-            assert_ne!(key(&e2e, &[flag.as_str()]).unwrap(), before, "{flag}");
-            write(outside.path(), "extra.rc", "common --noenable_bzlmod\n").unwrap();
-        }
+        let startup = vec![format!("--bazelrc={}", rc.display())];
+        let key = || ModuleScan::new(&e2e, &startup, &[]).key(&strings(ARGV));
+        let before = key().unwrap();
+        write(outside.path(), "extra.rc", "common --enable_bzlmod\n").unwrap();
+        assert_ne!(key().unwrap(), before);
     }
 
     #[test]

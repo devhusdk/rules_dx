@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 use super::module_scan::ModuleScan;
 use super::rule_graph::is_graph_query;
 use super::{QueryResult, QueryRunner};
+use crate::stamp_key::{self, Host};
 use dx_adopt::load_graph;
 use dx_path::state;
 use dx_path::state::DX_DIR;
@@ -18,7 +19,7 @@ use std::panic;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 
-const FORMAT: &str = "dx-rule-graph-v2";
+const FORMAT: &str = "dx-rule-graph-v3";
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -260,11 +261,27 @@ pub(super) fn walk(workspace: &Path) -> Option<Walked> {
     Some(Walked { files, inputs })
 }
 
-/// The request and the content of every graph input, one line each.
-pub(super) fn head_text(argv: &[String], workspace: &Path, inputs: &[String]) -> Option<String> {
+/// The request, what Bazel reads for `startup` outside the workspace, and the content of
+/// every graph input, one line each.
+pub(super) fn head_text(
+    argv: &[String],
+    workspace: &Path,
+    startup: &[String],
+    inputs: &[String],
+) -> Option<String> {
     let mut text = request_text(argv);
+    environment_line(&mut text, workspace, startup)?;
     input_lines(&mut text, workspace, "", inputs)?;
     Some(text)
+}
+
+pub(super) fn environment_line(
+    text: &mut String,
+    workspace: &Path,
+    startup: &[String],
+) -> Option<()> {
+    let key = stamp_key::environment(workspace, startup, &Host::current())?;
+    writeln!(text, "environment {key}").ok()
 }
 
 pub(super) fn request_text(argv: &[String]) -> String {
@@ -305,7 +322,7 @@ pub(super) fn data_lines(
 
 fn names_key(argv: &[String], workspace: &Path) -> Option<String> {
     let Walked { inputs, files } = walk(workspace)?;
-    let mut text = head_text(argv, workspace, &inputs)?;
+    let mut text = head_text(argv, workspace, stamp_key::startup_of(argv), &inputs)?;
     for rel in &files {
         writeln!(text, "- {rel}").ok()?;
     }
@@ -436,7 +453,8 @@ mod tests {
         let root = scratch.path();
         write(root, "pkg/Cargo.toml", "[package]\n").unwrap();
         let argv = graph_argv();
-        let cache = || GraphCache::for_module_scan(&ModuleScan::new(root, &[]), "fresh", &argv);
+        let cache =
+            || GraphCache::for_module_scan(&ModuleScan::new(root, &[], &[]), "fresh", &argv);
         cache().write(b"current\n");
         assert_eq!(cache().read().as_deref(), Some(&b"current\n"[..]));
         for (rel, text) in [
@@ -469,8 +487,11 @@ mod tests {
             cache().write(b"current\n");
             assert!(cache().read().is_some(), "{rel} settles");
         }
-        let other =
-            GraphCache::for_module_scan(&ModuleScan::new(root, &[]), "fresh", &strings(&["other"]));
+        let other = GraphCache::for_module_scan(
+            &ModuleScan::new(root, &[], &[]),
+            "fresh",
+            &strings(&["other"]),
+        );
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 

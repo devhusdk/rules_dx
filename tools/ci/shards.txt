@@ -1,0 +1,6 @@
+0 tools
+1 core
+2 cli
+3 rust
+3 cc
+2 deploy

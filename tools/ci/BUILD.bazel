@@ -606,6 +606,7 @@ rust_test(
     crate_root = "check_flags_test.rs",
     data = [
         "check.sh",
+        "shards.txt",
     ],
     env = {
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",

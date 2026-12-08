@@ -12,6 +12,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::process::Command;
 
+    const PINNED: [&str; 6] = ["tools", "core", "cli", "rust", "cc", "deploy"];
+
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
 
     struct Recorded {
@@ -114,5 +116,108 @@ mod tests {
     fn config_flags_reach_the_bootstrap_build() {
         let recorded = record(&[("BAZEL_CONFIG", "--config=ci"), ("SCOPE", "--affected")]);
         assert!(recorded.launcher.iter().any(|word| word == "--config=ci"));
+    }
+
+    fn shard_scopes(shards: u32, shard: u32) -> Vec<String> {
+        let dir = dx_test_scratch::scratch("check-shards").unwrap();
+        let root = dir.path();
+        dx_testing::write(&root.join("BUILD.bazel"), "");
+        dx_testing::write(
+            &root.join(".bazelignore"),
+            "# ignored\ne2e\nnode_modules\nnested/dir\n",
+        );
+        for top in PINNED
+            .iter()
+            .copied()
+            .chain(["e2e", "docs", ".github", "zig", "ada", "lua", "perl", "d"])
+        {
+            dx_testing::write(&root.join(top).join("pkg/BUILD.bazel"), "");
+        }
+        dx_testing::write(&root.join("docs/notes/BUILD"), "");
+        dx_testing::write(&root.join("empty/README.md"), "");
+        for args in [&["init", "-q"][..], &["add", "-A"][..]] {
+            let done = Command::new("git")
+                .args(args)
+                .current_dir(root)
+                .env("PATH", env::var_os("PATH").unwrap_or_default())
+                .env("HOME", root)
+                .output()
+                .expect("run git");
+            assert!(
+                done.status.success(),
+                "{}",
+                String::from_utf8_lossy(&done.stderr)
+            );
+        }
+        let done = Command::new("bash")
+            .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", env::var_os("PATH").unwrap_or_default())
+            .env("SCOPE", "//...")
+            .env("CHECK_SHARDS", shards.to_string())
+            .env("CHECK_SHARD", shard.to_string())
+            .env("DX_CHECK_BIN", "echo")
+            .output()
+            .expect("run check.sh");
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        let line = String::from_utf8(done.stdout).expect("utf-8 output");
+        line.split_whitespace()
+            .skip(1)
+            .take_while(|word| *word != "--")
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn the_shards_together_check_every_package_once() {
+        let mut expected: Vec<String> = PINNED
+            .iter()
+            .copied()
+            .chain(["docs", ".github", "zig", "ada", "lua", "perl", "d"])
+            .map(|top| format!("//{top}/..."))
+            .collect();
+        expected.push("//:all".to_owned());
+        expected.sort();
+        for shards in 1..=4 {
+            let mut seen: Vec<String> = (0..shards)
+                .flat_map(|shard| shard_scopes(shards, shard))
+                .collect();
+            seen.sort();
+            if shards == 1 {
+                assert_eq!(seen, ["//..."]);
+                continue;
+            }
+            assert_eq!(seen, expected, "{shards} shards");
+            assert!(
+                (0..shards).all(|shard| !shard_scopes(shards, shard).is_empty()),
+                "{shards} shards leave one empty"
+            );
+        }
+    }
+
+    #[test]
+    fn sharding_only_splits_a_full_run_into_the_shards_that_exist() {
+        for (scope, shards, shard) in [
+            ("--affected", "2", "0"),
+            ("//...", "5", "0"),
+            ("//...", "2", "2"),
+        ] {
+            let done = Command::new("bash")
+                .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
+                .env_clear()
+                .env("PATH", env::var_os("PATH").unwrap_or_default())
+                .env("SCOPE", scope)
+                .env("CHECK_SHARDS", shards)
+                .env("CHECK_SHARD", shard)
+                .env("DX_CHECK_BIN", "echo")
+                .output()
+                .expect("run check.sh");
+            assert_eq!(done.status.code(), Some(2i32), "{scope} {shards} {shard}");
+        }
     }
 }

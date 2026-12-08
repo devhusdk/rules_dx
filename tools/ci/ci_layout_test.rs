@@ -1,7 +1,10 @@
-//! Checks that a pull request, a push to a branch and the merge queue run only the `check` job of `ci.yml` and the `docs` job of `docs.yml`, and that plain Bazel steps on Windows run with the bash dx uses.
+//! Checks that a pull request, a push to a branch and the merge queue run only the `check` job of `ci.yml` and the `docs` job of `docs.yml`, that only a push splits `check` into shards, and that plain Bazel steps on Windows run with the bash dx uses.
+
+extern crate alloc;
 
 #[cfg(test)]
 mod tests {
+    use alloc::collections::BTreeSet;
     use serde_json::Value;
 
     const EXPECTED: [&str; 2] = [
@@ -72,6 +75,87 @@ mod tests {
                 "{yaml} must not count"
             );
         }
+    }
+
+    fn check_job() -> Value {
+        ci_workflow::job(".github/workflows/ci.yml", "check").expect("check job")
+    }
+
+    fn text_at<'job>(job: &'job Value, pointer: &str) -> &'job str {
+        job.pointer(pointer)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("check job has no string at {pointer}"))
+    }
+
+    #[test]
+    fn only_a_push_splits_the_check_job_into_shards() {
+        let job = check_job();
+        assert_eq!(
+            text_at(&job, "/strategy/matrix/shard"),
+            "${{ fromJSON(github.event_name == 'push' && '[0,1,2,3]' || '[0]') }}"
+        );
+        assert_eq!(
+            text_at(&job, "/name"),
+            "check (${{ matrix.platform }}${{ github.event_name == 'push' && format(', shard {0}', matrix.shard) || '' }})",
+            "a pull request keeps the check (<host>) name the ruleset requires"
+        );
+        assert_eq!(
+            text_at(&job, "/env/CHECK_SHARDS"),
+            "${{ github.event_name == 'push' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}"
+        );
+        assert_eq!(text_at(&job, "/env/CHECK_SHARD"), "${{ matrix.shard }}");
+    }
+
+    #[test]
+    fn macos_runs_two_shards_so_its_matrix_drops_the_other_two() {
+        let job = check_job();
+        let excluded: BTreeSet<(String, u64)> = job
+            .pointer("/strategy/matrix/exclude")
+            .and_then(Value::as_array)
+            .expect("matrix excludes")
+            .iter()
+            .map(|entry| {
+                (
+                    entry
+                        .get("platform")
+                        .and_then(Value::as_str)
+                        .expect("platform")
+                        .to_owned(),
+                    entry.get("shard").and_then(Value::as_u64).expect("shard"),
+                )
+            })
+            .collect();
+        let expected = ["macos_arm64", "macos_x86_64"]
+            .into_iter()
+            .flat_map(|platform| [2, 3].map(|shard| (platform.to_owned(), shard)))
+            .collect();
+        assert_eq!(excluded, expected);
+    }
+
+    #[test]
+    fn a_push_gives_every_shard_the_room_to_finish_and_warm_the_cache() {
+        let job = check_job();
+        let timeout = text_at(&job, "/timeout-minutes");
+        assert!(
+            timeout.starts_with("${{ github.event_name == 'push' && 120 || "),
+            "{timeout}"
+        );
+    }
+
+    #[test]
+    fn the_consumer_runs_once_per_run_in_shard_zero() {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let decide = steps
+            .iter()
+            .find(|step| {
+                step.get("name").and_then(Value::as_str) == Some("Decide whether the consumer runs")
+            })
+            .expect("decide step");
+        let code = ci_workflow::step_code(decide).join("\n");
+        assert!(
+            code.contains(r#"elif [ "$CHECK_SHARD" = 0 ]; then"#) && code.contains("needed=false"),
+            "{code}"
+        );
     }
 
     #[test]

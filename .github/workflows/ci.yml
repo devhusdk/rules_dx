@@ -27,22 +27,30 @@ concurrency:
 
 jobs:
   check:
-    name: check (${{ matrix.platform }})
+    name: check (${{ matrix.platform }}${{ github.event_name == 'push' && format(', shard {0}', matrix.shard) || '' }})
     if: ${{ github.event.action != 'closed' }}
-    timeout-minutes: ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
+    timeout-minutes: ${{ github.event_name == 'push' && 120 || fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
-      max-parallel: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3 || 6 }}
+      max-parallel: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3 || 20 }}
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        shard: ${{ fromJSON(github.event_name == 'push' && '[0,1,2,3]' || '[0]') }}
+        exclude:
+          - { platform: macos_arm64, shard: 2 }
+          - { platform: macos_arm64, shard: 3 }
+          - { platform: macos_x86_64, shard: 2 }
+          - { platform: macos_x86_64, shard: 3 }
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     permissions:
       actions: read
       contents: read
     env:
+      CHECK_SHARD: ${{ matrix.shard }}
+      CHECK_SHARDS: ${{ github.event_name == 'push' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
       TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
     steps:
@@ -88,8 +96,10 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
             read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //tools/ci/e2e_scope:e2e_scope_bin -- "$RUNNER_TEMP/affected.jsonl" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$CHECK_SHARD" = 0 ]; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Stop the root workspace server before the consumer starts its own
         if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}

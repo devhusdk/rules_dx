@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::thread;
 
@@ -250,7 +250,17 @@ pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {
     }
 }
 
-fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
+/// The git directory every worktree of this repository shares.
+pub(crate) fn common_git_dir(workspace: &Path) -> Option<PathBuf> {
+    use std::fs;
+    let git_dir = git_dir_of(workspace)?;
+    match fs::read_to_string(git_dir.join("commondir")) {
+        Ok(common) => Some(git_dir.join(common.trim())),
+        Err(_) => Some(git_dir),
+    }
+}
+
+fn git_dir_of(workspace: &Path) -> Option<PathBuf> {
     use std::fs;
     let dot_git = workspace.join(".git");
     if dot_git.is_dir() {
@@ -5241,7 +5251,7 @@ use_repo(pip, \"pypi\")\n"
         );
         assert!(selection.targets.is_empty(), "{:?}", selection.targets);
         assert_eq!(selection.widened, [] as [WidenedScope; 0]);
-        assert_eq!(query.calls(), [] as [(Vec<String>, std::path::PathBuf); 0]);
+        assert_eq!(query.calls(), [] as [(Vec<String>, PathBuf); 0]);
     }
 
     #[test]

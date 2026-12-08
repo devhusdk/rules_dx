@@ -363,6 +363,11 @@ def _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs):
         **dx_wrap_forward_kwargs(kwargs)
     )
 
+def _manifest_dir_env(name):
+    """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
+    label = native.package_relative_label(name)
+    return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.workspace_root, label.package] if part])}
+
 def rust_test(
         name,
         *,
@@ -419,6 +424,7 @@ def rust_test(
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = _crate_name(name, kwargs.get("crate_name"))
+    upstream_kwargs["rustc_env"] = _manifest_dir_env(name) | (kwargs.get("rustc_env") or {})
     forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags"))
     if crate != None:
         forward_kwargs["crate"] = crate

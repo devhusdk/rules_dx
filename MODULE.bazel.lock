@@ -403,7 +403,8 @@
     "https://bcr.bazel.build/modules/rules_cc/0.2.29/source.json": "a32d68ea48bb89bd3159b2a56cb5688e098e0f72ba37c838c011556780b3d943",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.26.0/MODULE.bazel": "bbde86042066b179c51ff1e2bfb4e3de0690cd17dba8642c705a07a283dd0e28",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.32.0/MODULE.bazel": "c1dc853a311d7bce7479c00041dd888c0e83f4435123ffec076bae7fd399e342",
-    "https://bcr.bazel.build/modules/rules_cc_autoconf/0.32.0/source.json": "f19f5c42f952aba8fcacd8518f5305689f122740549454a5239f9fa998aa143b",
+    "https://bcr.bazel.build/modules/rules_cc_autoconf/0.39.0/MODULE.bazel": "a52abad3dcfa34b360c95c7f51c1a6d76b9e07f7dbf03c8c5202220a14c57e3f",
+    "https://bcr.bazel.build/modules/rules_cc_autoconf/0.39.0/source.json": "b622a607e60b86ac2e71f91fb02ee2bb747a267a33c17a07559ab905c1bab09b",
     "https://bcr.bazel.build/modules/rules_dart/0.11.0/MODULE.bazel": "3a924dc42fec72b76e01c81f798aa6cb0ff580325d2679a93073f745e97ff36d",
     "https://bcr.bazel.build/modules/rules_dart/0.11.0/source.json": "cad63b14f8aec60a94ed55fd083d33a8e710d0a68a0661d87e52cd9b44a2243c",
     "https://bcr.bazel.build/modules/rules_flutter/0.3.0/MODULE.bazel": "6b896eadab93633e0dde625b2061377ee28fd65bc1a6d1cd9463fa82cfb08a42",
@@ -3855,7 +3856,7 @@
     },
     "@@rules_rust+//crate_universe/private:internal_extensions.bzl%cu_nr": {
       "general": {
-        "bzlTransitiveDigest": "BrtiWfiSwKB+Utoh6eqMGu5G5CITKPynW5uU5ojnE8I=",
+        "bzlTransitiveDigest": "dkgIa8QdgVk4srhgRGJ9WsDH1zFa3bIJpN2egq9LZYA=",
         "usagesDigest": "/bGmDj4Nr856OGWTjcSOPnxG0gSTFtYse380wG1a98A=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",

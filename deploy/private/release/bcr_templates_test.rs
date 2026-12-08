@@ -86,16 +86,15 @@ mod tests {
     }
 
     #[test]
-    fn presubmit_linux_host_builds_qt_once_and_skips_apple() {
+    fn presubmit_linux_host_builds_qt_once() {
         let targets = host_targets(&template("presubmit.yml"), LINUX);
         assert_eq!(count(&targets, "//qt_hello"), 1);
-        assert_eq!(count(&targets, "//phone:phone_app"), 0);
     }
 
     #[test]
-    fn presubmit_macos_host_builds_apple_and_skips_qt() {
+    fn presubmit_macos_host_builds_everything_and_skips_qt() {
         let targets = host_targets(&template("presubmit.yml"), MACOS);
-        assert_eq!(count(&targets, "//phone:phone_app"), 1);
+        assert_eq!(count(&targets, "//..."), 2);
         assert_eq!(count(&targets, "//qt_hello"), 0);
     }
 

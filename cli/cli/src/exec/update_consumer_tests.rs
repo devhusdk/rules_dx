@@ -806,6 +806,10 @@ fn consumer_npm_apply_runs_one_set_and_leaves_the_others() {
     .map(|rel| read_bytes(&harness, rel))
     .collect();
     assert_eq!(before, after);
+    harness.write_source(
+        "consumer-npm/web/package.json",
+        "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": {\n    \"@types/node\": \"^20.0.0\",\n    \"react\": \"^18.0.0\"\n  }\n}\n",
+    );
     let runner_4 = ScriptRunner::new(&[]);
     let (code_20, out_4, err_20) = run_with(
         &["update", "--apply", "web:@types/node", "web:react"],

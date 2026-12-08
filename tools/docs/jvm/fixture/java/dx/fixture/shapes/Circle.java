@@ -5,18 +5,20 @@ package dx.fixture.shapes;
  *
  * <p>Use {@link Circle#scale(double, double)} to stretch it.<script>alert(1)</script>
  *
- * <ul>
- *   <li>round
- *   <li>closed
- * </ul>
- *
  * @since 1.0
  */
 public class Circle implements Shape {
   /** The largest radius a circle may have. */
   public static final double MAX_RADIUS = 100.0;
 
-  /** The size classes a circle can have. */
+  /**
+   * The size classes a circle can have.
+   *
+   * <ul>
+   *   <li>small
+   *   <li>large
+   * </ul>
+   */
   public enum Size {
     /** Radius below one. */
     SMALL,
@@ -24,6 +26,7 @@ public class Circle implements Shape {
     LARGE
   }
 
+  /** The radius of the circle. */
   private final double radius;
 
   /**
@@ -31,7 +34,7 @@ public class Circle implements Shape {
    *
    * @param radius the radius, never negative
    */
-  public Circle(double radius) {
+  public Circle(final double radius) {
     this.radius = radius;
   }
 
@@ -47,7 +50,7 @@ public class Circle implements Shape {
    * @return the scaled circle
    * @throws IllegalArgumentException if the factor is negative
    */
-  public Circle scale(double factor) {
+  public Circle scale(final double factor) {
     if (factor < 0) {
       throw new IllegalArgumentException("negative");
     }
@@ -61,7 +64,7 @@ public class Circle implements Shape {
    * @param vertical the second factor
    * @return the scaled circle
    */
-  public Circle scale(double horizontal, double vertical) {
+  public Circle scale(final double horizontal, final double vertical) {
     return new Circle(radius * horizontal * vertical);
   }
 
@@ -75,7 +78,7 @@ public class Circle implements Shape {
     // Nothing to do.
   }
 
-  private static double secret(double value) {
+  private static double secret(final double value) {
     return value * value;
   }
 }

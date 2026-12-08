@@ -20,7 +20,7 @@
 
 <section>
   <h2>{title}</h2>
-  <button onclick={() => onselect?.(rows)}>{rows}</button>
+  <button type="button" onclick={() => onselect?.(rows)}>{rows}</button>
   {@render children()}
   {@render footer?.(title)}
 </section>

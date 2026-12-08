@@ -24,6 +24,8 @@ end
 -- @field name Name of the unit.
 shapes.unit = { name = "m" }
 
-local function hidden() end
+local function hidden()
+  return shapes
+end
 
-return shapes
+return hidden()

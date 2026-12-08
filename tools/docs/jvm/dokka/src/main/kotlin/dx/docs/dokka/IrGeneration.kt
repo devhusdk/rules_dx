@@ -44,6 +44,6 @@ class DxIrGeneration(private val context: DokkaContext) : Generation {
         report("Reading the public API")
         val extractor = Extractor(signatures, files)
         Job.symbols = extractor.extract(module)
-        Job.problems = extractor.problems
+        Job.problems = extractor.messages
     }
 }

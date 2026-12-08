@@ -71,7 +71,7 @@ java_import(
 java_binary(
     name = "dokka_extract_release",
     testonly = True,
-    main_class = "dx.docs.dokka.Main",
+    main_class = "dx.docs.dokka.DokkaExtract",
     runtime_deps = [":dokka_extract_release_jar"],
 )
 

@@ -10,8 +10,8 @@ vue_doc_shard(
     name = "ui_docs",
     srcs = glob(["src/*.vue"]),
     entry_points = [
-        "src/Button.vue",
-        "src/Badge.vue",
+        "src/ActionButton.vue",
+        "src/StatusBadge.vue",
     ],
     node_modules = "//:node_modules",
     package = "ui",
@@ -23,8 +23,8 @@ vue_doc_shard(
     name = "ui_docs_loose",
     srcs = glob(["src/*.vue"]) + ["tsconfig.json"],
     entry_points = [
-        "src/Button.vue",
-        "src/Badge.vue",
+        "src/ActionButton.vue",
+        "src/StatusBadge.vue",
     ],
     node_modules = "//:node_modules",
     package = "ui",
@@ -45,7 +45,7 @@ vue_library(
     ],
 )
 
-exports_files(["src/Button.vue"])
+exports_files(["src/ActionButton.vue"])
 
 real_source_target(
     name = "corpus_starlark",

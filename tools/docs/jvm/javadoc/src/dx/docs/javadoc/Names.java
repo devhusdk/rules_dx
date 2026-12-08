@@ -20,18 +20,21 @@ import javax.lang.model.util.Types;
 
 /** Prints types for signatures and builds the symbol keys shared with {@code jvm_convert}. */
 final class Names {
+  /** The compiler's type utilities. */
   private final Types types;
 
-  Names(final Types types) {
+  /** Creates a printer that erases types with {@code types}. */
+  /* default */ Names(final Types types) {
     this.types = types;
   }
 
   /** Prints a type with simple names and its type arguments. */
-  String type(final TypeMirror mirror) {
-    if (mirror.getKind().isPrimitive()) {
-      return mirror.getKind().name().toLowerCase(Locale.ROOT);
+  /* default */ String type(final TypeMirror mirror) {
+    final TypeKind kind = Model.kindOf(mirror);
+    if (kind.isPrimitive()) {
+      return kind.name().toLowerCase(Locale.ROOT);
     }
-    return switch (mirror.getKind()) {
+    return switch (kind) {
       case DECLARED -> declared((DeclaredType) mirror);
       case ARRAY -> type(((ArrayType) mirror).getComponentType()) + "[]";
       case WILDCARD -> wildcard((WildcardType) mirror);
@@ -41,7 +44,7 @@ final class Names {
   }
 
   private String declared(final DeclaredType declared) {
-    final StringBuilder out = new StringBuilder(declared.asElement().getSimpleName());
+    final StringBuilder out = new StringBuilder(Model.simpleName(declared.asElement()));
     final List<? extends TypeMirror> arguments = declared.getTypeArguments();
     if (!arguments.isEmpty()) {
       out.append('<');
@@ -67,7 +70,7 @@ final class Names {
   }
 
   /** Prints the type parameters of a declaration, or an empty string. */
-  String typeParameters(final List<? extends TypeParameterElement> parameters) {
+  /* default */ String typeParameters(final List<? extends TypeParameterElement> parameters) {
     if (parameters.isEmpty()) {
       return "";
     }
@@ -78,13 +81,7 @@ final class Names {
         out.append(", ");
       }
       out.append(parameter.getSimpleName());
-      final List<String> bounds = new ArrayList<>();
-      for (final TypeMirror bound : parameter.getBounds()) {
-        final String printed = type(bound);
-        if (!Objects.equals(printed, "Object")) {
-          bounds.add(printed);
-        }
-      }
+      final List<String> bounds = bounds(parameter);
       if (!bounds.isEmpty()) {
         out.append(" extends ").append(String.join(" & ", bounds));
       }
@@ -92,29 +89,40 @@ final class Names {
     return out.append('>').toString();
   }
 
+  private List<String> bounds(final TypeParameterElement parameter) {
+    final List<String> bounds = new ArrayList<>();
+    for (final TypeMirror bound : parameter.getBounds()) {
+      final String printed = type(bound);
+      if (!Objects.equals(printed, "Object")) {
+        bounds.add(printed);
+      }
+    }
+    return bounds;
+  }
+
   /** The erased simple name of a type, with arrays written {@code T[]}. */
-  String erasedSimple(final TypeMirror mirror) {
+  /* default */ String erasedSimple(final TypeMirror mirror) {
     final TypeMirror erased = types.erasure(mirror);
-    if (erased.getKind() == TypeKind.ARRAY) {
+    if (Model.isKind(erased, TypeKind.ARRAY)) {
       return erasedSimple(((ArrayType) erased).getComponentType()) + "[]";
     }
-    if (erased.getKind() == TypeKind.DECLARED) {
-      return ((DeclaredType) erased).asElement().getSimpleName().toString();
+    if (Model.isKind(erased, TypeKind.DECLARED)) {
+      return Model.simpleName(((DeclaredType) erased).asElement());
     }
     return type(erased);
   }
 
   /** The erased qualified name of a type, as used by {@code implements}. */
-  String erasedQualified(final TypeMirror mirror) {
+  /* default */ String erasedQualified(final TypeMirror mirror) {
     final TypeMirror erased = types.erasure(mirror);
-    if (erased.getKind() == TypeKind.DECLARED) {
-      return ((TypeElement) ((DeclaredType) erased).asElement()).getQualifiedName().toString();
+    if (Model.isKind(erased, TypeKind.DECLARED)) {
+      return Model.qualifiedName((TypeElement) ((DeclaredType) erased).asElement());
     }
     return erased.toString();
   }
 
   /** The overload list of a constructor or method. */
-  List<String> overload(final ExecutableElement executable) {
+  /* default */ List<String> overload(final ExecutableElement executable) {
     final List<String> out = new ArrayList<>();
     for (final VariableElement parameter : executable.getParameters()) {
       out.add(erasedSimple(parameter.asType()));
@@ -123,23 +131,23 @@ final class Names {
   }
 
   /** The qualified name of a symbol, without any overload list. */
-  static String qualified(final Element element) {
+  /* default */ static String qualified(final Element element) {
     if (element instanceof TypeElement type) {
       return type.getQualifiedName().toString();
     }
     if (element instanceof PackageElement pack) {
       return pack.getQualifiedName().toString();
     }
-    final Element owner = element.getEnclosingElement();
+    final Element owner = Model.enclosingOf(element);
     final String name =
-        element.getKind() == ElementKind.CONSTRUCTOR
-            ? owner.getSimpleName().toString()
-            : element.getSimpleName().toString();
+        Model.isKind(element, ElementKind.CONSTRUCTOR)
+            ? Model.simpleName(owner)
+            : Model.simpleName(element);
     return qualified(owner) + "." + name;
   }
 
   /** The reader-facing key of a symbol: {@code a.B.m(int,String)}. */
-  String key(final Element element) {
+  /* default */ String key(final Element element) {
     if (element instanceof ExecutableElement executable) {
       return qualified(element) + "(" + String.join(",", overload(executable)) + ")";
     }

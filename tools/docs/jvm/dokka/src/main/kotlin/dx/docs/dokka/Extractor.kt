@@ -14,8 +14,6 @@ import org.jetbrains.dokka.model.DObject
 import org.jetbrains.dokka.model.DPackage
 import org.jetbrains.dokka.model.DProperty
 import org.jetbrains.dokka.model.DTypeAlias
-import org.jetbrains.dokka.model.Documentable
-import org.jetbrains.dokka.model.DocumentableSource
 import org.jetbrains.dokka.model.WithCompanion
 import org.jetbrains.dokka.model.WithConstructors
 import org.jetbrains.dokka.model.WithGenerics
@@ -30,9 +28,11 @@ internal class Extractor(
 ) {
     private val symbols = ArrayList<ApiRecordWriter.Symbol>()
     private val visited = HashSet<DRI>()
+    private val problems = Problems(files)
 
     /** Reasons the run must fail; the record is not written when any exist. */
-    val problems = ArrayList<String>()
+    val messages: List<String>
+        get() = problems.messages
 
     /** Returns every public symbol of the module in a stable order. */
     fun extract(module: DModule): List<ApiRecordWriter.Symbol> {
@@ -90,21 +90,13 @@ internal class Extractor(
             return
         }
         val qualified = Keys.classQualified(item.dri)
-        val kind =
-            when (item) {
-                is DInterface -> "interface"
-                is DObject -> "object"
-                is DEnum -> "enum"
-                is DAnnotation -> "annotation"
-                else -> "class"
-            }
-        val located = locate(item, qualified) ?: return
+        val located = problems.locate(item, qualified) ?: return
         val doc = Docs.render(one(item.documentation))
         val supers = supertypesOf(item, qualified)
         symbols.add(
             ApiRecordWriter.Symbol.builder(
                     qualified,
-                    kind,
+                    kindOf(item),
                     signatures.text(item),
                     doc.body,
                     located.first,
@@ -132,7 +124,7 @@ internal class Extractor(
         val supers = ArrayList<String>()
         if (item is WithSupertypes) {
             for (type in one(item.supertypes).orEmpty()) {
-                checkType(Types.unresolved(type.typeConstructor), qualified)
+                problems.checkType(Types.unresolved(type.typeConstructor), qualified)
                 val name = Keys.classQualified(type.typeConstructor.dri)
                 if (name !in IGNORED_SUPERTYPES) {
                     supers.add(name)
@@ -141,7 +133,7 @@ internal class Extractor(
         }
         if (item is WithGenerics) {
             item.generics.forEach { generic ->
-                generic.bounds.forEach { checkType(Types.unresolved(it), qualified) }
+                generic.bounds.forEach { problems.checkType(Types.unresolved(it), qualified) }
             }
         }
         return supers
@@ -176,8 +168,8 @@ internal class Extractor(
             return
         }
         val qualified = Keys.qualified(item.dri)
-        val located = locate(item, qualified) ?: return
-        one(item.underlyingType)?.let { checkType(Types.unresolved(it), qualified) }
+        val located = problems.locate(item, qualified) ?: return
+        one(item.underlyingType)?.let { problems.checkType(Types.unresolved(it), qualified) }
         symbols.add(
             ApiRecordWriter.Symbol.builder(
                     qualified,
@@ -203,12 +195,12 @@ internal class Extractor(
             return
         }
         val qualified = Keys.qualified(item.dri)
-        val located = locate(item, qualified) ?: return
+        val located = problems.locate(item, qualified) ?: return
         val doc = Docs.render(one(item.documentation))
-        checkType(Types.unresolved(item.type), qualified)
-        item.receiver?.let { checkType(Types.unresolved(it.type), qualified) }
+        problems.checkType(Types.unresolved(item.type), qualified)
+        item.receiver?.let { problems.checkType(Types.unresolved(it.type), qualified) }
         item.generics.forEach { generic ->
-            generic.bounds.forEach { checkType(Types.unresolved(it), qualified) }
+            generic.bounds.forEach { problems.checkType(Types.unresolved(it), qualified) }
         }
         val params = parametersOf(item, qualified, doc, owner)
         val type = Types.text(item.type)
@@ -242,7 +234,7 @@ internal class Extractor(
         owner: Doc?,
     ): List<ApiRecordWriter.Param> =
         item.parameters.map { parameter ->
-            checkType(Types.unresolved(parameter.type), qualified)
+            problems.checkType(Types.unresolved(parameter.type), qualified)
             val name = parameter.name ?: "_"
             val text = doc.params[name] ?: owner?.params?.get(name) ?: ""
             ApiRecordWriter.Param(name, Types.text(parameter.type), text)
@@ -257,9 +249,9 @@ internal class Extractor(
             return
         }
         val qualified = Keys.qualified(item.dri)
-        val located = locate(item, qualified) ?: return
-        checkType(Types.unresolved(item.type), qualified)
-        item.receiver?.let { checkType(Types.unresolved(it.type), qualified) }
+        val located = problems.locate(item, qualified) ?: return
+        problems.checkType(Types.unresolved(item.type), qualified)
+        item.receiver?.let { problems.checkType(Types.unresolved(it.type), qualified) }
         val receiver = callable.receiver?.let { Keys.erased(it) }
         symbols.add(
             ApiRecordWriter.Symbol.builder(
@@ -276,40 +268,6 @@ internal class Extractor(
         )
     }
 
-    private fun checkType(
-        name: String?,
-        where: String,
-    ) {
-        if (name != null) {
-            problems.add("$where uses the unresolved type '$name'")
-        }
-    }
-
-    private fun locate(
-        item: Documentable,
-        qualified: String,
-    ): Pair<String, Int>? {
-        val sources = (item as? org.jetbrains.dokka.model.WithSources)?.sources
-        val source: DocumentableSource = sources?.let { one(it) } ?: return null
-        val exec = files.lookup(source.path)
-        val line = source.computeLineNumber()
-        return when {
-            exec == null -> {
-                problems.add(
-                    "$qualified is declared in ${source.path}, which is not one of the srcs"
-                )
-                null
-            }
-
-            line == null || line < 1 -> {
-                problems.add("$qualified has no source line")
-                null
-            }
-
-            else -> exec to line
-        }
-    }
-
     private companion object {
         val ENUM_FUNCTIONS = setOf("values", "valueOf")
         val IGNORED_SUPERTYPES =
@@ -322,3 +280,12 @@ internal class Extractor(
             )
     }
 }
+
+private fun kindOf(item: DClasslike): String =
+    when (item) {
+        is DInterface -> "interface"
+        is DObject -> "object"
+        is DEnum -> "enum"
+        is DAnnotation -> "annotation"
+        else -> "class"
+    }

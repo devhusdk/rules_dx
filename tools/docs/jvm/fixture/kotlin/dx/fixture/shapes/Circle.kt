@@ -8,7 +8,6 @@ package dx.fixture.shapes
  * - round
  * - closed
  *
- * @param radius the radius, never negative
  * @property radius the radius that was given
  * @since 1.0
  */
@@ -22,20 +21,11 @@ open class Circle(val radius: Double) : Shape {
         LARGE,
     }
 
-    /** Holds the constants and factories of circles. */
-    companion object {
-        /** The largest radius a circle may have. */
-        const val MAX_RADIUS: Double = 100.0
-
-        /** Returns the unit circle. */
-        fun unit(): Circle = Circle(1.0)
-    }
-
     private val hidden: Double = radius
 
     internal fun inside(): Double = hidden
 
-    override fun area(): Double = 3 * radius * radius
+    override fun area(): Double = ROUGH_PI * radius * radius
 
     /**
      * Scales the radius by one factor.
@@ -62,5 +52,21 @@ open class Circle(val radius: Double) : Shape {
     fun size(): Size = if (radius < 1) Size.SMALL else Size.LARGE
 
     /** A point on the circle. */
-    class Point(val x: Double, val y: Double)
+    data class Point(
+        /** The horizontal position. */
+        val x: Double,
+        /** The vertical position. */
+        val y: Double,
+    )
+
+    /** Holds the constants and factories of circles. */
+    companion object {
+        /** The largest radius a circle may have. */
+        const val MAX_RADIUS: Double = 100.0
+
+        private const val ROUGH_PI: Double = 3.0
+
+        /** Returns the unit circle. */
+        fun unit(): Circle = Circle(1.0)
+    }
 }

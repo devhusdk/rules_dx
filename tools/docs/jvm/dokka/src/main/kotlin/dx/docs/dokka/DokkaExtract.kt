@@ -17,7 +17,7 @@ import org.jetbrains.dokka.Platform
 import org.jetbrains.dokka.utilities.DokkaLogger
 
 /** Runs Dokka in-process with the IR plugin and writes one API record file. */
-object Main {
+object DokkaExtract {
     private const val TOOL_VERSION = "2.2.0"
     private const val DEFAULT_JDK = 17
     private val FLAGS =

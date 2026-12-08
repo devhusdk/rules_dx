@@ -239,6 +239,9 @@ fn cached(root: &Path, snapshot: &Snapshot) -> Option<Result<SyncReport, SyncErr
 
 fn record(root: &Path, text: &str) -> Result<(), SyncError> {
     let path = state::fingerprint_path(root);
+    if fs::read(&path).is_ok_and(|current| current == text.as_bytes()) {
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(io_error(parent))?;
     }

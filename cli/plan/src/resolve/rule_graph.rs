@@ -5,6 +5,7 @@ use std::path::Path;
 use dx_path::label::{Label, Repo};
 use serde_json::Value;
 
+use super::graph_cache::par_map;
 use super::{QueryRunner, ResolveError};
 use crate::args::{TagFilter, takes_coverage};
 
@@ -69,6 +70,24 @@ struct Unloaded {
 struct Reached<'a> {
     reached: HashSet<&'a str>,
     seeds: &'a [String],
+}
+
+struct Kind {
+    class: String,
+    size: Option<String>,
+    suite: bool,
+    tags: Vec<String>,
+}
+
+struct Record {
+    generator: Option<String>,
+    inputs: Vec<String>,
+    kind: Option<Kind>,
+    manual: bool,
+    name: String,
+    produced: Vec<String>,
+    reads: Vec<String>,
+    release: bool,
 }
 
 impl RuleGraph {
@@ -313,94 +332,65 @@ impl RuleGraph {
             generators: HashMap::new(),
             unloaded,
         };
-        for line in text.lines().filter(|line| !line.trim().is_empty()) {
-            let value: Value = serde_json::from_str(line).map_err(|error| {
-                ResolveError::query(
-                    expression,
-                    super::QueryFailure::Output {
-                        detail: format!("query output is not JSON: {error}"),
-                    },
-                )
-            })?;
-            let Some(rule) = value.get("rule") else {
-                continue;
-            };
-            let Some(name) = rule.get("name").and_then(Value::as_str) else {
-                continue;
-            };
-            let inputs: Vec<String> = rule
-                .get("ruleInput")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
+        for record in parse_records(&text, expression)?.into_iter().flatten() {
+            let Record {
+                name,
+                inputs,
+                produced,
+                reads,
+                generator,
+                manual,
+                release,
+                kind,
+            } = record;
             if name.starts_with('@') {
-                graph.link_back_into_main_repo(name, &inputs);
+                graph.link_back_into_main_repo(&name, &inputs);
                 continue;
             }
-            let produced: Vec<String> = rule
-                .get("ruleOutput")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
             if !produced.is_empty() {
-                outputs.push((name.to_owned(), produced));
+                outputs.push((name.clone(), produced));
             }
             for input in &inputs {
                 graph
                     .users
                     .entry(input.clone())
                     .or_default()
-                    .push(name.to_owned());
+                    .push(name.clone());
             }
-            for read in source_edge_labels(rule) {
+            for read in reads {
                 graph
                     .source_readers
                     .entry(read)
                     .or_default()
-                    .push(name.to_owned());
+                    .push(name.clone());
             }
-            if let Some(generator) = attribute(rule, "generator_name")
-                .and_then(|generator| generator.get("stringValue"))
-                .and_then(Value::as_str)
+            if let Some(parent) = generator {
+                graph.generators.insert(name.clone(), parent);
+            }
+            if manual {
+                graph.manual.insert(name.clone());
+            }
+            if release {
+                graph.release.insert(name.clone());
+            }
+            if let Some(Kind {
+                class,
+                tags,
+                size,
+                suite,
+            }) = kind
             {
-                graph
-                    .generators
-                    .insert(name.to_owned(), generator.to_owned());
-            }
-            if has_manual_tag(rule) || tags_of(rule).iter().any(|tag| tag == OPT_IN_TAG) {
-                graph.manual.insert(name.to_owned());
-            }
-            if tags_of(rule).iter().any(|tag| tag == "release") {
-                graph.release.insert(name.to_owned());
-            }
-            if let Some(kind) = rule.get("ruleClass").and_then(Value::as_str) {
-                if is_test_kind(kind) {
-                    let mut tags = tags_of(rule);
-                    graph.test_tags.insert(name.to_owned(), tags.clone());
-                    let size = attribute(rule, "size")
-                        .and_then(|size| size.get("stringValue"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("medium");
-                    tags.push(size.to_owned());
-                    graph.filter_tags.insert(name.to_owned(), tags);
-                } else if kind == "test_suite" {
-                    graph.filter_tags.insert(name.to_owned(), tags_of(rule));
+                if let Some(weight) = size {
+                    graph.test_tags.insert(name.clone(), tags.clone());
+                    let mut with_size = tags;
+                    with_size.push(weight);
+                    graph.filter_tags.insert(name.clone(), with_size);
+                } else if suite {
+                    graph.filter_tags.insert(name.clone(), tags);
                 }
-                graph.kinds.insert(name.to_owned(), kind.to_owned());
+                graph.kinds.insert(name.clone(), class);
             }
-            graph.inputs.insert(name.to_owned(), inputs);
+            graph.inputs.insert(name, inputs);
         }
         for (name, produced) in outputs {
             let consumers: Vec<String> = produced
@@ -806,6 +796,92 @@ fn main_package(package: &str) -> Option<String> {
 
 fn is_test_kind(kind: &str) -> bool {
     kind.ends_with("_test")
+}
+
+fn strings_of(rule: &Value, key: &str) -> Vec<String> {
+    rule.get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn record_of(value: &Value) -> Option<Record> {
+    let rule = value.get("rule")?;
+    let name = rule.get("name").and_then(Value::as_str)?.to_owned();
+    let inputs = strings_of(rule, "ruleInput");
+    if name.starts_with('@') {
+        return Some(Record {
+            name,
+            inputs,
+            produced: Vec::new(),
+            reads: Vec::new(),
+            generator: None,
+            manual: false,
+            release: false,
+            kind: None,
+        });
+    }
+    let tags = tags_of(rule);
+    let kind = rule
+        .get("ruleClass")
+        .and_then(Value::as_str)
+        .map(|class| Kind {
+            class: class.to_owned(),
+            size: is_test_kind(class).then(|| {
+                attribute(rule, "size")
+                    .and_then(|size| size.get("stringValue"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("medium")
+                    .to_owned()
+            }),
+            suite: class == "test_suite",
+            tags: tags.clone(),
+        });
+    Some(Record {
+        produced: strings_of(rule, "ruleOutput"),
+        reads: source_edge_labels(rule),
+        generator: attribute(rule, "generator_name")
+            .and_then(|generator| generator.get("stringValue"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        manual: has_manual_tag(rule) || tags.iter().any(|tag| tag == OPT_IN_TAG),
+        release: tags.iter().any(|tag| tag == "release"),
+        kind,
+        name,
+        inputs,
+    })
+}
+
+/// Parses the NDJSON lines on all cores, keeping the records in line order.
+fn parse_records(
+    text: &str,
+    expression: &'static str,
+) -> Result<Vec<Option<Record>>, ResolveError> {
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let parsed = par_map(&lines, |line| {
+        serde_json::from_str::<Value>(line).map(|value| record_of(&value))
+    });
+    let mut records = Vec::with_capacity(parsed.len());
+    for entry in parsed {
+        records.push(entry.map_err(|error| {
+            ResolveError::query(
+                expression,
+                super::QueryFailure::Output {
+                    detail: format!("query output is not JSON: {error}"),
+                },
+            )
+        })?);
+    }
+    Ok(records)
 }
 
 fn attribute<'a>(rule: &'a Value, wanted: &str) -> Option<&'a Value> {

@@ -1,4 +1,5 @@
 use core::fmt::{self, Write as _};
+use core::num::NonZeroUsize;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -12,7 +13,9 @@ use dx_path::state::LOCAL_DIR;
 use dx_path::state::RULE_GRAPH;
 use std::collections::HashMap;
 use std::fs;
+use std::panic;
 use std::sync::{LazyLock, Mutex};
+use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v2";
 
@@ -195,6 +198,34 @@ fn input_digest(path: &Path) -> Option<String> {
     Some(digest)
 }
 
+/// Maps `work` over `items` on every core, keeping the results in item order.
+pub(super) fn par_map<T, R, F>(items: &[T], work: F) -> Vec<R>
+where
+    T: Sync,
+    R: Send,
+    F: Fn(&T) -> R + Sync,
+{
+    let workers = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let size = items.len().div_ceil(workers).max(1);
+    thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(size)
+            .map(|chunk| {
+                let each = &work;
+                scope.spawn(move || chunk.iter().map(each).collect::<Vec<R>>())
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|payload| panic::resume_unwind(payload))
+            })
+            .collect()
+    })
+}
+
 fn cache_key(argv: &[String], workspace: &Path, sources: Sources) -> Option<String> {
     let mut inputs: Vec<String> = Vec::new();
     let mut files: Vec<String> = Vec::new();
@@ -217,16 +248,21 @@ fn cache_key(argv: &[String], workspace: &Path, sources: Sources) -> Option<Stri
     inputs.sort();
     inputs.dedup();
     let mut text = format!("{FORMAT}\n{}\n", argv.join("\0"));
-    for rel in inputs {
-        let digest = input_digest(&workspace.join(&rel))?;
-        writeln!(text, "{digest} {rel}").ok()?;
+    let digests = par_map(&inputs, |rel| input_digest(&workspace.join(rel)));
+    for (rel, digest) in inputs.iter().zip(digests) {
+        writeln!(text, "{} {rel}", digest?).ok()?;
     }
     files.sort();
-    for rel in files {
-        match sources {
-            Sources::Names => writeln!(text, "- {rel}").ok()?,
-            Sources::Stamps => {
-                writeln!(text, "- {rel} {}", source_stamp(&workspace.join(&rel))).ok()?;
+    match sources {
+        Sources::Names => {
+            for rel in &files {
+                writeln!(text, "- {rel}").ok()?;
+            }
+        }
+        Sources::Stamps => {
+            let stamps = par_map(&files, |rel| source_stamp(&workspace.join(rel)));
+            for (rel, stamp) in files.iter().zip(stamps) {
+                writeln!(text, "- {rel} {stamp}").ok()?;
             }
         }
     }

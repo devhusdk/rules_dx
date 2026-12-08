@@ -50,6 +50,7 @@ Usage: process_probe [options]
   --descendant-stdout-bytes=N   zero bytes the descendant writes to stdout
   --descendant-marker=PATH      file the descendant creates when it finishes
   --marker=PATH                 file this probe creates when it finishes
+  --started=PATH                file this probe creates once it is running, before it sleeps
   --alive-lock=PATH             hold a lock on PATH until this probe exits
   --descendant-alive-lock=PATH  lock the descendant holds; wait until it is held
   --nested-server-lock=PATH     descendant is a client that starts a detached server
@@ -106,6 +107,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--descendant-stdout-bytes",
     "--descendant-marker",
     "--marker",
+    "--started",
     "--alive-lock",
     "--descendant-alive-lock",
     "--nested-server-lock",
@@ -170,6 +172,7 @@ struct Plan {
     required: Vec<(String, Option<String>)>,
     sleep: Duration,
     spawn_descendant: bool,
+    started: Option<String>,
     stderr_bytes: usize,
     stderr_text: Vec<u8>,
     stdout_bytes: usize,
@@ -254,6 +257,7 @@ fn parse(args: &[String]) -> Result<Plan, String> {
             "--descendant-exit" => plan.descendant_exit = exit_status(value, flag)?,
             "--descendant-sleep-ms" => plan.descendant_sleep_ms = count(value, flag)?,
             "--marker" => plan.marker = Some(non_empty(value, flag, "a path")?),
+            "--started" => plan.started = Some(non_empty(value, flag, "a path")?),
             "--descendant-marker" => {
                 plan.descendant_marker = Some(non_empty(value, flag, "a path")?);
             }
@@ -509,6 +513,20 @@ fn raise_signal(signo: i32) -> io::Result<()> {
         Ok(())
     } else {
         Err(io::Error::last_os_error())
+    }
+}
+
+fn write_started(plan: &Plan) -> Result<(), Failure> {
+    match plan
+        .started
+        .as_ref()
+        .map(|started| fs::write(started, b"started\n"))
+    {
+        Some(Err(error)) => Err(fail(
+            EXIT_OUTPUT,
+            &format!("cannot write the started file: {error}"),
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -789,6 +807,7 @@ fn run() -> Result<i32, Failure> {
     } else {
         plan.exit_code
     };
+    write_started(&plan)?;
     if !plan.sleep.is_zero() {
         sleep_until_gate(&plan);
     }

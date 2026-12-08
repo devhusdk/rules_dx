@@ -27,7 +27,7 @@ n=$((starts + 1))
 trap 'echo "interrupted $$" >> "$log"; kill "$child" 2>/dev/null; wait "$child"; exit 8' INT TERM
 pause="${FAKE_BAZEL_SLEEP_MS:-0}"
 case " $* " in *" build "*) pause="${FAKE_BAZEL_BUILD_SLEEP_MS:-$pause}" ;; esac
-"$FAKE_PROBE" --sleep-ms="$pause" --gate="$FAKE_BAZEL_GATE" &
+"$FAKE_PROBE" --started="$log.up.$n" --sleep-ms="$pause" --gate="$FAKE_BAZEL_GATE" &
 child=$!
 echo "child $child" >> "$log"
 wait "$child"
@@ -57,6 +57,22 @@ struct Probe {
 }
 
 impl Probe {
+    fn children_up(&self, expected: usize) -> bool {
+        let base = self.log.parent().expect("log dir");
+        let up = fs::read_dir(base).map_or(0, |entries| {
+            entries
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("bazel.log.up.")
+                })
+                .count()
+        });
+        self.count("child ") == expected && up == expected
+    }
+
     fn count(&self, prefix: &str) -> usize {
         self.log()
             .lines()
@@ -308,7 +324,7 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
         &["watch", "build", "//...", "--", "--jobs=4", "--apply"],
         &[("FAKE_BAZEL_SLEEP_MS", "300000")],
     );
-    probe.until("the first command", |probe| probe.count("child ") == 1);
+    probe.until("the first command", |probe| probe.children_up(1));
     for name in ["one.rs", "two.rs", "three.rs"] {
         fs::write(probe.workspace.join("src").join(name), "edit").expect("burst edit");
     }
@@ -459,9 +475,7 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
             &["watch", "build", "//..."],
             &[("FAKE_BAZEL_SLEEP_MS", "30000")],
         );
-        probe.until("the command's descendant", |probe| {
-            probe.count("child ") == 1
-        });
+        probe.until("the command's descendant", |probe| probe.children_up(1));
         let descendant: i32 = probe
             .log()
             .lines()
@@ -549,12 +563,10 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
             ("FAKE_BAZEL_BUILD_SLEEP_MS", "0"),
         ],
     );
-    probe.until("the app", |probe| probe.count("child ") == 2);
+    probe.until("the app", |probe| probe.children_up(2));
     for round in 2..=3 {
         fs::write(probe.workspace.join("src/main.rs"), format!("edit {round}")).expect("edit");
-        probe.until("the relaunched app", |probe| {
-            probe.count("child ") == 2 * round
-        });
+        probe.until("the relaunched app", |probe| probe.children_up(2 * round));
     }
     let log = probe.log();
     assert_eq!(probe.count("start "), 6, "{log}");

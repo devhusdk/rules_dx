@@ -212,6 +212,23 @@ JS_CASES = [
         config_rels = ["eslint.config.mjs"],
     ),
     matrix_case(
+        name = "matrix_vue_eslint_shipped_prettier_clean",
+        capability = "lint",
+        tool = "eslint",
+        binary = "//javascript/private/quality/bin:eslint",
+        source_class = "vue",
+        generated = {
+            "core/quality/testdata/eslint_shipped/prettier_clean.vue": "<template>\n  <div\n    id=\"root\"\n    class=\"box\"\n    title=\"a long title here\"\n    data-a=\"1\"\n    data-b=\"2\"\n    role=\"note\"\n  >\n    <span>{{ title }}</span>\n    <img src=\"a.png\" alt=\"x\" />\n    <p>one</p>\n    <p>two</p>\n  </div>\n</template>\n\n<script setup lang=\"ts\">\nconst title: string = \"converge\";\n</script>\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["eslint"] * 8,
+        toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs", "//core/quality/configs/eslint:frameworks.mjs"] + ESLINT_FRAMEWORK_SRCS,
+        toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs", ".dx/config/eslint/frameworks.mjs"] + ESLINT_FRAMEWORK_RELS,
+        config_tools = ["eslint"],
+        config_files = [":eslint_cfg/profile.mjs"],
+        config_rels = ["eslint.config.mjs"],
+    ),
+    matrix_case(
         name = "matrix_svelte_eslint_shipped_config_fail",
         capability = "lint",
         tool = "eslint",

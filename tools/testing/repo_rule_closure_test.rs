@@ -40,6 +40,15 @@ mod tests {
             "ansible/private/lock/collections_repo.bzl",
             &["core/fetch.bzl"],
         ),
+        (
+            "appimage/private/repos.bzl",
+            &[
+                "appimage/private/pins.bzl",
+                "core/fetch.bzl",
+                "core/host.bzl",
+                "core/private/pins/dx_appimage.bzl",
+            ],
+        ),
         ("avro/extensions.bzl", &[]),
         ("bicep/private/registry.bzl", &["core/fetch.bzl"]),
         (
@@ -249,11 +258,6 @@ mod tests {
             "android/private/toolchain/repos.bzl",
             "android_ndk_toolchain_repo",
             "reads the anchor labels of the per-host NDK repositories",
-        ),
-        (
-            "appimage/private/repos.bzl",
-            "tools_repo",
-            "extracts the appimagetool image and symlinks its binaries",
         ),
         (
             "cli/sbom/schema/extensions.bzl",

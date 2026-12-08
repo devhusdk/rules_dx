@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: makes the option config_setting visible to ocaml_module in other repositories; upstream obazl/rules_ocaml dormant since Mar 2025)
+Upstream: obazl/rules_ocaml#69, obazl/rules_ocaml#70
 --- a/cfg/option/BUILD.bazel
 +++ b/cfg/option/BUILD.bazel
 @@ -1,5 +1,6 @@

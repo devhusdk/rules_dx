@@ -33,6 +33,7 @@ single_version_override(
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_link_path_mapping.patch",
         "//patches/rules_rust:rustc_env_files_path_mapping.patch",
+        "//patches/rules_rust:rustc_output_diagnostics_universal.patch",
     ],
     version = "0.75.0",
 )

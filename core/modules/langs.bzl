@@ -3633,7 +3633,8 @@ LANGS = json.decode("""{
         "build:linux --@rules_dx//config:pipelined_compilation=true",
         "build:macos --@rules_dx//config:pipelined_compilation=true",
         "build:windows --@rules_dx//config:pipelined_compilation=true",
-        "build --@rules_dx//config:extra_rustc_flags=--deny=warnings"
+        "build --@rules_dx//config:extra_rustc_flags=--deny=warnings",
+        "build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings"
       ],
       "hubs": [
         {

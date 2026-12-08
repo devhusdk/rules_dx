@@ -63,6 +63,8 @@ pub const SKIPPED_TARGETS: &str = "skipped_targets";
 pub const SCOPED_SOURCES: &str = "scoped_sources";
 /// Generate clean.
 pub const GENERATE_CLEAN: &str = "generate_clean";
+/// Module fresh.
+pub const MODULE_FRESH: &str = "module_fresh";
 
 /// Local entries.
 pub const LOCAL_ENTRIES: [&str; 13] = [
@@ -82,7 +84,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
 ];
 
 /// Clean entries.
-pub const CLEAN_ENTRIES: [&str; 18] = [
+pub const CLEAN_ENTRIES: [&str; 19] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -101,6 +103,7 @@ pub const CLEAN_ENTRIES: [&str; 18] = [
     SKIPPED_TARGETS,
     SCOPED_SOURCES,
     GENERATE_CLEAN,
+    MODULE_FRESH,
 ];
 
 /// Whether a local dir entry holds only state dx rebuilds.

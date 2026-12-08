@@ -26,6 +26,7 @@ USER_MODULES = {
     "rules_java": "rules_java",
     "rules_jvm_external": "rules_jvm_external",
     "rules_kotlin": "rules_kotlin",
+    "rules_m4": "rules_m4",
     "rules_oci": "rules_oci",
     "rules_py": "rules_py",
     "rules_python": "rules_python",

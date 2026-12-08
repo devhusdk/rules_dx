@@ -887,6 +887,7 @@ filegroup(
         "//patches/rules_julia:module_srcs",
         "//patches/rules_jvm_external:module_srcs",
         "//patches/rules_kotlin:module_srcs",
+        "//patches/rules_m4:module_srcs",
         "//patches/rules_ocaml:module_srcs",
         "//patches/rules_oci:module_srcs",
         "//patches/rules_perl:module_srcs",

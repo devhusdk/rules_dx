@@ -13,6 +13,7 @@ The guards check the rules of `docs/design/tests.md`.
 
 - `//tools/testing:determinism_check` builds its patterns twice, each in a fresh output base with no disk or remote cache, and compares the two compact execution logs with `dx_testing_exec_log`.
 - With `--kinds` it adds one target per `entry_points` kind of every `<lang>/lang.json`: a `query` lists the non-manual ones, a `cquery` drops those with `IncompatiblePlatformProvider`, and the first label of each kind is kept. The builds pass `--skip_incompatible_explicit_targets`.
+- The builds pass `--norun_validations` and `--build_tag_filters=-dx-clippy-lint`, so lint actions are neither run nor compared. Every build action still is.
 - Each build deletes its output base after `shutdown`.
 - Flags precede `--`, patterns follow, so `-//pkg/...` excludes.
 - Outputs match between the logs by path; `<label> <mnemonic>` only names the action. It fails for an output that differs or is in one log only.

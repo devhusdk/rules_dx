@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "gen_l10n_contents_cache.patch",
     "lock_extension.patch",
     "registered_toolchains_lazy.patch",
 ])

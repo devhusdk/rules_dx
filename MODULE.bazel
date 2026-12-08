@@ -2103,6 +2103,7 @@ single_version_override(
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
+        "//patches/rules_flutter:gen_l10n_contents_cache.patch",
     ],
     version = "0.3.0",
 )

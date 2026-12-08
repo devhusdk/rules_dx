@@ -2858,8 +2858,11 @@ use_repo(python_interpreters, "python_interpreters")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python", dev_dependency = True)
 python.toolchain(python_version = "3.12")
-# Every configuration analyzes each registered toolchain; keep only the versions that rules_python and grpc import.
-python.override(available_python_versions = ["3.11.18", "3.12.16", "3.14.10"])
+python.override(available_python_versions = [
+    "3.11.18",
+    "3.12.16",
+    "3.14.10",
+])
 use_repo(python, "pythons_hub")
 
 dx_python = use_extension("//python:extensions.bzl", "python")

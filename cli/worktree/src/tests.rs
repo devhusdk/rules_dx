@@ -5481,7 +5481,19 @@ fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
 pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
     let dir = root.join("install").join(name);
     fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
-    let file = File::open(&dir).expect("open");
+    let mut open = File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let _unused = open
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    #[cfg(not(windows))]
+    let _unused = open.read(true);
+    let file = open.open(&dir).expect("open");
     file.set_modified(
         time::SystemTime::now()
             .checked_sub(Duration::from_hours(2))

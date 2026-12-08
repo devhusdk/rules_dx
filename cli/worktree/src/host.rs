@@ -1738,6 +1738,11 @@ mod tests {
     use std::process::Stdio;
     use std::time;
 
+    /// An absolute path below the filesystem root in the form `resolved` returns, so Windows drive prefixes compare equal.
+    fn rooted(path: &str) -> PathBuf {
+        resolved(Path::new("/")).join(path.trim_start_matches('/'))
+    }
+
     #[cfg(target_os = "linux")]
     const OWN: ProcOwner = ProcOwner {
         uid: 1000,
@@ -1990,13 +1995,13 @@ mod tests {
 
     #[test]
     fn a_writable_mount_of_the_whole_home_does_not_hold_every_slot() {
-        let slot = Path::new("/home/me/.cache/dx/worktrees/rules_dx/3");
-        let home = Path::new("/home/me");
+        let slot = &rooted("/home/me/.cache/dx/worktrees/rules_dx/3");
+        let home = &rooted("/home/me");
         let seen = |mounted: &str| {
             vec![Seen::Foreign(Foreign::new(
                 0,
                 Vec::new(),
-                vec![Mounted::new(PathBuf::from(mounted), true)],
+                vec![Mounted::new(rooted(mounted), true)],
             ))]
         };
         let verdict = |mounted: &str| verdict_at(seen(mounted).iter(), slot, Some(home));
@@ -2011,9 +2016,9 @@ mod tests {
 
     #[test]
     fn an_unreadable_process_means_the_scan_cannot_tell() {
-        let root = Path::new("/pool/3");
-        let inside = || Seen::Paths(vec![PathBuf::from("/pool/3/src/a.rs")]);
-        let outside = || Seen::Paths(vec![PathBuf::from("/pool/30")]);
+        let root = &rooted("/pool/3");
+        let inside = || Seen::Paths(vec![rooted("/pool/3/src/a.rs")]);
+        let outside = || Seen::Paths(vec![rooted("/pool/30")]);
         let verdict = |seen: Vec<Seen>| Processes::known(seen).inside(root);
         assert_eq!(verdict(vec![outside()]), Some(false));
         assert_eq!(verdict(vec![outside(), Seen::Unknown]), None);
@@ -2242,9 +2247,9 @@ mod tests {
 
     #[test]
     fn only_the_besides_ancestors_question_leaves_out_ancestors() {
-        let root = Path::new("/pool/3");
+        let root = &rooted("/pool/3");
         let shell = Processes::known(Vec::new())
-            .with_ancestors(vec![Seen::Paths(vec![PathBuf::from("/pool/3/src")])]);
+            .with_ancestors(vec![Seen::Paths(vec![rooted("/pool/3/src")])]);
         assert_eq!(shell.inside(root), Some(true));
         assert_eq!(shell.inside_besides_ancestors(root), Some(false));
         let unreadable = Processes::known(Vec::new()).with_ancestors(vec![Seen::Unknown]);

@@ -3,6 +3,7 @@
 //config:clippy_flag alias "@rules_rust//rust/settings:clippy_flag"
 //config:clippy_output_diagnostics alias "@rules_rust//rust/settings:clippy_output_diagnostics"
 //config:clippy_toml alias "@rules_rust//rust/settings:clippy.toml"
+//config:extra_exec_rustc_flags alias "@rules_rust//rust/settings:extra_exec_rustc_flags"
 //config:extra_rustc_flag alias "@rules_rust//rust/settings:extra_rustc_flag"
 //config:extra_rustc_flags alias "@rules_rust//rust/settings:extra_rustc_flags"
 //config:pipelined_compilation alias "@rules_rust//rust/settings:pipelined_compilation"

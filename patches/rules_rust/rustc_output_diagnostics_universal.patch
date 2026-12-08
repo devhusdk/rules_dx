@@ -1,0 +1,23 @@
+Upstream: none (not filed yet)
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -3549,6 +3549,7 @@
+         "You can find these using `bazel cquery`"
+     ),
+     implementation = _rustc_output_diagnostics_impl,
++    attrs = {"scope": attr.string(default = "universal")},
+     build_setting = config.bool(flag = True),
+ )
+ 
+diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
+--- a/rust/settings/settings.bzl
++++ b/rust/settings/settings.bzl
+@@ -437,6 +437,7 @@
+     """
+     _rustc_output_diagnostics(
+         name = "rustc_output_diagnostics",
++        scope = "universal",
+         build_setting_default = False,
+         visibility = ["//visibility:public"],
+     )

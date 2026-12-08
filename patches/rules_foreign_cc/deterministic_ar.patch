@@ -1,0 +1,26 @@
+Upstream: none (not filed yet: cmake archives with the D modifier when the toolchain's GNU ar flags have it)
+diff --git a/foreign_cc/private/cmake_script.bzl b/foreign_cc/private/cmake_script.bzl
+--- a/foreign_cc/private/cmake_script.bzl
++++ b/foreign_cc/private/cmake_script.bzl
+@@ -408,6 +408,10 @@
+             else:
+                 target[existing.value] = target[existing.value] + " " + value
+ 
++def _deterministic_ar(flags):
++    """Whether the toolchain archives with the `D` modifier of GNU ar, as in `rcsD`."""
++    return bool(flags) and flags[0].isalpha() and "D" in flags[0]
++
+ def _fill_crossfile_from_toolchain(workspace_name, tools, flags):
+     dict = {}
+ 
+@@ -437,6 +441,10 @@
+                                              " ".join(flags.cxx_linker_static)
+             dict["CMAKE_CXX_ARCHIVE_CREATE"] = "<CMAKE_AR> %s <OBJECTS>" % \
+                                                " ".join(flags.cxx_linker_static)
++        elif _deterministic_ar(flags.cxx_linker_static):
++            for lang in ["C", "CXX"]:
++                dict["CMAKE_%s_ARCHIVE_CREATE" % lang] = "<CMAKE_AR> qcD <TARGET> <LINK_FLAGS> <OBJECTS>"
++                dict["CMAKE_%s_ARCHIVE_APPEND" % lang] = "<CMAKE_AR> qD <TARGET> <LINK_FLAGS> <OBJECTS>"
+ 
+     if tools.cxx_linker_executable and tools.cxx_linker_executable != tools.cxx:
+         normalized_path = _absolutize(workspace_name, tools.cxx_linker_executable)

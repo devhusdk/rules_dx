@@ -105,7 +105,7 @@ const COVERAGE_FLAGS: [Flag; 7] = [
     ),
 ];
 
-const LINUX_FLAGS: [Flag; 2] = [
+const LINUX_FLAGS: [Flag; 3] = [
     (
         "build:linux --linkopt=-Wno-unused-command-line-argument",
         "On Linux, keep clang quiet about compile flags it ignores at link time.",
@@ -113,6 +113,10 @@ const LINUX_FLAGS: [Flag; 2] = [
     (
         "build:linux --host_linkopt=-Wno-unused-command-line-argument",
         "On Linux, keep it quiet for host tools too.",
+    ),
+    (
+        "build:linux --sandbox_default_allow_network=false",
+        "On Linux, sandboxed actions have no network unless tagged requires-network.",
     ),
 ];
 
@@ -175,7 +179,7 @@ const WINDOWS_FLAGS: [Flag; 6] = [
     ),
 ];
 
-const MACOS_FLAGS: [Flag; 4] = [
+const MACOS_FLAGS: [Flag; 5] = [
     (
         "common:macos --macos_minimum_os=14.0",
         "On macOS, target macOS 14.0 so Xcode, LLVM and rustc agree on a deployment target that does not depend on the host's Xcode.",
@@ -191,6 +195,10 @@ const MACOS_FLAGS: [Flag; 4] = [
     (
         "common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
         "On macOS, give host-tool Cargo build scripts the same macOS 14.0 deployment target.",
+    ),
+    (
+        "build:macos --sandbox_default_allow_network=false",
+        "On macOS, sandboxed actions have no network unless tagged requires-network.",
     ),
 ];
 

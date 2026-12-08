@@ -431,7 +431,7 @@ pub(super) fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
         }
     };
     if let Some(object) = config.as_object_mut() {
-        object.insert(
+        let _unused = object.insert(
             "cacheRootDirectory".to_owned(),
             serde_json::Value::String(
                 root.join(BICEP_HOME_REL)
@@ -499,10 +499,10 @@ where
             }
             Some(_) => {}
             None => {
-                owners.insert(key, root.clone());
+                let _unused = owners.insert(key, root.clone());
             }
         }
-        roots.insert(root);
+        let _unused = roots.insert(root);
     }
     Ok(roots.into_iter().collect())
 }
@@ -556,7 +556,7 @@ fn add_qml_root(roots: &mut Vec<PathBuf>, qmldir: &Path, text: &str) {
         if root.file_name().and_then(std::ffi::OsStr::to_str) != Some(segment) {
             return;
         }
-        root.pop();
+        let _unused = root.pop();
     }
     if !roots.contains(&root) {
         roots.push(root);
@@ -676,7 +676,7 @@ mod semanticdb_tests {
         let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
         let target = scratch.root().join(rel);
         std::fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-        std::fs::copy(&source, &target).expect("copy");
+        let _unused = std::fs::copy(&source, &target).expect("copy");
         let tool = RealTool {
             binary: std::path::PathBuf::new(),
             extra_env: Vec::new(),

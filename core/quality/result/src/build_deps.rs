@@ -30,7 +30,7 @@ fn find_rule(text: &str, target: &str) -> Option<(usize, usize)> {
         }
         let rule_end = from_(text, rule)
             .find("\n)")
-            .map_or(text.len(), |at| rule + at);
+            .map_or(text.len(), |offset| rule + offset);
         return Some((rule, rule_end));
     }
     None
@@ -52,7 +52,7 @@ fn find_list(
         }
         let close = sub(text, from, rule_end)
             .find(']')
-            .map_or(rule_end, |at| from + at);
+            .map_or(rule_end, |offset| from + offset);
         return Some((key, from, close));
     }
     None

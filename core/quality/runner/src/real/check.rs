@@ -57,7 +57,7 @@ impl RealBackend {
                 .chain(staged.resolve_pairs.iter())
                 .map(|row| row.0.as_str()),
         );
-        let mut groups: alloc::collections::BTreeSet<(String, String, String)> =
+        let mut groups: collections::BTreeSet<(String, String, String)> =
             collections::BTreeSet::new();
         for row in &staged.pairs {
             let ws = &row.0;
@@ -67,7 +67,7 @@ impl RealBackend {
             }
             let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
-            groups.insert(cue_vet_group(&modules, ws, &text));
+            let _unused = groups.insert(cue_vet_group(&modules, ws, &text));
         }
         let owned_paths: Vec<String> = staged
             .pairs
@@ -407,7 +407,7 @@ impl RealBackend {
                 ),
             ));
         }
-        let bytes = std::fs::read(&report)
+        let bytes = fs::read(&report)
             .map_err(|err| execution(tool_id, format!("read {}: {err}", report.display())))?;
         let names: Vec<String> = pairs
             .iter()

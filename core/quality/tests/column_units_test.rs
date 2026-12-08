@@ -24,19 +24,23 @@ struct Run {
 }
 
 fn run(invocation: &Invocation, cwd: &Path) -> Run {
-    let program = Path::new(&invocation.argv[0]);
+    let (program, args) = dx_testing::must(
+        invocation.argv.split_first().ok_or("empty argv"),
+        "invocation",
+    );
+    let program = Path::new(program);
     let mut command = std::process::Command::new(program);
-    command
-        .args(&invocation.argv[1..])
+    let _unused = command
+        .args(args)
         .current_dir(cwd)
         .env("BAZEL_BINDIR", ".");
     let mut own = program.as_os_str().to_owned();
     own.push(".runfiles");
     if Path::new(&own).is_dir() {
-        command.env_remove("RUNFILES_MANIFEST_FILE");
-        command.env("RUNFILES_DIR", &own);
+        let _unused_removed = command.env_remove("RUNFILES_MANIFEST_FILE");
+        let _unused_set = command.env("RUNFILES_DIR", &own);
     }
-    let output = command.output().expect("run tool");
+    let output = dx_testing::must(command.output(), "run tool");
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     Run {
@@ -48,19 +52,25 @@ fn run(invocation: &Invocation, cwd: &Path) -> Run {
 
 fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, text).expect("write fixture");
+    let () = dx_testing::must(std::fs::write(&path, text), "write fixture");
     path
 }
 
 fn placed(findings: &[FileFinding], rule: &str, text: &str, context: &str) -> (u64, Option<u64>) {
-    let found = findings
-        .iter()
-        .find(|found| found.finding.rule_id.ends_with(rule))
-        .unwrap_or_else(|| panic!("no {rule} finding ({context}): {findings:#?}"));
-    let placed = place_finding(&found.finding, "fixture", text)
-        .unwrap_or_else(|err| panic!("{rule} did not place ({context}): {err}: {found:#?}"));
+    let found = dx_testing::must(
+        findings
+            .iter()
+            .find(|found| found.finding.rule_id.ends_with(rule))
+            .ok_or_else(|| format!("no {rule} finding ({context}): {findings:#?}")),
+        "finding",
+    );
+    let placed = dx_testing::must(
+        place_finding(&found.finding, "fixture", text)
+            .map_err(|err| format!("{rule} did not place ({context}): {err}: {found:#?}")),
+        "placed",
+    );
     (
-        placed.start_byte.expect("start byte"),
+        dx_testing::must(placed.start_byte.ok_or("absent"), "start byte"),
         placed
             .end_byte
             .filter(|end| Some(*end) != placed.start_byte),
@@ -68,18 +78,25 @@ fn placed(findings: &[FileFinding], rule: &str, text: &str, context: &str) -> (u
 }
 
 fn byte_of(text: &str, marker: &str) -> u64 {
-    text.find(marker).expect("marker in fixture") as u64
+    dx_testing::must(text.find(marker).ok_or(marker), "marker in fixture") as u64
 }
 
 fn sarif_facts(stdout: &str) -> (String, Option<String>) {
-    let log: Value = dx_testing::serde_json::from_str(stdout).expect("SARIF output");
-    let run = &log["runs"][0];
-    let version = run["tool"]["driver"]["version"]
-        .as_str()
-        .or_else(|| run["tool"]["driver"]["semanticVersion"].as_str())
+    let log: Value = dx_testing::must(dx_testing::serde_json::from_str(stdout), "SARIF output");
+    let version = log
+        .pointer("/runs/0/tool/driver/version")
+        .and_then(Value::as_str)
+        .or_else(|| {
+            log.pointer("/runs/0/tool/driver/semanticVersion")
+                .and_then(Value::as_str)
+        })
         .unwrap_or("unknown")
         .to_owned();
-    (version, run["columnKind"].as_str().map(str::to_owned))
+    let kind = log
+        .pointer("/runs/0/columnKind")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    (version, kind)
 }
 
 fn assert_sarif_lands(
@@ -101,32 +118,40 @@ fn assert_sarif_lands(
     found.sort_by_key(|found| found.finding.start.line);
     assert_eq!(found.len(), markers.len(), "{context}: {stdout}");
     let expected = match kind.as_deref() {
-        Some("unicodeCodePoints") => ColumnEncoding::Scalars,
-        Some("utf16CodeUnits") => ColumnEncoding::Utf16,
-        None => absent,
-        Some(other) => panic!("unexpected columnKind {other} ({context})"),
+        Some("unicodeCodePoints") => Ok(ColumnEncoding::Scalars),
+        Some("utf16CodeUnits") => Ok(ColumnEncoding::Utf16),
+        None => Ok(absent),
+        Some(other) => Err(format!("unexpected columnKind {other} ({context})")),
     };
-    for (found, marker) in found.into_iter().zip(markers) {
-        let encoding = match found.finding.encoding {
+    let expected = dx_testing::must(expected, "columnKind");
+    for (hit, marker) in found.into_iter().zip(markers) {
+        let encoding = match hit.finding.encoding {
             ColumnEncoding::ScalarsTabs { width: _width } => ColumnEncoding::Scalars,
             other @ (ColumnEncoding::Scalars | ColumnEncoding::Utf16 | ColumnEncoding::Utf8) => {
                 other
             }
         };
         assert_eq!(encoding, expected, "{context}");
-        let placed = place_finding(&found.finding, "fixture", text)
-            .unwrap_or_else(|err| panic!("{rule} did not place ({context}): {err}: {stdout}"));
+        let placed = dx_testing::must(
+            place_finding(&hit.finding, "fixture", text)
+                .map_err(|err| format!("{rule} did not place ({context}): {err}: {stdout}")),
+            "placed",
+        );
+        let line = dx_testing::must(
+            usize::try_from(hit.finding.start.line),
+            "line fits in usize",
+        );
         let line_start = text
             .split_inclusive('\n')
-            .take(usize::try_from(found.finding.start.line).expect("line fits in usize") - 1)
+            .take(line - 1)
             .map(str::len)
             .sum::<usize>();
-        let want = line_start
-            + text
-                .get(line_start..)
-                .expect("string slice within bounds")
-                .find(marker)
-                .expect("marker on line");
+        let rest = dx_testing::must(
+            text.get(line_start..).ok_or("line start"),
+            "string slice within bounds",
+        );
+        let want =
+            line_start + dx_testing::must(rest.find(marker).ok_or(marker), "marker on line");
         assert_eq!(
             placed.start_byte,
             Some(want as u64),

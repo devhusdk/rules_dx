@@ -216,7 +216,7 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(super::jvm::SPLIT_CHECKS.iter())
         .chain(super::native::SPLIT_CHECKS.iter())
         .chain(super::python::SPLIT_CHECKS.iter())
-        .chain(super::scripting::SPLIT_CHECKS.iter())
+        .chain(scripting::SPLIT_CHECKS.iter())
         .chain(super::single_run::SPLIT_CHECKS.iter())
         .chain(super::web::SPLIT_CHECKS.iter())
         .chain(core::iter::once(&super::rustfmt::SPLIT))
@@ -268,7 +268,7 @@ fn planned_path_tools(tool_id: &str, tool: &RealTool) -> Result<Vec<PathTool>, R
         .map(|helper| {
             let mut planned = PathTool::default();
             planned.args.clone_from(&helper.args);
-            planned.binary = text(tool_id, helper.binary.as_os_str())?.to_owned();
+            text(tool_id, helper.binary.as_os_str())?.clone_into(&mut planned.binary);
             planned.name.clone_from(&helper.name);
             planned.runfiles = tool_env::runfiles(&helper.name);
             Ok(planned)
@@ -448,18 +448,18 @@ fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>,
 }
 
 /// Config files the full runner rewrites while staging, as scratch-relative path and text, which exec writes before every spawn in place of the bound file; bytes the full runner passes through unchanged, such as non-UTF-8, stay the bound file.
-fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Result<Vec<(String, String)>, RunnerError> {
+fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Vec<(String, String)> {
     if tool_id != "bicep" {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let pinned = staging::pin_bicep_cache(
         tool.bound_config().map(<[u8]>::to_vec),
         Path::new(SCRATCH_JSON),
     );
     let Ok(text) = String::from_utf8(pinned) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
-    Ok(vec![(BICEP_CONFIG_REL.to_owned(), text)])
+    vec![(BICEP_CONFIG_REL.to_owned(), text)]
 }
 
 fn split_stage_in(
@@ -482,7 +482,7 @@ fn split_stage_in(
     let config = backend.config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
     let read = read_sources::facts(tool_id, files, sources)?;
-    let files = read.files;
+    let read_files = read.files;
     let staged: Vec<&str> = tool_files.iter().map(|pair| pair.0.as_str()).collect();
     let input = CheckInput {
         capability,
@@ -499,7 +499,7 @@ fn split_stage_in(
         Some(_)
             if spawns_check(check, tool) && explicit_steps::is_explicit(tool_id, capability) =>
         {
-            explicit_steps::plan(tool_id, &input, &files, around, root)?
+            explicit_steps::plan(tool_id, &input, &read_files, around, root)?
         }
         Some(build) if spawns_check(check, tool) && read.spawns => {
             let mut invocations = vec![build(&input)?];
@@ -520,15 +520,15 @@ fn split_stage_in(
         stdout_to: captures,
         tools,
     } = planned_steps;
-    let rewritten = rewritten_configs(tool_id, tool)?;
+    let rewritten = rewritten_configs(tool_id, tool);
     let made_configs: Vec<(String, String)> = rewritten
         .iter()
-        .map(|config| (format!("{SCRATCH}/{}", config.0), config.1.clone()))
+        .map(|written| (format!("{SCRATCH}/{}", written.0), written.1.clone()))
         .collect();
     let fix_files = FixFiles {
         batch: &refs,
         dirs: Some(FILE_DIRS),
-        names: &files,
+        names: &read_files,
         staged: Some(&staged),
     };
     let mut placeholders = Vec::new();
@@ -611,7 +611,7 @@ fn split_stage_in(
         step.command.make_files.extend(made_configs.iter().cloned());
         stage.checks.push(step);
     }
-    stage.files = files;
+    stage.files = read_files;
     stage.fix = fix;
     stage.per_file_on_failure = (check.per_file_on_failure)(capability);
     stage.placeholders = placeholders;
@@ -632,7 +632,7 @@ fn split_stage_in(
                 })
         });
     }
-    tool_files.retain(|pair| !rewritten.iter().any(|config| config.0 == pair.0));
+    tool_files.retain(|pair| !rewritten.iter().any(|written| written.0 == pair.0));
     if stage.checks.is_empty() && stage.fix.is_none() {
         tool_files.clear();
     }

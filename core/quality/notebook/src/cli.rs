@@ -144,8 +144,8 @@ mod tests {
     fn clean_exits_zero_and_fix_rewrites() {
         let (code, _, _, files) = run(&["outputs", "--fix", "a.ipynb"], &[("a.ipynb", DIRTY)]);
         assert_eq!(code, 0i32);
-        let (code, out, _, _) = run(&["outputs", "a.ipynb"], &[("a.ipynb", &files["a.ipynb"])]);
-        assert_eq!((code, out.len()), (0i32, 0));
+        let (recheck, out, _, _) = run(&["outputs", "a.ipynb"], &[("a.ipynb", &files["a.ipynb"])]);
+        assert_eq!((recheck, out.len()), (0i32, 0));
     }
 
     #[test]

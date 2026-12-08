@@ -168,7 +168,8 @@ fn invalid_utf8_replacement_rejected_by_validate_gate() {
         path: "src/lib.rs".to_owned(),
         bytes: vec![0xFF],
     }];
-    synthetic::run_pipeline("//core/quality:test", "lint", &stages, &bad_source).unwrap_err();
+    let _unused =
+        synthetic::run_pipeline("//core/quality:test", "lint", &stages, &bad_source).unwrap_err();
 }
 
 #[test]
@@ -593,7 +594,7 @@ fn unchanged_terminal_reuses_initial_diagnostics() {
     assert_eq!(initial, result.terminal_diagnostics);
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    encode_validated(&result).unwrap();
+    let _unused = encode_validated(&result).unwrap();
 }
 
 #[test]

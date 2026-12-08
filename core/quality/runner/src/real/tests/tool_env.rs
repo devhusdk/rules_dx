@@ -1113,8 +1113,7 @@ fn recorded(
         .map(|pair| PathBuf::from(&pair.1))
         .filter(|dir| dir.ends_with(wrapper::PATH_TOOLS_DIR));
     if let Some(dir) = tools_dir {
-        let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)
-            .expect("wrapper dir")
+        let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)?
             .map(|entry| {
                 let path = entry.expect("wrapper entry").path();
                 (
@@ -1148,7 +1147,7 @@ fn recorded(
     if let Some(report) = argv
         .iter()
         .position(|arg| {
-            arg == "-ordjsonl" || (arg == "--report" && argv.iter().any(|arg| arg == "--scratch"))
+            arg == "-ordjsonl" || (arg == "--report" && argv.iter().any(|item| item == "--scratch"))
         })
         .and_then(|at| argv.get(at.saturating_add(1)))
     {
@@ -1225,7 +1224,7 @@ fn full_runner_spawns(tool_id: &str, tool: RealTool, capability: &str, file: &st
             .map(|helper| helper.binary.clone()),
     );
     let backend = backend_for(tool_id, tool, recorded);
-    backend
+    let _unused = backend
         .diagnose(tool_id, capability, &single(file, case_text(tool_id)))
         .expect("clean check");
     let mut spawned = SPAWNED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2200,7 +2199,7 @@ fn widened_parity(
     *CLEAN_RUN.lock().unwrap_or_else(PoisonError::into_inner) = case.clean_run;
     let binary = tool.binary.clone();
     let backend = backend_for(tool_id, make(), recorded);
-    backend
+    let _unused = backend
         .diagnose_with_resolve(
             tool_id,
             case.capability,
@@ -2397,6 +2396,6 @@ fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
     );
 }
 
-fn dx_adapter_scratch() -> quality_exec::scratch::Scratch {
-    quality_exec::scratch::Scratch::create(&std::env::temp_dir()).expect("scratch")
+fn dx_adapter_scratch() -> Scratch {
+    Scratch::create(&std::env::temp_dir()).expect("scratch")
 }

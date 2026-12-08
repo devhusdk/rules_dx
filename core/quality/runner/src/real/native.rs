@@ -26,7 +26,7 @@ use super::check::{CheckCall, ToolDef, in_file};
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, execution,
-    fortran_free_form, hint_dir, parsed,
+    fortran_free_form, parsed,
 };
 
 const DART_OPTIONS_REL: &str = "analysis_options.yaml";
@@ -93,7 +93,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let invocation = commands::staticcheck_check(
                 &call.tool.binary,
                 &refs,
-                hint_dir(call.tool.config_rel.as_deref(), &cwd_rel),
+                call.tool.config_rel.as_ref().map(|_| cwd_rel.as_str()),
             );
             let out = run(backend, call, &invocation)?;
             parsed(
@@ -640,7 +640,7 @@ pub(super) fn buildifier_check_invocation(tool: &RealTool, files: &[&Path]) -> I
     commands::buildifier_check(
         &tool.binary,
         files,
-        hint_dir(tool.config_rel.as_deref(), &cwd_rel),
+        tool.config_rel.as_ref().map(|_| cwd_rel.as_str()),
     )
 }
 

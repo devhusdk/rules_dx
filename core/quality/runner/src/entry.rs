@@ -893,9 +893,13 @@ mod tests {
             ..upstream_only
         };
         match real_tool("ty", &missing, cwd.as_deref(), &SourcePaths::default()) {
-            Err(RunnerError::UnreadableToolFile { detail, rel, tool }) => {
+            Err(RunnerError::UnreadableToolFile {
+                detail,
+                rel,
+                tool: tool_id,
+            }) => {
                 assert_eq!(rel, "ty.toml");
-                assert_eq!(tool, "ty");
+                assert_eq!(tool_id, "ty");
                 assert!(!detail.is_empty(), "{detail}");
             }
             Err(other) => panic!("unexpected error: {other:?}"),

@@ -105,19 +105,20 @@ pub(crate) fn run_pipeline(
         &full_selection(stages),
         per_path(|tool, _path, text| Ok(apply_synthetic(tool, text))),
     )?;
-    let mut terminal_diagnostics = Vec::new();
-    if terminal == initial {
-        terminal_diagnostics = initial_diagnostics.clone();
+    let terminal_diagnostics = if terminal == initial {
+        initial_diagnostics.clone()
     } else {
+        let mut diagnostics = Vec::new();
         for stage in stages {
             for path in &stage.source_paths {
                 let body = terminal
                     .get(path)
                     .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
-                terminal_diagnostics.extend(collect_diagnostics(&stage.tool_id, path, body));
+                diagnostics.extend(collect_diagnostics(&stage.tool_id, path, body));
             }
         }
-    }
+        diagnostics
+    };
     assemble(
         producer,
         capability_value,

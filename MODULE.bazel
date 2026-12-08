@@ -258,6 +258,8 @@ single_version_override(
     version = "0.195",
 )
 
+# floor: equals tested; dev only, the repository contents cache test reads its source
+bazel_dep(name = "rules_m4", version = "0.3.1", dev_dependency = True)
 single_version_override(
     module_name = "rules_m4",
     patch_strip = 1,

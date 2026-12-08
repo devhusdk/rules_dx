@@ -1,0 +1,18 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "repo_contents_cache_test",
+    size = "small",
+    srcs = ["repo_contents_cache_test.rs"],
+    data = ["@rules_m4//m4/rules:m4_repository.bzl"],
+    env = {"DX_M4_REPOSITORY_BZL": "$(rootpath @rules_m4//m4/rules:m4_repository.bzl)"},
+    deps = ["//tools/testing:dx_testing"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

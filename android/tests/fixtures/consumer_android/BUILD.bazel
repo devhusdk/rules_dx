@@ -24,18 +24,19 @@ rust_test(
 
 cc_library(
     name = "consumer_android_activity",
+    tags = ["manual"],
     srcs = ["activity.c"],
     linkopts = [
         "-landroid",
         "-llog",
     ],
-    tags = ["manual"],
     deps = [":consumer_android"],
     alwayslink = True,
 )
 
 android_rust_apk(
     name = "consumer_android_apk",
+    tags = ["manual"],
     platforms = [
         "//android:arm64-v8a",
         "//android:x86_64",

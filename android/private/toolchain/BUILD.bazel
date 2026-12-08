@@ -21,7 +21,6 @@ ndk_cc_toolchain_config(
     ndk_sysroot = "/fake/sysroot",
     rust_triple = "aarch64-linux-android",
     strip = ":cc_toolchain_config.bzl",
-    tags = ["manual"],
     tuple = "device",
 )
 

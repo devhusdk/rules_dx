@@ -526,7 +526,6 @@ deploy_analysis_test(
 filegroup(
     name = "empty_artifact",
     srcs = [],
-    tags = ["manual"],
 )
 
 deployment(
@@ -723,7 +722,6 @@ deploy_verify_test(
 filegroup(
     name = "resources_empty_source",
     srcs = [],
-    tags = ["manual"],
 )
 
 filegroup(
@@ -732,7 +730,6 @@ filegroup(
         "resources_demo/logo.txt",
         ":resources_demo_generated",
     ],
-    tags = ["manual"],
 )
 
 resources(
@@ -1104,14 +1101,12 @@ genrule(
     name = "github_dup_a",
     outs = ["github_dup/a/app.txt"],
     cmd = "echo a > $@",
-    tags = ["manual"],
 )
 
 genrule(
     name = "github_dup_b",
     outs = ["github_dup/b/app.txt"],
     cmd = "echo b > $@",
-    tags = ["manual"],
 )
 
 github_deploy(
@@ -1479,7 +1474,6 @@ py_wheel_rule(
     platform = "win_amd64",
     python_tag = "cp312",
     strip_path_prefixes = ["deploy/private/native_probe/"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
     version = "1.4",
     deps = [":native_probe_msvc_srcs"],
@@ -1488,7 +1482,6 @@ py_wheel_rule(
 dx_native_probe_msvc_files(
     name = "native_probe_msvc_srcs",
     srcs = ["//deploy/private/native_probe/dx_native_probe:msvc_srcs"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
 )
 
@@ -1793,7 +1786,6 @@ crates_deploy(
     name = "crates_warn",
     api_compat = "warn",
     crate = ":crates_demo_crate",
-    tags = ["manual"],
 )
 
 failure_test(

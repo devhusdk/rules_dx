@@ -102,7 +102,6 @@ msix_package(
     logo = "fixtures/package/logo.png",
     notice = ["fixtures/package/NOTICE.txt"],
     publisher = "CN=Dx Cell, O=Dx",
-    tags = ["manual"],
     version = "1.0.0.0",
 )
 
@@ -117,7 +116,6 @@ msix_package(
     logo = "fixtures/package/logo.png",
     notice = ["fixtures/package/NOTICE.txt"],
     publisher = "CN=Dx Cell, O=Dx",
-    tags = ["manual"],
     version = "1.0.0.0",
 )
 
@@ -137,7 +135,6 @@ msix_package(
     logo = "fixtures/package/logo.png",
     notice = ["fixtures/package/NOTICE.txt"],
     publisher = "CN=Dx Cell, O=Dx",
-    tags = ["manual"],
     version = "1.0.0.0",
 )
 
@@ -145,7 +142,6 @@ msix_sign(
     name = "cell_sign",
     env = {"DX_EXTRA": "1"},
     package = ":cell",
-    tags = ["manual"],
 )
 
 msix_package(

@@ -261,8 +261,7 @@ pub(super) fn walk(workspace: &Path) -> Option<Walked> {
     Some(Walked { files, inputs })
 }
 
-/// The request, what Bazel reads for `startup` outside the workspace, and the content of
-/// every graph input, one line each.
+/// One line each for the request, the environment key and every graph input's content.
 pub(super) fn head_text(
     argv: &[String],
     workspace: &Path,

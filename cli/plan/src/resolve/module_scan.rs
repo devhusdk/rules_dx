@@ -25,10 +25,7 @@ impl ModuleScan {
         Some(dx_digest::sha256_hex(text.as_bytes()))
     }
 
-    /// New, for a run with these Bazel `startup` options. `flags` are the places besides the
-    /// workspace that may carry `--override_module`: the command line and the text of the
-    /// user-level `bazelrc` files. A scan that cannot name its override directories has no
-    /// key, so nothing is cached.
+    /// New; `flags` are the command line and user `bazelrc` texts that may name overrides.
     #[inline]
     #[must_use]
     pub fn new(workspace: &Path, startup: &[String], flags: &[String]) -> Self {

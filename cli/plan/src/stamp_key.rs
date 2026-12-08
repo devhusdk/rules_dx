@@ -33,7 +33,16 @@ impl Host {
     #[inline]
     #[must_use]
     pub fn current() -> Self {
-        Self::new(env::vars().collect(), env::current_exe().ok())
+        // `env::vars` panics on a variable that is not UTF-8.
+        let vars = env::vars_os()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.to_string_lossy().into_owned(),
+                )
+            })
+            .collect();
+        Self::new(vars, env::current_exe().ok())
     }
 
     fn home(&self) -> Option<PathBuf> {
@@ -58,9 +67,7 @@ impl Host {
     }
 }
 
-/// The digest of every `bazelrc` Bazel reads for `startup`, the Bazel and dx variables of
-/// `host`, its `.bazeliskrc` files and the `bazel` and dx binaries; `None` when a file
-/// exists but cannot be read.
+/// The digest of what a Bazel run reads besides the workspace; `None` on an unreadable file.
 #[inline]
 #[must_use]
 pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<String> {
@@ -115,7 +122,6 @@ fn keyed_var(name: &str) -> bool {
 
 /// One line per `bazelrc` the chain reads, found or not, in reading order.
 fn rc_lines(text: &mut String, workspace: &Path, startup: &[String], host: &Host) -> Option<()> {
-    // `None` marks a file that exists but cannot be read.
     let read: RefCell<Vec<(PathBuf, Option<String>)>> = RefCell::new(Vec::new());
     let read_file = |path: &Path| {
         let (digest, body) = match fs::read_to_string(path) {

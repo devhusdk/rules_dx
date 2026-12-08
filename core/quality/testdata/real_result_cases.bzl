@@ -38,10 +38,6 @@ def _msvc_case(name, target, contains, absent, tool = "clang_syntax", capability
     case["target_compatible_with"] = ["@platforms//os:windows", "@platforms//cpu:x86_64"]
     return case
 
-def _manual_subject(case):
-    case["manual_subject"] = True
-    return case
-
 def _cc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
     return {
         "name": "real_result_" + tool + "_cc_" + name,
@@ -229,13 +225,13 @@ def _go_case(tool, capability, kind, target, contains, absent, config = "shared"
 
 REAL_RESULT_CASES = [
     _cc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
-    _manual_subject(_cc_case("clang_syntax", "typecheck", "dirty", "dirty", ["undeclared identifier 'undeclared_name'"], [])),
+    _cc_case("clang_syntax", "typecheck", "dirty", "dirty", ["undeclared identifier 'undeclared_name'"], []),
     _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _cc_case("clang_tidy", "lint", "dirty", "tidy_dirty", ["readability-else-after-return"], [], "cc_tidy"),
     _gcc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
-    _manual_subject(_gcc_case("clang_syntax", "typecheck", "dirty", "dirty", ["'undeclared_name' undeclared"], [])),
+    _gcc_case("clang_syntax", "typecheck", "dirty", "dirty", ["'undeclared_name' undeclared"], []),
     _msvc_case("clean", "clean", ["clean.c"], ["undeclared_name", "C2065"]),
-    _manual_subject(_msvc_case("dirty", "dirty", ["C2065", "undeclared_name"], [])),
+    _msvc_case("dirty", "dirty", ["C2065", "undeclared_name"], []),
     _msvc_case("crt", "tidy_crt", ["tidy_crt.c"], ["C1083", "Cannot open include file"]),
     _msvc_case("clean", "clean", ["clean.c"], ["readability-else-after-return", "file not found", "clang-diagnostic-error"], "clang_tidy", "lint", "cc_tidy"),
     _msvc_case("dirty", "tidy_dirty", ["readability-else-after-return"], ["file not found", "clang-diagnostic-error", "TIDY_DEFINE"], "clang_tidy", "lint", "cc_tidy"),
@@ -1082,7 +1078,6 @@ def real_result_cases(name):
             absent = case["absent"],
             typecheck_subject = case.get("typecheck_subject", False),
             target_compatible_with = case.get("target_compatible_with"),
-            manual_subject = case.get("manual_subject", False),
             linux_arm64 = case.get("linux_arm64", False),
             macos_arm64 = case.get("macos_arm64", False),
             windows_x86_64 = case.get("windows_x86_64", False),

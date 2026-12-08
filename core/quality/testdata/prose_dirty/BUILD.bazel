@@ -12,10 +12,12 @@ asciidoc_library(
     name = "asciidoc",
     srcs = ["dirty.adoc"],
     aspect_hints = ["//core/quality/testdata:vale_cfg"],
+    tags = ["manual"],
 )
 
 rst_library(
     name = "rst",
     srcs = ["dirty.rst"],
     aspect_hints = ["//core/quality/testdata:vale_cfg"],
+    tags = ["manual"],
 )

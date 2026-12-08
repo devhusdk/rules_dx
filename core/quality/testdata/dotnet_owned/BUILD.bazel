@@ -39,4 +39,5 @@ csharp_library(
     testonly = True,
     srcs = ["Unformatted.cs"],
     out = "Unformatted",
+    tags = ["manual"],
 )

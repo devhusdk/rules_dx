@@ -22,12 +22,14 @@ go_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.go"],
     importpath = "rules_dx/go/tests/conformance/lintdirty",
+    tags = ["manual"],
 )
 
 go_library(
     name = "format_dirty",
     srcs = ["format_dirty.go"],
     importpath = "rules_dx/go/tests/conformance/formatdirty",
+    tags = ["manual"],
 )
 
 go_binary(

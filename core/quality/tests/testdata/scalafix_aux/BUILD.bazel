@@ -26,12 +26,14 @@ java_library(
     name = "api",
     srcs = ["Api.java"],
     neverlink = True,
+    tags = ["manual"],
 )
 
 scala_library(
     name = "uses_api",
     srcs = ["UsesApi.scala"],
     aspect_hints = [":types"],
+    tags = ["manual"],
     deps = [":api"],
 )
 
@@ -45,6 +47,7 @@ scala_library(
     visibility = ["//core/quality/testdata:__pkg__"],
     srcs = ["Unused.scala"],
     aspect_hints = [":unused"],
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 
@@ -53,6 +56,7 @@ scala_library(
     srcs = ["Unused3.scala"],
     aspect_hints = [":unused"],
     scala_version = "3.3.9",
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 
@@ -61,12 +65,14 @@ scala_library(
     visibility = ["//core/quality/testdata:__pkg__"],
     srcs = ["Core.scala"],
     aspect_hints = [":types"],
+    tags = ["manual"],
 )
 
 scala_test(
     name = "core_test",
     srcs = ["CoreTest.scala"],
     aspect_hints = [":types"],
+    tags = ["manual"],
     deps = [
         ":core",
         "@maven//:org_scalactic_scalactic_2_13",

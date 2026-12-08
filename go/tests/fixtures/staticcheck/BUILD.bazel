@@ -28,6 +28,7 @@ go_library(
     name = "dirty",
     srcs = ["Sample.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/dirty",
+    tags = ["manual"],
 )
 
 real_source_target(
@@ -73,4 +74,5 @@ go_library(
     name = "unused_value",
     srcs = ["unused_value.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/unusedvalue",
+    tags = ["manual"],
 )

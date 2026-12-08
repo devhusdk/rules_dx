@@ -49,7 +49,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
  
  _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
  
-@@ -192,10 +194,95 @@
+@@ -192,10 +194,98 @@
      },
  )
  
@@ -84,6 +84,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +
 +def _prebuilt_runtimes_build_file(platform):
 +    lines = [
++        "load(\"@bazel_lib//lib:copy_file.bzl\", \"copy_file\")",
 +        "load(\"@bazel_lib//lib:copy_to_directory.bzl\", \"copy_to_directory\")",
 +        "load(\"@bazel_skylib//rules/directory:directory.bzl\", \"directory\")",
 +        "load(\"@bazel_skylib//rules/directory:subdirectory.bzl\", \"subdirectory\")",
@@ -96,6 +97,8 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +            if entry.subdirectory:
 +                lines.append("directory(name = {}, srcs = glob([{}]))".format(repr(name + "_files"), repr(entry.path + "/**")))
 +                lines.append("subdirectory(name = {}, parent = {}, path = {})".format(repr(name), repr(name + "_files"), repr(entry.path)))
++            elif entry.executable:
++                lines.append("copy_file(name = {}, src = {}, out = {}, is_executable = True)".format(repr(name), repr(entry.path), repr("exec/" + entry.path.rpartition("/")[2])))
 +            elif entry.directory:
 +                lines.append("copy_to_directory(name = {}, srcs = glob([{}]), root_paths = [{}])".format(repr(name), repr(entry.path + "/**"), repr(entry.path)))
 +            else:
@@ -146,7 +149,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
      return []
  
  def _get_llvm_version(mctx):
-@@ -242,6 +329,7 @@
+@@ -242,6 +332,7 @@
          llvm_version = llvm_version,
      )
      _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
@@ -178,7 +181,7 @@ diff --git a/prebuilt/llvm/llvm_release.bzl b/prebuilt/llvm/llvm_release.bzl
 diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 --- a/prebuilt/runtimes/archive.bzl
 +++ b/prebuilt/runtimes/archive.bzl
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,124 @@
 +"""Archives of the runtimes built from source for one platform."""
 +
 +load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
@@ -197,8 +200,9 @@ diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 +            for file in directory.transitive_files.to_list():
 +                args.add_all([file.path, path + file.path.removeprefix(directory.path)])
 +        else:
-+            inputs.append(target.files)
-+            args.add_all([target.files.to_list()[0].path, path])
++            file = target[DefaultInfo].files_to_run.executable or target.files.to_list()[0]
++            inputs.append(depset([file]))
++            args.add_all([file.path, path])
 +
 +    ctx.actions.run_shell(
 +        inputs = depset(transitive = inputs),
@@ -336,7 +340,7 @@ diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
 diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 --- a/prebuilt/runtimes/layout.bzl
 +++ b/prebuilt/runtimes/layout.bzl
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,59 @@
 +"""Layout of the prebuilt runtimes archives."""
 +
 +PREBUILT_RUNTIMES_PLATFORMS = [
@@ -348,8 +352,8 @@ diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 +    "macos_aarch64",
 +]
 +
-+def _entry(path, source, names, directory = False, subdirectory = False):
-+    return struct(path = path, source = source, names = names, directory = directory, subdirectory = subdirectory)
++def _entry(path, source, names, directory = False, subdirectory = False, executable = False):
++    return struct(path = path, source = source, names = names, directory = directory, subdirectory = subdirectory, executable = executable)
 +
 +_COMMON = [
 +    _entry("lib/libclang_rt.builtins.a", "@llvm-project//compiler-rt:clang_rt.builtins.static", ["clang_rt.builtins.static"]),
@@ -358,6 +362,10 @@ diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 +    _entry("include/libcxx_detail", "@llvm-project//libcxx:libcxx_detail_headers_directory", ["libcxx_detail_headers_directory"], directory = True),
 +    _entry("include/libcxxabi", "@llvm-project//libcxxabi:libcxxabi_headers_include_search_directory", ["libcxxabi_headers_include_search_directory"], directory = True),
 +    _entry("include/compiler-rt", "@llvm-project//compiler-rt:sanitizers_headers_include_search_directory", ["sanitizers_headers_include_search_directory"], subdirectory = True),
++    _entry("bin/header-parser", "@llvm//tools/internal:header-parser", ["header-parser"], executable = True),
++    _entry("bin/module-map-generator", "@llvm//tools/internal:module-map-generator", ["module-map-generator"], executable = True),
++    _entry("bin/static-library-validator", "@llvm//tools/internal:static-library-validator", ["static-library-validator"], executable = True),
++    _entry("bin/link-wrapper-clang++", "@llvm//tools/internal:link-wrapper", ["link-wrapper"], executable = True),
 +]
 +
 +_LINUX = [
@@ -370,13 +378,24 @@ diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
 +] + [
 +    _entry("crt/" + name + ".o", "@llvm-project//compiler-rt:" + name + "_object", [name + "_object"])
 +    for name in ["crtbegin", "crtbeginS", "crtbeginT", "crtend", "crtendS"]
++] + [
++    _entry("crt/{}.o".format(name), "@llvm//runtimes:{}_object".format(name), [name + "_object"])
++    for name in ["crti", "crtn"]
++]
++
++_LINUX_GNU = [
++    _entry("crt/Scrt1.o", "@llvm//runtimes/glibc:glibc_Scrt1.object", ["glibc_Scrt1.object"]),
++    _entry("crt/crt1.o", "@llvm//runtimes/glibc:glibc_crt1.object", ["glibc_crt1.object"]),
++    _entry("lib/glibc", "@llvm//runtimes/glibc:glibc_library_search_directory", ["glibc_library_search_directory"], directory = True),
 +]
 +
 +def prebuilt_runtimes_entries(platform):
 +    """Returns the files of the archive of a platform, each with the targets it provides."""
 +    if platform not in PREBUILT_RUNTIMES_PLATFORMS:
 +        fail("No prebuilt runtimes for platform '{}'".format(platform))
-+    return _COMMON + (_LINUX if platform.startswith("linux_") else [])
++    if platform.startswith("linux_"):
++        return _COMMON + _LINUX + (_LINUX_GNU if "_gnu." in platform else [])
++    return _COMMON
 +
 +def prebuilt_runtimes_names(platform):
 +    """Returns the names of the targets that the archive of a platform provides."""
@@ -396,7 +415,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 +load("//config:defs.bzl", "SANITIZERS")
  load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
  load("//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
-+load(":prebuilt.bzl", "prebuilt_runtimes_settings")
++load(":prebuilt.bzl", "prebuilt_runtimes_settings", "prebuilt_select")
  load(":resource_directory.bzl", "resource_directory")
  
  exports_files(["module_map.BUILD.bazel"])
@@ -449,7 +468,46 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
  config_setting(
      name = "_ubsan_disabled",
      flag_values = {"//config:ubsan_selected_config": "false"},
-@@ -185,16 +229,17 @@
+@@ -145,7 +189,7 @@
+ )
+ 
+ cc_stage0_object(
+-    name = "crti_object",
++    name = "crti_object_source",
+     srcs = [
+         ":empty",
+     ],
+@@ -153,11 +197,16 @@
+     copts = [
+         "-target",
+     ] + LLVM_TARGET_TRIPLE,
++)
++
++alias(
++    name = "crti_object",
++    actual = prebuilt_select("crti_object", ":crti_object_source"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ cc_stage0_object(
+-    name = "crtn_object",
++    name = "crtn_object_source",
+     srcs = [
+         ":empty",
+     ],
+@@ -165,6 +214,11 @@
+     copts = [
+         "-target",
+     ] + LLVM_TARGET_TRIPLE,
++)
++
++alias(
++    name = "crtn_object",
++    actual = prebuilt_select("crtn_object", ":crtn_object_source"),
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -185,16 +239,17 @@
      }) + [
          ":crti_object",
          ":crtn_object",
@@ -472,7 +530,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
          "runtimes/musl",
      ],
      target_compatible_with = [
-@@ -467,3 +512,13 @@
+@@ -467,3 +522,13 @@
          "@bazel_skylib//rules/directory:providers",
      ],
  )
@@ -628,6 +686,50 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
          ],
          # TODO(zbarsky): windows?
          "//conditions:default": [],
+diff --git a/runtimes/glibc/BUILD.bazel b/runtimes/glibc/BUILD.bazel
+--- a/runtimes/glibc/BUILD.bazel
++++ b/runtimes/glibc/BUILD.bazel
+@@ -1,6 +1,7 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+ load("@bazel_lib//lib:copy_file.bzl", "copy_file")
+ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
+ load("//toolchain:selects.bzl", "platform_extra_binary")
+ load(":glibc_dynamic_linker.bzl", "glibc_dynamic_linker", "glibc_dynamic_linker_as_needed", "glibc_dynamic_linker_soname_flags")
+ load(":glibc_linker_script.bzl", "make_glibc_linker_script")
+@@ -113,10 +114,15 @@
+ # empty libs for those that have been removed so that we do not have to
+ # handle varying inclusions.
+ copy_to_directory(
+-    name = "glibc_library_search_directory",
++    name = "glibc_library_search_directory_source",
+     srcs = LIBS + LINKER_SCRIPTS + [
+         "libc_nonshared.a",
+     ],
++)
++
++alias(
++    name = "glibc_library_search_directory",
++    actual = prebuilt_select("glibc_library_search_directory", ":glibc_library_search_directory_source"),
+     visibility = ["//visibility:public"],
+ )
+ 
+@@ -128,13 +134,13 @@
+ 
+ alias(
+     name = "glibc_Scrt1.object",
+-    actual = "@glibc//:glibc_Scrt1.object",
++    actual = prebuilt_select("glibc_Scrt1.object", "@glibc//:glibc_Scrt1.object"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ alias(
+     name = "glibc_crt1.object",
+-    actual = "@glibc//:glibc_crt1.object",
++    actual = prebuilt_select("glibc_crt1.object", "@glibc//:glibc_crt1.object"),
+     visibility = ["//visibility:public"],
+ )
+ 
 diff --git a/runtimes/libcxx/BUILD.bazel b/runtimes/libcxx/BUILD.bazel
 --- a/runtimes/libcxx/BUILD.bazel
 +++ b/runtimes/libcxx/BUILD.bazel
@@ -946,3 +1048,62 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 +        name = name,
 +        tests = [":{}_{}".format(name, case) for case in tests],
 +    )
+diff --git a/tools/internal/BUILD.bazel b/tools/internal/BUILD.bazel
+--- a/tools/internal/BUILD.bazel
++++ b/tools/internal/BUILD.bazel
+@@ -1,34 +1,49 @@
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
+ load("//toolchain/runtimes:cc_runtime_binary.bzl", "cc_runtime_stage1_hosted_binary")
+ 
+ cc_runtime_stage1_hosted_binary(
+-    name = "header-parser",
++    name = "source/header-parser",
+     srcs = ["header_parser.c"],
++)
++
++alias(
++    name = "header-parser",
++    actual = prebuilt_select("header-parser", ":source/header-parser"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ cc_runtime_stage1_hosted_binary(
+-    name = "module-map-generator",
++    name = "source/module-map-generator",
+     srcs = ["module_map_generator.c"],
++)
++
++alias(
++    name = "module-map-generator",
++    actual = prebuilt_select("module-map-generator", ":source/module-map-generator"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ cc_runtime_stage1_hosted_binary(
+-    name = "static-library-validator",
++    name = "source/static-library-validator",
+     srcs = ["static_library_validator.c"],
++)
++
++alias(
++    name = "static-library-validator",
++    actual = prebuilt_select("static-library-validator", ":source/static-library-validator"),
+     visibility = ["//visibility:public"],
+ )
+ 
+ # rustc infers the linker flavor from the executable name. Keep the `-clang++`
+ # suffix so Rust shared-library links treat this wrapper as a compiler driver.
+ cc_runtime_stage1_hosted_binary(
+-    name = "link-wrapper-clang++",
++    name = "source/link-wrapper-clang++",
+     srcs = ["link_wrapper.c"],
+     features = ["-generate_dsym_file"],
+-    visibility = ["//tools/internal:__pkg__"],
+ )
+ 
+ alias(
+     name = "link-wrapper",
+-    actual = ":link-wrapper-clang++",
++    actual = prebuilt_select("link-wrapper", ":source/link-wrapper-clang++"),
+     visibility = ["//visibility:public"],
+ )

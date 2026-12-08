@@ -36,9 +36,9 @@ def _source_tree_impl(ctx):
             for file in directory.transitive_files.to_list():
                 args.add_all([file.path, path + file.path.removeprefix(directory.path)])
         else:
-            files = target[DefaultInfo].files
-            inputs.append(files)
-            args.add_all([files.to_list()[0].path, path])
+            file = target[DefaultInfo].files_to_run.executable or target[DefaultInfo].files.to_list()[0]
+            inputs.append(depset([file]))
+            args.add_all([file.path, path])
 
     ctx.actions.run_shell(
         inputs = depset(transitive = inputs),

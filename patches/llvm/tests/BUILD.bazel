@@ -208,6 +208,11 @@ test_suite(
 )
 
 test_suite(
+    name = "runtime_consumer_reset_test",
+    tests = ["@llvm//tests/runtime_consumer_reset:runtime_consumer_reset_test"],
+)
+
+test_suite(
     name = "runtime_reset_test",
     tests = ["@llvm//tests/runtime_reset:runtime_reset_test"],
 )

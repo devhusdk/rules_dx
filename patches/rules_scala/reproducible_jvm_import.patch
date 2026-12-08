@@ -1,0 +1,16 @@
+Upstream: none (not filed yet: jvm_import_external returns reproducible repo_metadata when every downloaded file has a checksum)
+diff --git a/scala/scala_maven_import_external.bzl b/scala/scala_maven_import_external.bzl
+index d268c68..458caea 100644
+--- a/scala/scala_maven_import_external.bzl
++++ b/scala/scala_maven_import_external.bzl
+@@ -154,6 +154,10 @@ def _jvm_import_external_impl(repository_ctx):
+         "",
+     ]))
+ 
++    if hasattr(repository_ctx, "repo_metadata"):
++        pinned = bool(sha) and (not srcurls or bool(srcsha))
++        return repository_ctx.repo_metadata(reproducible = pinned)
++
+ def _should_fetch_sources_in_current_env(repository_ctx):
+     env_bazel_jvm_fetch_sources = repository_ctx.os.environ.get(_FETCH_SOURCES_ENV_VAR_NAME, "true")
+     return env_bazel_jvm_fetch_sources.lower() == "true"

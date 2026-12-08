@@ -1,7 +1,5 @@
 use alloc::collections::BTreeMap;
-use core::hash::{Hash as _, Hasher as _};
 use std::collections::HashSet;
-use std::hash::DefaultHasher;
 
 use serde_json::{Map, Value};
 
@@ -191,41 +189,87 @@ impl EventLedger {
     }
 }
 
-/// A 128-bit structural hash of `value`; maps iterate sorted, so key order never matters.
-fn fingerprint(value: &Value) -> u128 {
-    let mut low = DefaultHasher::new();
-    let mut high = DefaultHasher::new();
-    high.write_u8(1);
-    feed(value, &mut low);
-    feed(value, &mut high);
-    (u128::from(high.finish()) << 64) | u128::from(low.finish())
+/// Two independent 64-bit multiplicative lanes; one walk of the value yields 128 bits.
+struct Lanes {
+    high: u64,
+    low: u64,
 }
 
-fn feed(value: &Value, hasher: &mut DefaultHasher) {
+impl Lanes {
+    const HIGH_PRIME: u64 = 0x9e37_79b9_7f4a_7c15;
+    const LOW_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+    fn bytes(&mut self, data: &[u8]) {
+        for &byte in data {
+            self.word(u64::from(byte));
+        }
+    }
+
+    fn finish(&self) -> u128 {
+        (u128::from(mix(self.high)) << 64) | u128::from(mix(self.low))
+    }
+
+    const fn new() -> Self {
+        Self {
+            high: 0x6a09_e667_f3bc_c908,
+            low: 0xcbf2_9ce4_8422_2325,
+        }
+    }
+
+    const fn word(&mut self, value: u64) {
+        self.low = (self.low ^ value).wrapping_mul(Self::LOW_PRIME);
+        self.high = (self.high ^ value).wrapping_mul(Self::HIGH_PRIME);
+    }
+}
+
+const fn mix(state: u64) -> u64 {
+    let half = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let full = (half ^ (half >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    full ^ (full >> 31)
+}
+
+/// A 128-bit structural hash of `value`; maps iterate sorted, so key order never matters.
+fn fingerprint(value: &Value) -> u128 {
+    let mut lanes = Lanes::new();
+    feed(value, &mut lanes);
+    lanes.finish()
+}
+
+fn feed(value: &Value, lanes: &mut Lanes) {
     match *value {
-        Value::Null => hasher.write_u8(0),
-        Value::Bool(flag) => hasher.write_u8(if flag { 2 } else { 1 }),
+        Value::Null => lanes.bytes(&[0]),
+        Value::Bool(flag) => lanes.bytes(&[if flag { 2 } else { 1 }]),
         Value::Number(ref number) => {
-            hasher.write_u8(3);
-            number.hash(hasher);
+            if let Some(unsigned) = number.as_u64() {
+                lanes.bytes(&[3]);
+                lanes.word(unsigned);
+            } else if let Some(signed) = number.as_i64() {
+                lanes.bytes(&[7]);
+                lanes.word(signed.unsigned_abs());
+            } else {
+                lanes.bytes(&[8]);
+                lanes.word(number.as_f64().map_or(0, f64::to_bits));
+            }
         }
         Value::String(ref text) => {
-            hasher.write_u8(4);
-            text.hash(hasher);
+            lanes.bytes(&[4]);
+            lanes.word(text.len().try_into().unwrap_or(u64::MAX));
+            lanes.bytes(text.as_bytes());
         }
         Value::Array(ref items) => {
-            hasher.write_u8(5);
-            items.len().hash(hasher);
+            lanes.bytes(&[5]);
+            lanes.word(items.len().try_into().unwrap_or(u64::MAX));
             for item in items {
-                feed(item, hasher);
+                feed(item, lanes);
             }
         }
         Value::Object(ref map) => {
-            hasher.write_u8(6);
-            map.len().hash(hasher);
+            lanes.bytes(&[6]);
+            lanes.word(map.len().try_into().unwrap_or(u64::MAX));
             for (key, item) in map {
-                key.hash(hasher);
-                feed(item, hasher);
+                lanes.word(key.len().try_into().unwrap_or(u64::MAX));
+                lanes.bytes(key.as_bytes());
+                feed(item, lanes);
             }
         }
     }
@@ -378,6 +422,49 @@ mod tests {
             serde_json::from_str(r#"{"x":{"a":[{"c":3,"d":9}],"b":1}}"#).expect("other");
         assert_eq!(fingerprint(&first), fingerprint(&second));
         assert_ne!(fingerprint(&first), fingerprint(&other));
+    }
+
+    #[test]
+    fn fingerprints_tell_apart_values_that_concatenate_alike() {
+        let print = |text: &str| fingerprint(&serde_json::from_str::<Value>(text).expect("json"));
+        let all = [
+            r#"["ab","c"]"#,
+            r#"["a","bc"]"#,
+            r#"["abc"]"#,
+            r#"["a","b","c"]"#,
+            r#"{"a":"b"}"#,
+            r#"{"ab":""}"#,
+            r#"{"a":["b"]}"#,
+            "null",
+            "false",
+            "true",
+            "0",
+            "1",
+            "-1",
+            "1.0",
+            "4607182418800017408",
+            r#""""#,
+            "[]",
+            "{}",
+            "[[]]",
+            "[{}]",
+            r#"["a\u0004b","c"]"#,
+            r#"["a","b\u0004c"]"#,
+            "[[1],2]",
+            "[[1,2]]",
+            r#"{"a\u0004b":null}"#,
+            r#"{"a":"b\u0000"}"#,
+            r#"{"a\u0000b":null,"x":null}"#,
+            r#"{"a":null,"b\u0000x":null}"#,
+            r#"{"a":{"b":null}}"#,
+            r#"{"a":{},"b":null}"#,
+        ];
+        let prints: HashSet<u128> = all.iter().map(|text| print(text)).collect();
+        assert_eq!(prints.len(), all.len());
+        assert_eq!(
+            print(r#"{"b":1,"a":[2]}"#),
+            print(r#"{ "a" : [ 2 ] , "b" : 1 }"#)
+        );
     }
 
     #[test]

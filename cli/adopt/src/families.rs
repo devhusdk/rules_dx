@@ -20,18 +20,21 @@ enum PackageScope<'src> {
     Tree(&'src str),
 }
 
-impl PackageScope<'_> {
-    fn covers(&self, path: &str, package: &str) -> bool {
-        match *self {
-            Self::Everything => true,
-            Self::Tree(dir) => {
-                dir.is_empty()
-                    || path
-                        .strip_prefix(dir)
-                        .is_some_and(|rest| rest.starts_with('/'))
+impl<'src> PackageScope<'src> {
+    fn split(scopes: Vec<Self>) -> (bool, Vec<&'src str>, BTreeSet<&'src str>) {
+        let mut everything = false;
+        let mut trees = Vec::new();
+        let mut packages = BTreeSet::new();
+        for scope in scopes {
+            match scope {
+                Self::Everything => everything = true,
+                Self::Tree(dir) => trees.push(dir),
+                Self::Package(dir) => {
+                    let _new = packages.insert(dir);
+                }
             }
-            Self::Package(dir) => package == dir,
         }
+        (everything, trees, packages)
     }
 }
 
@@ -201,13 +204,14 @@ pub fn consumer_quality_marks(
 ) -> Result<BTreeSet<String>, AdoptError> {
     let all = source_files(root);
     let packages = package_dirs(&all);
-    let scopes: Vec<PackageScope<'_>> =
-        targets.iter().map(|target| package_scope(target)).collect();
+    let (everything, trees, scoped) =
+        PackageScope::split(targets.iter().map(|target| package_scope(target)).collect());
     let files: Vec<String> = all
         .iter()
         .filter(|path| {
-            let package = owning_package(path, &packages);
-            scopes.iter().any(|scope| scope.covers(path, package))
+            everything
+                || trees.iter().any(|dir| under_tree(dir, path))
+                || (!scoped.is_empty() && scoped.contains(owning_package(path, &packages)))
         })
         .cloned()
         .collect();
@@ -247,6 +251,13 @@ fn owning_package<'src>(path: &'src str, packages: &BTreeSet<&str>) -> &'src str
         dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
     }
     dir
+}
+
+fn under_tree(dir: &str, path: &str) -> bool {
+    dir.is_empty()
+        || path
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Project quality marks.

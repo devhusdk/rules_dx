@@ -350,7 +350,7 @@ const SANDBOX_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 4] = [
+const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     (
         "common:linux --experimental_output_paths=strip",
         "On Linux, drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.",
@@ -358,10 +358,6 @@ const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     (
         "common:macos --experimental_output_paths=strip",
         "On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.",
-    ),
-    (
-        "common --modify_execution_info=FileWrite|CcAutoconf.*=-supports-path-mapping",
-        "rules_cc_autoconf results and the files that write paths for them spell the configuration path in strings, which path mapping rewrites in the inputs but not there; Rustc drops mapping itself when it reads a generated env file.",
     ),
     (
         "common --@rules_dx//config:cc_common_supports_path_mapping=true",

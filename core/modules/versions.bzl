@@ -97,6 +97,7 @@ CONSUMER_BAZEL_DEPS = {
     "rules_rust": struct(floor = RULES_RUST_VERSION, tested = RULES_RUST_VERSION),
     "rules_rust_wasm_bindgen": struct(floor = RULES_RUST_WASM_BINDGEN_VERSION, tested = RULES_RUST_WASM_BINDGEN_VERSION),
     "rules_cc": struct(floor = RULES_CC_VERSION, tested = RULES_CC_VERSION),
+    "rules_cc_autoconf": struct(floor = "0.39.0", tested = "0.39.0"),
     "llvm": struct(floor = LLVM_VERSION, tested = LLVM_VERSION),
     "rules_python": struct(floor = RULES_PYTHON_VERSION, tested = RULES_PYTHON_VERSION),
     "rules_go": struct(floor = TESTED_RULES_GO, tested = TESTED_RULES_GO),

@@ -32,7 +32,6 @@ single_version_override(
         "//patches/rules_rust:build_script_out_dir_filelist.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_link_path_mapping.patch",
-        "//patches/rules_rust:rustc_env_files_path_mapping.patch",
         "//patches/rules_rust:rustc_output_diagnostics_universal.patch",
         "//patches/rules_rust:build_script_file_prefix_map.patch",
     ],
@@ -62,6 +61,9 @@ single_version_override(
     ],
     version = "0.2.29",
 )
+
+# floor: equals tested; 0.39.0 path maps its CcAutoconf actions
+bazel_dep(name = "rules_cc_autoconf", version = "0.39.0")
 
 # floor: equals tested; dev only, consumers opt in through the avro_cc extension
 bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1", dev_dependency = True)

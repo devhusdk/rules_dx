@@ -23,7 +23,6 @@ oci_image_quality(
     build_files = ["BUILD.bazel"],
     image = ":clean_layout",
     structure_tests = ["clean.structure.yaml"],
-    tags = ["manual"],
 )
 
 oci_image_quality(

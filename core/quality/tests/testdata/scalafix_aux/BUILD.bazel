@@ -65,7 +65,6 @@ scala_library(
     visibility = ["//core/quality/testdata:__pkg__"],
     srcs = ["Core.scala"],
     aspect_hints = [":types"],
-    tags = ["manual"],
 )
 
 scala_test(

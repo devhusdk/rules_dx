@@ -80,7 +80,6 @@ cc_library(
     ],
     aspect_hints = [":tidy_config"],
     visibility = ["//core/quality:__pkg__"],
-    tags = ["manual"],
 )
 
 cc_library(
@@ -165,7 +164,6 @@ cc_library(
     name = "tidy_crt",
     srcs = ["tidy_crt.c"],
     aspect_hints = [":tidy_config"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -184,20 +182,17 @@ cc_library(
 cc_objc_library(
     name = "clean_objc",
     srcs = ["clean.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
 cc_objc_library(
     name = "dirty_objc",
     srcs = ["dirty.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
 cc_objc_library(
     name = "tidy_dirty_objc",
     srcs = ["tidy_dirty.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )

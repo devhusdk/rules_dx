@@ -57,5 +57,4 @@ rust_library(
     name = "strict_clean",
     srcs = ["strict_clean.rs"],
     edition = "2021",
-    tags = ["manual"],
 )

@@ -5,32 +5,27 @@ package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 real_source_target(
     name = "typst_clean",
-    tags = ["manual"],
     typst_srcs = ["clean.typ"],
 )
 
 real_source_target(
     name = "typst_dirty",
-    tags = ["manual"],
     typst_srcs = ["dirty.typ"],
 )
 
 real_source_target(
     name = "latex_clean",
     latex_srcs = ["clean.tex"],
-    tags = ["manual"],
 )
 
 real_source_target(
     name = "latex_unformatted",
     latex_srcs = ["unformatted.tex"],
-    tags = ["manual"],
 )
 
 real_source_target(
     name = "go_mod_clean",
     go_module_srcs = ["mod_clean/go.mod"],
-    tags = ["manual"],
 )
 
 real_source_target(

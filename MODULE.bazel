@@ -2594,6 +2594,9 @@ single_version_override(
 # floor: equals tested
 bazel_dep(name = "jq.bzl", version = "0.4.0")
 
+# floor: equals tested; 0.3.5 keeps the yq binaries in the repository contents cache
+bazel_dep(name = "yq.bzl", version = "0.3.5")
+
 aspect_bazel_lib_toolchains = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
 use_repo(
     aspect_bazel_lib_toolchains,

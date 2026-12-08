@@ -21,7 +21,7 @@
       "clippy::std_instead_of_alloc": 2,
       "missing_copy_implementations": 3,
       "missing_debug_implementations": 2,
-      "unreachable_pub": 4,
+      "unreachable_pub": 3,
       "unused_results": 3
     },
     "dx_config_test": {
@@ -50,7 +50,7 @@
       "missing_copy_implementations": 3,
       "missing_debug_implementations": 2,
       "trivial_casts": 1,
-      "unreachable_pub": 4,
+      "unreachable_pub": 3,
       "unused_results": 3
     }
   }

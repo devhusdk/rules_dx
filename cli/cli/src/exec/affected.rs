@@ -1294,6 +1294,60 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_config_widens_lint_only_to_the_rule_kinds_of_its_families() {
+        let dir = repo();
+        let root = dir.path();
+        write(
+            root,
+            "lint/aspect.bzl",
+            "lint_aspect = aspect(attrs = {\"_policy\": attr.label(default = \"//config:workspace\")})\n",
+        )
+        .unwrap();
+        write(root, "cfg/BUILD.bazel", "").unwrap();
+        write(root, "cfg/vue.mjs", "export default [];\n").unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspect"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        write(root, "cfg/vue.mjs", "export default [{}];\n").unwrap();
+        let graph = rules_graph(&[
+            json!({"name": "//cfg:eslint", "ruleClass": "eslint_config", "ruleInput": ["//cfg:vue.mjs"]}),
+            json!({"name": "//.dx:policy", "ruleClass": "workspace_policy", "ruleInput": ["//cfg:eslint"]}),
+            json!({"name": "//config:workspace", "ruleClass": "label_flag", "ruleInput": ["//.dx:policy"]}),
+            json!({"name": "//web:app", "ruleClass": "vue_library", "ruleInput": ["//web:App.vue"]}),
+            json!({"name": "//cc:lib", "ruleClass": "cc_library", "ruleInput": ["//cc:lib.cc"]}),
+        ]);
+        let aspects = ["//lint:aspect.bzl%lint_aspect".to_owned()];
+        let plan = run_with_aspects(
+            root,
+            Command::Check,
+            LintScope::DirectUsers,
+            &aspects,
+            &[&graph],
+        )
+        .0;
+        assert!(!plan.whole_repo);
+        assert!(
+            plan.lint.contains(&"//web:app".to_owned()),
+            "{:?}",
+            plan.lint
+        );
+        assert!(
+            !plan.lint.contains(&"//cc:lib".to_owned()),
+            "{:?}",
+            plan.lint
+        );
+        assert!(!plan.lint.contains(&"//...".to_owned()), "{:?}", plan.lint);
+        assert!(
+            plan.widened.iter().any(|widened| widened.scope
+                == "kind('^(vue_library) rule$', //...)"
+                && widened.reason
+                    == "changed files reach //config:workspace only through the eslint config"),
+            "{:?}",
+            plan.widened
+        );
+    }
+
+    #[test]
     fn a_changed_quality_aspect_widens_only_the_rule_kinds_it_checks() {
         let rust_lint = "@rules_dx//rust/private/quality:rust.bzl%real_rust_lint_aspect";
         let python_lint = "@rules_dx//python/private/quality:python.bzl%real_python_lint_aspect";
@@ -1381,6 +1435,7 @@ mod tests {
         let widening = |aspects: &[&String]| AspectWidening {
             reason: "aspect input core/shared.bzl".to_owned(),
             aspects: aspects.iter().map(|label| (*label).clone()).collect(),
+            marks: None,
         };
         let all = widening(&[&lint, &format, &docs, &coverage, &env, &codegen, &foreign]);
         let cases = [
@@ -2520,8 +2575,14 @@ fn file_marks(name: &str) -> [Option<String>; 2] {
 
 fn aspect_kinds(graph: &RuleGraph, widened: &[AspectWidening]) -> Option<BTreeSet<String>> {
     let mut marks: BTreeSet<String> = BTreeSet::new();
-    for aspect in widened.iter().flat_map(|widening| &widening.aspects) {
-        marks.extend(registry::aspect_marks(aspect)?);
+    for widening in widened {
+        if let Some(ref narrowed) = widening.marks {
+            marks.extend(narrowed.iter().cloned());
+            continue;
+        }
+        for aspect in &widening.aspects {
+            marks.extend(registry::aspect_marks(aspect)?);
+        }
     }
     Some(graph.kinds_reading(|name| {
         file_marks(name)

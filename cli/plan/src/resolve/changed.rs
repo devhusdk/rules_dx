@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use std::thread;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::slice;
 
 use super::consumer_fixtures;
 use super::extension_scope::{self, Names, Scope};
@@ -10,6 +11,7 @@ use super::lock_inputs::{self, Hub, LockChange, LockKind};
 use super::module_diff::{self, Named};
 use super::module_inputs;
 use super::rc_diff;
+use super::tool_scope;
 use super::{PackageCache, QueryRunner, ResolveError, RuleGraph};
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_path::bazel_package::is_package_dir;
@@ -37,6 +39,8 @@ pub struct WidenedScope {
 pub struct AspectWidening {
     /// Labels of the aspects the change reaches.
     pub aspects: BTreeSet<String>,
+    /// File marks of the targets the change can affect, when narrower than the aspects' own.
+    pub marks: Option<BTreeSet<String>>,
     /// Why the aspects widen.
     pub reason: String,
 }
@@ -96,6 +100,49 @@ struct Users<'a> {
 }
 
 impl Users<'_> {
+    /// When `reached` meets the aspect tools only through native tool configs that only policies dx
+    /// renders bind for the aspects, the tools and the file marks of the families that run them.
+    fn config_marks(
+        &self,
+        seeds: &[String],
+        reached: &[String],
+        implicit: &dx_adopt::ImplicitDependencies,
+    ) -> Option<(String, BTreeSet<String>)> {
+        let kinds: Vec<(&String, Option<&str>)> = reached
+            .iter()
+            .map(|label| (label, self.graph.kind_of(label)))
+            .collect();
+        let tools: BTreeSet<&str> = kinds
+            .iter()
+            .filter_map(|entry| entry.1.and_then(tool_scope::config_tool))
+            .collect();
+        let uses_tool = |label: &String| implicit.aspect_tools.contains_key(label.as_str());
+        let foreign_policy = kinds.iter().any(|entry| {
+            entry.1.is_some_and(tool_scope::is_policy)
+                && !tool_scope::is_rendered_policy(entry.0)
+                && self
+                    .graph
+                    .reached_rules(slice::from_ref(entry.0))
+                    .iter()
+                    .any(uses_tool)
+        });
+        if tools.is_empty() || foreign_policy {
+            return None;
+        }
+        let short_of_configs = self
+            .graph
+            .reached_rules_short_of(seeds, |kind| tool_scope::config_tool(kind).is_some());
+        if short_of_configs.iter().any(uses_tool)
+            || kinds
+                .iter()
+                .any(|entry| entry.1.is_none() && uses_tool(entry.0))
+        {
+            return None;
+        }
+        let marks = tool_scope::tool_marks(self.workspace, &tools)?;
+        Some((tools.into_iter().collect::<Vec<_>>().join(", "), marks))
+    }
+
     fn implicit_of<'cell>(
         cell: &'cell Implicit,
         workspace: &Path,
@@ -141,15 +188,25 @@ impl Users<'_> {
             .iter()
             .find(|label| implicit.aspect_tools.contains_key(label.as_str()))
         {
-            push_aspect_widened(
-                aspect_widened,
-                format!("{what} reach {used}, which aspects use"),
-                reached
-                    .iter()
-                    .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
-                    .flatten()
-                    .cloned(),
-            );
+            let aspects = reached
+                .iter()
+                .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
+                .flatten()
+                .cloned();
+            match self.config_marks(seeds, reached, implicit) {
+                Some((tools, marks)) => push_aspect_widened(
+                    aspect_widened,
+                    format!("{what} reach {used} only through the {tools} config"),
+                    aspects,
+                    Some(marks),
+                ),
+                None => push_aspect_widened(
+                    aspect_widened,
+                    format!("{what} reach {used}, which aspects use"),
+                    aspects,
+                    None,
+                ),
+            }
         }
         let reached: BTreeSet<&str> = reached.iter().map(String::as_str).collect();
         for (value, settings) in implicit.settings.iter().filter(|entry| {
@@ -1403,15 +1460,23 @@ fn push_aspect_widened(
     widened: &mut Vec<AspectWidening>,
     reason: String,
     aspects: impl IntoIterator<Item = String>,
+    marks: Option<BTreeSet<String>>,
 ) {
     match widened
         .iter_mut()
         .find(|existing| existing.reason == reason)
     {
-        Some(existing) => existing.aspects.extend(aspects),
+        Some(existing) => {
+            existing.aspects.extend(aspects);
+            existing.marks = existing.marks.take().zip(marks).map(|(mut kept, more)| {
+                kept.extend(more);
+                kept
+            });
+        }
         None => widened.push(AspectWidening {
             reason,
             aspects: aspects.into_iter().collect(),
+            marks,
         }),
     }
 }
@@ -1452,7 +1517,12 @@ fn widen_impact(
                 ref names,
                 ref packages,
             } => {
-                push_aspect_widened(aspect_widened, reason.clone(), aspects.iter().cloned());
+                push_aspect_widened(
+                    aspect_widened,
+                    reason.clone(),
+                    aspects.iter().cloned(),
+                    None,
+                );
                 (Some(names), packages)
             }
         };
@@ -4787,6 +4857,7 @@ use_repo(pip, \"pypi\")\n"
                         "@demo//core/quality:families/python.bzl%lint".to_owned(),
                         "@demo//core/quality:families/rust.bzl%lint".to_owned(),
                     ]),
+                    marks: None,
                 }],
                 "{core}"
             );
@@ -4797,6 +4868,7 @@ use_repo(pip, \"pypi\")\n"
         vec![AspectWidening {
             reason: reason.to_owned(),
             aspects: BTreeSet::from([aspect.to_owned()]),
+            marks: None,
         }]
     }
 
@@ -5099,6 +5171,139 @@ use_repo(pip, \"pypi\")\n"
                 repos: strings(&["@rules_dx//config:workspace"]),
             }]
         );
+    }
+
+    fn shipped_eslint_selection(
+        policy_inputs: &[&str],
+        extra: &[(&str, &str, &[&str])],
+    ) -> AffectedSelection {
+        let scratch = policy_workspace("dx-changed-policy-eslint-", "rules_dx");
+        let workspace = scratch.path();
+        write(workspace, "core/quality/configs/eslint/BUILD.bazel", "").unwrap();
+        write(workspace, "core/quality/configs/eslint/vue.mjs", "\n").unwrap();
+        let mut rules: Vec<(&str, &str, &[&str])> = vec![
+            (
+                "//core/quality/configs/eslint:config",
+                "eslint_config",
+                &["//core/quality/configs/eslint:vue.mjs"],
+            ),
+            (
+                "//config:default_workspace_policy",
+                "workspace_policy",
+                policy_inputs,
+            ),
+            (
+                "//.dx:policy",
+                "workspace_policy",
+                &["//config:default_workspace_policy"],
+            ),
+            (
+                "//config:workspace",
+                "label_flag",
+                &["//config:default_workspace_policy"],
+            ),
+            ("//app:lib", "cc_library", &["//app:main.cc"]),
+        ];
+        rules.extend_from_slice(extra);
+        let query = FakeQuery::new(vec![graph_with_kinds(&rules)]);
+        bzl_resolve(
+            workspace,
+            &[change(
+                "core/quality/configs/eslint/vue.mjs",
+                dx_adopt::ChangeKind::Modified,
+            )],
+            &query,
+            &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+        )
+    }
+
+    #[test]
+    fn a_tool_config_widens_the_aspects_only_to_the_families_running_the_tool() {
+        let selection = shipped_eslint_selection(&["//core/quality/configs/eslint:config"], &[]);
+        let [ref widening] = selection.aspect_widened[..] else {
+            panic!("{:?}", selection.aspect_widened);
+        };
+        assert_eq!(
+            widening.reason,
+            "changed files reach //config:workspace only through the eslint config"
+        );
+        assert!(
+            widening
+                .aspects
+                .contains("@rules_dx//core/quality:aspects.bzl%lint_aspect")
+        );
+        let marks = widening.marks.as_ref().expect("narrowed marks");
+        assert!(marks.contains(".vue"), "{marks:?}");
+        assert!(!marks.contains(".cc"), "{marks:?}");
+        assert!(
+            !selection
+                .targets
+                .iter()
+                .any(|label| label == "//..." || label.starts_with("//app:")),
+            "{:?}",
+            selection.targets
+        );
+    }
+
+    #[test]
+    fn a_fixture_policy_the_aspects_do_not_read_keeps_the_narrowing() {
+        let selection = shipped_eslint_selection(
+            &["//core/quality/configs/eslint:config"],
+            &[(
+                "//fixtures:policy",
+                "workspace_policy",
+                &["//core/quality/configs/eslint:config"],
+            )],
+        );
+        let [ref widening] = selection.aspect_widened[..] else {
+            panic!("{:?}", selection.aspect_widened);
+        };
+        assert!(widening.marks.is_some(), "{widening:?}");
+    }
+
+    #[test]
+    fn a_tool_config_that_also_reaches_the_policy_another_way_widens_every_aspect_file() {
+        let selection = shipped_eslint_selection(
+            &[
+                "//core/quality/configs/eslint:config",
+                "//config:policy_data",
+            ],
+            &[(
+                "//config:policy_data",
+                "filegroup",
+                &["//core/quality/configs/eslint:vue.mjs"],
+            )],
+        );
+        assert!(
+            selection
+                .aspect_widened
+                .iter()
+                .all(|widening| widening.marks.is_none()),
+            "{:?}",
+            selection.aspect_widened
+        );
+        assert_ne!(selection.aspect_widened, Vec::<AspectWidening>::new());
+    }
+
+    #[test]
+    fn a_tool_config_bound_by_a_hand_written_policy_widens_every_aspect_file() {
+        let selection = shipped_eslint_selection(
+            &["//core/quality/configs/eslint:config", "//lint:policy"],
+            &[(
+                "//lint:policy",
+                "workspace_policy",
+                &["//core/quality/configs/eslint:config"],
+            )],
+        );
+        assert!(
+            selection
+                .aspect_widened
+                .iter()
+                .all(|widening| widening.marks.is_none()),
+            "{:?}",
+            selection.aspect_widened
+        );
+        assert_ne!(selection.aspect_widened, Vec::<AspectWidening>::new());
     }
 
     #[test]

@@ -15,7 +15,7 @@ pub use config::{
     AffectedConfig, CheckConfig, CommitsPolicy, CoverageConfig, DxConfig, FamilyConfig, LargeFiles,
     LoadProblem, Scope, load,
 };
-pub use curated_defaults_gen::CROSS_FAMILY_TOOLS;
+pub use curated_defaults_gen::{CONFIG_TOOL_ALIASES, CROSS_FAMILY_TOOLS, TOOLS};
 pub use select::{FamilySelection, Selection, SelectionProblem, effective};
 
 #[cfg(test)]

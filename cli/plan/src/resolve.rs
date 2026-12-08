@@ -45,6 +45,7 @@ pub mod selection;
 pub mod source_stamp;
 /// The test map module.
 pub mod test_map;
+pub(crate) mod tool_scope;
 /// The types module.
 pub mod types;
 

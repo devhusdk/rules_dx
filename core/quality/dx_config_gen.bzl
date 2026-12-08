@@ -1,6 +1,7 @@
 """Renders the curated tool selection that dx_config reads from curated_defaults.bzl."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
 load(":curated_defaults.bzl", "CROSS_FAMILY_TOOLS", "CURATED_DEFAULTS")
 load(":overlaps.bzl", "overlap_rows")
@@ -40,7 +41,9 @@ def curated_rust():
     out += "".join(['    "%s",\n' % id for id in _opt_in_families()])
     out += "];\n\n/// Ids of the tools that serve more than one family.\npub const CROSS_FAMILY_TOOLS: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in sorted(CROSS_FAMILY_TOOLS)])
-    out += "];\n\npub const TOOLS: &[&str] = &[\n"
+    out += "];\n\n/// Tools that read the config of another tool, with that tool.\npub const CONFIG_TOOL_ALIASES: &[(&str, &str)] = &[\n"
+    out += "".join(['    ("%s", "%s"),\n' % (tool, CONFIG_TOOL_ALIASES[tool]) for tool in sorted(CONFIG_TOOL_ALIASES.keys())])
+    out += "];\n\n/// Ids of every tool.\npub const TOOLS: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in sorted([tool.id for tool in TOOLS])])
     out += "];\n\npub const OVERLAPS: &[Overlap] = &[\n"
     for family, class_id, concern, first, second in overlap_rows():

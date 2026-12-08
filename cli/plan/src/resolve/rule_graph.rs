@@ -261,6 +261,11 @@ impl RuleGraph {
         rules
     }
 
+    /// The kind of the main-repo rule `label`, if it is one.
+    pub(crate) fn kind_of(&self, label: &str) -> Option<&str> {
+        self.kinds.get(label).map(String::as_str)
+    }
+
     /// Kinds of the main-repo rules with a main-repo source whose file name `reads` accepts.
     #[must_use]
     #[inline]
@@ -499,6 +504,14 @@ impl RuleGraph {
     }
 
     fn reach<'a>(&'a self, scopes: &'a [String]) -> HashSet<&'a str> {
+        self.reach_short_of(scopes, |_| false)
+    }
+
+    fn reach_short_of<'graph>(
+        &'graph self,
+        scopes: &'graph [String],
+        stop: impl Fn(&str) -> bool,
+    ) -> HashSet<&'graph str> {
         let mut seen: HashSet<&str> = HashSet::new();
         let mut pending: Vec<&str> = Vec::new();
         let patterns: Vec<&str> = scopes
@@ -522,7 +535,7 @@ impl RuleGraph {
             }
         }
         while let Some(label) = pending.pop() {
-            if !seen.insert(label) {
+            if !seen.insert(label) || self.kinds.get(label).is_some_and(|kind| stop(kind)) {
                 continue;
             }
             if let Some(users) = self.users.get(label) {
@@ -544,6 +557,15 @@ impl RuleGraph {
 
     pub(crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
         self.keep(self.reach(seeds), |_| true)
+    }
+
+    /// Rules the seeds reach without passing through a rule whose kind `stop` accepts; those rules are kept.
+    pub(crate) fn reached_rules_short_of(
+        &self,
+        seeds: &[String],
+        stop: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        self.keep(self.reach_short_of(seeds, stop), |_| true)
     }
 
     pub(crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
@@ -1415,6 +1437,24 @@ mod tests {
                 .reached_of_kind(&[], |kind| kind == "rust_binary")
                 .len(),
             0
+        );
+    }
+
+    #[test]
+    fn reached_rules_short_of_keeps_but_does_not_pass_stopping_rules() {
+        let graph = graph(&[
+            graph_rule_of_kind("//cfg:eslint", "eslint_config", &["//cfg:a.mjs"], &[]),
+            graph_rule_of_kind("//cfg:test", "sh_test", &["//cfg:a.mjs"], &[]),
+            graph_rule_of_kind("//.dx:policy", "workspace_policy", &["//cfg:eslint"], &[]),
+        ]);
+        let seeds = strings(&["//cfg:eslint", "//cfg:test"]);
+        assert_eq!(
+            graph.reached_rules_short_of(&seeds, |kind| kind == "eslint_config"),
+            ["//cfg:eslint", "//cfg:test"]
+        );
+        assert_eq!(
+            graph.reached_rules_short_of(&seeds, |_| false),
+            ["//.dx:policy", "//cfg:eslint", "//cfg:test"]
         );
     }
 

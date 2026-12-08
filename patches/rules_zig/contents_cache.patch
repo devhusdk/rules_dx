@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: zig_repository returns repo_metadata, so the repository contents cache serves the Zig SDK)
+Upstream: hermeticbuild/rules_zig#750
 diff --git a/zig/private/repo/zig_repository.bzl b/zig/private/repo/zig_repository.bzl
 --- a/zig/private/repo/zig_repository.bzl
 +++ b/zig/private/repo/zig_repository.bzl

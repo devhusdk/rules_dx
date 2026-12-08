@@ -7,7 +7,7 @@ load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//rust/private/quality:target_lint.bzl", "rust_lint_update")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":cargo_bazel_generator_tests.bzl", "cargo_bazel_generator_test")
-load(":crate_build_script_tests.bzl", "crate_build_scripts_no_coverage_test", "raw_build_script_coverage_env_test")
+load(":crate_build_script_tests.bzl", "crate_build_scripts_no_coverage_test", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
 load(":cross_link_tests.bzl", "cross_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
 load(":defs_tests.bzl", "rust_wrapper_registry_tests")
@@ -85,6 +85,16 @@ crate_build_scripts_no_coverage_test(
 raw_build_script_coverage_env_test(
     name = "raw_build_script_coverage_env_test",
     size = "small",
+    target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
+)
+
+raw_build_script_prefix_map_test(
+    name = "raw_build_script_prefix_map_test",
+    size = "small",
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
     target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
 )
 

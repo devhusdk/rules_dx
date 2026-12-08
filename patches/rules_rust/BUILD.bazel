@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "build_script_debug_info.patch",
+    "build_script_file_prefix_map.patch",
     "build_script_out_dir_filelist.patch",
     "build_script_sorted_cfgs.patch",
     "build_script_tools_inputs.patch",

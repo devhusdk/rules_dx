@@ -30,12 +30,13 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
  
  def prebuilt_runtimes_settings(platforms = PREBUILT_RUNTIMES):
      """Declares the config settings that match when the prebuilt runtimes of a platform apply.
-@@ -12,10 +21,14 @@
+@@ -12,10 +21,16 @@
      """
      for platform in platforms:
          selects.config_setting_group(
 +            name = "prebuilt_" + platform + "_target",
 +            match_any = _platform_configs(platform),
++            visibility = ["//visibility:public"],
 +        )
 +        selects.config_setting_group(
              name = "prebuilt_" + platform,
@@ -44,6 +45,7 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 -                "//platforms/config:" + platform,
 +                ":prebuilt_" + platform + "_target",
              ],
++            visibility = ["//visibility:public"],
          )
  
 diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD.bazel
@@ -95,3 +97,48 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
          "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
      }
      for case, (test, target, expected) in tests.items():
+diff --git a/tests/prebuilt_runtimes/consumer/BUILD.bazel b/tests/prebuilt_runtimes/consumer/BUILD.bazel
+--- a/tests/prebuilt_runtimes/consumer/BUILD.bazel
++++ b/tests/prebuilt_runtimes/consumer/BUILD.bazel
+@@ -0,0 +1,41 @@
++load("@bazel_skylib//rules:write_file.bzl", "write_file")
++load("//runtimes:prebuilt.bzl", "prebuilt_select")
++load("//tests/prebuilt_runtimes:prebuilt_runtimes_test.bzl", "prebuilt_runtimes_tests")
++
++write_file(
++    name = "source_probe",
++    out = "source.txt",
++    content = [""],
++    tags = ["manual"],
++)
++
++write_file(
++    name = "prebuilt_probe",
++    out = "prebuilt.txt",
++    content = [""],
++    tags = ["manual"],
++)
++
++alias(
++    name = "probe_with_index",
++    actual = prebuilt_select(
++        "probe",
++        ":source_probe",
++        platforms = {"linux_x86_64_gnu.2.28": ["probe"]},
++        prebuilt = "//tests/prebuilt_runtimes/consumer:prebuilt_{name}",
++        settings = "//tests/prebuilt_runtimes:prebuilt_",
++    ),
++    tags = ["manual"],
++)
++
++alias(
++    name = "probe_with_empty_index",
++    actual = prebuilt_select("probe", ":source_probe", platforms = {}),
++    tags = ["manual"],
++)
++
++prebuilt_runtimes_tests(
++    name = "prebuilt_runtimes_consumer_test",
++    with_index = ":probe_with_index",
++    with_empty_index = ":probe_with_empty_index",
++)

@@ -4,7 +4,6 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_ma
 
 TOOLS = {
     "cmakelint": {
-        "attr": attr.label(default = "//config:tool_cmakelint", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_cmakelint"),
         "engine": "split",
         "kind": "executable",
@@ -12,7 +11,6 @@ TOOLS = {
         "shard": "cmake",
     },
     "gersemi": {
-        "attr": attr.label(default = "//config:tool_gersemi", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_gersemi"),
         "engine": "split",
         "kind": "file",

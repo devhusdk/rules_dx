@@ -2,6 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
+load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
@@ -9,7 +10,6 @@ load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
 TOOLS = {
     "google_java_format": {
-        "attr": attr.label(default = "//config:tool_google_java_format", cfg = "exec", executable = True),
         "capabilities": ["format"],
         "engine": "split",
         "kind": "executable",
@@ -25,7 +25,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "pmd": {
-        "attr": attr.label(default = "//config:tool_pmd", cfg = "exec", executable = True),
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_pmd"),
         "engine": "split",
@@ -34,7 +33,6 @@ TOOLS = {
         "shard": "jvm",
     },
     "pkl_lsp": {
-        "attr": attr.label(default = "//config:tool_pkl_lsp", cfg = "exec", executable = True),
         "engine": "split",
         "extra": "runfiles",
         "kind": "executable",
@@ -42,7 +40,6 @@ TOOLS = {
         "shard": "pkl",
     },
     "spotbugs": {
-        "attr": attr.label(default = "//config:tool_spotbugs", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_spotbugs"),
         "engine": "split",
         "capabilities": ["lint"],
@@ -164,7 +161,7 @@ _PKL_FILES_HOOK = default_files_hook(["pkl"])
 
 def _pkl_lsp_hook(target, ctx, resolved, capability, what, shared):
     context = _PKL_FILES_HOOK(target, ctx, resolved, capability, what, shared)
-    bundle = ctx.attr._pkl_lsp[PklLspToolInfo]
+    bundle = quality_tool_binary(ctx.attr._pkl_lsp, "pkl_lsp")[PklLspToolInfo]
     return real_context(
         resolve_lists = context.resolve_lists,
         options = {"path_tools": [("java", bundle.java), ("pkl-lsp.jar", bundle.jar), ("pkl-lsp-natives.jar", bundle.natives)]},

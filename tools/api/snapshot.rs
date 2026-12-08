@@ -24,9 +24,9 @@ const FLAG_RULES: [&str; 5] = [
     "string_list_flag",
 ];
 
-const CONFIG_BUILD: &str = include_str!("../../config/BUILD.bazel");
+const QUALITY_TOOL_FLAG: &str = "quality_tool_flag";
 
-const TOOL_DEFAULTS_BZL: &str = include_str!("../../config/tool_defaults.bzl");
+const CONFIG_BUILD: &str = include_str!("../../config/BUILD.bazel");
 
 const CONFIG_FLAGS_BZL: &str = include_str!("../../config/config_flags.bzl");
 
@@ -419,14 +419,13 @@ fn lists_public(visibility: &Arg) -> bool {
 
 fn labels_txt(build: &str) -> Result<String, dx_module_bazel::ModuleError> {
     let file = ModuleFile::parse_build_resolving(build, &|label| match label {
-        ":tool_defaults.bzl" | "//config:tool_defaults.bzl" => Some(TOOL_DEFAULTS_BZL.to_owned()),
         ":config_flags.bzl" | "//config:config_flags.bzl" => Some(CONFIG_FLAGS_BZL.to_owned()),
         _ => None,
     })?;
     let mut rows: Vec<String> = file
         .calls()
         .iter()
-        .filter(|call| FLAG_RULES.contains(&call.name.as_str()))
+        .filter(|call| FLAG_RULES.contains(&call.name.as_str()) || call.name == QUALITY_TOOL_FLAG)
         .filter_map(|call| Some(flag_row("config", call.str("name")?, call)))
         .collect();
     rows.sort();
@@ -434,6 +433,10 @@ fn labels_txt(build: &str) -> Result<String, dx_module_bazel::ModuleError> {
 }
 
 fn flag_row(package: &str, name: &str, call: &Call) -> String {
+    if call.name == QUALITY_TOOL_FLAG {
+        return format!("//{package}:{name} label_flag \":{name}_default\"");
+    }
+    let kind = call.name.as_str();
     let default = call
         .arg("build_setting_default")
         .or_else(|| call.arg("actual"))
@@ -445,7 +448,7 @@ fn flag_row(package: &str, name: &str, call: &Call) -> String {
                 literal(value)
             }
         });
-    let mut row = format!("//{package}:{name} {} {default}", call.name);
+    let mut row = format!("//{package}:{name} {kind} {default}");
     if let Some(values) = call.arg("values")
         && matches!(*values, Arg::List(_))
     {
@@ -795,6 +798,8 @@ string_flag(name = "mode", build_setting_default = "fast", values = ["fast", "fu
 
 alias(name = "clippy_flag", actual = "@rules_rust//rust/settings:clippy_flag")
 
+quality_tool_flag(name = "tool_ruff")
+
 filegroup(name = "not_a_flag")
 "#;
         assert_eq!(
@@ -803,6 +808,7 @@ filegroup(name = "not_a_flag")
                 "//config:clippy_flag alias \"@rules_rust//rust/settings:clippy_flag\"\n",
                 "//config:mode string_flag \"fast\" [\"fast\", \"full\"]\n",
                 "//config:strict bool_flag True\n",
+                "//config:tool_ruff label_flag \":tool_ruff_default\"\n",
             )
         );
     }

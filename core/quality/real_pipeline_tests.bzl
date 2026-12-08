@@ -97,11 +97,11 @@ _DIRECT_SOURCES = {
     "typescript": ["src/main.ts", "src/app.tsx"],
 }
 
-_FILE_TOOL = {"attr": "sentinel", "capabilities": ["lint"], "kind": "file", "resources": "light", "shard": "core"}
+_FILE_TOOL = {"capabilities": ["lint"], "kind": "file", "resources": "light", "shard": "core"}
 
 _TOOLCHAIN_TOOL = {"capabilities": ["lint"], "kind": "toolchain", "resources": "heavy", "shard": "rust", "toolchain_file": "clippy_driver"}
 
-_SETTING_TOOL = {"attr": "sentinel", "capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
+_SETTING_TOOL = {"capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
 
 def _shape_error(table):
     """real_tool_table_shape_error with a config attr on each tool that takes one."""
@@ -686,7 +686,7 @@ def real_pipeline_unit_tests(name):
             expect_equal(
                 "an optional pin with no file is unavailable, a single file or an override is not",
                 real_unavailable_tools(
-                    {"hlint": _FILE_TOOL | {"fallback": "=x"}, "ormolu": _FILE_TOOL | {"fallback": "=x"}, "biome": _FILE_TOOL},
+                    {"hlint": _FILE_TOOL | {"fallback": "x"}, "ormolu": _FILE_TOOL | {"fallback": "x"}, "biome": _FILE_TOOL},
                     ["hlint", "ormolu", "biome", "hlint"],
                     {},
                     {"hlint": 0, "ormolu": 1, "biome": 0},
@@ -695,7 +695,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a delegated optional pin is not unavailable",
-                real_unavailable_tools({"hlint": _FILE_TOOL | {"fallback": "=x"}}, ["hlint"], {"hlint": True}, {"hlint": 0}),
+                real_unavailable_tools({"hlint": _FILE_TOOL | {"fallback": "x"}}, ["hlint"], {"hlint": True}, {"hlint": 0}),
                 [],
             ),
             expect_equal(
@@ -755,14 +755,9 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' names unknown kind 'binary'",
             ),
             expect_equal(
-                "a file tool needs an attr",
-                _shape_error({"biome": {k: v for k, v in _FILE_TOOL.items() if k != "attr"}}),
-                "real aspects: table tool 'biome' needs an attr for kind 'file'",
-            ),
-            expect_equal(
-                "a toolchain tool takes no attr",
-                _shape_error({"clippy": _TOOLCHAIN_TOOL | {"attr": "sentinel"}}),
-                "real aspects: table tool 'clippy' must not set an attr for kind 'toolchain'",
+                "a toolchain tool reads no tool flag",
+                _shape_error({"clippy": _TOOLCHAIN_TOOL | {"flag": "clippy"}}),
+                "real aspects: table tool 'clippy' must not set a flag for kind 'toolchain'",
             ),
             expect_equal(
                 "a toolchain tool needs a known toolchain file",
@@ -776,7 +771,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a setting tool takes only one of fallback and target_tool",
-                _shape_error({"qmlformat": _SETTING_TOOL | {"fallback": "=x", "target_tool": True}}),
+                _shape_error({"qmlformat": _SETTING_TOOL | {"fallback": "x", "target_tool": True}}),
                 "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
@@ -856,7 +851,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a setting tool with a fallback may run the split engine",
-                _shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
+                _shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "x"}}),
                 "",
             ),
             expect_equal(
@@ -871,7 +866,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a file tool may carry a fallback for an optional pin",
-                _shape_error({"biome": _FILE_TOOL | {"fallback": "=x"}}),
+                _shape_error({"biome": _FILE_TOOL | {"fallback": "x"}}),
                 "",
             ),
             expect_equal(
@@ -901,7 +896,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "fallback stays off executable tools",
-                _shape_error({"biome": _FILE_TOOL | {"kind": "executable", "fallback": "=x"}}),
+                _shape_error({"biome": _FILE_TOOL | {"kind": "executable", "fallback": "x"}}),
                 "real aspects: table tool 'biome' sets fallback outside the setting and file kinds",
             ),
             expect_equal(

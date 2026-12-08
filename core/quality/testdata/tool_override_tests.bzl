@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
+load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load(
@@ -40,7 +41,7 @@ _ALTERNATE_SHORT = "core/quality/testdata/alternate_ruff_bin"
 _PYTHON_TOOL_FLAGS = ["//config:tool_pydoclint", "//config:tool_ruff", "//config:tool_ty"]
 _PYTHON_TOOLS_OFF = {str(Label(flag)): str(Label("//config:off_tool")) for flag in _PYTHON_TOOL_FLAGS}
 _PYTHON_OFF_SETTINGS = dict(_PYTHON_TOOLS_OFF, **{str(Label("//config:workspace")): str(Label("//config:default_workspace_policy"))})
-TOOL_OVERRIDE_CONFIGS = ["ruff_alternate", "ruff_empty", "ruff_pair", "ruff_policy", "shared", "tool_overrides"]
+TOOL_OVERRIDE_CONFIGS = ["ruff_alternate", "ruff_empty", "ruff_pair", "ruff_raw", "shared", "tool_overrides"]
 
 _override_subject = config_subject_rule([], [DxSubjectInfo])
 
@@ -60,17 +61,14 @@ def _tool_override_subject_impl(ctx):
     """Exposes the resolved ruff binary path beside the real aspect results."""
     fields = {
         "label": strip_canonical(str(ctx.attr.target.label)),
-        "ruff": ctx.file._ruff.short_path,
+        "ruff": quality_tool_single_file(ctx.attr._ruff, "ruff").short_path,
     }
     return [DefaultInfo(files = depset([])), DxSubjectInfo(fields = fields)]
 
 tool_override_subject = rule(
     implementation = _tool_override_subject_impl,
     attrs = {
-        "_ruff": attr.label(
-            default = _TOOL_FLAG,
-            allow_single_file = True,
-        ),
+        "_ruff": attr.label(default = _TOOL_FLAG),
         "target": attr.label(
             aspects = [real_python_lint_aspect, real_python_format_aspect],
             mandatory = True,
@@ -124,7 +122,7 @@ qml_lint_subject = rule(
 
 def _perl_subject_impl(ctx):
     """Exposes the resolved perltidy binary and the format results beside the real aspect."""
-    tool = ctx.attr._perltidy[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._perltidy, "perltidy")[DefaultInfo].files_to_run.executable
     wrapper = ctx.attr.target[QualityToolsInfo].tools["perltidy"].executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
@@ -147,7 +145,7 @@ perl_subject = rule(
 
 def _zig_subject_impl(ctx):
     """Exposes the resolved zig_fmt binary and the format results beside the real aspect."""
-    tool = ctx.attr._zig_fmt[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._zig_fmt, "zig_fmt")[DefaultInfo].files_to_run.executable
     wrapper = ctx.attr.target[QualityToolsInfo].tools["zig_fmt"].executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
@@ -170,7 +168,7 @@ zig_subject = rule(
 
 def _zig_lint_subject_impl(ctx):
     """Exposes the resolved zig_ast_check binary and the lint results beside the real aspect."""
-    tool = ctx.attr._zig_ast_check[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._zig_ast_check, "zig_ast_check")[DefaultInfo].files_to_run.executable
     wrapper = ctx.attr.target[QualityToolsInfo].tools["zig_ast_check"].executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
@@ -193,7 +191,7 @@ zig_lint_subject = rule(
 
 def _dart_subject_impl(ctx):
     """Exposes the resolved dart binary and the format results beside the real aspect."""
-    tool = ctx.attr._dart[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._dart, "dart")[DefaultInfo].files_to_run.executable
     wrapper = ctx.attr.target[QualityToolsInfo].tools["dart"].executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
@@ -216,7 +214,7 @@ dart_subject = rule(
 
 def _julia_subject_impl(ctx):
     """Exposes the resolved julia_format binary and the format results beside the real aspect."""
-    tool = ctx.attr._julia_format[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._julia_format, "julia_format")[DefaultInfo].files_to_run.executable
     wrapper = ctx.attr.target[QualityToolsInfo].tools["julia_format"].executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
@@ -239,7 +237,7 @@ julia_subject = rule(
 
 def _erlang_subject_impl(ctx):
     """Exposes the resolved erlfmt binary and the format results beside the real aspect."""
-    tool = ctx.attr._erlfmt[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._erlfmt, "erlfmt")[DefaultInfo].files_to_run.executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
         "erlfmt": tool.short_path if tool else "",
@@ -356,7 +354,7 @@ php_lint_subject = rule(
 
 def _erlang_lint_subject_impl(ctx):
     """Exposes the resolved elvis binary and the lint results beside the real aspect."""
-    tool = ctx.attr._elvis[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._elvis, "elvis")[DefaultInfo].files_to_run.executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
         "elvis": tool.short_path if tool else "",
@@ -377,7 +375,7 @@ erlang_lint_subject = rule(
 
 def _elixir_subject_impl(ctx):
     """Exposes the resolved mix format launcher and the format results beside the real aspect."""
-    tool = ctx.attr._mix_format[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._mix_format, "mix_format")[DefaultInfo].files_to_run.executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
         "mix_format": tool.short_path if tool else "",
@@ -429,7 +427,7 @@ _tool_override_selected_test = analysistest.make(_selected_impl)
 
 def _perl_lint_subject_impl(ctx):
     """Exposes the resolved perlcritic binary and the lint results beside the real aspect."""
-    tool = ctx.attr._perlcritic[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._perlcritic, "perlcritic")[DefaultInfo].files_to_run.executable
     wrapper = ctx.attr.target[QualityToolsInfo].tools["perlcritic"].executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
@@ -713,7 +711,7 @@ def erlfmt_flag_tests(name, subject):
 
 def _elixir_lint_subject_impl(ctx):
     """Exposes the resolved credo launcher and the lint results beside the real aspect."""
-    tool = ctx.attr._credo[DefaultInfo].files_to_run.executable
+    tool = quality_tool_binary(ctx.attr._credo, "credo")[DefaultInfo].files_to_run.executable
     results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
     fields = {
         "credo": tool.short_path if tool else "",
@@ -845,7 +843,7 @@ def qmlformat_flag_tests(name, subject):
         name = name + "_unset_test",
         size = "small",
         target = _subject(name + "_unset_test_subject", subject, "shared"),
-        expected_failure_substring = "--@rules_dx//config:tool_qmlformat",
+        expected_failure_substring = "set --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback",
     )
     return [
         ":" + name + "_unset_test",
@@ -876,23 +874,23 @@ def tool_override_tests(name, subject):
         expected_failure_substring = "no_ruff' must produce a single file",
     )
     failure_test(
-        name = name + "_rejects_policy_test",
+        name = name + "_rejects_raw_test",
         size = "small",
-        target = _subject(name + "_rejects_policy_test_subject", subject, "ruff_policy"),
-        expected_failure_substring = "fixture_policy' must produce a single file",
+        target = _subject(name + "_rejects_raw_test_subject", subject, "ruff_raw"),
+        expected_failure_substring = "--@rules_dx//config:tool_ruff names @@//core/quality/testdata:alternate_ruff, which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"@@//core/quality/testdata:alternate_ruff\") from @rules_dx//core:defs.bzl",
     )
     return [
         ":" + name + "_default_test",
         ":" + name + "_selected_test",
         ":" + name + "_rejects_pair_test",
         ":" + name + "_rejects_empty_test",
-        ":" + name + "_rejects_policy_test",
+        ":" + name + "_rejects_raw_test",
     ]
 
 def _off_flag_impl(ctx):
     """Asserts a tool flag set off resolves to the one-file unavailable stub."""
     env = analysistest.begin(ctx)
-    tool = analysistest.target_under_test(env)
+    tool = quality_tool_binary(analysistest.target_under_test(env), "ruff")
     asserts.true(env, DxUnavailableToolInfo in tool, "want DxUnavailableToolInfo")
     asserts.equals(env, 1, len(tool[DefaultInfo].files.to_list()))
     asserts.true(env, tool[DefaultInfo].files_to_run.executable != None, "want an executable")
@@ -904,7 +902,7 @@ def _python_off_impl(ctx):
     """Asserts the python aspects analyze with every python tool flag set off."""
     env = analysistest.begin(ctx)
     ruff = _subject_under_test(env)[DxSubjectInfo].fields["ruff"]
-    asserts.true(env, ruff.split("/")[-1] in ["off_tool", "off_tool.exe"], "want the off tool, got " + ruff)
+    asserts.true(env, ruff.split("/")[-1] in ["off_tool_stub", "off_tool_stub.exe"], "want the off tool, got " + ruff)
     return analysistest.end(env)
 
 _python_off_test = analysistest.make(_python_off_impl, config_settings = _PYTHON_OFF_SETTINGS)

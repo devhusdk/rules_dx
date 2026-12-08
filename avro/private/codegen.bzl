@@ -7,6 +7,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_srcjar")
 load("//core/private/testing:providers.bzl", "display_label")
+load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load(":providers.bzl", "AvroInfo")
 
 def _union(ctx, schemas, union):
@@ -81,7 +82,7 @@ def _java_library_impl(ctx):
     union = ctx.actions.declare_file("_avro_java/%s/%s.avsc" % (ctx.label.name, ctx.label.name))
     _union(ctx, schemas, union)
     ctx.actions.run(
-        executable = ctx.executable._avro_tools,
+        executable = quality_tool_executable(ctx.attr._avro_tools, "avro"),
         inputs = [union],
         outputs = [tree],
         arguments = ["compile", "schema", union.path, tree.path],
@@ -110,7 +111,7 @@ avro_java_library = rule(
     attrs = {
         "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets to generate Java for."),
         "_avro_union": attr.label(default = Label("@dx_prebuilt//:avro_union"), executable = True, cfg = "exec"),
-        "_avro_tools": attr.label(default = Label("//config:tool_avro"), executable = True, cfg = "exec"),
+        "_avro_tools": attr.label(default = Label("//config:tool_avro")),
         "_runtime": attr.label(default = Label("//java/private/quality/tools:avro_tools_import"), providers = [JavaInfo]),
         "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
     } | CODEGEN_LIBRARY_ATTRS,

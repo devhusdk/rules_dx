@@ -6,7 +6,6 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 
 TOOLS = {
     "psscriptanalyzer": {
-        "attr": attr.label(default = "//config:tool_psscriptanalyzer", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_psscriptanalyzer"),
         "env": [["DOTNET_CLI_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_UPDATECHECK", "Off"]],
         "engine": "split",

@@ -2,6 +2,7 @@
 
 load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 
 HIE_REL = "weeder.hie"
@@ -15,27 +16,24 @@ TOOLS = {
         "split_typecheck": True,
     },
     "hlint": {
-        "attr": attr.label(default = "//config:tool_hlint", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_hlint"),
         "engine": "split",
-        "fallback": "=<label of an hlint executable>",
+        "fallback": "an hlint executable",
         "kind": "file",
         "resources": "medium",
         "shard": "haskell",
     },
     "weeder": {
-        "attr": attr.label(default = "//config:tool_weeder", allow_files = True, cfg = "exec"),
         "engine": "split",
-        "fallback": "=<label of a weeder executable>",
+        "fallback": "a weeder executable",
         "kind": "file",
         "reads_staged_names": True,
         "resources": "medium",
         "shard": "haskell",
     },
     "ormolu": {
-        "attr": attr.label(default = "//config:tool_ormolu", allow_files = True, cfg = "exec"),
         "engine": "split",
-        "fallback": "=<label of an ormolu executable>",
+        "fallback": "an ormolu executable",
         "kind": "file",
         "resources": "medium",
         "shard": "haskell",
@@ -70,7 +68,8 @@ def _weeder_hook(target, ctx, resolved, _capability, _what, _shared):
     if CompileCheckInfo not in target or target[CompileCheckInfo].tool != "ghc":
         return without(resolved, "weeder")
     tool_files = []
-    inputs = list(ctx.attr._weeder[DefaultInfo].default_runfiles.files.to_list()) if ctx.files._weeder else []
+    weeder = quality_tool_binary(ctx.attr._weeder, "weeder")[DefaultInfo]
+    inputs = list(weeder.default_runfiles.files.to_list()) if weeder.files.to_list() else []
     for i, hie in enumerate(target[CompileCheckInfo].scratch):
         stage(tool_files, inputs, "%s/%d" % (HIE_REL, i), hie)
     return real_context(early_inputs = list(target[CompileCheckInfo].scratch), tool_files = tool_files, inputs = inputs)

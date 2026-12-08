@@ -1,24 +1,34 @@
 """Build settings of every quality test configuration."""
 
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
+load("//config:tool_flag.bzl", "tool_flag_default")
 load(":clippy_flags.bzl", "CLIPPY_FLAGS")
 
 visibility("private")
 
 MAX_TEST_CONFIGS = 24
 
-_TOOL_DEFAULTS = {"//config:" + name: "//config" + label if label.startswith(":") else label for name, label in TOOL_DEFAULTS.items()}
+_TOOL_DEFAULTS = {"//config:" + name: str(tool_flag_default(name)) for name in TOOL_DEFAULTS}
+
+_TESTDATA = "//core/quality/testdata:"
+
+QUALITY_TOOL_WRAPPERS = {
+    "alternate_ruff_tool": ":alternate_ruff",
+    "errcheck_as_govet_tool": "//go/private/tools/analysis/dx_go:dx_errcheck",
+    "no_ruff_tool": ":no_ruff",
+    "two_ruffs_tool": ":two_ruffs",
+}
 
 _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
-    "//config:tool_dart": "//dart/private/tools:dart",
-    "//config:tool_govet": "//go/private/tools/analysis/dx_go:dx_errcheck",
-    "//config:tool_julia_format": "//julia/private/tools:julia_format",
-    "//config:tool_perltidy": "//perl/private/tools:perltidy",
-    "//config:tool_qmlformat": "@dx_qt//:qmlformat",
-    "//config:tool_swift_format": "//swift/private/tools:swift_format",
-    "//config:tool_swift_lint": "//swift/private/tools:swift_format",
-    "//config:tool_zig_ast_check": "//zig/private/tools:zig",
-    "//config:tool_zig_fmt": "//zig/private/tools:zig",
+    "//config:tool_dart": "//config:tool_dart_fallback",
+    "//config:tool_govet": _TESTDATA + "errcheck_as_govet_tool",
+    "//config:tool_julia_format": "//config:tool_julia_format_fallback",
+    "//config:tool_perltidy": "//config:tool_perltidy_fallback",
+    "//config:tool_qmlformat": "//config:tool_qmlformat_fallback",
+    "//config:tool_swift_format": "//config:tool_swift_format_fallback",
+    "//config:tool_swift_lint": "//config:tool_swift_lint_fallback",
+    "//config:tool_zig_ast_check": "//config:tool_zig_ast_check_fallback",
+    "//config:tool_zig_fmt": "//config:tool_zig_fmt_fallback",
 })
 
 def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, breaking_against = "//config:buf_breaking_none"):
@@ -57,10 +67,10 @@ TEST_CONFIGS = {
     "default": _config("//config:default_workspace_policy"),
     "generated": _config("//core/quality/tests/fixtures/generated_policy:policy"),
     "objc": _config("//core/quality/testdata/clang_syntax:objc_policy"),
-    "ruff_alternate": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:alternate_ruff"}),
-    "ruff_empty": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:no_ruff"}),
-    "ruff_pair": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:two_ruffs"}),
-    "ruff_policy": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality:fixture_policy"}),
+    "ruff_alternate": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff_tool"}),
+    "ruff_empty": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "no_ruff_tool"}),
+    "ruff_pair": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "two_ruffs_tool"}),
+    "ruff_raw": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff"}),
     "tool_overrides": _config(_SHARED, clippy_flags = CLIPPY_FLAGS, tools = _TOOL_OVERRIDES, breaking_against = "//core/quality/tests/fixtures/buf_breaking:base.binpb"),
     "typst_lint": _config("//core/quality/testdata/split_sources:typst_lint_policy"),
     "workspace": _config("//.dx:policy"),

@@ -4,7 +4,6 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 
 TOOLS = {
     "hadolint": {
-        "attr": attr.label(default = "//config:tool_hadolint", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_hadolint"),
         "engine": "split",
         "kind": "file",
@@ -12,7 +11,7 @@ TOOLS = {
         "shard": "dockerfile",
     },
     "trivy_config": {
-        "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
+        "flag": "trivy",
         "classes": ["dockerfile"],
         "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",

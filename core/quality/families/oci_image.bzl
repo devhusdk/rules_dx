@@ -8,7 +8,6 @@ visibility("public")
 
 TOOLS = {
     "container_structure_test": {
-        "attr": attr.label(default = "//config:tool_container_structure_test", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -16,7 +15,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "trivy_image_config": {
-        "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
+        "flag": "trivy",
         "engine": "split",
         "kind": "file",
         "resources": "light",

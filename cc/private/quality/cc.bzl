@@ -44,7 +44,6 @@ _qml_context_aspect = aspect(
 
 TOOLS = {
     "clang_format": {
-        "attr": attr.label(default = "//config:tool_clang_format", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_clang_format"),
         "engine": "split",
         "kind": "file",
@@ -74,19 +73,17 @@ TOOLS = {
         "split_typecheck": True,
     },
     "qmlformat": {
-        "attr": attr.label(default = "//config:tool_qmlformat", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_qmlformat"),
         "engine": "split",
-        "fallback": "=@dx_qt//:qmlformat",
+        "fallback": "@rules_dx//config:tool_qmlformat_fallback",
         "kind": "setting",
         "resources": "light",
         "shard": "cc",
     },
     "qmllint": {
-        "attr": attr.label(default = "//config:tool_qmllint", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_qmllint"),
         "engine": "split",
-        "fallback": "=@dx_qt//:qmllint",
+        "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "reads_resolves": True,
         "resources": "medium",

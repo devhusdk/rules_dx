@@ -15,7 +15,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "zanuda": {
-        "attr": attr.label(default = "//config:tool_zanuda", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_zanuda"),
         "engine": "split",
         "kind": "executable",
@@ -23,7 +22,6 @@ TOOLS = {
         "shard": "ocaml",
     },
     "topiary": {
-        "attr": attr.label(default = "//config:tool_topiary", cfg = "exec", executable = True),
         "engine": "split",
         "kind": "executable",
         "resources": "light",

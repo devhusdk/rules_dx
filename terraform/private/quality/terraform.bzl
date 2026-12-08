@@ -7,7 +7,6 @@ load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 
 TOOLS = {
     "terraform": {
-        "attr": attr.label(default = "//config:tool_terraform", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"], ["TF_IN_AUTOMATION", "1"], ["TF_INPUT", "0"]],
         "kind": "file",
@@ -16,7 +15,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "tflint": {
-        "attr": attr.label(default = "//config:tool_tflint", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_tflint"),
         "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"]],
@@ -25,7 +23,7 @@ TOOLS = {
         "shard": "terraform",
     },
     "trivy_config": {
-        "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
+        "flag": "trivy",
         "classes": ["terraform"],
         "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",

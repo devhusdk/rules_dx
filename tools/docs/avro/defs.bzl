@@ -2,6 +2,7 @@
 
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
 visibility(["//..."])
@@ -56,7 +57,7 @@ def _avro_doc_shard_impl(ctx):
         ctx,
         info.direct_srcs,
         info.transitive_srcs,
-        ctx.attr._avro_tools[DefaultInfo].files_to_run,
+        quality_tool_executable(ctx.attr._avro_tools, "avro"),
         package,
         ctx.label.name,
         ctx.executable._extract,
@@ -76,7 +77,7 @@ docs_avro_shard = rule(
             doc = "The documented avro_library; its own schemas are documented.",
         ),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of avro."),
-        "_avro_tools": attr.label(default = Label("//config:tool_avro"), executable = True, cfg = "exec"),
+        "_avro_tools": attr.label(default = Label("//config:tool_avro")),
         "_extract": attr.label(
             cfg = "exec",
             default = Label("@dx_prebuilt//dx:avro_extract"),

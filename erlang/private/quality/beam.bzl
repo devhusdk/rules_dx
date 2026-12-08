@@ -1,6 +1,7 @@
 """Erlang and Elixir real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ElixircInfo", "elixirc_aspect")
@@ -8,18 +9,16 @@ load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 
 TOOLS = {
     "credo": {
-        "attr": attr.label(default = "//config:tool_credo", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_credo"),
         "engine": "split",
-        "fallback": "=@rules_dx//elixir/private/tools:credo",
+        "fallback": "@rules_dx//config:tool_credo_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",
     },
     "dialyzer": {
-        "attr": attr.label(default = "//config:tool_dialyzer", allow_files = True, cfg = "exec"),
         "engine": "split",
-        "fallback": "=@rules_dx//erlang/private/tools:dialyzer",
+        "fallback": "@rules_dx//config:tool_dialyzer_default",
         "kind": "setting",
         "reads_staged_names": True,
         "resources": "heavy",
@@ -34,10 +33,9 @@ TOOLS = {
         "split_typecheck": True,
     },
     "elvis": {
-        "attr": attr.label(default = "//config:tool_elvis", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_elvis"),
         "engine": "split",
-        "fallback": "=@rules_dx//erlang/private/tools:elvis",
+        "fallback": "@rules_dx//config:tool_elvis_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
@@ -50,17 +48,15 @@ TOOLS = {
         "split_typecheck": True,
     },
     "erlfmt": {
-        "attr": attr.label(default = "//config:tool_erlfmt", allow_files = True, cfg = "exec"),
-        "fallback": "=@rules_dx//erlang/private/tools:erlfmt",
+        "fallback": "@rules_dx//config:tool_erlfmt_default",
         "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
     },
     "mix_format": {
-        "attr": attr.label(default = "//config:tool_mix_format", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_mix_format"),
-        "fallback": "=@rules_dx//elixir/private/tools:mix_format",
+        "fallback": "@rules_dx//config:tool_mix_format_default",
         "engine": "split",
         "kind": "setting",
         "resources": "medium",
@@ -117,9 +113,9 @@ def _stage_beams(target, prefix, tool_files, inputs):
 def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     if BeamInfo not in target or len(target[BeamInfo].owned.to_list()) == 0:
         return without(resolved, "dialyzer")
-    tool_target = getattr(ctx.attr, "_dialyzer")
+    tool_target = quality_tool_binary(ctx.attr._dialyzer, "dialyzer")
     if DialyzerToolInfo not in tool_target:
-        fail(what + ": dialyzer needs PLTs; set --@rules_dx//config:tool_dialyzer=@rules_dx//erlang/private/tools:dialyzer")
+        fail(what + ": dialyzer needs PLTs; set --@rules_dx//config:tool_dialyzer=@rules_dx//config:tool_dialyzer_default")
 
     plts = []
     seen_plts = {}

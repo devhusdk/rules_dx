@@ -6,7 +6,6 @@ load(":kotlinc_check.bzl", "kotlinc_check_aspect")
 
 TOOLS = {
     "detekt": {
-        "attr": attr.label(default = "//config:tool_detekt", cfg = "exec", executable = True),
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_detekt"),
         "engine": "split",
@@ -23,7 +22,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "ktfmt": {
-        "attr": attr.label(default = "//config:tool_ktfmt", cfg = "exec", executable = True),
         "capabilities": ["format"],
         "engine": "split",
         "kind": "executable",

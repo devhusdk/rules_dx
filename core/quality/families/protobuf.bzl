@@ -8,7 +8,6 @@ visibility("public")
 
 TOOLS = {
     "buf": {
-        "attr": attr.label(default = "//config:tool_buf", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_buf"),
         "engine": "split",
         "kind": "file",

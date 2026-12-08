@@ -5,7 +5,6 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 
 TOOLS = {
     "pydoclint": {
-        "attr": attr.label(default = "//config:tool_pydoclint", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_pydoclint"),
         "engine": "split",
         "kind": "executable",
@@ -13,7 +12,6 @@ TOOLS = {
         "shard": "py",
     },
     "ruff": {
-        "attr": attr.label(default = "//config:tool_ruff", allow_single_file = True, cfg = "exec"),
         "capabilities": ["format", "lint"],
         "config": real_config_flag("//config:config_ruff"),
         "engine": "split",
@@ -22,7 +20,6 @@ TOOLS = {
         "shard": "py",
     },
     "ty": {
-        "attr": attr.label(default = "//config:tool_ty", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_ty"),
         "engine": "split",
         "kind": "file",

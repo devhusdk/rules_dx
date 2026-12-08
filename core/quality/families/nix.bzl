@@ -6,7 +6,6 @@ visibility("public")
 
 TOOLS = {
     "deadnix": {
-        "attr": attr.label(default = "//config:tool_deadnix", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_deadnix"),
         "engine": "split",
         "kind": "executable",
@@ -14,9 +13,8 @@ TOOLS = {
         "shard": "nix",
     },
     "nixfmt": {
-        "attr": attr.label(default = "//config:tool_nixfmt", allow_files = True, cfg = "exec"),
         "engine": "split",
-        "fallback": "=<label of a nixfmt executable>",
+        "fallback": "a nixfmt executable",
         "kind": "file",
         "resources": "light",
         "shard": "nix",

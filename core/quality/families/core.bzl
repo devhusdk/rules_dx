@@ -2,6 +2,7 @@
 
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
@@ -10,14 +11,12 @@ visibility("public")
 
 TOOLS = {
     "actionlint": {
-        "attr": attr.label(default = "//config:tool_actionlint", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "biome": {
-        "attr": attr.label(default = "//config:tool_biome", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_biome"),
         "engine": "split",
         "kind": "file",
@@ -25,7 +24,6 @@ TOOLS = {
         "shard": "biome",
     },
     "buildifier": {
-        "attr": attr.label(default = "//config:tool_buildifier", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_buildifier"),
         "engine": "split",
         "kind": "file",
@@ -33,7 +31,6 @@ TOOLS = {
         "shard": "core",
     },
     "docstrfmt": {
-        "attr": attr.label(default = "//config:tool_docstrfmt", cfg = "exec", executable = True),
         "capabilities": ["format"],
         "config": real_config_flag("//config:config_docstrfmt"),
         "engine": "split",
@@ -42,7 +39,6 @@ TOOLS = {
         "shard": "docstrfmt",
     },
     "lychee": {
-        "attr": attr.label(default = "//config:tool_lychee", allow_single_file = True, cfg = "exec"),
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_lychee"),
         "engine": "split",
@@ -51,7 +47,6 @@ TOOLS = {
         "shard": "core",
     },
     "markdown_check": {
-        "attr": attr.label(default = "//config:tool_markdown_check", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_markdown_check"),
         "engine": "split",
         "kind": "file",
@@ -59,14 +54,12 @@ TOOLS = {
         "shard": "core",
     },
     "notebook_outputs": {
-        "attr": attr.label(default = "//config:tool_notebook_outputs", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "taplo": {
-        "attr": attr.label(default = "//config:tool_taplo", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_taplo"),
         "engine": "split",
         "kind": "file",
@@ -76,7 +69,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "tombi": {
-        "attr": attr.label(default = "//config:tool_tombi", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_tombi"),
         "engine": "split",
         "kind": "file",
@@ -84,7 +76,6 @@ TOOLS = {
         "shard": "core",
     },
     "vale": {
-        "attr": attr.label(default = "//config:tool_vale", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_vale"),
         "engine": "split",
         "kind": "file",
@@ -92,7 +83,6 @@ TOOLS = {
         "shard": "vale",
     },
     "zizmor": {
-        "attr": attr.label(default = "//config:tool_zizmor", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_zizmor"),
         "engine": "split",
         "kind": "file",
@@ -102,7 +92,7 @@ TOOLS = {
 }
 
 _LINT_ATTRS = {
-    "_actionlint_shellcheck": attr.label(default = "//config:tool_shellcheck", allow_single_file = True, cfg = "exec", doc = "The pinned shellcheck actionlint runs on run: blocks."),
+    "_actionlint_shellcheck": attr.label(default = "//config:tool_shellcheck", doc = "The pinned shellcheck actionlint runs on run: blocks."),
     "_taplo_lint_schema": attr.label(default = "//core/quality:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
 }
 
@@ -179,9 +169,10 @@ def _vale_hook(target, _ctx, resolved, _capability, what, _shared):
     )
 
 def _actionlint_hook(_target, ctx, _resolved, _capability, _what, _shared):
+    shellcheck = quality_tool_single_file(ctx.attr._actionlint_shellcheck, "shellcheck")
     return real_context(
-        inputs = [ctx.file._actionlint_shellcheck],
-        options = {"path_tools": [("shellcheck", ctx.file._actionlint_shellcheck)]},
+        inputs = [shellcheck],
+        options = {"path_tools": [("shellcheck", shellcheck)]},
     )
 
 _TAPLO_SCHEMAS_ROOT = "dx-taplo-schemas"

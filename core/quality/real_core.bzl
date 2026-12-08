@@ -1,9 +1,11 @@
 """The real aspect engine: request building and shard aspects. Families reach it through hooks."""
 
+load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
+load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -13,30 +15,49 @@ visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", 
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
+_FLAG_KINDS = ["executable", "file", "setting"]
+
+_TOOL_FLAG_ATTRS = {name: attr.label(default = Label("//config:" + name)) for name in TOOL_DEFAULTS}
+
 _SPLIT_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
 _REAL_TOOLCHAIN_FILES = ["clippy_driver", "rustc", "rustfmt"]
 
 _TARGET_TOOL_OWNERS = {
-    "dart": ("dart_library, dart_binary or dart_test", "@rules_dx//dart:defs.bzl", "@rules_dx//dart/private/tools:dart"),
-    "swift_format": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//swift/private/tools:swift_format"),
-    "swift_lint": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//swift/private/tools:swift_format"),
-    "zig_ast_check": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//zig/private/tools:zig"),
-    "zig_fmt": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//zig/private/tools:zig"),
-    "perlcritic": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//perl/private/tools:perlcritic"),
-    "perltidy": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//perl/private/tools:perltidy"),
-    "julia_format": ("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//julia/private/tools:julia_format"),
+    "dart": ("dart_library, dart_binary or dart_test", "@rules_dx//dart:defs.bzl", "@rules_dx//config:tool_dart_fallback"),
+    "swift_format": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_format_fallback"),
+    "swift_lint": ("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_lint_fallback"),
+    "zig_ast_check": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_ast_check_fallback"),
+    "zig_fmt": ("zig_library, zig_binary or zig_test", "@rules_dx//zig:defs.bzl", "@rules_dx//config:tool_zig_fmt_fallback"),
+    "perlcritic": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perlcritic_default"),
+    "perltidy": ("perl_library, perl_binary or perl_test", "@rules_dx//perl:defs.bzl", "@rules_dx//config:tool_perltidy_fallback"),
+    "julia_format": ("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//config:tool_julia_format_fallback"),
 }
 
-def _tool_files_to_run(target, flag, tool, what):
+def _tool_files_to_run(target, binary, tool, what):
     """Returns the flag's tool, else the one the target carries."""
-    ftr = flag[DefaultInfo].files_to_run
+    ftr = binary[DefaultInfo].files_to_run
     if ftr != None and ftr.executable != None:
         return ftr
     if QualityToolsInfo in target and tool in target[QualityToolsInfo].tools:
         return target[QualityToolsInfo].tools[tool]
-    wrappers, defs, tool_label = _TARGET_TOOL_OWNERS[tool]
-    fail(what + ": " + tool + " has no executable; use " + wrappers + " from " + defs + ", or set --@rules_dx//config:tool_" + tool + "=" + tool_label)
+    wrappers, defs, wrapper = _TARGET_TOOL_OWNERS[tool]
+    fail(what + ": " + tool + " has no executable; use " + wrappers + " from " + defs + ", or set --@rules_dx//config:tool_" + tool + "=" + wrapper)
+
+def real_tool_flag(spec, tool):
+    """The name after tool_ of the //config flag a table tool reads."""
+    return spec.get("flag", tool)
+
+def _tool_binary(cfg, ctx, tool):
+    """The execution-platform target of the tool flag a table tool reads."""
+    return quality_tool_binary(getattr(ctx.attr, "_" + tool), real_tool_flag(cfg.tools[tool], tool))
+
+def _fallback_error(what, cfg, tool, why):
+    fallback = cfg.tools[tool]["fallback"]
+    flag = "--@rules_dx//config:tool_" + real_tool_flag(cfg.tools[tool], tool)
+    if fallback.startswith("@"):
+        return what + ": " + tool + " " + why + "; set " + flag + "=" + fallback
+    return what + ": " + tool + " " + why + "; set " + flag + " to a dx_quality_tool of " + fallback
 
 def _unique(items):
     """Returns items without repeats, in first-seen order."""
@@ -78,21 +99,22 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                 if runtime_files:
                     extra[tool] = runtime_files(ctx)
             continue
+        flag = real_tool_flag(spec, tool)
+        tool_target = _tool_binary(cfg, ctx, tool)
         if kind == "file" and "fallback" in spec:
-            files = getattr(ctx.files, "_" + tool)
+            files = tool_target[DefaultInfo].files.to_list()
             if len(files) != 1:
-                fail(what + ": " + tool + " has no pinned artifact for this execution platform; set --@rules_dx//config:tool_" + tool + spec["fallback"])
+                fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
             binaries[tool] = files[0]
         elif kind == "file":
-            binaries[tool] = getattr(ctx.file, "_" + tool)
-            runtime = getattr(ctx.attr, "_" + tool)[DefaultInfo].default_runfiles.files.to_list()
+            binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
+            runtime = tool_target[DefaultInfo].default_runfiles.files.to_list()
             if runtime:
                 extra[tool] = runtime
         elif kind == "executable":
-            tool_target = getattr(ctx.attr, "_" + tool)
             if DxUnavailableToolInfo in tool_target:
                 fail(what + ": " + tool + " is unavailable on this execution platform")
-            binaries[tool] = getattr(ctx.executable, "_" + tool)
+            binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files.to_list()
             elif spec.get("extra") == "runfiles":
@@ -100,13 +122,13 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             if spec.get("run_tool", True):
                 run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
         elif spec.get("target_tool", False):
-            ftr = _tool_files_to_run(target, getattr(ctx.attr, "_" + tool), tool, what)
+            ftr = _tool_files_to_run(target, tool_target, tool, what)
             binaries[tool] = ftr.executable
             run_tools.append((tool, ftr))
         else:
-            ftr = getattr(ctx.attr, "_" + tool)[DefaultInfo].files_to_run
+            ftr = tool_target[DefaultInfo].files_to_run
             if ftr == None or ftr.executable == None:
-                fail(what + ": " + tool + " has no executable; set --@rules_dx//config:tool_" + tool + spec["fallback"])
+                fail(_fallback_error(what, cfg, tool, "has no executable"))
             binaries[tool] = ftr.executable
             run_tools.append((tool, ftr))
         pairs = [real_request_tool_env(pair[0], pair[1]) for pair in spec.get("env", [])]
@@ -133,10 +155,8 @@ def real_tool_table_shape_error(table):
         kind = spec.get("kind")
         if kind not in _REAL_TOOL_KINDS:
             return prefix + "names unknown kind '" + str(kind) + "'"
-        if kind in ["executable", "file", "setting"] and "attr" not in spec:
-            return prefix + "needs an attr for kind '" + kind + "'"
-        if kind not in ["executable", "file", "setting"] and "attr" in spec:
-            return prefix + "must not set an attr for kind '" + kind + "'"
+        if kind not in _FLAG_KINDS and "flag" in spec:
+            return prefix + "must not set a flag for kind '" + kind + "'"
         if takes_config(tool) != ("config" in spec):
             return prefix + ("needs a config attr naming its //config:config_<tool> flag" if takes_config(tool) else "reads no native config and must not set a config attr")
         if "config" in spec and spec["config"].label != "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool):
@@ -291,7 +311,11 @@ def _parse_inputs(files, resolve_depsets):
 
 def _real_attrs_for(table, tools):
     """Builds one shard attr set from the attrs in the tool table."""
-    return _REAL_BASE_ATTRS | {"_" + tool: table[tool]["attr"] for tool in tools if "attr" in table[tool]} | {
+    return _REAL_BASE_ATTRS | {
+        "_" + tool: _TOOL_FLAG_ATTRS["tool_" + real_tool_flag(table[tool], tool)]
+        for tool in tools
+        if table[tool]["kind"] in _FLAG_KINDS
+    } | {
         "_" + tool + "_config": table[tool]["config"].attr
         for tool in tools
         if "config" in table[tool]
@@ -608,11 +632,11 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     stage_tools = [stage["tool"] for stage in resolved]
     delegated = {tool: True for tool, found in contexts.items() if found.delegated}
-    pinned_counts = {tool: len(getattr(ctx.files, "_" + tool)) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
-    marked = {tool: True for tool in stage_tools if cfg.tools[tool]["kind"] in ["executable", "file"] and DxUnavailableToolInfo in getattr(ctx.attr, "_" + tool)}
+    pinned_counts = {tool: len(_tool_binary(cfg, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
+    marked = {tool: True for tool in stage_tools if cfg.tools[tool]["kind"] in ["executable", "file"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)}
     target_unavailable = getattr(target[QualityToolsInfo], "unavailable", []) if QualityToolsInfo in target else []
     for tool in stage_tools:
-        if cfg.tools[tool].get("target_tool", False) and tool in target_unavailable and getattr(ctx.attr, "_" + tool)[DefaultInfo].files_to_run.executable == None:
+        if cfg.tools[tool].get("target_tool", False) and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
             marked[tool] = True
     unavailable = real_unavailable_tools(cfg.tools, stage_tools, delegated, pinned_counts, marked)
     skip_groups = {}

@@ -1,5 +1,6 @@
 use super::*;
 use core::time::Duration;
+#[cfg(unix)]
 use dx_adopt::user_patches::MODULES;
 use std::env;
 use std::env::consts::ARCH;

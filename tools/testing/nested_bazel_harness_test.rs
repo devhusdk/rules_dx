@@ -68,7 +68,7 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
         assert!(run.status.success(), "{}", run.combined());
         let output_base = PathBuf::from(run.stdout.trim());
         assert!(
-            output_base.starts_with(&tmpdir),
+            output_base.starts_with(case.user_root()),
             "{}",
             output_base.display()
         );

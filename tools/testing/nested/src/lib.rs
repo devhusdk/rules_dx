@@ -534,6 +534,36 @@ mod tests {
         );
         let rc = fs::read_to_string(server.home().join("bazelrc")).expect("bazelrc");
         assert!(rc.contains("common --disk_cache=\n"), "{rc}");
+        assert_eq!(server.user_root(), server.home().join(USER_ROOT));
+    }
+
+    #[test]
+    fn a_shared_root_holds_the_output_user_root_until_the_server_drops() {
+        let dir = scratch("nested-output-");
+        let (bazel, _) = recorder(dir.path());
+        let shared = dir.path().join("shared");
+        let server = Server::acquire(Config {
+            shared: Some(shared.clone()),
+            ..config(&dir.path().join("base"), &bazel)
+        })
+        .expect("server");
+        let user_root = server.user_root();
+        if cfg!(windows) {
+            assert_eq!(user_root, server.home().join(USER_ROOT));
+            return;
+        }
+        assert_eq!(
+            user_root.parent(),
+            Some(shared.join(OUTPUT_ROOTS).as_path())
+        );
+        let args = fs::read_to_string(server.wrapper().with_extension("args")).expect("args");
+        assert!(
+            args.contains(&format!("--output_user_root={}\n", user_root.display())),
+            "{args}"
+        );
+        fs::create_dir_all(user_root.join("base/external")).expect("mkdir");
+        drop(server);
+        assert!(!user_root.exists());
     }
 
     #[test]
@@ -1234,6 +1264,7 @@ pub const SHARED_ENV: &str = "DX_NESTED_SHARED";
 /// Shared limit env.
 pub const SHARED_LIMIT_ENV: &str = "DX_NESTED_SHARED_LIMIT";
 const INSTALL: &str = "install";
+const OUTPUT_ROOTS: &str = "out";
 const REPO_CONTENTS: &str = "repo-contents";
 const DISK_CACHE: &str = "disk-cache";
 const DISK_CACHE_GC_MAX_SIZE: &str = "2G";
@@ -1449,6 +1480,7 @@ pub struct Server {
     home: PathBuf,
     lease: Option<shared::Lease>,
     reaper: Option<Child>,
+    user_root: PathBuf,
 }
 
 impl Server {
@@ -1460,11 +1492,13 @@ impl Server {
     #[inline]
     pub fn acquire(config: Config) -> Result<Self, String> {
         let home = config.root.clone();
+        let user_root = output_user_root(config.shared.as_deref(), &home);
         let mut server = Self {
             config,
             home,
             lease: None,
             reaper: None,
+            user_root,
         };
         if cfg!(windows) {
             reset(&server.home)?;
@@ -1480,12 +1514,14 @@ impl Server {
                 downloads: root.join(REPOSITORY_CACHE),
                 fetched: root.join(REPO_CONTENTS),
                 install: install_base(&root, &server.config.bazel),
+                output: server.user_root.clone(),
             };
             match shared::lease(&root, server.config.limit, &holds) {
                 Ok(lease) => server.lease = Some(lease),
                 Err(error) => {
                     shared::warn(&format!("nested bazel: {error}; using private caches"));
                     server.config.shared = None;
+                    server.user_root = output_user_root(None, &server.home);
                 }
             }
         }
@@ -1595,7 +1631,7 @@ impl Server {
     #[must_use]
     #[inline]
     pub fn user_root(&self) -> PathBuf {
-        self.home.join(USER_ROOT)
+        self.user_root.clone()
     }
 
     fn workspace(&self) -> PathBuf {
@@ -1617,6 +1653,14 @@ impl Drop for Server {
         if let Some(mut reaper) = self.reaper.take() {
             drop(reaper.kill());
             drop(reaper.wait());
+        }
+        if self
+            .config
+            .shared
+            .as_ref()
+            .is_some_and(|root| self.user_root.starts_with(root))
+        {
+            shared::remove(&self.user_root);
         }
         if !left.is_empty() {
             shared::warn(&format!(
@@ -2014,6 +2058,16 @@ fn windows_root(tmpdir: &Path) -> PathBuf {
         root.push(component);
     }
     root.join(format!("n{:06x}", hash >> 40i32))
+}
+
+/// Keeps output bases off the test's tmpfs sandbox, on the shared root's disk; Windows keeps its drive root.
+fn output_user_root(shared: Option<&Path>, home: &Path) -> PathBuf {
+    match shared {
+        Some(root) if !cfg!(windows) => root
+            .join(OUTPUT_ROOTS)
+            .join(format!("{:016x}", fnv1a(&home.to_string_lossy()))),
+        _ => home.join(USER_ROOT),
+    }
 }
 
 fn windows_output_base(home: &Path, root: &Path) -> String {

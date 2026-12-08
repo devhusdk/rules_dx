@@ -45,11 +45,11 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 ### Environment
 
 - The test sets `PATH=/dx_no_path` and inherits no host variable. `NESTED_BAZEL_ENV_INHERIT` is deleted.
-- `HOME`, the output user root and every workspace are under `TEST_TMPDIR`.
+- `HOME` and every workspace are under `TEST_TMPDIR`. On Linux and macOS with a shared root (below), the output user root is `<shared>/out/<hash>`, off the tmpfs sandbox; the test deletes it at exit and a starting test deletes the ones no running test holds. Otherwise it is under `TEST_TMPDIR`.
 - No slot root on the host. `DX_NESTED_BAZEL_ROOT`, `DX_NESTED_BAZEL_DISK_CACHE` and `DX_NESTED_BAZEL_REPOSITORY_CACHE` are deleted.
 - The nested Bazel reads one rc file that the harness writes. It reads no host home, system or workspace rc.
 - The nested Bazel uses no remote cache.
-- The root `.bazelrc` passes `DX_NESTED_SHARED`, a root outside the sandbox, as a valued `--test_env` that is the same constant on every host of an OS (`/var/tmp/dx-nested`, `D:/dx-nested` on Windows), so CI and local runs share test cache keys. setup-bazel creates it and makes it writable in the sandbox. Without that, a test warns and uses private caches. Servers share its install base and disk cache. A starting test trims it to 6 GB, oldest first, sparing what running tests hold.
+- The root `.bazelrc` passes `DX_NESTED_SHARED`, a root outside the sandbox, as a valued `--test_env` that is the same constant on every host of an OS (`/var/tmp/dx-nested`, `D:/dx-nested` on Windows), so CI and local runs share test cache keys. setup-bazel creates it and makes it writable in the sandbox; locally, create it and add `test --sandbox_writable_path=/var/tmp/dx-nested` to your user rc. Without that, a test warns and uses private caches. Servers share its install base and disk cache. A starting test trims it to 6 GB, oldest first, sparing what running tests hold.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
 
 ### Repository inputs

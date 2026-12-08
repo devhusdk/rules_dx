@@ -428,7 +428,6 @@ def apple_macos_app(
             name = name + "_infoplist",
             out = name + "_Info.plist",
             content = [_INFO_PLIST],
-            tags = ["manual"],
             testonly = testonly,
             visibility = ["//visibility:private"],
         )

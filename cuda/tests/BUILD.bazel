@@ -355,7 +355,6 @@ cuda_library(
         "//cuda/tests/fixtures/saxpy:saxpy.h",
     ],
     gpu_archs = ["sm_89"],
-    tags = ["manual"],
     warnings_as_errors = False,
 )
 
@@ -437,7 +436,6 @@ failure_test(
 cuda_check(
     name = "clang_check",
     archs = ["sm_89"],
-    tags = ["manual"],
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
@@ -458,7 +456,6 @@ failure_test(
 cc_library(
     name = "local_component",
     srcs = ["local_component.cc"],
-    tags = ["manual"],
 )
 
 cuda_component_library(

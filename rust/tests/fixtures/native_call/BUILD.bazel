@@ -406,7 +406,6 @@ rust_static_library(
     crate_name = "native_crt_static_archive",
     edition = "2021",
     rustc_flags = ["-Ctarget-feature=+crt-static"],
-    tags = ["manual"],
 )
 
 cc_binary(

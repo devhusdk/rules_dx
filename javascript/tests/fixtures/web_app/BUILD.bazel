@@ -164,7 +164,6 @@ javascript_web_app(
     name = "app_threads",
     bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
     html = ":index.html",
-    tags = ["manual"],
     threads = True,
 )
 
@@ -196,7 +195,6 @@ failure_test(
 synthetic_bindgen(
     name = "app_missing_wasm_bindgen",
     flavor = "missing_wasm",
-    tags = ["manual"],
 )
 
 javascript_web_app(
@@ -246,7 +244,6 @@ genrule(
     name = "not_executable",
     outs = ["not_executable.txt"],
     cmd = "echo tool > $@",
-    tags = ["manual"],
 )
 
 javascript_web_bundle(

@@ -1,7 +1,7 @@
 //! Parser for tsc output.
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, finding, missing, require_findings,
+    FileFinding, ParseError, as_text, code_name, finding, missing, require_findings,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
@@ -107,14 +107,14 @@ pub fn parse_tsc_format(
         diagnostics.push(diagnostic(tool, line)?);
     }
     let findings: Vec<FileFinding> = diagnostics
-        .into_iter()
+        .iter()
         .filter_map(|found| {
             let file = files.iter().find(|file| **file == found.path)?;
             Some(finding(
                 tool,
                 file,
                 found.rule.to_owned(),
-                found.message,
+                found.message.clone(),
                 ToolSeverity::Error,
                 TextPosition {
                     line: found.line,
@@ -124,6 +124,24 @@ pub fn parse_tsc_format(
             ))
         })
         .collect();
+    if findings.is_empty()
+        && code != Some(0i32)
+        && let Some(first) = diagnostics.first()
+    {
+        return Err(ParseError::shape(
+            tool,
+            format!(
+                "exit {} with {} diagnostic(s) only outside the checked files, first {}({},{}): {} {}",
+                code_name(code),
+                diagnostics.len(),
+                first.path,
+                first.line,
+                first.column,
+                first.rule,
+                first.message.lines().next().unwrap_or_default()
+            ),
+        ));
+    }
     require_findings(tool, &findings, code)?;
     Ok(findings)
 }
@@ -216,6 +234,15 @@ mod tests {
         assert!(parse_tsc(b"", None, &FILES).err().is_some());
         let actual = parse_tsc(b"", Some(0i32), &FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
+    fn a_failure_with_only_out_of_scope_diagnostics_names_the_first() {
+        let err = parse_tsc(REAL.as_bytes(), Some(2i32), &["other.ts"]).expect_err("error");
+        assert_eq!(
+            err.to_string(),
+            "tsc output is outside the pinned grammar: exit 2 with 4 diagnostic(s) only outside the checked files, first sub/a.ts(1,14): TS2322 Type 'string' is not assignable to type 'number'."
+        );
     }
 
     #[test]

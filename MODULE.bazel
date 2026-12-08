@@ -1120,6 +1120,7 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_zig:bazel_lib.patch",
+        "//patches/rules_zig:contents_cache.patch",
         "//patches/rules_zig:toolchain_type_alias.patch",
         "//patches/rules_zig:rules_cc_bzl_library.patch",
     ],

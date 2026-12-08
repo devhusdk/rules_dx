@@ -524,7 +524,7 @@
     },
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
-        "bzlTransitiveDigest": "3945/Kk0d7zQjsQpF7tEtEHOq0b6OLbC0J00UhkRrJg=",
+        "bzlTransitiveDigest": "qktnUexGpLfm1+adO3wCj1brYfnCMCNMZauVYW2w1EY=",
         "usagesDigest": "zFFS8dnlXvhwxlAugWwjOPPVU4Jup9g2Ji1JV8IeY3o=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",

@@ -1,0 +1,23 @@
+Upstream: none (not filed yet: the 2.12 semanticdb-scalac and 2.13 jline entries lack srcjar_sha256, so their sources jars bypass the repository cache)
+diff --git a/third_party/repositories/scala_2_12.bzl b/third_party/repositories/scala_2_12.bzl
+--- a/third_party/repositories/scala_2_12.bzl
++++ b/third_party/repositories/scala_2_12.bzl
+@@ -571,6 +571,7 @@
+     "org_scalameta_semanticdb_scalac": {
+         "artifact": "org.scalameta:semanticdb-scalac_2.12.20:4.13.10",
+         "sha256": "8190bf1b959901b91d9a4539b67ec5ceb022b7cf529db5b894d2d6042bb15369",
++        "srcjar_sha256": "985a6eddd0f4909c780a0e4d5c0676964d16d95a574bc00c016b3331a324fd62",
+         "deps": [
+             "@io_bazel_rules_scala_scala_library",
+         ],
+diff --git a/third_party/repositories/scala_2_13.bzl b/third_party/repositories/scala_2_13.bzl
+--- a/third_party/repositories/scala_2_13.bzl
++++ b/third_party/repositories/scala_2_13.bzl
+@@ -439,6 +439,7 @@
+     "org_jline_jline": {
+         "artifact": "org.jline:jline:jar:jdk8:3.30.6",
+         "sha256": "beb0039b0ebd18b68240082715ba57cec1b85e43e667758df4a9c34e4f9dd0a3",
++        "srcjar_sha256": "19ddde85f755e73bcae0f9d542e5b8207cb9472f6e11367fde1bf4eda3ea04ae",
+     },
+     "org_jspecify_jspecify": {
+         "artifact": "org.jspecify:jspecify:1.0.0",

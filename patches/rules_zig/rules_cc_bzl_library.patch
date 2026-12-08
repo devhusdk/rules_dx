@@ -34,10 +34,10 @@ index 36ee7fc..9878868 100644
  )
  
 diff --git a/zig/private/common/BUILD.bazel b/zig/private/common/BUILD.bazel
-index 9e2eceb..e5ecfd2 100644
+index 9e2eceb..8cbcd77 100644
 --- a/zig/private/common/BUILD.bazel
 +++ b/zig/private/common/BUILD.bazel
-@@ -41,8 +41,9 @@ bzl_library(
+@@ -41,8 +41,10 @@ bzl_library(
          "//zig/private/providers:zig_target_info",
          "//zig/private/providers:zig_toolchain_info",
          "@build_bazel_rules_android//:cc_common_link.bzl",
@@ -45,11 +45,12 @@ index 9e2eceb..e5ecfd2 100644
 -        "@rules_cc//cc/common",
 +        "@rules_cc//cc:find_cc_toolchain",
 +        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
 +        "@rules_cc//cc/common:cc_info",
          "@rules_cc//cc/private/rules_impl:objc_common",  # keep
      ],
  )
-@@ -105,8 +106,9 @@ bzl_library(
+@@ -105,8 +107,9 @@ bzl_library(
          "//zig/private/providers:zig_module_info",
          "//zig/private/providers:zig_toolchain_info",
          "@apple_support//lib:apple_support",

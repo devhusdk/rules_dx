@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test")
-load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load(":cmt_check.bzl", "cmt_check")
 load(":compile_outputs.bzl", "ocaml_compile_outputs")
 
@@ -117,10 +117,16 @@ ocaml_compile_outputs(
     target = ":shout",
 )
 
+ocaml_module(
+    name = "shout_debug",
+    opts = ["-g"],
+    struct = "shout.ml",
+)
+
 ocaml_compile_outputs(
-    name = "app_sys_outputs",
+    name = "shout_debug_outputs",
     emitter = "sys",
-    target = ":app",
+    target = ":shout_debug",
 )
 
 ocaml_compile_outputs(
@@ -129,10 +135,11 @@ ocaml_compile_outputs(
     target = ":greet_sig",
 )
 
-rebuilt_identical_test(
-    name = "app_sys_rebuilt_identical_test",
+no_build_paths_test(
+    name = "debug_object_build_paths_test",
     size = "small",
-    target = ":app_sys_outputs",
+    output_groups = ["ofiles"],
+    targets = [":shout_debug_outputs"],
 )
 
 filegroup(

@@ -10,8 +10,7 @@ pub(crate) fn is_compile(argv0: &OsStr) -> bool {
     Path::new(argv0).file_stem() == Some(OsStr::new(NAME))
 }
 
-// The compiler records its working directory in .cmt files and, through the assembler, in object
-// debug info. A sandbox directory differs on every run, so it is mapped to a fixed name.
+// Maps the sandbox directory to a fixed name so outputs do not vary per run.
 pub(crate) fn prefix_map(existing: Option<String>, cwd: &Path) -> String {
     let entry = format!("/dx/root={}", encode_prefix(cwd));
     match existing.filter(|map| !map.is_empty()) {

@@ -13,11 +13,15 @@ def _impl(ctx):
     target = ctx.attr.target[0]
     owned = target[OCamlCmtInfo].owned if OCamlCmtInfo in target else []
     typed = [f for e in owned for f in (e.cmt, e.cmti) if f]
-    return [DefaultInfo(files = depset(typed, transitive = [target[DefaultInfo].files]))]
+    objects = target[OutputGroupInfo].ofiles if hasattr(target[OutputGroupInfo], "ofiles") else depset()
+    return [
+        DefaultInfo(files = depset(typed, transitive = [target[DefaultInfo].files])),
+        OutputGroupInfo(ofiles = objects),
+    ]
 
 ocaml_compile_outputs = rule(
     implementation = _impl,
-    doc = "Returns the outputs and typed trees of one OCaml target built with the given emitter.",
+    doc = "Returns the outputs, typed trees and object files of one OCaml target built with the given emitter.",
     attrs = {
         "emitter": attr.string(mandatory = True, values = ["sys", "vm"], doc = "The emitter to build with."),
         "target": attr.label(mandatory = True, cfg = _emitter, doc = "The OCaml module, signature or binary."),

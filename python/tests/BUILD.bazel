@@ -1,3 +1,4 @@
+load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:python.bzl", "PYTHON_VERSION")
@@ -178,6 +179,15 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
     extra_checks = [
+        expect_equal(
+            "rules_python registers toolchains for the imported versions only",
+            PYTHON_VERSIONS,
+            [
+                "3.11.18",
+                "3.12.16",
+                "3.14.10",
+            ],
+        ),
         expect_equal(
             "main rejection names pytest",
             python_test_rejection(

@@ -10,5 +10,4 @@ scala_library(
     name = "strict",
     srcs = ["Strict.scala"],
     warnings_as_errors = False,
-    tags = ["manual"],
 )

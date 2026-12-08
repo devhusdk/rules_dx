@@ -213,7 +213,6 @@ def _selection_fixture(fixture, tool_map):
             branch_labels(resolved_entries(tool_map[_FIXTURE_TOOL])),
             no_match_error = no_match_error(resolved_entries(tool_map[_FIXTURE_TOOL]), _FIXTURE_TOOL),
         ),
-        tags = ["manual"],
         visibility = ["//visibility:public"],
     )
 

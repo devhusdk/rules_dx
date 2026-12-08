@@ -5,13 +5,11 @@ load(":results.bzl", "spotbugs_results")
 java_library(
     name = "dep",
     srcs = ["Dirty.java"],
-    tags = ["manual"],
 )
 
 java_library(
     name = "app",
     srcs = ["Clean.java"],
-    tags = ["manual"],
     deps = [":dep"],
 )
 
@@ -19,20 +17,17 @@ java_library(
     name = "api",
     srcs = ["Api.java"],
     neverlink = True,
-    tags = ["manual"],
 )
 
 java_library(
     name = "uses_api",
     srcs = ["UsesApi.java"],
-    tags = ["manual"],
     deps = [":api"],
 )
 
 java_library(
     name = "collide",
     srcs = ["Collide.java"],
-    tags = ["manual"],
     deps = [
         "//core/quality/tests/testdata/spotbugs_owned/a:lib",
         "//core/quality/tests/testdata/spotbugs_owned/b:lib",

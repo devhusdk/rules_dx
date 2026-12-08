@@ -31,7 +31,6 @@ schemas_config_test(
 json_schema(
     name = "no_target",
     src = "fixtures/common.schema.json",
-    tags = ["manual"],
 )
 
 json_schemas(
@@ -49,14 +48,12 @@ failure_test(
 json_schema(
     name = "dup_a",
     src = "fixtures/a.schema.json",
-    tags = ["manual"],
     url = "https://example.com/x.json",
 )
 
 json_schema(
     name = "dup_b",
     src = "fixtures/common.schema.json",
-    tags = ["manual"],
     url = "https://example.com/x.json",
 )
 

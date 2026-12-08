@@ -15,7 +15,6 @@ jupyter_library(
 jupyter_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.ipynb"],
-    tags = ["manual"],
 )
 
 dx_family_lint_tests(

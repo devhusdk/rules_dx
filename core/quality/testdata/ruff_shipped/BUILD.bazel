@@ -18,7 +18,6 @@ ruff_config(
         name = name,
         aspect_hints = [":ruff"],
         python_srcs = [name + ".py"],
-        tags = ["manual"] if name != "clean" else [],
     )
     for name in ["clean", "undocumented_param", "unused_argument_test"]
 ]

@@ -8,18 +8,15 @@ sql_library(
     name = "sql",
     srcs = ["dirty.sql"],
     dialect = "sqlite",
-    tags = ["manual"],
 )
 
 julia_library(
     name = "julia",
     srcs = ["Dirty.jl"],
-    tags = ["manual"],
 )
 
 real_source_target(
     name = "yaml",
-    tags = ["manual"],
     yaml_srcs = ["dirty.yaml"],
 )
 
@@ -27,5 +24,4 @@ sql_library(
     name = "sql_strict",
     srcs = ["dirty_strict.sql"],
     dialect = "sqlite",
-    tags = ["manual"],
 )

@@ -222,7 +222,6 @@ def policy_config_tests(name):
         _ruff_subject(
             name = name + suffix + "_subject",
             config = "consumer_python_ruff",
-            tags = ["manual"],
             target = fixtures + target,
         )
         _policy_config_test(
@@ -234,7 +233,6 @@ def policy_config_tests(name):
     _tidy_subject(
         name = name + "_clang_tidy_subject",
         config = "consumer_cc_clang_tidy",
-        tags = ["manual"],
         target = fixtures + "policy_bound_c",
     )
     _policy_clang_tidy_test(
@@ -249,7 +247,6 @@ def policy_config_tests(name):
         _shipped_base_subject(
             name = name + suffix + "_subject",
             config = config,
-            tags = ["manual"],
             target = fixtures + "policy_bound_py",
         )
         _shipped_base_test(

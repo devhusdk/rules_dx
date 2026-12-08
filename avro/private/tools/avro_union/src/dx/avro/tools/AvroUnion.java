@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ public final class AvroUnion {
     if (pending.isEmpty()) {
       throw new IllegalArgumentException("usage: AvroUnion <out.avsc> <in.avsc|in.avdl>...");
     }
-    final Map<String, Schema> known = new LinkedHashMap<>();
+    final Map<String, Schema> known = Collections.synchronizedMap(new LinkedHashMap<>());
     while (!pending.isEmpty()) {
       pending = parseResolvable(pending, known);
     }

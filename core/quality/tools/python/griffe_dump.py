@@ -281,12 +281,12 @@ def dump(root: str, package: str, docstyle: str) -> str:
         "module": module,
     }
     text = json.dumps(document, cls=_encoder(), full=True, sort_keys=True)
-    prefix = os.getcwd().rstrip(os.sep) + os.sep
+    prefix = str(pathlib.Path.cwd()).rstrip(os.sep) + os.sep
     return json.dumps(_relativize(json.loads(text), prefix), sort_keys=True)
 
 
 def _relativize(value: object, prefix: str) -> object:
-    """Return value with the working directory removed from every string that starts with it."""
+    """Return value with the working directory prefix stripped from every string."""
     if isinstance(value, str):
         return value.removeprefix(prefix)
     if isinstance(value, list):

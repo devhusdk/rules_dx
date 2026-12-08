@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//dotnet/private/quality:fsc.bzl", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
@@ -11,6 +11,7 @@ load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
 TOOLS = {
     "csharpier": {
         "attr": attr.label(default = "//config:tool_csharpier", cfg = "exec", executable = True),
+        "config": real_config_flag("//config:config_csharpier"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -25,6 +26,7 @@ TOOLS = {
     },
     "fsharplint": {
         "attr": attr.label(default = "//config:tool_fsharplint", cfg = "exec", executable = True),
+        "config": real_config_flag("//config:config_fsharplint"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -45,6 +47,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "roslyn": {
+        "config": real_config_flag("//config:config_roslyn"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",

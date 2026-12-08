@@ -489,7 +489,15 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
     );
     let _unused6 = out.insert(
         dx_preset::PRESET_FILE.to_owned(),
-        bazelrc(&inputs.repo, &tools, &selected, &detected, clippy_toml).into_bytes(),
+        bazelrc(
+            &inputs.repo,
+            &tools,
+            &selected,
+            &detected,
+            &bound,
+            clippy_toml,
+        )
+        .into_bytes(),
     );
     if let Some((path, text)) = root_block::render(inputs.root_build.as_ref(), &exports)? {
         let _unused7 = out.insert(path, text.into_bytes());
@@ -553,13 +561,6 @@ fn dx_build(
         text.push_str(")\n");
     }
     text.push_str("\ndx_generated_policy(\n    name = \"policy\",\n");
-    let configs: Vec<String> = bound
-        .iter()
-        .map(|entry| format!(":{}", entry.0.config.id))
-        .collect();
-    if !configs.is_empty() {
-        text.push_str(&format!("    configs = {},\n", list(&configs, 4)));
-    }
     if !disabled.is_empty() {
         let disabled: Vec<String> = disabled.iter().cloned().collect();
         text.push_str(&format!("    disabled = {},\n", list(&disabled, 4)));
@@ -655,10 +656,20 @@ fn bazelrc(
     tools: &[Tool],
     selected: &BTreeSet<&str>,
     detected: &BTreeSet<String>,
+    bound: &[(&Tool, &str)],
     clippy_toml: Option<&str>,
 ) -> String {
     let mut text = dx_preset::render_with(repo, Some(true));
     text.push_str(&format!("\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}\n"));
+    if !bound.is_empty() {
+        text.push_str("\n# The workspace tool configs.\n");
+        for entry in bound {
+            let id = entry.0.config.id;
+            text.push_str(&format!(
+                "common --@{repo}//config:config_{id}=//.dx:{id}\n"
+            ));
+        }
+    }
     let off: Vec<&str> = FLAGGED_TOOLS
         .iter()
         .filter(|entry| {

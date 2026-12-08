@@ -23,6 +23,7 @@ _DEPS = [
 
 _SNAPSHOT_SRCS = [
     "//config:BUILD.bazel",
+    "//config:config_flags.bzl",
     "//config:tool_defaults.bzl",
 ]
 

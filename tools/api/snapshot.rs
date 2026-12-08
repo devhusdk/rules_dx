@@ -28,6 +28,8 @@ const CONFIG_BUILD: &str = include_str!("../../config/BUILD.bazel");
 
 const TOOL_DEFAULTS_BZL: &str = include_str!("../../config/tool_defaults.bzl");
 
+const CONFIG_FLAGS_BZL: &str = include_str!("../../config/config_flags.bzl");
+
 const PUBLIC: &str = "//visibility:public";
 
 const PUBLIC_CONSTANT: &str = "VIS_PUBLIC";
@@ -416,9 +418,10 @@ fn lists_public(visibility: &Arg) -> bool {
 }
 
 fn labels_txt(build: &str) -> Result<String, dx_module_bazel::ModuleError> {
-    let file = ModuleFile::parse_build_resolving(build, &|label| {
-        matches!(label, ":tool_defaults.bzl" | "//config:tool_defaults.bzl")
-            .then(|| TOOL_DEFAULTS_BZL.to_owned())
+    let file = ModuleFile::parse_build_resolving(build, &|label| match label {
+        ":tool_defaults.bzl" | "//config:tool_defaults.bzl" => Some(TOOL_DEFAULTS_BZL.to_owned()),
+        ":config_flags.bzl" | "//config:config_flags.bzl" => Some(CONFIG_FLAGS_BZL.to_owned()),
+        _ => None,
     })?;
     let mut rows: Vec<String> = file
         .calls()

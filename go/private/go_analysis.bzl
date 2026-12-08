@@ -5,7 +5,7 @@ load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:sources.bzl", "single_target")
-load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs")
+load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "policy_config_targets")
 
 GO_TOOLCHAIN_TYPE = "@rules_go//go:toolchain"
 
@@ -76,7 +76,8 @@ def _importpath(attrs, ctx):
 
 def _bound_config(target, ctx, tool):
     """Returns the native config of one tool bound to the target, or None."""
-    targets = bound_config_targets(ctx.rule.attr, ctx.attr._policy[QualityPolicyInfo].configs, str(target.label))
+    flags = [ctx.attr._errcheck_config, ctx.attr._govet_config, ctx.attr._staticcheck_config]
+    targets = bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), str(target.label))
     bound = collect_native_configs([], [tool], str(target.label), {name: t[DxNativeConfigInfo] for name, t in targets.items()})
     return bound.get(tool)
 
@@ -182,6 +183,7 @@ go_analysis_aspect = aspect(
             cfg = "exec",
             executable = True,
         ),
+        "_errcheck_config": attr.label(default = "//config:config_errcheck"),
         "_gotype": attr.label(
             default = "//config:tool_gotype",
             cfg = "exec",
@@ -192,11 +194,13 @@ go_analysis_aspect = aspect(
             cfg = "exec",
             executable = True,
         ),
+        "_govet_config": attr.label(default = "//config:config_govet"),
         "_staticcheck": attr.label(
             default = "//config:tool_staticcheck",
             cfg = "exec",
             executable = True,
         ),
+        "_staticcheck_config": attr.label(default = "//config:config_staticcheck"),
     },
     toolchains = [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
 )

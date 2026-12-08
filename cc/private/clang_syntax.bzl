@@ -13,7 +13,7 @@ load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "upstream_source_class")
-load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets")
+load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
 
 ClangSyntaxInfo = provider(
     doc = "Syntax-only replays of the compile actions of one C/C++/Objective-C target.",
@@ -438,8 +438,13 @@ def clang_syntax_source(argv):
                 return arg
     return ""
 
+_SHIPPED_TIDY = Label("//core/quality/configs/clang_tidy:config")
+
 def _tidy_profile(attrs, policy, tidy_target):
-    if tidy_target != policy.bases.get("clang_tidy"):
+    shipped = tidy_target == policy.bases.get("clang_tidy") or (
+        "clang_tidy" not in policy.configs and tidy_target.label == _SHIPPED_TIDY
+    )
+    if not shipped:
         return None
     for hint in getattr(attrs, "aspect_hints", []):
         if DxClangTidyProfileInfo in hint:
@@ -475,7 +480,8 @@ def _clang_syntax_impl(target, ctx):
         headers = depset(context.direct_private_headers, transitive = [context.headers])
     tidy = ctx.file._clang_tidy
     tidy_resources = ctx.attr._clang_tidy_resource_dir[DirectoryInfo]
-    tidy_target = bound_config_targets(attrs, ctx.attr._policy[QualityPolicyInfo].configs, str(target.label)).get("clang_tidy")
+    policy = ctx.attr._policy[QualityPolicyInfo]
+    tidy_target = bound_config_targets(attrs, policy_config_targets(policy, [ctx.attr._clang_tidy_config]), str(target.label)).get("clang_tidy")
     tidy_config = ""
     tidy_closure = depset()
     tidy_error = ""
@@ -483,7 +489,7 @@ def _clang_syntax_impl(target, ctx):
     if tidy_target:
         tidy_config = tidy_target[DxNativeConfigInfo].config.path
         tidy_closure = tidy_target[DxNativeConfigInfo].closure
-        profile = _tidy_profile(attrs, ctx.attr._policy[QualityPolicyInfo], tidy_target)
+        profile = _tidy_profile(attrs, policy, tidy_target)
         if profile:
             tidy_config = profile.config.path
             tidy_closure = depset([profile.config])
@@ -618,6 +624,7 @@ clang_syntax_aspect = aspect(
             providers = [QualityPolicyInfo],
         ),
         "_clang_tidy": attr.label(default = "@llvm//tools:clang-tidy", allow_single_file = True, cfg = "exec"),
+        "_clang_tidy_config": attr.label(default = "//config:config_clang_tidy"),
         "_clang_tidy_resource_dir": attr.label(default = "@llvm//:builtin_resource_dir", providers = [DirectoryInfo], cfg = "exec"),
         "_cuda_tidy_headers": attr.label(default = "//cuda:clang_tidy_headers"),
         "_capture": attr.label(default = "@dx_prebuilt//dx:capture", executable = True, cfg = "exec"),

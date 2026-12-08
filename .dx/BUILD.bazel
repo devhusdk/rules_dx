@@ -56,17 +56,6 @@ typos_config(
 
 dx_generated_policy(
     name = "policy",
-    configs = [
-        ":biome",
-        ":buildifier",
-        ":clang_format",
-        ":lychee",
-        ":ruff",
-        ":rustfmt",
-        ":scalafmt",
-        ":shellcheck",
-        ":typos",
-    ],
     families = {
         "api_spec": {
             "disabled": [

@@ -1,12 +1,13 @@
 """Kubernetes real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
 TOOLS = {
     "helm": {
         "attr": attr.label(default = "//config:tool_helm", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_kubeconform"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -14,6 +15,7 @@ TOOLS = {
     },
     "kubeconform": {
         "attr": attr.label(default = "//config:tool_kubeconform", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_kubeconform"),
         "engine": "split",
         "kind": "file",
         "reads_sources": True,
@@ -23,6 +25,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["helm", "kubernetes"],
+        "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

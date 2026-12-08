@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
 load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
@@ -101,6 +102,10 @@ _FILE_TOOL = {"attr": "sentinel", "capabilities": ["lint"], "kind": "file", "res
 _TOOLCHAIN_TOOL = {"capabilities": ["lint"], "kind": "toolchain", "resources": "heavy", "shard": "rust", "toolchain_file": "clippy_driver"}
 
 _SETTING_TOOL = {"attr": "sentinel", "capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
+
+def _shape_error(table):
+    """real_tool_table_shape_error with a config attr on each tool that takes one."""
+    return real_tool_table_shape_error({tool: spec | ({"config": struct(label = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))} if takes_config(tool) else {}) for tool, spec in table.items()})
 
 def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
@@ -716,187 +721,212 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "a well-formed table passes",
-                real_tool_table_shape_error({"biome": _FILE_TOOL}),
+                _shape_error({"biome": _FILE_TOOL}),
                 "",
             ),
             expect_equal(
+                "a tool that reads a native config needs a config attr",
+                real_tool_table_shape_error({"biome": _FILE_TOOL}),
+                "real aspects: table tool 'biome' needs a config attr naming its //config:config_<tool> flag",
+            ),
+            expect_equal(
+                "a tool names its own config flag",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"config": struct(label = "//config:config_ruff")}}),
+                "real aspects: table tool 'biome' names config flag '//config:config_ruff', not //config:config_biome",
+            ),
+            expect_equal(
+                "an aliased tool may name its source's config flag",
+                _shape_error({"helm": _FILE_TOOL}),
+                "",
+            ),
+            expect_equal(
+                "an aliased tool must not name its own config flag",
+                real_tool_table_shape_error({"helm": _FILE_TOOL | {"config": struct(label = "//config:config_helm")}}),
+                "real aspects: table tool 'helm' names config flag '//config:config_helm', not //config:config_kubeconform",
+            ),
+            expect_equal(
+                "a tool without a native config takes no config attr",
+                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"config": struct(label = "sentinel"), "target_tool": True}}),
+                "real aspects: table tool 'zig_fmt' reads no native config and must not set a config attr",
+            ),
+            expect_equal(
                 "an unknown kind is rejected",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"kind": "binary"}}),
+                _shape_error({"biome": _FILE_TOOL | {"kind": "binary"}}),
                 "real aspects: table tool 'biome' names unknown kind 'binary'",
             ),
             expect_equal(
                 "a file tool needs an attr",
-                real_tool_table_shape_error({"biome": {k: v for k, v in _FILE_TOOL.items() if k != "attr"}}),
+                _shape_error({"biome": {k: v for k, v in _FILE_TOOL.items() if k != "attr"}}),
                 "real aspects: table tool 'biome' needs an attr for kind 'file'",
             ),
             expect_equal(
                 "a toolchain tool takes no attr",
-                real_tool_table_shape_error({"clippy": _TOOLCHAIN_TOOL | {"attr": "sentinel"}}),
+                _shape_error({"clippy": _TOOLCHAIN_TOOL | {"attr": "sentinel"}}),
                 "real aspects: table tool 'clippy' must not set an attr for kind 'toolchain'",
             ),
             expect_equal(
                 "a toolchain tool needs a known toolchain file",
-                real_tool_table_shape_error({"clippy": _TOOLCHAIN_TOOL | {"toolchain_file": "cargo"}}),
+                _shape_error({"clippy": _TOOLCHAIN_TOOL | {"toolchain_file": "cargo"}}),
                 "real aspects: table tool 'clippy' needs a known toolchain_file exactly when its kind is toolchain",
             ),
             expect_equal(
                 "a setting tool needs a fallback or target_tool",
-                real_tool_table_shape_error({"qmlformat": _SETTING_TOOL}),
+                _shape_error({"qmlformat": _SETTING_TOOL}),
                 "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
                 "a setting tool takes only one of fallback and target_tool",
-                real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"fallback": "=x", "target_tool": True}}),
+                _shape_error({"qmlformat": _SETTING_TOOL | {"fallback": "=x", "target_tool": True}}),
                 "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
                 "a file tool may run the split engine",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split"}}),
+                _shape_error({"biome": _FILE_TOOL | {"engine": "split"}}),
                 "",
             ),
             expect_equal(
                 "an unknown engine is rejected",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "fast"}}),
+                _shape_error({"biome": _FILE_TOOL | {"engine": "fast"}}),
                 "real aspects: table tool 'biome' names unknown engine 'fast'",
             ),
             expect_equal(
                 "a toolchain tool may run the split engine",
-                real_tool_table_shape_error({"clippy": _TOOLCHAIN_TOOL | {"engine": "split"}}),
+                _shape_error({"clippy": _TOOLCHAIN_TOOL | {"engine": "split"}}),
                 "",
             ),
             expect_equal(
                 "an upstream tool may run the split engine with typecheck",
-                real_tool_table_shape_error({"rustc": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "rust", "split_typecheck": True}}),
+                _shape_error({"rustc": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "rust", "split_typecheck": True}}),
                 "",
             ),
             expect_equal(
                 "split_typecheck needs the split engine",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"split_typecheck": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"split_typecheck": True}}),
                 "real aspects: table tool 'biome' sets split_typecheck without the split engine",
             ),
             expect_equal(
                 "a typecheck tool must run the split plan and parse engine",
-                real_tool_table_shape_error({"dialyzer": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "erlang"}}),
+                _shape_error({"dialyzer": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "erlang"}}),
                 "real aspects: table tool 'dialyzer' runs typecheck without split_typecheck",
             ),
             expect_equal(
                 "a typecheck tool on the runner engine is rejected",
-                real_tool_table_shape_error({"opa": _FILE_TOOL | {"capabilities": ["typecheck"]}}),
+                _shape_error({"opa": _FILE_TOOL | {"capabilities": ["typecheck"]}}),
                 "real aspects: table tool 'opa' runs typecheck without split_typecheck",
             ),
             expect_equal(
                 "reads_sources needs the split engine",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_sources": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"reads_sources": True}}),
                 "real aspects: table tool 'biome' sets reads_sources without the split engine",
             ),
             expect_equal(
                 "a split tool may read its sources in the plan",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_sources": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_sources": True}}),
                 "",
             ),
             expect_equal(
                 "reads_resolves needs the split engine",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_resolves": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"reads_resolves": True}}),
                 "real aspects: table tool 'biome' sets reads_resolves without the split engine",
             ),
             expect_equal(
                 "a split tool may read its resolves in the plan",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_resolves": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_resolves": True}}),
                 "",
             ),
             expect_equal(
                 "reads_search_paths needs the split engine",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_search_paths": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"reads_search_paths": True}}),
                 "real aspects: table tool 'biome' sets reads_search_paths without the split engine",
             ),
             expect_equal(
                 "a split tool may read its search paths in the plan",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_search_paths": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_search_paths": True}}),
                 "",
             ),
             expect_equal(
                 "reads_staged_names needs the split engine",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"reads_staged_names": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"reads_staged_names": True}}),
                 "real aspects: table tool 'biome' sets reads_staged_names without the split engine",
             ),
             expect_equal(
                 "a split tool may read staged names in the plan",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_staged_names": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"engine": "split", "reads_staged_names": True}}),
                 "",
             ),
             expect_equal(
                 "a setting tool with a fallback may run the split engine",
-                real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
+                _shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "=x"}}),
                 "",
             ),
             expect_equal(
                 "a setting tool carried by the target may run the split engine",
-                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"engine": "split", "target_tool": True}}),
+                _shape_error({"zig_fmt": _SETTING_TOOL | {"engine": "split", "target_tool": True}}),
                 "",
             ),
             expect_equal(
                 "a split setting tool still needs one of fallback or target_tool",
-                real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split"}}),
+                _shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split"}}),
                 "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
                 "a file tool may carry a fallback for an optional pin",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"fallback": "=x"}}),
+                _shape_error({"biome": _FILE_TOOL | {"fallback": "=x"}}),
                 "",
             ),
             expect_equal(
                 "target_tool stays on setting tools",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"target_tool": True}}),
+                _shape_error({"biome": _FILE_TOOL | {"target_tool": True}}),
                 "real aspects: table tool 'biome' sets target_tool outside the setting kind",
             ),
             expect_equal(
                 "a target_tool needs a wrapper owner",
-                real_tool_table_shape_error({"qmlformat": _SETTING_TOOL | {"target_tool": True}}),
+                _shape_error({"qmlformat": _SETTING_TOOL | {"target_tool": True}}),
                 "real aspects: table tool 'qmlformat' has no wrapper owner in _TARGET_TOOL_OWNERS",
             ),
             expect_equal(
                 "perlcritic is an owned target_tool with lint",
-                real_tool_table_shape_error({"perlcritic": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": True}}),
+                _shape_error({"perlcritic": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": True}}),
                 "",
             ),
             expect_equal(
                 "zig_ast_check is an owned target_tool",
-                real_tool_table_shape_error({"zig_ast_check": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": True}}),
+                _shape_error({"zig_ast_check": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": True}}),
                 "",
             ),
             expect_equal(
                 "perltidy is an owned target_tool",
-                real_tool_table_shape_error({"perltidy": _SETTING_TOOL | {"target_tool": True}}),
+                _shape_error({"perltidy": _SETTING_TOOL | {"target_tool": True}}),
                 "",
             ),
             expect_equal(
                 "fallback stays off executable tools",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"kind": "executable", "fallback": "=x"}}),
+                _shape_error({"biome": _FILE_TOOL | {"kind": "executable", "fallback": "=x"}}),
                 "real aspects: table tool 'biome' sets fallback outside the setting and file kinds",
             ),
             expect_equal(
                 "extra stays on executable tools",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"extra": "files"}}),
+                _shape_error({"biome": _FILE_TOOL | {"extra": "files"}}),
                 "real aspects: table tool 'biome' sets extra or run_tool outside the executable kind",
             ),
             expect_equal(
                 "run_tool stays on executable tools",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"run_tool": False}}),
+                _shape_error({"biome": _FILE_TOOL | {"run_tool": False}}),
                 "real aspects: table tool 'biome' sets extra or run_tool outside the executable kind",
             ),
             expect_equal(
                 "an unknown extra is rejected",
-                real_tool_table_shape_error({"eslint": _FILE_TOOL | {"capabilities": ["lint"], "extra": "all", "kind": "executable"}}),
+                _shape_error({"eslint": _FILE_TOOL | {"capabilities": ["lint"], "extra": "all", "kind": "executable"}}),
                 "real aspects: table tool 'eslint' names unknown extra 'all'",
             ),
             expect_equal(
                 "env entries are string pairs",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"env": [["PATH"]]}}),
+                _shape_error({"biome": _FILE_TOOL | {"env": [["PATH"]]}}),
                 "real aspects: table tool 'biome' has an env entry that is not a pair of strings",
             ),
             expect_equal(
                 "table tools stay inside REAL_ADAPTERS",
-                real_tool_table_shape_error({"nope": _FILE_TOOL}),
+                _shape_error({"nope": _FILE_TOOL}),
                 "real aspects: table tool 'nope' is outside REAL_ADAPTERS",
             ),
             expect_equal(

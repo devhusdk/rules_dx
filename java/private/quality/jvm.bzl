@@ -2,7 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
@@ -27,6 +27,7 @@ TOOLS = {
     "pmd": {
         "attr": attr.label(default = "//config:tool_pmd", cfg = "exec", executable = True),
         "capabilities": ["lint"],
+        "config": real_config_flag("//config:config_pmd"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -42,6 +43,7 @@ TOOLS = {
     },
     "spotbugs": {
         "attr": attr.label(default = "//config:tool_spotbugs", cfg = "exec", executable = True),
+        "config": real_config_flag("//config:config_spotbugs"),
         "engine": "split",
         "capabilities": ["lint"],
         "kind": "executable",

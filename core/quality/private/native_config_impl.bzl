@@ -65,6 +65,15 @@ def base_dirs():
     """Returns tool ID to its directory under core/quality/configs for every tool whose shipped config is bound as its base."""
     return _BASE_DIRS
 
+def config_tool_ids():
+    """Returns the sorted tool IDs that read a native config, each with a //config:config_<tool> flag."""
+    return sorted({tool: True for tool in list(_NATIVE_CONFIG_SUFFIXES.keys()) + list(_BASE_DIRS.keys())}.keys())
+
+def takes_config(tool_id):
+    """Whether a tool reads a native config, its own or the one CONFIG_TOOL_ALIASES names."""
+    source = CONFIG_TOOL_ALIASES.get(tool_id, tool_id)
+    return source in _NATIVE_CONFIG_SUFFIXES or source in _BASE_DIRS
+
 def staged_config_rel(tool_id, config_rel):
     """Returns where a bound config is staged: files[0] next to it for stage_native tools, else unchanged."""
     name = _STAGED_CONFIG_FILES.get(CONFIG_TOOL_ALIASES.get(tool_id, tool_id))
@@ -118,6 +127,16 @@ def collect_native_configs(hints, stage_tools, what, defaults = {}):
         elif source in defaults:
             resolved[tool] = defaults[source]
     return resolved
+
+def policy_config_targets(policy, flags):
+    """Returns tool ID to the config Target the policy binds, else the config flag's when the policy takes the shipped bases."""
+    configs = {}
+    if policy.shipped_bases:
+        for flag in flags:
+            if DxNativeConfigInfo in flag:
+                configs[flag[DxNativeConfigInfo].tool_id] = flag
+    configs.update(policy.configs)
+    return configs
 
 def bound_config_targets(rule_attr, policy_configs, what):
     """Returns tool ID to the config Target a rule uses: its aspect_hints first, then the policy."""

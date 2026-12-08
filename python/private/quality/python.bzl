@@ -1,11 +1,12 @@
 """Python real quality aspects."""
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
 TOOLS = {
     "pydoclint": {
         "attr": attr.label(default = "//config:tool_pydoclint", cfg = "exec", executable = True),
+        "config": real_config_flag("//config:config_pydoclint"),
         "engine": "split",
         "kind": "executable",
         "resources": "medium",
@@ -14,6 +15,7 @@ TOOLS = {
     "ruff": {
         "attr": attr.label(default = "//config:tool_ruff", allow_single_file = True, cfg = "exec"),
         "capabilities": ["format", "lint"],
+        "config": real_config_flag("//config:config_ruff"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -21,6 +23,7 @@ TOOLS = {
     },
     "ty": {
         "attr": attr.label(default = "//config:tool_ty", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_ty"),
         "engine": "split",
         "kind": "file",
         "reads_resolves": True,

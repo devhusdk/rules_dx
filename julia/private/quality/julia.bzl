@@ -4,7 +4,7 @@ load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 
 _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 
@@ -20,6 +20,7 @@ TOOLS = {
     },
     "julialint": {
         "attr": attr.label(default = "//config:tool_julialint", allow_files = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_julialint"),
         "engine": "split",
         "fallback": "=@rules_dx//julia/private/tools/lint:julialint",
         "kind": "setting",

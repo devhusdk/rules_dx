@@ -1,12 +1,13 @@
 """Shell real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "shellcheck": {
         "attr": attr.label(default = "//config:tool_shellcheck", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_shellcheck"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -14,6 +15,7 @@ TOOLS = {
     },
     "shfmt": {
         "attr": attr.label(default = "//config:tool_shfmt", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_shfmt"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

@@ -2,15 +2,14 @@
 
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_external_root", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:policy.bzl", "QualityPolicyInfo")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
-load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_config_targets", "real_context", "real_make_aspect", "real_member")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 
 TOOLS = {
     "dart": {
         "attr": attr.label(default = "//config:tool_dart", allow_files = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_dart"),
         "engine": "split",
         "kind": "setting",
         "resources": "medium",
@@ -71,7 +70,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
     config_packages = []
     config_files = []
     if capability != "format":
-        dart_config = bound_config_targets(ctx.rule.attr, ctx.attr._policy[QualityPolicyInfo].configs, what).get("dart")
+        dart_config = real_config_targets(ctx, ["dart"], what).get("dart")
         if dart_config and DartConfigInfo in dart_config:
             config_packages.extend(dart_config[DartConfigInfo].packages.to_list())
             config_files.extend(dart_config[DartConfigInfo].srcs.to_list())

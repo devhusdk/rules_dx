@@ -3,7 +3,8 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:policy.bzl", "CAPABILITIES")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs", "config_tool_ids")
+load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_scala")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
@@ -138,5 +139,22 @@ def runtime_reset_tests(name):
             expect_equal("runtime_reset_scala_single_version", runtime_reset_scala("3.3.9", ["3.3.9"], True).values(), []),
             expect_equal("runtime_reset_scala_default", runtime_reset_scala("3.3.9", ["3.3.9", "2.13.16"], False).values(), ["3.3.9"]),
             expect_equal("runtime_reset_scala_carried", runtime_reset_scala("3.3.9", ["3.3.9", "2.13.16"], True).values(), ["2.13.16"]),
+        ],
+    )
+
+def config_flag_tests(name):
+    """Declares a test that each tool reading a native config has a //config:config_<tool> flag defaulting to its shipped config."""
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "config_flag_defaults",
+                CONFIG_FLAG_DEFAULTS,
+                {
+                    "config_" + tool: "//core/quality/configs/%s:config" % base_dirs()[tool] if tool in base_dirs() else "//config:no_config"
+                    for tool in config_tool_ids()
+                },
+            ),
         ],
     )

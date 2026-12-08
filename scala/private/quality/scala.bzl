@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_aux_jars", "jvm_check_hook")
 load(":scalac_check.bzl", "scalac_check_aspect")
 
@@ -19,6 +19,7 @@ TOOLS = {
     "scalafix": {
         "attr": attr.label(default = "//config:tool_scalafix", cfg = "exec", executable = True),
         "capabilities": ["lint"],
+        "config": real_config_flag("//config:config_scalafix"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -27,6 +28,7 @@ TOOLS = {
     "scalafmt": {
         "attr": attr.label(default = "//config:tool_scalafmt", allow_single_file = True, cfg = "exec"),
         "capabilities": ["format"],
+        "config": real_config_flag("//config:config_scalafmt"),
         "engine": "split",
         "kind": "file",
         "resources": "heavy",

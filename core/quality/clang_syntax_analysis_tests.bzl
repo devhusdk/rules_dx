@@ -3,9 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
+load("//cc/private/quality:cc.bzl", CC_TOOLS = "TOOLS")
+load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
-load("//core/quality/testdata:all_languages.bzl", "real_cc_lint_aspect")
+load("//core/quality/testdata:all_languages.bzl", "real_cc_format_aspect", "real_cc_lint_aspect", "real_cc_typecheck_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 
@@ -163,6 +165,33 @@ _without_cuda_test = platform_analysistest(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
+def _unread_config_impl(ctx):
+    """Fails: the aspect read a config flag it must not."""
+    fail("%s: a C/C++ aspect read another language's config" % ctx.label)
+
+_unread_config = rule(
+    implementation = _unread_config_impl,
+    doc = "A config that fails analysis, for a config flag no C/C++ aspect may read.",
+)
+
+_UNREAD_CONFIG = "clang_syntax_analysis_unread_config"
+
+def _other_configs_unread_impl(ctx):
+    """Checks the C/C++ aspects analyze while every other tool's config flag names a config that fails analysis."""
+    env = analysistest.begin(ctx)
+    asserts.true(env, ClangSyntaxInfo in analysistest.target_under_test(env), "want a clang syntax replay")
+    return analysistest.end(env)
+
+_other_configs_unread_test = platform_analysistest(
+    _other_configs_unread_impl,
+    config_settings = {
+        str(Label("//config:" + flag)): str(Label("//core/quality:" + _UNREAD_CONFIG))
+        for flag in CONFIG_FLAG_DEFAULTS
+        if flag[len("config_"):] not in CC_TOOLS
+    },
+    extra_target_under_test_aspects = [clang_syntax_aspect, real_cc_format_aspect, real_cc_lint_aspect, real_cc_typecheck_aspect],
+)
+
 def clang_syntax_analysis_tests(name):
     """Instantiates the clang syntax analysis tests as one suite."""
     _windows_subject(
@@ -249,4 +278,13 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:header_only",
     )
-    native.test_suite(name = name, tests = [name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_without_cuda"])
+    _unread_config(
+        name = _UNREAD_CONFIG,
+        tags = ["manual"],
+    )
+    _other_configs_unread_test(
+        name = name + "_other_configs_unread",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:dirty",
+    )
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_without_cuda"])

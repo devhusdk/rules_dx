@@ -19,10 +19,6 @@ yamlfmt_config(
 
 dx_generated_policy(
     name = "policy",
-    configs = [
-        ":ruff",
-        ":yamlfmt",
-    ],
     families = {
         "core": {
             "disabled": [

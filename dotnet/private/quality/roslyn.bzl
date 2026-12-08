@@ -7,7 +7,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:sources.bzl", "forwarded_upstream", "single_target")
-load("//core/quality/private:native_config_impl.bzl", "bound_config_targets")
+load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
 
 visibility("public")
 
@@ -66,7 +66,8 @@ def _analysis_level(csc, tfm):
 
 def _bound_config(attrs, ctx, label):
     """Returns the roslyn config file and its closure from the hints, else from the policy."""
-    target = bound_config_targets(attrs, ctx.attr._policy[QualityPolicyInfo].configs, str(label)).get("roslyn")
+    configs = policy_config_targets(ctx.attr._policy[QualityPolicyInfo], [ctx.attr._roslyn_config])
+    target = bound_config_targets(attrs, configs, str(label)).get("roslyn")
     if not target:
         fail("roslyn: %s has no roslyn config; bind a roslyn_config or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
@@ -219,6 +220,7 @@ roslyn_aspect = aspect(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],
         ),
+        "_roslyn_config": attr.label(default = "//config:config_roslyn"),
     },
     toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False)],
 )

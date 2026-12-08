@@ -2,11 +2,12 @@
 
 load("@rules_go//go:def.bzl", "GoArchive")
 load("//core/quality:family_hooks.bzl", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_analysis_aspect", "go_lang_version")
 
 TOOLS = {
     "errcheck": {
+        "config": real_config_flag("//config:config_errcheck"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
@@ -29,6 +30,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "govet": {
+        "config": real_config_flag("//config:config_govet"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
@@ -44,6 +46,7 @@ TOOLS = {
         "shard": "go",
     },
     "staticcheck": {
+        "config": real_config_flag("//config:config_staticcheck"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",

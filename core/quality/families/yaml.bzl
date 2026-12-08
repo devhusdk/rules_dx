@@ -1,12 +1,13 @@
 """Yaml real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "yamlfmt": {
         "attr": attr.label(default = "//config:tool_yamlfmt", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_yamlfmt"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -14,6 +15,7 @@ TOOLS = {
     },
     "yamllint": {
         "attr": attr.label(default = "//config:tool_yamllint", cfg = "exec", executable = True),
+        "config": real_config_flag("//config:config_yamllint"),
         "engine": "split",
         "kind": "executable",
         "resources": "medium",

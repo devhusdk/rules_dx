@@ -1,7 +1,9 @@
 """Analysis subject exposing an aggregate workspace policy."""
 
+load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load("//core/quality/private:native_config_impl.bzl", "policy_config_targets")
 load(":policy.bzl", "CAPABILITIES", "QualityPolicyInfo")
 
 visibility(["//config/...", "//core/..."])
@@ -20,7 +22,7 @@ def _policy_subject_impl(ctx):
             fields["disabled." + family_id + "." + capability] = str(
                 capability in section.disabled,
             )
-    configs = {} if ctx.attr.family_ids else ctx.attr.policy[QualityPolicyInfo].configs
+    configs = {} if ctx.attr.family_ids else policy_config_targets(ctx.attr.policy[QualityPolicyInfo], ctx.attr._config_flags)
     for tool_id in sorted(configs.keys()):
         path = configs[tool_id][DxNativeConfigInfo].config.short_path
         if ctx.attr.fold_shipped_configs and path.startswith(_SHIPPED_PREFIX):
@@ -45,5 +47,6 @@ policy_subject = rule(
             doc = "Quality policy target whose families are reported as subject fields.",
             providers = [QualityPolicyInfo],
         ),
+        "_config_flags": attr.label_list(default = ["//config:" + name for name in CONFIG_FLAG_DEFAULTS]),
     },
 )

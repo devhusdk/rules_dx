@@ -289,6 +289,17 @@ common --@rules_dx//config:warnings_as_errors=true
 # The workspace policy dx generates from dx.toml.
 common --@rules_dx//config:workspace=//.dx:policy
 
+# The workspace tool configs.
+common --@rules_dx//config:config_biome=//.dx:biome
+common --@rules_dx//config:config_buildifier=//.dx:buildifier
+common --@rules_dx//config:config_clang_format=//.dx:clang_format
+common --@rules_dx//config:config_lychee=//.dx:lychee
+common --@rules_dx//config:config_ruff=//.dx:ruff
+common --@rules_dx//config:config_rustfmt=//.dx:rustfmt
+common --@rules_dx//config:config_scalafmt=//.dx:scalafmt
+common --@rules_dx//config:config_shellcheck=//.dx:shellcheck
+common --@rules_dx//config:config_typos=//.dx:typos
+
 # The tools no family runs.
 common --@rules_dx//config:tool_ansible_lint=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_cfn_lint=@rules_dx//config:off_tool

@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_in_main_repo", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_in_main_repo", "real_make_aspect", "real_member")
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -45,6 +45,7 @@ _qml_context_aspect = aspect(
 TOOLS = {
     "clang_format": {
         "attr": attr.label(default = "//config:tool_clang_format", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_clang_format"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -58,6 +59,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "clang_tidy": {
+        "config": real_config_flag("//config:config_clang_tidy"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
@@ -73,6 +75,7 @@ TOOLS = {
     },
     "qmlformat": {
         "attr": attr.label(default = "//config:tool_qmlformat", allow_files = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_qmlformat"),
         "engine": "split",
         "fallback": "=@dx_qt//:qmlformat",
         "kind": "setting",
@@ -81,6 +84,7 @@ TOOLS = {
     },
     "qmllint": {
         "attr": attr.label(default = "//config:tool_qmllint", allow_files = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_qmllint"),
         "engine": "split",
         "fallback": "=@dx_qt//:qmllint",
         "kind": "setting",

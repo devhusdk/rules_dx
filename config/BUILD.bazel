@@ -4,7 +4,8 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":settings_tests.bzl", "exec_settings_tests", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
+load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
+load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
@@ -66,6 +67,473 @@ label_flag(
     name = "workspace",
     build_setting_default = ":default_workspace_policy",
     scope = "target",
+)
+
+label_flag(
+    name = "config_ansible_lint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_ansible_lint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_bicep",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_bicep"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_biome",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_biome"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_buf",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_buf"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_buildifier",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_buildifier"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_cfn_lint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_cfn_lint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_checkmake",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_checkmake"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_clang_format",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_clang_format"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_clang_tidy",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_clang_tidy"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_cmakelint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_cmakelint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_credo",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_credo"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_csharpier",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_csharpier"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_dart",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_dart"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_deadnix",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_deadnix"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_detekt",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_detekt"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_djlint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_djlint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_docstrfmt",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_docstrfmt"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_dscanner",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_dscanner"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_elvis",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_elvis"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_errcheck",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_errcheck"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_eslint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_eslint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_fortitude",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_fortitude"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_fsharplint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_fsharplint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_gersemi",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_gersemi"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_govet",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_govet"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_gplint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_gplint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_graphql_eslint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_graphql_eslint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_hadolint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_hadolint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_hlint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_hlint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_julialint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_julialint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_kubeconform",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_kubeconform"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_latexindent",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_latexindent"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_luals",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_luals"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_lychee",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_lychee"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_markdown_check",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_markdown_check"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_mbake",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_mbake"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_mix_format",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_mix_format"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_perlcritic",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_perlcritic"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_perltidy",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_perltidy"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_phpcs",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_phpcs"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_phpstan",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_phpstan"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_pmd",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_pmd"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_prettier",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_prettier"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_psscriptanalyzer",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_psscriptanalyzer"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_pydoclint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_pydoclint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_qmlformat",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_qmlformat"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_qmllint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_qmllint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_redocly",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_redocly"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_regal",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_regal"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_remark",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_remark"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_roslyn",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_roslyn"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_rubocop",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_rubocop"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_ruff",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_ruff"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_rustfmt",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_rustfmt"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_scalafix",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_scalafix"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_scalafmt",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_scalafmt"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_selene",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_selene"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_shellcheck",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_shellcheck"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_shfmt",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_shfmt"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_spotbugs",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_spotbugs"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_sqlfluff",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_sqlfluff"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_staticcheck",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_staticcheck"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_stylelint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_stylelint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_stylua",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_stylua"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_swift_format",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_swift_format"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_swift_lint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_swift_lint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_taplo",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_taplo"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_tflint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_tflint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_tombi",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_tombi"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_trivy_config",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_trivy_config"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_ty",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_ty"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_typos",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_typos"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_vale",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_vale"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_yamlfmt",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_yamlfmt"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_yamllint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_yamllint"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_zanuda",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_zanuda"],
+    scope = "target",
+)
+
+label_flag(
+    name = "config_zizmor",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_zizmor"],
+    scope = "target",
+)
+
+filegroup(
+    name = "no_config",
+    srcs = [],
 )
 
 label_flag(
@@ -822,6 +1290,8 @@ policy_subject(
 
 workspace_policy_tests(name = "workspace_policy")
 
+config_flag_tests(name = "config_flags")
+
 tool_flag_scope_tests(name = "tool_flag_scope")
 
 runtime_reset_tests(name = "runtime_reset")
@@ -839,6 +1309,7 @@ test_suite(
 
 exports_files(
     [
+        "config_flags.bzl",
         "runtime_reset.bzl",
         "tool_defaults.bzl",
     ],
@@ -852,6 +1323,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "config_flags.bzl",
         "runtime_reset.bzl",
         "settings_tests.bzl",
         "subject.bzl",

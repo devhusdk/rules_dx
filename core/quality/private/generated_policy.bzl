@@ -1,7 +1,6 @@
 """The policy macro generated .dx/config/BUILD.bazel files call."""
 
 load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
-load("//core/quality/private:native_config_impl.bzl", "base_dirs")
 
 _SPEC_KEYS = CAPABILITIES + ["disabled"]
 
@@ -41,10 +40,10 @@ def dx_generated_policy(name, families = None, defaults = True, disabled = [], c
 
     workspace_policy(
         name = name,
-        bases = [Label("//core/quality/configs/%s:config" % directory) for _, directory in sorted(base_dirs().items())],
         configs = configs,
         disabled = disabled,
         extends = extends,
         families = family_labels,
+        shipped_bases = True,
         visibility = visibility,
     )

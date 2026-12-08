@@ -1,10 +1,11 @@
 """Dockerfile real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 
 TOOLS = {
     "hadolint": {
         "attr": attr.label(default = "//config:tool_hadolint", allow_single_file = True, cfg = "exec"),
+        "config": real_config_flag("//config:config_hadolint"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -13,6 +14,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["dockerfile"],
+        "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

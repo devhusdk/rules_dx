@@ -173,7 +173,10 @@ pub fn nested_bazel_selected(
     included || !any_included
 }
 
-pub(super) fn load_rc(
+/// The lines of every `bazelrc` Bazel reads, in order, reading each file through `read_file`.
+#[must_use]
+#[inline]
+pub fn load_rc(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,

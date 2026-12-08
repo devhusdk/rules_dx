@@ -77,6 +77,7 @@ rust_library(
         "src/slots.rs",
         "src/slots/admit.rs",
         "src/slots/pressure.rs",
+        "src/stamp_key.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_plan",
@@ -212,6 +213,7 @@ rust_test(
         "src/slots/admit.rs",
         "src/slots/pressure.rs",
         "src/slots_tests.rs",
+        "src/stamp_key.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_plan",

@@ -27,3 +27,5 @@ pub mod reports;
 pub mod resolve;
 /// The slots module.
 pub mod slots;
+/// The stamp key module.
+pub mod stamp_key;

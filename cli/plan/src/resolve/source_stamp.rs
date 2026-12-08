@@ -68,10 +68,10 @@ impl SourceStamp {
         comment_free_digest(&fs::read(self.workspace.join(rel)).ok()?)
     }
 
-    /// New.
+    /// New, for a run with these Bazel `startup` options.
     #[inline]
     #[must_use]
-    pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
+    pub fn new(workspace: &Path, file: &str, argv: &[String], startup: &[String]) -> Self {
         let path = state::local_dir(workspace).join(file);
         let mut stamp = Self {
             content: OnceLock::new(),
@@ -85,7 +85,7 @@ impl SourceStamp {
         let Some(Walked { files, inputs }) = walk(workspace) else {
             return stamp;
         };
-        let Some(mut text) = head_text(argv, workspace, &inputs) else {
+        let Some(mut text) = head_text(argv, workspace, startup, &inputs) else {
             return stamp;
         };
         stamp.head.clone_from(&text);
@@ -305,7 +305,7 @@ mod tests {
     }
 
     fn stamp(root: &Path) -> SourceStamp {
-        SourceStamp::new(root, "stamp", &strings(&["generate"]))
+        SourceStamp::new(root, "stamp", &strings(&["generate"]), &[])
     }
 
     fn settled(root: &Path) {
@@ -335,8 +335,21 @@ mod tests {
             assert_eq!(stamp(root).read(), None, "{rel} invalidates");
             settled(root);
         }
-        let other = SourceStamp::new(root, "stamp", &strings(&["other"]));
+        let other = SourceStamp::new(root, "stamp", &strings(&["other"]), &[]);
         assert_eq!(other.read(), None, "the request is part of the key");
+    }
+
+    #[test]
+    fn an_rc_file_imported_from_outside_the_workspace_invalidates() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let outside = dx_test_scratch::scratch("dx-resolve-source-stamp-rc-").unwrap();
+        let rc = outside.path().join("extra.rc");
+        write(outside.path(), "extra.rc", "build --jobs=1\n").unwrap();
+        write(root, ".bazelrc", &format!("import {}\n", rc.display())).unwrap();
+        settled(root);
+        write(outside.path(), "extra.rc", "build --jobs=2\n").unwrap();
+        assert_eq!(stamp(root).read(), None);
     }
 
     #[test]
@@ -476,7 +489,7 @@ mod tests {
             fs::remove_dir_all(&second).unwrap();
         }
         let third = worktree(scratch.path(), "three", source.path());
-        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]));
+        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]), &[]);
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 
@@ -535,7 +548,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
         let first = worktree(scratch.path(), "one", source.path());
         settled(&first);
-        let broken = SourceStamp::new(&first, "stamp", &strings(&["generate"]));
+        let broken = SourceStamp::new(&first, "stamp", &strings(&["generate"]), &[]);
         let unkeyed = SourceStamp {
             key: None,
             content: OnceLock::new(),

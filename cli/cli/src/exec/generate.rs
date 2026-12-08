@@ -178,6 +178,18 @@ mod tests {
                 "{path}: the next check is skipped again"
             );
         }
+        let outside = dx_test_scratch::scratch("dx-generate-outside-rc-").expect("scratch");
+        let rc = outside.path().join("extra.rc");
+        fs::write(&rc, "build --jobs=1\n").expect("rc");
+        harness.write_source(".bazelrc", &format!("import {}\n", rc.display()));
+        run("import");
+        let imported = launches();
+        fs::write(&rc, "build --jobs=2\n").expect("rc");
+        run("outside rc");
+        assert!(
+            launches() > imported,
+            "an rc file outside the workspace reruns generate"
+        );
     }
 
     fn module_launches(harness: &Harness) -> usize {
@@ -1904,8 +1916,9 @@ fn root_lock(
     let scan = RefCell::new(None);
     let cache = |variant: &str| {
         let mut slot = scan.borrow_mut();
-        let scanned =
-            slot.get_or_insert_with(|| ModuleScan::new(env.workspace, &module_flags(&head)));
+        let scanned = slot.get_or_insert_with(|| {
+            ModuleScan::new(env.workspace, &head.startup, &module_flags(&head))
+        });
         module_fresh(scanned, &head, variant)
     };
     let check_digests = || {
@@ -2011,23 +2024,7 @@ fn user_rcs() -> Vec<PathBuf> {
 
 /// Remembers that `bazel mod deps` found the module graph current for these exact inputs.
 fn module_fresh(scan: &ModuleScan, head: &dx_process::BazelHead, variant: &str) -> GraphCache {
-    let mut key = vec![variant.to_owned(), head.argv("mod").join("\0")];
-    key.extend(user_rcs().iter().map(|rc| {
-        let stamp = fs::metadata(rc)
-            .ok()
-            .map(|meta| (meta.len(), meta.modified().ok()));
-        format!("{} {stamp:?}", rc.display())
-    }));
-    key.push(exe_stamp());
-    key.extend(
-        env::vars()
-            .filter(|entry| {
-                entry.0.starts_with("BAZEL")
-                    || entry.0.starts_with("CARGO_BAZEL")
-                    || entry.0 == "REPIN"
-            })
-            .map(|(name, value)| format!("{name}={value}")),
-    );
+    let key = [variant.to_owned(), head.argv("mod").join("\0")];
     GraphCache::for_module_scan(scan, &format!("{MODULE_FRESH}/{variant}"), &key)
 }
 
@@ -2044,15 +2041,6 @@ fn fresh_unless_cached(
         cache.write(b"current\n");
     }
     checked
-}
-
-fn exe_stamp() -> String {
-    env::current_exe()
-        .and_then(fs::metadata)
-        .ok()
-        .map_or_else(String::new, |meta| {
-            format!("{} {:?}", meta.len(), meta.modified().ok())
-        })
 }
 
 fn lock_sets(
@@ -2606,14 +2594,18 @@ fn clean_stamp(
     workspace: &Path,
     resolved: &ResolvedScope,
 ) -> SourceStamp {
-    let mut key = vec![
+    let key = [
         GENERATE_CLEAN.to_owned(),
         generate_scope_json(resolved),
         request.bazel_options.join("\0"),
         request.bazel_startup_options.join("\0"),
     ];
-    key.push(exe_stamp());
-    SourceStamp::new(workspace, GENERATE_CLEAN, &key)
+    SourceStamp::new(
+        workspace,
+        GENERATE_CLEAN,
+        &key,
+        &request.bazel_startup_options,
+    )
 }
 
 fn gazelle_writes(request: &GenerateRequest) -> bool {

@@ -73,6 +73,7 @@ def coreutils_copy(ctx, src, out, mnemonic):
         outputs = [out],
         env = {"PATH": tools.path},
         progress_message = "Copying %{output}",
+        toolchain = COREUTILS_TOOLCHAIN_TYPE,
     )
 
 def _coreutils_applet_test_impl(ctx):
@@ -85,6 +86,7 @@ def _coreutils_applet_test_impl(ctx):
         inputs = tools.files,
         outputs = [out],
         env = {"PATH": tools.path},
+        toolchain = COREUTILS_TOOLCHAIN_TYPE,
     )
     return [DefaultInfo(files = depset([out]))]
 

@@ -93,6 +93,7 @@ def _rustdoc_json(ctx, crate_info, lints_info, output_dir, features):
         env = dict(action.env, RUSTC_BOOTSTRAP = "1"),
         arguments = [relativize] + action.arguments,
         tools = [action.executable] + action.tools,
+        toolchain = (RUSTDOC_TOOLCHAIN_TYPES + [rust_common.toolchain_type])[0],
     )
 
 def _src_line(src):
@@ -135,6 +136,7 @@ def rust_shard_action(ctx, target, package, stem = None):
         inputs = [rustdoc_dir, manifest],
         outputs = [shard],
         mnemonic = "DxDocsRustExtract",
+        toolchain = None,
         progress_message = "Extracting Rust API docs for %{label}",
     )
     return struct(

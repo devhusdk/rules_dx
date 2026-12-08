@@ -17,6 +17,7 @@ def _msvc_unaccepted_directory_impl(ctx):
         outputs = [out],
         env = {"PATH": tools.path},
         progress_message = ctx.attr.error,
+        toolchain = COREUTILS_TOOLCHAIN_TYPE,
     )
     return [
         DefaultInfo(files = depset([out])),

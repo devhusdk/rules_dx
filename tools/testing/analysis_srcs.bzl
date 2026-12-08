@@ -1,6 +1,5 @@
 """The rules_dx files whose contents an analysis-only nested consumer can see."""
 
-# Only build actions read these; query and cquery never do.
 COMPILED_SOURCE_EXTENSIONS = [
     "c",
     "cc",

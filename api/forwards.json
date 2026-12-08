@@ -1868,6 +1868,7 @@
       "crate_name",
       "edition",
       "link_deps",
+      "rustc_env",
       "rustc_flags",
       "size",
       "tags",

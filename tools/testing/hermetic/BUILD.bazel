@@ -7,7 +7,7 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")
 load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sources")
-load("//tools/testing/hermetic:defs.bzl", "HERMETIC_COMPATIBLE_WITH", "MSVC_C_PRODUCER", "QUALIFICATION_TAGS", "hermetic_qualification")
+load("//tools/testing/hermetic:defs.bzl", "HERMETIC_COMPATIBLE_WITH", "MSVC_C_PRODUCER", "hermetic_qualification")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
@@ -172,7 +172,14 @@ rust_test(
     ),
     crate_name = "isolation_probe_test",
     crate_root = "isolation_test.rs",
-    tags = QUALIFICATION_TAGS,
+    tags = [
+        "hermetic-qualification",
+        "no-cache",
+        "no-coverage",
+        "no-remote",
+        "no-sandbox",
+        "requires-network",
+    ],
     target_compatible_with = MANIFEST_HOSTS,
     deps = all_crate_deps(
         package_name = "tools/testing/hermetic",
@@ -247,7 +254,14 @@ rust_test(
         "DX_HERMETIC_APPCONTAINER": "$(rlocationpath :appcontainer_run)",
         "DX_HERMETIC_WINDOWS_PROBE": "$(rlocationpath :isolation_windows_probe)",
     },
-    tags = QUALIFICATION_TAGS,
+    tags = [
+        "hermetic-qualification",
+        "no-cache",
+        "no-coverage",
+        "no-remote",
+        "no-sandbox",
+        "requires-network",
+    ],
     target_compatible_with = WINDOWS,
     deps = all_crate_deps(
         package_name = "tools/testing/hermetic",

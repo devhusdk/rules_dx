@@ -1,0 +1,93 @@
+Upstream: none (upstream PR not yet posted; drop when a rules_zig release uses the individual rules_cc bzl_library targets)
+diff --git a/zig/private/BUILD.bazel b/zig/private/BUILD.bazel
+index 36ee7fc..9878868 100644
+--- a/zig/private/BUILD.bazel
++++ b/zig/private/BUILD.bazel
+@@ -121,7 +121,8 @@ bzl_library(
+     srcs = ["cc_helper.bzl"],
+     visibility = ["//zig:__subpackages__"],
+     deps = [
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+@@ -130,7 +131,8 @@ bzl_library(
+     srcs = ["cc_linkopts.bzl"],
+     visibility = ["//zig:__subpackages__"],
+     deps = [
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+@@ -140,7 +142,8 @@ bzl_library(
+     visibility = ["//zig:__subpackages__"],
+     deps = [
+         "//zig/private/providers:zig_toolchain_info",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+diff --git a/zig/private/common/BUILD.bazel b/zig/private/common/BUILD.bazel
+index 9e2eceb..e5ecfd2 100644
+--- a/zig/private/common/BUILD.bazel
++++ b/zig/private/common/BUILD.bazel
+@@ -41,8 +41,9 @@ bzl_library(
+         "//zig/private/providers:zig_target_info",
+         "//zig/private/providers:zig_toolchain_info",
+         "@build_bazel_rules_android//:cc_common_link.bzl",
+-        "@rules_cc//cc:find_cc_toolchain_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc:find_cc_toolchain",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+         "@rules_cc//cc/private/rules_impl:objc_common",  # keep
+     ],
+ )
+@@ -105,8 +106,9 @@ bzl_library(
+         "//zig/private/providers:zig_module_info",
+         "//zig/private/providers:zig_toolchain_info",
+         "@apple_support//lib:apple_support",
+-        "@rules_cc//cc:action_names.bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc:action_names",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+         "@rules_cc//cc/private/rules_impl:objc_common",  # keep
+     ],
+ )
+diff --git a/zig/private/providers/BUILD.bazel b/zig/private/providers/BUILD.bazel
+index 2207682..acd3312 100644
+--- a/zig/private/providers/BUILD.bazel
++++ b/zig/private/providers/BUILD.bazel
+@@ -6,7 +6,8 @@ bzl_library(
+     visibility = ["//zig:__subpackages__"],
+     deps = [
+         "//zig/private:cc_helper",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+         "@rules_cc//cc/private/rules_impl:objc_common",  # keep
+     ],
+ )
+diff --git a/zig/zls/BUILD.bazel b/zig/zls/BUILD.bazel
+index 5492b8f..b322979 100644
+--- a/zig/zls/BUILD.bazel
++++ b/zig/zls/BUILD.bazel
+@@ -65,8 +65,9 @@ bzl_library(
+         "//zig/private/providers:zig_module_info",
+         "//zig/private/providers:zig_target_info",
+         "//zig/translate-c:toolchain",
+-        "@rules_cc//cc:find_cc_toolchain_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc:find_cc_toolchain",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 

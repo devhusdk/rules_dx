@@ -299,6 +299,7 @@ single_version_override(
     patches = [
         "//patches/rules_apple:llvm_coverage_map.patch",
         "//patches/rules_apple:registered_toolchains_lazy.patch",
+        "//patches/rules_apple:rules_cc_bzl_library.patch",
     ],
     version = "5.4.0",
 )
@@ -1120,6 +1121,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_zig:bazel_lib.patch",
         "//patches/rules_zig:toolchain_type_alias.patch",
+        "//patches/rules_zig:rules_cc_bzl_library.patch",
     ],
     pins = "//zig:pins.json",
 )
@@ -1992,6 +1994,7 @@ single_version_override(
         "//patches/rules_swift:windows_unknown_vendor.patch",
         "//patches/rules_swift:xcode_select_absolute_path.patch",
         "//patches/rules_swift:windows_standalone_toolchain.patch",
+        "//patches/rules_swift:rules_cc_bzl_library.patch",
     ],
     version = "4.3.0",
 )

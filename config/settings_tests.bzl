@@ -46,17 +46,17 @@ def exec_settings_tests(name):
     )
 
 def tool_flag_scope_tests(name):
-    """Declares a test that every tool label_flag declared before it in the package keeps its value in the exec."""
-    unscoped = sorted([
+    """Declares a test that every tool label_flag declared before it in the package comes from quality_tool_flag with target scope."""
+    stray = sorted([
         rule_name
         for rule_name, rule in native.existing_rules().items()
-        if rule["kind"] == "label_flag" and rule_name.startswith("tool_") and rule.get("scope") != "universal"
+        if rule["kind"] == "label_flag" and rule_name.startswith("tool_") and (rule.get("generator_function") != "quality_tool_flag" or rule.get("scope") != "target")
     ])
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
-            expect_equal("tool_flags_without_universal_scope", unscoped, []),
+            expect_equal("tool_flags_outside_quality_tool_flag", stray, []),
         ],
     )
 

@@ -1,4 +1,4 @@
-"""Analysis tests that cargo_build_script targets stay analyzable under coverage."""
+"""Analysis tests of the cargo_build_script actions: coverage features, coverage env and the execroot prefix map."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//third_party/rules_rust/crate_universe:build_script_features.bzl", "NO_COVERAGE_FEATURES")
@@ -69,3 +69,18 @@ _raw_build_script_coverage_env_test = analysistest.make(
 def raw_build_script_coverage_env_test(name, target_under_test, size, **kwargs):
     """Fails when the CargoBuildScriptRun action of target_under_test sets GCOV_GCNO_FILE under coverage."""
     _raw_build_script_coverage_env_test(name = name, target_under_test = target_under_test, size = size, **kwargs)
+
+def _prefix_map_impl(ctx):
+    env = analysistest.begin(ctx)
+    runs = [a for a in analysistest.target_actions(env) if a.mnemonic == "CargoBuildScriptRun"]
+    asserts.equals(env, 1, len(runs), "CargoBuildScriptRun actions")
+    for action in runs:
+        for name in ["CFLAGS", "CXXFLAGS"]:
+            asserts.true(env, "-ffile-prefix-map=${pwd}=." in action.env.get(name, "").split(" "), name + " lacks the execroot prefix map")
+    return analysistest.end(env)
+
+_raw_build_script_prefix_map_test = analysistest.make(_prefix_map_impl)
+
+def raw_build_script_prefix_map_test(name, target_under_test, size, **kwargs):
+    """Fails when the CargoBuildScriptRun action of target_under_test leaves the sandbox path in cc-rs objects."""
+    _raw_build_script_prefix_map_test(name = name, target_under_test = target_under_test, size = size, **kwargs)

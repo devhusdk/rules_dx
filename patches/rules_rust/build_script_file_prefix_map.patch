@@ -1,0 +1,31 @@
+Upstream: none (not filed yet: cargo_build_script maps the sandbox execroot out of the objects cc-rs compiles)
+diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -67,6 +67,13 @@
+     executable = True,
+ )
+ 
++_FILE_PREFIX_MAP = {
++    "clang": "-ffile-prefix-map=${pwd}=.",
++    "clang-cl": "/clang:-ffile-prefix-map=${pwd}=.",
++    "gcc": "-ffile-prefix-map=${pwd}=.",
++    "mingw-gcc": "-ffile-prefix-map=${pwd}=.",
++}
++
+ def get_cc_compile_args_and_env(cc_toolchain, feature_configuration):
+     """Gather cc environment variables from the given `cc_toolchain`
+ 
+@@ -565,8 +572,10 @@
+         # Populate CFLAGS and CXXFLAGS that cc-rs relies on when building from source, in particular
+         # to determine the deployment target when building for apple platforms (`macosx-version-min`
+         # for example, itself derived from the `macos_minimum_os` Bazel argument).
+-        env["CFLAGS"] = " ".join(_pwd_flags(cc_c_args))
+-        env["CXXFLAGS"] = " ".join(_pwd_flags(cc_cxx_args))
++        # cc-rs passes absolute source paths, so map the sandbox execroot out of debug info and `__FILE__`.
++        prefix_map = _FILE_PREFIX_MAP.get(cc_toolchain.compiler)
++        env["CFLAGS"] = " ".join(_pwd_flags(cc_c_args) + ([prefix_map] if prefix_map else []))
++        env["CXXFLAGS"] = " ".join(_pwd_flags(cc_cxx_args) + ([prefix_map] if prefix_map else []))
+ 
+         # cc-rs reads the Apple deployment target from `MACOSX_DEPLOYMENT_TARGET`
+         # and its per-OS siblings.

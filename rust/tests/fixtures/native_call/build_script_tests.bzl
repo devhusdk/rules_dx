@@ -358,7 +358,7 @@ def _link_windows_impl(ctx):
     env = analysistest.begin(ctx)
     linker, _ = _link_args(_rustc_action(env))
     name = linker.replace("\\", "/").split("/")[-1]
-    asserts.true(env, name.startswith("rust-lld"), "linker is not rust-lld: {}".format(linker))
+    asserts.true(env, name in ["msvc_link", "msvc_link.exe"], "linker is not msvc_link: {}".format(linker))
     asserts.false(env, "clang-cl" in linker, "linker is clang-cl: {}".format(linker))
     action = _rustc_action(env)
     _, link_args = _link_args(action)
@@ -397,7 +397,7 @@ _link_windows_test = platform_analysistest(_link_windows_impl, config_settings =
 })
 
 def rust_link_windows_test(name, target):
-    """Asserts the Rust link step uses rust-lld and not clang-cl on Windows x64."""
+    """Asserts the Rust link step uses msvc_link and not clang-cl on Windows x64."""
     _link_windows_test(
         name = name,
         size = "small",

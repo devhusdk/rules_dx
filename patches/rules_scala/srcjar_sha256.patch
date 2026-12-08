@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: the 2.12 semanticdb-scalac and 2.13 jline entries lack srcjar_sha256, so their sources jars bypass the repository cache)
+Upstream: https://github.com/bazel-contrib/rules_scala/pull/2067 (issue https://github.com/bazel-contrib/rules_scala/issues/2066)
 diff --git a/third_party/repositories/scala_2_12.bzl b/third_party/repositories/scala_2_12.bzl
 --- a/third_party/repositories/scala_2_12.bzl
 +++ b/third_party/repositories/scala_2_12.bzl

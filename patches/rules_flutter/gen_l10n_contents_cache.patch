@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: the gen-l10n repository of a pinned Flutter release can be kept in the repository contents cache)
+Upstream: https://github.com/aran/rules_flutter/pull/33 (issue https://github.com/aran/rules_flutter/issues/32)
 diff --git a/flutter/private/flutter_gen_l10n_repo.bzl b/flutter/private/flutter_gen_l10n_repo.bzl
 --- a/flutter/private/flutter_gen_l10n_repo.bzl
 +++ b/flutter/private/flutter_gen_l10n_repo.bzl

@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: m4_repository downloads only sha256-pinned archives, so it can mark the repository reproducible for the repository contents cache)
+Upstream: https://github.com/jmillikin/rules_m4/pull/27 (issue https://github.com/jmillikin/rules_m4/issues/26)
 diff --git a/m4/rules/m4_repository.bzl b/m4/rules/m4_repository.bzl
 --- a/m4/rules/m4_repository.bzl
 +++ b/m4/rules/m4_repository.bzl

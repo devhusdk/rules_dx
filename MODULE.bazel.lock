@@ -948,7 +948,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "Mw9ydng0wFpoTvt9YgbMf/LOXhMyV6b+WIxxvzg1OfQ=",
+        "bzlTransitiveDigest": "dmRVnaVw5znQhd9+L18khTeNZzBcoeMJADnr3K76528=",
         "usagesDigest": "CJ10aJ2fGiNDwuEPXzqhs02B3AdYGDbDu3RrZkwuY2o=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",

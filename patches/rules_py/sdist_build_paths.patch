@@ -1,0 +1,120 @@
+Upstream: none (not filed yet: the sdist build maps the sandbox execroot out of rustc paths and maturin SBOMs)
+--- a/uv/private/pep517_whl/tools/build_helper.py
++++ b/uv/private/pep517_whl/tools/build_helper.py
+@@ -10,8 +10,11 @@
+ 
+ from argparse import ArgumentParser
+ from collections.abc import Mapping
++import base64
++import csv
+ import hashlib
+ import importlib
++import io
+ import os
+ import platform as _platform
+ import re
+@@ -19,9 +22,11 @@
+ import shutil
+ import sys
+ import textwrap
++import zipfile
+ from os import chmod, defpath, listdir, makedirs, path, pathsep
+ from subprocess import CalledProcessError, check_call, check_output, STDOUT, run
+ from tempfile import TemporaryFile
++from urllib.parse import quote
+ 
+ try:
+     tomllib = importlib.import_module("tomllib")
+@@ -1111,6 +1116,73 @@
+     build_env["MATURIN_PEP517_ARGS"] = (interpreter_arg + " " + existing).strip()
+ 
+ 
++def _remap_rust_paths(env: dict[str, str], execroot: str) -> None:
++    """Map the per-action execroot out of the paths rustc embeds."""
++    flag = "--remap-path-prefix=" + execroot + "=."
++    if "CARGO_ENCODED_RUSTFLAGS" in env or "RUSTFLAGS" in env:
++        # Cargo ignores every other rustflags source when either is set.
++        if "CARGO_ENCODED_RUSTFLAGS" in env:
++            flags = [f for f in env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f") if f]
++        else:
++            flags = [f.strip() for f in env["RUSTFLAGS"].split(" ") if f.strip()]
++        env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags + [flag])
++    elif not any(c.isspace() for c in execroot):
++        # Unlike RUSTFLAGS, this merges with the package's build.rustflags.
++        env["CARGO_BUILD_RUSTFLAGS"] = (env.get("CARGO_BUILD_RUSTFLAGS", "") + " " + flag).strip()
++
++
++def _sbom_source_url(source_root: str) -> str:
++    """The file URL Cargo records for a package under source_root."""
++    root = source_root.replace("\\", "/")
++    if not root.startswith("/"):
++        root = "/" + root
++    return "file://" + quote(root, safe="/:!$&'()*+,;=@[]^|")
++
++
++def _stabilize_sboms(wheel: str, source_root: str) -> None:
++    """Replace the per-sandbox source root that maturin's SBOMs record with its basename."""
++    old = _sbom_source_url(source_root).encode()
++    new = _sbom_source_url(path.basename(source_root)).encode()
++    with zipfile.ZipFile(wheel) as zin:
++        infos = zin.infolist()
++        changed = {}
++        for info in infos:
++            parts = info.filename.split("/")
++            if len(parts) == 3 and parts[0].endswith(".dist-info") and parts[1] == "sboms":
++                data = zin.read(info)
++                if old in data:
++                    changed[info.filename] = data.replace(old, new)
++        if not changed:
++            return
++        record_name = next(i.filename for i in infos if i.filename.count("/") == 1 and i.filename.endswith(".dist-info/RECORD"))
++        record_lines = []
++        for line in zin.read(record_name).decode().split("\n"):
++            row = next(csv.reader([line])) if line else []
++            if row and row[0] in changed:
++                data = changed[row[0]]
++                digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
++                out = io.StringIO()
++                csv.writer(out, lineterminator="").writerow([row[0], "sha256=" + digest, len(data)])
++                line = out.getvalue()
++            record_lines.append(line)
++        changed[record_name] = "\n".join(record_lines).encode()
++
++        rewritten = wheel + ".rewritten"
++        with zipfile.ZipFile(rewritten, "w") as zout:
++            for info in infos:
++                copy = zipfile.ZipInfo(info.filename, info.date_time)
++                copy.compress_type = info.compress_type
++                copy.create_system = info.create_system
++                copy.external_attr = info.external_attr
++                if info.filename in changed:
++                    zout.writestr(copy, changed[info.filename])
++                else:
++                    copy.file_size = info.file_size
++                    with zin.open(info) as src, zout.open(copy, "w") as dst:
++                        shutil.copyfileobj(src, dst)
++    os.replace(rewritten, wheel)
++
++
+ def _build_backend(pyproject_data: Mapping[str, object] | None) -> str | None:
+     """The [build-system].build-backend value, or None when undeclared."""
+     build_system = (pyproject_data or {}).get("build-system", {})
+@@ -1328,6 +1400,7 @@
+     )
+     if msvc_root:
+         _shorten_bin_dirs(build_env, msvc_root)
++    _remap_rust_paths(build_env, os.getcwd())
+ 
+     if _legacy_metadata_conflicts_with_pyproject(t):
+         print(
+@@ -1435,7 +1508,9 @@
+         print("{}\nSee {} for the sandbox".format(tag_error, t), file=sys.stderr)
+         exit(1)
+ 
+-    os.replace(path.join(outdir, inventory[0]), path.abspath(opts.output))
++    built = path.join(outdir, inventory[0])
++    _stabilize_sboms(built, t)
++    os.replace(built, path.abspath(opts.output))
+     if msvc_root:
+         shutil.rmtree(msvc_root, ignore_errors=True)
+ 

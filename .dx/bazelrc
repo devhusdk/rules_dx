@@ -78,9 +78,6 @@ common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platfo
 # On Windows, turn off gcov coverage maps.
 build:windows --features=-gcc_coverage_map_format
 
-# On Windows, build the LLVM profile runtime without MinGW extensions.
-build:windows --per_file_copt=.*compiler-rt/lib/profile/.*@-D__MINGW_EXTENSION=
-
 # On macOS, target macOS 14.0 so Xcode, LLVM and rustc agree on a deployment target that does not depend on the host's Xcode.
 common:macos --macos_minimum_os=14.0
 

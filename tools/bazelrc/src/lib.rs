@@ -145,7 +145,7 @@ const RUNFILES_FLAGS: [Flag; 1] = [(
     "On Windows, build runfiles trees only for actions that run.",
 )];
 
-const WINDOWS_FLAGS: [Flag; 6] = [
+const WINDOWS_FLAGS: [Flag; 5] = [
     (
         "build:windows --enable_runfiles",
         "On Windows, give tests a runfiles directory instead of only a manifest.",
@@ -165,10 +165,6 @@ const WINDOWS_FLAGS: [Flag; 6] = [
     (
         "build:windows --features=-gcc_coverage_map_format",
         "On Windows, turn off gcov coverage maps.",
-    ),
-    (
-        "build:windows --per_file_copt=.*compiler-rt/lib/profile/.*@-D__MINGW_EXTENSION=",
-        "On Windows, build the LLVM profile runtime without MinGW extensions.",
     ),
 ];
 

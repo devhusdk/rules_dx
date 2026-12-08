@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: not yet proposed upstream, see #16345)
+Upstream: https://github.com/aran/rules_dart/pull/17 (issue https://github.com/aran/rules_dart/issues/16)
 
 diff --git a/dart/private/dart_package_metadata.bzl b/dart/private/dart_package_metadata.bzl
 index ee636c8c..74c07601 100644

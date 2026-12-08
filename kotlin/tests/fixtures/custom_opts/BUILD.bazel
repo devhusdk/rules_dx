@@ -42,7 +42,8 @@ real_source_target(
 )
 
 kotlin_library(
-    name = "customopts",
+    name = "custom_opts",
     testonly = True,
-    srcs = ["Lib.kt"],
+    srcs = ["customopts/Lib.kt"],
+    kotlinc_opts = ":custom",  # keep
 )

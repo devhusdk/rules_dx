@@ -11,7 +11,9 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 # gazelle:resolve kotlin org.junit.Assert.assertEquals @maven//:junit_junit
 # gazelle:resolve kotlin org.junit.Rule @maven//:junit_junit
 # gazelle:resolve kotlin org.junit.Test @maven//:junit_junit
+# gazelle:resolve kotlin org.junit.experimental.runners.Enclosed @maven//:junit_junit
 # gazelle:resolve kotlin org.junit.rules.TemporaryFolder @maven//:junit_junit
+# gazelle:resolve kotlin org.junit.runner.RunWith @maven//:junit_junit
 
 package(
     default_testonly = True,

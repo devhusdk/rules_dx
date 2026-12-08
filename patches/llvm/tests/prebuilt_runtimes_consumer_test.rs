@@ -1,4 +1,5 @@
-//! A consumer whose index has the runtimes archive of its platform builds C and C++ without `llvm-project`.
+//! A consumer whose index has the runtimes archive of its platform builds C and C++ without `llvm-project`,
+//! with the internal tools of the archive.
 
 #[cfg(test)]
 mod tests {
@@ -10,11 +11,56 @@ mod tests {
 
     const INDEX: &str = "cc/llvm/runtimes_prebuilt.json";
 
-    const USER_PATCHES: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
+    const USER_PATCHES: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.29\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
     const LLVM_PROJECT: &str = "llvm++llvm+llvm-project";
 
-    const BUILD: &str = "load(\"@rules_dx//cc:defs.bzl\", \"cc_binary\")\n\ncc_binary(\n    name = \"c_bin\",\n    srcs = [\"main.c\"],\n)\n\ncc_binary(\n    name = \"cc_bin\",\n    srcs = [\"main.cc\"],\n)\n";
+    const BUILD: &str = r#"load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_shared_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "c_bin",
+    srcs = ["main.c"],
+)
+
+cc_binary(
+    name = "cc_bin",
+    srcs = ["main.cc"],
+)
+
+cc_library(
+    name = "greet",
+    srcs = ["greet.cc"],
+    hdrs = ["greet.h"],
+    features = ["parse_headers"],
+)
+
+cc_shared_library(
+    name = "greet_shared",
+    deps = [":greet"],
+)
+
+cc_static_library(
+    name = "greet_static",
+    deps = [":greet"],
+)
+"#;
+
+    const GREET_H: &str = "#pragma once\n\n#include <string>\n\nstd::string greet();\n";
+
+    const GREET_CC: &str = "#include \"greet.h\"\n\nstd::string greet() { return \"hi\"; }\n";
+
+    /// The archived tools, which the consumer's actions must run instead of building them.
+    const TOOLS: [&str; 3] = [
+        "/exec/header-parser",
+        "/exec/link-wrapper",
+        "/exec/static-library-validator",
+    ];
+
+    /// A label that reaches `llvm-project` whatever the index says.
+    const SOURCE_ONLY: &str =
+        "deps(@@llvm+//sanitizers:sanitizers_headers_include_search_directory)";
 
     const MAIN_C: &str =
         "#include <stdio.h>\n\nint main(void) {\n    puts(\"from c\");\n    return 0;\n}\n";
@@ -65,21 +111,37 @@ mod tests {
         case.write("BUILD.bazel", BUILD);
         case.write("main.c", MAIN_C);
         case.write("main.cc", MAIN_CC);
+        case.write("greet.h", GREET_H);
+        case.write("greet.cc", GREET_CC);
         let missing = dx_testing::scratch_dir("absent").join("llvm-project");
         let override_flag = format!("--override_repository={LLVM_PROJECT}={}", missing.display());
-        let targets = [("//:c_bin", "from c"), ("//:cc_bin", "from c++")];
         // A nested Bazel runs actions unsandboxed, where path-mapped actions cannot run.
-        let runs = targets.map(|(target, _)| {
+        let bazel = |command: &str, target: &str| {
             case.bazel(&[
-                "run",
+                command,
                 "--color=no",
                 "--curses=no",
                 "--experimental_output_paths=off",
                 &override_flag,
                 target,
             ])
-        });
+        };
+        let build = bazel("build", "//:all");
+        let actions = bazel("aquery", "//:all");
+        let targets = [("//:c_bin", "from c"), ("//:cc_bin", "from c++")];
+        let runs = targets.map(|(target, _)| bazel("run", target));
+        let control = bazel("query", SOURCE_ONLY);
         drop(case);
+
+        assert!(build.status.success(), "build:\n{}", build.combined());
+        assert!(actions.status.success(), "aquery:\n{}", actions.combined());
+        for tool in TOOLS {
+            assert!(
+                actions.stdout.contains(tool),
+                "no action runs {tool}:\n{}",
+                actions.stdout
+            );
+        }
         for (&(target, expected), run) in targets.iter().zip(&runs) {
             let output = run.combined();
             assert!(run.status.success(), "{target}:\n{output}");
@@ -88,5 +150,10 @@ mod tests {
                 "{target} printed no {expected:?}:\n{output}"
             );
         }
+        let output = control.combined();
+        assert!(
+            !control.status.success() && output.contains(&missing.display().to_string()),
+            "{SOURCE_ONLY} did not reach the overridden {LLVM_PROJECT}:\n{output}"
+        );
     }
 }

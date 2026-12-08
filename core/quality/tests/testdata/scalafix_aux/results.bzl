@@ -7,5 +7,5 @@ SCALAFIX_CONFIG = "shared"
 
 def scalafix_results(name, target):
     """Declares the scalafix lint results of target."""
-    real_aspect_subject(name = name + "_subject", target = target, testonly = True)
-    config_results(name = name, allow_empty = True, config = SCALAFIX_CONFIG, subject = name + "_subject", testonly = True)
+    real_aspect_subject(name = name + "_subject", target = target, tags = ["manual"], testonly = True)
+    config_results(name = name, allow_empty = True, config = SCALAFIX_CONFIG, subject = name + "_subject", tags = ["manual"], testonly = True)

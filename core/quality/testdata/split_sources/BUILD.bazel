@@ -31,6 +31,7 @@ real_source_target(
 real_source_target(
     name = "go_mod_unformatted",
     go_module_srcs = ["mod_dirty/go.mod"],
+    tags = ["manual"],
 )
 
 quality_family(

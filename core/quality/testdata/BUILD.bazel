@@ -418,6 +418,7 @@ real_source_target(
     name = "fixture_real_markdown_dirty",
     aspect_hints = [":vale_cfg"],
     markdown_srcs = ["real_dirty.md"],
+    tags = ["manual"],
 )
 
 real_source_target(
@@ -489,6 +490,7 @@ real_source_target(
 real_source_target(
     name = "fixture_real_cc_format_dirty",
     c_srcs = ["real_format_dirty.c"],
+    tags = ["manual"],
 )
 
 real_source_target(
@@ -499,11 +501,13 @@ real_source_target(
 real_source_target(
     name = "fixture_real_shell_dirty",
     shell_srcs = ["real_dirty.sh"],
+    tags = ["manual"],
 )
 
 real_source_target(
     name = "fixture_real_shell_format_dirty",
     shell_srcs = ["real_format_dirty.sh"],
+    tags = ["manual"],
 )
 
 real_source_target(
@@ -513,6 +517,7 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_text_dirty",
+    tags = ["manual"],
     text_srcs = ["real_dirty.txt"],
 )
 
@@ -751,6 +756,7 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
+    tags = ["manual"],
     target = ":fixture_real_cc_format_dirty",
 )
 
@@ -759,10 +765,12 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
+    tags = ["manual"],
     target = ":fixture_real_shell_dirty",
 )
 
 real_aspect_subject(
+    tags = ["manual"],
     target = ":fixture_real_shell_format_dirty",
 )
 
@@ -771,6 +779,7 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
+    tags = ["manual"],
     target = ":fixture_real_text_dirty",
 )
 
@@ -928,6 +937,7 @@ real_aspect_subject(
 real_source_target(
     name = "fixture_real_java",
     java_srcs = ["real_clean.java"],
+    tags = ["manual"],
 )
 
 real_source_target(
@@ -953,6 +963,7 @@ real_source_target(
     name = "fixture_real_scala_dirty",
     aspect_hints = [":scalafmt_cfg"],
     scala_srcs = ["real_dirty.scala"],
+    tags = ["manual"],
 )
 
 real_source_target(
@@ -976,6 +987,7 @@ pmd_config(
 )
 
 real_aspect_subject(
+    tags = ["manual"],
     target = ":fixture_real_java",
 )
 
@@ -992,6 +1004,7 @@ real_aspect_subject(
 )
 
 real_aspect_subject(
+    tags = ["manual"],
     target = ":fixture_real_scala_dirty",
 )
 
@@ -1212,11 +1225,13 @@ qml_sources(
 qml_sources(
     name = "qml_dirty",
     srcs = ["Dirty.qml"],
+    tags = ["manual"],
 )
 
 qml_sources(
     name = "qml_void",
     srcs = ["VoidDirty.qml"],
+    tags = ["manual"],
 )
 
 qml_sources(
@@ -1398,11 +1413,13 @@ real_typecheck_fixture_tests(
 java_library(
     name = "spotbugs_clean",
     srcs = ["spotbugs_matrix/SpotbugsClean.java"],
+    tags = ["manual"],
 )
 
 java_library(
     name = "spotbugs_dirty",
     srcs = ["spotbugs_matrix/SpotbugsDirty.java"],
+    tags = ["manual"],
 )
 
 real_result_cases(name = "real_results")

@@ -7,7 +7,7 @@ package(default_visibility = ["//core/quality/testdata:__pkg__"])
         name = name,
         testonly = True,
         srcs = [name + ".proto"],
-        tags = ["manual"] if name == "typecheck_dirty" else [],
+        tags = ["manual"],
     )
     for name in [
         "ignore_dirty",
@@ -24,4 +24,5 @@ proto_library(
         "stable_user.proto",
         "unstable_dep.proto",
     ],
+    tags = ["manual"],
 )

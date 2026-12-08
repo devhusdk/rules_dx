@@ -14,6 +14,7 @@ go_library(
 
 go_library(
     name = "dirty",
+    tags = ["manual"],
     srcs = ["dirty.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/dirty",
 )
@@ -44,6 +45,7 @@ go_library(
 
 go_library(
     name = "errorlint",
+    tags = ["manual"],
     srcs = ["errorlint.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/errorlint",
 )

@@ -31,12 +31,14 @@ cc_library(
     name = "header_lib",
     srcs = ["header.cc"],
     hdrs = ["header.h"],
+    tags = ["manual"],
 )
 
 cc_library(
     name = "helper_lib",
     testonly = True,
     srcs = ["helper.cc"],
+    tags = ["manual"],
 )
 
 genrule(

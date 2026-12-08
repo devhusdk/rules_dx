@@ -34,6 +34,7 @@ cuda_library(
     hdrs = ["pragma_once.cuh"],
     gpu_archs = ["sm_89"],
     includes = ["."],
+    tags = ["manual"],
 )
 
 cuda_library(
@@ -69,5 +70,6 @@ cuda_library(
     name = "tidy_dirty",
     srcs = ["tidy_dirty.cu"],
     gpu_archs = ["sm_89"],
+    tags = ["manual"],
     deps = [":dep"],
 )

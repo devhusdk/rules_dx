@@ -13,10 +13,12 @@ sql_library(
 julia_library(
     name = "julia",
     srcs = ["Dirty.jl"],
+    tags = ["manual"],
 )
 
 real_source_target(
     name = "yaml",
+    tags = ["manual"],
     yaml_srcs = ["dirty.yaml"],
 )
 

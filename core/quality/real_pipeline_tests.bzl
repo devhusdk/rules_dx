@@ -1350,6 +1350,7 @@ def unsupported_platform_analysis_tests(name):
     _haskell_subject(
         name = name + "_hlint_macos_subject",
         config = "shared",
+        tags = ["manual"],
         target = "//core/quality/testdata/haskell_owned:clean",
     )
     _unsupported_platform_test(
@@ -1360,6 +1361,7 @@ def unsupported_platform_analysis_tests(name):
     _marked_tool_subject(
         name = name + "_zanuda_tool_subject",
         platform = str(Label("//core/quality:unsupported_tool_platform")),
+        tags = ["manual"],
         target = "//ocaml/private/quality:zanuda_tool",
         testonly = True,
     )
@@ -1371,6 +1373,7 @@ def unsupported_platform_analysis_tests(name):
     _marked_tool_subject(
         name = name + "_swift_format_tool_subject",
         platform = str(Label("//core/quality:unsupported_tool_platform")),
+        tags = ["manual"],
         target = "//swift/private/tools:swift_format",
         testonly = True,
     )
@@ -1382,6 +1385,7 @@ def unsupported_platform_analysis_tests(name):
     _ocaml_subject(
         name = name + "_zanuda_windows_subject",
         config = "shared",
+        tags = ["manual"],
         target = "//core/quality/testdata/ocaml_owned:clean",
     )
     _zanuda_policy_test(

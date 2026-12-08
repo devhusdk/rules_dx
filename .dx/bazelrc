@@ -111,12 +111,6 @@ build:linux --worker_sandboxing
 # On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.
 build:macos --worker_sandboxing
 
-# On Linux, sandbox multiplexed workers too, since worker sandboxing leaves them out.
-build:linux --experimental_worker_multiplex_sandboxing
-
-# On macOS, sandbox multiplexed workers too.
-build:macos --experimental_worker_multiplex_sandboxing
-
 # Opt out of aspect_tools_telemetry usage reports.
 common --repo_env=DO_NOT_TRACK=1
 

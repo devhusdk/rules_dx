@@ -213,7 +213,7 @@ const JVM_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const WORKER_FLAGS: [Flag; 4] = [
+const WORKER_FLAGS: [Flag; 2] = [
     (
         "build:linux --worker_sandboxing",
         "On Linux, run persistent workers, such as the JVM checks, in a sandbox like other local actions.",
@@ -221,14 +221,6 @@ const WORKER_FLAGS: [Flag; 4] = [
     (
         "build:macos --worker_sandboxing",
         "On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.",
-    ),
-    (
-        "build:linux --experimental_worker_multiplex_sandboxing",
-        "On Linux, sandbox multiplexed workers too, since worker sandboxing leaves them out.",
-    ),
-    (
-        "build:macos --experimental_worker_multiplex_sandboxing",
-        "On macOS, sandbox multiplexed workers too.",
     ),
 ];
 

@@ -1,7 +1,8 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
@@ -139,6 +140,27 @@ rust_test(
     env = {"DX_MINGW_COFF_OBJECTS": "$(rootpaths :mingw_coff_windows_x86_64)"},
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
+)
+
+cc_shared_library(
+    name = "mingw_coff_dll",
+    testonly = True,
+    shared_lib_name = "mingw_coff.dll",
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = [":mingw_coff"],
+)
+
+platform_transition_filegroup(
+    name = "mingw_coff_dll_windows_x86_64",
+    testonly = True,
+    srcs = [":mingw_coff_dll"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "@llvm//platforms:windows_x86_64",
+)
+
+build_test(
+    name = "mingw_crt_link_test",
+    targets = [":mingw_coff_dll_windows_x86_64"],
 )
 
 test_suite(

@@ -2053,6 +2053,16 @@ fn pattern_builds(
         .collect()
 }
 
+/// Whether a file last modified at `modified` is racy: an edit of the same size within the mtime
+/// granularity could leave its size and mtime unchanged, so they cannot vouch for its content.
+#[inline]
+#[must_use]
+pub fn is_racy(modified: SystemTime) -> bool {
+    !SystemTime::now()
+        .duration_since(modified)
+        .is_ok_and(|age| age >= RACY_WINDOW)
+}
+
 /// Reads a file, serving repeat reads in this process from memory while its size and mtime hold.
 ///
 /// # Errors
@@ -2065,12 +2075,7 @@ pub fn read_cached(path: &Path) -> io::Result<Arc<[u8]>> {
     if meta.is_dir() {
         return Err(io::ErrorKind::IsADirectory.into());
     }
-    // A file written within the mtime granularity may change again without changing its stamp.
-    let settled = meta.modified().ok().filter(|modified| {
-        SystemTime::now()
-            .duration_since(*modified)
-            .is_ok_and(|age| age >= RACY_WINDOW)
-    });
+    let settled = meta.modified().ok().filter(|modified| !is_racy(*modified));
     let Some(modified) = settled else {
         return fs::read(path).map(Arc::from);
     };

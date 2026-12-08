@@ -182,19 +182,35 @@ pub(super) fn is_convenience_link(name: &str, dir: &str) -> bool {
 }
 
 pub(super) fn source_stamp(path: &Path) -> String {
+    stamp_of(path).0
+}
+
+/// The size and mtime of `path`, and whether they are racy.
+pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     let Ok(meta) = fs::metadata(path) else {
-        return String::from("?");
+        return (String::from("?"), false);
     };
-    let nanos = meta
-        .modified()
-        .ok()
-        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+    let modified = meta.modified().ok();
+    let nanos = modified
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |age| age.as_nanos());
-    format!("{} {nanos}", meta.len())
+    let racy = modified.is_none_or(load_graph::is_racy);
+    (format!("{} {nanos}", meta.len()), racy)
+}
+
+/// The stamp of `path`, followed by its content digest when the stamp is racy.
+pub(super) fn keyed_stamp(path: &Path) -> String {
+    let (stamp, racy) = stamp_of(path);
+    if !racy {
+        return stamp;
+    }
+    let digest =
+        fs::read(path).map_or_else(|_| String::from("?"), |bytes| dx_digest::sha256_hex(&bytes));
+    format!("{stamp} {digest}")
 }
 
 fn input_digest(path: &Path) -> Option<String> {
-    let stamp = source_stamp(path);
+    let (stamp, racy) = stamp_of(path);
     if let Ok(known) = DIGESTS.lock()
         && let Some(entry) = known.get(path)
         && entry.0 == stamp
@@ -202,7 +218,7 @@ fn input_digest(path: &Path) -> Option<String> {
         return Some(entry.1.clone());
     }
     let digest = dx_digest::sha256_hex(&load_graph::read_cached(path).ok()?);
-    if let Ok(mut known) = DIGESTS.lock() {
+    if !racy && let Ok(mut known) = DIGESTS.lock() {
         let _unused = known.insert(path.to_path_buf(), (stamp, digest.clone()));
     }
     Some(digest)
@@ -301,7 +317,7 @@ pub(super) fn input_lines(
     Some(())
 }
 
-/// One line per file of `root` that code cannot be: its path under `prefix`, size and mtime.
+/// One line per file of `root` that code cannot be: its path under `prefix` and keyed stamp.
 pub(super) fn data_lines(
     text: &mut String,
     root: &Path,
@@ -312,7 +328,7 @@ pub(super) fn data_lines(
         .iter()
         .filter(|rel| !is_code(rel.rsplit('/').next().unwrap_or(rel)))
         .collect();
-    let stamps = par_map(&data, |rel| source_stamp(&root.join(rel.as_str())));
+    let stamps = par_map(&data, |rel| keyed_stamp(&root.join(rel.as_str())));
     for (rel, stamp) in data.iter().zip(stamps) {
         writeln!(text, "- {prefix}{rel} {stamp}").ok()?;
     }
@@ -333,6 +349,7 @@ mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
     use crate::resolve::rule_graph;
+    use core::time::Duration;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
     #[cfg(unix)]
@@ -349,6 +366,20 @@ mod tests {
         write(scratch.path(), "pkg/defs.bzl", "").unwrap();
         write(scratch.path(), "pkg/a.py", "x = 1\n").unwrap();
         scratch
+    }
+
+    /// Writes `text` with an mtime far in the future, so its stamp stays racy.
+    fn write_racy(root: &Path, rel: &str, text: &str) {
+        write(root, rel, text).unwrap();
+        let future = UNIX_EPOCH
+            .checked_add(Duration::from_hours(1_000_000))
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(root.join(rel))
+            .unwrap()
+            .set_modified(future)
+            .unwrap();
     }
 
     fn answers() -> FakeQuery {
@@ -395,6 +426,24 @@ mod tests {
                 .unwrap();
             assert_eq!(fake.calls().len(), before + 1, "{rel} invalidates");
             assert_ne!(got.stdout, b"one\n");
+        }
+    }
+
+    #[test]
+    fn a_racy_stamp_never_stands_for_the_content() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let lines = || {
+            let mut text = String::new();
+            input_lines(&mut text, root, "", &strings(&["pkg/BUILD.bazel"])).unwrap();
+            data_lines(&mut text, root, "", &strings(&["pkg/data.txt"])).unwrap();
+            text
+        };
+        for rel in ["pkg/BUILD.bazel", "pkg/data.txt"] {
+            write_racy(root, rel, "one\n");
+            let before = lines();
+            write_racy(root, rel, "two\n");
+            assert_ne!(lines(), before, "{rel}");
         }
     }
 

@@ -7,9 +7,12 @@ use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use super::changed::common_git_dir;
-use super::graph_cache::{Walked, head_text, par_map, source_stamp, walk};
+use super::graph_cache::{Walked, head_text, keyed_stamp, par_map, source_stamp, stamp_of, walk};
 use super::rust_facts::comment_free_digest;
 use dx_path::state;
+
+/// The stamp recorded for a racy Rust file, which no stamp matches, so the next read checks it.
+const RACY: &str = "racy";
 
 /// A Rust file as recorded.
 struct Entry {
@@ -20,14 +23,22 @@ struct Entry {
 /// A Rust file as it is now.
 #[derive(Debug)]
 struct Tracked {
+    racy: bool,
     rel: String,
     stamp: String,
+}
+
+impl Tracked {
+    fn recorded(&self) -> &str {
+        if self.racy { RACY } else { &self.stamp }
+    }
 }
 
 /// Records that a run found nothing to change, keyed on every file the run reads.
 ///
 /// Rust files are keyed on their comment-free text, so a comment edit leaves the stamp valid.
-/// Every other file is keyed on its name, size and mtime.
+/// Every other file is keyed on its name, size and mtime, and also its content while the mtime
+/// is too recent to vouch for it.
 ///
 /// A checkout's stamp that goes stale is also looked up by content in a store shared by every
 /// worktree of the repository, so a fresh worktree of a state that was already checked skips the run.
@@ -93,18 +104,19 @@ impl SourceStamp {
         stamp.files = files.iter().filter(|rel| *rel != ".git").cloned().collect();
         let (rust, other): (Vec<&String>, Vec<&String>) =
             files.iter().partition(|rel| is_rust(rel));
-        let other_stamps = par_map(&other, |rel| source_stamp(&workspace.join(rel.as_str())));
+        let other_stamps = par_map(&other, |rel| keyed_stamp(&workspace.join(rel.as_str())));
         for (rel, other_stamp) in other.iter().zip(other_stamps) {
             if writeln!(text, "- {rel} {other_stamp}").is_err() {
                 return stamp;
             }
         }
-        let rust_stamps = par_map(&rust, |rel| source_stamp(&workspace.join(rel.as_str())));
-        for (rel, rust_stamp) in rust.iter().zip(rust_stamps) {
+        let rust_stamps = par_map(&rust, |rel| stamp_of(&workspace.join(rel.as_str())));
+        for (rel, (rust_stamp, racy)) in rust.iter().zip(rust_stamps) {
             if writeln!(text, "- {rel}").is_err() {
                 return stamp;
             }
             stamp.rust.push(Tracked {
+                racy,
                 rel: (*rel).clone(),
                 stamp: rust_stamp,
             });
@@ -151,7 +163,7 @@ impl SourceStamp {
                 moved = true;
                 Some(now)
             };
-            entries.push((file.rel.as_str(), file.stamp.as_str(), facts));
+            entries.push((file.rel.as_str(), file.recorded(), facts));
         }
         if moved {
             self.store(key, &entries, &body);
@@ -231,7 +243,7 @@ impl SourceStamp {
             .rust
             .iter()
             .zip(facts)
-            .map(|(file, known)| (file.rel.as_str(), file.stamp.as_str(), known))
+            .map(|(file, known)| (file.rel.as_str(), file.recorded(), known))
             .collect();
         self.store(key, &entries, &String::from_utf8_lossy(body));
     }
@@ -288,6 +300,7 @@ mod tests {
     use super::*;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
+    use std::time::UNIX_EPOCH;
 
     fn workspace() -> tempfile::TempDir {
         let scratch = dx_test_scratch::scratch("dx-resolve-source-stamp-").unwrap();
@@ -306,6 +319,17 @@ mod tests {
 
     fn stamp(root: &Path) -> SourceStamp {
         SourceStamp::new(root, "stamp", &strings(&["generate"]), &[])
+    }
+
+    /// Writes `text` with an mtime of `at`.
+    fn write_at(root: &Path, rel: &str, text: &str, at: SystemTime) {
+        write(root, rel, text).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(root.join(rel))
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
     }
 
     fn settled(root: &Path) {
@@ -353,6 +377,31 @@ mod tests {
     }
 
     #[test]
+    fn a_racy_file_is_checked_by_content() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let future = UNIX_EPOCH
+            .checked_add(Duration::from_hours(1_000_000))
+            .unwrap();
+        write_at(root, "pkg/a.py", "x = 1\n", future);
+        write_at(
+            root,
+            "pkg/lib.rs",
+            "use serde::Serialize;\nfn f() {}\n",
+            future,
+        );
+        settled(root);
+        for (rel, text) in [
+            ("pkg/a.py", "x = 2\n"),
+            ("pkg/lib.rs", "use serde::Serialize;\nfn g() {}\n"),
+        ] {
+            write_at(root, rel, text, future);
+            assert_eq!(stamp(root).read(), None, "{rel}");
+            settled(root);
+        }
+    }
+
+    #[test]
     fn a_deleted_rust_file_invalidates() {
         let scratch = workspace();
         let root = scratch.path();
@@ -387,12 +436,15 @@ mod tests {
         let scratch = workspace();
         let root = scratch.path();
         settled(root);
-        write(
+        let settled_at = SystemTime::now()
+            .checked_sub(Duration::from_hours(1))
+            .unwrap();
+        write_at(
             root,
             "pkg/lib.rs",
             "// c\nuse serde::Serialize;\nfn f() {}\n",
-        )
-        .unwrap();
+            settled_at,
+        );
         let first = stamp(root).read();
         assert!(first.is_some());
         let recorded = fs::read_to_string(root.join(".dx/local/stamp")).unwrap();
@@ -424,7 +476,10 @@ mod tests {
     fn a_file_without_recorded_facts_is_not_trusted() {
         let scratch = workspace();
         let root = scratch.path();
-        write(root, "pkg/lib.rs", "/* open").unwrap();
+        let settled_at = SystemTime::now()
+            .checked_sub(Duration::from_hours(1))
+            .unwrap();
+        write_at(root, "pkg/lib.rs", "/* open", settled_at);
         settled(root);
         write(root, "pkg/lib.rs", "/* open\n").unwrap();
         assert_eq!(stamp(root).read(), None);

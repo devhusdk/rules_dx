@@ -1,6 +1,27 @@
 use dx_plan::args::Command;
-use dx_plan::resolve::ResolvedScope;
-use std::path::PathBuf;
+use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope};
+use std::io;
+use std::path::{Path, PathBuf};
+
+struct NoQueries;
+
+impl QueryRunner for NoQueries {
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.run_query(argv, cwd)
+    }
+
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Err(io::Error::other("no query expected"))
+    }
+}
 
 fn labels(targets: &[&str]) -> ResolvedScope {
     let owned_targets: Vec<String> = targets.iter().map(|target| (*target).to_owned()).collect();
@@ -162,4 +183,56 @@ fn target_lists_share_a_build_and_patterns_only_an_identical_one() {
         (Command::Lint, everything.clone()),
     ]);
     assert_eq!(same, Some(everything));
+}
+
+fn memo_workspace() -> dx_test_scratch::TempDir {
+    let scratch = dx_test_scratch::scratch("dx-scope-memo-").unwrap();
+    dx_test_scratch::write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+    dx_test_scratch::write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();
+    dx_test_scratch::write(scratch.path(), "pkg/a.rs", "").unwrap();
+    scratch
+}
+
+#[test]
+fn a_memo_resolves_a_scope_once() {
+    let scratch = memo_workspace();
+    let root = scratch.path();
+    let targets = vec!["//pkg:a".to_owned()];
+    let mut memo = super::ScopeMemo::default();
+    let first = memo
+        .resolve(&targets, &[], root, &NoQueries)
+        .expect("first");
+    dx_test_scratch::write(
+        root,
+        "dx.toml",
+        "schema_version = 1\n[scope]\nexclude = [\"//pkg:a\"]\n",
+    )
+    .unwrap();
+    assert_eq!(
+        memo.resolve(&targets, &[], root, &NoQueries)
+            .expect("again"),
+        first
+    );
+    let fresh = super::ScopeMemo::default()
+        .resolve(&targets, &[], root, &NoQueries)
+        .expect("fresh");
+    assert_ne!(fresh, first);
+}
+
+#[test]
+fn a_memo_computes_the_marks_of_a_scope_once() {
+    let scratch = memo_workspace();
+    let root = scratch.path();
+    let targets = vec!["//...".to_owned()];
+    let mut memo = super::ScopeMemo::default();
+    let first = memo.marks(&targets, &[], root, &NoQueries).expect("first");
+    dx_test_scratch::write(root, "pkg/b.go", "").unwrap();
+    assert_eq!(
+        memo.marks(&targets, &[], root, &NoQueries).expect("again"),
+        first
+    );
+    let fresh = super::ScopeMemo::default()
+        .marks(&targets, &[], root, &NoQueries)
+        .expect("fresh");
+    assert_ne!(fresh, first);
 }

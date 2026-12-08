@@ -64,3 +64,7 @@ build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 # dx writes this file when the environment holds a BuildBuddy key; see CONTRIBUTING.md.
 try-import %workspace%/.dx/local/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc
+
+common --incompatible_disable_starlark_host_transitions
+common --incompatible_config_setting_private_default_visibility
+common --incompatible_check_testonly_for_output_files

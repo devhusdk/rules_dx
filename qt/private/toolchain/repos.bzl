@@ -559,11 +559,12 @@ def hub_build(cells, rules, constraints = None, no_match = None):
         for constraint in constraints[cell]:
             lines.append('        "%s",' % constraint)
         lines.append("    ],")
+        lines.append('    visibility = ["//visibility:public"],')
         lines.append(")")
         lines.append("")
     unsupported = unsupported_hosts(constraints)
     if unsupported:
-        lines.append(render_config_settings({host: platform_constraints(host) for host in unsupported}))
+        lines.append(render_config_settings({host: platform_constraints(host) for host in unsupported}, visibility = ["//visibility:public"]))
         lines.append("")
         lines.append(render_unsupported_target())
         lines.append("")

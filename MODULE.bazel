@@ -1470,6 +1470,7 @@ dx_pins.archive(
         "//patches/rules_ocaml:empty_glob.patch",
         "//patches/rules_ocaml:hermetic_ocaml.patch",
         "//patches/rules_ocaml:native_cc_env.patch",
+        "//patches/rules_ocaml:option_visibility.patch",
         "//patches/rules_ocaml:compile_env.patch",
         "//patches/rules_ocaml:platform_alias.patch",
         "//patches/rules_ocaml:platform_names.patch",

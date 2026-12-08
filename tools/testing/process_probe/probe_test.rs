@@ -87,6 +87,7 @@ mod tests {
             "--descendant-stdout-bytes",
             "--descendant-marker",
             "--marker",
+            "--started",
             "--alive-lock",
             "--descendant-alive-lock",
             "--descendant-gate",
@@ -313,6 +314,27 @@ mod tests {
             "parent exited after {:?}",
             started.elapsed()
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_started_file_exists_while_the_probe_still_sleeps() {
+        let scratch_tmp = dx_test_scratch::scratch("dx-probe-started").unwrap();
+        let started = scratch_tmp.path().join("started");
+        let gate = scratch_tmp.path().join("gate");
+        let mut child = Command::new(probe())
+            .arg(format!("--started={}", started.display()))
+            .arg(format!("--gate={}", gate.display()))
+            .arg("--sleep-ms=30000")
+            .spawn()
+            .expect("probe starts");
+        let seen = dx_test_wait::path_appears(&started, Duration::from_secs(20));
+        let running = child.try_wait().expect("poll").is_none();
+        fs::write(&gate, b"").expect("open the gate");
+        let status = child.wait().expect("probe ends");
+        assert!(seen.is_ok(), "the started file never appeared: {seen:?}");
+        assert!(running, "the probe had already ended");
+        assert_eq!(status.code(), Some(0i32));
     }
 
     #[test]

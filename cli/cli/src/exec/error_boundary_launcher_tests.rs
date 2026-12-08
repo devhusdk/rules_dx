@@ -24,7 +24,7 @@ case " $* " in
     case "$FAKE_QUERY" in
       fail) printf 'Loading: 1 package\nINFO: still loading\nERROR: no such target //src:gone\n' >&2; exit 7 ;;
       owner) printf '{"type":"RULE","rule":{"name":"//src:bin","ruleInput":["//:src/main.rs"]}}\n'; exit 0 ;;
-      sleep) : > "$FAKE_LOG.started"; "$FAKE_PROBE" --sleep-ms=30000; exit 0 ;;
+      sleep) "$FAKE_PROBE" --started="$FAKE_LOG.started" --sleep-ms=30000; exit 0 ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -38,8 +38,7 @@ case "$FAKE_BUILD" in
       case "$line" in *" build "*) builds=$((builds + 1)) ;; esac
     done < "$FAKE_LOG"
     if [ -n "$FAKE_GATE_AT" ] && [ "$builds" -ge "$FAKE_GATE_AT" ]; then
-      : > "$FAKE_LOG.started"
-      "$FAKE_PROBE" --sleep-ms=60000 --gate="$FAKE_LOG.gate"
+      "$FAKE_PROBE" --started="$FAKE_LOG.started" --sleep-ms=60000 --gate="$FAKE_LOG.gate"
     fi
     if [ -n "$DX_GENERATE_INTENDED" ]; then printf '%s' "$FAKE_WITNESS" > "$DX_GENERATE_INTENDED"; fi
     if [ -n "$bep" ]; then
@@ -51,7 +50,7 @@ case "$FAKE_BUILD" in
   done) printf '{"id":{"buildMetrics":{}},"lastMessage":true}\n' > "$bep" ;;
   nobep) ;;
   cutbep) printf '%s\n{"id":{"testRes' '{"id":{"started":{}},"started":{}}' > "$bep" ;;
-  sleep) if [ -n "$bep" ]; then : > "$bep"; fi; : > "$FAKE_LOG.started"; "$FAKE_PROBE" --sleep-ms=30000 ;;
+  sleep) if [ -n "$bep" ]; then : > "$bep"; fi; "$FAKE_PROBE" --started="$FAKE_LOG.started" --sleep-ms=30000 ;;
   *) : > "$bep" ;;
 esac
 exit "${FAKE_EXIT:-0}"

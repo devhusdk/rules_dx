@@ -57,4 +57,5 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+starlark_syntax = "0.14"
 tempfile = "3"

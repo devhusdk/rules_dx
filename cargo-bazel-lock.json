@@ -1,5 +1,5 @@
 {
-  "checksum": "365b5460342de677f5ec1bbdf5a840b7edfccf67e69ca5fb2675ea98ea84763d",
+  "checksum": "95f13199e5a59137697f2b1b3fcbe9790b9d76d552e7ca734bee8b3a1244ce6f",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -10197,6 +10197,10 @@
           }
         },
         "deps_dev": [
+          {
+            "id": "starlark_syntax 0.14.2",
+            "target": "starlark_syntax"
+          },
           {
             "id": "tempfile 3.27.0",
             "target": "tempfile"

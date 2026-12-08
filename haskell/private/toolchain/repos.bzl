@@ -591,6 +591,8 @@ def _ghc_repo_impl(rctx):
     version = _execute(rctx, ghc + ["--numeric-version"]).stdout.strip()
     if version != GHC_VERSION:
         fail("GHC bindist reports {}, not {}".format(version, GHC_VERSION))
+    rctx.watch(rctx.attr.python)
+    rctx.watch(rctx.attr._pkgdb_to_bzl)
     python = rctx.path(rctx.attr.python)
     script = rctx.path(rctx.attr._pkgdb_to_bzl)
     result = json.decode(_execute(rctx, [python, "-E", "-s", "-B", script, rctx.name, LIBDIR]).stdout)

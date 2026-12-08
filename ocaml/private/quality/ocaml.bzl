@@ -16,6 +16,7 @@ TOOLS = {
     },
     "zanuda": {
         "attr": attr.label(default = "//config:tool_zanuda", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_zanuda"),
         "engine": "split",
         "kind": "executable",
         "resources": "light",

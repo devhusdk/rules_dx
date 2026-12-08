@@ -19,6 +19,7 @@ TOOLS = {
     "scalafix": {
         "attr": attr.label(default = "//config:tool_scalafix", cfg = "exec", executable = True),
         "capabilities": ["lint"],
+        "config": attr.label(default = "//config:config_scalafix"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -27,6 +28,7 @@ TOOLS = {
     "scalafmt": {
         "attr": attr.label(default = "//config:tool_scalafmt", allow_single_file = True, cfg = "exec"),
         "capabilities": ["format"],
+        "config": attr.label(default = "//config:config_scalafmt"),
         "engine": "split",
         "kind": "file",
         "resources": "heavy",

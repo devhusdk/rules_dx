@@ -7,6 +7,7 @@ load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_
 
 TOOLS = {
     "errcheck": {
+        "config": attr.label(default = "//config:config_errcheck"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
@@ -29,6 +30,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "govet": {
+        "config": attr.label(default = "//config:config_govet"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
@@ -44,6 +46,7 @@ TOOLS = {
         "shard": "go",
     },
     "staticcheck": {
+        "config": attr.label(default = "//config:config_staticcheck"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",

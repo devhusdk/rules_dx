@@ -13,6 +13,7 @@ TOOLS = {
     },
     "fortitude": {
         "attr": attr.label(default = "//config:tool_fortitude", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_fortitude"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

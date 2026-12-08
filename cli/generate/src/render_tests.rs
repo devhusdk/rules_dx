@@ -134,7 +134,6 @@ fn renders_python() {
 
     dx_generated_policy(
         name = "policy",
-        configs = [":ruff"],
         families = {
             "python": {
                 "disabled": ["audit"],
@@ -389,10 +388,6 @@ fn renders_existing_exports() {
 
     dx_generated_policy(
         name = "policy",
-        configs = [
-            ":ruff",
-            ":yamlfmt",
-        ],
         families = {
             "core": {
                 "disabled": [
@@ -463,7 +458,6 @@ fn renders_no_root_build() {
 
     dx_generated_policy(
         name = "policy",
-        configs = [":ruff"],
         families = {
             "python": {
                 "disabled": ["audit"],
@@ -954,6 +948,22 @@ fn a_root_clippy_toml_is_bound_and_exported_for_rust() {
         )
     );
     assert_eq!(bound(&["python"], &["clippy.toml"]), (Vec::new(), false));
+}
+
+#[test]
+fn each_bound_config_sets_its_own_config_flag() {
+    let rc = text(&rendered(&case("existing_exports")), dx_preset::PRESET_FILE);
+    let lines: Vec<&str> = rc
+        .lines()
+        .filter(|line| line.contains("//config:config_"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "common --@rules_dx//config:config_ruff=//.dx:ruff",
+            "common --@rules_dx//config:config_yamlfmt=//.dx:yamlfmt",
+        ]
+    );
 }
 
 #[test]

@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "checkmake": {
         "attr": attr.label(default = "//config:tool_checkmake", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_checkmake"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -12,6 +13,7 @@ TOOLS = {
     },
     "mbake": {
         "attr": attr.label(default = "//config:tool_mbake", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_mbake"),
         "engine": "split",
         "kind": "executable",
         "resources": "light",

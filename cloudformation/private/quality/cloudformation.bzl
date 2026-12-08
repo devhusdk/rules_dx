@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "cfn_lint": {
         "attr": attr.label(default = "//config:tool_cfn_lint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_cfn_lint"),
         "engine": "split",
         "kind": "executable",
         "reads_sources": True,
@@ -14,6 +15,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["cloudformation"],
+        "config": attr.label(default = "//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

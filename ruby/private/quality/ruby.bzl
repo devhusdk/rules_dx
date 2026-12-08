@@ -16,6 +16,7 @@ TOOLS = {
     },
     "rubocop": {
         "attr": attr.label(default = "//config:tool_rubocop", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_rubocop"),
         "engine": "split",
         "kind": "executable",
         "resources": "medium",

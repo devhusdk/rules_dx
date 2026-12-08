@@ -7,6 +7,7 @@ load("//helm/private:providers.bzl", "HelmChartInfo")
 TOOLS = {
     "helm": {
         "attr": attr.label(default = "//config:tool_helm", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_kubeconform"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -14,6 +15,7 @@ TOOLS = {
     },
     "kubeconform": {
         "attr": attr.label(default = "//config:tool_kubeconform", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_kubeconform"),
         "engine": "split",
         "kind": "file",
         "reads_sources": True,
@@ -23,6 +25,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["helm", "kubernetes"],
+        "config": attr.label(default = "//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

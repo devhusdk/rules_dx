@@ -26,6 +26,7 @@ TOOLS = {
         "toolchain_file": "rustc",
     },
     "rustfmt": {
+        "config": attr.label(default = "//config:config_rustfmt"),
         "engine": "split",
         "kind": "toolchain",
         "resources": "light",

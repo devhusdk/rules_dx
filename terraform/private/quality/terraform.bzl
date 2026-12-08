@@ -17,6 +17,7 @@ TOOLS = {
     },
     "tflint": {
         "attr": attr.label(default = "//config:tool_tflint", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_tflint"),
         "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
@@ -26,6 +27,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["terraform"],
+        "config": attr.label(default = "//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

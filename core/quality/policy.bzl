@@ -25,6 +25,7 @@ QualityPolicyInfo = provider(
         "configs": "Dict[str, Target]: tool ID to the native config target (carrying DxNativeConfigInfo) every target uses unless its aspect_hints bind one: `declared` over `bases`.",
         "declared": "Dict[str, Target]: tool ID to the config target declared in `configs`, own configs over those of `extends`.",
         "families": "Dict[str, FamilyPolicyInfo]: family ID to its section.",
+        "shipped_bases": "Bool: tools with no config in `configs` use their //config:config_<tool> flag, own value or that of `extends`.",
     },
 )
 
@@ -133,11 +134,13 @@ def _workspace_policy_impl(ctx):
     base = {}
     base_bases = {}
     base_declared = {}
+    shipped_bases = ctx.attr.shipped_bases
     if ctx.attr.extends:
         info = ctx.attr.extends[QualityPolicyInfo]
         base = info.families
         base_bases = info.bases
         base_declared = info.declared
+        shipped_bases = shipped_bases or info.shipped_bases
     sections = []
     for section in ctx.attr.families:
         info = section[FamilyPolicyInfo]
@@ -155,7 +158,7 @@ def _workspace_policy_impl(ctx):
         fail(config_error)
     configs = dict(bases)
     configs.update(declared)
-    return [QualityPolicyInfo(families = families, configs = configs, bases = bases, declared = declared)]
+    return [QualityPolicyInfo(families = families, configs = configs, bases = bases, declared = declared, shipped_bases = shipped_bases)]
 
 workspace_policy = rule(
     implementation = _workspace_policy_impl,
@@ -183,6 +186,10 @@ workspace_policy = rule(
             doc = "Family policy sections combined into the workspace policy.",
             providers = [FamilyPolicyInfo],
             default = [],
+        ),
+        "shipped_bases": attr.bool(
+            doc = "Run each tool with no config in `configs` or `bases` on the config its //config:config_<tool> flag names, the shipped one by default.",
+            default = False,
         ),
     },
 )

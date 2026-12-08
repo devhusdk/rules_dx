@@ -10,6 +10,7 @@ visibility("public")
 TOOLS = {
     "phpcs": {
         "attr": attr.label(default = "//config:tool_phpcs", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_phpcs"),
         "engine": "split",
         "fallback": "=@rules_dx//php/private/tools:phpcs",
         "kind": "setting",
@@ -18,6 +19,7 @@ TOOLS = {
     },
     "phpstan": {
         "attr": attr.label(default = "//config:tool_phpstan", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_phpstan"),
         "engine": "split",
         "fallback": "=@rules_dx//php/private/tools:phpstan",
         "kind": "setting",

@@ -14,6 +14,7 @@ TOOLS = {
     },
     "regal": {
         "attr": attr.label(default = "//config:tool_regal", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_regal"),
         "env": [["REGAL_DISABLE_VERSION_CHECK", "1"]],
         "engine": "split",
         "kind": "file",

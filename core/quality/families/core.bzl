@@ -18,6 +18,7 @@ TOOLS = {
     },
     "biome": {
         "attr": attr.label(default = "//config:tool_biome", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_biome"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -25,6 +26,7 @@ TOOLS = {
     },
     "buildifier": {
         "attr": attr.label(default = "//config:tool_buildifier", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_buildifier"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -33,6 +35,7 @@ TOOLS = {
     "docstrfmt": {
         "attr": attr.label(default = "//config:tool_docstrfmt", cfg = "exec", executable = True),
         "capabilities": ["format"],
+        "config": attr.label(default = "//config:config_docstrfmt"),
         "engine": "split",
         "kind": "executable",
         "resources": "light",
@@ -41,6 +44,7 @@ TOOLS = {
     "lychee": {
         "attr": attr.label(default = "//config:tool_lychee", allow_single_file = True, cfg = "exec"),
         "capabilities": ["lint"],
+        "config": attr.label(default = "//config:config_lychee"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -48,6 +52,7 @@ TOOLS = {
     },
     "markdown_check": {
         "attr": attr.label(default = "//config:tool_markdown_check", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_markdown_check"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -62,6 +67,7 @@ TOOLS = {
     },
     "taplo": {
         "attr": attr.label(default = "//config:tool_taplo", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_taplo"),
         "engine": "split",
         "kind": "file",
         "reads_sources": True,
@@ -71,6 +77,7 @@ TOOLS = {
     },
     "tombi": {
         "attr": attr.label(default = "//config:tool_tombi", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_tombi"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -78,6 +85,7 @@ TOOLS = {
     },
     "vale": {
         "attr": attr.label(default = "//config:tool_vale", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_vale"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -85,6 +93,7 @@ TOOLS = {
     },
     "zizmor": {
         "attr": attr.label(default = "//config:tool_zizmor", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_zizmor"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

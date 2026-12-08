@@ -13,7 +13,6 @@ ruff_config(
 
 dx_generated_policy(
     name = "policy",
-    configs = [":ruff"],
     families = {
         "python": {
             "disabled": ["audit"],

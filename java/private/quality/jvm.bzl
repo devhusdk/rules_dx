@@ -27,6 +27,7 @@ TOOLS = {
     "pmd": {
         "attr": attr.label(default = "//config:tool_pmd", cfg = "exec", executable = True),
         "capabilities": ["lint"],
+        "config": attr.label(default = "//config:config_pmd"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -42,6 +43,7 @@ TOOLS = {
     },
     "spotbugs": {
         "attr": attr.label(default = "//config:tool_spotbugs", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_spotbugs"),
         "engine": "split",
         "capabilities": ["lint"],
         "kind": "executable",

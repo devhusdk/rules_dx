@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_me
 TOOLS = {
     "perlcritic": {
         "attr": attr.label(default = "//config:tool_perlcritic", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_perlcritic"),
         "engine": "split",
         "kind": "setting",
         "resources": "light",
@@ -13,6 +14,7 @@ TOOLS = {
     },
     "perltidy": {
         "attr": attr.label(default = "//config:tool_perltidy", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_perltidy"),
         "engine": "split",
         "kind": "setting",
         "resources": "light",

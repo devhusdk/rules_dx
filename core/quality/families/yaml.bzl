@@ -7,6 +7,7 @@ visibility("public")
 TOOLS = {
     "yamlfmt": {
         "attr": attr.label(default = "//config:tool_yamlfmt", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_yamlfmt"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -14,6 +15,7 @@ TOOLS = {
     },
     "yamllint": {
         "attr": attr.label(default = "//config:tool_yamllint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_yamllint"),
         "engine": "split",
         "kind": "executable",
         "resources": "medium",

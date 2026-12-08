@@ -14,6 +14,7 @@ TOOLS = {
     },
     "typos": {
         "attr": attr.label(default = "//config:tool_typos", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_typos"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

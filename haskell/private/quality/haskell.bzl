@@ -16,6 +16,7 @@ TOOLS = {
     },
     "hlint": {
         "attr": attr.label(default = "//config:tool_hlint", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_hlint"),
         "engine": "split",
         "fallback": "=<label of an hlint executable>",
         "kind": "file",

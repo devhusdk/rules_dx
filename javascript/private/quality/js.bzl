@@ -7,6 +7,7 @@ load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 TOOLS = {
     "eslint": {
         "attr": attr.label(default = "//config:tool_eslint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_eslint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
@@ -16,6 +17,7 @@ TOOLS = {
     },
     "gplint": {
         "attr": attr.label(default = "//config:tool_gplint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_gplint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
@@ -25,6 +27,7 @@ TOOLS = {
     },
     "graphql_eslint": {
         "attr": attr.label(default = "//config:tool_graphql_eslint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_graphql_eslint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
@@ -35,6 +38,7 @@ TOOLS = {
     },
     "prettier": {
         "attr": attr.label(default = "//config:tool_prettier", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_prettier"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
@@ -44,6 +48,7 @@ TOOLS = {
     },
     "redocly": {
         "attr": attr.label(default = "//config:tool_redocly", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_redocly"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
@@ -53,6 +58,7 @@ TOOLS = {
     },
     "remark": {
         "attr": attr.label(default = "//config:tool_remark", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_remark"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
@@ -62,6 +68,7 @@ TOOLS = {
     },
     "stylelint": {
         "attr": attr.label(default = "//config:tool_stylelint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_stylelint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",

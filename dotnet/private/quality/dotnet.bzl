@@ -11,6 +11,7 @@ load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
 TOOLS = {
     "csharpier": {
         "attr": attr.label(default = "//config:tool_csharpier", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_csharpier"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -25,6 +26,7 @@ TOOLS = {
     },
     "fsharplint": {
         "attr": attr.label(default = "//config:tool_fsharplint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_fsharplint"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -45,6 +47,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "roslyn": {
+        "config": attr.label(default = "//config:config_roslyn"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",

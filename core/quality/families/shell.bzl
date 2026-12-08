@@ -7,6 +7,7 @@ visibility("public")
 TOOLS = {
     "shellcheck": {
         "attr": attr.label(default = "//config:tool_shellcheck", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_shellcheck"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -14,6 +15,7 @@ TOOLS = {
     },
     "shfmt": {
         "attr": attr.label(default = "//config:tool_shfmt", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_shfmt"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

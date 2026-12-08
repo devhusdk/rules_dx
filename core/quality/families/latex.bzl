@@ -7,6 +7,7 @@ visibility("public")
 TOOLS = {
     "latexindent": {
         "attr": attr.label(default = "//config:tool_latexindent", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_latexindent"),
         "engine": "split",
         "fallback": "=<label of a latexindent executable>",
         "kind": "file",

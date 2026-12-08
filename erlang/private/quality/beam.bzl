@@ -9,6 +9,7 @@ load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 TOOLS = {
     "credo": {
         "attr": attr.label(default = "//config:tool_credo", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_credo"),
         "engine": "split",
         "fallback": "=@rules_dx//elixir/private/tools:credo",
         "kind": "setting",
@@ -34,6 +35,7 @@ TOOLS = {
     },
     "elvis": {
         "attr": attr.label(default = "//config:tool_elvis", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_elvis"),
         "engine": "split",
         "fallback": "=@rules_dx//erlang/private/tools:elvis",
         "kind": "setting",
@@ -57,6 +59,7 @@ TOOLS = {
     },
     "mix_format": {
         "attr": attr.label(default = "//config:tool_mix_format", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_mix_format"),
         "fallback": "=@rules_dx//elixir/private/tools:mix_format",
         "engine": "split",
         "kind": "setting",

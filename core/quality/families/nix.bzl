@@ -7,6 +7,7 @@ visibility("public")
 TOOLS = {
     "deadnix": {
         "attr": attr.label(default = "//config:tool_deadnix", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_deadnix"),
         "engine": "split",
         "kind": "executable",
         "resources": "light",

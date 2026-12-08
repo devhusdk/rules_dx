@@ -551,6 +551,6 @@ trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`)
 
 Edit the tool's own root file. Where the Base column of the [tool table](../../quality-configs.md#native-files) says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
 
-rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, or bind `clang_tidy_config`. [Quality configs](../../quality-configs.md) lists each shipped config.
+rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind `clang_tidy_config`, or set `--@rules_dx//config:config_<tool>` to a `<tool>_config` target. [Quality configs](../../quality-configs.md) lists each shipped config.
 
 Formatters run on their tool defaults. dx ships no style for them, and `dx init` writes no formatter file.

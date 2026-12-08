@@ -7,6 +7,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 TOOLS = {
     "bicep": {
         "attr": attr.label(default = "//config:tool_bicep", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_bicep"),
         "engine": "split",
         "kind": "file",
         "resources": "medium",
@@ -15,6 +16,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["bicep"],
+        "config": attr.label(default = "//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

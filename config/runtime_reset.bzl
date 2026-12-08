@@ -1,6 +1,7 @@
 """Settings the llvm runtime transitions reset to their defaults, and a value targets carry for each, since no runtime reads them."""
 
 load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
+load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
 def runtime_reset_scala(version, versions, carried):
@@ -12,7 +13,7 @@ def runtime_reset_scala(version, versions, carried):
 
 RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(Label(default))
-    for name, default in TOOL_DEFAULTS.items()
+    for name, default in (TOOL_DEFAULTS | CONFIG_FLAG_DEFAULTS).items()
 } | {
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "",
@@ -49,6 +50,9 @@ RUNTIME_RESET_SETTINGS = {
 RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//config:off_tool"))
     for name in TOOL_DEFAULTS
+} | {
+    Label("//config:" + name): str(Label("//.dx:policy" if default == "//config:no_config" else "//config:no_config"))
+    for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
     Label("//config:workspace"): str(Label("//.dx:policy")),
     Label("//cuda:gpu_compute_capability"): "12.0",

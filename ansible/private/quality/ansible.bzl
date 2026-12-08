@@ -5,6 +5,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 TOOLS = {
     "ansible_lint": {
         "attr": attr.label(default = "//config:tool_ansible_lint", cfg = "exec", executable = True),
+        "config": attr.label(default = "//config:config_ansible_lint"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
@@ -12,6 +13,7 @@ TOOLS = {
     },
     "yamlfmt": {
         "attr": attr.label(default = "//config:tool_yamlfmt", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_yamlfmt"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

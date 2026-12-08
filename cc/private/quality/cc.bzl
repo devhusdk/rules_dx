@@ -45,6 +45,7 @@ _qml_context_aspect = aspect(
 TOOLS = {
     "clang_format": {
         "attr": attr.label(default = "//config:tool_clang_format", allow_single_file = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_clang_format"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -58,6 +59,7 @@ TOOLS = {
         "split_typecheck": True,
     },
     "clang_tidy": {
+        "config": attr.label(default = "//config:config_clang_tidy"),
         "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
@@ -73,6 +75,7 @@ TOOLS = {
     },
     "qmlformat": {
         "attr": attr.label(default = "//config:tool_qmlformat", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_qmlformat"),
         "engine": "split",
         "fallback": "=@dx_qt//:qmlformat",
         "kind": "setting",
@@ -81,6 +84,7 @@ TOOLS = {
     },
     "qmllint": {
         "attr": attr.label(default = "//config:tool_qmllint", allow_files = True, cfg = "exec"),
+        "config": attr.label(default = "//config:config_qmllint"),
         "engine": "split",
         "fallback": "=@dx_qt//:qmllint",
         "kind": "setting",

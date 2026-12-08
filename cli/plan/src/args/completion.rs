@@ -16,6 +16,7 @@ use super::grammar::option_at;
 use core::str;
 use dx_adopt::dependency_sets;
 use dx_path::bazel_package;
+use dx_process::rc;
 use dx_process_core::lifecycle;
 use dx_update::edit::UpdateSet;
 use std::env;
@@ -70,7 +71,7 @@ impl Request {
             .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
         let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
             .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
-        dx_process::rc::configure_real(&workspace);
+        rc::configure_real(&workspace);
         let startup = tokens
             .iter()
             .filter_map(|token| dx_process::validate_startup_option(token).ok())
@@ -335,12 +336,7 @@ fn query_expression(package: &str) -> String {
 }
 
 fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec {
-    query_spec_with(
-        dx_process::rc::current().startup_opts(),
-        workspace,
-        startup,
-        package,
-    )
+    query_spec_with(rc::current().startup_opts(), workspace, startup, package)
 }
 
 fn query_spec_with(

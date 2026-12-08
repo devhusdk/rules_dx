@@ -7,6 +7,7 @@ mod tests {
     use dx_adopt::preflight::RULES_DX_DEPS;
     use dx_adopt::user_patches;
     use dx_plan::resolve::QueryResult;
+    use dx_process::root_lock::CRATE_DIGEST_CHECK;
     use dx_testing::cli;
     use std::collections::HashMap;
     use std::fs;
@@ -185,7 +186,7 @@ mod tests {
 
     #[test]
     fn generate_check_fails_a_stale_module_lock_without_writing_it() {
-        const DIGEST: &str = dx_process::root_lock::CRATE_DIGEST_CHECK;
+        const DIGEST: &str = CRATE_DIGEST_CHECK;
         for (name, recorded, want, steps) in [
             (
                 "stale",
@@ -264,9 +265,8 @@ mod tests {
                 "{name}: {mods:?}"
             );
             assert_eq!(
-                mods.iter().any(|argv| argv
-                    .iter()
-                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
+                mods.iter()
+                    .any(|argv| argv.iter().any(|arg| arg == CRATE_DIGEST_CHECK)),
                 root_steps,
                 "{name}: {mods:?}"
             );
@@ -304,9 +304,8 @@ mod tests {
                 .filter(|argv| argv.iter().any(|arg| arg == "mod"))
                 .collect();
             assert_eq!(
-                mods.iter().any(|argv| argv
-                    .iter()
-                    .any(|arg| arg == dx_process::root_lock::CRATE_DIGEST_CHECK)),
+                mods.iter()
+                    .any(|argv| argv.iter().any(|arg| arg == CRATE_DIGEST_CHECK)),
                 digests,
                 "{name}: {mods:?}"
             );
@@ -1662,6 +1661,7 @@ use dx_plan::reports::plan_reports;
 use dx_plan::resolve::GraphCache;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_update::backend;
+use std::env;
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -1829,7 +1829,7 @@ fn root_lock(
     crate_inputs: bool,
 ) {
     use dx_process::root_lock::{
-        CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness,
+        CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness, crate_digests,
     };
     let head = dx_process::BazelHead::default().with_startup(request.bazel_head().startup);
     if !env.workspace.join(ROOT_LOCK).exists() {
@@ -1837,7 +1837,7 @@ fn root_lock(
     }
     let apply = request.applies();
     let digests_due = at_root || crate_inputs;
-    let check_digests = || dx_process::root_lock::crate_digests(env.runner, env.workspace, &head);
+    let check_digests = || crate_digests(env.runner, env.workspace, &head);
     let early_digests = (!apply && digests_due).then(check_digests);
     let digests_current = matches!(early_digests, Some(Ok(Freshness::Current)));
     if !apply && !digests_current {
@@ -2454,7 +2454,7 @@ fn clean_stamp(
         request.bazel_startup_options.join("\0"),
     ];
     key.push(
-        std::env::current_exe()
+        env::current_exe()
             .and_then(fs::metadata)
             .ok()
             .map_or_else(String::new, |meta| {

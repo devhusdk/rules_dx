@@ -1,6 +1,7 @@
 use core::fmt::{self, Write as _};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use super::rule_graph::is_graph_query;
 use super::{QueryResult, QueryRunner};
@@ -174,7 +175,7 @@ fn source_stamp(path: &Path) -> String {
     let nanos = meta
         .modified()
         .ok()
-        .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |age| age.as_nanos());
     format!("{} {nanos}", meta.len())
 }
@@ -189,7 +190,7 @@ fn input_digest(path: &Path) -> Option<String> {
     }
     let digest = dx_digest::sha256_hex(&load_graph::read_cached(path).ok()?);
     if let Ok(mut known) = DIGESTS.lock() {
-        known.insert(path.to_path_buf(), (stamp, digest.clone()));
+        let _unused = known.insert(path.to_path_buf(), (stamp, digest.clone()));
     }
     Some(digest)
 }

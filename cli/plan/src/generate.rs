@@ -155,7 +155,7 @@ impl ProjectedManifest {
     #[must_use]
     /// Whether the check is complete and proposes nothing.
     #[inline]
-    pub fn is_clean(&self) -> bool {
+    pub const fn is_clean(&self) -> bool {
         self.is_check
             && self.results_complete
             && self.files.is_empty()

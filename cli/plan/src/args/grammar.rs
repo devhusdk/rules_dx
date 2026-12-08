@@ -951,6 +951,7 @@ flag_group! {
 }
 
 flag_group! {
+    const
     /// Trim repository cache downloads unused for this many days (prune only; default 30; max 36500).
     DownloadAgeFlag, {
         #[arg(

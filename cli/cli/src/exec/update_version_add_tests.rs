@@ -49,8 +49,13 @@ fn check_mode_reports_pending_add_without_writing() {
 
 #[test]
 fn unsupported_selectors_do_not_write() {
-    let harness = Harness::new("update-add-unsupported");
+    let mut harness = Harness::new("update-add-unsupported");
     harness.write_source(".bazelversion", "9.2.0\n");
+    harness.write_source(
+        "commit.json",
+        "{\"sha\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"commit\": {\"message\": \"v4\"}}",
+    );
+    harness.edit_commit_json = Some(harness.workspace.join("commit.json").display().to_string());
     let (code, _, err) =
         harness.run(&["update", "github-actions:actions/checkout", "v4", "--apply"]);
     assert_eq!(code, 1i32, "{err}");

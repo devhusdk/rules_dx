@@ -4,7 +4,7 @@
       "clippy::missing_trait_methods": 2
     },
     "dx_plan": {
-      "clippy::absolute_paths": 39,
+      "clippy::absolute_paths": 37,
       "clippy::arithmetic_side_effects": 13,
       "clippy::as_conversions": 4,
       "clippy::cognitive_complexity": 2,
@@ -48,7 +48,7 @@
       "unused_results": 16
     },
     "dx_plan_test": {
-      "clippy::absolute_paths": 70,
+      "clippy::absolute_paths": 57,
       "clippy::arithmetic_side_effects": 22,
       "clippy::as_conversions": 31,
       "clippy::assertions_on_result_states": 13,
@@ -98,7 +98,7 @@
       "missing_debug_implementations": 6,
       "trivial_casts": 25,
       "unfulfilled_lint_expectations": 1,
-      "unused_qualifications": 30,
+      "unused_qualifications": 19,
       "unused_results": 50
     }
   },

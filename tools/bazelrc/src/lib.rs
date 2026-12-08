@@ -213,7 +213,7 @@ const JVM_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const WORKER_FLAGS: [Flag; 2] = [
+const WORKER_FLAGS: [Flag; 4] = [
     (
         "build:linux --worker_sandboxing",
         "On Linux, run persistent workers, such as the JVM checks, in a sandbox like other local actions.",
@@ -221,6 +221,14 @@ const WORKER_FLAGS: [Flag; 2] = [
     (
         "build:macos --worker_sandboxing",
         "On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.",
+    ),
+    (
+        "build:linux --experimental_worker_multiplex_sandboxing",
+        "On Linux, sandbox multiplexed workers too, since worker sandboxing leaves them out.",
+    ),
+    (
+        "build:macos --experimental_worker_multiplex_sandboxing",
+        "On macOS, sandbox multiplexed workers too.",
     ),
 ];
 
@@ -320,6 +328,21 @@ const RESOURCE_FLAGS: [Flag; 19] = [
     (
         "build --worker_max_instances=ScalacCheck=2",
         "Run at most two scalac check workers.",
+    ),
+];
+
+const SANDBOX_FLAGS: [Flag; 3] = [
+    (
+        "build:linux --experimental_inmemory_sandbox_stashes",
+        "On Linux, keep reusable sandboxes in server memory instead of on disk.",
+    ),
+    (
+        "build:macos --experimental_inmemory_sandbox_stashes",
+        "On macOS, keep reusable sandboxes in server memory instead of on disk.",
+    ),
+    (
+        "build:ci --noexperimental_inmemory_sandbox_stashes",
+        "Under --config=ci, keep sandboxes on disk, since a macOS runner has 7 GB of memory.",
     ),
 ];
 
@@ -438,7 +461,12 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
     ),
     (
         "Performance: build speed and the dx compilation configs.",
-        &[&BUILD_PROFILES, &OUTPUT_PATH_FLAGS, &CI_PERFORMANCE_FLAGS],
+        &[
+            &BUILD_PROFILES,
+            &SANDBOX_FLAGS,
+            &OUTPUT_PATH_FLAGS,
+            &CI_PERFORMANCE_FLAGS,
+        ],
     ),
     (
         "Resources: memory, CPU and cache limits for the host.",

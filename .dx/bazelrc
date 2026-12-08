@@ -111,6 +111,12 @@ build:linux --worker_sandboxing
 # On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.
 build:macos --worker_sandboxing
 
+# On Linux, sandbox multiplexed workers too, since worker sandboxing leaves them out.
+build:linux --experimental_worker_multiplex_sandboxing
+
+# On macOS, sandbox multiplexed workers too.
+build:macos --experimental_worker_multiplex_sandboxing
+
 # Opt out of aspect_tools_telemetry usage reports.
 common --repo_env=DO_NOT_TRACK=1
 
@@ -142,6 +148,15 @@ build:dx_build_release --host_compilation_mode=opt
 
 # The dx_toolchain config builds toolchains unoptimized.
 build:dx_toolchain --compilation_mode=fastbuild
+
+# On Linux, keep reusable sandboxes in server memory instead of on disk.
+build:linux --experimental_inmemory_sandbox_stashes
+
+# On macOS, keep reusable sandboxes in server memory instead of on disk.
+build:macos --experimental_inmemory_sandbox_stashes
+
+# Under --config=ci, keep sandboxes on disk, since a macOS runner has 7 GB of memory.
+build:ci --noexperimental_inmemory_sandbox_stashes
 
 # On Linux, drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.
 common:linux --experimental_output_paths=strip

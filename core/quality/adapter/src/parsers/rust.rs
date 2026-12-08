@@ -40,6 +40,38 @@ struct ClippySpan {
     line_start: u64,
     suggested_replacement: Option<String>,
     suggestion_applicability: Option<String>,
+    #[serde(default)]
+    text: Vec<SpanLine>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SpanLine {
+    text: String,
+}
+
+impl ClippySpan {
+    fn end(&self) -> TextPosition {
+        let line = self.text.last().map(|line| line.text.as_str());
+        eof_aware(self.line_end, self.column_end, line)
+    }
+
+    fn start(&self) -> TextPosition {
+        let line = self.text.first().map(|line| line.text.as_str());
+        eof_aware(self.line_start, self.column_start, line)
+    }
+}
+
+/// rustc counts the final newline as a column, so end-of-file is reported one column past it.
+fn eof_aware(line: u64, column: u64, source_line: Option<&str>) -> TextPosition {
+    let past_newline = source_line
+        .map(|text| crate::column_width(text, ColumnEncoding::Scalars).saturating_add(2));
+    if past_newline == Some(column) {
+        return TextPosition {
+            line: line.saturating_add(1),
+            column: 1,
+        };
+    }
+    TextPosition { line, column }
 }
 
 fn placed<'input>(files: &[&'input str], name: &str) -> Option<&'input str> {
@@ -158,14 +190,8 @@ fn parse_rust_diagnostics(
                 rule_id: diagnostic.code.map_or_else(String::new, |code| code.code),
                 message: diagnostic.message,
                 severity: clippy_level(tool, &diagnostic.level)?,
-                start: TextPosition {
-                    line: span.line_start,
-                    column: span.column_start,
-                },
-                end: Some(TextPosition {
-                    line: span.line_end,
-                    column: span.column_end,
-                }),
+                start: span.start(),
+                end: Some(span.end()),
                 suggestions,
                 encoding: ColumnEncoding::Scalars,
                 related,
@@ -198,16 +224,10 @@ fn related_location(span: &ClippySpan) -> Option<RelatedLocation> {
     if span.line_start == 0 || span.column_start == 0 {
         return None;
     }
-    let end = (span.line_end > 0 && span.column_end > 0).then_some(TextPosition {
-        line: span.line_end,
-        column: span.column_end,
-    });
+    let end = (span.line_end > 0 && span.column_end > 0).then(|| span.end());
     Some(RelatedLocation {
         file: span.file_name.clone(),
-        start: TextPosition {
-            line: span.line_start,
-            column: span.column_start,
-        },
+        start: span.start(),
         end,
     })
 }
@@ -428,6 +448,20 @@ mod tests {
         .expect_err("unplaced failure");
         assert!(err.to_string().contains("rustc"));
         assert!(err.to_string().contains("aborting due to"));
+    }
+
+    #[test]
+    fn clippy_maps_end_of_file_after_the_final_newline_to_the_next_line() {
+        let eof = concat!(
+            r#"{"$message_type": "diagnostic", "message": "missing documentation for the crate", "code": null, "level": "warning", "spans": [{"file_name": "/s/x.rs", "#,
+            r#""byte_start": 7, "byte_end": 7, "line_start": 1, "line_end": 1, "column_start": 8, "column_end": 8, "is_primary": true, "#,
+            r#""text": [{"text": "// abc", "highlight_start": 8, "highlight_end": 8}], "label": null, "#,
+            r#""suggested_replacement": null, "suggestion_applicability": null, "expansion": null}], "children": [], "rendered": null}"#
+        );
+        let findings = parse_clippy(eof.as_bytes(), Some(1i32), &["/s/x.rs"]).expect("parsed");
+        let at = TextPosition { line: 2, column: 1 };
+        assert_eq!(findings[0].finding.start, at);
+        assert_eq!(findings[0].finding.end, Some(at));
     }
 
     #[test]

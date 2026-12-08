@@ -1,1 +1,1 @@
-// Fixture proc-macro without a pipelined metadata build.
+//! Fixture proc-macro without a pipelined metadata build.

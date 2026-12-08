@@ -2737,6 +2737,7 @@ single_version_override(
         "//patches/rules_py:native_sdist_toolchain_env.patch",
         "//patches/rules_py:pinned_pbs_index.patch",
         "//patches/rules_py:sdist_build_paths.patch",
+        "//patches/rules_py:python_version_universal.patch",
     ],
     version = "2.0.0-alpha.11",
 )

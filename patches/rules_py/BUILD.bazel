@@ -9,6 +9,7 @@ exports_files([
     "native_sdist_toolchain_flags.patch",
     "pep517_msvc.patch",
     "pinned_pbs_index.patch",
+    "python_version_universal.patch",
     "pytest_rootdir.patch",
     "sdist_build_paths.patch",
     "uv_extensions_bzl.patch",

@@ -94,7 +94,6 @@ runs:
           fi
           echo "common --repo_contents_cache=$contents"
           echo "test --sandbox_writable_path=$nested"
-          echo "build --test_env=DX_NESTED_SHARED=$nested"
           echo "common --local_resources=memory=HOST_RAM*$memory"
         } >> user.bazelrc
     - name: Fit the 7 GB macOS arm64 runner

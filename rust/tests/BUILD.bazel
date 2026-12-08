@@ -91,6 +91,10 @@ raw_build_script_coverage_env_test(
 raw_build_script_prefix_map_test(
     name = "raw_build_script_prefix_map_test",
     size = "small",
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
     target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
 )
 

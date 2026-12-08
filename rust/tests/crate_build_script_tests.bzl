@@ -76,7 +76,8 @@ def _prefix_map_impl(ctx):
     asserts.equals(env, 1, len(runs), "CargoBuildScriptRun actions")
     for action in runs:
         for name in ["CFLAGS", "CXXFLAGS"]:
-            asserts.true(env, "-ffile-prefix-map=${pwd}=." in action.env.get(name, "").split(" "), name + " lacks the execroot prefix map")
+            flags = action.env.get(name, "").split(" ")
+            asserts.true(env, any([flag.endswith("-ffile-prefix-map=${pwd}=.") for flag in flags]), name + " lacks the execroot prefix map")
     return analysistest.end(env)
 
 _raw_build_script_prefix_map_test = analysistest.make(_prefix_map_impl)

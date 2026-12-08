@@ -1,4 +1,4 @@
-Upstream: none (not filed yet)
+Upstream: https://github.com/bazelbuild/rules_rust/pull/4545 (issue https://github.com/bazelbuild/rules_rust/issues/4544)
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl

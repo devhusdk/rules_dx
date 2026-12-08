@@ -12,7 +12,7 @@ use std::io::Read as _;
 #[cfg(unix)]
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 #[cfg(unix)]
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 
 #[cfg(unix)]
@@ -34,6 +34,20 @@ fn sleeper() -> Child {
 }
 
 #[cfg(unix)]
+fn reap_and_wait(dir: &Path, child: &mut Child) -> (Vec<Reaped>, ExitStatus) {
+    // An unreaped child stays a zombie and keeps its group alive until the reaper's grace expires.
+    // `wait` closes the child's stdin, which would end a shell blocked on it without a signal.
+    let stdin = child.stdin.take();
+    let outcome = thread::scope(|scope| {
+        let waiter = scope.spawn(|| child.wait().expect("child exits"));
+        let reaped = reap_in(dir);
+        (reaped, waiter.join().expect("waiter"))
+    });
+    drop(stdin);
+    outcome
+}
+
+#[cfg(unix)]
 #[test]
 fn a_lease_without_a_live_dx_stops_its_group() {
     let _fork = dx_testing::forking();
@@ -47,8 +61,7 @@ fn a_lease_without_a_live_dx_stops_its_group() {
         format!("{}\n", lease_line(pgid).expect("line")),
     )
     .expect("lease");
-    let reaped = reap_in(&dir);
-    drop(child.wait());
+    let (reaped, _status) = reap_and_wait(&dir, &mut child);
     assert_eq!(reaped, vec![Reaped { pid: 424_242, pgid }]);
     assert!(!group_alive(pgid));
     assert!(!dir.join("424242-0.lock").exists());
@@ -447,8 +460,7 @@ fn a_stop_is_written_to_the_reap_log() {
         format!("{}\n", lease_line(pgid).expect("line")),
     )
     .expect("lease");
-    let _unused: Vec<Reaped> = reap_in(&dir);
-    drop(child.wait());
+    let _unused = reap_and_wait(&dir, &mut child);
     let log = fs::read_to_string(dir.join("reaped.log")).expect("log");
     assert!(log.contains(&format!("stop reaper={}", process::id())));
     assert!(log.contains(&format!("pgid={pgid}")));
@@ -513,8 +525,7 @@ fn a_group_that_ignores_the_first_signal_is_killed() {
         format!("{}\n", lease_line(pgid).expect("line")),
     )
     .expect("lease");
-    let reaped = reap_in(&dir);
-    let status = child.wait().expect("reaped");
+    let (reaped, status) = reap_and_wait(&dir, &mut child);
     assert_eq!(reaped.len(), 1);
     assert_eq!(status.signal(), Some(9i32));
 }

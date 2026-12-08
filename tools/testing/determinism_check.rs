@@ -1,4 +1,5 @@
 //! Builds the given patterns twice in fresh output bases and fails when the exec logs differ.
+//! Lint validations and the clippy lint tests are not built: they write no output of the build under test.
 //! `diff <first> <second> [--top N]` instead names why the slowest cacheable spawns of the second log
 //! missed the cache, traces each changed input to its `origin:`, and sums the uncacheable spawns by
 //! mnemonic.
@@ -198,6 +199,8 @@ fn build_argv(bazel: &str, out: &Path, name: &str, patterns: &[String]) -> Vec<S
         "--disk_cache=".to_owned(),
         "--remote_cache=".to_owned(),
         "--experimental_remote_downloader=".to_owned(),
+        "--norun_validations".to_owned(),
+        "--build_tag_filters=-dx-clippy-lint".to_owned(),
         "--noshow_progress".to_owned(),
         format!("--execution_log_compact_file={shown}/{name}.log"),
     ];
@@ -498,6 +501,8 @@ mod tests {
                 "--disk_cache=",
                 "--remote_cache=",
                 "--experimental_remote_downloader=",
+                "--norun_validations",
+                "--build_tag_filters=-dx-clippy-lint",
                 "--noshow_progress",
                 "--execution_log_compact_file=/o/first.log",
                 "--platforms=//p:x",

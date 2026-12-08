@@ -6,17 +6,15 @@ load("//lua/private:providers.bzl", "LuaInfo")
 
 TOOLS = {
     "luals": {
-        "attr": attr.label(default = "//config:tool_luals", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_luals"),
         "engine": "split",
-        "fallback": "=@rules_dx//lua/private/tools:luals",
+        "fallback": "@rules_dx//lua/private/tools:luals",
         "kind": "setting",
         "resources": "heavy",
         "shard": "lua",
         "split_typecheck": True,
     },
     "selene": {
-        "attr": attr.label(default = "//config:tool_selene", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_selene"),
         "engine": "split",
         "kind": "executable",
@@ -24,7 +22,6 @@ TOOLS = {
         "shard": "lua",
     },
     "stylua": {
-        "attr": attr.label(default = "//config:tool_stylua", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_stylua"),
         "engine": "split",
         "kind": "file",

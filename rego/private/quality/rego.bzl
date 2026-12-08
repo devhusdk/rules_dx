@@ -5,7 +5,6 @@ load("//rego/private:providers.bzl", "RegoInfo")
 
 TOOLS = {
     "opa": {
-        "attr": attr.label(default = "//config:tool_opa", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "kind": "file",
         "resources": "light",
@@ -13,7 +12,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "regal": {
-        "attr": attr.label(default = "//config:tool_regal", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_regal"),
         "env": [["REGAL_DISABLE_VERSION_CHECK", "1"]],
         "engine": "split",

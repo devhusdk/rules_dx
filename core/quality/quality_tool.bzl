@@ -1,0 +1,41 @@
+"""Names the tool a --@rules_dx//config:tool_<name> flag runs, built for the execution platform."""
+
+visibility("public")
+
+DxQualityToolInfo = provider(
+    doc = "A quality tool a tool flag names.",
+    fields = {"binary": "The tool target, configured for the execution platform."},
+)
+
+def _dx_quality_tool_impl(ctx):
+    return [DxQualityToolInfo(binary = ctx.attr.binary)]
+
+dx_quality_tool = rule(
+    implementation = _dx_quality_tool_impl,
+    attrs = {
+        "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
+    },
+    doc = "Wraps a tool so a --@rules_dx//config:tool_<name> flag can name it.",
+)
+
+def quality_tool_binary(flag_target, tool):
+    """Returns the execution-platform tool target the tool_<tool> flag names; an incompatible wrapper, which has no files, stands for itself."""
+    if DxQualityToolInfo not in flag_target and flag_target[DefaultInfo].files.to_list():
+        fail("--@rules_dx//config:tool_" + tool + " names " + str(flag_target.label) + ", which is not a dx_quality_tool; wrap it: dx_quality_tool(name = ..., binary = \"" + str(flag_target.label) + "\") from @rules_dx//core/quality:quality_tool.bzl")
+    return flag_target[DxQualityToolInfo].binary if DxQualityToolInfo in flag_target else flag_target
+
+def quality_tool_single_file(flag_target, tool):
+    """Returns the one file the tool_<tool> flag's tool produces, or fails naming the flag."""
+    binary = quality_tool_binary(flag_target, tool)
+    files = binary[DefaultInfo].files.to_list()
+    if len(files) != 1:
+        fail("--@rules_dx//config:tool_" + tool + ": '" + str(binary.label) + "' must produce a single file")
+    return files[0]
+
+def quality_tool_executable(flag_target, tool):
+    """Returns the FilesToRunProvider of the tool_<tool> flag's tool, or fails naming the flag."""
+    binary = quality_tool_binary(flag_target, tool)
+    ftr = binary[DefaultInfo].files_to_run
+    if ftr == None or ftr.executable == None:
+        fail("--@rules_dx//config:tool_" + tool + ": '" + str(binary.label) + "' must be an executable target")
+    return ftr

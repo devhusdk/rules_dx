@@ -8,6 +8,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "biome_config", "buildifier_config", "eslint_config", "pmd_config", "ruff_config", "rustfmt_config", "scalafix_config", "scalafmt_config", "vale_config")
 load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//java:defs.bzl", "java_library")
@@ -27,6 +28,7 @@ load(":real_typecheck_subject.bzl", "real_typecheck_subject")
 load(":real_typecheck_tests.bzl", "real_typecheck_fixture_tests")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
+load(":test_configs.bzl", "QUALITY_TOOL_WRAPPERS")
 load(":test_configs_test.bzl", "quality_requirements_test", "test_configs_test")
 load(
     ":tool_override_tests.bzl",
@@ -1081,6 +1083,14 @@ filegroup(
     name = "no_ruff",
     srcs = [],
 )
+
+[
+    dx_quality_tool(
+        name = name,
+        binary = binary,
+    )
+    for name, binary in QUALITY_TOOL_WRAPPERS.items()
+]
 
 tool_override_subject(
     name = "tool_override_default_subject",

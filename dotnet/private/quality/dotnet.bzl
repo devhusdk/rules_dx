@@ -10,7 +10,6 @@ load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
 
 TOOLS = {
     "csharpier": {
-        "attr": attr.label(default = "//config:tool_csharpier", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_csharpier"),
         "engine": "split",
         "kind": "executable",
@@ -18,14 +17,12 @@ TOOLS = {
         "shard": "dotnet",
     },
     "fantomas": {
-        "attr": attr.label(default = "//config:tool_fantomas", cfg = "exec", executable = True),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "dotnet",
     },
     "fsharplint": {
-        "attr": attr.label(default = "//config:tool_fsharplint", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_fsharplint"),
         "engine": "split",
         "kind": "executable",

@@ -2,12 +2,14 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core/quality:default_policy.bzl", "default_workspace_policy")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
+load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
+load(":tool_flag.bzl", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -536,692 +538,586 @@ filegroup(
     srcs = [],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_ruff",
-    build_setting_default = TOOL_DEFAULTS["tool_ruff"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_ruff"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_pydoclint",
-    build_setting_default = TOOL_DEFAULTS["tool_pydoclint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_pydoclint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_ty",
-    build_setting_default = TOOL_DEFAULTS["tool_ty"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_ty"],
 )
 
 dx_unavailable_tool(
-    name = "off_tool",
+    name = "off_tool_stub",
     message = "this quality tool is off in .dx/bazelrc; run dx generate after you turn it on",
     tool = "off_tool",
 )
 
-label_flag(
+dx_quality_tool(
+    name = "off_tool",
+    binary = ":off_tool_stub",
+)
+
+quality_tool_flag(
     name = "tool_hlint",
-    build_setting_default = TOOL_DEFAULTS["tool_hlint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_hlint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_weeder",
-    build_setting_default = TOOL_DEFAULTS["tool_weeder"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_weeder"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_jet",
-    build_setting_default = TOOL_DEFAULTS["tool_jet"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_jet"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_julialint",
-    build_setting_default = TOOL_DEFAULTS["tool_julialint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_julialint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_luals",
-    build_setting_default = TOOL_DEFAULTS["tool_luals"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_luals"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_nixfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_nixfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_nixfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_ormolu",
-    build_setting_default = TOOL_DEFAULTS["tool_ormolu"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_ormolu"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_pkl",
-    build_setting_default = TOOL_DEFAULTS["tool_pkl"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_pkl"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_sorbet",
-    build_setting_default = TOOL_DEFAULTS["tool_sorbet"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_sorbet"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_stylua",
-    build_setting_default = TOOL_DEFAULTS["tool_stylua"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_stylua"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_gersemi",
-    build_setting_default = TOOL_DEFAULTS["tool_gersemi"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_gersemi"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_opa",
-    build_setting_default = TOOL_DEFAULTS["tool_opa"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_opa"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_regal",
-    build_setting_default = TOOL_DEFAULTS["tool_regal"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_regal"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_actionlint",
-    build_setting_default = TOOL_DEFAULTS["tool_actionlint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_actionlint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_buildifier",
-    build_setting_default = TOOL_DEFAULTS["tool_buildifier"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_buildifier"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_lychee",
-    build_setting_default = TOOL_DEFAULTS["tool_lychee"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_lychee"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_markdown_check",
-    build_setting_default = TOOL_DEFAULTS["tool_markdown_check"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_markdown_check"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_notebook_outputs",
-    build_setting_default = TOOL_DEFAULTS["tool_notebook_outputs"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_notebook_outputs"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_shellcheck",
-    build_setting_default = TOOL_DEFAULTS["tool_shellcheck"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_shellcheck"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_taplo",
-    build_setting_default = TOOL_DEFAULTS["tool_taplo"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_taplo"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_tombi",
-    build_setting_default = TOOL_DEFAULTS["tool_tombi"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_tombi"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_zizmor",
-    build_setting_default = TOOL_DEFAULTS["tool_zizmor"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_zizmor"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_hadolint",
-    build_setting_default = TOOL_DEFAULTS["tool_hadolint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_hadolint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_container_structure_test",
-    build_setting_default = TOOL_DEFAULTS["tool_container_structure_test"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_container_structure_test"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_trivy",
-    build_setting_default = TOOL_DEFAULTS["tool_trivy"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_trivy"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_helm",
-    build_setting_default = TOOL_DEFAULTS["tool_helm"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_helm"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_kubeconform",
-    build_setting_default = TOOL_DEFAULTS["tool_kubeconform"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_kubeconform"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_gofumpt",
-    build_setting_default = TOOL_DEFAULTS["tool_gofumpt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_gofumpt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_modfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_modfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_modfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_govet",
-    build_setting_default = TOOL_DEFAULTS["tool_govet"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_govet"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_errcheck",
-    build_setting_default = TOOL_DEFAULTS["tool_errcheck"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_errcheck"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_staticcheck",
-    build_setting_default = TOOL_DEFAULTS["tool_staticcheck"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_staticcheck"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_gotype",
-    build_setting_default = TOOL_DEFAULTS["tool_gotype"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_gotype"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_capnp",
-    build_setting_default = TOOL_DEFAULTS["tool_capnp"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_capnp"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_flatc",
-    build_setting_default = TOOL_DEFAULTS["tool_flatc"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_flatc"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_thrift",
-    build_setting_default = TOOL_DEFAULTS["tool_thrift"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_thrift"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_avro",
-    build_setting_default = TOOL_DEFAULTS["tool_avro"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_avro"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_terraform",
-    build_setting_default = TOOL_DEFAULTS["tool_terraform"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_terraform"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_credo",
-    build_setting_default = TOOL_DEFAULTS["tool_credo"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_credo"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_dialyzer",
-    build_setting_default = TOOL_DEFAULTS["tool_dialyzer"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_dialyzer"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_elvis",
-    build_setting_default = TOOL_DEFAULTS["tool_elvis"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_elvis"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_erlfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_erlfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_erlfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_mix_format",
-    build_setting_default = TOOL_DEFAULTS["tool_mix_format"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_mix_format"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_qmlformat",
-    build_setting_default = TOOL_DEFAULTS["tool_qmlformat"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_qmlformat"],
 )
 
 filegroup(name = "no_qmlformat")
 
-label_flag(
+quality_tool_flag(
     name = "tool_qmllint",
-    build_setting_default = TOOL_DEFAULTS["tool_qmllint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_qmllint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_swift_format",
-    build_setting_default = TOOL_DEFAULTS["tool_swift_format"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_swift_format"],
 )
 
 filegroup(name = "no_swift_format")
 
-label_flag(
+quality_tool_flag(
     name = "tool_swift_lint",
-    build_setting_default = TOOL_DEFAULTS["tool_swift_lint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_swift_lint"],
 )
 
 filegroup(name = "no_swift_lint")
 
-label_flag(
+quality_tool_flag(
     name = "tool_zig_ast_check",
-    build_setting_default = TOOL_DEFAULTS["tool_zig_ast_check"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_zig_ast_check"],
 )
 
 filegroup(name = "no_zig_ast_check")
 
-label_flag(
+quality_tool_flag(
     name = "tool_zig_fmt",
-    build_setting_default = TOOL_DEFAULTS["tool_zig_fmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_zig_fmt"],
 )
 
 filegroup(name = "no_zig_fmt")
 
-label_flag(
+quality_tool_flag(
     name = "tool_dart",
-    build_setting_default = TOOL_DEFAULTS["tool_dart"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_dart"],
 )
 
 filegroup(name = "no_dart")
 
-label_flag(
+quality_tool_flag(
     name = "tool_phpcs",
-    build_setting_default = TOOL_DEFAULTS["tool_phpcs"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_phpcs"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_phpstan",
-    build_setting_default = TOOL_DEFAULTS["tool_phpstan"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_phpstan"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_perlcritic",
-    build_setting_default = TOOL_DEFAULTS["tool_perlcritic"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_perlcritic"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_perltidy",
-    build_setting_default = TOOL_DEFAULTS["tool_perltidy"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_perltidy"],
 )
 
 filegroup(name = "no_perltidy")
 
-label_flag(
+quality_tool_flag(
     name = "tool_julia_format",
-    build_setting_default = TOOL_DEFAULTS["tool_julia_format"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_julia_format"],
 )
 
 filegroup(name = "no_julia_format")
 
-label_flag(
+quality_tool_flag(
     name = "tool_ansible_lint",
-    build_setting_default = TOOL_DEFAULTS["tool_ansible_lint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_ansible_lint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_bicep",
-    build_setting_default = TOOL_DEFAULTS["tool_bicep"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_bicep"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_biome",
-    build_setting_default = TOOL_DEFAULTS["tool_biome"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_biome"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_buf",
-    build_setting_default = TOOL_DEFAULTS["tool_buf"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_buf"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_cfn_lint",
-    build_setting_default = TOOL_DEFAULTS["tool_cfn_lint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_cfn_lint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_checkmake",
-    build_setting_default = TOOL_DEFAULTS["tool_checkmake"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_checkmake"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_chktex",
-    build_setting_default = TOOL_DEFAULTS["tool_chktex"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_chktex"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_clang_format",
-    build_setting_default = TOOL_DEFAULTS["tool_clang_format"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_clang_format"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_cmakelint",
-    build_setting_default = TOOL_DEFAULTS["tool_cmakelint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_cmakelint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_csharpier",
-    build_setting_default = TOOL_DEFAULTS["tool_csharpier"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_csharpier"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_cue",
-    build_setting_default = TOOL_DEFAULTS["tool_cue"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_cue"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_deadnix",
-    build_setting_default = TOOL_DEFAULTS["tool_deadnix"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_deadnix"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_detekt",
-    build_setting_default = TOOL_DEFAULTS["tool_detekt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_detekt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_djlint",
-    build_setting_default = TOOL_DEFAULTS["tool_djlint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_djlint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_docstrfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_docstrfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_docstrfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_dscanner",
-    build_setting_default = TOOL_DEFAULTS["tool_dscanner"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_dscanner"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_eslint",
-    build_setting_default = TOOL_DEFAULTS["tool_eslint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_eslint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_fantomas",
-    build_setting_default = TOOL_DEFAULTS["tool_fantomas"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_fantomas"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_fortitude",
-    build_setting_default = TOOL_DEFAULTS["tool_fortitude"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_fortitude"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_fsharplint",
-    build_setting_default = TOOL_DEFAULTS["tool_fsharplint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_fsharplint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_google_java_format",
-    build_setting_default = TOOL_DEFAULTS["tool_google_java_format"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_google_java_format"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_gplint",
-    build_setting_default = TOOL_DEFAULTS["tool_gplint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_gplint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_graphql_eslint",
-    build_setting_default = TOOL_DEFAULTS["tool_graphql_eslint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_graphql_eslint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_jsonnet_lint",
-    build_setting_default = TOOL_DEFAULTS["tool_jsonnet_lint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_jsonnet_lint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_jsonnetfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_jsonnetfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_jsonnetfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_keep_sorted",
-    build_setting_default = TOOL_DEFAULTS["tool_keep_sorted"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_keep_sorted"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_ktfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_ktfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_ktfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_latexindent",
-    build_setting_default = TOOL_DEFAULTS["tool_latexindent"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_latexindent"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_mbake",
-    build_setting_default = TOOL_DEFAULTS["tool_mbake"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_mbake"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_pkl_lsp",
-    build_setting_default = TOOL_DEFAULTS["tool_pkl_lsp"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_pkl_lsp"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_pmd",
-    build_setting_default = TOOL_DEFAULTS["tool_pmd"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_pmd"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_prettier",
-    build_setting_default = TOOL_DEFAULTS["tool_prettier"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_prettier"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_psscriptanalyzer",
-    build_setting_default = TOOL_DEFAULTS["tool_psscriptanalyzer"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_psscriptanalyzer"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_redocly",
-    build_setting_default = TOOL_DEFAULTS["tool_redocly"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_redocly"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_remark",
-    build_setting_default = TOOL_DEFAULTS["tool_remark"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_remark"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_rubocop",
-    build_setting_default = TOOL_DEFAULTS["tool_rubocop"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_rubocop"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_scalafix",
-    build_setting_default = TOOL_DEFAULTS["tool_scalafix"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_scalafix"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_scalafmt",
-    build_setting_default = TOOL_DEFAULTS["tool_scalafmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_scalafmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_selene",
-    build_setting_default = TOOL_DEFAULTS["tool_selene"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_selene"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_shfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_shfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_shfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_spotbugs",
-    build_setting_default = TOOL_DEFAULTS["tool_spotbugs"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_spotbugs"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_sqlfluff",
-    build_setting_default = TOOL_DEFAULTS["tool_sqlfluff"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_sqlfluff"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_stylelint",
-    build_setting_default = TOOL_DEFAULTS["tool_stylelint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_stylelint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_tflint",
-    build_setting_default = TOOL_DEFAULTS["tool_tflint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_tflint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_tinymist",
-    build_setting_default = TOOL_DEFAULTS["tool_tinymist"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_tinymist"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_topiary",
-    build_setting_default = TOOL_DEFAULTS["tool_topiary"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_topiary"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_typos",
-    build_setting_default = TOOL_DEFAULTS["tool_typos"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_typos"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_typstyle",
-    build_setting_default = TOOL_DEFAULTS["tool_typstyle"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_typstyle"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_vale",
-    build_setting_default = TOOL_DEFAULTS["tool_vale"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_vale"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_xml_check",
-    build_setting_default = TOOL_DEFAULTS["tool_xml_check"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_xml_check"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_yamlfmt",
-    build_setting_default = TOOL_DEFAULTS["tool_yamlfmt"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_yamlfmt"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_yamllint",
-    build_setting_default = TOOL_DEFAULTS["tool_yamllint"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_yamllint"],
 )
 
-label_flag(
+quality_tool_flag(
     name = "tool_zanuda",
-    build_setting_default = TOOL_DEFAULTS["tool_zanuda"],
-    scope = "universal",
+    binary = TOOL_DEFAULTS["tool_zanuda"],
 )
 
 alias(
@@ -1328,6 +1224,7 @@ real_source_target(
         "settings_tests.bzl",
         "subject.bzl",
         "tool_defaults.bzl",
+        "tool_flag.bzl",
     ],
     tags = ["corpus"],
 )

@@ -223,15 +223,27 @@ The `Not on` column lists platforms where the tool does not run. Empty means all
 
 ### Override a tool
 
-Every tool runs from a managed executable. To use your own build, pass its target after `--`. The tool ID stays the same, so findings read the same.
+Every tool runs from a managed executable. To use your own build, wrap it in a `dx_quality_tool` and pass that target after `--`. The tool ID stays the same, so findings read the same.
+
+```starlark
+# tools/BUILD.bazel
+load("@rules_dx//core/quality:quality_tool.bzl", "dx_quality_tool")
+
+dx_quality_tool(
+    name = "my_tool",
+    binary = ":my_tool_bin",
+)
+```
 
 ```sh
 dx lint -- --@rules_dx//config:tool_<name>=//tools:my_tool
 ```
 
+A flag that names any other target fails analysis and says how to wrap it.
+
 Tools with an override flag: `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `gofumpt`, `gotype`, `qmlformat`, `qmllint`, `julia_format`, `zig_ast_check`, `zig_fmt`, `swift_format`, `swift_lint`, `dart`, `perlcritic`, `perltidy`, `erlfmt`, `elvis`, `dialyzer`, `jet`, `julialint`, `luals`, `phpcs`, `phpstan`, `sorbet`, `mix_format`, `credo`, `ormolu`, `nixfmt`, `flatc`.
 
-The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and `nixfmt` alternates must be a single executable file. The others must be executable targets. Anything else fails analysis with the tool named.
+The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and `nixfmt` binaries must be a single executable file. The others must be executable targets. Anything else fails analysis with the tool named.
 
 ### Native languages
 

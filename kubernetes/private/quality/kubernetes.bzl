@@ -1,12 +1,12 @@
 """Kubernetes real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
 TOOLS = {
     "helm": {
-        "attr": attr.label(default = "//config:tool_helm", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_kubeconform"),
         "engine": "split",
         "kind": "file",
@@ -14,7 +14,6 @@ TOOLS = {
         "shard": "kubernetes",
     },
     "kubeconform": {
-        "attr": attr.label(default = "//config:tool_kubeconform", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_kubeconform"),
         "engine": "split",
         "kind": "file",
@@ -23,7 +22,7 @@ TOOLS = {
         "shard": "kubernetes",
     },
     "trivy_config": {
-        "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
+        "flag": "trivy",
         "classes": ["helm", "kubernetes"],
         "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",
@@ -67,7 +66,7 @@ def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
     tool_files = []
     inputs = []
     stage(tool_files, inputs, "dx-helm/context.json", context)
-    inputs.append(ctx.file._kubeconform)
+    inputs.append(quality_tool_single_file(ctx.attr._kubeconform, "kubeconform"))
     pairs = []
     if HelmChartInfo in target:
         for f in target[HelmChartInfo].subcharts:
@@ -79,7 +78,7 @@ def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
         tool_files = tool_files,
         inputs = inputs,
         resolve_pairs = pairs,
-        options = {"path_tools": [("kubeconform", ctx.file._kubeconform)]},
+        options = {"path_tools": [("kubeconform", quality_tool_single_file(ctx.attr._kubeconform, "kubeconform"))]},
     )
 
 def _trivy_hook(target, ctx, _resolved, _capability, what, _shared):

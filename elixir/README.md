@@ -103,7 +103,7 @@ dx format
 dx format --apply
 ```
 
-To use another `mix format` binary, pass its label to
+To use another `mix format` binary, wrap it in a `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_mix_format`.
 
 ### Linting
@@ -118,7 +118,7 @@ To use another `mix format` binary, pass its label to
   supported.
 - The compiler still checks types and warnings.
 
-To use another Credo binary, pass its label to
+To use another Credo binary, wrap it in a `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_credo`.
 
 ### Type checking
@@ -133,7 +133,7 @@ compiler does not.
 - Each finding is a warning named `dialyzer/<rule>`.
 - Silence one with `@dialyzer {:nowarn_function, name: arity}`.
 
-To use another dialyzer, pass its label to
+To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_dialyzer`. Erlang uses the same flag.
 
 ## Coverage

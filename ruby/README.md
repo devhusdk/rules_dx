@@ -113,7 +113,7 @@ so it needs no Ruby. Select `sorbet` in a `ruby` family.
 - Sorbet does not read gems. A constant from a gem needs an RBI in a dep,
   for example from tapioca, or a `# typed: ignore` on the file.
 - Sorbet has no Windows build, so the check does not run on Windows.
-- `--@rules_dx//config:tool_sorbet` takes the label of another Sorbet.
+- `--@rules_dx//config:tool_sorbet` takes a `dx_quality_tool` of another Sorbet.
 
 ## Coverage
 

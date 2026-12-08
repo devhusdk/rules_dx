@@ -5,7 +5,6 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_ma
 
 TOOLS = {
     "swift_format": {
-        "attr": attr.label(default = "//config:tool_swift_format", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_swift_format"),
         "engine": "split",
         "kind": "setting",
@@ -14,7 +13,6 @@ TOOLS = {
         "target_tool": True,
     },
     "swift_lint": {
-        "attr": attr.label(default = "//config:tool_swift_lint", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_swift_lint"),
         "engine": "split",
         "kind": "setting",

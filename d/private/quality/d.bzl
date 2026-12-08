@@ -5,7 +5,6 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_ma
 
 TOOLS = {
     "dscanner": {
-        "attr": attr.label(default = "//config:tool_dscanner", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_dscanner"),
         "engine": "split",
         "kind": "file",

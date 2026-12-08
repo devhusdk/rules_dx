@@ -2,11 +2,11 @@
 
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
 TOOLS = {
     "bicep": {
-        "attr": attr.label(default = "//config:tool_bicep", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_bicep"),
         "engine": "split",
         "kind": "file",
@@ -14,7 +14,7 @@ TOOLS = {
         "shard": "bicep",
     },
     "trivy_config": {
-        "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
+        "flag": "trivy",
         "classes": ["bicep"],
         "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",
@@ -55,9 +55,9 @@ def _trivy_hook(target, ctx, resolved, capability, what, shared):
         return context
     return real_context(
         tool_files = context.tool_files,
-        inputs = context.inputs + [ctx.file._bicep],
+        inputs = context.inputs + [quality_tool_single_file(ctx.attr._bicep, "bicep")],
         resolve_lists = context.resolve_lists,
-        options = {"path_tools": [("bicep", ctx.file._bicep)]},
+        options = {"path_tools": [("bicep", quality_tool_single_file(ctx.attr._bicep, "bicep"))]},
     )
 
 HOOK_ORDER = ["bicep", "trivy_config"]

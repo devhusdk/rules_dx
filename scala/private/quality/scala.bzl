@@ -17,7 +17,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "scalafix": {
-        "attr": attr.label(default = "//config:tool_scalafix", cfg = "exec", executable = True),
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_scalafix"),
         "engine": "split",
@@ -26,7 +25,6 @@ TOOLS = {
         "shard": "scala",
     },
     "scalafmt": {
-        "attr": attr.label(default = "//config:tool_scalafmt", allow_single_file = True, cfg = "exec"),
         "capabilities": ["format"],
         "config": real_config_flag("//config:config_scalafmt"),
         "engine": "split",

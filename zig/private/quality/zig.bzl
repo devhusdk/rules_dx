@@ -12,7 +12,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "zig_ast_check": {
-        "attr": attr.label(default = "//config:tool_zig_ast_check", allow_files = True, cfg = "exec"),
         "engine": "split",
         "kind": "setting",
         "resources": "light",
@@ -20,7 +19,6 @@ TOOLS = {
         "target_tool": True,
     },
     "zig_fmt": {
-        "attr": attr.label(default = "//config:tool_zig_fmt", allow_files = True, cfg = "exec"),
         "engine": "split",
         "kind": "setting",
         "resources": "light",

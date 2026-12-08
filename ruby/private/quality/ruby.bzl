@@ -6,16 +6,14 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_co
 
 TOOLS = {
     "sorbet": {
-        "attr": attr.label(default = "//config:tool_sorbet", allow_files = True, cfg = "exec"),
         "engine": "split",
-        "fallback": "=@rules_dx//ruby/private/tools:sorbet",
+        "fallback": "@rules_dx//ruby/private/tools:sorbet",
         "kind": "setting",
         "resources": "heavy",
         "shard": "ruby",
         "split_typecheck": True,
     },
     "rubocop": {
-        "attr": attr.label(default = "//config:tool_rubocop", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_rubocop"),
         "engine": "split",
         "kind": "executable",

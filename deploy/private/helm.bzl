@@ -1,6 +1,7 @@
 """Local-first Helm chart publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
 load(":deployment.bzl", "deployment")
@@ -20,7 +21,7 @@ def _helm_config_impl(ctx):
         files.append({"path": rloc[len(prefix):], "rloc": rloc})
     if "Chart.yaml" not in [f["path"] for f in files]:
         fail("helm_chart_deploy " + str(ctx.label) + ": chart " + str(label) + " has no Chart.yaml")
-    helm = ctx.file.helm
+    helm = quality_tool_single_file(ctx.attr.helm, "helm")
     return deploy_config(
         ctx,
         "helm_chart",
@@ -46,9 +47,7 @@ _helm_config = rule(
         ),
         "deploy_name": attr.string(doc = "Deploy target name.", mandatory = True),
         "helm": attr.label(
-            doc = "Pinned helm executable.",
-            allow_single_file = True,
-            cfg = "exec",
+            doc = "The dx_quality_tool naming the pinned helm executable.",
             mandatory = True,
         ),
         "registry": attr.string(doc = "OCI registry host plus optional path.", mandatory = True),

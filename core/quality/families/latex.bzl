@@ -6,16 +6,14 @@ visibility("public")
 
 TOOLS = {
     "latexindent": {
-        "attr": attr.label(default = "//config:tool_latexindent", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_latexindent"),
         "engine": "split",
-        "fallback": "=<label of a latexindent executable>",
+        "fallback": "a latexindent executable",
         "kind": "file",
         "resources": "light",
         "shard": "latex",
     },
     "chktex": {
-        "attr": attr.label(default = "//config:tool_chktex", allow_single_file = True, cfg = "exec"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

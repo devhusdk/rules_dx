@@ -121,7 +121,7 @@ pub(crate) fn run(
         io::Error::new(
             error.kind(),
             format!(
-                "the opa binary {} is missing from the runfiles; set //config:tool_opa to a target-platform opa: {error}",
+                "the opa binary {} is missing from the runfiles: {error}",
                 descriptor.opa
             ),
         )

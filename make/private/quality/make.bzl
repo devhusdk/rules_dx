@@ -4,7 +4,6 @@ load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_ma
 
 TOOLS = {
     "checkmake": {
-        "attr": attr.label(default = "//config:tool_checkmake", allow_single_file = True, cfg = "exec"),
         "config": real_config_flag("//config:config_checkmake"),
         "engine": "split",
         "kind": "file",
@@ -12,7 +11,6 @@ TOOLS = {
         "shard": "make",
     },
     "mbake": {
-        "attr": attr.label(default = "//config:tool_mbake", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_mbake"),
         "engine": "split",
         "kind": "executable",

@@ -105,6 +105,6 @@ fn names_the_missing_opa() {
     fs::write(dir.join("tool.runfiles_manifest"), manifest).unwrap();
     let error = run(&exe, "_main/desc", &[], None, &dir.join("scratch")).unwrap_err();
     let text = error.to_string();
-    assert!(text.contains("//config:tool_opa"), "{text}");
+    assert!(text.contains("is missing from the runfiles"), "{text}");
     assert!(text.contains("_main/opa"), "{text}");
 }

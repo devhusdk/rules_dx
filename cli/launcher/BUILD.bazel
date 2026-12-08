@@ -109,7 +109,7 @@ off_tool_stub_test(
     name = "off_tool_stub_test",
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
-    target_under_test = "//config:off_tool",
+    target_under_test = "//config:off_tool_stub",
 )
 
 real_source_target(

@@ -7,9 +7,8 @@ visibility("public")
 
 TOOLS = {
     "pkl": {
-        "attr": attr.label(default = "//config:tool_pkl", allow_files = True, cfg = "exec"),
         "engine": "split",
-        "fallback": "=<label of a pkl executable>",
+        "fallback": "a pkl executable",
         "kind": "file",
         "reads_sources": True,
         "resources": "medium",

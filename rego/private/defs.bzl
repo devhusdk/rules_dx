@@ -1,5 +1,6 @@
 """Rego source ownership for dx quality."""
 
+load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
@@ -84,7 +85,7 @@ _REGO_TEST_ATTRS = {
     "srcs": attr.label_list(allow_files = [".rego"], mandatory = True, doc = "Rego test files."),
     "data": attr.label_list(allow_files = [".json", ".yaml", ".yml"], doc = "Data files loaded with the Rego files."),
     "deps": attr.label_list(providers = [RegoInfo], doc = "Rego libraries the tests import."),
-    "_opa": attr.label(default = "//config:tool_opa", allow_single_file = True, cfg = "target"),
+    "_opa": attr.label(default = Label(TOOL_DEFAULTS["tool_opa"]), allow_single_file = True, cfg = "target"),
     "_launcher": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition),
     "_windows_os": attr.label(default = "@platforms//os:windows"),
 }

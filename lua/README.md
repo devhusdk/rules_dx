@@ -212,7 +212,7 @@ Linux x86_64 only.
   globals or diagnostics.
 - dx always sets the runtime version, the library, `libraryFiles` and the
   output paths.
-- `--@rules_dx//config:tool_luals` takes the label of another
+- `--@rules_dx//config:tool_luals` takes a `dx_quality_tool` of another
   `lua-language-server`.
 
 ## Coverage

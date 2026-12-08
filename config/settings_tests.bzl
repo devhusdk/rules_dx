@@ -6,7 +6,6 @@ load("//core/quality:policy.bzl", "CAPABILITIES")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs", "config_tool_ids")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_scala")
-load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
 visibility("private")
 
@@ -53,17 +52,11 @@ def tool_flag_scope_tests(name):
         for rule_name, rule in native.existing_rules().items()
         if rule["kind"] == "label_flag" and rule_name.startswith("tool_") and rule.get("scope") != "universal"
     ])
-    defaults = {
-        rule_name: rule.get("build_setting_default")
-        for rule_name, rule in native.existing_rules().items()
-        if rule["kind"] == "label_flag" and rule_name.startswith("tool_")
-    }
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
             expect_equal("tool_flags_without_universal_scope", unscoped, []),
-            expect_equal("tool_flags_match_tool_defaults", {k: str(Label(v)) for k, v in defaults.items()}, {k: str(Label(v)) for k, v in TOOL_DEFAULTS.items()}),
         ],
     )
 

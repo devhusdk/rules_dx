@@ -8,7 +8,6 @@ load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 
 TOOLS = {
     "dart": {
-        "attr": attr.label(default = "//config:tool_dart", allow_files = True, cfg = "exec"),
         "config": real_config_flag("//config:config_dart"),
         "engine": "split",
         "kind": "setting",

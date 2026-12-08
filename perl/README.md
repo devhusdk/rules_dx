@@ -63,7 +63,8 @@ Perl sources form the `perl` class, so `dx check` sees them.
 perltidy reads no profile, and perlcritic reads only the profile dx binds:
 `.perltidyrc`, `$PERLTIDY`, `.perlcriticrc` and `$PERLCRITIC` are ignored.
 The [quality commands page](../docs/cli/commands/quality.md) lists what the
-profile turns on. To use another binary, pass its label to
+profile turns on. To use another binary, wrap it in a `dx_quality_tool` and
+pass that to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 
 Perl has no type checker in dx, so the Perl rules tag every target

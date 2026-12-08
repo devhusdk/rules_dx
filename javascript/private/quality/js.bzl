@@ -6,7 +6,6 @@ load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
 TOOLS = {
     "eslint": {
-        "attr": attr.label(default = "//config:tool_eslint", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_eslint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -16,7 +15,6 @@ TOOLS = {
         "shard": "eslint",
     },
     "gplint": {
-        "attr": attr.label(default = "//config:tool_gplint", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_gplint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -26,7 +24,6 @@ TOOLS = {
         "shard": "gplint",
     },
     "graphql_eslint": {
-        "attr": attr.label(default = "//config:tool_graphql_eslint", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_graphql_eslint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -37,7 +34,6 @@ TOOLS = {
         "split_typecheck": True,
     },
     "prettier": {
-        "attr": attr.label(default = "//config:tool_prettier", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_prettier"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -47,7 +43,6 @@ TOOLS = {
         "shard": "prettier",
     },
     "redocly": {
-        "attr": attr.label(default = "//config:tool_redocly", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_redocly"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -57,7 +52,6 @@ TOOLS = {
         "shard": "redocly",
     },
     "remark": {
-        "attr": attr.label(default = "//config:tool_remark", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_remark"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -67,7 +61,6 @@ TOOLS = {
         "shard": "remark",
     },
     "stylelint": {
-        "attr": attr.label(default = "//config:tool_stylelint", cfg = "exec", executable = True),
         "config": real_config_flag("//config:config_stylelint"),
         "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],

@@ -15,9 +15,8 @@ TOOLS = {
         "split_typecheck": True,
     },
     "gofumpt": {
-        "attr": attr.label(default = "//config:tool_gofumpt", allow_files = True, cfg = "exec", executable = True),
         "engine": "split",
-        "fallback": " to a gofumpt binary",
+        "fallback": "a gofumpt binary",
         "kind": "setting",
         "resources": "light",
         "shard": "go",
@@ -38,9 +37,8 @@ TOOLS = {
         "split_typecheck": True,
     },
     "modfmt": {
-        "attr": attr.label(default = "//config:tool_modfmt", allow_files = True, cfg = "exec", executable = True),
         "engine": "split",
-        "fallback": " to a modfmt binary",
+        "fallback": "a modfmt binary",
         "kind": "setting",
         "resources": "light",
         "shard": "go",

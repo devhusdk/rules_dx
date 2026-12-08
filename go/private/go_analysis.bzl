@@ -4,6 +4,7 @@ load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//core/quality:sources.bzl", "single_target")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "policy_config_targets")
 
@@ -159,7 +160,7 @@ def _go_analysis_impl(target, ctx):
         ctx.actions.run(
             mnemonic = _MNEMONICS[tool],
             progress_message = tool + " %{label}",
-            executable = getattr(ctx.attr, _DRIVERS[tool]).files_to_run,
+            executable = quality_tool_executable(getattr(ctx.attr, _DRIVERS[tool]), tool),
             arguments = ["-out", report.path, config_file.path] + extra_args,
             inputs = depset(sources + [config_file] + ([cgo_go_srcs] if cgo_go_srcs else []), transitive = [depset(exports), stdlib.libs, extra_inputs]),
             outputs = [report],
@@ -178,28 +179,12 @@ go_analysis_aspect = aspect(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],
         ),
-        "_errcheck": attr.label(
-            default = "//config:tool_errcheck",
-            cfg = "exec",
-            executable = True,
-        ),
+        "_errcheck": attr.label(default = "//config:tool_errcheck"),
         "_errcheck_config": attr.label(default = "//config:config_errcheck"),
-        "_gotype": attr.label(
-            default = "//config:tool_gotype",
-            cfg = "exec",
-            executable = True,
-        ),
-        "_govet": attr.label(
-            default = "//config:tool_govet",
-            cfg = "exec",
-            executable = True,
-        ),
+        "_gotype": attr.label(default = "//config:tool_gotype"),
+        "_govet": attr.label(default = "//config:tool_govet"),
         "_govet_config": attr.label(default = "//config:config_govet"),
-        "_staticcheck": attr.label(
-            default = "//config:tool_staticcheck",
-            cfg = "exec",
-            executable = True,
-        ),
+        "_staticcheck": attr.label(default = "//config:tool_staticcheck"),
         "_staticcheck_config": attr.label(default = "//config:config_staticcheck"),
     },
     toolchains = [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],

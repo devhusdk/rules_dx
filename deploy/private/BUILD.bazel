@@ -859,7 +859,6 @@ rust_test(
     name = "helm_demo_verify",
     srcs = ["//deploy:verify_test.rs"],
     data = [
-        "//config:tool_helm",
         "//deploy/tests/fixtures/helm_chart:helm_demo",
         "//deploy/tests/fixtures/helm_chart:helm_demo_config",
     ],

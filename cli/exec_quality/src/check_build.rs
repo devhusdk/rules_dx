@@ -2,7 +2,7 @@
 #[path = "check_build_tests.rs"]
 mod tests;
 use crate::run_build;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, resolve_failed, server_died,
@@ -12,16 +12,59 @@ use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
 };
-use dx_plan::resolve::{ResolvedScope, resolve};
-use std::path::PathBuf;
+use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, resolve};
+use std::path::{Path, PathBuf};
 
 use std::rc::Rc;
 
 /// The `SharedChecks` struct.
 pub struct SharedChecks {
     build: Option<SharedBuild>,
+    memo: ScopeMemo,
     notified: bool,
     pending: Vec<QualityRequest>,
+}
+
+type ScopeKey = (Vec<String>, Vec<String>);
+
+#[derive(Default)]
+pub(crate) struct ScopeMemo {
+    marks: BTreeMap<ScopeKey, BTreeSet<String>>,
+    resolved: BTreeMap<ScopeKey, ResolvedScope>,
+}
+
+impl ScopeMemo {
+    pub(crate) fn marks(
+        &mut self,
+        targets: &[String],
+        startup: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+    ) -> Result<BTreeSet<String>, ResolveError> {
+        let key = (targets.to_vec(), startup.to_vec());
+        if let Some(known) = self.marks.get(&key) {
+            return Ok(known.clone());
+        }
+        let found = crate::quality_marks(targets, startup, workspace, runner)?;
+        drop(self.marks.insert(key, found.clone()));
+        Ok(found)
+    }
+
+    pub(crate) fn resolve(
+        &mut self,
+        targets: &[String],
+        startup: &[String],
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+    ) -> Result<ResolvedScope, ResolveError> {
+        let key = (targets.to_vec(), startup.to_vec());
+        if let Some(known) = self.resolved.get(&key) {
+            return Ok(known.clone());
+        }
+        let found = resolve(targets, workspace, runner, startup)?;
+        drop(self.resolved.insert(key, found.clone()));
+        Ok(found)
+    }
 }
 
 struct SharedBuild {
@@ -70,6 +113,10 @@ impl SharedChecks {
         self.notified = true;
     }
 
+    pub(crate) const fn memo_mut(&mut self) -> &mut ScopeMemo {
+        &mut self.memo
+    }
+
     /// The `new` function.
     #[inline]
     #[must_use]
@@ -81,6 +128,7 @@ impl SharedChecks {
             .collect();
         Self {
             build: None,
+            memo: ScopeMemo::default(),
             notified: false,
             pending,
         }
@@ -107,17 +155,25 @@ impl SharedChecks {
             .is_some_and(|build| build.serves(request, resolved));
         if !joins {
             self.discard();
+            let memo = &mut self.memo;
             let mut members = vec![(raw.command, resolved.clone())];
             members.extend(
                 self.pending
                     .iter()
                     .filter(|pending| same_build(pending, raw))
                     .filter_map(|pending| {
-                        let scope = member_scope(pending, request, env)?;
+                        let scope = memo
+                            .resolve(
+                                &pending.targets,
+                                &request.bazel_startup_options,
+                                env.workspace,
+                                env.query_runner,
+                            )
+                            .ok()?;
                         shares_build(&scope, resolved).then_some((pending.command, scope))
                     }),
             );
-            match SharedBuild::run(&members, request, env, kind)? {
+            match SharedBuild::run(&members, request, env, kind, memo)? {
                 Some((build, counts)) => {
                     self.build = Some(build);
                     actions = counts;
@@ -188,12 +244,18 @@ impl SharedBuild {
         request: &QualityRequest,
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
+        memo: &mut ScopeMemo,
     ) -> Result<Option<(Self, Option<ActionCounts>)>, i32> {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
         };
-        let extensions = match crate::quality_marks(&scope.targets, request, env) {
+        let extensions = match memo.marks(
+            &scope.targets,
+            &request.bazel_startup_options,
+            env.workspace,
+            env.query_runner,
+        ) {
             Ok(extensions) => extensions,
             Err(error) => {
                 return Err(resolve_failed(
@@ -269,15 +331,6 @@ fn same_build(left_value: &QualityRequest, second: &QualityRequest) -> bool {
         && left_value.bazel_startup_options == second.bazel_startup_options
         && left_value.unsafe_fixes == second.unsafe_fixes
         && left_value.online == second.online
-}
-
-fn member_scope(
-    pending: &QualityRequest,
-    request: &QualityRequest,
-    env: &Env<'_>,
-) -> Option<ResolvedScope> {
-    let startup = &request.bazel_startup_options;
-    resolve(&pending.targets, env.workspace, env.query_runner, startup).ok()
 }
 
 fn shares_build(scope: &ResolvedScope, leader: &ResolvedScope) -> bool {

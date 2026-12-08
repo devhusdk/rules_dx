@@ -19,7 +19,7 @@ mod results;
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
-use crate::check_build::{SharedChecks, SharedRead};
+use crate::check_build::{ScopeMemo, SharedChecks, SharedRead};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings};
 use crate::quality_patch::render_diff_patch;
@@ -58,7 +58,7 @@ use dx_plan::plan::{
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{
-    MemoizedGraphQuery, ResolveError, ResolvedScope, bound_config_files, path_filter, resolve,
+    MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, bound_config_files, path_filter,
     with_source_labels,
 };
 use quality_runner::split;
@@ -376,9 +376,14 @@ fn resolve_owned(
     request: &QualityRequest,
     env: &Env<'_>,
     bound: &[String],
+    memo: &mut ScopeMemo,
 ) -> Result<Option<ResolvedScope>, ResolveError> {
-    let startup = &request.bazel_startup_options;
-    match resolve(&request.targets, env.workspace, env.query_runner, startup) {
+    match memo.resolve(
+        &request.targets,
+        &request.bazel_startup_options,
+        env.workspace,
+        env.query_runner,
+    ) {
         Ok(resolved) => Ok(Some(resolved)),
         Err(ResolveError::NoOwner { files, labels })
             if !files.is_empty()
@@ -394,7 +399,13 @@ fn resolve_owned(
             if kept.is_empty() {
                 return Ok(None);
             }
-            resolve(&kept, env.workspace, env.query_runner, startup).map(Some)
+            memo.resolve(
+                &kept,
+                &request.bazel_startup_options,
+                env.workspace,
+                env.query_runner,
+            )
+            .map(Some)
         }
         Err(error) => Err(error),
     }
@@ -473,8 +484,26 @@ fn run_quality_request(
         env.query_runner,
         &request.bazel_startup_options,
     );
-    let resolved = match resolve_owned(request, &env, &bound) {
-        Ok(found) => found,
+    let mut local = ScopeMemo::default();
+    let memo = shared
+        .as_deref_mut()
+        .map_or(&mut local, SharedChecks::memo_mut);
+    let looked_up = resolve_owned(request, &env, &bound, memo).and_then(|found| {
+        let marks = found
+            .as_ref()
+            .map(|scope| {
+                memo.marks(
+                    &scope.targets,
+                    &request.bazel_startup_options,
+                    env.workspace,
+                    env.query_runner,
+                )
+            })
+            .transpose()?;
+        Ok(found.zip(marks))
+    });
+    let scoped = match looked_up {
+        Ok(scoped) => scoped,
         Err(error) => {
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
@@ -488,14 +517,8 @@ fn run_quality_request(
             checks.mark_notified();
         }
     }
-    let Some(resolved) = resolved else {
+    let Some((resolved, extensions)) = scoped else {
         return finish_unowned(request, &mut env);
-    };
-    let extensions = match quality_marks(&resolved.targets, request, &env) {
-        Ok(extensions) => extensions,
-        Err(error) => {
-            return resolve_failed(request.common.output, env.out, env.err, &error);
-        }
     };
     let consumer = Some(Consumer {
         extensions: &extensions,
@@ -737,16 +760,12 @@ fn run_quality_build(
 
 pub(crate) fn quality_marks(
     targets: &[String],
-    request: &QualityRequest,
-    env: &Env<'_>,
+    startup: &[String],
+    workspace: &Path,
+    runner: &dyn QueryRunner,
 ) -> Result<BTreeSet<String>, ResolveError> {
-    let scope = with_source_labels(
-        targets,
-        env.workspace,
-        env.query_runner,
-        &request.bazel_startup_options,
-    )?;
-    dx_adopt::consumer_quality_marks(env.workspace, &scope).map_err(|error| ResolveError::Config {
+    let scope = with_source_labels(targets, workspace, runner, startup)?;
+    dx_adopt::consumer_quality_marks(workspace, &scope).map_err(|error| ResolveError::Config {
         message: error.to_string(),
     })
 }

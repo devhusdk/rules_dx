@@ -16,7 +16,7 @@
       "unused_results": 1
     },
     "dx_cli": {
-      "clippy::absolute_paths": 19,
+      "clippy::absolute_paths": 16,
       "clippy::arithmetic_side_effects": 10,
       "clippy::as_conversions": 3,
       "clippy::branches_sharing_code": 1,
@@ -54,7 +54,7 @@
       "unused_results": 8
     },
     "dx_cli_test": {
-      "clippy::absolute_paths": 139,
+      "clippy::absolute_paths": 136,
       "clippy::arithmetic_side_effects": 23,
       "clippy::as_conversions": 6,
       "clippy::assert_is_empty": 10,

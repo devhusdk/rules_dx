@@ -1721,6 +1721,7 @@ use dx_plan::reports::plan_reports;
 use dx_plan::resolve::GraphCache;
 use dx_plan::resolve::source_stamp::SourceStamp;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
+use dx_process::root_lock::{Freshness, RefreshError};
 use dx_update::backend;
 use std::env;
 use std::fs;
@@ -1890,7 +1891,7 @@ fn root_lock(
     crate_inputs: bool,
 ) {
     use dx_process::root_lock::{
-        CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness, crate_digests,
+        self, CRATE_DIGEST_CHECK, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness, crate_digests,
     };
     let head = dx_process::BazelHead::default().with_startup(request.bazel_head().startup);
     if !env.workspace.join(ROOT_LOCK).exists() {
@@ -1907,7 +1908,7 @@ fn root_lock(
     let digests_current = matches!(early_digests, Some(Ok(Freshness::Current)));
     if !apply && !digests_current {
         let checked = fresh_unless_cached(&module_fresh(env.workspace, &head, "check"), || {
-            dx_process::root_lock::check(env.runner, env.workspace, &head)
+            root_lock::check(env.runner, env.workspace, &head)
         });
         match checked {
             Ok(Freshness::Stale { code }) => {
@@ -1927,7 +1928,7 @@ fn root_lock(
         }
     }
     if at_root {
-        match dx_process::root_lock::tidy(env.runner, env.workspace, &head, apply) {
+        match root_lock::tidy(env.runner, env.workspace, &head, apply) {
             Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
             Ok(Tidiness::Untidy) => wiring.pending(
                 env.err,
@@ -1944,7 +1945,7 @@ fn root_lock(
         let refreshed = if cache.read().is_some() {
             Ok(RootLock::Unchanged)
         } else {
-            let run = dx_process::root_lock::refresh(env.runner, env.workspace, &head);
+            let run = root_lock::refresh(env.runner, env.workspace, &head);
             if matches!(run, Ok(RootLock::Unchanged)) {
                 cache.write(b"unchanged\n");
             }
@@ -1991,7 +1992,7 @@ fn module_fresh(workspace: &Path, head: &dx_process::BazelHead, variant: &str) -
     key.push(exe_stamp());
     key.extend(
         env::vars()
-            .filter(|(name, _)| name.starts_with("BAZEL") || name.starts_with("CARGO_BAZEL"))
+            .filter(|entry| entry.0.starts_with("BAZEL") || entry.0.starts_with("CARGO_BAZEL"))
             .map(|(name, value)| format!("{name}={value}")),
     );
     GraphCache::for_module_inputs(workspace, &format!("{MODULE_FRESH}/{variant}"), &key)
@@ -2000,10 +2001,8 @@ fn module_fresh(workspace: &Path, head: &dx_process::BazelHead, variant: &str) -
 /// Runs `check` unless the inputs of the last passing check are all unchanged.
 fn fresh_unless_cached(
     cache: &GraphCache,
-    check: impl FnOnce()
-        -> Result<dx_process::root_lock::Freshness, dx_process::root_lock::RefreshError>,
-) -> Result<dx_process::root_lock::Freshness, dx_process::root_lock::RefreshError> {
-    use dx_process::root_lock::Freshness;
+    check: impl FnOnce() -> Result<Freshness, RefreshError>,
+) -> Result<Freshness, RefreshError> {
     if cache.read().is_some() {
         return Ok(Freshness::Current);
     }

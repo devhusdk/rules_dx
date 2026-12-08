@@ -6984,6 +6984,12 @@
             "type": "STRING"
           },
           {
+            "default": "None",
+            "mandatory": false,
+            "name": "root",
+            "type": "LABEL"
+          },
+          {
             "default": "\"\"",
             "mandatory": false,
             "name": "version",

@@ -154,7 +154,7 @@ impl SourceStamp {
             .rust
             .iter()
             .zip(facts)
-            .map(|(file, facts)| (file.rel.as_str(), file.stamp.as_str(), facts))
+            .map(|(file, known)| (file.rel.as_str(), file.stamp.as_str(), known))
             .collect();
         self.store(key, &entries, &String::from_utf8_lossy(body));
     }

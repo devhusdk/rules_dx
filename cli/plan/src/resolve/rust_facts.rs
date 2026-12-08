@@ -2,11 +2,11 @@
 /// with certainty. The Rust gazelle language never reads comments, so two sources with the same
 /// digest propose the same BUILD files.
 pub(super) fn comment_free_digest(source: &[u8]) -> Option<String> {
-    let text = core::str::from_utf8(source).ok()?;
+    let text = str::from_utf8(source).ok()?;
     Some(dx_digest::sha256_hex(strip_comments(text)?.as_bytes()))
 }
 
-fn is_ident(byte: u8) -> bool {
+const fn is_ident(byte: u8) -> bool {
     byte == b'_' || byte.is_ascii_alphanumeric() || byte >= 0x80
 }
 
@@ -101,9 +101,9 @@ fn strip_comments(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut at = 0usize;
     let mut copied = 0usize;
-    let space = |out: &mut String| {
-        if !out.is_empty() && !out.ends_with(' ') {
-            out.push(' ');
+    let space = |buffer: &mut String| {
+        if !buffer.is_empty() && !buffer.ends_with(' ') {
+            buffer.push(' ');
         }
     };
     while let Some(&byte) = bytes.get(at) {

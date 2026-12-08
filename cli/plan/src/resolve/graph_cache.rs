@@ -150,9 +150,9 @@ impl QueryRunner for PersistentGraphQuery<'_> {
 /// The workspace files that make up a cache key.
 pub(super) struct Walked {
     /// Every other file.
-    pub(super) files: Vec<String>,
+    pub files: Vec<String>,
     /// Graph inputs, read by content.
-    pub(super) inputs: Vec<String>,
+    pub inputs: Vec<String>,
 }
 
 /// What the key records about files that are not graph inputs.

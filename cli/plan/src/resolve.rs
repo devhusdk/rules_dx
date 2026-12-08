@@ -75,7 +75,6 @@ pub use run_deploy::{
     DeployInfo, check_deployable, deploy_label_hint, resolve_deploy, resolve_run,
 };
 pub use selection::{SelectionContext, repository_options};
-pub use source_stamp::SourceStamp;
 #[cfg(test)]
 pub use test_map::map_owners_to_tests_with_selection;
 pub use test_map::set_expression;

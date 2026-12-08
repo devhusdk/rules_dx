@@ -35,7 +35,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
-      max-parallel: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3 || 20 }}
+      max-parallel: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3 || github.event_name == 'push' && 10 || 20 }}
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
         shard: ${{ fromJSON(github.event_name == 'push' && '[0,1,2,3]' || '[0]') }}

@@ -10,9 +10,7 @@ if [ "$shards" -gt 1 ]; then
     exit 2
   fi
   here=$(cd "$(dirname "$0")" && pwd)
-  ignored=$(grep -v '^#' .bazelignore | grep -v / | grep . || true)
-  # Four groups: tools/ci/shards.txt pins the big directories, the rest go round-robin.
-  # Group g runs in shard g % CHECK_SHARDS, so every package lands in exactly one shard.
+  ignored=$(grep -v '^#' .bazelignore | sed 's:/$::' | grep -v / | grep . || true)
   read -ra scope <<< "$({
     cat "$here/shards.txt"
     echo ---

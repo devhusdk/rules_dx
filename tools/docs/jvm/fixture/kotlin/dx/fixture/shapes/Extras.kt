@@ -1,12 +1,19 @@
 package dx.fixture.shapes
 
 /** A named colour of a shape. */
-data class Tint(val name: String, val level: Int)
+data class Tint(
+    /** The name of the colour. */
+    val name: String,
+    /** How strong the colour is. */
+    val level: Int,
+)
 
 /** Registers shapes by name. */
 object Registry {
+    private val names = ArrayList<String>()
+
     /** Returns how many shapes are registered. */
-    fun count(): Int = 0
+    fun count(): Int = names.size
 }
 
 /**
@@ -26,6 +33,6 @@ val Shape.diameter: Double
     get() = 0.0
 
 /** A function for shapes that is not public. */
-internal fun secret(): Int = 1
+internal fun secret(): Int = hiddenHelper(Registry.count())
 
-@Suppress("UnusedPrivateMember") private fun hiddenHelper(): Int = 2
+private fun hiddenHelper(seed: Int): Int = seed * 2

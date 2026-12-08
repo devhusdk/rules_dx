@@ -17,8 +17,8 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const emit = defineEmits<{
-  /** Fired when the button is clicked. */
-  (e: "click", id: number): void;
+  /** Fired when the button is pressed. */
+  (e: "press", id: number): void;
 }>();
 
 /** The two-way bound value. */
@@ -31,7 +31,7 @@ defineSlots<{
 
 /** Moves focus to the button. */
 function focus(): void {
-  emit("click", props.size);
+  emit("press", props.size);
   model.value = props.label;
 }
 

@@ -18,9 +18,9 @@ mod tests {
             "{}",
             rendered.api
         );
-        let page = &rendered.pages["vue/ui/Button.md"];
+        let page = &rendered.pages["vue/ui/ActionButton.md"];
         assert!(
-            page.starts_with("# `Button.vue`\n\n```ts\ncomponent Button\n```\n"),
+            page.starts_with("# `ActionButton.vue`\n\n```ts\ncomponent ActionButton\n```\n"),
             "{page}"
         );
         for group in ["Props: ", "Events: ", "Slots: ", "Exposed: "] {
@@ -29,26 +29,26 @@ mod tests {
                 "{group} missing in {page}"
             );
         }
-        let prop = &rendered.pages["vue/ui/Button.prop_label.md"];
+        let prop = &rendered.pages["vue/ui/ActionButton.prop_label.md"];
         assert!(prop.contains("```ts\nlabel: string\n```"), "{prop}");
         assert!(
-            prop.contains("Member of: [`Button.vue`](Button.md)"),
+            prop.contains("Member of: [`ActionButton.vue`](ActionButton.md)"),
             "{prop}"
         );
         assert!(
-            rendered.summary.contains("Button.vue"),
+            rendered.summary.contains("ActionButton.vue"),
             "{}",
             rendered.summary
         );
         assert!(
             rendered
                 .pages
-                .contains_key("vue/ui/Button.event_update~3AmodelValue.md"),
+                .contains_key("vue/ui/ActionButton.event_update~3AmodelValue.md"),
             "{}",
             rendered.summary
         );
         assert!(
-            rendered.records.contains("Button.vue prop_label"),
+            rendered.records.contains("ActionButton.vue prop_label"),
             "{}",
             rendered.records
         );

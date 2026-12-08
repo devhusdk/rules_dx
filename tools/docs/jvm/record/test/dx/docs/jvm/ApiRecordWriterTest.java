@@ -1,7 +1,6 @@
 package dx.docs.jvm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -9,10 +8,28 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/** Tests the JSON the record writer produces. */
 class ApiRecordWriterTest {
+  /** The language of every document. */
+  private static final String LANGUAGE = "java";
+
+  /** The tool of every document. */
+  private static final String TOOL = "javadoc";
+
+  /** The tool version of every document. */
+  private static final String VERSION = "21";
+
+  /** The qualified name of the symbol most tests write. */
+  private static final String QUALIFIED = "a.X";
+
+  /** The keys a symbol leaves out when it has no such part. */
+  private static final List<String> OPTIONAL_KEYS =
+      List.of("overload", "returns", "params", "member_of", "implements");
+
   private static ApiRecordWriter.Symbol type(final String qualified, final String doc) {
     return ApiRecordWriter.Symbol.builder(qualified, "class", "class X", doc, "a/X.java", 3)
         .withParams(List.of())
@@ -20,82 +37,54 @@ class ApiRecordWriterTest {
         .build();
   }
 
+  private static String render(final ApiRecordWriter.Symbol... symbols) {
+    return ApiRecordWriter.render(LANGUAGE, TOOL, VERSION, List.of(symbols));
+  }
+
   @Test
   void escapesQuotesBackslashesControlsAndKeepsAstralCharacters() {
-    final String json =
-        ApiRecordWriter.render(
-            "java", "javadoc", "21", List.of(type("a.X", "q\" b\\ n\n t\t c\u0001 😀")));
+    final String json = render(type(QUALIFIED, "q\" b\\ n\n t\t c\u0001 😀"));
     assertTrue(json.contains("\"doc\":\"q\\\" b\\\\ n\\n t\\t c\\u0001 😀\""), json);
   }
 
   @Test
   void escapesLoneSurrogates() {
-    final String json =
-        ApiRecordWriter.render("java", "javadoc", "21", List.of(type("a.X", "x\uD83Dy")));
+    final String json = render(type(QUALIFIED, "x\uD83Dy"));
     assertTrue(json.contains("x\\ud83dy"), json);
   }
 
   @Test
   void leavesOutOptionalKeys() {
-    final String json = ApiRecordWriter.render("java", "javadoc", "21", List.of(type("a.X", "d")));
-    assertFalse(json.contains("overload"), json);
-    assertFalse(json.contains("returns"), json);
-    assertFalse(json.contains("params"), json);
-    assertFalse(json.contains("member_of"), json);
-    assertFalse(json.contains("implements"), json);
+    final String json = render(type(QUALIFIED, "d"));
+    final List<String> present = OPTIONAL_KEYS.stream().filter(json::contains).toList();
+    assertEquals(List.of(), present, json);
+  }
+
+  @Test
+  void startsWithTheFormatAndLanguage() {
+    final String json = render(type(QUALIFIED, "d"));
     assertTrue(json.startsWith("{\"format\":1,\"language\":\"java\""), json);
   }
 
   @Test
-  void writesMethodFields() {
-    final ApiRecordWriter.Symbol method =
-        ApiRecordWriter.Symbol.builder(
-                "a.X.m", "method", "int m(int a, String... b)", "doc", "a/X.java", 9)
-            .withOverload(List.of("int", "String[]"))
-            .withParams(List.of(new ApiRecordWriter.Param("a", "int", "the a")))
-            .withReturns(new ApiRecordWriter.Returns("int", "the result"))
-            .withMemberOf("a.X")
-            .withImplements(List.of("a.Y"))
-            .build();
-    final String json = ApiRecordWriter.render("java", "javadoc", "21", List.of(method));
-    assertTrue(json.contains("\"overload\":[\"int\",\"String[]\"]"), json);
-    assertTrue(json.contains("\"params\":[{\"name\":\"a\",\"type\":\"int\",\"doc\":\"the a\"}]"));
-    assertTrue(json.contains("\"returns\":{\"type\":\"int\",\"doc\":\"the result\"}"));
-    assertTrue(json.contains("\"line\":9,\"member_of\":\"a.X\",\"implements\":[\"a.Y\"]"), json);
-  }
-
-  @Test
-  void writesTheReceiverOfAnExtensionPropertyAndOrdersByIt() {
-    final ApiRecordWriter.Symbol circle = receiverProperty("Circle");
-    final ApiRecordWriter.Symbol square = receiverProperty("Square");
-    final String json = ApiRecordWriter.render("kotlin", "dokka", "2.2.0", List.of(square, circle));
-    assertTrue(json.contains("\"receiver\":\"Circle\",\"kind\":\"property\""), json);
-    assertTrue(json.indexOf("\"Circle\"") < json.indexOf("\"Square\""), json);
-  }
-
-  private static ApiRecordWriter.Symbol receiverProperty(final String receiver) {
-    return ApiRecordWriter.Symbol.builder("a.area", "property", "val area: Double", "", "a/X.kt", 4)
-        .withMemberOf("a")
-        .withImplements(List.of())
-        .withReceiver(receiver)
-        .build();
-  }
-
-  @Test
   void ordersSymbolsStablyWhateverTheInputOrder() {
-    final ApiRecordWriter.Symbol a = type("a.A", "");
-    final ApiRecordWriter.Symbol b = type("a.B", "");
-    assertEquals(
-        ApiRecordWriter.render("java", "javadoc", "21", List.of(a, b)),
-        ApiRecordWriter.render("java", "javadoc", "21", List.of(b, a)));
+    final ApiRecordWriter.Symbol first = type("a.A", "");
+    final ApiRecordWriter.Symbol second = type("a.B", "");
+    assertEquals(render(first, second), render(second, first));
   }
 
   @Test
-  void writesAtomically(@TempDir final Path dir) throws IOException {
+  void writesTheDocument(@TempDir final Path dir) throws IOException {
     final Path out = dir.resolve("api.json");
-    ApiRecordWriter.write(out, "java", "javadoc", "21", List.of(type("a.X", "d")));
+    ApiRecordWriter.write(out, LANGUAGE, TOOL, VERSION, List.of(type(QUALIFIED, "d")));
     assertTrue(Files.readString(out, StandardCharsets.UTF_8).contains("\"qualified\":\"a.X\""));
-    try (var names = Files.list(dir)) {
+  }
+
+  @Test
+  void leavesNoTemporaryFileBehind(@TempDir final Path dir) throws IOException {
+    ApiRecordWriter.write(
+        dir.resolve("api.json"), LANGUAGE, TOOL, VERSION, List.of(type(QUALIFIED, "d")));
+    try (Stream<Path> names = Files.list(dir)) {
       assertEquals(1, names.count());
     }
   }

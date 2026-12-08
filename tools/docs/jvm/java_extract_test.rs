@@ -176,9 +176,7 @@ mod tests {
             circle.doc_markdown
         );
         assert!(
-            circle
-                .doc_markdown
-                .contains("\n\n- round\n- closed\n\n**Since:** 1.0"),
+            circle.doc_markdown.ends_with("\n\n**Since:** 1.0"),
             "{}",
             circle.doc_markdown
         );
@@ -230,7 +228,11 @@ mod tests {
         );
         assert_eq!(
             two.source.as_ref().expect("a source").line,
-            line_of("DX_CIRCLE_JAVA", "public Circle scale(double horizontal").unwrap()
+            line_of(
+                "DX_CIRCLE_JAVA",
+                "public Circle scale(final double horizontal"
+            )
+            .unwrap()
         );
 
         let pi = symbol(&shard, &format!("{SHAPES}Circle.MAX_RADIUS")).unwrap();
@@ -247,6 +249,17 @@ mod tests {
         );
         let package = symbol(&shard, "java:shapes:dx.fixture.shapes").unwrap();
         assert_eq!(package.doc_markdown, "Plane figures with an area.");
+    }
+
+    #[test]
+    fn an_html_list_becomes_a_markdown_list() {
+        let shard = shard("DX_SHAPES_SHARD").unwrap();
+        let size = symbol(&shard, &format!("{SHAPES}Circle.Size")).unwrap();
+        assert!(
+            size.doc_markdown.contains("- small\n- large"),
+            "{}",
+            size.doc_markdown
+        );
     }
 
     #[test]

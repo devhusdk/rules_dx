@@ -10,194 +10,109 @@ import com.sun.source.doctree.StartElementTree;
 import com.sun.source.doctree.TextTree;
 import com.sun.source.util.DocTreePath;
 import com.sun.source.util.DocTrees;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import javax.lang.model.element.Element;
 
 /** Renders inline doc trees of one comment as Markdown. */
 final class Renderer {
+  /** The compiler's doc tree utilities. */
   private final DocTrees trees;
-  private final Names names;
-  private final DocTreePath root;
-  private final Docs.Doc inherited;
-  private String out = "";
-  private String pre;
-  private final Deque<Boolean> lists = new ArrayDeque<>();
 
-  Renderer(
-      final DocTrees trees, final Names names, final DocTreePath root, final Docs.Doc inherited) {
+  /** The printer for symbol keys. */
+  private final Names names;
+
+  /** The comment being rendered. */
+  private final DocTreePath root;
+
+  /** The comment of the overridden method, or null. */
+  private final ResolvedDoc inherited;
+
+  /** The Markdown rendered so far. */
+  private final MarkdownBuffer buffer = new MarkdownBuffer();
+
+  /** Writes the HTML tags of the comment. */
+  private final HtmlTags tags = new HtmlTags(buffer);
+
+  /** Creates a renderer for the comment at {@code root}. */
+  /* default */ Renderer(
+      final DocTrees trees,
+      final Names names,
+      final DocTreePath root,
+      final ResolvedDoc inherited) {
     this.trees = trees;
     this.names = names;
     this.root = root;
     this.inherited = inherited;
   }
 
-  String render(final List<? extends DocTree> nodes) {
-    final String saved = out;
-    out = "";
+  /** Renders a list of inline nodes as tidy Markdown. */
+  /* default */ String render(final List<? extends DocTree> nodes) {
+    final String saved = buffer.swap("");
     for (final DocTree node : nodes) {
       node(node);
     }
-    final String result = Markdown.tidy(out);
-    out = saved;
-    return result;
-  }
-
-  private void append(final String text) {
-    if (pre != null) {
-      pre += text;
-    } else {
-      out += text;
-    }
+    return Markdown.tidy(buffer.swap(saved));
   }
 
   private void node(final DocTree node) {
-    switch (node.getKind()) {
-      case TEXT -> text(((TextTree) node).getBody());
-      case ENTITY -> {
-        final String entity = Markdown.entity(((EntityTree) node).getName().toString());
-        append(pre != null ? entity : Markdown.escape(entity));
-      }
-      case START_ELEMENT -> start((StartElementTree) node);
-      case END_ELEMENT -> end(((EndElementTree) node).getName().toString());
-      case CODE, LITERAL -> {
-        final String body = ((LiteralTree) node).getBody().getBody();
-        append(pre != null ? body : Markdown.code(body));
-      }
+    switch (DocFacts.kindOf(node)) {
+      case TEXT -> buffer.appendText(((TextTree) node).getBody());
+      case ENTITY -> buffer.appendEntity(DocFacts.nameOf((EntityTree) node));
+      case CODE, LITERAL -> buffer.appendCode(((LiteralTree) node).getBody().getBody());
       case LINK, LINK_PLAIN -> link((LinkTree) node);
-      case REFERENCE -> append(reference((ReferenceTree) node, null, node));
-      case INHERIT_DOC -> append(inherited == null ? "" : inherited.body);
-      case COMMENT -> {}
-      default -> append(Markdown.escape(node.toString()));
+      case REFERENCE -> buffer.append(reference((ReferenceTree) node, null, node));
+      case INHERIT_DOC -> buffer.append(inheritedBody());
+      default -> tag(node);
     }
   }
 
-  private void text(final String body) {
-    if (pre != null) {
-      pre += body;
-      return;
-    }
-    String text = body.replaceAll("\n[ \t]+", "\n");
-    if (out.isEmpty() || Character.isWhitespace(out.charAt(out.length() - 1))) {
-      text = text.replaceAll("^\\s+", "");
-    }
-    out += Markdown.escape(text);
+  private String inheritedBody() {
+    return inherited == null ? "" : inherited.body();
   }
 
-  private void start(final StartElementTree tree) {
-    final String name = tree.getName().toString().toLowerCase(Locale.ROOT);
-    switch (name) {
-      case "p" -> append(pre != null ? "" : "\n\n");
-      case "br" -> append(pre != null ? "\n" : "  \n");
-      case "code" -> append(pre != null ? "" : "`");
-      case "pre" -> pre = "";
-      case "ul", "ol" -> {
-        lists.push(Objects.equals(name, "ol"));
-        append("\n\n");
+  private void tag(final DocTree node) {
+    switch (DocFacts.kindOf(node)) {
+      case START_ELEMENT -> tags.start(DocFacts.nameOf((StartElementTree) node), node.toString());
+      case END_ELEMENT -> tags.end(DocFacts.nameOf((EndElementTree) node));
+      case COMMENT -> {
+        // Comments do not render.
       }
-      case "li" -> {
-        if (pre == null && !out.endsWith("\n\n")) {
-          out = out.replaceAll("\\s+$", "");
-        }
-        append(lists.isEmpty() || !lists.peek() ? "\n- " : "\n1. ");
-      }
-      case "em", "i" -> append("*");
-      case "strong", "b" -> append("**");
-      default -> append(pre != null ? "" : Markdown.escape(tree.toString()));
+      default -> buffer.append(Markdown.escape(node.toString()));
     }
-  }
-
-  private void end(final String raw) {
-    final String name = raw.toLowerCase(Locale.ROOT);
-    switch (name) {
-      case "p", "li", "br" -> {}
-      case "code" -> append(pre != null ? "" : "`");
-      case "pre" -> {
-        if (pre != null) {
-          final String block = dedent(pre);
-          int longest = 0;
-          int run = 0;
-          for (int index = 0; index < block.length(); index++) {
-            run = block.charAt(index) == '`' ? run + 1 : 0;
-            longest = Math.max(longest, run);
-          }
-          final String fence = "`".repeat(Math.max(3, longest + 1));
-          out += "\n\n" + fence + "\n" + block + "\n" + fence + "\n\n";
-          pre = null;
-        }
-      }
-      case "ul", "ol" -> {
-        if (!lists.isEmpty()) {
-          lists.pop();
-        }
-        append("\n\n");
-      }
-      case "em", "i" -> append("*");
-      case "strong", "b" -> append("**");
-      default -> append(pre != null ? "" : Markdown.escape("</" + raw + ">"));
-    }
-  }
-
-  private static String dedent(final String block) {
-    final String[] lines = block.replaceAll("^\\n+|\\s+$", "").split("\n", -1);
-    int indent = Integer.MAX_VALUE;
-    for (final String line : lines) {
-      if (!line.trim().isEmpty()) {
-        int spaces = 0;
-        while (spaces < line.length() && line.charAt(spaces) == ' ') {
-          spaces++;
-        }
-        indent = Math.min(indent, spaces);
-      }
-    }
-    final StringBuilder result = new StringBuilder();
-    for (int index = 0; index < lines.length; index++) {
-      if (index > 0) {
-        result.append('\n');
-      }
-      final String line = lines[index];
-      result.append(
-          line.length() >= indent && indent != Integer.MAX_VALUE
-              ? line.substring(indent)
-              : line.trim());
-    }
-    return result.toString();
   }
 
   private void link(final LinkTree tree) {
     final List<? extends DocTree> label = tree.getLabel();
     final String shown = label.isEmpty() ? null : render(label);
-    append(reference(tree.getReference(), shown, tree));
+    buffer.append(reference(tree.getReference(), shown, tree));
   }
 
   private String reference(
       final ReferenceTree reference, final String shown, final DocTree parent) {
     final String signature = reference.getSignature();
+    final Element target =
+        trees.getElement(new DocTreePath(new DocTreePath(root, parent), reference));
+    final String label = shown == null ? defaultLabel(signature) : shown;
+    return "[" + label.replace("\n", " ") + "](jvm:" + keyOf(target, signature) + ")";
+  }
+
+  private static String defaultLabel(final String signature) {
     final int hash = signature.indexOf('#');
     final String owner = hash < 0 ? signature : signature.substring(0, hash);
     final String member = hash < 0 ? "" : signature.substring(hash + 1);
-    String label = shown;
-    if (label == null) {
-      final String simple = owner.substring(owner.lastIndexOf('.') + 1);
-      label = simple + (simple.isEmpty() || member.isEmpty() ? "" : ".") + member;
-      label = label.replace("[", "").replace("]", "");
+    final String simple = owner.substring(owner.lastIndexOf('.') + 1);
+    final String label = simple + (simple.isEmpty() || member.isEmpty() ? "" : ".") + member;
+    return label.replace("[", "").replace("]", "");
+  }
+
+  private String keyOf(final Element target, final String signature) {
+    if (target != null
+        && target.asType() != null
+        && !Objects.equals(Model.kindOf(target).name(), "TYPE_PARAMETER")) {
+      return names.key(target);
     }
-    final Element target =
-        trees.getElement(new DocTreePath(new DocTreePath(root, parent), reference));
-    String key;
-    if (target == null
-        || target.asType() == null
-        || Objects.equals(target.getKind().name(), "TYPE_PARAMETER")) {
-      key = signature.replace('#', '.');
-      if (key.startsWith(".")) {
-        key = key.substring(1);
-      }
-    } else {
-      key = names.key(target);
-    }
-    return "[" + label.replace("\n", " ") + "](jvm:" + key + ")";
+    final String key = signature.replace('#', '.');
+    return key.startsWith(".") ? key.substring(1) : key;
   }
 }

@@ -25,18 +25,18 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "vue:ui:Badge",
-                "vue:ui:Badge.prop_text",
-                "vue:ui:Button",
-                "vue:ui:Button.event_click",
-                "vue:ui:Button.event_update~3AmodelValue",
-                "vue:ui:Button.exposed_clicks",
-                "vue:ui:Button.exposed_focus",
-                "vue:ui:Button.prop_disabled",
-                "vue:ui:Button.prop_label",
-                "vue:ui:Button.prop_modelValue",
-                "vue:ui:Button.prop_size",
-                "vue:ui:Button.slot_default",
+                "vue:ui:ActionButton",
+                "vue:ui:ActionButton.event_press",
+                "vue:ui:ActionButton.event_update~3AmodelValue",
+                "vue:ui:ActionButton.exposed_clicks",
+                "vue:ui:ActionButton.exposed_focus",
+                "vue:ui:ActionButton.prop_disabled",
+                "vue:ui:ActionButton.prop_label",
+                "vue:ui:ActionButton.prop_modelValue",
+                "vue:ui:ActionButton.prop_size",
+                "vue:ui:ActionButton.slot_default",
+                "vue:ui:StatusBadge",
+                "vue:ui:StatusBadge.prop_text",
             ]
         );
     }
@@ -45,40 +45,49 @@ mod tests {
     fn kinds_signatures_and_docs_match_the_sources() {
         let shard = shard("DX_FIXTURE_SHARD").unwrap();
         let sig = |id: &str| symbol(&shard, id).unwrap().signature_text.clone();
-        assert_eq!(sig("vue:ui:Button"), "component Button");
-        assert_eq!(sig("vue:ui:Button.prop_label"), "label: string");
+        assert_eq!(sig("vue:ui:ActionButton"), "component ActionButton");
+        assert_eq!(sig("vue:ui:ActionButton.prop_label"), "label: string");
         assert_eq!(
-            sig("vue:ui:Button.prop_size"),
+            sig("vue:ui:ActionButton.prop_size"),
             "size?: number | undefined = 12"
         );
         assert_eq!(
-            sig("vue:ui:Button.prop_disabled"),
+            sig("vue:ui:ActionButton.prop_disabled"),
             "disabled?: boolean | undefined = false"
         );
         assert_eq!(
-            sig("vue:ui:Button.event_click"),
-            "(event: \"click\", id: number): void"
+            sig("vue:ui:ActionButton.event_press"),
+            "(event: \"press\", id: number): void"
         );
-        assert_eq!(sig("vue:ui:Button.exposed_focus"), "focus: () => void");
-        assert_eq!(sig("vue:ui:Button.exposed_clicks"), "clicks: number");
         assert_eq!(
-            symbol(&shard, "vue:ui:Button.exposed_focus").unwrap().kind,
+            sig("vue:ui:ActionButton.exposed_focus"),
+            "focus: () => void"
+        );
+        assert_eq!(sig("vue:ui:ActionButton.exposed_clicks"), "clicks: number");
+        assert_eq!(
+            symbol(&shard, "vue:ui:ActionButton.exposed_focus")
+                .unwrap()
+                .kind,
             i32::from(SymbolKind::Method)
         );
         assert_eq!(
-            symbol(&shard, "vue:ui:Button.exposed_clicks").unwrap().kind,
+            symbol(&shard, "vue:ui:ActionButton.exposed_clicks")
+                .unwrap()
+                .kind,
             i32::from(SymbolKind::Field)
         );
         assert_eq!(
-            symbol(&shard, "vue:ui:Button.slot_default").unwrap().kind,
+            symbol(&shard, "vue:ui:ActionButton.slot_default")
+                .unwrap()
+                .kind,
             i32::from(SymbolKind::Slot)
         );
         assert_eq!(
-            symbol(&shard, "vue:ui:Badge").unwrap().doc_markdown,
+            symbol(&shard, "vue:ui:StatusBadge").unwrap().doc_markdown,
             "A small status badge."
         );
         assert_eq!(
-            symbol(&shard, "vue:ui:Button.prop_label")
+            symbol(&shard, "vue:ui:ActionButton.prop_label")
                 .unwrap()
                 .doc_markdown,
             "Text shown inside the button."
@@ -89,19 +98,19 @@ mod tests {
     fn source_lines_follow_the_file_bytes_including_non_ascii_comments() {
         let shard = shard("DX_FIXTURE_SHARD").unwrap();
         let source = fs::read_to_string(dx_testing::env_file("DX_FIXTURE_BUTTON_SOURCE"))
-            .expect("read Button.vue");
+            .expect("read ActionButton.vue");
         assert!(
             source.contains("Gr\u{f6}\u{df}e"),
             "the fixture keeps its non-ASCII comment"
         );
         for (id, needle) in [
-            ("vue:ui:Button.prop_label", "  label: string;"),
-            ("vue:ui:Button.prop_size", "  size?: number;"),
-            ("vue:ui:Button.prop_disabled", "  disabled?: boolean;"),
+            ("vue:ui:ActionButton.prop_label", "  label: string;"),
+            ("vue:ui:ActionButton.prop_size", "  size?: number;"),
+            ("vue:ui:ActionButton.prop_disabled", "  disabled?: boolean;"),
         ] {
             let reference = symbol(&shard, id).unwrap().source.clone().expect("source");
             assert_eq!(
-                reference.file, "tools/docs/components/fixture/vue/src/Button.vue",
+                reference.file, "tools/docs/components/fixture/vue/src/ActionButton.vue",
                 "{id}"
             );
             assert_eq!(
@@ -124,14 +133,14 @@ mod tests {
         };
         assert_eq!(ids(&strict), ids(&loose));
         assert_eq!(
-            symbol(&loose, "vue:ui:Button.prop_size")
+            symbol(&loose, "vue:ui:ActionButton.prop_size")
                 .unwrap()
                 .signature_text,
             "size?: number = 12"
         );
         let config = |doc: &DocIr| {
             String::from_utf8(
-                symbol(doc, "vue:ui:Button").unwrap().extensions[0]
+                symbol(doc, "vue:ui:ActionButton").unwrap().extensions[0]
                     .value
                     .clone(),
             )

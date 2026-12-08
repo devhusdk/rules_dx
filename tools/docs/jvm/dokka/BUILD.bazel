@@ -8,16 +8,17 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 kotlin_library(
     name = "dokka_extract_lib",
     srcs = [
-        "Docs.kt",
-        "DxIrPlugin.kt",
-        "Extractor.kt",
-        "IrGeneration.kt",
-        "Keys.kt",
-        "Main.kt",
-        "Markdown.kt",
-        "SourceMap.kt",
-        "Support.kt",
-        "Types.kt",
+        "src/main/kotlin/dx/docs/dokka/Docs.kt",
+        "src/main/kotlin/dx/docs/dokka/DokkaExtract.kt",
+        "src/main/kotlin/dx/docs/dokka/DxIrPlugin.kt",
+        "src/main/kotlin/dx/docs/dokka/Extractor.kt",
+        "src/main/kotlin/dx/docs/dokka/IrGeneration.kt",
+        "src/main/kotlin/dx/docs/dokka/Keys.kt",
+        "src/main/kotlin/dx/docs/dokka/Markdown.kt",
+        "src/main/kotlin/dx/docs/dokka/Problems.kt",
+        "src/main/kotlin/dx/docs/dokka/SourceMap.kt",
+        "src/main/kotlin/dx/docs/dokka/Support.kt",
+        "src/main/kotlin/dx/docs/dokka/Types.kt",
     ],
     resources = ["src/main/resources/META-INF/services/org.jetbrains.dokka.plugability.DokkaPlugin"],
     runtime_deps = ["@dx_dokka//:org_jetbrains_dokka_analysis_kotlin_symbols"],
@@ -30,7 +31,7 @@ kotlin_library(
 
 java_binary(
     name = "dokka_extract",
-    main_class = "dx.docs.dokka.Main",
+    main_class = "dx.docs.dokka.DokkaExtract",
     runtime_deps = [":dokka_extract_lib"],
 )
 

@@ -4,6 +4,7 @@ import dx.fixture.shapes.Shape;
 
 /** A square that can be painted like {@link dx.fixture.shapes.Circle}. */
 public final class Square implements Shape {
+  /** The side length. */
   private final double side;
 
   /**
@@ -11,7 +12,7 @@ public final class Square implements Shape {
    *
    * @param side the side length
    */
-  public Square(double side) {
+  public Square(final double side) {
     this.side = side;
   }
 

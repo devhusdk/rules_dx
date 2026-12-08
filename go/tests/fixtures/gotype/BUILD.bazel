@@ -9,14 +9,12 @@ go_library(
     name = "base",
     srcs = ["base.go"],
     importpath = "rules_dx/go/tests/fixtures/gotype/base",
-    tags = ["manual"],
 )
 
 go_library(
     name = "clean",
     srcs = ["clean.go"],
     importpath = "rules_dx/go/tests/fixtures/gotype/clean",
-    tags = ["manual"],
     deps = [":base"],
 )
 

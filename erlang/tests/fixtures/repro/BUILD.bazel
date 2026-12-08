@@ -12,7 +12,6 @@ erlang_escript_archive(
     name = "repro_escript",
     app = ":erlang_app",
     headers = ["shebang"],
-    tags = ["manual"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 

@@ -56,21 +56,18 @@ erlang_bytecode(
     name = "lint_clean",
     srcs = ["src/greet.erl"],
     outs = ["quality/greet.beam"],
-    tags = ["manual"],
 )
 
 erlang_bytecode(
     name = "lint_dirty",
     srcs = ["quality/lint_dirty.erl"],
     outs = ["quality/lint_dirty.beam"],
-    tags = ["manual"],
 )
 
 erlang_bytecode(
     name = "format_dirty",
     srcs = ["quality/format_dirty.erl"],
     outs = ["quality/format_dirty.beam"],
-    tags = ["manual"],
 )
 
 erlang_eunit_test(

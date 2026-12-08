@@ -107,7 +107,6 @@ def wrapper_forward_fixtures(name, hint):
         srcs = ["wrapper_forward_src.txt"],
         testonly = True,
         aspect_hints = [hint],
-        tags = ["manual"],
     )
     dx_wrap_binary(
         name = name + "_bin",
@@ -119,7 +118,6 @@ def wrapper_forward_fixtures(name, hint):
         aspect_hints = [hint],
         run_env = {"DX_FORWARD": "1"},
         run_env_inherit = ["HOME"],
-        tags = ["manual"],
     )
     dx_wrap_test(
         name = name + "_test",
@@ -141,7 +139,6 @@ def wrapper_forward_fixtures(name, hint):
         srcs = ["wrapper_forward_src.txt"],
         args = ["--forwarded"],
         run_env = {"DX_FORWARD": "1"},
-        tags = ["manual"],
     )
     _lossy_binary(
         name = name + "_lossy",

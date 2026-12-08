@@ -73,12 +73,10 @@ def header_language_analysis_tests(name, **kwargs):
         out = name + "/plain.h",
         content = ["#pragma once", ""],
         testonly = True,
-        tags = ["manual"],
     )
     cc_library(
         name = name + "_header_only",
         testonly = True,
-        tags = ["manual"],
         hdrs = [":" + name + "_header"],
         deps = ["@googletest//:gtest"],
     )
@@ -91,12 +89,10 @@ def header_language_analysis_tests(name, **kwargs):
     cc_library(
         name = name + "_local_dep",
         testonly = True,
-        tags = ["manual"],
     )
     cc_library(
         name = name + "_mixed",
         testonly = True,
-        tags = ["manual"],
         deps = [
             ":" + name + "_local_dep",
             "@googletest//:gtest_main",

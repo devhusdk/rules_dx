@@ -22,14 +22,12 @@ go_library(
     name = "clean",
     srcs = ["clean.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/clean",
-    tags = ["manual"],
 )
 
 go_library(
     name = "dirty",
     srcs = ["Sample.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/dirty",
-    tags = ["manual"],
 )
 
 real_source_target(
@@ -45,7 +43,6 @@ go_library(
     name = "initialisms_shipped",
     srcs = ["initialisms.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
-    tags = ["manual"],
 )
 
 staticcheck_config(
@@ -58,7 +55,6 @@ go_library(
     srcs = ["initialisms.go"],
     aspect_hints = [":opt_in_config"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
-    tags = ["manual"],
 )
 
 staticcheck_config(
@@ -71,12 +67,10 @@ go_library(
     srcs = ["initialisms.go"],
     aspect_hints = [":initialisms_config"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
-    tags = ["manual"],
 )
 
 go_library(
     name = "unused_value",
     srcs = ["unused_value.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/unusedvalue",
-    tags = ["manual"],
 )

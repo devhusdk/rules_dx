@@ -32,7 +32,6 @@ rust_library(
     srcs = ["lint_host_gated.rs"],
     crate_root = "lint_host_gated.rs",
     edition = "2024",
-    tags = ["manual"],
 )
 
 rust_library(
@@ -40,7 +39,6 @@ rust_library(
     srcs = ["greet.rs"],
     crate_root = "greet.rs",
     edition = "2024",
-    tags = ["manual"],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -49,7 +47,6 @@ rust_library(
 
 cross_lint_absent(
     name = "lint_runtime_input",
-    tags = ["manual"],
 )
 
 rust_test(
@@ -61,7 +58,6 @@ rust_test(
     data = [":lint_runtime_input"],
     edition = "2024",
     env = {"DX_RUNTIME_INPUT": "$(rlocationpath :lint_runtime_input)"},
-    tags = ["manual"],
 )
 
 clippy_out_dir_test(
@@ -75,14 +71,12 @@ rust_proc_macro(
     srcs = ["noop_derive.rs"],
     crate_root = "noop_derive.rs",
     edition = "2024",
-    tags = ["manual"],
 )
 
 genrule(
     name = "greet_env",
     outs = ["greet.env"],
     cmd = "echo DX_GREET_ENV=$@ > $@",
-    tags = ["manual"],
 )
 
 rust_library(
@@ -91,13 +85,11 @@ rust_library(
     crate_root = "greet.rs",
     edition = "2024",
     rustc_env_files = [":greet_env"],
-    tags = ["manual"],
 )
 
 cargo_toml_env_vars(
     name = "greet_cargo_env",
     src = "greet_manifest.toml",
-    tags = ["manual"],
 )
 
 rust_library(
@@ -106,7 +98,6 @@ rust_library(
     crate_root = "greet.rs",
     edition = "2024",
     rustc_env_files = [":greet_cargo_env"],
-    tags = ["manual"],
 )
 
 path_mapping_tests(

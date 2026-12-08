@@ -10,28 +10,24 @@ go_library(
     name = "clean",
     srcs = ["clean.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/clean",
-    tags = ["manual"],
 )
 
 go_library(
     name = "dirty",
     srcs = ["dirty.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/dirty",
-    tags = ["manual"],
 )
 
 go_library(
     name = "shadowed",
     srcs = ["shadow.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/shadowed",
-    tags = ["manual"],
 )
 
 go_library(
     name = "loopvar",
     srcs = ["loopvar.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/loopvar",
-    tags = ["manual"],
 )
 
 govet_config(
@@ -44,40 +40,34 @@ go_library(
     srcs = ["shadow.go"],
     aspect_hints = [":excludes"],
     importpath = "rules_dx/go/tests/fixtures/govet/shadowed",
-    tags = ["manual"],
 )
 
 go_library(
     name = "errorlint",
     srcs = ["errorlint.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/errorlint",
-    tags = ["manual"],
 )
 
 go_library(
     name = "exhaustive",
     srcs = ["exhaustive.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/exhaustive",
-    tags = ["manual"],
 )
 
 go_library(
     name = "noctx",
     srcs = ["noctx.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/noctx",
-    tags = ["manual"],
 )
 
 go_library(
     name = "bodyclose",
     srcs = ["bodyclose.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/bodyclose",
-    tags = ["manual"],
 )
 
 go_library(
     name = "sqlclosecheck",
     srcs = ["sqlclosecheck.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/sqlclosecheck",
-    tags = ["manual"],
 )

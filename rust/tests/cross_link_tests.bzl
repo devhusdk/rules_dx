@@ -74,12 +74,11 @@ def cross_link_tests(name, size = "small"):
             Label("//core/platforms:clang_cl"): CLANG_CL_LINK_FLAGS,
             "//conditions:default": [],
         }),
-        tags = ["manual"],
     )
     _windows_arm64_test(name = name + "_windows_arm64", target_under_test = ":" + probe, size = size)
     _windows_x86_64_test(name = name + "_windows_x86_64", target_under_test = ":" + probe, size = size)
     linker_probe = name + "_linker_probe"
-    _linker_probe(name = linker_probe, tags = ["manual"])
+    _linker_probe(name = linker_probe)
     _windows_arm64_linker_test(name = name + "_windows_arm64_linker", target_under_test = ":" + linker_probe, size = size)
     _windows_x86_64_linker_test(name = name + "_windows_x86_64_linker", target_under_test = ":" + linker_probe, size = size)
     native.test_suite(

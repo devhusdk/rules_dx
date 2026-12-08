@@ -17,7 +17,7 @@ _probe = rule(
 
 def _probe_macro(name, **kwargs):
     kwargs, opts = dx_warnings_as_errors(kwargs, ["-Werror"], ["-w"])
-    _probe(name = name, opts = opts, tags = ["manual"], **kwargs)
+    _probe(name = name, opts = opts, **kwargs)
 
 def _opts_impl(ctx):
     env = analysistest.begin(ctx)

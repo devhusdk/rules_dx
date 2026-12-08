@@ -55,7 +55,6 @@ def fuzz_link_tests(name, fuzz_target):
             Label("//core/platforms:fuzz_sanitizer_runtime"): True,
             "//conditions:default": False,
         }),
-        tags = ["manual"],
     )
     _windows_subsystem_test(name = name + "_windows_subsystem", target_under_test = fuzz_target)
     _windows_x86_64_test(name = name + "_windows_x86_64", target_under_test = ":" + probe)

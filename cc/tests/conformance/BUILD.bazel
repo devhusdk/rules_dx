@@ -16,13 +16,11 @@ cc_library(
 cc_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.cc"],
-    tags = ["manual"],
 )
 
 cc_library(
     name = "format_dirty",
     srcs = ["format_dirty.cc"],
-    tags = ["manual"],
 )
 
 cc_binary(

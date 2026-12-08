@@ -20,7 +20,6 @@ def harness_link_tests(name):
         name = name + "_subject",
         mode = "unit",
         checks = [expect_equal("trivial", 1, 1)],
-        tags = ["manual"],
     )
     _harness_link_test(name = name + "_test", target_under_test = ":" + name + "_subject")
     native.test_suite(name = name, tests = [":" + name + "_test"])

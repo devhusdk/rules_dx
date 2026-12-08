@@ -17,7 +17,6 @@ _WINDOWS_X64 = [
 cc_binary(
     name = "hello_cxx",
     srcs = ["//cc/tests/fixtures/hello_main:hello_cxx.cc"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
 )
 
@@ -26,7 +25,6 @@ cc_toolchain_binary(
     binary = ":hello_cxx",
     compiler = "msvc",
     platforms = ["//tools/platforms:windows_x86_64"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
 )
 
@@ -41,7 +39,6 @@ consumer_archive(
         "//cc/private/toolchain:msvc_vcruntime",
         "//cc/private/toolchain:windows_ucrt",
     ],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS_X64,
 )
 

@@ -16,7 +16,6 @@ cc_library(
     name = "lib",
     srcs = ["lib.c"],
     hdrs = ["lib.h"],
-    tags = ["manual"],
     target_compatible_with = _GCC_ONLY,
 )
 
@@ -32,7 +31,6 @@ cc_library(
     srcs = ["lib.c"],
     hdrs = ["lib.h"],
     copts = ["-DALT_BUILD"],
-    tags = ["manual"],
     target_compatible_with = _GCC_ONLY,
 )
 
@@ -46,7 +44,6 @@ cc_test(
 cc_gcov_fixture(
     name = "gcov_fixture",
     libraries = ["//cc/tests/fixtures/shared:greet"],
-    tags = ["manual"],
     target_compatible_with = _GCC_ONLY,
     tests = [
         ":main_test",
@@ -56,7 +53,6 @@ cc_gcov_fixture(
 
 cc_gcov_fixture(
     name = "gcov_fixture_alt",
-    tags = ["manual"],
     target_compatible_with = _GCC_ONLY,
     tests = [":main_alt_test"],
 )

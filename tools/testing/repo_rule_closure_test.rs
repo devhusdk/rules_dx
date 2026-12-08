@@ -144,6 +144,7 @@ mod tests {
                 "ocaml/private/toolchain/pins.bzl",
             ],
         ),
+        ("perl/private/hub.bzl", &[]),
         ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
         ("php/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
         (
@@ -213,6 +214,10 @@ mod tests {
             &["core/fetch.bzl", "core/host.bzl"],
         ),
         ("terraform/private/provider_repo.bzl", &["core/fetch.bzl"]),
+        (
+            "tools/api/stardoc/extensions.bzl",
+            &["tools/bazelisk/release.bzl"],
+        ),
         ("tools/bazelrc/repos.bzl", &[]),
         ("tools/ci/repos.bzl", &[]),
         ("tools/docs/ruby/repos.bzl", &["core/fetch.bzl"]),
@@ -238,6 +243,61 @@ mod tests {
             ],
         ),
     ];
+
+    const NOT_REPRODUCIBLE: &[(&str, &str, &str)] = &[
+        (
+            "android/private/toolchain/repos.bzl",
+            "android_ndk_toolchain_repo",
+            "reads the anchor labels of the per-host NDK repositories",
+        ),
+        (
+            "appimage/private/repos.bzl",
+            "tools_repo",
+            "extracts the appimagetool image and symlinks its binaries",
+        ),
+        (
+            "cli/sbom/schema/extensions.bzl",
+            "_sbom_schemas_repo",
+            "downloads the pinned schemas without repo_metadata",
+        ),
+        (
+            "core/quality/artifacts/acquire_test/repos.bzl",
+            "acquire_fixture_repo",
+            "fails on the host PATH, an environment input",
+        ),
+        (
+            "core/quality/bundle_repo.bzl",
+            "dx_quality_repo",
+            "reads DX_QUALITY_SET from the environment",
+        ),
+        (
+            "core/repo.bzl",
+            "hub_repo",
+            "hubs are read while other repositories fetch, so they stay uncached",
+        ),
+        (
+            "dart/pub_lock_package.bzl",
+            "pub_lock_package",
+            "pub member repositories symlink into the files repository",
+        ),
+        (
+            "haskell/private/toolchain/repos.bzl",
+            "haskell_hub",
+            "writes the hub for the host os and arch",
+        ),
+        (
+            "platforms/private/hub.bzl",
+            "platforms_hub",
+            "writes the platform name of the host",
+        ),
+        (
+            "tools/ci/repos.bzl",
+            "test_tags_sources",
+            "snapshots the files of the root module",
+        ),
+    ];
+
+    const BANNED_COMMANDS: [&str; 3] = ["ln", "rm", "cp"];
 
     const SKIPPED_DIRS: [&str; 3] = ["fixtures", "testdata", "third_party"];
 
@@ -519,6 +579,141 @@ mod tests {
             .collect()
     }
 
+    fn identifier_prefix(text: &str) -> String {
+        text.chars()
+            .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
+            .collect()
+    }
+
+    fn leading_identifier(text: &str) -> String {
+        let trimmed = text.trim_start();
+        let name = identifier_prefix(trimmed);
+        let after = trimmed.get(name.len()..).unwrap_or_default();
+        if after.starts_with([',', ')']) {
+            name
+        } else {
+            String::new()
+        }
+    }
+
+    /// The `(rule, implementation)` pairs of the top-level `repository_rule` definitions in `text`.
+    fn repository_rules(text: &str) -> Vec<(String, String)> {
+        let mut found = Vec::new();
+        let mut lines = text.lines().peekable();
+        while let Some(line) = lines.next() {
+            let Some((name, after)) = line.split_once(" = repository_rule(") else {
+                continue;
+            };
+            if line.starts_with(char::is_whitespace) {
+                continue;
+            }
+            let mut implementation = if after.trim().is_empty() {
+                lines
+                    .peek()
+                    .map(|next| leading_identifier(next))
+                    .unwrap_or_default()
+            } else {
+                leading_identifier(after)
+            };
+            let mut body = after.to_owned();
+            while let Some(next) = lines.peek() {
+                if !next.starts_with(char::is_whitespace) && !next.is_empty() {
+                    break;
+                }
+                body.push_str(next);
+                body.push('\n');
+                let _consumed = lines.next();
+            }
+            if let Some((_, named)) = body.split_once("implementation = ") {
+                implementation = identifier_prefix(named);
+            }
+            found.push((name.to_owned(), implementation));
+        }
+        found
+    }
+
+    /// The text of the top-level `def name(` function, up to the next top-level line.
+    fn function_body(text: &str, name: &str) -> Option<String> {
+        let header = format!("def {name}(");
+        let mut lines = text.lines().skip_while(|line| !line.starts_with(&header));
+        let mut body = lines.next()?.to_owned();
+        for line in lines {
+            let continues = line.trim().is_empty()
+                || line.starts_with(char::is_whitespace)
+                || line.starts_with(')');
+            if !continues {
+                break;
+            }
+            body.push('\n');
+            body.push_str(line);
+        }
+        Some(body)
+    }
+
+    /// Whether `function` returns `reproducible = True`, directly or through helpers in `text`.
+    fn returns_reproducible(text: &str, function: &str, seen: &mut BTreeSet<String>) -> bool {
+        if !seen.insert(function.to_owned()) {
+            return false;
+        }
+        let Some(body) = function_body(text, function) else {
+            return false;
+        };
+        if body.contains("reproducible = True") {
+            return true;
+        }
+        text.lines()
+            .filter_map(|line| line.strip_prefix("def "))
+            .filter_map(|rest| rest.split_once('(').map(|header| header.0))
+            .filter(|name| body.contains(&format!("{name}(")))
+            .any(|name| returns_reproducible(text, name, seen))
+    }
+
+    /// The commands of `ln`, `rm` and `cp` that a repository rule file passes to `execute(`.
+    fn banned_executes(text: &str) -> Vec<&'static str> {
+        let mut found = Vec::new();
+        for (at, _) in text.match_indices("execute(") {
+            let args = text.get(at..).unwrap_or_default();
+            let call = args.split_once(']').map_or(args, |split| split.0);
+            let words = call
+                .split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '-' | '/' | '.')));
+            for word in words {
+                let command = word.rsplit('/').next().unwrap_or_default();
+                if let Some(banned) = BANNED_COMMANDS.iter().find(|name| **name == command)
+                    && !found.contains(banned)
+                {
+                    found.push(*banned);
+                }
+            }
+        }
+        found
+    }
+
+    /// Repository rules that do not return `reproducible = True`, and `ln`, `rm` or `cp` executes.
+    fn cache_misses(
+        texts: &BTreeMap<String, String>,
+        allowed: &[(&str, &str, &str)],
+    ) -> Vec<String> {
+        let mut found = Vec::new();
+        for (file, text) in texts {
+            let rules = repository_rules(text);
+            if rules.is_empty() {
+                continue;
+            }
+            for (rule, implementation) in rules {
+                let listed = allowed
+                    .iter()
+                    .any(|entry| entry.0 == file && entry.1 == rule);
+                if !listed && !returns_reproducible(text, &implementation, &mut BTreeSet::new()) {
+                    found.push(format!("{file} {rule} does not return reproducible = True"));
+                }
+            }
+            for command in banned_executes(text) {
+                found.push(format!("{file} executes {command}"));
+            }
+        }
+        found
+    }
+
     fn source_texts() -> (std::path::PathBuf, BTreeMap<String, String>) {
         let root = dx_testing::rules_dx_source().unwrap();
         let mut texts = BTreeMap::new();
@@ -567,6 +762,17 @@ mod tests {
         assert!(
             found.is_empty(),
             "a cached repository rule's key covers every file it reads, so reading another family's JSON re-fetches it on every edit there; move the entry into a core/<name>/pins.json loaded as //core/private/pins:dx_<name>.bzl:\n{}",
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn every_repository_rule_is_reproducible_or_allowlisted() {
+        let (_, texts) = source_texts();
+        let found = cache_misses(&texts, NOT_REPRODUCIBLE);
+        assert!(
+            found.is_empty(),
+            "a repository rule that is not reproducible misses the repository contents cache, and ln, rm and cp are not reproducible; return rctx.repo_metadata(reproducible = True) from pinned inputs, or list the rule in NOT_REPRODUCIBLE with its reason:\n{}",
             found.join("\n")
         );
     }
@@ -739,6 +945,58 @@ mod tests {
         assert_eq!(
             found,
             ["lang/private/repos.bzl reads other/pins.json through core/shared.bzl"]
+        );
+    }
+
+    #[test]
+    fn a_repository_rule_without_repo_metadata_is_found() {
+        let plain = "\"\"\"Plain.\"\"\"\n\nplain_repo = repository_rule(\n    implementation = _plain,\n)\n\ndef _plain(rctx):\n    rctx.file(\"BUILD.bazel\", \"\")\n";
+        let files = texts(&[
+            (
+                "lang/private/repos.bzl",
+                &format!("\"\"\"Repos.\"\"\"\n\n{CACHED_RULE}"),
+            ),
+            ("lang/private/plain.bzl", plain),
+        ]);
+        assert_eq!(
+            cache_misses(&files, &[]),
+            ["lang/private/plain.bzl plain_repo does not return reproducible = True"]
+        );
+        assert_eq!(
+            cache_misses(
+                &files,
+                &[("lang/private/plain.bzl", "plain_repo", "reason")]
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_rule_returning_reproducible_through_a_helper_passes_and_false_does_not() {
+        let helper = "\"\"\"Repos.\"\"\"\n\nr = repository_rule(implementation = _impl)\n\ndef _impl(rctx):\n    return _done(rctx)\n\ndef _done(rctx):\n    return rctx.repo_metadata(reproducible = True)\n";
+        assert_eq!(
+            cache_misses(&texts(&[("a.bzl", helper)]), &[]),
+            Vec::<String>::new()
+        );
+        let off = helper.replace("True", "False");
+        assert_eq!(
+            cache_misses(&texts(&[("a.bzl", &off)]), &[]),
+            ["a.bzl r does not return reproducible = True"]
+        );
+    }
+
+    #[test]
+    fn a_repository_rule_executing_ln_rm_or_cp_is_found() {
+        let repos = format!(
+            "\"\"\"Repos.\"\"\"\n\n{CACHED_RULE}\ndef _link(rctx):\n    rctx.execute([\"/bin/ln\", \"-s\", \"a\", \"b\"])\n    rctx.execute([\"sh\", \"-c\", \"rm -rf x && cp a b\"])\n    rctx.execute([\"tar\", \"xf\", \"a.tar\"])\n"
+        );
+        assert_eq!(
+            cache_misses(&texts(&[("lang/private/repos.bzl", &repos)]), &[]),
+            [
+                "lang/private/repos.bzl executes ln",
+                "lang/private/repos.bzl executes rm",
+                "lang/private/repos.bzl executes cp"
+            ]
         );
     }
 

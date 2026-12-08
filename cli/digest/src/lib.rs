@@ -94,7 +94,7 @@ impl From<Digest> for RawDigest {
 }
 
 /// `Sha256Writer`.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Sha256Writer {
     hasher: Sha256,
 }
@@ -406,7 +406,7 @@ mod tests {
             io::Write::write_all(&mut sink, &bytes).expect("sink");
             assert_eq!(sink.finish_hex(), sha256_hex(&bytes), "len {len}");
         }
-        sha256_file_hex(&scratch.path().join("missing")).unwrap_err();
+        let _unused = sha256_file_hex(&scratch.path().join("missing")).unwrap_err();
     }
 
     #[test]
@@ -426,12 +426,12 @@ mod tests {
     fn hex_spellings_rejected() {
         let good = to_hex(&blake3(b"x"));
         assert!(is_hex(&good));
-        parse_hex(&good).unwrap();
-        parse_hex(&good.to_uppercase()).unwrap_err();
+        let _parsed = parse_hex(&good).unwrap();
+        let _upper = parse_hex(&good.to_uppercase()).unwrap_err();
         assert!(!is_hex(&good.to_uppercase()));
-        parse_hex("0123").unwrap_err();
-        parse_hex(&format!("{good}00")).unwrap_err();
-        parse_hex(&"zz".repeat(32)).unwrap_err();
+        let _short = parse_hex("0123").unwrap_err();
+        let _long = parse_hex(&format!("{good}00")).unwrap_err();
+        let _nonhex = parse_hex(&"zz".repeat(32)).unwrap_err();
         assert_eq!(
             parse_hex("xyz"),
             Err(DigestError::BadDigest {
@@ -509,13 +509,13 @@ mod tests {
         let path = dir.path().join("data");
         fs::write(&path, b"abc").unwrap();
         assert_eq!(sha256_file_hex(&path).unwrap(), sha256_hex(b"abc"));
-        sha256_file_hex(&dir.path().join("missing")).unwrap_err();
+        let _unused = sha256_file_hex(&dir.path().join("missing")).unwrap_err();
     }
 
     #[test]
     fn reader_hash_retries_interrupted_reads_and_reports_other_errors() {
         assert_eq!(sha256_reader_hex(Flaky(0)).unwrap(), sha256_hex(b"abc"));
-        sha256_reader_hex(Broken).unwrap_err();
+        let _unused = sha256_reader_hex(Broken).unwrap_err();
     }
 
     #[test]

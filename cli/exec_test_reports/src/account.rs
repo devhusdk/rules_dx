@@ -55,6 +55,27 @@ pub struct TestReportsRequest<'input> {
     pub workspace: &'input Path,
 }
 
+impl std::fmt::Debug for TestReportsRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TestReportsRequest")
+            .field("actions", &self.actions)
+            .field("bazel_code", &self.bazel_code)
+            .field("bep", &self.bep)
+            .field("failure_reports", &self.failure_reports)
+            .field("invocation", &self.invocation)
+            .field("planned_reports", &self.planned_reports)
+            .field("results_complete", &self.results_complete)
+            .field("results_reports", &self.results_reports)
+            .field("run_id", &self.run_id)
+            .field("stdout_report", &self.stdout_report)
+            .field("streamed", &self.streamed)
+            .field("verb", &self.verb)
+            .field("whole_repo", &self.whole_repo)
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Evidence {
     pub(super) count: usize,
@@ -215,7 +236,7 @@ pub(super) fn summary_statuses(events: &TestEvents) -> BTreeMap<(&str, Option<&s
     let mut statuses = BTreeMap::new();
     for summary in &events.summaries {
         if let Some(status) = summary.overall_status.as_deref() {
-            statuses.insert(
+            let _unused = statuses.insert(
                 (summary.label.as_str(), summary.configuration.as_deref()),
                 status,
             );

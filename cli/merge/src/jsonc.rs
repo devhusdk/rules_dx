@@ -29,7 +29,7 @@ pub fn append_missing(text: &str, path: &[&str], value: &Value) -> Result<String
             .iter()
             .any(|node| node.to_serde_value().as_ref() == Some(value));
         if !present {
-            array.append(input(value.clone()));
+            let _unused = array.append(input(value.clone()));
         }
         Ok(())
     })
@@ -219,7 +219,7 @@ pub fn set_keys(text: &str, edits: &[(&[&str], Value)]) -> Result<String, Error>
                     }
                 }
                 None => {
-                    object.append(last, input(value.clone()));
+                    let _unused = object.append(last, input(value.clone()));
                 }
             }
         }
@@ -281,8 +281,8 @@ mod tests {
 
     #[test]
     fn a_non_object_on_the_path_is_an_error() {
-        set_keys("{\"a\": 1}", &[(&["a", "b"], json!(1i32))]).unwrap_err();
-        set_keys("{", &[(&["a"], json!(1i32))]).unwrap_err();
+        let _unused1 = set_keys("{\"a\": 1}", &[(&["a", "b"], json!(1i32))]).unwrap_err();
+        let _unused2 = set_keys("{", &[(&["a"], json!(1i32))]).unwrap_err();
     }
 
     #[test]

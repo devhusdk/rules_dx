@@ -34,8 +34,8 @@ pub(crate) struct TestEnv {
     actions: ActionTally,
     proc_root: PathBuf,
     query: NoQuery,
-    pub temp: PathBuf,
-    pub workspace: PathBuf,
+    pub(crate) temp: PathBuf,
+    pub(crate) workspace: PathBuf,
 }
 
 impl TestEnv {
@@ -82,7 +82,7 @@ impl TestEnv {
         }
     }
 
-    pub(crate) fn runner(&self) -> ExitZero {
+    pub(crate) fn runner() -> ExitZero {
         ExitZero
     }
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{account, parse_source_manifest};
-use core::fmt::Write;
+use core::fmt::Write as _;
 
 const OWNS_A: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
 

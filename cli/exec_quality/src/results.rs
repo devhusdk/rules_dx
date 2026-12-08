@@ -518,7 +518,7 @@ fn build_dep_producer(
         let Some(edit) = whole_edit(&bytes, after.as_bytes()) else {
             continue;
         };
-        let edits = vec![edit];
+        let file_edits = vec![edit];
         let original = dx_digest::blake3(&bytes);
         producer.originals.push((path.to_owned(), original));
         producer
@@ -527,7 +527,7 @@ fn build_dep_producer(
         producer.changes.push(FileChange {
             path: path.to_owned(),
             original_digest: original,
-            edits,
+            edits: file_edits,
         });
     }
     ((!producer.changes.is_empty()).then_some(producer), fixed)

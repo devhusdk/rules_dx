@@ -467,12 +467,12 @@ fn runner_status(
 
 fn emit_settled_json(
     out: &mut dyn Write,
-    status: &ReportedStatus,
+    status: ReportedStatus,
     set_name: &str,
     details: &BTreeMap<String, SetDetail>,
     correlation: &str,
 ) -> Result<(), i32> {
-    let (code, fallback) = match *status {
+    let (code, fallback) = match status {
         ReportedStatus::Current => (
             CODE_UPDATE_SET_CURRENT,
             format!("{set_name} lockfile current"),
@@ -525,7 +525,7 @@ fn emit_outcome_json(
             emit_built(out, built)?;
         }
         ReportedStatus::Current | ReportedStatus::Pinned => {
-            emit_settled_json(out, &outcome.status, set_name, details, &correlation)?;
+            emit_settled_json(out, outcome.status, set_name, details, &correlation)?;
         }
         ReportedStatus::Unsupported => {
             let message = details.get(set_name).map_or_else(

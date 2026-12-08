@@ -234,7 +234,7 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
     if text.len() > max_bytes {
         text = truncate_line(&text, max_bytes.saturating_sub(3));
         if text.len() > max_bytes {
-            text = "...".get(..max_bytes).unwrap_or_default().to_owned();
+            "...".get(..max_bytes).unwrap_or_default().clone_into(&mut text);
         }
         truncated = true;
     }

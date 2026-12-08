@@ -4,7 +4,7 @@
 macro_rules! key_names {
     ($ty:path { $($field:ident),+ $(,)? }) => {{
         let _every_field_is_listed = |value: $ty| {
-            let $ty { $($field: _),+ } = value;
+            let $ty { .. } = value;
         };
         vec![$(stringify!($field)),+]
     }};

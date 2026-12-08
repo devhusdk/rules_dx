@@ -29,7 +29,7 @@ fn bad_variable_names_fail_before_bazel_runs() {
 #[test]
 fn bad_labels_fail_before_bazel_runs() {
     let cli = cli("not a label", "DX_GITLEAKS_BIN");
-    run(cli, None, None).unwrap_err();
+    let _unused = run(cli, None, None).unwrap_err();
 }
 
 #[test]

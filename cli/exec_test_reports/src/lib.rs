@@ -214,7 +214,7 @@ fn gather(
         bazel_code,
         query_runner,
         whole_repo,
-        streamed: _,
+        ..
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
     let sources = if verb == WorkflowVerb::Coverage
@@ -302,7 +302,7 @@ fn emit_phase(
         query_runner,
         whole_repo,
         streamed,
-        bep: _,
+        ..
     } = *ctx;
     let Gathered {
         events,
@@ -408,12 +408,7 @@ fn finish(
     let Ctx {
         invocation,
         bazel_code,
-        bep: _,
-        query_runner: _,
-        streamed: _,
-        verb: _,
-        whole_repo: _,
-        workspace: _,
+        ..
     } = *ctx;
     let reported = &gathered.reported;
     let counts = &emitted.counts;
@@ -709,7 +704,7 @@ fn no_tests_in_workspace(
                 return exit;
             }
         }
-        OutputMode::Text { quiet: _ } => {
+        OutputMode::Text { .. } => {
             dx_output::write_stderr(err, format_args!("dx: {message}\n"));
         }
         OutputMode::Diff => {}

@@ -120,6 +120,7 @@ pub trait Bazel {
 }
 
 /// The `CommandBazel` struct.
+#[derive(Debug)]
 pub struct CommandBazel {
     /// The `bin` field.
     pub bin: PathBuf,
@@ -200,7 +201,10 @@ fn run_detail(bin: &Path, error: &RunError) -> String {
         } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other => other.to_string(),
+        RunError::Failed { .. }
+        | RunError::OutputTooLarge { .. }
+        | RunError::TimedOut { .. }
+        | _ => error.to_string(),
     }
 }
 
@@ -326,7 +330,7 @@ pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     validate_var(var)?;
     let Some(rendered) = path.to_str() else {
         return Err(ResolveError::Usage {
-            detail: format!("resolved path {path:?} is not valid UTF-8"),
+            detail: format!("resolved path {} is not valid UTF-8", path.display()),
         });
     };
     if rendered.chars().any(char::is_control) {

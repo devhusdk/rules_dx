@@ -318,10 +318,13 @@ pub fn validate_uncovered(
         }
     }
     check_expiry(&acceptance.expires, today).map_err(|problem| match problem {
-        ExceptionProblem::Expired { expires, today } => ExceptionProblem::UncoveredExpired {
+        ExceptionProblem::Expired {
+            expires,
+            today: expired_today,
+        } => ExceptionProblem::UncoveredExpired {
             expires,
             set: acceptance.set.clone(),
-            today,
+            today: expired_today,
         },
         ExceptionProblem::InvalidDate { value } => ExceptionProblem::UncoveredInvalidDate {
             set: acceptance.set.clone(),
@@ -337,11 +340,11 @@ pub fn validate_uncovered(
         ExceptionProblem::UncoveredExpired {
             set,
             expires,
-            today,
+            today: expired_today,
         } => ExceptionProblem::UncoveredExpired {
             expires,
             set,
-            today,
+            today: expired_today,
         },
         ExceptionProblem::Obsolete { advisory, package } => {
             ExceptionProblem::Obsolete { advisory, package }
@@ -358,9 +361,13 @@ pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> 
             value: other.to_string(),
         };
         match problem {
-            ConventionProblem::Expired { expires, today } => {
-                ExceptionProblem::Expired { expires, today }
-            }
+            ConventionProblem::Expired {
+                expires: expired_on,
+                today: expired_today,
+            } => ExceptionProblem::Expired {
+                expires: expired_on,
+                today: expired_today,
+            },
             ConventionProblem::InvalidDate { value } => ExceptionProblem::InvalidDate { value },
             ConventionProblem::MissingSchemaVersion => {
                 invalid(ConventionProblem::MissingSchemaVersion)

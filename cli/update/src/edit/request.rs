@@ -25,14 +25,18 @@ use pyproject::plan_pyproject_toml;
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Update request.
 pub struct UpdateRequest {
-    configured: Option<ConfiguredSet>,
-    manifest: Option<String>,
+    /// The configured field.
+    pub configured: Option<ConfiguredSet>,
+    /// The manifest field.
+    pub manifest: Option<String>,
     /// The package field.
     pub package: String,
     /// The `raw_version` field.
     pub raw_version: String,
-    resolved_pins: Option<String>,
-    resolved_tag: Option<String>,
+    /// The `resolved_pins` field.
+    pub resolved_pins: Option<String>,
+    /// The `resolved_tag` field.
+    pub resolved_tag: Option<String>,
     /// The selector field.
     pub selector: String,
     /// The set field.
@@ -297,8 +301,10 @@ impl DepTarget {
     /// Refresh selector.
     #[inline]
     pub fn refresh_selector(&self) -> String {
-        configured_refresh_selector(self.configured.as_ref(), &self.package)
-            .unwrap_or_else(|| refresh_selector(self.set, &self.package))
+        self.configured.as_ref().map_or_else(
+            || refresh_selector(self.set, &self.package),
+            |set| configured_refresh_selector(set, &self.package),
+        )
     }
 
     #[must_use]
@@ -510,7 +516,7 @@ impl UpdateRequest {
                 }
             }
             UpdateSet::Containers => plan_oci_pull(content, &self.package, &self.version),
-            UpdateSet::Pins => self.resolved_pins.clone().ok_or(EditError::PinsUnresolved {
+            UpdateSet::Pins => self.resolved_pins.clone().ok_or_else(|| EditError::PinsUnresolved {
                 package: self.package.clone(),
             }),
             UpdateSet::Cargo => plan_cargo_toml(manifest, content, &self.package, &self.version),
@@ -680,11 +686,8 @@ impl From<dx_adopt::AdoptError> for EditError {
     }
 }
 
-fn configured_refresh_selector(
-    configured: Option<&ConfiguredSet>,
-    package: &str,
-) -> Option<String> {
-    configured.map(|set| match set.kind {
+fn configured_refresh_selector(set: &ConfiguredSet, package: &str) -> String {
+    match set.kind {
         ConfiguredKind::Npm => format!("{}:{package}", set.name),
         ConfiguredKind::Uv
         | ConfiguredKind::Bazel
@@ -703,7 +706,7 @@ fn configured_refresh_selector(
         | ConfiguredKind::Julia => {
             format!("{}:{package}", set.name)
         }
-    })
+    }
 }
 
 fn refresh_selector(set: UpdateSet, package: &str) -> String {

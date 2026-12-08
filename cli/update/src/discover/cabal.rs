@@ -99,10 +99,11 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
         let body = line.trim_end_matches(['\n', '\r']);
         let trimmed = body.trim_start();
         let indent = body.len().saturating_sub(trimmed.len());
-        let mut content = body;
-        if let Some(cut) = comment_start(body) {
-            content = body.get(..cut).unwrap_or(body);
-        }
+        let content = if let Some(cut) = comment_start(body) {
+            body.get(..cut).unwrap_or(body)
+        } else {
+            body
+        };
         let continues = field_indent.is_some_and(|field| indent > field)
             || trimmed.is_empty()
             || trimmed.starts_with("--");

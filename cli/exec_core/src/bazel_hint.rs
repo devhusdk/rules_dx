@@ -97,7 +97,7 @@ fn missing_dependency(stderr: &str) -> Option<Hint> {
     })?;
     let subject = quoted_after(line, "no such target '")
         .or_else(|| quoted_after(line, "target '"))
-        .map_or("a dependency".to_owned(), str::to_owned);
+        .map_or_else(|| "a dependency".to_owned(), str::to_owned);
     Some(Hint {
         code: CODE_STALE_GENERATED,
         next: format!(
@@ -175,7 +175,7 @@ fn untrusted_certificate(stderr: &str) -> Option<Hint> {
     if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
         return None;
     }
-    let named = first_url(stderr).map_or("a download".to_owned(), ToOwned::to_owned);
+    let named = first_url(stderr).map_or_else(|| "a download".to_owned(), ToOwned::to_owned);
     Some(Hint {
         code: CODE_FETCH_FAILED,
         next: format!(
@@ -198,7 +198,7 @@ fn fetch_failed(stderr: &str) -> Option<Hint> {
     if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
         return None;
     }
-    let named = first_url(stderr).map_or("a download".to_owned(), ToOwned::to_owned);
+    let named = first_url(stderr).map_or_else(|| "a download".to_owned(), ToOwned::to_owned);
     Some(Hint {
         code: CODE_FETCH_FAILED,
         next: format!(
@@ -295,9 +295,9 @@ mod tests {
             "PKIX path building failed",
             "javax.net.ssl.SSLHandshakeException: Remote host terminated the handshake",
         ] {
-            let hint = classify(stderr).unwrap_or_else(|| panic!("no hint for {stderr}"));
-            assert_eq!(hint.code, "fetch_failed", "{stderr}");
-            assert!(hint.next.contains("docs/proxy-and-ca.md"), "{}", hint.next);
+            let found = classify(stderr).unwrap_or_else(|| panic!("no hint for {stderr}"));
+            assert_eq!(found.code, "fetch_failed", "{stderr}");
+            assert!(found.next.contains("docs/proxy-and-ca.md"), "{}", found.next);
         }
     }
 

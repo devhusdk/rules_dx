@@ -17,12 +17,10 @@ fn tables() -> PolicyTables {
         allow: std::iter::once(&"MIT")
             .map(|item| (*item).to_owned())
             .collect(),
-        blocked: ["AGPL-3.0-only"]
-            .iter()
+        blocked: std::iter::once(&"AGPL-3.0-only")
             .map(|item| (*item).to_owned())
             .collect(),
-        deny: ["GPL-3.0-only"]
-            .iter()
+        deny: std::iter::once(&"GPL-3.0-only")
             .map(|item| (*item).to_owned())
             .collect(),
         review: std::iter::once(&"MPL-2.0")
@@ -81,8 +79,7 @@ fn identity_in_two_lists_fails() {
 fn set_adjustments_merge_additively_and_conflicts_fail() {
     let tables = tables();
     let additive = SetAdjustment {
-        review: ["Unicode-3.0"]
-            .iter()
+        review: std::iter::once(&"Unicode-3.0")
             .map(|item| (*item).to_owned())
             .collect(),
         set: "npm-root".to_owned(),
@@ -106,8 +103,7 @@ fn set_adjustments_merge_additively_and_conflicts_fail() {
 #[test]
 fn unlisted_distributables_default_distributed() {
     let distribution = Distribution {
-        internal: ["//tools/internal-admin:binary"]
-            .iter()
+        internal: std::iter::once(&"//tools/internal-admin:binary")
             .map(|item| (*item).to_owned())
             .collect(),
     };
@@ -484,8 +480,7 @@ fn loader_converts_doc_shape_to_domain_records() {
     assert_eq!(
         policy.sets,
         vec![SetAdjustment {
-            review: ["Unicode-3.0"]
-                .iter()
+            review: std::iter::once(&"Unicode-3.0")
                 .map(|item| (*item).to_owned())
                 .collect(),
             set: "npm-root".to_owned(),
@@ -576,7 +571,7 @@ fn loaded_exceptions_validate_against_audit_date() {
 #[test]
 fn schema_version_is_required_and_must_be_current() {
     let read = |text: &str| load_licenses(Some(text));
-    read("schema_version = 1\n").expect("v1 loads");
+    let _unused = read("schema_version = 1\n").expect("v1 loads");
     for (bad, want) in [
         ("[policy]\nblocked = []\n", "schema_version is missing"),
         (

@@ -20,7 +20,7 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
             };
             if take_word(rest, "_LINE") {
                 let reason = nearby_reason(path, "LINE directive", lineno, &lines)?;
-                ignores.singles.insert(number, reason);
+                let _unused = ignores.singles.insert(number, reason);
             } else if take_word(rest, "_START") {
                 let reason = nearby_reason(path, "START directive", lineno, &lines)?;
                 if open.is_some() {
@@ -31,7 +31,7 @@ pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
                 }
                 open = Some((lineno, number, reason));
             } else if take_word(rest, "_STOP") {
-                nearby_reason(path, "STOP directive", lineno, &lines)?;
+                let _unused = nearby_reason(path, "STOP directive", lineno, &lines)?;
                 match open.take() {
                     Some((_, start, start_reason)) => {
                         ignores.ranges.push((start, number, start_reason));

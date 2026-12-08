@@ -206,7 +206,7 @@ pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
             code: diagnostic.code.map(|code| code.code),
             message: diagnostic.message,
             file: span.map(|span| span.file_name.clone()),
-            line: span.map(|span| span.line_start).filter(|line| *line > 0),
+            line: span.map(|span| span.line_start).filter(|row| *row > 0),
             column: span
                 .map(|span| span.column_start)
                 .filter(|column| *column > 0),
@@ -265,9 +265,9 @@ fn rendered_location(line: &str) -> Option<(String, u64, u64)> {
         .trim();
     let mut parts = location.rsplitn(3, ':');
     let column = parts.next()?.parse().ok()?;
-    let line = parts.next()?.parse().ok()?;
+    let row = parts.next()?.parse().ok()?;
     let file = parts.next().filter(|file| !file.is_empty())?;
-    Some((file.to_owned(), line, column))
+    Some((file.to_owned(), row, column))
 }
 
 fn gutter(line: &str) -> Option<Gutter<'_>> {
@@ -359,7 +359,7 @@ fn parse_rendered(text: &str) -> Vec<ActionDiagnostic> {
                     .map(|module| ("help", module))
             })
         {
-            push_related(last, rendered_related(message.0, first_line(message.1)));
+            let _unused = push_related(last, rendered_related(message.0, first_line(message.1)));
             continue;
         }
         if let Some(message) = line
@@ -388,7 +388,7 @@ fn parse_rendered(text: &str) -> Vec<ActionDiagnostic> {
             let mut item = rendered_related("label", label);
             item.file.clone_from(&file);
             item.line = source_line;
-            push_related(last, item);
+            let _unused = push_related(last, item);
         }
         connector = !content.is_empty() && content.chars().all(|ch| ch == '|' || ch == ' ');
     }

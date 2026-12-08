@@ -120,7 +120,7 @@ fn reference_errors_reject_a_dangling_target() {
 #[test]
 fn reference_errors_require_a_describes_root() {
     let mut document = valid();
-    document.relationships.remove(0);
+    let _unused = document.relationships.remove(0);
     let errors = reference_errors(&document);
     assert!(
         errors

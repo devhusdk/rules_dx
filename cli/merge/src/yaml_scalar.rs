@@ -45,12 +45,12 @@ mod tests {
         let out = set_uses_ref(CI, ACTION, "bbbb");
         let before: Vec<_> = CI.split("\r\n").collect();
         let after: Vec<_> = out.split("\r\n").collect();
-        let changed: Vec<_> = before
+        let changed = before
             .iter()
             .zip(&after)
             .filter(|(item, right)| item != right)
-            .collect();
-        assert_eq!(changed.len(), 1);
+            .count();
+        assert_eq!(changed, 1);
         assert!(out.contains("@bbbb # pin\r\n"));
     }
 

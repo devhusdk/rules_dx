@@ -449,7 +449,7 @@ mod tests {
         unix_fs::symlink(target, link)
     }
 
-    fn links_allowed(probe: io::Result<()>) -> bool {
+    fn links_allowed(probe: &io::Result<()>) -> bool {
         // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
         probe.is_ok()
         // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
@@ -465,7 +465,7 @@ mod tests {
         );
 
         let probe = scratch.path().join("probe");
-        if links_allowed(symlink_dir(Path::new("missing-target"), &probe)) {
+        if links_allowed(&symlink_dir(Path::new("missing-target"), &probe)) {
             remove_managed(&probe).expect("remove probe");
             symlink_dir(Path::new("missing-target"), &stage).expect("dangling directory link");
             clear_stale_stage(&stage).expect("clear dangling directory link");
@@ -537,7 +537,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-commit-stage-held-").unwrap();
         let stage = scratch.path().join("current.next");
         fs::write(&stage, "stale").expect("staged file");
-        let held = fs::OpenOptions::new()
+        let held = OpenOptions::new()
             .read(true)
             .share_mode(0)
             .open(&stage)

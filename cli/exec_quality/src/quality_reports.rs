@@ -168,7 +168,7 @@ pub(crate) fn write_standard_reports(
                 .push(item.describe());
         }
     }
-    for planned in planned {
+    for report in planned {
         let (snapshots, snapshot_result) = load_snapshots(workspace, collected, sources, status);
         let document = match snapshot_result {
             Err(error) => Err(error),
@@ -183,7 +183,7 @@ pub(crate) fn write_standard_reports(
         match document {
             Ok(document) => {
                 if let Err(error) =
-                    write_report_document(out, workspace, &planned.destination, &document)
+                    write_report_document(out, workspace, &report.destination, &document)
                 {
                     reports_ok = false;
                     report_failed(
@@ -192,7 +192,7 @@ pub(crate) fn write_standard_reports(
                         *output,
                         &format!(
                             "failed to write {} report to {error}",
-                            planned.format.name(),
+                            report.format.name(),
                         ),
                     )?;
                     continue;
@@ -201,8 +201,8 @@ pub(crate) fn write_standard_reports(
                     emit_built(
                         out,
                         report_event(
-                            planned.format.name(),
-                            planned.destination.display(),
+                            report.format.name(),
+                            report.destination.display(),
                             collected.complete,
                         ),
                     )?;
@@ -210,16 +210,16 @@ pub(crate) fn write_standard_reports(
                     check_stdout_write(writeln!(
                         out,
                         "Wrote {} report to {}.",
-                        planned.format.name(),
-                        planned.destination.display()
+                        report.format.name(),
+                        report.destination.display()
                     ))?;
                 } else if *output == OutputMode::Diff {
                     dx_output::write_stderr(
                         err,
                         format_args!(
                             "Wrote {} report to {}.\n",
-                            planned.format.name(),
-                            planned.destination.display()
+                            report.format.name(),
+                            report.destination.display()
                         ),
                     );
                 }

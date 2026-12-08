@@ -27,7 +27,7 @@ pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
                         "file name with a line break: {path:?}"
                     )));
                 }
-                files.entry(path.clone()).or_default();
+                let _unused = files.entry(path.clone()).or_default();
                 current = (!tag.empty).then_some(path);
             }
             "/file" => current = None,

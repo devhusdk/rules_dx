@@ -417,7 +417,7 @@ impl<'src> Session<'src> {
                 dx_http::Method::Put,
                 &url,
                 &headers,
-                dx_http::Body::File(file),
+                dx_http::Body::File(Box::new(file)),
                 0,
             )
             .map_err(transport("blob upload"))?;

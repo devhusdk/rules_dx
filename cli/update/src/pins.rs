@@ -218,7 +218,7 @@ pub fn rewrite(
     }
     let mut digests = BTreeMap::new();
     move_entry(entry, &old, latest, &mut digests, download)?;
-    entry.insert("version".to_owned(), Value::String(latest.to_owned()));
+    let _unused = entry.insert("version".to_owned(), Value::String(latest.to_owned()));
     render(&pins).map(Some)
 }
 
@@ -242,7 +242,8 @@ fn rewrite_cells(
         }
         move_entry(cell, &old, latest, &mut digests, download)?;
     }
-    pins.as_object_mut()
+    let _unused = pins
+        .as_object_mut()
         .ok_or_else(|| DxError::failure("pins.json is not an object"))?
         .insert("version".to_owned(), Value::String(latest.to_owned()));
     render(&pins).map(Some)
@@ -270,17 +271,17 @@ fn move_entry(
         digest.clone()
     } else {
         let digest = download(first)?;
-        digests.insert(first.clone(), digest.clone());
+        drop(digests.insert(first.clone(), digest.clone()));
         digest
     };
-    entry.insert("sha256".to_owned(), Value::String(digest));
-    entry.insert(
+    drop(entry.insert("sha256".to_owned(), Value::String(digest)));
+    drop(entry.insert(
         "urls".to_owned(),
         Value::Array(urls.into_iter().map(Value::String).collect()),
-    );
+    ));
     if let Some(prefix) = entry.get("strip_prefix").and_then(Value::as_str) {
         let moved = prefix.replace(old, latest);
-        entry.insert("strip_prefix".to_owned(), Value::String(moved));
+        drop(entry.insert("strip_prefix".to_owned(), Value::String(moved)));
     }
     Ok(())
 }
@@ -307,7 +308,7 @@ fn sorted(value: &Value) -> Value {
                 .collect();
             let mut out = Map::new();
             for (name, child) in ordered {
-                out.insert(name.clone(), child);
+                let _unused = out.insert(name.clone(), child);
             }
             Value::Object(out)
         }
@@ -660,7 +661,7 @@ mod tests {
             .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(packages, vec!["a/pins.json", "a/pins.json#lib"]);
-        assert_eq!(found.errors, [] as [LookupError; 0]);
+        assert_eq!(found.errors, []);
     }
 
     #[test]

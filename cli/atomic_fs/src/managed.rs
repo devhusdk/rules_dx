@@ -219,11 +219,11 @@ pub fn replace_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(crate::long_path(parent)?)?;
+    fs::create_dir_all(crate::long_path(parent))?;
     let ((), stage) = tempfile::Builder::new()
         .prefix(&crate::staging_prefix(pointer))
         .suffix(crate::STAGING_SUFFIX)
-        .make_in(crate::long_path(parent)?, |path| {
+        .make_in(crate::long_path(parent), |path| {
             create_pointer(target, path, kind)
         })?
         .keep()?;
@@ -675,7 +675,7 @@ mod tests {
             fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).expect("chmod back");
         }
         if dx_test_scratch::running_as_root() {
-            result.expect("root writes through the mode");
+            let _unused = result.expect("root writes through the mode");
         } else {
             let err = result.expect_err("a read-only parent is not forced");
             assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);

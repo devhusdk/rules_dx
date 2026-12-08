@@ -53,15 +53,13 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
             (direct, hosted) = (false, false);
             name.clear();
             in_packages = text == "packages:";
-        } else if !in_packages {
-            continue;
-        } else if indent == 2 {
+        } else if in_packages && indent == 2 {
             finish(&name, direct, hosted, version.take());
             (direct, hosted) = (false, false);
             text.trim_end_matches(':')
                 .trim_matches('"')
                 .clone_into(&mut name);
-        } else if indent == 4 {
+        } else if in_packages && indent == 4 {
             let Some((key, value)) = text.split_once(':') else {
                 continue;
             };

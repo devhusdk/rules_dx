@@ -60,7 +60,9 @@ fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
     let version = match *raw {
         Value::String(ref text) => text.clone(),
         Value::Number(ref number) => number.to_string(),
-        _ => return Err(DxError::failure("no version")),
+        Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => {
+            return Err(DxError::failure("no version"));
+        }
     };
     Ok((
         version,

@@ -214,7 +214,7 @@ pub struct ChangedLineCoverageEvent {
     pub uninstrumented: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The summary event.
 pub struct SummaryEvent {
     /// The disk bytes.
@@ -511,20 +511,20 @@ impl Add for ActionCounts {
     type Output = Self;
 
     #[inline]
-    fn add(self, other: Self) -> Self {
+    fn add(self, rhs: Self) -> Self {
         let mut process_kinds = self.process_kinds;
-        for (kind, count) in other.process_kinds {
+        for (kind, count) in rhs.process_kinds {
             let seen = process_kinds.entry(kind).or_insert(0);
             *seen = seen.saturating_add(count);
         }
         Self {
-            created: self.created.saturating_add(other.created),
-            disk: self.disk.saturating_add(other.disk),
-            executed: self.executed.saturating_add(other.executed),
-            local: self.local.saturating_add(other.local),
+            created: self.created.saturating_add(rhs.created),
+            disk: self.disk.saturating_add(rhs.disk),
+            executed: self.executed.saturating_add(rhs.executed),
+            local: self.local.saturating_add(rhs.local),
             process_kinds,
-            process_total: self.process_total.saturating_add(other.process_total),
-            remote: self.remote.saturating_add(other.remote),
+            process_total: self.process_total.saturating_add(rhs.process_total),
+            remote: self.remote.saturating_add(rhs.remote),
         }
     }
 }
@@ -571,7 +571,7 @@ impl ActionCounts {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 /// The test counts.
 pub struct TestCounts {
     /// The cached.
@@ -1722,20 +1722,18 @@ mod tests {
         assert!(bare.get("excerpt").is_none());
         assert!(bare.get("truncated").is_none());
         assert!(bare.get("next").is_none());
-        assert!(
-            failure_event(
-                "x",
-                "y",
-                None,
-                &FailureFacts {
-                    cause: "",
-                    excerpt: None,
-                    next: None,
-                    status: None,
-                }
-            )
-            .is_err()
-        );
+        let _error41 = failure_event(
+            "x",
+            "y",
+            None,
+            &FailureFacts {
+                cause: "",
+                excerpt: None,
+                next: None,
+                status: None,
+            },
+        )
+        .unwrap_err();
     }
 
     #[test]
@@ -2071,7 +2069,7 @@ mod tests {
         let event = command_started("lint", "default").expect("started");
         write_event(&mut buf, &event).expect("write");
         assert!(buf.ends_with(b"\n"));
-        assert_eq!(buf.iter().filter(|item| **item == b'\n').count(), 1);
+        assert_eq!(String::from_utf8_lossy(&buf).matches('\n').count(), 1);
         let prose = Value::String("Running lint".to_owned());
         assert_eq!(
             write_event(&mut Vec::new(), &prose).expect_err("prose rejected"),
@@ -2326,15 +2324,13 @@ mod tests {
         let _error19 = status_event(&bad).expect_err("expected an error");
         bad.severity = String::new();
         let _error20 = status_event(&bad).expect_err("expected an error");
-        assert!(
-            status_event(&StatusEvent {
-                detail: "d".to_owned(),
-                hint: "h".to_owned(),
-                name: String::new(),
-                severity: "info".to_owned(),
-            })
-            .is_err()
-        );
+        let _error40 = status_event(&StatusEvent {
+            detail: "d".to_owned(),
+            hint: "h".to_owned(),
+            name: String::new(),
+            severity: "info".to_owned(),
+        })
+        .unwrap_err();
         let mut buf = Vec::new();
         write_event(&mut buf, &event).expect("write");
         assert!(buf.ends_with(b"\n"));
@@ -2490,15 +2486,13 @@ mod tests {
             .expect_err("expected an error");
         let _error25 = nest_phase_event(schema(), "check", "lint", "check/lint")
             .expect_err("expected an error");
-        assert!(
-            nest_phase_event(
-                command_finished(0, &FinishedCounts::default()),
-                "",
-                "lint",
-                "c"
-            )
-            .is_err()
-        );
+        let _error39 = nest_phase_event(
+            command_finished(0, &FinishedCounts::default()),
+            "",
+            "lint",
+            "c",
+        )
+        .unwrap_err();
     }
 
     #[test]
@@ -2588,13 +2582,11 @@ mod tests {
         assert_eq!(incomplete["evidence_complete"], false);
         assert_eq!(incomplete["cases_omitted"], 3u64);
         let _error26 = test_outcome_event(&TestOutcome::default()).expect_err("expected an error");
-        assert!(
-            test_outcome_event(&TestOutcome {
-                target: "//a:t".to_owned(),
-                ..TestOutcome::default()
-            })
-            .is_err()
-        );
+        let _error38 = test_outcome_event(&TestOutcome {
+            target: "//a:t".to_owned(),
+            ..TestOutcome::default()
+        })
+        .unwrap_err();
     }
 
     #[test]

@@ -191,7 +191,7 @@ fn merge_value(
             path,
             dropped,
         )?;
-        path.pop();
+        let _unused = path.pop();
         if let Some(value) = child {
             merged.push((key, value));
         }
@@ -260,7 +260,7 @@ pub fn merge_lock(base_text: &str, ours: &str, theirs: &str) -> Result<(String, 
         &mut dropped,
     )?
     .unwrap_or_else(|| "{}".to_owned());
-    serde_json::from_str::<serde_json::Value>(&merged)
+    let _unused = serde_json::from_str::<serde_json::Value>(&merged)
         .map_err(|error| LockError::Invalid(error.to_string()))?;
     let text = if ours.ends_with('\n') {
         format!("{merged}\n")
@@ -610,6 +610,7 @@ mod tests {
         fs::write(path("theirs"), base()).unwrap();
         assert_eq!(run_process(&args), 1i32);
         assert_eq!(fs::read_to_string(path("ours")).unwrap(), newer);
-        assert_eq!(run_process(args.get(..2).unwrap()), 1i32);
+        let two: Vec<String> = args.iter().take(2).cloned().collect();
+        assert_eq!(run_process(&two), 1i32);
     }
 }

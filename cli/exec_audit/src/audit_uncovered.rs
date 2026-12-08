@@ -147,7 +147,7 @@ fn walk(
             continue;
         }
         if !kind.is_symlink()
-            && kind.is_file()
+            && !kind.is_dir()
             && !owned.contains(&path.as_str())
             && let Some(&(_, ecosystem, _)) = names.iter().find(|known| known.0 == name)
         {

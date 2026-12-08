@@ -295,10 +295,7 @@ fn collect_records_rejects_missing_ambiguous_and_unreported() {
     )];
     assert!(matches!(
         collect_records(&ambiguous),
-        Err(CollectError::AmbiguousArtifact {
-            artifacts: _,
-            exec_path: _
-        })
+        Err(CollectError::AmbiguousArtifact { .. })
     ));
     let unreported = vec![output(
         "//env:beta",
@@ -349,7 +346,7 @@ fn collect_records_rejects_invalid_shards_with_path() {
         vec![("/out/evil.dxenv.pb", vec![0xff, 0x00, 0x01])],
     )];
     let error = collect_records(&outputs).expect_err("invalid shard");
-    assert!(matches!(error, CollectError::Shard { error: _, path: _ }));
+    assert!(matches!(error, CollectError::Shard { .. }));
     assert!(error.to_string().contains("invalid shard"));
 }
 
@@ -670,11 +667,7 @@ fn projection_rejects_bad_indexes() {
     )];
     assert!(matches!(
         plan_projection(&missing_records, &[]),
-        Err(CollectError::MissingArtifact {
-            exec_path: _,
-            key: _,
-            producer: _
-        })
+        Err(CollectError::MissingArtifact { .. })
     ));
     let unreported_outputs = vec![output(
         "//env:beta",
@@ -689,7 +682,7 @@ fn projection_rejects_bad_indexes() {
     let logical_records = vec![record("//env:beta", "rust", vec![entry("abi", "gnu")])];
     assert!(matches!(
         plan_projection(&logical_records, &unreported_outputs),
-        Err(CollectError::UnreportedArtifact { path: _ })
+        Err(CollectError::UnreportedArtifact { .. })
     ));
 }
 

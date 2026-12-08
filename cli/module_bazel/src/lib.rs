@@ -2181,16 +2181,16 @@ impl Globals {
     pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         let mut pending = vec![name];
-        while let Some(name) = pending.pop() {
-            if !seen.insert(name) {
+        while let Some(current) = pending.pop() {
+            if !seen.insert(current) {
                 continue;
             }
-            if let Some(reads) = self.reads.get(name) {
+            if let Some(reads) = self.reads.get(current) {
                 pending.extend(reads.iter().map(String::as_str));
             }
         }
         seen.into_iter()
-            .filter_map(|name| self.loads.get(name))
+            .filter_map(|entry| self.loads.get(entry))
             .map(|pair| (pair.0.as_str(), pair.1.as_str()))
             .collect()
     }
@@ -2518,8 +2518,8 @@ fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &
             let _unused2 = names.insert(ident.node.ident.clone());
         }
         AssignTargetP::Tuple(ref targets) => {
-            for target in targets {
-                target_names(target, names, calls);
+            for child in targets {
+                target_names(child, names, calls);
             }
         }
         AssignTargetP::Index(_) | AssignTargetP::Dot(..) => {
@@ -2547,7 +2547,7 @@ fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mu
         | StmtP::Load(_) => {}
     }
     statement.visit_children(|child| match child {
-        Visit::Stmt(statement) => statement_names(statement, names, calls),
+        Visit::Stmt(nested) => statement_names(nested, names, calls),
         Visit::Expr(expr) => expr_names(expr, names, calls),
     });
 }
@@ -2694,8 +2694,8 @@ fn string_of(expr: &AstExpr) -> Option<String> {
 fn collect_calls(ast: &AstModule, stmt: &AstStmt, dicts: &Dicts, calls: &mut Vec<Call>) {
     match stmt.node {
         StmtP::Statements(ref stmts) => {
-            for stmt in stmts {
-                collect_calls(ast, stmt, dicts, calls);
+            for child in stmts {
+                collect_calls(ast, child, dicts, calls);
             }
         }
         StmtP::Expression(ref expr) => {
@@ -2944,7 +2944,8 @@ fn include_parts(label: &str) -> Result<(&str, &str), String> {
 pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     let (package, file) = include_parts(label)?;
     let mut rel = module_dir.to_owned();
-    for part in [package, file] {
+    let parts: [&str; 2] = (package, file).into();
+    for part in parts {
         if !part.is_empty() {
             if !rel.is_empty() {
                 rel.push('/');

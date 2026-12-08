@@ -1201,7 +1201,7 @@ fn uv_projects_follow_the_rules_py_extension() {
     let missing = parse(
         "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//a:pyproject.toml\")\n",
     );
-    missing.uv_projects().unwrap_err();
+    let _unused = missing.uv_projects().unwrap_err();
 }
 
 #[test]
@@ -1581,10 +1581,9 @@ fn insert_extension_block_renders_a_dict_argument() {
         "env".to_owned(),
         Arg::Dict(vec![("A".to_owned(), "\"".to_owned())]),
     ));
-    assert!(
-        file.insert_extension_block("npm", NPM_BZL, "npm", &[bad], &[])
-            .is_err()
-    );
+    let _unused = file
+        .insert_extension_block("npm", NPM_BZL, "npm", &[bad], &[])
+        .unwrap_err();
 }
 
 #[test]
@@ -1657,7 +1656,7 @@ fn insert_extension_block_refuses_unsafe_values() {
 #[test]
 fn build_files_parse_with_load_statements() {
     let text = "load(\"@rules_perl//perl/cpan:cpan_compiler.bzl\", \"cpan_compiler\")\ncpan_compiler(name = \"compiler\", lockfile = \"l.json\")\n";
-    ModuleFile::parse(text).unwrap_err();
+    let _unused = ModuleFile::parse(text).unwrap_err();
     let file = ModuleFile::parse_build(text).expect("parses");
     let call = file.calls_named("cpan_compiler").next().expect("call");
     assert_eq!(call.str("name"), Some("compiler"));

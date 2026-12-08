@@ -33,11 +33,6 @@ pub(crate) fn make_executable(path: &Path) -> io::Result<()> {
     std::fs::set_permissions(path, Permissions::from_mode(0o755))
 }
 
-#[cfg(not(unix))]
-pub(crate) fn make_executable(_path: &Path) -> io::Result<()> {
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]

@@ -119,12 +119,12 @@ fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
         .parent()
         .filter(|candidate| !candidate.as_os_str().is_empty());
     if let Some(dir) = parent {
-        fs::create_dir_all(long_path(dir)?)?;
+        fs::create_dir_all(long_path(dir))?;
     }
     tempfile::Builder::new()
         .prefix(&staging_prefix(path))
         .suffix(STAGING_SUFFIX)
-        .tempfile_in(long_path(parent.unwrap_or_else(|| Path::new(".")))?)
+        .tempfile_in(long_path(parent.unwrap_or_else(|| Path::new("."))))
 }
 
 fn truncated_name(path: &Path) -> String {
@@ -276,11 +276,14 @@ fn persist(
     durability: Durability,
 ) -> io::Result<()> {
     let sealed = seal(staging, durability)?;
-    sealed.persist(long_path(dest)?).map_err(|err| err.error)?;
-    match durability {
-        Durability::Synced => sync_parent(dest),
-        Durability::Unsynced => Ok(()),
+    sealed.persist(long_path(dest)).map_err(|err| err.error)?;
+    #[cfg(unix)]
+    {
+        if matches!(durability, Durability::Synced) {
+            sync_parent(dest)?;
+        }
     }
+    Ok(())
 }
 
 fn seal(
@@ -326,11 +329,6 @@ fn sync_parent(path: &Path) -> io::Result<()> {
     }
 }
 
-#[cfg(not(unix))]
-fn sync_parent(_path: &Path) -> io::Result<()> {
-    Ok(())
-}
-
 pub(crate) fn open_source(src: &Path) -> io::Result<File> {
     if fs::metadata(src).is_ok_and(|meta| meta.is_dir()) {
         return Err(io::Error::new(
@@ -353,7 +351,7 @@ pub(crate) fn persist_copy(
     dest: &Path,
     durability: Durability,
 ) -> io::Result<()> {
-    io::copy(&mut source, staging.as_file_mut())?;
+    let _unused = io::copy(&mut source, staging.as_file_mut())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -389,14 +387,14 @@ pub fn copy_scratch(src: &Path, dest: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn long_path(path: &Path) -> io::Result<PathBuf> {
+fn long_path(path: &Path) -> PathBuf {
     use std::path::absolute;
-    Ok(dx_path::verbatim(&absolute(path)?))
+    absolute(path).map_or_else(|_| path.to_owned(), |full| dx_path::verbatim(&full))
 }
 
 #[cfg(not(windows))]
-fn long_path(path: &Path) -> io::Result<PathBuf> {
-    Ok(path.to_owned())
+fn long_path(path: &Path) -> PathBuf {
+    path.to_owned()
 }
 
 /// Lock exclusive.
@@ -787,7 +785,7 @@ mod tests {
     fn staging_file_is_a_staging_sibling() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-staging-sibling-").unwrap();
         let dir = scratch.path().to_path_buf();
-        let target = long_path(&dir.join("out.sarif")).expect("long path");
+        let target = long_path(&dir.join("out.sarif"));
         let staging = staging_for(&target).expect("staging");
         assert!(is_staging_sibling(&target, staging.path()));
     }
@@ -927,7 +925,7 @@ mod tests {
         let err = copy_atomic(&scratch.path().join("absent"), &out.join("dest"))
             .expect_err("missing source");
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
-        assert_eq!(names_in(&out), [] as [String; 0]);
+        assert_eq!(names_in(&out), Vec::<String>::new());
         scratch.close().expect("cleanup");
     }
 

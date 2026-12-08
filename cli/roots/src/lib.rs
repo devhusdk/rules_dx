@@ -25,20 +25,20 @@ pub enum ExactScopeError {
 
 impl Display for ExactScopeError {
     #[inline]
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match *self {
             Self::MultipleTargets { count } => {
-                write!(formatter, "expected at most one target, found {count}")
+                write!(f, "expected at most one target, found {count}")
             }
             Self::TargetPattern { ref value } => {
                 write!(
-                    formatter,
+                    f,
                     "invalid target \"{value}\": patterns never select scope"
                 )
             }
             Self::NotTargetLabel { ref value } => {
                 write!(
-                    formatter,
+                    f,
                     "invalid target \"{value}\": want an exact // or @ label"
                 )
             }

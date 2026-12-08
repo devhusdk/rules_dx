@@ -73,7 +73,8 @@ fn built_mdbook(
     {
         for line in String::from_utf8_lossy(&artifact.bytes).lines() {
             if let Some((name, path)) = line.split_once('\t') {
-                tools.insert(name.to_owned(), tool_path(workspace, execution_root, path));
+                let _unused =
+                    tools.insert(name.to_owned(), tool_path(workspace, execution_root, path));
             }
         }
     }
@@ -177,8 +178,8 @@ mod tests {
                 .join("bin")
                 .join("mdbook")
         );
-        let path = tool_path(Path::new("/w"), Some(root), "bazel-out/k8/bin/agg");
-        assert_eq!(path, Path::new("/w").join("bazel-out/k8/bin/agg"));
+        let agg = tool_path(Path::new("/w"), Some(root), "bazel-out/k8/bin/agg");
+        assert_eq!(agg, Path::new("/w").join("bazel-out/k8/bin/agg"));
     }
 
     fn slashes(path: &str) -> String {
@@ -189,8 +190,8 @@ mod tests {
     fn aggregate_gets_every_shard_once_in_order() {
         let shards = [PathBuf::from("/w/a/a.shard"), PathBuf::from("/w/b/b.shard")];
         let options = aggregate_options(&shards, Path::new("/w/.dx/local/docs/work"));
-        let shards: Vec<String> = options.shards.iter().map(|item| slashes(item)).collect();
-        assert_eq!(shards, ["/w/a/a.shard", "/w/b/b.shard"]);
+        let listed: Vec<String> = options.shards.iter().map(|item| slashes(item)).collect();
+        assert_eq!(listed, ["/w/a/a.shard", "/w/b/b.shard"]);
         assert_eq!(slashes(&options.api_tree), "/w/.dx/local/docs/work/api");
         assert!(options.source_url.is_empty(), "{options:?}");
     }

@@ -94,7 +94,7 @@ fn name(location: &str) -> String {
         .map_or_else(|| plain_url.to_owned(), |scp| scp.replacen(':', "/", 1));
     scp_url
         .split_once('@')
-        .map_or(scp_url.clone(), |(_, rest)| rest.to_owned())
+        .map_or_else(|| scp_url.clone(), |(_, rest)| rest.to_owned())
 }
 
 fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {

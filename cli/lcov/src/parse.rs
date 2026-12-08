@@ -130,7 +130,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 current = Some(path_str.clone());
                 branch_recorded = 0;
                 branch_declared = None;
-                files.entry(path_str).or_default();
+                let _unused = files.entry(path_str).or_default();
             }
             Ok(Record::LineData {
                 line: lineno,
@@ -525,10 +525,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(report["a.rs"].lines[&1], 1);
-        assert!(
-            validate_lcov_report("SF:/a.rs\ngarbage line without colon\nDA:1,1\nend_of_record\n")
-                .is_ok()
-        );
+        validate_lcov_report("SF:/a.rs\ngarbage line without colon\nDA:1,1\nend_of_record\n")
+            .unwrap();
     }
 
     #[test]
@@ -574,26 +572,20 @@ mod tests {
             .expect("expected success");
         validate_lcov_report("SF:/a.rs\nFN:1,main\nDA:1,1\nend_of_record\n")
             .expect("expected success");
-        assert!(
-            validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record:trailing\nend_of_record\n")
-                .is_ok()
-        );
+        validate_lcov_report("SF:/a.rs\nDA:1,1\nend_of_record:trailing\nend_of_record\n")
+            .unwrap();
     }
 
     #[test]
     fn validator_accepts_matching_branch_summary() {
-        assert!(
-            validate_lcov_report(
-                "SF:/a.rs\nDA:1,1\nBRDA:2,0,0,1\nBRDA:2,0,1,-\nBRF:2\nBRH:1\nend_of_record\n"
-            )
-            .is_ok()
-        );
-        assert!(
-            validate_lcov_report(
-                "SF:/a.rs\nDA:1,1\nBRDA:1,0,0,1\nBRF:1\nend_of_record\nSF:/a.rs\nDA:2,1\nBRDA:2,0,0,1\nBRF:1\nend_of_record\n"
-            )
-            .is_ok()
-        );
+        validate_lcov_report(
+            "SF:/a.rs\nDA:1,1\nBRDA:2,0,0,1\nBRDA:2,0,1,-\nBRF:2\nBRH:1\nend_of_record\n",
+        )
+        .unwrap();
+        validate_lcov_report(
+            "SF:/a.rs\nDA:1,1\nBRDA:1,0,0,1\nBRF:1\nend_of_record\nSF:/a.rs\nDA:2,1\nBRDA:2,0,0,1\nBRF:1\nend_of_record\n",
+        )
+        .unwrap();
     }
 
     #[test]

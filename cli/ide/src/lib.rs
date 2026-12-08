@@ -12,6 +12,7 @@ mod typescript;
 
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub use link::link;
@@ -55,7 +56,18 @@ pub struct Ctx<'a> {
     pub workspace: &'a Path,
 }
 
+impl fmt::Debug for Ctx<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ctx")
+            .field("dir", &self.dir)
+            .field("outputs", &self.outputs)
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Plugin.
+#[derive(Clone, Copy, Debug)]
 pub struct Plugin {
     /// Str.
     pub commands: &'static [(&'static str, &'static str)],
@@ -219,7 +231,7 @@ fn refresh_with(
             }
             Err(error) => Err(error.clone()),
         };
-        match result {
+        let _unused = match result {
             Ok(()) => results.insert(plugin.name.to_owned(), "ok".to_owned()),
             Err(error) => {
                 let message = error.message().to_owned();
@@ -309,12 +321,12 @@ fn read_state(path: &Path) -> Option<State> {
     let errors = plugins
         .values()
         .filter_map(serde_json::Value::as_str)
-        .filter(|value| *value != "ok")
+        .filter(|status| *status != "ok")
         .map(str::to_owned)
         .collect();
     let ok = plugins
         .iter()
-        .filter(|&(_, value)| value.as_str() == Some("ok"))
+        .filter(|&(_, status)| status.as_str() == Some("ok"))
         .map(|(name, _)| name.clone())
         .collect();
     Some(State { digest, errors, ok })
@@ -351,7 +363,7 @@ pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
     Some(
         plugins
             .iter()
-            .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
+            .filter_map(|(name, status)| Some((name.clone(), status.as_str()?.to_owned())))
             .filter(|entry| entry.1 != "ok")
             .collect(),
     )
@@ -508,7 +520,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-ide-cc-").unwrap();
         let root = scratch.path();
         let runner = cc_runner(root);
-        refresh(root, &runner).expect("no cc");
+        let _unused = refresh(root, &runner).expect("no cc");
         assert!(!root.join(".dx/local/ide/cc").exists());
         std::fs::write(root.join("a.cc"), "").expect("cc");
         let first = refresh(root, &runner).expect("first");
@@ -576,7 +588,7 @@ mod tests {
         assert!(!refresh(root, &runner).expect("second").ran);
         assert_eq!(runner.calls.get(), 1);
         std::fs::write(root.join("MODULE.bazel"), "2").expect("module");
-        refresh(root, &runner).expect("third");
+        let _unused = refresh(root, &runner).expect("third");
         assert_eq!(runner.calls.get(), 2);
         scratch.close().expect("cleanup");
     }
@@ -618,7 +630,7 @@ mod tests {
         let root = scratch.path();
         std::fs::write(root.join("a.ts"), "").expect("ts");
         let runner = fake(root);
-        refresh(root, &runner).expect("first");
+        let _unused = refresh(root, &runner).expect("first");
         assert_eq!(missing_outputs(root), Vec::<String>::new());
         std::fs::remove_file(root.join(".dx/local/ide/typescript/lib")).expect("delete");
         assert_eq!(missing_outputs(root), [".dx/local/ide/typescript/lib"]);
@@ -634,13 +646,13 @@ mod tests {
         let runner = fake(root);
         std::fs::create_dir_all(root.join(".dx/local/ide/typescript")).expect("stale");
         std::fs::create_dir_all(root.join(".dx/local/ide/rust")).expect("rust");
-        refresh(root, &runner).expect("empty tree");
+        let _unused1 = refresh(root, &runner).expect("empty tree");
         assert!(!root.join(".dx/local/ide/typescript").exists());
         assert!(root.join(".dx/local/ide/rust").exists());
         assert_eq!(runner.calls.get(), 0);
         std::fs::create_dir_all(root.join("src")).expect("src");
         std::fs::write(root.join("src/app.tsx"), "").expect("tsx");
-        refresh(root, &runner).expect("with ts");
+        let _unused2 = refresh(root, &runner).expect("with ts");
         assert_eq!(runner.calls.get(), 1);
         #[cfg(unix)]
         assert_eq!(
@@ -715,7 +727,7 @@ mod tests {
         std::fs::create_dir_all(home.join("bin")).expect("bin");
         std::fs::write(home.join("bin/java"), "").expect("java");
         runner.lib = home.join("bin/java");
-        refresh(root, &runner).expect("no java");
+        let _unused = refresh(root, &runner).expect("no java");
         assert!(!root.join(".dx/local/ide/jdk").exists());
         std::fs::write(root.join("App.kt"), "").expect("kt");
         let first = refresh(root, &runner).expect("first");
@@ -743,7 +755,7 @@ mod tests {
         std::fs::create_dir_all(&sdk).expect("sdk");
         std::fs::write(sdk.join("dotnet"), "").expect("dotnet");
         runner.lib = sdk.join("dotnet");
-        refresh(root, &runner).expect("no dotnet");
+        let _unused = refresh(root, &runner).expect("no dotnet");
         assert!(!root.join(".dx/local/ide/dotnet").exists());
         std::fs::write(root.join("Program.cs"), "").expect("cs");
         let first = refresh(root, &runner).expect("first");
@@ -853,7 +865,7 @@ mod tests {
         std::fs::create_dir_all(root.join("node_modules/x")).expect("dir");
         std::fs::write(root.join("node_modules/x/index.ts"), "").expect("ts");
         let runner = fake(root);
-        refresh(root, &runner).expect("refresh");
+        let _unused = refresh(root, &runner).expect("refresh");
         assert_eq!(runner.calls.get(), 0);
         scratch.close().expect("cleanup");
     }
@@ -865,7 +877,7 @@ mod tests {
         std::fs::create_dir_all(root.join("bazel-out")).expect("dir");
         std::fs::write(root.join("bazel-out/app.ts"), "").expect("ts");
         let runner = fake(root);
-        refresh(root, &runner).expect("refresh");
+        let _unused = refresh(root, &runner).expect("refresh");
         assert_eq!(runner.calls.get(), 0);
         scratch.close().expect("cleanup");
     }

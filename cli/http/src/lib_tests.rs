@@ -58,17 +58,17 @@ impl Server {
         let full = Arc::new(Mutex::new(Vec::new()));
         let full_log = Arc::clone(&full);
         let replies = replies.to_vec();
-        thread::spawn(move || {
+        let _unused = thread::spawn(move || {
             for (index, stream) in listener.incoming().enumerate() {
                 let Ok(stream) = stream else { return };
                 let reply = replies
                     .get(index)
-                    .or(replies.last())
+                    .or_else(|| replies.last())
                     .cloned()
                     .expect("a reply");
                 let log = Arc::clone(&log);
                 let full_log = Arc::clone(&full_log);
-                thread::spawn(move || answer(stream, &reply, &log, &full_log));
+                let _unused = thread::spawn(move || answer(stream, &reply, &log, &full_log));
             }
         });
         Self { full, seen, url }
@@ -96,11 +96,15 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Mutex<Vec<String>>, full: &Mut
             }
         }
     }
-    let length = seen
+    let content_length = seen
         .header("content-length")
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(0);
-    drop((&mut reader).take(length).read_to_end(&mut seen.body));
+    drop(
+        (&mut reader)
+            .take(content_length)
+            .read_to_end(&mut seen.body),
+    );
     full.lock().expect("log").push(seen);
     let mut out = stream;
     let (code, length, body, location) = match *reply {
@@ -205,7 +209,7 @@ fn a_cut_download_starts_over_and_the_file_holds_one_copy() {
     );
     file.rewind().expect("rewind");
     let mut written = Vec::new();
-    file.read_to_end(&mut written).expect("read");
+    let _unused = io::Read::read_to_end(&mut file, &mut written).expect("read");
     assert_eq!(written, b"alpha");
     assert_eq!(server.requests().len(), 2);
 }
@@ -293,7 +297,7 @@ fn an_https_url_tunnels_through_https_proxy() {
     let proxy_url = proxy.url.clone();
     let env = move |name: &str| (name == "HTTPS_PROXY").then(|| proxy_url.clone());
     let client = Client::with_env(once(), env).expect("client");
-    client
+    let _unused = client
         .bytes("https://mirror.example/a", &[], 1024)
         .expect_err("the proxy refuses the tunnel");
     assert_eq!(proxy.requests(), ["CONNECT mirror.example:443 HTTP/1.1"]);
@@ -305,7 +309,7 @@ fn http_proxy_alone_still_carries_https_urls() {
     let proxy_url = proxy.url.clone();
     let env = move |name: &str| (name == "http_proxy").then(|| proxy_url.clone());
     let client = Client::with_env(once(), env).expect("client");
-    client
+    let _unused = client
         .bytes("https://mirror.example/a", &[], 1024)
         .expect_err("the proxy refuses the tunnel");
     assert_eq!(proxy.requests(), ["CONNECT mirror.example:443 HTTP/1.1"]);
@@ -323,7 +327,7 @@ fn a_plain_http_url_goes_direct() {
         client.bytes(&format!("{}/a", direct.url), &[], 1024),
         Ok(b"direct".to_vec())
     );
-    assert_eq!(proxy.requests(), [] as [String; 0]);
+    assert_eq!(proxy.requests(), Vec::<String>::new());
 }
 
 #[test]
@@ -341,7 +345,7 @@ fn no_proxy_hosts_skip_the_proxy() {
         .bytes(&url, &[], 1024)
         .expect_err("nothing listens");
     assert!(matches!(&error, Error::Transport { .. }), "{error}");
-    assert_eq!(proxy.requests(), [] as [String; 0]);
+    assert_eq!(proxy.requests(), Vec::<String>::new());
 }
 
 #[test]
@@ -354,7 +358,7 @@ fn an_empty_proxy_variable_counts_as_unset() {
         _ => None,
     };
     let client = Client::with_env(once(), env).expect("client");
-    client
+    let _unused = client
         .bytes("https://mirror.example/a", &[], 1024)
         .expect_err("the proxy refuses the tunnel");
     assert_eq!(proxy.requests(), ["CONNECT mirror.example:443 HTTP/1.1"]);
@@ -411,13 +415,13 @@ fn an_unusable_ca_bundle_fails_the_client() {
     );
     let empty = dir.path().join("empty.pem");
     fs::write(&empty, "no certificates here\n").expect("write");
-    let error = Client::with_env(Settings::default(), bundle_env(&empty))
+    let empty_error = Client::with_env(Settings::default(), bundle_env(&empty))
         .map(|_| ())
         .expect_err("no certificates");
     assert!(
-        matches!(&error, Error::Config(message)
+        matches!(&empty_error, Error::Config(message)
             if message.contains(&empty.display().to_string()) && message.contains("PEM")),
-        "{error}"
+        "{empty_error}"
     );
 }
 
@@ -482,7 +486,7 @@ fn a_put_streams_a_file_body() {
             Method::Put,
             &url,
             &[("Content-Length", "11")],
-            Body::File(file),
+            Body::File(Box::new(file)),
             0,
         )
         .expect("put");
@@ -518,11 +522,11 @@ fn a_get_is_retried_until_it_answers_and_returns_the_last_answer() {
     assert_eq!(server.requests().len(), 2);
 
     let busy = Server::start(&[Reply::Full(503, b"")]);
-    let url = format!("{}/a", busy.url);
-    let response = client(quick())
-        .send(Method::Get, &url, &[], Body::Empty, 1024)
+    let busy_url = format!("{}/a", busy.url);
+    let busy_response = client(quick())
+        .send(Method::Get, &busy_url, &[], Body::Empty, 1024)
         .expect("get");
-    assert_eq!(response.status, 503);
+    assert_eq!(busy_response.status, 503);
     assert_eq!(busy.requests().len(), 3);
 }
 
@@ -545,9 +549,9 @@ fn without_redirects_the_3xx_answer_is_returned() {
     let followed = Server::start(&[Reply::Redirect(Box::leak(
         format!("{}/b", target.url).into_boxed_str(),
     ))]);
-    let url = format!("{}/a", followed.url);
+    let followed_url = format!("{}/a", followed.url);
     assert_eq!(
-        client(quick()).bytes(&url, &[], 1024),
+        client(quick()).bytes(&followed_url, &[], 1024),
         Ok(b"moved".to_vec())
     );
 }
@@ -591,13 +595,13 @@ fn a_failed_download_to_leaves_neither_dest_nor_staging() {
         client(quick()).download_to(&url, &[], &dest, 1024),
         Err(Error::Status { url, code: 404 })
     );
-    assert_eq!(entries(dir.path()), [] as [String; 0]);
+    assert_eq!(entries(dir.path()), Vec::<String>::new());
 
     let cut = Server::start(&[Reply::Cut(5, b"al")]);
-    let url = format!("{}/a", cut.url);
+    let cut_url = format!("{}/a", cut.url);
     let error = client(once())
-        .download_to(&url, &[], &dest, 1024)
+        .download_to(&cut_url, &[], &dest, 1024)
         .expect_err("cut");
     assert!(matches!(error, Error::Transport { .. }), "{error}");
-    assert_eq!(entries(dir.path()), [] as [String; 0]);
+    assert_eq!(entries(dir.path()), Vec::<String>::new());
 }

@@ -54,11 +54,11 @@ fn colon_form(line: &str) -> Option<ActionDiagnostic> {
         };
         rest = after;
         let mut column = None;
-        if let Some((number, after)) = rest.split_once(':')
-            && let Ok(value) = number.parse::<u64>()
+        if let Some((column_number, column_after)) = rest.split_once(':')
+            && let Ok(value) = column_number.parse::<u64>()
         {
             column = Some(value);
-            rest = after;
+            rest = column_after;
         }
         let text = rest.strip_prefix(' ')?;
         if let Some((word, message)) = text.split_once(": ")
@@ -162,8 +162,8 @@ mod tests {
         assert_eq!(found.code.as_deref(), Some("TS2322"));
         assert_eq!(found.file.as_deref(), Some("src/a.ts"));
         assert_eq!((found.line, found.column), (Some(3), Some(5)));
-        let found = one("Program.cs(1,2): error CS0103: The name 'x' does not exist");
-        assert_eq!(found.code.as_deref(), Some("CS0103"));
+        let csharp = one("Program.cs(1,2): error CS0103: The name 'x' does not exist");
+        assert_eq!(csharp.code.as_deref(), Some("CS0103"));
     }
 
     #[test]
@@ -180,7 +180,7 @@ mod tests {
     fn a_windows_drive_path_is_kept_whole() {
         let found = one("C:\\src\\a.c(3,5): error C2065: 'x': undeclared identifier");
         assert_eq!(found.file.as_deref(), Some("C:\\src\\a.c"));
-        let found = one("C:\\src\\a.c:3:5: error: bad");
-        assert_eq!(found.file.as_deref(), Some("C:\\src\\a.c"));
+        let colon = one("C:\\src\\a.c:3:5: error: bad");
+        assert_eq!(colon.file.as_deref(), Some("C:\\src\\a.c"));
     }
 }

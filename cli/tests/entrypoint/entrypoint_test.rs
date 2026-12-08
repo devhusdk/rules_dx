@@ -3,7 +3,8 @@ use dx_testing::serde_json;
 use dx_testing::serde_json::Value;
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+
+type Failure = Box<dyn std::error::Error>;
 
 struct StatusRun {
     events: Vec<Value>,
@@ -12,11 +13,10 @@ struct StatusRun {
 }
 
 impl StatusRun {
-    fn check(&self, name: &str) -> &Value {
+    fn check(&self, name: &str) -> Option<&Value> {
         self.events
             .iter()
             .find(|event| event["event"] == "status" && event["name"] == name)
-            .unwrap_or_else(|| panic!("no {name} check in {:?}", self.events))
     }
 
     fn error_code(&self) -> Option<&str> {
@@ -26,23 +26,25 @@ impl StatusRun {
             .and_then(|event| event["code"].as_str())
     }
 
-    fn tools_record(&self) -> &Value {
+    fn tools_record(&self) -> Option<&Value> {
         self.events
             .iter()
             .find(|event| event["event"] == "capability" && event["name"] == "workspace:tools")
-            .expect("workspace:tools record")
     }
 }
 
-fn read(key: &str) -> String {
-    let rel = env::var(key).unwrap_or_else(|_| panic!("{key} must name a captured output"));
-    let path: PathBuf = dx_testing::resolve_runfiles(&rel);
-    fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+fn read(key: &str) -> Result<String, Failure> {
+    let rel =
+        env::var(key).map_err(|error| format!("{key} must name a captured output: {error}"))?;
+    let path = dx_testing::resolve_runfiles(&rel);
+    let text =
+        fs::read_to_string(&path).map_err(|error| format!("read {}: {error}", path.display()))?;
+    Ok(text)
 }
 
 #[test]
 fn the_public_label_answers_help_from_the_consumer_repository() {
-    let help = read("DX_PUBLIC_HELP");
+    let help = read("DX_PUBLIC_HELP").unwrap();
     assert!(
         help.starts_with("dx - Run Bazel workflows"),
         "the public launcher must print its own help: {help}"
@@ -52,36 +54,36 @@ fn the_public_label_answers_help_from_the_consumer_repository() {
 #[test]
 fn root_module_public_label_is_the_source_binary() {
     assert_eq!(
-        read("DX_PUBLIC_HELP"),
-        read("DX_CRATE_HELP"),
+        read("DX_PUBLIC_HELP").unwrap(),
+        read("DX_CRATE_HELP").unwrap(),
         "in the root module, @rules_dx//dx/launch:dx must stay the source binary @rules_dx//cli/cli:dx"
     );
 }
 
 #[test]
 fn the_public_label_runs_real_commands_over_a_consumer_workspace() {
-    let pins = read("DX_PREBUILT_PINS");
+    let pins = read("DX_PREBUILT_PINS").unwrap();
     let release = pins
         .lines()
         .find_map(|line| line.strip_prefix("DX_VERSION = \""))
         .and_then(|rest| rest.strip_suffix('"'))
         .expect("pins.bzl must define DX_VERSION");
-    let version = read("DX_PUBLIC_VERSION");
+    let version = read("DX_PUBLIC_VERSION").unwrap();
     assert!(
         version.contains(&format!("dx {release}")),
         "version: {version}"
     );
-    let status = read("DX_PUBLIC_STATUS");
+    let status = read("DX_PUBLIC_STATUS").unwrap();
     assert!(status.contains("pin: ok"), "status: {status}");
-    let completion = read("DX_PUBLIC_COMPLETION");
+    let completion = read("DX_PUBLIC_COMPLETION").unwrap();
     assert!(
         completion.contains("_clap_complete_dx"),
         "completion: {completion}"
     );
 }
 
-fn status_run(key: &str) -> StatusRun {
-    let text = read(key);
+fn status_run(key: &str) -> Result<StatusRun, Failure> {
+    let text = read(key)?;
     let mut run = StatusRun {
         exit: -1,
         events: Vec::new(),
@@ -89,39 +91,38 @@ fn status_run(key: &str) -> StatusRun {
     };
     for line in text.lines() {
         if let Some(code) = line.strip_prefix("exit=") {
-            run.exit = code.parse().expect("exit code");
+            run.exit = code.parse()?;
         } else if line.starts_with('{') && run.exit < 0i32 {
-            run.events
-                .push(serde_json::from_str(line).expect("status JSON line"));
+            run.events.push(serde_json::from_str(line)?);
         } else {
             run.stderr.push_str(line);
             run.stderr.push('\n');
         }
     }
-    run
+    Ok(run)
 }
 
 #[test]
 fn consumer_status_reports_a_healthy_selected_tool() {
-    let run = status_run("DX_STATUS_HEALTHY");
+    let run = status_run("DX_STATUS_HEALTHY").unwrap();
     assert_eq!(run.exit, 0i32, "{}", run.stderr);
-    assert_eq!(run.check("module")["severity"], "info");
-    assert_eq!(run.check("pin")["severity"], "info");
-    let tools = run.check("tools");
+    assert_eq!(run.check("module").unwrap()["severity"], "info");
+    assert_eq!(run.check("pin").unwrap()["severity"], "info");
+    let tools = run.check("tools").unwrap();
     assert_eq!(tools["severity"], "info", "{tools}");
     let detail = tools["detail"].as_str().expect("detail");
     assert!(detail.starts_with("available:"), "{tools}");
     assert!(detail.contains("aaaaaaaaaaaa"), "{tools}");
-    assert_eq!(run.tools_record()["availability"], "available");
-    assert_eq!(run.tools_record()["source"], "workspace-record");
+    assert_eq!(run.tools_record().unwrap()["availability"], "available");
+    assert_eq!(run.tools_record().unwrap()["source"], "workspace-record");
     assert_eq!(run.error_code(), None);
 }
 
 #[test]
 fn consumer_status_keeps_unobserved_evidence_unknown() {
-    let run = status_run("DX_STATUS_UNSELECTED");
+    let run = status_run("DX_STATUS_UNSELECTED").unwrap();
     assert_eq!(run.exit, 0i32, "{}", run.stderr);
-    let tools = run.check("tools");
+    let tools = run.check("tools").unwrap();
     assert_eq!(tools["severity"], "warning");
     assert!(
         tools["detail"]
@@ -131,21 +132,21 @@ fn consumer_status_keeps_unobserved_evidence_unknown() {
         "{tools}"
     );
     assert_eq!(tools["hint"], "dx sync");
-    assert_eq!(run.tools_record()["availability"], "unknown");
+    assert_eq!(run.tools_record().unwrap()["availability"], "unknown");
 }
 
 #[test]
 fn consumer_status_findings_use_their_own_error_code() {
-    let bare = status_run("DX_STATUS_BARE");
+    let bare = status_run("DX_STATUS_BARE").unwrap();
     assert_eq!(bare.exit, 1i32);
     assert_eq!(bare.error_code(), Some("status_check_failed"));
-    assert_eq!(bare.check("module")["severity"], "error");
-    assert_eq!(bare.check("module")["hint"], "dx init");
-    assert_eq!(bare.check("pin")["severity"], "warning");
-    let skew = status_run("DX_STATUS_SKEW");
+    assert_eq!(bare.check("module").unwrap()["severity"], "error");
+    assert_eq!(bare.check("module").unwrap()["hint"], "dx init");
+    assert_eq!(bare.check("pin").unwrap()["severity"], "warning");
+    let skew = status_run("DX_STATUS_SKEW").unwrap();
     assert_eq!(skew.exit, 1i32);
     assert_eq!(skew.error_code(), Some("status_check_failed"));
-    let module = skew.check("module");
+    let module = skew.check("module").unwrap();
     assert!(
         module["detail"].as_str().expect("detail").contains("9.9.9"),
         "{module}"
@@ -161,7 +162,7 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
         ),
         ("DX_STATUS_CORRUPT_TOOL", "tool is not a managed link"),
     ] {
-        let run = status_run(key);
+        let run = status_run(key).unwrap();
         assert_eq!(run.exit, 1i32, "{key}");
         assert_eq!(run.error_code(), Some("status_check_failed"), "{key}");
         assert!(
@@ -169,22 +170,25 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
             "{key}: {}",
             run.stderr
         );
-        let tools = run.check("tools");
+        let tools = run.check("tools").unwrap();
         assert_eq!(tools["severity"], "error", "{key}");
         let detail = tools["detail"].as_str().expect("detail");
         assert!(detail.starts_with("unavailable:"), "{key}: {tools}");
         assert!(detail.contains(problem), "{key}: {tools}");
         assert_eq!(tools["hint"], "dx sync", "{key}");
-        assert_eq!(run.tools_record()["availability"], "unavailable", "{key}");
+        assert_eq!(
+            run.tools_record().unwrap()["availability"],
+            "unavailable",
+            "{key}"
+        );
     }
 }
 
-fn error_event(output: &str) -> Value {
+fn error_event(output: &str) -> Option<Value> {
     output
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .find(|event| event["event"] == "error")
-        .expect("an error event")
 }
 
 #[test]
@@ -198,7 +202,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         ("DX_SETS_SECURITY_SWIFTPM", "swiftpm"),
         ("DX_SETS_SECURITY_COMPOSER", "vendor"),
     ] {
-        let error = error_event(&read(key));
+        let error = error_event(&read(key).unwrap()).unwrap();
         assert_eq!(error["code"], "offline_required", "{key}: {error}");
         assert!(
             error["message"]
@@ -209,27 +213,27 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
             "{key}: {error}"
         );
     }
-    let license = read("DX_SETS_LICENSE");
+    let license = read("DX_SETS_LICENSE").unwrap();
     assert!(
         license.contains("audit_license_clean"),
         "license passes with no packages: {license}"
     );
-    let uv_edit = read("DX_SETS_EDIT");
+    let uv_edit = read("DX_SETS_EDIT").unwrap();
     assert!(
         uv_edit.contains("update needs one package, not a whole set"),
         "edit asks for a package of the configured uv set: {uv_edit}"
     );
-    let update = read("DX_SETS_UPDATE_RUBY");
+    let update = read("DX_SETS_UPDATE_RUBY").unwrap();
     assert!(
         update.contains("offline_required"),
         "configured ruby sets check through the lock step: {update}"
     );
-    let gems_edit = read("DX_SETS_EDIT_PINNED");
+    let gems_edit = read("DX_SETS_EDIT_PINNED").unwrap();
     assert!(
         gems_edit.contains("update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile"),
         "edit leaves the configured ruby set undeclared: {gems_edit}"
     );
-    let cargo_edit = read("DX_SETS_EDIT_CARGO");
+    let cargo_edit = read("DX_SETS_EDIT_CARGO").unwrap();
     assert!(
         cargo_edit
             .contains("update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml"),
@@ -239,12 +243,12 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         cargo_edit.contains("cannot resolve cargo hub \"crates\""),
         "update refuses a cargo hub missing from use_repo: {cargo_edit}"
     );
-    let composer_edit = read("DX_SETS_EDIT_COMPOSER");
+    let composer_edit = read("DX_SETS_EDIT_COMPOSER").unwrap();
     assert!(
         composer_edit.contains("acme/other"),
         "update refuses an undeclared composer package: {composer_edit}"
     );
-    let opam_edit = read("DX_SETS_EDIT_OPAM");
+    let opam_edit = read("DX_SETS_EDIT_OPAM").unwrap();
     assert!(
         opam_edit.contains("lwt"),
         "update refuses an undeclared opam package: {opam_edit}"
@@ -253,7 +257,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
 
 #[test]
 fn consumer_init_creates_a_new_directory() {
-    let apply = read("DX_INIT_DIR_APPLY");
+    let apply = read("DX_INIT_DIR_APPLY").unwrap();
     for path in [
         "wrote myproj/MODULE.bazel\n",
         "wrote myproj/.bazelversion\n",
@@ -264,7 +268,7 @@ fn consumer_init_creates_a_new_directory() {
         apply.contains("exit=0"),
         "apply records its exit code: {apply}"
     );
-    let module = read("DX_SCAFFOLD_MODULE");
+    let module = read("DX_SCAFFOLD_MODULE").unwrap();
     assert!(
         module.contains("name = \"myproj\""),
         "the module is named after the directory: {module}"
@@ -278,10 +282,10 @@ fn consumer_init_creates_a_new_directory() {
         "init writes no third_party/rules_dx: {apply}"
     );
     assert!(
-        !read("DX_SCAFFOLD_BAZELVERSION").trim().is_empty(),
+        !read("DX_SCAFFOLD_BAZELVERSION").unwrap().trim().is_empty(),
         "a fresh directory pins Bazel"
     );
-    let reapply = read("DX_INIT_DIR_REAPPLY");
+    let reapply = read("DX_INIT_DIR_REAPPLY").unwrap();
     assert!(
         reapply.contains("exit=0"),
         "re-apply into the now-initialised directory succeeds: {reapply}"
@@ -294,7 +298,7 @@ fn consumer_init_creates_a_new_directory() {
 
 #[test]
 fn consumer_init_applies_and_rechecks_a_foreign_tree() {
-    let apply = read("DX_INIT_APPLY");
+    let apply = read("DX_INIT_APPLY").unwrap();
     for file in [
         ".bazelignore",
         ".envrc",
@@ -319,19 +323,19 @@ fn consumer_init_applies_and_rechecks_a_foreign_tree() {
         apply.contains("exit=0"),
         "apply records its exit code: {apply}"
     );
-    let check = read("DX_INIT_CHECK");
+    let check = read("DX_INIT_CHECK").unwrap();
     assert!(
         check.contains("would create"),
         "check mode reports drift instead of writing: {check}"
     );
     assert!(check.contains("exit=1"), "check mode fails: {check}");
-    let clean = read("DX_INIT_CLEAN");
+    let clean = read("DX_INIT_CLEAN").unwrap();
     assert!(
         clean.contains("init current: my_project"),
         "an applied tree rechecks clean: {clean}"
     );
     assert!(clean.contains("exit=0"), "a clean tree passes: {clean}");
-    let bad = read("DX_INIT_BAD");
+    let bad = read("DX_INIT_BAD").unwrap();
     assert!(
         bad.contains("invalid directory for dx init"),
         "a directory outside the workspace fails: {bad}"
@@ -341,12 +345,12 @@ fn consumer_init_applies_and_rechecks_a_foreign_tree() {
 
 #[test]
 fn consumer_dependency_set_fixtures_fail_closed() {
-    let bad = read("DX_SETS_BAD_KIND");
+    let bad = read("DX_SETS_BAD_KIND").unwrap();
     assert!(
         bad.contains("needs literal arguments"),
         "a computed hub fails closed: {bad}"
     );
-    let nolock = read("DX_SETS_NOLOCK");
+    let nolock = read("DX_SETS_NOLOCK").unwrap();
     assert!(
         nolock.contains("failed to assess pypi-frontend"),
         "a missing lock fails the license audit: {nolock}"

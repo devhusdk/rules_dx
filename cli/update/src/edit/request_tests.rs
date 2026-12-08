@@ -346,9 +346,7 @@ fn steps(lines: &str) -> String {
 }
 
 fn widen(source: &str) -> Result<String, EditError> {
-    UpdateRequest::parse("github-actions:actions/checkout", &"a".repeat(40))
-        .expect("request")
-        .plan_edit(source)
+    UpdateRequest::parse("github-actions:actions/checkout", &"a".repeat(40))?.plan_edit(source)
 }
 
 #[test]
@@ -847,7 +845,7 @@ fn edits_rewrite_exactly_one_requirement() {
 }
 
 fn paket_edit(line: &str) -> Result<String, EditError> {
-    let update = UpdateRequest::parse_grammar("nuget:Newtonsoft.Json", "13.0.3").expect("nuget");
+    let update = UpdateRequest::parse_grammar("nuget:Newtonsoft.Json", "13.0.3")?;
     update.plan_edit(&format!(
         "source https://api.nuget.org/v3/index.json\n{line}\nnuget Other.Pkg >= 1.0.0\n"
     ))
@@ -1746,7 +1744,7 @@ fn ruby_widen_refuses_what_it_cannot_rewrite_literally() {
 
 #[test]
 fn ruby_versions_are_dotted_numbers() {
-    assert!(
+    drop(
         UpdateRequest::parse_configured_set(
             ConfiguredKind::Ruby,
             "bundle",
@@ -1755,7 +1753,7 @@ fn ruby_versions_are_dotted_numbers() {
             "bundle:rake",
             "1.0.0.rc1",
         )
-        .is_err()
+        .expect_err("expected an error"),
     );
 }
 

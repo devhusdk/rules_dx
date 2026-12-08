@@ -215,9 +215,9 @@ fn unstable_description_names_target_configuration_and_cause() {
     }
     item.producer = "//b:other".to_owned();
     item.configuration = None;
-    let described = item.describe();
-    assert!(described.contains("//b:other"), "{described}");
-    assert!(!described.contains("cfg1"), "{described}");
+    let after_edit = item.describe();
+    assert!(after_edit.contains("//b:other"), "{after_edit}");
+    assert!(!after_edit.contains("cfg1"), "{after_edit}");
 }
 
 #[test]
@@ -260,7 +260,7 @@ fn configured(labels: &[&str]) -> String {
 }
 
 fn produced(harness: &QualityWorkspace, label: &str, set: &str) -> Vec<String> {
-    let artifact = harness.temp.join(format!("{set}.pb"));
+    let artifact = harness.temp().join(format!("{set}.pb"));
     fs::write(&artifact, harness.valid_result(vec![], vec![])).expect("artifact");
     vec![
         serde_json::json!({
@@ -288,13 +288,13 @@ fn collect(harness: &QualityWorkspace, lines: &[String]) -> Collected {
 }
 
 fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
-    let bep = harness.temp.join("events.bin");
+    let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
     collect_results_in(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",
-        &harness.workspace,
+        harness.workspace(),
         &|| None,
     )
     .expect("collected")
@@ -421,22 +421,22 @@ fn aborted_and_incomplete_producers_name_their_cause() {
         },
     })
     .to_string();
-    let collected = collect(&harness, &[partial, LAST_EVENT.to_owned()]);
-    assert!(!collected.complete);
+    let partial_collected = collect(&harness, &[partial, LAST_EVENT.to_owned()]);
+    assert!(!partial_collected.complete);
     assert!(
-        collected
+        partial_collected
             .problems
             .iter()
             .any(|path_value| path_value.contains("//a:one") && path_value.contains("incomplete")),
         "{:?}",
-        collected.problems
+        partial_collected.problems
     );
 }
 
 #[test]
 fn an_invalid_result_names_its_producer() {
     let harness = QualityWorkspace::new("producers-invalid");
-    let artifact = harness.temp.join("bad.pb");
+    let artifact = harness.temp().join("bad.pb");
     fs::write(&artifact, b"not a result").expect("artifact");
     let lines = vec![
         serde_json::json!({
@@ -495,7 +495,7 @@ fn a_cut_off_last_line_is_incomplete_not_invalid() {
 fn an_artifact_reported_by_two_targets_is_read_once() {
     let harness = QualityWorkspace::new("producers-shared-artifact");
     harness.write_source("src/a.py", "x = 1\n");
-    let artifact = harness.temp.join("shared.pb");
+    let artifact = harness.temp().join("shared.pb");
     let bytes = harness.valid_result(vec![diagnostic("unused", false)], vec![]);
     fs::write(&artifact, bytes).expect("artifact");
     let report = |label: &str| {
@@ -531,13 +531,13 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
     lines.push(LAST_EVENT.to_owned());
     let mut bytes = dx_bep_testing::UNDECODABLE_FRAME.to_vec();
     bytes.extend(encode(&lines));
-    let bep = harness.temp.join("events.bin");
+    let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
     let collected = collect_results_in(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",
-        &harness.workspace,
+        harness.workspace(),
         &|| None,
     )
     .expect("a garbled line must not fail the run");
@@ -575,7 +575,7 @@ fn collect_artifacts(harness: &QualityWorkspace, artifacts: &[(&str, Vec<u8>)]) 
     )];
     for (index, (label, bytes)) in artifacts.iter().enumerate() {
         let set = index.to_string();
-        let artifact = harness.temp.join(format!("{set}.pb"));
+        let artifact = harness.temp().join(format!("{set}.pb"));
         fs::write(&artifact, bytes).expect("artifact");
         lines.push(
             serde_json::json!({
@@ -717,7 +717,7 @@ fn rewritten_build_file_makes_the_unused_dep_change_stale() {
     harness.write_source("p/BUILD.bazel", "# changed\n");
     let outcome = quality_apply::apply_collected_changes(
         &dx_apply::RealFileSystem,
-        &harness.workspace,
+        harness.workspace(),
         true,
         true,
         None,
@@ -754,7 +754,7 @@ fn editor_and_observer_artifacts_of_one_target_do_not_conflict() {
         ("0", encode_validated(&eslint).expect("encode")),
         ("1", typos),
     ] {
-        let artifact = harness.temp.join(format!("{set}.pb"));
+        let artifact = harness.temp().join(format!("{set}.pb"));
         fs::write(&artifact, bytes).expect("artifact");
         lines.push(
             serde_json::json!({

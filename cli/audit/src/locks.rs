@@ -103,14 +103,13 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .replacement_for(&requirement.module, &requirement.version)
             .map(|replacement| &replacement.target)
         {
-            Some(&GoReplacementTarget::FilePath(_)) => continue,
             Some(&GoReplacementTarget::Module {
                 ref module,
                 ref version,
             }) => {
                 out.push(LockedPackage::new("go", module, version));
             }
-            Some(&_) => continue,
+            Some(&GoReplacementTarget::FilePath(_) | &_) => {}
             None => out.push(LockedPackage::new(
                 "go",
                 &requirement.module,

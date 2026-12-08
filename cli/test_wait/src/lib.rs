@@ -1,11 +1,4 @@
 //! Bounded waits for tests on files, locks and processes.
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
 
 use std::fs::File;
 use std::path::Path;
@@ -16,7 +9,7 @@ use std::time::{Duration, Instant};
 const RECHECK_EVERY: Duration = Duration::from_millis(50);
 
 /// How a child process ended in `exit_within`.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum Exit {
     /// The child exited within the limit.
     Exited(ExitStatus),
@@ -37,7 +30,7 @@ where
 {
     use std::thread;
     let (sender, receiver) = mpsc::sync_channel(1);
-    thread::spawn(move || drop(sender.send(work())));
+    let _unused = thread::spawn(move || drop(sender.send(work())));
     receiver.recv_timeout(limit).map_err(|error| match error {
         RecvTimeoutError::Timeout => format!("{what} did not happen within {limit:?}"),
         RecvTimeoutError::Disconnected => format!("{what}: the waiting thread panicked"),
@@ -51,9 +44,11 @@ pub fn path_appears(path: &Path, limit: Duration) -> Result<(), String> {
     watch_until(path, &what, limit, || path.exists())
 }
 
-/// Waits at most `limit` for `done` to return true. Filesystem events under
-/// the nearest existing ancestor of `path` wake the check; it also rechecks
-/// periodically, so a condition no event announces still gets seen.
+/// Waits at most `limit` for `done` to return true.
+///
+/// Filesystem events under the nearest existing ancestor of `path` wake the
+/// check; it also rechecks periodically, so a condition no event announces
+/// still gets seen.
 #[inline]
 pub fn watch_until(
     path: &Path,

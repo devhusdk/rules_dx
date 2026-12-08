@@ -258,6 +258,13 @@ single_version_override(
     version = "0.195",
 )
 
+single_version_override(
+    module_name = "rules_m4",
+    patch_strip = 1,
+    patches = ["//patches/rules_m4:repo_contents_cache.patch"],
+    version = "0.3.1",
+)
+
 # floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
 bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 

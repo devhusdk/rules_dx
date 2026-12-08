@@ -2502,7 +2502,7 @@
     },
     "@@rules_m4+//m4/internal:default_toolchain_ext.bzl%default_toolchain_ext": {
       "general": {
-        "bzlTransitiveDigest": "tdX+2sxsI0cUAT/hNag1pWuAZVRyakmuNkW1hjVYEqA=",
+        "bzlTransitiveDigest": "z/9E/CwW6lxJAZm5JuiAxQts1azPAuRQUXreFV5y4A8=",
         "usagesDigest": "Ajj5C5Smb9328fDq6XiGNG7n46AVKp8cwF+3Rli07AA=",
         "recordedInputs": [],
         "generatedRepoSpecs": {

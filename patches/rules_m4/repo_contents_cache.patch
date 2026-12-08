@@ -1,0 +1,13 @@
+Upstream: none (not filed yet: m4_repository downloads only sha256-pinned archives, so it can mark the repository reproducible for the repository contents cache)
+diff --git a/m4/rules/m4_repository.bzl b/m4/rules/m4_repository.bzl
+--- a/m4/rules/m4_repository.bzl
++++ b/m4/rules/m4_repository.bzl
+@@ -170,6 +170,8 @@
+         "__STDC__": "__LINE__",
+     }, executable = False)
+ 
++    return ctx.repo_metadata(reproducible = True)
++
+ m4_repository = repository_rule(
+     implementation = _m4_repository,
+     doc = """

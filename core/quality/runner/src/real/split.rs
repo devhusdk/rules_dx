@@ -3,7 +3,7 @@ use super::read_sources;
 use super::real_fix::{FixFiles, split_fix};
 use super::{
     BICEP_CONFIG_REL, ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch,
-    cleaned, commands, exec, execution, fresh_scratch, scripting, staging, tool_env,
+    cleaned, commands, exec, execution, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
 use quality_exec::Root;
@@ -350,7 +350,7 @@ pub(crate) fn split_stage(
     {
         return Err(execution(tool_id, format!("{tool_id} has no split plan")));
     }
-    let scratch = fresh_scratch(&backend.scratch_parent, tool_id)?;
+    let scratch = backend.fresh_scratch(tool_id)?;
     let planned = Planned {
         capability,
         check,

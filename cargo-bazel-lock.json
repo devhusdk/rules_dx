@@ -1,5 +1,5 @@
 {
-  "checksum": "2257c800f988cd2805f7e8561be3932069a60f6c3a3e37c4bf57f5bb87616665",
+  "checksum": "d42e9b26c8f9ad09549fbba4b6483976f9a41011845c60aa0ecdf4b9f7a80dcb",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -21771,15 +21771,15 @@
             "target": "serde_json"
           },
           {
-            "id": "tempfile 3.27.0",
-            "target": "tempfile"
-          },
-          {
             "id": "thiserror 2.0.20",
             "target": "thiserror"
           }
         ],
         "deps_dev": [
+          {
+            "id": "tempfile 3.27.0",
+            "target": "tempfile"
+          },
           {
             "id": "url 2.5.9",
             "target": "url"

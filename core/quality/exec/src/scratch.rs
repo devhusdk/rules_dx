@@ -22,24 +22,43 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug)]
 pub struct ShortTmp(PathBuf);
 
-pub(crate) struct Scratch {
+/// A private directory a tool runs in, removed when dropped.
+#[derive(Debug)]
+pub struct Scratch {
     root: PathBuf,
 }
 
 impl Scratch {
-    pub(crate) fn close(self) -> io::Result<()> {
+    /// Removes the directory, retrying while a tool still holds a file; read-only entries are made writable.
+    ///
+    /// # Errors
+    ///
+    /// Returns the last removal error.
+    #[inline]
+    pub fn close(self) -> io::Result<()> {
         let mut outcome = fs::remove_dir_all(&self.root);
         for delay in REMOVE_BACKOFF_MS {
             match outcome {
-                Err(ref err) if held(err) => thread::sleep(Duration::from_millis(delay)),
+                Err(ref err) if held(err) => {}
                 Ok(()) | Err(_) => return outcome,
             }
+            make_writable(&self.root);
             outcome = fs::remove_dir_all(&self.root);
+            if outcome.is_ok() {
+                return outcome;
+            }
+            thread::sleep(Duration::from_millis(delay));
         }
         outcome
     }
 
-    pub(crate) fn create(parent: &Path) -> io::Result<Self> {
+    /// Creates a fresh `dx-scratch-` directory under `parent`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no directory can be created.
+    #[inline]
+    pub fn create(parent: &Path) -> io::Result<Self> {
         let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free scratch name");
         for _ in 0..ATTEMPTS {
             let serial = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -58,30 +77,37 @@ impl Scratch {
     }
 
     pub(crate) fn remove(&self, rel: &str) -> io::Result<()> {
-        match fs::remove_file(self.resolve(rel)?) {
+        match fs::remove_file(self.resolve(Path::new(rel))?) {
             Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
             Ok(()) | Err(_) => Ok(()),
         }
     }
 
-    pub(crate) fn resolve(&self, rel: &str) -> io::Result<PathBuf> {
+    /// Resolves `rel` under the root and rejects paths that escape it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `rel` is empty, absolute, holds a null byte or backslash, or leaves the root.
+    #[inline]
+    pub fn resolve(&self, rel: &Path) -> io::Result<PathBuf> {
         let invalid = |what: &str| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("mirror path {what}: {rel}"),
+                format!("mirror path {what}: {}", rel.display()),
             )
         };
-        if rel.is_empty() {
+        let raw = rel.as_os_str().as_encoded_bytes();
+        if raw.is_empty() {
             return Err(invalid("is empty"));
         }
-        if rel.contains('\0') {
+        if raw.contains(&0) {
             return Err(invalid("contains null byte"));
         }
-        if rel.contains('\\') {
+        if raw.contains(&b'\\') {
             return Err(invalid("contains backslash"));
         }
         let mut absolute = self.root.clone();
-        for component in Path::new(rel).components() {
+        for component in rel.components() {
             match component {
                 Component::Normal(part) => absolute.push(part),
                 Component::CurDir => {}
@@ -100,12 +126,15 @@ impl Scratch {
         }
     }
 
-    pub(crate) fn root(&self) -> &Path {
+    /// The canonical root.
+    #[inline]
+    #[must_use]
+    pub fn root(&self) -> &Path {
         &self.root
     }
 
     pub(crate) fn write(&self, rel: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-        let absolute = self.resolve(rel)?;
+        let absolute = self.resolve(Path::new(rel))?;
         if let Some(parent) = absolute.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -201,4 +230,36 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
 #[cfg(not(windows))]
 fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
     dir.canonicalize()
+}
+
+/// Gives the owner full access to `path` and everything under it, never following a symlink.
+///
+/// Kept local: `dx_process_core` would link dozens of crates into this allowlisted binary.
+fn make_writable(path: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return;
+    };
+    if metadata.file_type().is_symlink() {
+        return;
+    }
+    let mut permissions = metadata.permissions();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        permissions.set_mode(permissions.mode() | 0o700);
+    }
+    #[cfg(not(unix))]
+    {
+        #[expect(
+            clippy::permissions_set_readonly_false,
+            reason = "the directory must be writable to be removed"
+        )]
+        permissions.set_readonly(false);
+    }
+    drop(fs::set_permissions(path, permissions));
+    if metadata.is_dir() {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            make_writable(&entry.path());
+        }
+    }
 }

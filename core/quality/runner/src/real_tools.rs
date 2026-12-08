@@ -158,6 +158,7 @@ fn unusable_scratch_parent_fails_the_action() {
     let backend = RealBackend {
         tools: BTreeMap::from([("rustfmt".to_owned(), rustfmt_tool())]),
         scratch_parent: PathBuf::from("/nonexistent-dx-scratch-parent"),
+        scratch_roots: RefCell::default(),
         replay: None,
         spawn: roundtrip_rustfmt,
         argv_limit: commands::windows_argv_limit,
@@ -1882,6 +1883,7 @@ fn assert_keeps_without_scratch(tool_id: &str, tool: RealTool, capability: &str)
     let backend = RealBackend {
         tools: BTreeMap::from([(tool_id.to_owned(), tool)]),
         scratch_parent: parent.path().to_path_buf(),
+        scratch_roots: RefCell::default(),
         replay: None,
         spawn: never_spawns,
         argv_limit: commands::windows_argv_limit,

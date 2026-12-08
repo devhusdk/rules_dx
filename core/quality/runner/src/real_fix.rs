@@ -9,7 +9,7 @@ use quality_exec::schema::FILES;
 
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_base, write_all,
+    Scratch, cleaned, execution, hint_dir, missing_base, write_all,
 };
 
 /// Stderr lines that mean rubocop crashed in a cop; an inspecting line names the crash before a summary line does.
@@ -556,7 +556,7 @@ impl<'session> FixSession<'session> {
         route: Route,
         stage: &StageSpec,
     ) -> Result<SessionScratch, RunnerError> {
-        let scratch = fresh_scratch(&self.backend.scratch_parent, tool_id)?;
+        let scratch = self.backend.fresh_scratch(tool_id)?;
         let mut candidates = self.known.clone();
         candidates.extend(stage.source_paths.iter().cloned());
         let placeholders: BTreeSet<String> =

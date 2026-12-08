@@ -3,15 +3,11 @@ use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file,
 use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec,
 };
+use quality_exec::scratch::Scratch;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
-
-const SCRATCH_REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
-
-#[cfg(windows)]
-const ERROR_SHARING_VIOLATION: i32 = 32;
 
 /// Ambient variables a Windows tool spawn keeps, since the OS loader needs them.
 pub const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
@@ -57,133 +53,6 @@ pub struct StagedFile {
     pub mirror_rel: PathBuf,
 }
 
-/// A temporary directory that tool runs use as their root.
-#[derive(Debug)]
-pub struct Scratch {
-    dir: tempfile::TempDir,
-    root: PathBuf,
-}
-
-impl Scratch {
-    /// Removes the scratch directory.
-    pub fn close(self) -> io::Result<()> {
-        remove_scratch(&self.dir.keep())
-    }
-
-    /// Creates a scratch directory under `parent`.
-    pub fn create(parent: &Path) -> io::Result<Self> {
-        let dir = tempfile::Builder::new()
-            .prefix("dx-scratch-")
-            .tempdir_in(parent)?;
-        let root = canonical_root(dir.path())?;
-        Ok(Self { dir, root })
-    }
-
-    /// Places `files` under the scratch root and reports how each was placed.
-    pub fn materialize(&self, files: &[MirrorFile]) -> io::Result<Vec<StagedFile>> {
-        let root = self.root.as_path();
-        let mut staged = Vec::with_capacity(files.len());
-        for file in files {
-            let absolute = self.resolve(&file.mirror_rel)?;
-            let parent = absolute.parent().ok_or_else(|| {
-                // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("scratch path has no parent: {}", absolute.display()),
-                )
-            })?;
-            ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
-            if classify(&absolute)? == EntryKind::Link {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!(
-                        "mirror path escapes scratch via symlink: {}",
-                        file.mirror_rel.display()
-                    ),
-                ));
-            }
-            std::fs::create_dir_all(parent)?;
-            ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
-            let contents = match file.contents {
-                MirrorContents::Bytes(ref bytes) => {
-                    write_scratch(&absolute, bytes)?;
-                    StagedContents::Bytes
-                }
-                MirrorContents::Link(ref source) => {
-                    match materialize_file(source, &absolute, LinkPolicy::LinkOrCopy)? {
-                        Mechanism::Linked => StagedContents::Linked,
-                        Mechanism::Copied => StagedContents::Copied,
-                    }
-                }
-            };
-            staged.push(StagedFile {
-                mirror_rel: file.mirror_rel.clone(),
-                contents,
-            });
-        }
-        Ok(staged)
-    }
-
-    /// Resolves `rel` under the scratch root and rejects paths that escape it.
-    pub fn resolve(&self, rel: &Path) -> io::Result<PathBuf> {
-        let root = self.root.as_path();
-        let raw = rel.as_os_str().as_encoded_bytes();
-        if raw.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "mirror path is empty",
-            ));
-        }
-        if raw.contains(&0) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("mirror path contains null byte: {}", rel.display()),
-            ));
-        }
-        if raw.contains(&b'\\') {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("mirror path contains backslash: {}", rel.display()),
-            ));
-        }
-        let mut absolute = root.to_path_buf();
-        for component in rel.components() {
-            use std::path::Component::{CurDir, Normal, ParentDir, Prefix, RootDir};
-            match component {
-                Normal(part) => absolute.push(part),
-                CurDir => {}
-                ParentDir => {
-                    if !absolute.pop() || !absolute.starts_with(root) {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            format!("mirror path escapes scratch: {}", rel.display()),
-                        ));
-                    }
-                }
-                RootDir | Prefix(_) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("mirror path is absolute: {}", rel.display()),
-                    ));
-                }
-            }
-        }
-        if !absolute.starts_with(root) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("mirror path escapes scratch: {}", rel.display()),
-            ));
-        }
-        Ok(absolute)
-    }
-
-    /// Returns the canonical scratch root.
-    #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-}
-
 /// The exit code and captured output of a spawned tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildOutput {
@@ -195,49 +64,49 @@ pub struct ChildOutput {
     pub stdout: Vec<u8>,
 }
 
-#[cfg(windows)]
-fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
-    let full = dx_path::without_verbatim(&dir.canonicalize()?);
-    let drive = full
-        .to_str()
-        .is_some_and(dx_path::drive_rooted)
-        .then_some(full);
-    Ok(drive.unwrap_or_else(|| {
-        dir.to_str().map_or_else(
-            || dir.to_owned(),
-            |text| PathBuf::from(text.replace('/', "\\")),
-        )
-    }))
-}
-
-#[cfg(not(windows))]
-fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
-    dir.canonicalize()
-}
-
-fn held(err: &io::Error) -> bool {
-    #[cfg(windows)]
-    if err.raw_os_error() == Some(ERROR_SHARING_VIOLATION) {
-        return true;
-    }
-    err.kind() == io::ErrorKind::PermissionDenied
-}
-
-fn remove_scratch(path: &Path) -> io::Result<()> {
-    let mut outcome = std::fs::remove_dir_all(path);
-    for delay in SCRATCH_REMOVE_BACKOFF_MS {
-        match outcome {
-            Err(ref err) if held(err) => {}
-            _ => return outcome,
+/// Places `files` under the root of `scratch` and reports how each was placed.
+pub fn materialize(scratch: &Scratch, files: &[MirrorFile]) -> io::Result<Vec<StagedFile>> {
+    let root = scratch.root();
+    let mut staged = Vec::with_capacity(files.len());
+    for file in files {
+        let absolute = scratch.resolve(&file.mirror_rel)?;
+        let parent = absolute.parent().ok_or_else(|| {
+            // LCOV_EXCL_LINE - reason: defensive diverge, issue: 1055
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("scratch path has no parent: {}", absolute.display()),
+            )
+        })?;
+        ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
+        if classify(&absolute)? == EntryKind::Link {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "mirror path escapes scratch via symlink: {}",
+                    file.mirror_rel.display()
+                ),
+            ));
         }
-        dx_process_core::make_writable(path);
-        outcome = std::fs::remove_dir_all(path);
-        if outcome.is_ok() {
-            return outcome;
-        }
-        std::thread::sleep(Duration::from_millis(delay));
+        std::fs::create_dir_all(parent)?;
+        ensure_no_symlink_prefix(root, parent, &file.mirror_rel)?;
+        let contents = match file.contents {
+            MirrorContents::Bytes(ref bytes) => {
+                write_scratch(&absolute, bytes)?;
+                StagedContents::Bytes
+            }
+            MirrorContents::Link(ref source) => {
+                match materialize_file(source, &absolute, LinkPolicy::LinkOrCopy)? {
+                    Mechanism::Linked => StagedContents::Linked,
+                    Mechanism::Copied => StagedContents::Copied,
+                }
+            }
+        };
+        staged.push(StagedFile {
+            mirror_rel: file.mirror_rel.clone(),
+            contents,
+        });
     }
-    outcome
+    Ok(staged)
 }
 
 fn ensure_no_symlink_prefix(root: &Path, path: &Path, rel: &Path) -> io::Result<()> {
@@ -418,8 +287,9 @@ mod tests {
         let scratch = Scratch::create(&parent).expect("scratch");
         let root = scratch.root().to_owned();
         assert!(root.is_dir());
-        let staged = scratch
-            .materialize(&[
+        let staged = materialize(
+            &scratch,
+            &[
                 MirrorFile {
                     mirror_rel: PathBuf::from("src/main.rs"),
                     contents: MirrorContents::Bytes(b"fn main() {}\n".to_vec()),
@@ -428,8 +298,9 @@ mod tests {
                     mirror_rel: PathBuf::from("taplo.toml"),
                     contents: MirrorContents::Link(source.clone()),
                 },
-            ])
-            .expect("materialize");
+            ],
+        )
+        .expect("materialize");
         assert_eq!(
             std::fs::read(root.join("src/main.rs")).expect("read back"),
             b"fn main() {}\n"
@@ -485,12 +356,14 @@ mod tests {
         let scratch = Scratch::create(&parent).expect("scratch");
         let dest = scratch.root().join("taplo.toml");
         std::fs::write(&dest, b"stale\n").expect("pre-existing link path");
-        let staged = scratch
-            .materialize(&[MirrorFile {
+        let staged = materialize(
+            &scratch,
+            &[MirrorFile {
                 mirror_rel: PathBuf::from("taplo.toml"),
                 contents: MirrorContents::Link(source),
-            }])
-            .expect("fallback copy");
+            }],
+        )
+        .expect("fallback copy");
         assert_eq!(
             staged[0].contents,
             StagedContents::Copied,
@@ -512,80 +385,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_rejects_escapes_and_absolute_paths() {
-        let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
-        assert!(scratch.resolve(Path::new("../../evil")).is_err());
-        assert!(scratch.resolve(Path::new("/absolute")).is_err());
-        assert!(
-            scratch
-                .resolve(Path::new("../../../../../../../../evil"))
-                .is_err()
-        );
-        assert_eq!(
-            scratch
-                .resolve(Path::new("sub/../ok.rs"))
-                .expect("contained dot-dot"),
-            scratch.root().join("ok.rs")
-        );
-        assert_eq!(
-            scratch
-                .resolve(Path::new("./ok.rs"))
-                .expect("dot component"),
-            scratch.root().join("ok.rs")
-        );
-    }
-
-    #[test]
-    fn resolve_normalizes_dot_segments() {
-        let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
-        assert_eq!(
-            scratch.resolve(Path::new("a/b/../c.rs")).expect("a/b/../c"),
-            scratch.root().join("a/c.rs")
-        );
-        assert_eq!(
-            scratch.resolve(Path::new("./a.rs")).expect("dot slash"),
-            scratch.root().join("a.rs")
-        );
-        assert_eq!(
-            scratch.resolve(Path::new("a/b/")).expect("trailing slash"),
-            scratch.root().join("a/b")
-        );
-        assert_eq!(
-            scratch
-                .resolve(Path::new("a/./b/../../c.rs"))
-                .expect("dot and parent mix"),
-            scratch.root().join("c.rs")
-        );
-        assert_eq!(
-            scratch.resolve(Path::new("a/..")).expect("back to root"),
-            scratch.root()
-        );
-        assert!(scratch.resolve(Path::new("..")).is_err());
-        assert!(scratch.resolve(Path::new("a/../../evil")).is_err());
-        assert!(scratch.resolve(Path::new("a/b/../../../evil")).is_err());
-    }
-
-    #[test]
-    fn resolve_rejects_empty_null_and_backslash() {
-        let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
-        assert!(scratch.resolve(Path::new("")).is_err(), "empty");
-        assert!(scratch.resolve(Path::new("a\0b")).is_err(), "null byte");
-        assert!(scratch.resolve(Path::new("a\\b")).is_err(), "backslash");
-        assert!(
-            scratch.resolve(Path::new("..\\evil")).is_err(),
-            "mixed separators"
-        );
-        assert!(
-            scratch.resolve(Path::new("\\\\server\\share")).is_err(),
-            "UNC"
-        );
-        assert_eq!(
-            scratch.resolve(Path::new("a/b/c.rs")).expect("nested"),
-            scratch.root().join("a/b/c.rs")
-        );
-    }
-
-    #[test]
     #[cfg(unix)]
     fn materialize_rejects_symlink_directory_escape() {
         let parent_tmp = tempfile::Builder::new()
@@ -602,12 +401,14 @@ mod tests {
             std::fs::read_link(root.join("evil")).expect("symlink planted"),
             outside,
         );
-        let err = scratch
-            .materialize(&[MirrorFile {
+        let err = materialize(
+            &scratch,
+            &[MirrorFile {
                 mirror_rel: PathBuf::from("evil/pwned"),
                 contents: MirrorContents::Bytes(b"pwned\n".to_vec()),
-            }])
-            .expect_err("symlink prefix must fail");
+            }],
+        )
+        .expect_err("symlink prefix must fail");
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
         assert!(!outside.join("pwned").exists(), "outside stays clean");
         scratch.close().expect("close");
@@ -624,12 +425,14 @@ mod tests {
         let outside = parent.join("outside");
         std::fs::create_dir_all(outside.join("nested")).expect("outside dir");
         let scratch = Scratch::create(&parent).expect("scratch");
-        let err = scratch
-            .materialize(&[MirrorFile {
+        let err = materialize(
+            &scratch,
+            &[MirrorFile {
                 mirror_rel: PathBuf::from("tree"),
                 contents: MirrorContents::Link(outside.clone()),
-            }])
-            .expect_err("mirror entries are immutable files, never trees");
+            }],
+        )
+        .expect_err("mirror entries are immutable files, never trees");
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
         assert_eq!(classify(&outside).expect("outside"), EntryKind::Directory);
         assert!(outside.join("nested").is_dir(), "the tree is untouched");
@@ -650,12 +453,14 @@ mod tests {
         let scratch = Scratch::create(&parent).expect("scratch");
         let root = scratch.root().to_owned();
         std::os::unix::fs::symlink(&outside, root.join("link")).expect("plant file symlink");
-        let err = scratch
-            .materialize(&[MirrorFile {
+        let err = materialize(
+            &scratch,
+            &[MirrorFile {
                 mirror_rel: PathBuf::from("link"),
                 contents: MirrorContents::Bytes(b"pwned\n".to_vec()),
-            }])
-            .expect_err("symlink target must fail");
+            }],
+        )
+        .expect_err("symlink target must fail");
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
         assert_eq!(
             std::fs::read(&outside).expect("outside read"),
@@ -664,132 +469,6 @@ mod tests {
         );
         scratch.close().expect("close");
         parent_tmp.close().expect("cleanup");
-    }
-
-    #[test]
-    fn create_reports_unusable_parents() {
-        let missing = std::env::temp_dir().join("dx-no-such-parent-9f2c1d");
-        dx_atomic_fs::discard_dir(&missing);
-        assert!(Scratch::create(&missing.join("child")).is_err());
-    }
-
-    #[test]
-    fn scratch_claims_distinct_prefixed_trees() {
-        let parent_tmp = tempfile::Builder::new()
-            .prefix("dx-distinct-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("distinct parent");
-        let parent = parent_tmp.path().to_path_buf();
-        std::fs::create_dir_all(&parent).expect("distinct parent");
-        let canonical = canonical_root(&parent).expect("canonical parent");
-        let first = Scratch::create(&parent).expect("first");
-        let second = Scratch::create(&parent).expect("second");
-        assert_ne!(first.root(), second.root(), "claims never share a tree");
-        for root in [first.root(), second.root()] {
-            assert!(
-                root.starts_with(&canonical),
-                "scratch lives under the parent"
-            );
-            assert!(
-                root.file_name()
-                    .expect("scratch name")
-                    .to_string_lossy()
-                    .starts_with("dx-scratch-"),
-                "scratch keeps the recognizable prefix",
-            );
-        }
-        first.close().expect("close");
-        second.close().expect("close");
-        parent_tmp.close().expect("distinct cleanup");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn scratch_root_uses_backslashes_under_a_forward_slash_parent() {
-        let parent_tmp = tempfile::tempdir().expect("parent");
-        let forward = PathBuf::from(parent_tmp.path().to_string_lossy().replace('\\', "/"));
-        let scratch = Scratch::create(&forward).expect("scratch");
-        assert!(!scratch.root().to_string_lossy().contains('/'));
-        scratch.close().expect("close");
-        parent_tmp.close().expect("cleanup");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn scratch_root_is_the_long_drive_path() {
-        let parent_tmp = tempfile::tempdir().expect("parent");
-        let scratch = Scratch::create(parent_tmp.path()).expect("scratch");
-        let root = scratch.root().to_string_lossy().into_owned();
-        assert!(dx_path::drive_rooted(&root), "{root}");
-        let long = scratch.root().canonicalize().expect("canonical");
-        assert_eq!(long, dx_path::verbatim(scratch.root()));
-        assert_eq!(dx_path::without_verbatim(&long), scratch.root());
-        scratch.close().expect("close");
-        parent_tmp.close().expect("cleanup");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn scratch_root_resolves_a_symlinked_parent() {
-        let base = tempfile::Builder::new()
-            .prefix("dx-linked-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("linked base");
-        let real = base.path().join("real");
-        std::fs::create_dir_all(&real).expect("real parent");
-        let link = base.path().join("link");
-        std::os::unix::fs::symlink(&real, &link).expect("parent link");
-        let scratch = Scratch::create(&link).expect("scratch");
-        assert!(
-            scratch
-                .root()
-                .starts_with(real.canonicalize().expect("canonical real")),
-            "tools see the same spelling as their working directory",
-        );
-        let staged = scratch.resolve(Path::new("a/b.py")).expect("resolve");
-        assert!(staged.starts_with(scratch.root()));
-        scratch.close().expect("close");
-        base.close().expect("linked cleanup");
-    }
-
-    #[test]
-    fn scratch_names_are_unique() {
-        let parent = std::env::temp_dir();
-        let mut roots = Vec::new();
-        for _ in 0..64 {
-            let scratch = Scratch::create(&parent).expect("scratch");
-            roots.push(scratch.root().to_owned());
-            scratch.close().expect("close");
-        }
-        roots.sort();
-        roots.dedup();
-        assert_eq!(roots.len(), 64, "every scratch claims a distinct tree");
-    }
-
-    #[test]
-    fn close_removes_tree_and_surfaces_errors() {
-        let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
-        let root = scratch.root().to_owned();
-        scratch.close().expect("close removes the tree");
-        assert!(!root.exists(), "closed scratch is gone");
-        let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
-        let root = scratch.root().to_owned();
-        std::fs::remove_dir_all(&root).expect("pre-remove");
-        assert!(scratch.close().is_err(), "missing tree is an error");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn close_removes_a_read_only_tree() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let scratch = Scratch::create(&std::env::temp_dir()).expect("scratch");
-        let root = scratch.root().to_owned();
-        let locked = root.join("locked");
-        std::fs::create_dir_all(&locked).expect("locked dir");
-        std::fs::write(locked.join("file"), b"x").expect("file");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("chmod");
-        scratch.close().expect("close clears read-only entries");
-        assert!(!root.exists(), "closed scratch is gone");
     }
 
     fn pair(key: &str, value: &str) -> (OsString, OsString) {

@@ -662,6 +662,23 @@ fn parse_writes_the_same_result_whatever_the_scratch_root() {
     assert_eq!(first, again);
 }
 
+#[test]
+fn parse_keeps_a_scratch_looking_path_that_is_not_a_recorded_root() {
+    let fixture = fixture("lint", "a=1\n");
+    let foreign_dir = fixture.root.join("scratch").join("dx-scratch-abc");
+    let foreign = foreign_dir.to_str().unwrap();
+    let stderr = format!(
+        "error: {SCRATCH}/a.toml clashes with {foreign}/a.toml\n  \u{250c}\u{2500} {SCRATCH}/a.toml:1:1\n"
+    );
+    let mut capture = capture(vec![run(staged_args(&fixture), 1i32, stderr.into_bytes())]);
+    capture.convergence = Convergence::Stable;
+    let result = parsed(&fixture, &capture).unwrap();
+    assert_eq!(
+        result.initial_diagnostics[0].message,
+        format!("a.toml clashes with {foreign}/a.toml")
+    );
+}
+
 fn bind_config(root: &Path, request: &Path, tool_id: &str) {
     let bound = root.join("bound.cfg");
     fs::write(&bound, "").unwrap();

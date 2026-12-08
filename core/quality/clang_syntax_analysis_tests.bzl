@@ -166,6 +166,7 @@ _without_cuda_test = platform_analysistest(
 )
 
 def _unread_config_impl(ctx):
+    """Fails: the aspect read a config flag it must not."""
     fail("%s: a C/C++ aspect read another language's config" % ctx.label)
 
 _unread_config = rule(

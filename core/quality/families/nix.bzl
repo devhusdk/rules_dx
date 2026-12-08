@@ -1,13 +1,13 @@
 """Nix real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 
 visibility("public")
 
 TOOLS = {
     "deadnix": {
         "attr": attr.label(default = "//config:tool_deadnix", cfg = "exec", executable = True),
-        "config": attr.label(default = "//config:config_deadnix"),
+        "config": real_config_flag("//config:config_deadnix"),
         "engine": "split",
         "kind": "executable",
         "resources": "light",

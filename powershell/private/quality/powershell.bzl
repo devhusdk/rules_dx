@@ -2,12 +2,12 @@
 
 load("@rules_powershell//powershell:defs.bzl", "PwshInfo")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 
 TOOLS = {
     "psscriptanalyzer": {
         "attr": attr.label(default = "//config:tool_psscriptanalyzer", cfg = "exec", executable = True),
-        "config": attr.label(default = "//config:config_psscriptanalyzer"),
+        "config": real_config_flag("//config:config_psscriptanalyzer"),
         "env": [["DOTNET_CLI_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_TELEMETRY_OPTOUT", "1"], ["POWERSHELL_UPDATECHECK", "Off"]],
         "engine": "split",
         "kind": "executable",

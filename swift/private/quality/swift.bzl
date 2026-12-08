@@ -1,12 +1,12 @@
 """Swift real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 
 TOOLS = {
     "swift_format": {
         "attr": attr.label(default = "//config:tool_swift_format", allow_files = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_swift_format"),
+        "config": real_config_flag("//config:config_swift_format"),
         "engine": "split",
         "kind": "setting",
         "resources": "light",
@@ -15,7 +15,7 @@ TOOLS = {
     },
     "swift_lint": {
         "attr": attr.label(default = "//config:tool_swift_lint", allow_files = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_swift_lint"),
+        "config": real_config_flag("//config:config_swift_lint"),
         "engine": "split",
         "kind": "setting",
         "resources": "light",

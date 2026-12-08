@@ -3,7 +3,7 @@
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
 TOOLS = {
@@ -16,7 +16,7 @@ TOOLS = {
     },
     "zanuda": {
         "attr": attr.label(default = "//config:tool_zanuda", cfg = "exec", executable = True),
-        "config": attr.label(default = "//config:config_zanuda"),
+        "config": real_config_flag("//config:config_zanuda"),
         "engine": "split",
         "kind": "executable",
         "resources": "light",

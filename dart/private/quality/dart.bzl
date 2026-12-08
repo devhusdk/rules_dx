@@ -2,14 +2,14 @@
 
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_external_root", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_config_targets", "real_context", "real_make_aspect", "real_member")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 
 TOOLS = {
     "dart": {
         "attr": attr.label(default = "//config:tool_dart", allow_files = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_dart"),
+        "config": real_config_flag("//config:config_dart"),
         "engine": "split",
         "kind": "setting",
         "resources": "medium",

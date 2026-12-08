@@ -2,12 +2,12 @@
 
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
 TOOLS = {
     "bicep": {
         "attr": attr.label(default = "//config:tool_bicep", allow_single_file = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_bicep"),
+        "config": real_config_flag("//config:config_bicep"),
         "engine": "split",
         "kind": "file",
         "resources": "medium",
@@ -16,7 +16,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["bicep"],
-        "config": attr.label(default = "//config:config_trivy_config"),
+        "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

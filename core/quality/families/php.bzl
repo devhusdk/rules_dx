@@ -1,7 +1,7 @@
 """PHP real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//php/private:php.bzl", "external_path")
 load("//php/private:providers.bzl", "PhpInfo")
 
@@ -10,7 +10,7 @@ visibility("public")
 TOOLS = {
     "phpcs": {
         "attr": attr.label(default = "//config:tool_phpcs", allow_files = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_phpcs"),
+        "config": real_config_flag("//config:config_phpcs"),
         "engine": "split",
         "fallback": "=@rules_dx//php/private/tools:phpcs",
         "kind": "setting",
@@ -19,7 +19,7 @@ TOOLS = {
     },
     "phpstan": {
         "attr": attr.label(default = "//config:tool_phpstan", allow_files = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_phpstan"),
+        "config": real_config_flag("//config:config_phpstan"),
         "engine": "split",
         "fallback": "=@rules_dx//php/private/tools:phpstan",
         "kind": "setting",

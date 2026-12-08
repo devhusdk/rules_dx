@@ -7,7 +7,7 @@ load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
-load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
 
 visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/...", "@dx_quality//..."])
 
@@ -114,6 +114,10 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             env[tool] = pairs
     return struct(binaries = binaries, extra = extra, run_tools = run_tools, env = env)
 
+def real_config_flag(label):
+    """A tool table's config entry: the flag's label, and the attr that reads it."""
+    return struct(label = label, attr = attr.label(default = label))
+
 def real_tool_table_shape_error(table):
     """Returns the first broken shape rule in a real tool table, else an empty string."""
     for tool in sorted(table.keys()):
@@ -135,6 +139,8 @@ def real_tool_table_shape_error(table):
             return prefix + "must not set an attr for kind '" + kind + "'"
         if takes_config(tool) != ("config" in spec):
             return prefix + ("needs a config attr naming its //config:config_<tool> flag" if takes_config(tool) else "reads no native config and must not set a config attr")
+        if "config" in spec and spec["config"].label != "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool):
+            return prefix + "names config flag '" + str(spec["config"].label) + "', not //config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool)
         if kind == "setting" and ("fallback" in spec) == ("target_tool" in spec):
             return prefix + "needs exactly one of fallback or target_tool"
         if kind not in ["setting", "file"] and "fallback" in spec:
@@ -286,7 +292,7 @@ def _parse_inputs(files, resolve_depsets):
 def _real_attrs_for(table, tools):
     """Builds one shard attr set from the attrs in the tool table."""
     return _REAL_BASE_ATTRS | {"_" + tool: table[tool]["attr"] for tool in tools if "attr" in table[tool]} | {
-        "_" + tool + "_config": table[tool]["config"]
+        "_" + tool + "_config": table[tool]["config"].attr
         for tool in tools
         if "config" in table[tool]
     }
@@ -492,7 +498,7 @@ _UNCLASSIFIED = RealClassInfo(direct_files = {}, path_to_file = {}, resolved = {
 
 def real_config_targets(ctx, tools, what):
     """Returns tool ID to the config Target the aspect's target uses: aspect_hints, then the policy, then the tools' config flags."""
-    flags = [getattr(ctx.attr, "_" + tool + "_config") for tool in tools if hasattr(ctx.attr, "_" + tool + "_config")]
+    flags = [getattr(ctx.attr, "_" + tool + "_config") for tool in tools if takes_config(tool)]
     return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), what)
 
 def _real_classify_impl(target, ctx):

@@ -1,6 +1,6 @@
 """Rego real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//rego/private:providers.bzl", "RegoInfo")
 
 TOOLS = {
@@ -14,7 +14,7 @@ TOOLS = {
     },
     "regal": {
         "attr": attr.label(default = "//config:tool_regal", allow_single_file = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_regal"),
+        "config": real_config_flag("//config:config_regal"),
         "env": [["REGAL_DISABLE_VERSION_CHECK", "1"]],
         "engine": "split",
         "kind": "file",

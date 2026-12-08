@@ -1,11 +1,11 @@
 """Cmake real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 
 TOOLS = {
     "cmakelint": {
         "attr": attr.label(default = "//config:tool_cmakelint", cfg = "exec", executable = True),
-        "config": attr.label(default = "//config:config_cmakelint"),
+        "config": real_config_flag("//config:config_cmakelint"),
         "engine": "split",
         "kind": "executable",
         "resources": "light",
@@ -13,7 +13,7 @@ TOOLS = {
     },
     "gersemi": {
         "attr": attr.label(default = "//config:tool_gersemi", allow_single_file = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_gersemi"),
+        "config": real_config_flag("//config:config_gersemi"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

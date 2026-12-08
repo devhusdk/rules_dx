@@ -1,6 +1,6 @@
 """Text real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 
 visibility("public")
 
@@ -14,7 +14,7 @@ TOOLS = {
     },
     "typos": {
         "attr": attr.label(default = "//config:tool_typos", allow_single_file = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_typos"),
+        "config": real_config_flag("//config:config_typos"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

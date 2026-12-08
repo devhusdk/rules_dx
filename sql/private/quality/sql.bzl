@@ -1,12 +1,12 @@
 """SQL real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//sql/private:providers.bzl", "SqlDialectInfo")
 
 TOOLS = {
     "sqlfluff": {
         "attr": attr.label(default = "//config:tool_sqlfluff", cfg = "exec", executable = True),
-        "config": attr.label(default = "//config:config_sqlfluff"),
+        "config": real_config_flag("//config:config_sqlfluff"),
         "engine": "split",
         "kind": "executable",
         "resources": "medium",

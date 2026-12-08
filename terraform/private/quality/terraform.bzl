@@ -2,7 +2,7 @@
 
 load("//core/quality:family_hooks.bzl", "default_files_hook")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
 load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 
 TOOLS = {
@@ -17,7 +17,7 @@ TOOLS = {
     },
     "tflint": {
         "attr": attr.label(default = "//config:tool_tflint", allow_single_file = True, cfg = "exec"),
-        "config": attr.label(default = "//config:config_tflint"),
+        "config": real_config_flag("//config:config_tflint"),
         "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
@@ -27,7 +27,7 @@ TOOLS = {
     "trivy_config": {
         "attr": attr.label(default = "//config:tool_trivy", allow_single_file = True, cfg = "exec"),
         "classes": ["terraform"],
-        "config": attr.label(default = "//config:config_trivy_config"),
+        "config": real_config_flag("//config:config_trivy_config"),
         "engine": "split",
         "kind": "file",
         "resources": "light",

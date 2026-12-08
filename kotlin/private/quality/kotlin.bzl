@@ -1,6 +1,6 @@
 """Kotlin real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
 load(":kotlinc_check.bzl", "kotlinc_check_aspect")
 
@@ -8,7 +8,7 @@ TOOLS = {
     "detekt": {
         "attr": attr.label(default = "//config:tool_detekt", cfg = "exec", executable = True),
         "capabilities": ["lint"],
-        "config": attr.label(default = "//config:config_detekt"),
+        "config": real_config_flag("//config:config_detekt"),
         "engine": "split",
         "kind": "executable",
         "resources": "heavy",

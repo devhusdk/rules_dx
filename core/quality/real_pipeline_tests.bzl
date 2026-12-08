@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//core/quality/private:native_config_impl.bzl", "takes_config")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
 load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
@@ -105,7 +105,7 @@ _SETTING_TOOL = {"attr": "sentinel", "capabilities": ["format"], "kind": "settin
 
 def _shape_error(table):
     """real_tool_table_shape_error with a config attr on each tool that takes one."""
-    return real_tool_table_shape_error({tool: spec | ({"config": "sentinel"} if takes_config(tool) else {}) for tool, spec in table.items()})
+    return real_tool_table_shape_error({tool: spec | ({"config": struct(label = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))} if takes_config(tool) else {}) for tool, spec in table.items()})
 
 def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
@@ -730,8 +730,23 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'biome' needs a config attr naming its //config:config_<tool> flag",
             ),
             expect_equal(
+                "a tool names its own config flag",
+                real_tool_table_shape_error({"biome": _FILE_TOOL | {"config": struct(label = "//config:config_ruff")}}),
+                "real aspects: table tool 'biome' names config flag '//config:config_ruff', not //config:config_biome",
+            ),
+            expect_equal(
+                "an aliased tool may name its source's config flag",
+                _shape_error({"helm": _FILE_TOOL}),
+                "",
+            ),
+            expect_equal(
+                "an aliased tool must not name its own config flag",
+                real_tool_table_shape_error({"helm": _FILE_TOOL | {"config": struct(label = "//config:config_helm")}}),
+                "real aspects: table tool 'helm' names config flag '//config:config_helm', not //config:config_kubeconform",
+            ),
+            expect_equal(
                 "a tool without a native config takes no config attr",
-                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"config": "sentinel", "target_tool": True}}),
+                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"config": struct(label = "sentinel"), "target_tool": True}}),
                 "real aspects: table tool 'zig_fmt' reads no native config and must not set a config attr",
             ),
             expect_equal(

@@ -1,5 +1,6 @@
 """Build settings of every quality test configuration."""
 
+load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//config:tool_flag.bzl", "tool_flag_default")
 load(":clippy_flags.bzl", "CLIPPY_FLAGS")
@@ -9,6 +10,8 @@ visibility("private")
 MAX_TEST_CONFIGS = 24
 
 _TOOL_DEFAULTS = {"//config:" + name: str(tool_flag_default(name)) for name in TOOL_DEFAULTS}
+
+_CONFIG_DEFAULTS = {"//config:" + name: str(Label(label)) for name, label in CONFIG_FLAG_DEFAULTS.items()}
 
 _TESTDATA = "//core/quality/testdata:"
 
@@ -43,6 +46,7 @@ def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, breaking_a
         "@rules_rust//rust/settings:extra_rustc_flags": [],
         "@rules_rust//rust/settings:rustc_output_diagnostics": True,
     }
+    settings.update(_CONFIG_DEFAULTS)
     for flag, tool in dict(_TOOL_DEFAULTS, **tools).items():
         settings[flag] = str(Label(tool))
     return settings

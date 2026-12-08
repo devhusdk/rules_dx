@@ -10,6 +10,15 @@ visibility(["//config/...", "//core/..."])
 
 _SHIPPED_PREFIX = "core/quality/configs/"
 
+def _shipped_configs_impl(_settings, _attr):
+    return {"//config:" + name: str(Label(label)) for name, label in CONFIG_FLAG_DEFAULTS.items()}
+
+_shipped_configs = transition(
+    implementation = _shipped_configs_impl,
+    inputs = [],
+    outputs = ["//config:" + name for name in CONFIG_FLAG_DEFAULTS],
+)
+
 def _policy_subject_impl(ctx):
     fields = {}
     family_ids = ctx.attr.family_ids or ctx.attr.policy[QualityPolicyInfo].families.keys()
@@ -35,6 +44,7 @@ def _policy_subject_impl(ctx):
 
 policy_subject = rule(
     implementation = _policy_subject_impl,
+    cfg = _shipped_configs,
     doc = "Analysis subject reporting a workspace quality policy.",
     attrs = {
         "family_ids": attr.string_list(

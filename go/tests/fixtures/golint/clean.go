@@ -1,11 +1,11 @@
+// Package golint is a lint fixture.
 package golint
 
 import (
 	"fmt"
+	"rules_dx/go/tests/fixtures/golint/base"
 
 	toml "github.com/pelletier/go-toml/v2"
-
-	"rules_dx/go/tests/fixtures/golint/base"
 )
 
 func Clean(data []byte) error {

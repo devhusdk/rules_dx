@@ -1,8 +1,12 @@
 use core::fmt::Write as _;
+use core::time::Duration;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::SystemTime;
 
+use super::changed::common_git_dir;
 use super::graph_cache::{Walked, head_text, par_map, source_stamp, walk};
 use super::rust_facts::comment_free_digest;
 use dx_path::state;
@@ -24,8 +28,14 @@ struct Tracked {
 ///
 /// Rust files are keyed on their comment-free text, so a comment edit leaves the stamp valid.
 /// Every other file is keyed on its name, size and mtime.
+///
+/// A checkout's stamp that goes stale is also looked up by content in a store shared by every
+/// worktree of the repository, so a fresh worktree of a state that was already checked skips the run.
 #[derive(Debug)]
 pub struct SourceStamp {
+    content: OnceLock<Option<String>>,
+    files: Vec<String>,
+    head: String,
     key: Option<String>,
     path: PathBuf,
     rust: Vec<Tracked>,
@@ -33,6 +43,27 @@ pub struct SourceStamp {
 }
 
 impl SourceStamp {
+    /// The digest of every input's content, which no worktree's mtimes can change.
+    ///
+    /// None when the key is unknown or any input cannot be read.
+    fn content_key(&self) -> Option<&str> {
+        let _key = self.key.as_deref()?;
+        self.content
+            .get_or_init(|| {
+                let digests = par_map(&self.files, |rel| {
+                    fs::read(self.workspace.join(rel))
+                        .ok()
+                        .map(|bytes| dx_digest::sha256_hex(&bytes))
+                });
+                let mut text = self.head.clone();
+                for (rel, digest) in self.files.iter().zip(digests) {
+                    writeln!(text, "{} {rel}", digest?).ok()?;
+                }
+                Some(dx_digest::sha256_hex(text.as_bytes()))
+            })
+            .as_deref()
+    }
+
     fn facts_of(&self, rel: &str) -> Option<String> {
         comment_free_digest(&fs::read(self.workspace.join(rel)).ok()?)
     }
@@ -43,6 +74,9 @@ impl SourceStamp {
     pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
         let path = state::local_dir(workspace).join(file);
         let mut stamp = Self {
+            content: OnceLock::new(),
+            files: Vec::new(),
+            head: String::new(),
             key: None,
             path,
             rust: Vec::new(),
@@ -54,6 +88,9 @@ impl SourceStamp {
         let Some(mut text) = head_text(argv, workspace, &inputs) else {
             return stamp;
         };
+        stamp.head.clone_from(&text);
+        // A linked worktree's `.git` file names that worktree's own git directory.
+        stamp.files = files.iter().filter(|rel| *rel != ".git").cloned().collect();
         let (rust, other): (Vec<&String>, Vec<&String>) =
             files.iter().partition(|rel| is_rust(rel));
         let other_stamps = par_map(&other, |rel| source_stamp(&workspace.join(rel.as_str())));
@@ -76,11 +113,25 @@ impl SourceStamp {
         stamp
     }
 
+    fn publish(&self, body: &[u8]) {
+        let (Some(dir), Some(path)) = (self.shared_dir(), self.shared_path()) else {
+            return;
+        };
+        let written =
+            fs::create_dir_all(&dir).and_then(|()| dx_atomic_fs::write_atomic(&path, body));
+        drop(written);
+        prune(&dir, &path);
+    }
+
     /// Read. A Rust file whose size or mtime moved still counts when its comment-free text did
     /// not; the stamp then records the new mtime so the next run takes the quick path.
     #[inline]
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
+        self.read_local().or_else(|| self.read_shared())
+    }
+
+    fn read_local(&self) -> Option<Vec<u8>> {
         let key = self.key.as_deref()?;
         let (stored, body, current) = self.stored(key)?;
         if !current {
@@ -106,6 +157,28 @@ impl SourceStamp {
             self.store(key, &entries, &body);
         }
         Some(body.into_bytes())
+    }
+
+    fn read_shared(&self) -> Option<Vec<u8>> {
+        let path = self.shared_path()?;
+        let body = fs::read(&path).ok()?;
+        drop(
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(SystemTime::now())),
+        );
+        self.write_local(&body);
+        Some(body)
+    }
+
+    fn shared_dir(&self) -> Option<PathBuf> {
+        let name = self.path.file_name()?;
+        Some(common_git_dir(&self.workspace)?.join("dx").join(name))
+    }
+
+    fn shared_path(&self) -> Option<PathBuf> {
+        Some(self.shared_dir()?.join(self.content_key()?))
     }
 
     fn store(&self, key: &str, entries: &[(&str, &str, Option<String>)], body: &str) {
@@ -134,6 +207,11 @@ impl SourceStamp {
     /// written under another key, so only the files that changed are read again.
     #[inline]
     pub fn write(&self, body: &[u8]) {
+        self.write_local(body);
+        self.publish(body);
+    }
+
+    fn write_local(&self, body: &[u8]) {
         let Some(key) = self.key.as_deref() else {
             return;
         };
@@ -156,6 +234,25 @@ impl SourceStamp {
             .map(|(file, known)| (file.rel.as_str(), file.stamp.as_str(), known))
             .collect();
         self.store(key, &entries, &String::from_utf8_lossy(body));
+    }
+}
+
+/// Drops shared entries other than `keep` that nobody has stored in a fortnight.
+fn prune(dir: &Path, keep: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let Some(cutoff) = SystemTime::now().checked_sub(Duration::from_hours(14 * 24)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|modified| modified < cutoff);
+        if old && entry.path() != keep {
+            drop(fs::remove_file(entry.path()));
+        }
     }
 }
 
@@ -327,5 +424,172 @@ mod tests {
         settled(root);
         write(root, ".dx/local/other", "x").unwrap();
         assert_eq!(stamp(root).read().as_deref(), Some(&b"clean\n"[..]));
+    }
+
+    /// A repository with a worktree `name` whose files are copied from `from`.
+    fn worktree(repo: &Path, name: &str, from: &Path) -> PathBuf {
+        let root = repo.join(name);
+        let gitdir = repo.join(".git/worktrees").join(name);
+        fs::create_dir_all(&gitdir).unwrap();
+        fs::write(gitdir.join("commondir"), "../..\n").unwrap();
+        for rel in [
+            "MODULE.bazel",
+            "pkg/BUILD.bazel",
+            "pkg/defs.bzl",
+            "pkg/a.py",
+            "pkg/lib.rs",
+        ] {
+            write(&root, rel, &fs::read_to_string(from.join(rel)).unwrap()).unwrap();
+        }
+        fs::write(root.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
+        root
+    }
+
+    #[test]
+    fn a_fresh_worktree_with_the_same_content_reuses_the_clean_stamp() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        settled(&first);
+        let second = worktree(scratch.path(), "two", source.path());
+        assert_eq!(stamp(&second).read().as_deref(), Some(&b"clean\n"[..]));
+        assert!(
+            second.join(".dx/local/stamp").is_file(),
+            "the local stamp is seeded"
+        );
+    }
+
+    #[test]
+    fn a_fresh_worktree_with_other_content_does_not_reuse_the_stamp() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        settled(&first);
+        for (rel, text) in [
+            ("pkg/a.py", "x = 2\n"),
+            ("pkg/BUILD.bazel", "# edit\n"),
+            ("pkg/lib.rs", "// c\nuse serde::Serialize;\nfn f() {}\n"),
+        ] {
+            let second = worktree(scratch.path(), "two", source.path());
+            write(&second, rel, text).unwrap();
+            assert_eq!(stamp(&second).read(), None, "{rel}");
+            fs::remove_dir_all(&second).unwrap();
+        }
+        let third = worktree(scratch.path(), "three", source.path());
+        let other = SourceStamp::new(&third, "stamp", &strings(&["other"]));
+        assert_eq!(other.read(), None, "the request is part of the key");
+    }
+
+    #[test]
+    fn a_workspace_outside_git_keeps_its_stamp_to_itself() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        settled(&first);
+        let loose = scratch.path().join("loose");
+        for rel in [
+            "MODULE.bazel",
+            "pkg/BUILD.bazel",
+            "pkg/defs.bzl",
+            "pkg/a.py",
+            "pkg/lib.rs",
+        ] {
+            write(
+                &loose,
+                rel,
+                &fs::read_to_string(source.path().join(rel)).unwrap(),
+            )
+            .unwrap();
+        }
+        assert_eq!(stamp(&loose).read(), None);
+    }
+
+    #[test]
+    fn old_shared_entries_are_dropped_when_a_new_one_is_stored() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        let shared = scratch.path().join(".git/dx/stamp");
+        fs::create_dir_all(&shared).unwrap();
+        let old = shared.join("old");
+        let fresh = shared.join("fresh");
+        fs::write(&old, "x").unwrap();
+        fs::write(&fresh, "x").unwrap();
+        let aged = SystemTime::now()
+            .checked_sub(Duration::from_hours(15 * 24))
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(aged)
+            .unwrap();
+        settled(&first);
+        assert!(!old.exists());
+        assert!(fresh.exists());
+    }
+
+    #[test]
+    fn an_unreadable_walk_shares_nothing() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        settled(&first);
+        let broken = SourceStamp::new(&first, "stamp", &strings(&["generate"]));
+        let unkeyed = SourceStamp {
+            key: None,
+            content: OnceLock::new(),
+            ..broken
+        };
+        assert_eq!(unkeyed.content_key(), None);
+        assert_eq!(unkeyed.shared_path(), None);
+        assert_eq!(unkeyed.read_shared(), None);
+        let shared = scratch.path().join(".git/dx/stamp");
+        let before = fs::read_dir(&shared).unwrap().count();
+        unkeyed.publish(b"clean\n");
+        assert_eq!(fs::read_dir(&shared).unwrap().count(), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_symlink_is_never_shared() {
+        use std::os::unix::fs::symlink;
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        fs::create_dir_all(scratch.path().join("target")).unwrap();
+        symlink(scratch.path().join("target"), first.join("pkg/link")).unwrap();
+        settled(&first);
+        let second = worktree(scratch.path(), "two", source.path());
+        symlink(scratch.path().join("target"), second.join("pkg/link")).unwrap();
+        assert_eq!(stamp(&second).read(), None);
+    }
+
+    #[test]
+    fn a_shared_hit_refreshes_the_entry() {
+        let source = workspace();
+        let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
+        let first = worktree(scratch.path(), "one", source.path());
+        settled(&first);
+        let shared = scratch.path().join(".git/dx/stamp");
+        let entry = fs::read_dir(&shared)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let aged = SystemTime::now()
+            .checked_sub(Duration::from_hours(10 * 24))
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&entry)
+            .unwrap()
+            .set_modified(aged)
+            .unwrap();
+        let second = worktree(scratch.path(), "two", source.path());
+        assert!(stamp(&second).read().is_some());
+        let modified = fs::metadata(&entry).unwrap().modified().unwrap();
+        assert!(modified > aged + Duration::from_hours(24));
     }
 }

@@ -252,7 +252,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 19] = [
+const RESOURCE_FLAGS: [Flag; 20] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -316,6 +316,10 @@ const RESOURCE_FLAGS: [Flag; 19] = [
     (
         "build --experimental_total_worker_memory_limit_mb=4096",
         "Cap the memory of all persistent workers together at 4 GB.",
+    ),
+    (
+        "build --experimental_worker_multiplex_sandboxing",
+        "Run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.",
     ),
     (
         "build --worker_max_instances=JavacCheck=2",
@@ -773,6 +777,14 @@ mod tests {
         assert!(!rendered.contains("--max_idle_secs"));
         assert!(rendered.contains("common --repo_contents_cache_gc_max_age=14d"));
         assert!(!rendered.contains("--repo_contents_cache_gc_max_age=8h"));
+    }
+
+    #[test]
+    fn sandboxed_javac_shares_one_multiplex_worker() {
+        assert!(
+            rendered_flag_lines(&render("my_dx"))
+                .contains("build --experimental_worker_multiplex_sandboxing")
+        );
     }
 
     #[test]

@@ -262,6 +262,9 @@ build --experimental_shrink_worker_pool
 # Cap the memory of all persistent workers together at 4 GB.
 build --experimental_total_worker_memory_limit_mb=4096
 
+# Run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.
+build --experimental_worker_multiplex_sandboxing
+
 # Run at most two javac check workers, since each holds its own JVM.
 build --worker_max_instances=JavacCheck=2
 

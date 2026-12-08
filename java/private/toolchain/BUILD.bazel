@@ -3,6 +3,7 @@ load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_package_configuration")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "default_java_toolchain")
+load("//java/tests:java_toolchain_tests.bzl", "java_multiplex_sandboxing_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package_group(
@@ -26,10 +27,20 @@ _VERSIONS = [
     default_java_toolchain(
         name = "toolchain_jdk_%s" % version,
         java_runtime = "@rules_java//toolchains:remotejdk_" + JAVA_MAJOR,
+        javac_supports_worker_multiplex_sandboxing = True,
         package_configuration = [":warnings_as_errors"],
         source_version = version,
         target_version = version,
         toolchain_definition = False,
+    )
+    for version in _VERSIONS
+]
+
+[
+    java_multiplex_sandboxing_test(
+        name = "toolchain_jdk_%s_multiplex_sandboxing_test" % version,
+        size = "small",
+        target_under_test = ":toolchain_jdk_%s" % version,
     )
     for version in _VERSIONS
 ]

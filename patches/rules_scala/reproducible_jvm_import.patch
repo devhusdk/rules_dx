@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: jvm_import_external returns reproducible repo_metadata when every downloaded file has a checksum)
+Upstream: https://github.com/bazel-contrib/rules_scala/pull/2065 (issue https://github.com/bazel-contrib/rules_scala/issues/2064)
 diff --git a/scala/scala_maven_import_external.bzl b/scala/scala_maven_import_external.bzl
 index d268c68..458caea 100644
 --- a/scala/scala_maven_import_external.bzl

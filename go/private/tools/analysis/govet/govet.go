@@ -1,4 +1,3 @@
-// Package govet runs the go vet analyzers and the extra analyzers dx adds.
 package govet
 
 import (
@@ -68,10 +67,6 @@ import (
 	"golang.org/x/tools/go/analysis/passes/waitgroup"
 )
 
-// analyzers is every vet analyzer dx runs. fieldalignment is left out: it
-// flags struct field order for memory layout, which trades readability for
-// bytes. modernize.Suite already leaves out the analyzers upstream marks as
-// risky (bloop, fmtappendf, appendclipped, slicesdelete).
 var analyzers = append([]*analysis.Analyzer{
 	appends.Analyzer,
 	asmdecl.Analyzer,
@@ -128,8 +123,6 @@ var analyzers = append([]*analysis.Analyzer{
 }, modernize.Suite...)
 
 func init() {
-	// Strict shadow also reports a shadowing declaration whose outer variable
-	// is used again later, which the default mode treats as intentional.
 	if err := shadow.Analyzer.Flags.Set("strict", "true"); err != nil {
 		panic(err)
 	}

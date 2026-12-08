@@ -8,8 +8,6 @@ our $VERSION = '1.0';
 our %HITS;
 
 BEGIN {
-    # 0x02 calls DB::DB per statement, 0x10 and 0x100 keep the source line
-    # arrays that mark which lines can run.
     $^P         = 0x02 | 0x10 | 0x100;
     $DB::single = 1;
 }

@@ -1,5 +1,3 @@
-//! Test runner for Zig coverage builds made with -ffuzz.
-//! Runs every test once, then writes each sancov PC and whether it ran to $DX_SANCOV_PCS.
 const builtin = @import("builtin");
 const std = @import("std");
 const fuzz_abi = std.Build.abi.fuzz;
@@ -38,8 +36,6 @@ pub fn main(init: std.process.Init.Minimal) void {
     if (failed != 0) std.process.exit(1);
 }
 
-/// Writes one "<address> <0|1>" line per instrumented PC, as an address in the file on disk.
-/// The counters are 8-bit and wrap, so a block that ran a multiple of 256 times reads as not run.
 fn writePcs(path: []const u8) !void {
     @disableInstrumentation();
     const prefix, const suffix = switch (builtin.object_format) {
@@ -57,14 +53,12 @@ fn writePcs(path: []const u8) !void {
     var buffer: [4096]u8 = undefined;
     var writer = file.writer(io, &buffer);
     for (counters, 0..) |count, i| {
-        // LLVM leaves placeholder 1 entries in the PC table.
         if (pcs[i] == 1) continue;
         try writer.interface.print("0x{x} {d}\n", .{ fuzz_abi.fuzzer_unslide_address(pcs[i]), @intFromBool(count != 0) });
     }
     try writer.interface.flush();
 }
 
-// libfuzzer links against these runner hooks; a coverage run never starts the fuzzer.
 export fn runner_test_run(i: u32) void {
     _ = i;
 }

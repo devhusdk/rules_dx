@@ -8,7 +8,6 @@ function fail(string $message): never
     exit(1);
 }
 
-/** @return array<string, string> the variables a child process needs on this host; Windows cannot start one without them. */
 function hostEnv(): array
 {
     $env = [];
@@ -74,7 +73,6 @@ function removeTree(string $dir): void
 
 const PACKAGE_SKIP = ['BUILD.bazel', 'REPO.bazel', 'MODULE.bazel', 'WORKSPACE', 'WORKSPACE.bazel', 'manifest.json'];
 
-/** @return array<string, string> relative path => source path, sorted, of the files below a package root. */
 function packageFiles(string $root): array
 {
     $found = [];
@@ -101,10 +99,6 @@ function packageFiles(string $root): array
     return $found;
 }
 
-/**
- * Checks the ext-* requirements of the staged packages. The check runs on the exec php; that is valid
- * while exec and target use the same static PHP build.
- */
 function checkExtensions(array $manifests): void
 {
     $loaded = array_map('strtolower', get_loaded_extensions());

@@ -12,7 +12,6 @@ const path = process.env.INPUT_PATH || "";
 if (path === "") {
   fail("assert-clean-tree needs a path");
 }
-// Ignored files are expected output; untracked ones are not, so list each one.
 const status = childProcess.spawnSync(
   "git",
   ["status", "--porcelain", "--untracked-files=all", "--", path],

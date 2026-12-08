@@ -1,6 +1,5 @@
 import Foundation
 
-/// Times `body` and writes the result to `$TEST_UNDECLARED_OUTPUTS_DIR/dx-bench.json`.
 public func dxBench(_ name: String, iterations: Int = 1000, _ body: () -> Void) {
   var samples: [Double] = []
   for _ in 0..<10 {

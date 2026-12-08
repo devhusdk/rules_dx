@@ -1,5 +1,4 @@
 load("@rules_dx//cloudformation:defs.bzl", "cloudformation_library")
-
 # dx: written once, yours to edit
 
 cloudformation_library(

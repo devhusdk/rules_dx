@@ -30,6 +30,5 @@ name = "dx_man"
 path = "src/bin_man.rs"
 
 [dev-dependencies]
-# assert_cmd + predicates for hermetic CLI process tests.
 assert_cmd = "2"
 predicates = "3"

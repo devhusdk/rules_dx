@@ -4,20 +4,12 @@ declare(strict_types=1);
 
 namespace Bazel\Runfiles;
 
-/**
- * Finds the runfiles of a Bazel-built PHP program, from a runfiles directory or a manifest.
- */
 final class Runfiles
 {
-    /** @var array<string, string> "source,apparent" to canonical repo name */
     private array $repoMapping = [];
 
-    /** @var list<array{string, string, string}> source prefix, apparent and canonical name of `prefix*` rows */
     private array $prefixMapping = [];
 
-    /**
-     * @param array<string, string>|null $manifest runfiles key to real path, or null for a directory
-     */
     private function __construct(
         private readonly ?string $directory,
         private readonly ?array $manifest,
@@ -26,9 +18,6 @@ final class Runfiles
         $this->readRepoMapping();
     }
 
-    /**
-     * Opens the runfiles from RUNFILES_MANIFEST_FILE, RUNFILES_DIR or TEST_SRCDIR, else the ones beside the script.
-     */
     public static function create(): self
     {
         $manifest = self::env('RUNFILES_MANIFEST_FILE');
@@ -54,17 +43,11 @@ final class Runfiles
         throw new \RuntimeException('cannot find runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE');
     }
 
-    /**
-     * Opens the runfiles directory at $directory.
-     */
     public static function fromDirectory(string $directory): self
     {
         return new self(rtrim($directory, '/\\'), null, null);
     }
 
-    /**
-     * Opens the runfiles listed in the manifest file at $path.
-     */
     public static function fromManifest(string $path): self
     {
         $lines = @file($path, FILE_IGNORE_NEW_LINES);
@@ -77,7 +60,6 @@ final class Runfiles
             if ($line === '') {
                 continue;
             }
-            // A line that starts with a space escapes space, newline and backslash in both fields.
             if ($line[0] === ' ') {
                 [$key, $target] = array_pad(explode(' ', substr($line, 1), 2), 2, '');
                 $key = self::unescape($key, true);
@@ -90,12 +72,6 @@ final class Runfiles
         return new self(null, $entries, $path);
     }
 
-    /**
-     * Returns the real path of runfiles key $path, or null when the manifest does not list it.
-     *
-     * $path is `repo/pkg/file`; an apparent repo name maps through the repo mapping of $sourceRepo,
-     * the canonical name of the calling code's repo ("" for the main repo).
-     */
     public function rlocation(string $path, string $sourceRepo = ''): ?string
     {
         if ($path === '') {
@@ -117,11 +93,6 @@ final class Runfiles
         return $this->lookup($path);
     }
 
-    /**
-     * Returns the environment a child Bazel program needs to find these runfiles.
-     *
-     * @return array<string, string>
-     */
     public function envVars(): array
     {
         if ($this->manifestFile !== null) {
@@ -138,7 +109,6 @@ final class Runfiles
         if (array_key_exists($key, $this->manifest)) {
             return $this->manifest[$key] === '' ? null : $this->manifest[$key];
         }
-        // A key below a listed directory resolves under that directory's real path.
         $prefix = $key;
         while (($cut = strrpos($prefix, '/')) !== false) {
             $prefix = substr($prefix, 0, $cut);
@@ -179,7 +149,6 @@ final class Runfiles
             if (count($fields) !== 3) {
                 continue;
             }
-            // Bazel writes one `prefix*` row for every repo of a module extension that shares a mapping.
             if (str_ends_with($fields[0], '*')) {
                 $this->prefixMapping[] = [substr($fields[0], 0, -1), $fields[1], $fields[2]];
             } else {

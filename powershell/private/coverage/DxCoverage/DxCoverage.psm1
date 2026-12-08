@@ -31,8 +31,6 @@ function Get-DxCoverageSource {
     }
 }
 
-# Pester covers a file only under the path the script runs from, so this resolves an rlocation
-# as the rules_shell launcher does: through the runfiles manifest when one exists.
 function Get-DxRunfilesPath {
     param(
         [Parameter(Mandatory)]

@@ -5,11 +5,9 @@ import dx.api.Shape;
 import dx.base.Point;
 import java.nio.ByteBuffer;
 
-/** Round-trips FlatBuffers tables. */
 public final class JavaRoundtripTest {
   private JavaRoundtripTest() {}
 
-  /** Runs the round trip. */
   public static void main(final String[] args) {
     final FlatBufferBuilder builder = new FlatBufferBuilder(64);
     final int name = builder.createString("circle");

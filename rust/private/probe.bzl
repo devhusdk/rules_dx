@@ -30,7 +30,6 @@ def _render_direct_sources(info):
         return "(none)"
     return ";".join(parts)
 
-# Canonical name of the module that loads this file: "" as the root module, "rules_dx" as a dependency.
 _DX_MODULE = Label("//rust:extensions.bzl").repo_name.removesuffix("+")
 
 def _pinned(file):

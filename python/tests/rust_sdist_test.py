@@ -97,7 +97,6 @@ class RustSdistTest(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "PE imports only exist on Windows")
     def test_windows_extension_imports(self) -> None:
         """The Windows extension imports the Python and C runtime DLLs."""
-        # rpds.rpds is the compiled extension; the package stub does not export it.
         pyd = importlib.import_module("rpds.rpds").__file__
         assert pyd is not None, "rpds.rpds has no __file__"
 

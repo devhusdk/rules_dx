@@ -13,11 +13,9 @@ import org.apache.avro.io.EncoderFactory;
 import org.apache.avro.specific.SpecificDatumReader;
 import org.apache.avro.specific.SpecificDatumWriter;
 
-/** Round-trips Avro records. */
 public final class RoundtripTest {
   private RoundtripTest() {}
 
-  /** Runs the round trip. */
   public static void main(final String[] args) throws Exception {
     final Shape shape = Shape.newBuilder().setName("circle").setBase(new Base(7L)).build();
     final ByteArrayOutputStream out = new ByteArrayOutputStream();

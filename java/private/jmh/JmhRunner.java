@@ -14,11 +14,9 @@ import org.openjdk.jmh.runner.options.Options;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
 
-/** Runs every JMH benchmark on the classpath and writes dx-bench.json. */
 public final class JmhRunner {
   private JmhRunner() {}
 
-  /** Runs the benchmarks and writes the results. */
   public static void main(final String[] args) throws IOException, RunnerException {
     final Options options =
         new OptionsBuilder()

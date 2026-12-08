@@ -156,7 +156,7 @@ LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) {
   return EXCEPTION_CONTINUE_SEARCH;
 }
 
-} // namespace
+}
 
 extern "C" void dx_gpu_install_fault_handler(void) {
   LoadSymbols();

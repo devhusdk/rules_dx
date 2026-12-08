@@ -9,20 +9,14 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
-// ClassAPISpec describes how a class language finds types a callee exposes in its signatures.
 type ClassAPISpec struct {
-	// Scan parses a library source once for its package and, per class, the imported types each public member's signature names.
 	Scan func(content []byte) (pkg string, exposed map[string]map[string][]string, err error)
-	// Uses maps each class a source reaches to the members it reaches on that class.
 	Uses func(content []byte) map[string]map[string]bool
 }
 
-// APISpec describes how a language indexes exposed types and finds the members a caller reaches.
 type APISpec struct {
-	// Index reads a library source once and returns its qualified ids and the types its public members expose.
 	Index func(path string) ([]string, map[string]map[string][]string)
-	// Uses maps each class a source reaches to the members it reaches on that class.
-	Uses func(content []byte) map[string]map[string]bool
+	Uses  func(content []byte) map[string]map[string]bool
 }
 
 func (s *ClassAPISpec) spec(packageIDs bool, identity func(string) string) *APISpec {
@@ -58,7 +52,6 @@ func (e exposedAPI) merge(found map[string]map[string][]string) {
 	}
 }
 
-// classes returns the exposed classes an import brings into scope.
 func (e exposedAPI) classes(name string) []string {
 	if pkg, ok := strings.CutSuffix(name, ".*"); ok {
 		var out []string
@@ -75,8 +68,6 @@ func (e exposedAPI) classes(name string) []string {
 	return nil
 }
 
-// apiImports returns the types a rule's sources reach through members of the classes
-// they import, so the rule keeps the deps that compile those calls.
 func (l *SingleLang) apiImports(c *config.Config, r *rule.Rule, pkg string, names []string) []string {
 	if l.spec.API == nil || len(l.exposed) == 0 {
 		return nil
@@ -93,7 +84,6 @@ func (l *SingleLang) apiImports(c *config.Config, r *rule.Rule, pkg string, name
 				uses = l.ruleUses(c, r, pkg)
 			}
 			reached := uses[class]
-			// A wildcard import leaves the caller naming the class by its simple name.
 			if class != name {
 				reached = mergeSets(reached, uses[class[strings.LastIndex(class, ".")+1:]])
 			}
@@ -156,7 +146,6 @@ func (l *SingleLang) sourceUses(path string) map[string]map[string]bool {
 	return l.uses[path]
 }
 
-// indexSource records a library source's exposed signatures and returns its qualified ids.
 func (l *SingleLang) indexSource(path string) []string {
 	ids, exposed := l.spec.API.Index(path)
 	if len(exposed) > 0 {

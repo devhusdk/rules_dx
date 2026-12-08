@@ -1,7 +1,3 @@
-/// Stands in for libFuzzer's `main` when a d_fuzz_test binary is built without the pinned
-/// libFuzzer: on Windows, where lld-link cannot take -fsanitize=fuzzer, and when the binary
-/// is built outside the fuzz transition. It feeds each input file, then `-runs=N` generated
-/// inputs, to the target's LLVMFuzzerTestOneInput.
 module dx_fuzz_driver;
 
 import std.algorithm.iteration : each, filter;
@@ -12,7 +8,6 @@ import std.exception : enforce;
 import std.file : read;
 import std.range : generate, iota, take;
 
-/// The target entry point provided by the fuzz target.
 pragma(mangle, "LLVMFuzzerTestOneInput")
 private extern (C) int fuzzerTestOneInput(const(ubyte)* data, size_t size);
 

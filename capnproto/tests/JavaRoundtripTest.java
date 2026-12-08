@@ -8,11 +8,9 @@ import org.capnproto.MessageBuilder;
 import org.capnproto.MessageReader;
 import org.capnproto.Serialize;
 
-/** Round-trips Cap'n Proto messages. */
 public final class JavaRoundtripTest {
   private JavaRoundtripTest() {}
 
-  /** Runs the round trip. */
   public static void main(final String[] args) throws Exception {
     final MessageBuilder message = new MessageBuilder();
     final ShapeSchema.Shape.Builder shape = message.initRoot(ShapeSchema.Shape.factory);

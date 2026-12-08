@@ -474,7 +474,6 @@ def real_upstream_direct_sources(recognizers, target, ctx):
             continue
         recognized = True
         if found.error != "":
-            # A rule that holds no checkable file anywhere owns nothing to check.
             if not holds_workspace_source(ctx.rule.files):
                 continue
             return (True, {}, found.error)

@@ -19,7 +19,7 @@ bool Near(float actual, float expected) {
   return std::fabs(actual - expected) <= kTolerance;
 }
 
-} // namespace
+}
 
 int main() {
   capnp::MallocMessageBuilder builder;

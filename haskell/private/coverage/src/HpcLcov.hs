@@ -1,6 +1,3 @@
--- | Converts one hpc .tix file and its .mix directories into LCOV.
---
--- Usage: hpc-lcov OUTPUT TIX MIXDIR...
 module Main (main) where
 
 import Data.Map.Strict (Map)

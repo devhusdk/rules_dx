@@ -70,7 +70,6 @@ def zig_resolution_tests(name, size):
         case = "{}_{}_{}".format(name, platform, abi or "default")
         label = "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows") else "")
         if abi:
-            # An abi constraint makes a distinct constraint set, so it keeps its own platform.
             native.platform(name = case + "_platform", constraint_values = PLATFORMS[platform]["constraints"] + ["//zig:abi_" + abi])
             label = ":" + case + "_platform"
         _forward(

@@ -1,6 +1,5 @@
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library")
-
 # dx: written once, yours to edit
 
 javascript_library(

@@ -11,7 +11,6 @@ visibility(["//scala/..."])
 
 SCALA_TOOLCHAIN_TYPE = "@rules_scala//scala:toolchain_type"
 
-# The scalac driver supports Scala 2.13 and Scala 3.3 or newer (-Wunused does not exist before 3.3); targets on other versions get no result.
 _SCALAC_VERSION_PREFIX = "2.13."
 
 _SCALA2_GUARDS = [
@@ -83,7 +82,6 @@ def _analyzer(target, ctx, attrs, library):
         return None
     deps = [d for d in getattr(attrs, "deps", []) if JavaInfo in d]
 
-    # The indirect set holds every direct jar, so it is empty only when there are no jars at all.
     indirect = depset(transitive = [d[JavaInfo].transitive_compile_time_jars for d in deps])
     if not indirect:
         return None
@@ -109,8 +107,6 @@ def _analyzer(target, ctx, attrs, library):
 def _add_analyzer_options(args, analyzer):
     args.add_all(analyzer.options, format_each = "scalacopt=%s")
 
-    # The driver joins the direct= lines into the direct-jars and direct-targets options. Each line pairs a jar
-    # with the dep that brings it, so a dep's exported jars count as that dep.
     for (label, jars) in analyzer.direct:
         args.add_all(jars, map_each = _analyzer_path, format_each = "direct=%s\t" + label.replace("%", "%%"))
     args.add_all(analyzer.library, map_each = _analyzer_library)
@@ -161,11 +157,8 @@ def _scalac_check(target, ctx, attrs):
     wart_jars, wart_files = _wartremover(ctx, toolchain.scala_version, jars.scala3)
     options = guards + list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", []))
 
-    # rules_scala loads the semanticdb plugin itself; this compile does not, and
-    # scalac rejects options for a plugin it has not loaded.
     options = [o for o in options if not o.startswith("-P:semanticdb:")]
 
-    # Scala 3 has no `unused` warning category, and with -Werror a -Wconf it cannot parse is fatal.
     if not jars.scala3:
         options.append("-Wconf:cat=unused:w")
 

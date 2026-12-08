@@ -1,5 +1,4 @@
 load("@rules_dx//fortran:defs.bzl", "fortran_library")
-
 # dx: written once, yours to edit
 
 fortran_library(

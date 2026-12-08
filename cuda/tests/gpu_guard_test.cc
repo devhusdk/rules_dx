@@ -21,7 +21,7 @@ TEST(GpuGuardTest, NormalCallbackReturnsZero) {
 #ifdef _WIN32
 constexpr unsigned long kAccessViolationCode = 0xC0000005UL;
 
-void RaiseAccessViolation(void * /*ctx*/) {
+void RaiseAccessViolation(void *) {
   RaiseException(kAccessViolationCode, 0, 0, nullptr);
 }
 
@@ -31,4 +31,4 @@ TEST(GpuGuardTest, AccessViolationReturnsCode) {
 }
 #endif
 
-} // namespace
+}

@@ -135,7 +135,6 @@ def _consumer_fixtures_impl(rctx):
             roots.append(entry.name + "/tests/consumer")
     template = rctx.read(Label("//tools/testing/consumer:consumer_module.tmpl"), watch = "yes")
 
-    # The module() call comes first in MODULE.bazel, so its version is the first one.
     version = rctx.read(root.get_child("MODULE.bazel"), watch = "yes").split(" version = \"", 1)[1].split("\"")[0]
     everything = {}
     exported = ["consumer.json"]

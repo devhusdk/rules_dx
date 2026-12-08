@@ -9,13 +9,11 @@ source "${RUNFILES_DIR:-/dev/null}/${f}" 2>/dev/null || \
   source "$0.runfiles/${f}" 2>/dev/null || \
   { echo >&2 "ERROR: cannot find ${f}"; exit 1; }
 runfiles_export_envvars
-# rlocation prints nothing and still exits 0 for a missing path once the envvars are exported.
 lib=$(rlocation rules_dx/tools/coverage/lib/runfile.sh)
 [[ -n "${lib}" ]] || { echo >&2 "ERROR: cannot find runfile.sh"; exit 1; }
 # shellcheck source=/dev/null
 source "${lib}"
 
-# Set by the dx_kcov_test wrapper; COVERAGE_DIR only exists during `dx coverage`.
 : "${DX_KCOV_UPSTREAM:?}"
 upstream=$(runfile "${DX_KCOV_UPSTREAM}")
 dx_coverage_passthrough "${upstream}" "$@"

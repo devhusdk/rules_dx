@@ -13,30 +13,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/**
- * Runs dotc, the Scala 3 compiler, through its documented {@code Driver.process} entry point.
- *
- * <p>Nothing is compiled against dotty: diagnostics arrive in a {@link Proxy} of the stable {@code
- * dotty.tools.dotc.interfaces} types, and every call goes through those interface methods.
- */
 final class Scala3Frontend {
-  /** The error. */
   private static final int ERROR = 2;
 
-  /** The warning. */
   private static final int WARNING = 1;
 
-  /** The "1 warning found" lines dotc prints at the end of a run. */
   private static final Pattern SUMMARY = Pattern.compile("\\d+ (warnings?|errors?) found");
 
   private Scala3Frontend() {}
 
-  /** Whether the compiler jars hold dotc. */
   /* default */ static boolean present(final ClassLoader loader) {
     return loader.getResource("dotty/tools/dotc/Driver.class") != null;
   }
 
-  /** Compiles the inputs and adds every diagnostic to {@code entries}. */
   /* default */ static void compile(
       final ClassLoader loader,
       final List<String> options,

@@ -1,15 +1,4 @@
 #!/usr/bin/env escript
-%% Usage: plt_build.escript DIALYZER OUT DIALYZER_ARGS...
-%% Runs dialyzer with --output_plt OUT. Dialyzer exits 2 when it only emitted warnings, which a PLT
-%% build does for unresolved calls; only other non-zero exits fail, and then its output is printed.
-%% Then makes the PLT independent of where the OTP tree was when it was built.
-%%
-%% A classic PLT (record `file_plt`, version v6.x) stores the absolute path of every
-%% analysed beam, and of dialyzer's own erl_types/erl_bif_types beams. Dialyzer reads the
-%% latter on every start, even with --no_check_plt, so a PLT built in one sandbox fails in
-%% another with "File not found". Beams of another language (Elixir) sit under the action's working
-%% directory and move to /dx_execroot, so the PLT is the same in every sandbox. The PLT is rebuilt
-%% whenever OTP changes, so the record layout is checked here and a change fails the build instead of corrupting the PLT.
 main([Dialyzer, Out | Args]) ->
     ensure_home(),
     Port = open_port({spawn_executable, filename:absname(Dialyzer)},
@@ -22,7 +11,6 @@ main([Dialyzer, Out | Args]) ->
             halt(1)
     end.
 
-%% Dialyzer reads the user's home for its caches, and a hermetic action has none.
 ensure_home() ->
     case os:getenv("HOME") of
         false ->

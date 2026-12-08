@@ -28,8 +28,6 @@ if PARSED === nothing
     exit(2)
 end
 
-# Loading Pkg and REPL first matches the precompile environment, so the
-# prebuilt JuliaWorkspaces cache is reused instead of recompiled.
 using Pkg, REPL
 using JuliaWorkspaces
 
@@ -60,7 +58,6 @@ function json_string(s::AbstractString)
     return String(take!(io))
 end
 
-# Diagnostic ranges are 1-based byte offsets; columns count characters.
 function line_col(text::String, byte::Int)
     byte = clamp(byte, 1, ncodeunits(text) + 1)
     line = 1
@@ -77,8 +74,6 @@ function line_col(text::String, byte::Int)
     return line, length(prefix) + 1
 end
 
-# Semantic rules only run for files that belong to a project, so the files get
-# an in-memory empty project and manifest at their common directory.
 function common_dir(files)
     parts = [splitpath(dirname(abspath(file))) for file in files]
     common = parts[1]

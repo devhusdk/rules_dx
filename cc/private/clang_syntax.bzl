@@ -133,13 +133,6 @@ _MSVC_TIDY_UNSUPPORTED = {
     "ZW": "C++/CX",
 }
 
-# clang-tidy cross-linting a Windows target from Linux or macOS reads freed
-# memory in these two checks: with -fms-extensions on a POSIX host the
-# preprocessor hands InclusionDirective callbacks a view of a stack buffer
-# (the backslash-normalized include name), and the checks keep that view in
-# a list that outlives the call. The names then read as zeros, so equal-length
-# includes look like duplicates and deprecated-header messages print NULs.
-# Upstream: https://github.com/llvm/llvm-project/issues/249375
 _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS = [
     "readability-duplicate-include",
     "modernize-deprecated-headers",
@@ -241,7 +234,6 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
     if root != "":
         flags.append("--cuda-path=" + root)
     if sdk_version != "":
-        # clang guesses CUDA 7.0 without a version file.
         flags += ["-Xclang", "-target-sdk-version=" + sdk_version]
     i = 1
 

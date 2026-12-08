@@ -26,7 +26,6 @@ platform(
     for name in HOST_PLATFORMS
 ]
 
-# Windows platforms for tests that must resolve without the MSVC abi constraint.
 [
     platform(
         name = name + "_no_msvc",

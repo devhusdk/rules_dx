@@ -1,5 +1,4 @@
 load("@rules_dx//cuda:defs.bzl", "cuda_library")
-
 # dx: written once, yours to edit
 
 cuda_library(

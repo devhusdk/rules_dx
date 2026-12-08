@@ -15,8 +15,6 @@ end
 local runfiles = require("runfiles")
 local prefix = os.getenv("TEST_WORKSPACE") .. "/"
 
--- Covered files are named by their runfiles key, so the names are the same with or without a
--- runfiles tree (Windows has only a manifest, and its paths point into the execroot).
 local names = {}
 local include = {}
 for _, key in ipairs(runfiles.sources()) do

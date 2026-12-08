@@ -57,7 +57,7 @@ int Run() {
   return EXIT_SUCCESS;
 }
 
-} // namespace
+}
 
 int main() {
   try {

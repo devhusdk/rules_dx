@@ -106,7 +106,7 @@ bool WriteFacts(const std::string &json) {
   return !file.fail();
 }
 
-} // namespace
+}
 
 extern "C" bool dx_gpu_check(const char *name, const float *want,
                              const float *got, int n, double abs_tol,

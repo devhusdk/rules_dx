@@ -1,7 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
 function Set-ModuleSearchPath {
-    # Returns the version of the PSScriptAnalyzer module the build declared.
     $separator = [System.IO.Path]::PathSeparator
     $analyzer = Get-Module -ListAvailable -Name PSScriptAnalyzer | Sort-Object -Property Version -Descending | Select-Object -First 1
     if (-not $analyzer) {
@@ -18,7 +17,6 @@ function Set-ModuleSearchPath {
     return $analyzer.Version.ToString()
 }
 
-# The rules Invoke-Formatter runs, in its own order; it skips every rule the settings leave out.
 $FormatterRules = @(
     'PSPlaceCloseBrace',
     'PSPlaceOpenBrace',
@@ -125,7 +123,6 @@ function Format-Files($Paths, [string]$Settings, [bool]$Write, [string]$Version)
 }
 
 function Initialize-CasingCache([string]$Path) {
-    # Working around PowerShell/PSScriptAnalyzer#1708: casing alone fills the shared command cache without the race.
     [void](Invoke-ScriptAnalyzer -Path $Path -IncludeRule PSUseCorrectCasing)
 }
 
@@ -210,7 +207,6 @@ function Main {
     }
 }
 
-# A terminating error, not exit, because the rules_powershell wrapper drops a script's exit code.
 $script:WriteFailed = $false
 Main @args
 if ($script:WriteFailed) {

@@ -6,7 +6,6 @@ ips_entry = ENV.fetch("DX_BENCH_IPS")
 $LOAD_PATH.unshift(File.dirname(File.dirname(File.join(ENV.fetch("TEST_SRCDIR"), ips_entry))))
 require "benchmark/ips"
 
-# Runs a benchmark-ips block and writes dx-bench.json for `dx bench`.
 module DxBench
   def self.run(time: 0.5, warmup: 0.2, &block)
     report = Benchmark.ips(time, warmup, true, &block)

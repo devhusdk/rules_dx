@@ -24,7 +24,7 @@ bool Axpy(const char* name, int n, float a) {
   return dx_gpu_check(name, want.data(), got.data(), n, kAbsTol, kRelTol);
 }
 
-}  // namespace
+}
 
 extern "C" int dx_gpu_test_main(void) {
   Axpy("rdc_axpy_1m", 1 << 20, 2.5f);

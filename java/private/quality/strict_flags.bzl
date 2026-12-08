@@ -2,12 +2,10 @@
 
 visibility(["//java/...", "//kotlin/...", "//scala/..."])
 
-# -processing is left out: javac warns about annotation processors that claim no annotation.
 JAVAC_STRICT_FLAGS = ["-Xlint:all,-processing", "-Werror"]
 
 KOTLINC_STRICT_FLAGS = ["-Wextra", "-Xreport-all-warnings", "-Werror"]
 
-# -Xlint:_ covers -Wself-implicit, which is deprecated as a separate option.
 SCALA2_STRICT_FLAGS = [
     "-deprecation",
     "-feature",

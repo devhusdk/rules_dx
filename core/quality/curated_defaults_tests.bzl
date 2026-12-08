@@ -9,8 +9,6 @@ visibility("private")
 
 _OPT_IN = "opt-in family with no curated defaults"
 
-# Families whose default lint is typos alone or that have no defaults, and why. Remove an
-# entry when the family gets a real default linter; never add one.
 LINT_DEBT = {
     "ansible": _OPT_IN,
     "asciidoc": _OPT_IN,

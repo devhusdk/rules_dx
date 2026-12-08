@@ -169,7 +169,6 @@ _coverage_off_transition = transition(
 
 WINDOWS_GCC_COVERAGE_OFF = ["-gcc_coverage_map_format"]
 
-# One filter for every subject keeps the coverage configuration shared across packages.
 COVERAGE_INSTRUMENTATION_FILTER = "^//"
 
 def coverage_subject_settings(features, windows):

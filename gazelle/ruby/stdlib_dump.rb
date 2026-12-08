@@ -1,6 +1,3 @@
-# Prints the sorted list of features shipped with the running Ruby, one per
-# line. With --check <file>, diffs that list against <file> instead and exits
-# non-zero on drift. Bundled gems are excluded: they need a Gemfile entry.
 require "rbconfig"
 
 def features

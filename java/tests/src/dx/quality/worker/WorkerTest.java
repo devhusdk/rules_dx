@@ -12,17 +12,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Self-checking test for {@link Worker}; exits non-zero on the first failed expectation. */
 public final class WorkerTest {
   private WorkerTest() {}
 
-  /** Runs the program. */
   public static void main(final String[] args) throws IOException {
     final Path dir = Files.createTempDirectory("worker_test");
     closeFailureDropsTheCachedLoader(dir);
     final Path first = dir.resolve("first.json");
     final Path second = dir.resolve("second.json");
-    // Bazel may pretty-print a request over several lines; the second is on one line.
     final String requests =
         "{\n  \"arguments\": [\"output="
             + json(first)
@@ -95,7 +92,6 @@ public final class WorkerTest {
     expect(!fresh.equals(dead), "a loader whose close failed is not served again", "");
   }
 
-  /** A loader whose close always fails. */
   private static final class FailingLoader extends ClassLoader implements Closeable {
     private FailingLoader() {
       super(ClassLoader.getPlatformClassLoader());

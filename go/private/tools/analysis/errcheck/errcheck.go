@@ -1,4 +1,3 @@
-// Package errcheck runs errcheck as a dx analysis tool.
 package errcheck
 
 import (

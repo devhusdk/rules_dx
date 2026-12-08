@@ -1,4 +1,3 @@
-// Package gotype type-checks one Go package and reports the errors as JSON.
 package gotype
 
 import (

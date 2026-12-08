@@ -23,23 +23,12 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 
-/** Runs javac up to flow analysis on a target's sources and renders a JSON log. */
 public final class JavacCheck {
 
   private JavacCheck() {}
 
-  /** The werror code. */
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
 
-  /**
-   * Checks the request and returns the JSON log.
-   *
-   * <p>Each request line is {@code key=value}. Keys are {@code source}, {@code srcjar}, {@code
-   * classpath}, {@code bootclasspath}, {@code processorpath}, {@code processor}, {@code javacopt}
-   * and {@code errorprone}; they may repeat. Without a {@code processor} the check runs with {@code
-   * -proc:none}. Each {@code errorprone} value is a file with one Error Prone flag per line; the
-   * plugin itself must be on the {@code processorpath}.
-   */
   public static String check(final List<String> request) throws IOException {
     final List<String> sources = new ArrayList<>();
     final List<String> srcjars = new ArrayList<>();
@@ -87,8 +76,6 @@ public final class JavacCheck {
         index++;
       }
       final boolean werror = options.removeIf("-Werror"::equals);
-      // -Xep flags are plugin arguments, not javac options; they follow the config flags so a
-      // consumer's own -Xep:Check:OFF wins.
       final List<String> consumerFlags =
           options.stream().filter(o -> o.startsWith("-Xep")).collect(Collectors.toList());
       options.removeAll(consumerFlags);
@@ -103,7 +90,6 @@ public final class JavacCheck {
         args.addAll(List.of("-classpath", String.join(File.pathSeparator, classpath)));
       }
       if (!bootclasspath.isEmpty()) {
-        // A platform class path stands in for --system, which javac warns about under -source.
         args.add("-Xlint:-options");
       }
       if (processors.isEmpty()) {
@@ -125,8 +111,6 @@ public final class JavacCheck {
       try (StandardJavaFileManager files =
           compiler.getStandardFileManager(collector, Locale.ROOT, StandardCharsets.UTF_8)) {
         if (!bootclasspath.isEmpty()) {
-          // The -bootclasspath flag is rejected with -source/-target 9+; JavaBuilder sets the
-          // location on the file manager instead.
           final List<Path> boot = new ArrayList<>();
           for (final String entry : bootclasspath) {
             boot.add(Path.of(entry));

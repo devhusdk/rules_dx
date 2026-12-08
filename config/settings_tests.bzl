@@ -60,7 +60,6 @@ def tool_flag_scope_tests(name):
         ],
     )
 
-# Configs the repo's own dx.toml points at checked-in files instead of the shipped base.
 _WORKSPACE_CONFIG_OVERRIDES = {
     "biome": "biome.json",
     "buildifier": ".buildifier.json",
@@ -73,7 +72,6 @@ _WORKSPACE_CONFIG_OVERRIDES = {
     "typos": "typos.toml",
 }
 
-# The repo's own dx.toml keeps taplo for TOML instead of the curated tombi.
 _WORKSPACE_FAMILY_OVERRIDES = {
     "family.toml.format": "taplo",
     "family.toml.lint": "taplo,typos",

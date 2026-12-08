@@ -25,7 +25,6 @@ constexpr const char *kModulesKey = "dx.lua.modules";
 constexpr const char *kContextKey = "dx.lua.context";
 constexpr const char *kCoverageModule = "dx_coverage";
 constexpr size_t kExeSuffixLength = 4;
-// LUA_GLIBK through LUA_UTF8LIBK: the low ten bits.
 constexpr int kAllLibs = 0x3FF;
 
 struct Entry {
@@ -325,7 +324,7 @@ int Run(int argc, const char *const *argv) {
   return 0;
 }
 
-} // namespace
+}
 
 int main(int argc, char *const *argv) {
   try {

@@ -13,7 +13,7 @@ load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "NO_PATH", "
 load("//apple/private/bundle:pins.bzl", "IOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_heavy_resources", "dx_test_resource_tags")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
@@ -759,7 +759,7 @@ def apple_ios_app_test(
         runner = ":" + name + "_runner",
         test_host = host,
         deps = test_deps,
-        tags = tags,
+        tags = dx_test_resource_tags(kwargs.get("size", "medium"), tags),
         target_compatible_with = APPLE_HOSTS,
         visibility = visibility,
         **kwargs

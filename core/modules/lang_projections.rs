@@ -362,8 +362,10 @@ fn families_languages_json(
             }
         }
         if row.len() > 1 {
-            if !manifest["platforms"].is_null() {
-                let _previous_3 = row.insert("platforms".to_owned(), manifest["platforms"].clone());
+            for key in ["platforms", "manifests", "lockfiles", "pins"] {
+                if !manifest[key].is_null() {
+                    let _previous_3 = row.insert(key.to_owned(), manifest[key].clone());
+                }
             }
             rows.push((
                 str_at(&manifest["name"], "name")?.to_owned(),
@@ -1634,6 +1636,9 @@ mod tests {
                 "semver": "pep440",
                 "ecosystems": ["pip"],
                 "platforms": ["linux_x86_64"],
+                "manifests": ["pyproject.toml"],
+                "lockfiles": ["uv.lock"],
+                "pins": ["pins.json"],
                 "quality": {
                     "bzl": "py/private/quality:py.bzl",
                     "aspects": {"format": ["real_py_format_aspect"], "lint": ["real_py_lint_aspect"]},
@@ -1855,6 +1860,9 @@ mod tests {
             families.contains("\"python_interpreter\": \"@rules_dx//py:python\""),
             "{families}"
         );
+        for key in ["manifests", "lockfiles", "pins"] {
+            assert!(table["languages"][0][key].is_array(), "{key}: {families}");
+        }
         assert!(!families.contains("bare"), "{families}");
         assert!(!families.contains("depcheck"), "{families}");
     }

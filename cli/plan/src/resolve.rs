@@ -25,6 +25,8 @@ pub mod info_cache;
 pub(crate) mod lock_inputs;
 pub(crate) mod module_diff;
 pub(crate) mod module_inputs;
+/// The module scan module.
+pub mod module_scan;
 /// The packages module.
 pub mod packages;
 /// The query module.

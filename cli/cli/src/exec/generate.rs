@@ -1696,6 +1696,7 @@ mod tests {
 #[path = "generate_delivery_tests.rs"]
 mod generate_delivery_tests;
 
+use core::cell::RefCell;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common;
@@ -1718,9 +1719,9 @@ use dx_plan::plan::{
     generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::GraphCache;
+use dx_plan::resolve::module_scan::ModuleScan;
 use dx_plan::resolve::source_stamp::SourceStamp;
-use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
+use dx_plan::resolve::{GraphCache, ResolvedScope, resolve_for_generate};
 use dx_process::root_lock::{Freshness, RefreshError};
 use dx_update::backend;
 use std::env;
@@ -1899,15 +1900,23 @@ fn root_lock(
     }
     let apply = request.applies();
     let digests_due = at_root || crate_inputs;
+    // One walk serves every cache until a step rewrites what it read.
+    let scan = RefCell::new(None);
+    let cache = |variant: &str| {
+        let mut slot = scan.borrow_mut();
+        let scanned =
+            slot.get_or_insert_with(|| ModuleScan::new(env.workspace, &module_flags(&head)));
+        module_fresh(scanned, &head, variant)
+    };
     let check_digests = || {
-        fresh_unless_cached(&module_fresh(env.workspace, &head, "digests"), || {
+        fresh_unless_cached(&cache("digests"), || {
             crate_digests(env.runner, env.workspace, &head)
         })
     };
     let early_digests = (!apply && digests_due).then(check_digests);
     let digests_current = matches!(early_digests, Some(Ok(Freshness::Current)));
     if !apply && !digests_current {
-        let checked = fresh_unless_cached(&module_fresh(env.workspace, &head, "check"), || {
+        let checked = fresh_unless_cached(&cache("check"), || {
             root_lock::check(env.runner, env.workspace, &head)
         });
         match checked {
@@ -1929,7 +1938,10 @@ fn root_lock(
     }
     if at_root {
         match root_lock::tidy(env.runner, env.workspace, &head, apply) {
-            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
+            Ok(Tidiness::Tidied) => {
+                drop(scan.take());
+                wiring.info(env.err, format!("tidied {ROOT_MODULE}"));
+            }
             Ok(Tidiness::Untidy) => wiring.pending(
                 env.err,
                 format!(
@@ -1941,18 +1953,21 @@ fn root_lock(
         }
     }
     if apply {
-        let cache = module_fresh(env.workspace, &head, "refresh");
-        let refreshed = if cache.read().is_some() {
+        let refresh_cache = cache("refresh");
+        let refreshed = if refresh_cache.read().is_some() {
             Ok(RootLock::Unchanged)
         } else {
             let run = root_lock::refresh(env.runner, env.workspace, &head);
             if matches!(run, Ok(RootLock::Unchanged)) {
-                cache.write(b"unchanged\n");
+                refresh_cache.write(b"unchanged\n");
             }
             run
         };
         match refreshed {
-            Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
+            Ok(RootLock::Rewritten) => {
+                drop(scan.take());
+                wiring.info(env.err, format!("refreshed {ROOT_LOCK}"));
+            }
             Ok(_) => {}
             Err(error) => {
                 wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
@@ -1975,15 +1990,29 @@ fn root_lock(
     }
 }
 
+/// Text that may name `--override_module` directories: the module command line and the
+/// user-level `bazelrc` files.
+fn module_flags(head: &dx_process::BazelHead) -> Vec<String> {
+    let mut flags = head.argv("mod");
+    flags.extend(
+        user_rcs()
+            .into_iter()
+            .filter_map(|rc| fs::read_to_string(rc).ok()),
+    );
+    flags
+}
+
+fn user_rcs() -> Vec<PathBuf> {
+    let home = env::var_os("HOME").map(|home| Path::new(&home).join(".bazelrc"));
+    home.into_iter()
+        .chain([PathBuf::from("/etc/bazel.bazelrc")])
+        .collect()
+}
+
 /// Remembers that `bazel mod deps` found the module graph current for these exact inputs.
-fn module_fresh(workspace: &Path, head: &dx_process::BazelHead, variant: &str) -> GraphCache {
-    let home_rc = env::var_os("HOME").map(|home| Path::new(&home).join(".bazelrc"));
-    let rcs = home_rc
-        .iter()
-        .map(PathBuf::as_path)
-        .chain([Path::new("/etc/bazel.bazelrc")]);
+fn module_fresh(scan: &ModuleScan, head: &dx_process::BazelHead, variant: &str) -> GraphCache {
     let mut key = vec![variant.to_owned(), head.argv("mod").join("\0")];
-    key.extend(rcs.map(|rc| {
+    key.extend(user_rcs().iter().map(|rc| {
         let stamp = fs::metadata(rc)
             .ok()
             .map(|meta| (meta.len(), meta.modified().ok()));
@@ -1992,10 +2021,14 @@ fn module_fresh(workspace: &Path, head: &dx_process::BazelHead, variant: &str) -
     key.push(exe_stamp());
     key.extend(
         env::vars()
-            .filter(|entry| entry.0.starts_with("BAZEL") || entry.0.starts_with("CARGO_BAZEL"))
+            .filter(|entry| {
+                entry.0.starts_with("BAZEL")
+                    || entry.0.starts_with("CARGO_BAZEL")
+                    || entry.0 == "REPIN"
+            })
             .map(|(name, value)| format!("{name}={value}")),
     );
-    GraphCache::for_module_inputs(workspace, &format!("{MODULE_FRESH}/{variant}"), &key)
+    GraphCache::for_module_scan(scan, &format!("{MODULE_FRESH}/{variant}"), &key)
 }
 
 /// Runs `check` unless the inputs of the last passing check are all unchanged.

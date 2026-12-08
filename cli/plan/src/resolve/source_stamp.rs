@@ -7,7 +7,7 @@ use super::graph_cache::{Walked, head_text, par_map, source_stamp, walk};
 use super::rust_facts::comment_free_digest;
 use dx_path::state;
 
-/// What the stamp recorded about one Rust file: its size and mtime, and its comment-free digest.
+/// A Rust file as recorded.
 struct Entry {
     facts: Option<String>,
     stamp: String,
@@ -146,7 +146,6 @@ impl SourceStamp {
                 .and_then(|entry| entry.facts.clone());
             known.or_else(|| {
                 let facts = self.facts_of(&file.rel)?;
-                // A file that moved while it was read is left out so the next run rereads it.
                 (source_stamp(&self.workspace.join(&file.rel)) == file.stamp).then_some(facts)
             })
         });
@@ -167,7 +166,7 @@ fn is_rust(rel: &str) -> bool {
         && !rel.contains(['\t', '\n'])
 }
 
-/// The recorded entries and body, and whether the file was written under `key`.
+/// The entries and body, and whether `key` wrote them.
 fn parse(text: &str, key: &str) -> Option<(HashMap<String, Entry>, String, bool)> {
     let (head, rest) = text.split_once('\n')?;
     let (manifest, body) = match rest.strip_prefix('\n') {

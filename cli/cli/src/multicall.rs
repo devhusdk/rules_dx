@@ -199,7 +199,7 @@ pub fn tool_for(argv0: &OsStr) -> Option<Tool> {
         "codegen_shard_writer" => Some(Tool::CodegenShardWriter),
         "deploy_tool" => Some(Tool::DeployTool),
         "conda-ocaml-ar" | "conda-ocaml-as" | "conda-ocaml-cc" | "conda-ocaml-ld"
-        | "conda-ocaml-mkdll" | "conda-ocaml-mkexe" | "conda-ocaml-ranlib" => {
+        | "conda-ocaml-mkdll" | "conda-ocaml-mkexe" | "conda-ocaml-ranlib" | "dx-ocaml-compile" => {
             Some(Tool::OcamlCcDriver)
         }
         #[cfg(not(windows))]
@@ -332,6 +332,7 @@ mod tests {
             ("deploy_tool.exe", Tool::DeployTool),
             ("conda-ocaml-cc", Tool::OcamlCcDriver),
             ("x/bin/conda-ocaml-ranlib.exe", Tool::OcamlCcDriver),
+            ("x/sys_cc/dx-ocaml-compile", Tool::OcamlCcDriver),
             ("x/musl_tools/ghc", Tool::GhcMusl),
             ("x/musl_tools/ghc-iserv-prof", Tool::GhcMusl),
             ("hsc2hs", Tool::GhcMusl),

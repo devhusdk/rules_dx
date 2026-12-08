@@ -107,6 +107,25 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+rust_test(
+    name = "cmt_builddir_test",
+    size = "small",
+    srcs = ["cmt_builddir_test.rs"],
+    data = [
+        ":ocamlc",
+        "//ocaml/tests/fixtures/runtime:typed_trees",
+        "@dx_ocaml_toolchains//:stdlib",
+        "@dx_ocaml_toolchains//:tree",
+    ],
+    env = {
+        "OCAMLC": "$(rootpath :ocamlc)",
+        "TYPED_TREES": "$(rootpaths //ocaml/tests/fixtures/runtime:typed_trees)",
+    },
+    tags = ["no-coverage"],
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
+    deps = ["//tools/testing:dx_testing"],
+)
+
 [
     dx_dune_bootstrap(
         name = "dune_" + copy,

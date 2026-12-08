@@ -35,8 +35,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands::{self, Invocation};
-use quality_commands::exec::{self, ChildOutput, MirrorFile, Scratch};
+use quality_commands::exec::{self, ChildOutput, MirrorFile};
 use quality_exec::schema::Run;
+use quality_exec::scratch::Scratch;
 use quality_exec::{launcher, wrapper};
 
 use crate::RunnerError;
@@ -109,6 +110,7 @@ pub(crate) struct RealBackend {
     last_stderr: RefCell<Vec<u8>>,
     replay: Option<RefCell<split::Replay>>,
     scratch_parent: PathBuf,
+    scratch_roots: RefCell<Vec<PathBuf>>,
     shard: String,
     spawn: SpawnFn,
     tools: BTreeMap<String, RealTool>,
@@ -120,6 +122,17 @@ impl RealBackend {
         self.replay
             .as_ref()
             .map_or(Ok(()), |replay| replay.borrow().finish())
+    }
+
+    pub(crate) fn fresh_scratch(&self, tool_id: &str) -> Result<Scratch, RunnerError> {
+        let scratch = Scratch::create(&self.scratch_parent)
+            .map_err(|err| execution(tool_id, format!("scratch: {err}")))?;
+        let mut roots = self.scratch_roots.borrow_mut();
+        roots.push(scratch.root().to_path_buf());
+        if let Some(name) = scratch.root().file_name() {
+            roots.push(self.scratch_parent.join(name));
+        }
+        Ok(scratch)
     }
 
     pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
@@ -180,6 +193,7 @@ impl RealBackend {
             last_stderr: RefCell::new(Vec::new()),
             replay: None,
             scratch_parent,
+            scratch_roots: RefCell::new(Vec::new()),
             shard: String::new(),
             spawn: real_spawn,
             tools,
@@ -241,6 +255,11 @@ impl RealBackend {
         let out = spawned?;
         self.last_stderr.borrow_mut().clone_from(&out.stderr);
         Ok(out)
+    }
+
+    /// Every scratch root this backend created, in both the canonical and the parent's spelling.
+    pub(crate) fn scratch_roots(&self) -> Vec<PathBuf> {
+        self.scratch_roots.borrow().clone()
     }
 
     pub(crate) fn supports(&self, tool_id: &str) -> bool {
@@ -455,13 +474,8 @@ fn reanchor(
         })
 }
 
-fn fresh_scratch(parent: &Path, tool_id: &str) -> Result<Scratch, RunnerError> {
-    Scratch::create(parent).map_err(|err| execution(tool_id, format!("scratch: {err}")))
-}
-
 fn write_all(scratch: &Scratch, tool_id: &str, mirrors: &[MirrorFile]) -> Result<(), RunnerError> {
-    scratch
-        .materialize(mirrors)
+    exec::materialize(scratch, mirrors)
         .map(|_| ())
         .map_err(|err| execution(tool_id, format!("materialize: {err}")))
 }

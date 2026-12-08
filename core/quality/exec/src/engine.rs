@@ -268,7 +268,7 @@ impl Engine<'_> {
             absolute.push(path_text(
                 &session
                     .scratch
-                    .resolve(path)
+                    .resolve(Path::new(path))
                     .map_err(|err| failed(tool, format!("scratch file: {err}")))?,
             )?);
         }

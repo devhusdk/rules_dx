@@ -134,6 +134,7 @@ pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBa
     RealBackend {
         tools,
         scratch_parent: env::temp_dir(),
+        scratch_roots: RefCell::default(),
         replay: None,
         spawn,
         argv_limit: commands::windows_argv_limit,

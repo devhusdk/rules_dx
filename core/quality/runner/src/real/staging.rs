@@ -5,7 +5,7 @@ use quality_commands::exec::{MirrorContents, MirrorFile};
 
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
-    StagedScratch, execution, fresh_scratch, missing_base, parent_rel, write_all,
+    StagedScratch, execution, missing_base, parent_rel, write_all,
 };
 
 pub(super) const BASE_TOOLS: &[&str] = &[
@@ -325,7 +325,7 @@ impl RealBackend {
         siblings: &BTreeMap<String, String>,
         resolve: &BTreeMap<String, String>,
     ) -> Result<StagedScratch, RunnerError> {
-        let scratch = fresh_scratch(&self.scratch_parent, tool_id)?;
+        let scratch = self.fresh_scratch(tool_id)?;
         let mut mirrors = Vec::with_capacity(
             files.len() + siblings.len() + resolve.len() + tool.tool_files.len() + 1,
         );
@@ -671,7 +671,7 @@ mod semanticdb_tests {
     #[test]
     fn scalafix_classpath_is_repeatable_on_one_scratch() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let scratch = quality_commands::exec::Scratch::create(dir.path()).expect("scratch");
+        let scratch = quality_exec::scratch::Scratch::create(dir.path()).expect("scratch");
         let rel = "dx-scalafix/owned/a.jar";
         let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
         let target = scratch.root().join(rel);

@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: cuda_component returns reproducible repo_metadata when its archive is pinned)
+Upstream: bazel-contrib/rules_cuda#557
 --- a/cuda/private/repositories.bzl
 +++ b/cuda/private/repositories.bzl
 @@ -479,6 +479,10 @@

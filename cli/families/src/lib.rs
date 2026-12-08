@@ -204,7 +204,13 @@ struct Manifest {
     commands: BTreeMap<String, String>,
     docs: Option<DocsFiles>,
     #[serde(default)]
+    lockfiles: Vec<String>,
+    #[serde(default)]
+    manifests: Vec<String>,
+    #[serde(default)]
     name: String,
+    #[serde(default)]
+    pins: Vec<String>,
     #[serde(default)]
     platforms: Vec<String>,
     quality: Option<ManifestQuality>,
@@ -602,6 +608,35 @@ pub fn parse_quality(texts: &[&str]) -> Result<Vec<QualityFiles>, serde_json::Er
 pub fn quality_languages() -> &'static [QualityFiles] {
     static ALL: OnceLock<Vec<QualityFiles>> = OnceLock::new();
     ALL.get_or_init(|| merge_quality(shipped()))
+}
+
+/// The extensions, without the dot, of files that only hold code or prose: every language
+/// extension and Markdown, minus any extension a manifest, lockfile or pin also uses.
+#[inline]
+pub fn source_extensions() -> &'static BTreeSet<String> {
+    static ALL: OnceLock<BTreeSet<String>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let languages = shipped();
+        let data: BTreeSet<&str> = languages
+            .iter()
+            .flat_map(|manifest| manifest.manifests.iter().chain(&manifest.lockfiles))
+            .chain(languages.iter().flat_map(|manifest| &manifest.pins))
+            .filter_map(|name| name.rsplit_once('.').map(|(_, extension)| extension))
+            .collect();
+        let markdown = core_families()
+            .iter()
+            .filter(|family| family.family == "markdown")
+            .flat_map(|family| &family.marks);
+        languages
+            .iter()
+            .filter_map(|manifest| manifest.quality.as_ref())
+            .flat_map(|quality| &quality.files.file_extensions)
+            .chain(markdown)
+            .filter_map(|mark| mark.strip_prefix('.'))
+            .filter(|extension| !data.contains(extension))
+            .map(str::to_owned)
+            .collect()
+    })
 }
 
 /// The marks of every language with quality checks, ordered by language.

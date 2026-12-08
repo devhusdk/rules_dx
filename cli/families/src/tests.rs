@@ -439,3 +439,14 @@ fn a_core_tool_runs_only_with_one_of_its_aspects() {
     assert!(biome.contains(&"biome".to_owned()), "{biome:?}");
     assert!(!biome.contains(&"vale".to_owned()), "{biome:?}");
 }
+
+#[test]
+fn source_extensions_hold_code_and_leave_out_manifest_formats() {
+    let sources = source_extensions();
+    for extension in ["rs", "py", "go", "md", "kt"] {
+        assert!(sources.contains(extension), "{extension}: {sources:?}");
+    }
+    for extension in ["toml", "json", "yaml", "lock", "bzl"] {
+        assert!(!sources.contains(extension), "{extension}: {sources:?}");
+    }
+}

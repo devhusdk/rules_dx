@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use super::module_scan::ModuleScan;
 use super::rule_graph::is_graph_query;
 use super::{QueryResult, QueryRunner};
 use dx_adopt::load_graph;
@@ -18,14 +19,6 @@ use std::sync::{LazyLock, Mutex};
 use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v2";
-
-/// Extensions of files a module extension has no reason to read. An edit to one cannot change
-/// what `bazel mod deps` answers, so the module key ignores them.
-const CODE_EXTENSIONS: [&str; 33] = [
-    "rs", "py", "go", "java", "kt", "kts", "scala", "c", "cc", "cpp", "cxx", "h", "hh", "hpp",
-    "cs", "fs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "swift", "rb", "php", "lua", "ex", "exs",
-    "erl", "hs", "ml", "zig", "md",
-];
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -60,14 +53,13 @@ pub struct GraphCache {
 }
 
 impl GraphCache {
-    /// New, keyed on everything `bazel mod deps` can read: graph inputs by content, other files
-    /// by size and mtime, and code files not at all.
+    /// New, keyed on `scan`, which already covers everything `bazel mod deps` can read.
     #[inline]
     #[must_use]
-    pub fn for_module_inputs(workspace: &Path, file: &str, argv: &[String]) -> Self {
+    pub fn for_module_scan(scan: &ModuleScan, file: &str, argv: &[String]) -> Self {
         Self {
-            path: state::local_dir(workspace).join(file),
-            key: cache_key(argv, workspace, Sources::Data),
+            path: state::local_dir(scan.workspace()).join(file),
+            key: scan.key(argv),
         }
     }
 
@@ -77,7 +69,7 @@ impl GraphCache {
     pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
         Self {
             path: state::local_dir(workspace).join(file),
-            key: cache_key(argv, workspace, Sources::Names),
+            key: names_key(argv, workspace),
         }
     }
 
@@ -155,16 +147,11 @@ pub(super) struct Walked {
     pub inputs: Vec<String>,
 }
 
-/// What the key records about files that are not graph inputs.
-#[derive(Clone, Copy)]
-enum Sources {
-    Data,
-    Names,
-}
-
-fn is_code(name: &str) -> bool {
+/// Whether a module extension has no reason to read `name`, so an edit cannot change what
+/// `bazel mod deps` answers.
+pub(super) fn is_code(name: &str) -> bool {
     name.rsplit_once('.')
-        .is_some_and(|(_, extension)| CODE_EXTENSIONS.contains(&extension))
+        .is_some_and(|(_, extension)| dx_families::source_extensions().contains(extension))
 }
 
 pub(super) fn is_graph_input(name: &str) -> bool {
@@ -275,33 +262,52 @@ pub(super) fn walk(workspace: &Path) -> Option<Walked> {
 
 /// The request and the content of every graph input, one line each.
 pub(super) fn head_text(argv: &[String], workspace: &Path, inputs: &[String]) -> Option<String> {
-    let mut text = format!("{FORMAT}\n{}\n", argv.join("\0"));
-    let digests = par_map(inputs, |rel| input_digest(&workspace.join(rel)));
-    for (rel, digest) in inputs.iter().zip(digests) {
-        writeln!(text, "{} {rel}", digest?).ok()?;
-    }
+    let mut text = request_text(argv);
+    input_lines(&mut text, workspace, "", inputs)?;
     Some(text)
 }
 
-fn cache_key(argv: &[String], workspace: &Path, sources: Sources) -> Option<String> {
+pub(super) fn request_text(argv: &[String]) -> String {
+    format!("{FORMAT}\n{}\n", argv.join("\0"))
+}
+
+/// One line per graph input of `root`: its content digest and its path under `prefix`.
+pub(super) fn input_lines(
+    text: &mut String,
+    root: &Path,
+    prefix: &str,
+    inputs: &[String],
+) -> Option<()> {
+    let digests = par_map(inputs, |rel| input_digest(&root.join(rel)));
+    for (rel, digest) in inputs.iter().zip(digests) {
+        writeln!(text, "{} {prefix}{rel}", digest?).ok()?;
+    }
+    Some(())
+}
+
+/// One line per file of `root` that code cannot be: its path under `prefix`, size and mtime.
+pub(super) fn data_lines(
+    text: &mut String,
+    root: &Path,
+    prefix: &str,
+    files: &[String],
+) -> Option<()> {
+    let data: Vec<&String> = files
+        .iter()
+        .filter(|rel| !is_code(rel.rsplit('/').next().unwrap_or(rel)))
+        .collect();
+    let stamps = par_map(&data, |rel| source_stamp(&root.join(rel.as_str())));
+    for (rel, stamp) in data.iter().zip(stamps) {
+        writeln!(text, "- {prefix}{rel} {stamp}").ok()?;
+    }
+    Some(())
+}
+
+fn names_key(argv: &[String], workspace: &Path) -> Option<String> {
     let Walked { inputs, files } = walk(workspace)?;
     let mut text = head_text(argv, workspace, &inputs)?;
-    match sources {
-        Sources::Names => {
-            for rel in &files {
-                writeln!(text, "- {rel}").ok()?;
-            }
-        }
-        Sources::Data => {
-            let data: Vec<&String> = files
-                .iter()
-                .filter(|rel| !is_code(rel.rsplit('/').next().unwrap_or(rel)))
-                .collect();
-            let stamps = par_map(&data, |rel| source_stamp(&workspace.join(rel.as_str())));
-            for (rel, stamp) in data.iter().zip(stamps) {
-                writeln!(text, "- {rel} {stamp}").ok()?;
-            }
-        }
+    for rel in &files {
+        writeln!(text, "- {rel}").ok()?;
     }
     Some(dx_digest::sha256_hex(text.as_bytes()))
 }
@@ -430,7 +436,7 @@ mod tests {
         let root = scratch.path();
         write(root, "pkg/Cargo.toml", "[package]\n").unwrap();
         let argv = graph_argv();
-        let cache = || GraphCache::for_module_inputs(root, "fresh", &argv);
+        let cache = || GraphCache::for_module_scan(&ModuleScan::new(root, &[]), "fresh", &argv);
         cache().write(b"current\n");
         assert_eq!(cache().read().as_deref(), Some(&b"current\n"[..]));
         for (rel, text) in [
@@ -458,7 +464,8 @@ mod tests {
             cache().write(b"current\n");
             assert!(cache().read().is_some(), "{rel} settles");
         }
-        let other = GraphCache::for_module_inputs(root, "fresh", &strings(&["other"]));
+        let other =
+            GraphCache::for_module_scan(&ModuleScan::new(root, &[]), "fresh", &strings(&["other"]));
         assert_eq!(other.read(), None, "the request is part of the key");
     }
 

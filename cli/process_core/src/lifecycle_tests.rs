@@ -1522,11 +1522,13 @@ fn streamed_held_lock_is_held_while_the_child_runs() {
     let scratch = dx_test_scratch::scratch("dx-stream-held-run").unwrap();
     let lease = scratch.path().join("lease.lock");
     let alive = scratch.path().join("child.alive");
+    let gate = scratch.path().join("child.gate");
     let sink = Sink::default();
     let mut spec = streamed(
         scratch.path(),
         probe_argv(&[
-            "--sleep-ms=1500",
+            "--sleep-ms=30000",
+            &format!("--gate={}", gate.display()),
             &format!("--alive-lock={}", alive.display()),
         ]),
         &sink,
@@ -1539,6 +1541,7 @@ fn streamed_held_lock_is_held_while_the_child_runs() {
         !lease_free(&lease),
         "the lease must be held while the child runs"
     );
+    fs::write(&gate, b"").expect("open the child gate");
     assert_eq!(
         run.join().expect("run thread").expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
@@ -1553,13 +1556,15 @@ fn streamed_held_lock_outlives_parent_in_descendant() {
     let scratch = dx_test_scratch::scratch("dx-stream-held-descendant").unwrap();
     let lease = scratch.path().join("lease.lock");
     let alive = scratch.path().join("descendant.alive");
+    let gate = scratch.path().join("descendant.gate");
     let sink = Sink::default();
     let mut spec = streamed(
         scratch.path(),
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=2000",
+            "--descendant-sleep-ms=30000",
+            &format!("--descendant-gate={}", gate.display()),
             &format!("--descendant-alive-lock={}", alive.display()),
         ]),
         &sink,
@@ -1578,6 +1583,7 @@ fn streamed_held_lock_outlives_parent_in_descendant() {
         !lease_free(&lease),
         "the descendant keeps the lease after the run returns"
     );
+    fs::write(&gate, b"").expect("open the descendant gate");
     assert_released(&alive);
     wait_lease_free(&lease);
 }
@@ -1590,11 +1596,13 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
     let lease = scratch.path().join("lease.lock");
     let child_alive = scratch.path().join("child.alive");
     let sibling_alive = scratch.path().join("sibling.alive");
+    let child_gate = scratch.path().join("child.gate");
     let held_sink = Sink::default();
     let mut held_spec = streamed(
         scratch.path(),
         probe_argv(&[
-            "--sleep-ms=1500",
+            "--sleep-ms=30000",
+            &format!("--gate={}", child_gate.display()),
             &format!("--alive-lock={}", child_alive.display()),
         ]),
         &held_sink,
@@ -1619,6 +1627,7 @@ fn streamed_sibling_spawn_does_not_inherit_held() {
         run_streamed(sibling, STREAM_BUDGET, &never).expect("sibling runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
+    fs::write(&child_gate, b"").expect("open the child gate");
     assert_eq!(
         held_run.join().expect("run thread").expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
@@ -1675,12 +1684,16 @@ fn streamed_held_parent_main() {
     } else {
         format!("--alive-lock={}", alive.display())
     };
+    let gate_flag = format!("--gate={}", dir.join("stop").display());
+    let descendant_gate_flag = format!("--descendant-gate={}", dir.join("stop").display());
     let flags: Vec<&str> = if cfg!(unix) {
         vec![
-            "--sleep-ms=3000",
+            "--sleep-ms=30000",
+            &gate_flag,
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=3000",
+            "--descendant-sleep-ms=30000",
+            &descendant_gate_flag,
             &alive_flag,
         ]
     } else {
@@ -1719,12 +1732,13 @@ fn crash_held_parent(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBu
 #[test]
 fn streamed_held_lock_survives_parent_crash() {
     let _fork = dx_testing::forking();
-    let (_scratch, lease, alive) = crash_held_parent("dx-stream-held-crash");
+    let (scratch, lease, alive) = crash_held_parent("dx-stream-held-crash");
     assert!(
         !lease_free(&lease),
         "the running descendant keeps the lease after its parent dies"
     );
     assert!(dx_testing::alive_lock_held(&alive));
+    fs::write(scratch.path().join("stop"), b"").expect("open the descendant gate");
     assert_released(&alive);
     wait_lease_free(&lease);
 }

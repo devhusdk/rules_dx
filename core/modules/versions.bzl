@@ -134,6 +134,7 @@ CONSUMER_BAZEL_DEPS = {
     "hermetic_launcher": struct(floor = "0.0.17", tested = "0.0.17"),
     "windows_support": struct(floor = "0.4.1", tested = "0.4.1"),
     "google_benchmark": struct(floor = "1.10.0", tested = "1.10.0"),
+    "libpfm": struct(floor = "4.11.0.bcr.2", tested = "4.11.0.bcr.2"),
     "rules_rust_prost": struct(floor = "0.75.0", tested = "0.75.0"),
     "with_cfg.bzl": struct(floor = "0.12.0", tested = "0.12.0"),
 }

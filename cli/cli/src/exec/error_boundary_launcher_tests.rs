@@ -442,7 +442,7 @@ fn owned_and_unowned_file_scopes_resolve_before_building() {
     let consumer = Consumer::new();
     let cached = state::local_dir(&consumer.workspace()).join(RULE_GRAPH);
     for (flags, env) in JSON_MODES {
-        dx_atomic_fs::discard_file(&cached);
+        dx_atomic_fs::discard_dir(&cached);
         let unowned = consumer.run(&with_mode(&["build", "src/main.rs"], flags), env, true);
         assert_terminal_failure(&unowned, "no_owner", "input", 2);
         assert_eq!(
@@ -454,7 +454,7 @@ fn owned_and_unowned_file_scopes_resolve_before_building() {
         assert!(!unowned.built(), "{}", unowned.context());
         let mut owner_env = env.to_vec();
         owner_env.push(("FAKE_QUERY", "owner"));
-        dx_atomic_fs::discard_file(&cached);
+        dx_atomic_fs::discard_dir(&cached);
         let owned = consumer.run(
             &with_mode(&["build", "src/main.rs"], flags),
             &owner_env,

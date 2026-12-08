@@ -2,7 +2,7 @@ use core::fmt::{self, Write as _};
 use core::num::NonZeroUsize;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::module_scan::ModuleScan;
 use super::rule_graph::is_graph_query;
@@ -20,6 +20,9 @@ use std::sync::{LazyLock, Mutex};
 use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v3";
+
+/// Entries kept per cache; a rule graph entry can be tens of megabytes.
+const KEEP: usize = 4;
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -46,11 +49,11 @@ impl<'runner> PersistentGraphQuery<'runner> {
     }
 }
 
-/// Graph cache.
+/// Graph cache: one entry per key, the [`KEEP`] newest kept.
 #[derive(Debug)]
 pub struct GraphCache {
+    dir: PathBuf,
     key: Option<String>,
-    path: PathBuf,
 }
 
 impl GraphCache {
@@ -59,7 +62,7 @@ impl GraphCache {
     #[must_use]
     pub fn for_module_scan(scan: &ModuleScan, file: &str, argv: &[String]) -> Self {
         Self {
-            path: state::local_dir(scan.workspace()).join(file),
+            dir: state::local_dir(scan.workspace()).join(file),
             key: scan.key(argv),
         }
     }
@@ -69,7 +72,7 @@ impl GraphCache {
     #[must_use]
     pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
         Self {
-            path: state::local_dir(workspace).join(file),
+            dir: state::local_dir(workspace).join(file),
             key: names_key(argv, workspace),
         }
     }
@@ -79,7 +82,7 @@ impl GraphCache {
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
         let key = self.key.as_deref()?;
-        let bytes = fs::read(&self.path).ok()?;
+        let bytes = fs::read(self.dir.join(key)).ok()?;
         let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
         (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
     }
@@ -95,12 +98,16 @@ impl GraphCache {
         content.extend_from_slice(key.as_bytes());
         content.push(b'\n');
         content.extend_from_slice(body);
-        let written = self
-            .path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| dx_atomic_fs::write_atomic(&self.path, &content));
-        drop(written);
+        // The old single-file cache.
+        if self.dir.is_file() {
+            drop(fs::remove_file(&self.dir));
+        }
+        let entry = self.dir.join(key);
+        let written = fs::create_dir_all(&self.dir)
+            .and_then(|()| dx_atomic_fs::write_atomic(&entry, &content));
+        if written.is_ok() {
+            prune(&self.dir);
+        }
     }
 }
 
@@ -345,6 +352,29 @@ fn names_key(argv: &[String], workspace: &Path) -> Option<String> {
     Some(dx_digest::sha256_hex(text.as_bytes()))
 }
 
+/// Removes all but the [`KEEP`] newest keyed entries of `dir`.
+fn prune(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut aged: Vec<(SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            // Not a staging file.
+            let name = entry.file_name();
+            if !name.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            let modified = entry.metadata().and_then(|meta| meta.modified()).ok()?;
+            Some((modified, entry.path()))
+        })
+        .collect();
+    aged.sort_by(|left, right| right.cmp(left));
+    for (_, stale) in aged.into_iter().skip(KEEP) {
+        drop(fs::remove_file(stale));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -502,12 +532,63 @@ mod tests {
         assert_eq!(fake.calls().len(), 2, "an added file can match a glob");
         assert_eq!(added.stdout, b"two\n");
 
-        fs::remove_file(root.join("pkg/new.py")).unwrap();
+        fs::remove_file(root.join("pkg/a.py")).unwrap();
         let deleted = PersistentGraphQuery::new(&fake)
             .run_query(&argv, root)
             .unwrap();
         assert_eq!(fake.calls().len(), 3, "a deleted file can leave a glob");
         assert_eq!(deleted.stdout, b"three\n");
+    }
+
+    #[test]
+    fn alternating_scopes_keep_each_answer() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let scoped = graph_argv();
+        let mut other = graph_argv();
+        other.insert(1, "--output_base=/o".to_owned());
+        let mut got = Vec::new();
+        for argv in [&scoped, &other, &scoped, &other] {
+            let result = PersistentGraphQuery::new(&fake)
+                .run_query(argv, root)
+                .unwrap();
+            got.push(result.stdout);
+        }
+        assert_eq!(got, [&b"one\n"[..], b"two\n", b"one\n", b"two\n"]);
+        assert_eq!(fake.calls().len(), 2);
+    }
+
+    #[test]
+    fn a_write_keeps_the_newest_entries_and_replaces_a_single_file_cache() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let dir = state::local_dir(root).join(RULE_GRAPH);
+        write(root, ".dx/local/rule_graph", "old single-file cache\n").unwrap();
+        let cache =
+            |scope: usize| GraphCache::new(root, RULE_GRAPH, &strings(&[&scope.to_string()]));
+        cache(0).write(b"0\n");
+        assert_eq!(cache(0).read().as_deref(), Some(&b"0\n"[..]));
+        write(root, ".dx/local/rule_graph/.staging", "").unwrap();
+        let first = dir.join(cache(0).key.unwrap());
+        let oldest = UNIX_EPOCH.checked_add(Duration::from_secs(1)).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&first)
+            .unwrap()
+            .set_modified(oldest)
+            .unwrap();
+        for scope in 1..=KEEP {
+            cache(scope).write(b"n\n");
+        }
+        assert_eq!(cache(0).read(), None, "the oldest entry is pruned");
+        for scope in 1..=KEEP {
+            assert!(cache(scope).read().is_some(), "{scope}");
+        }
+        assert!(
+            dir.join(".staging").exists(),
+            "a staging file is not an entry"
+        );
     }
 
     #[test]

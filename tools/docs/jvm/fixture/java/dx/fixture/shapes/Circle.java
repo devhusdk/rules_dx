@@ -12,7 +12,7 @@ public class Circle implements Shape {
   public static final double MAX_RADIUS = 100.0;
 
   /**
-   *
+   * The size classes a circle can have.
    *
    * <ul>
    *   <li>small

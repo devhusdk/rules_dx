@@ -256,7 +256,7 @@ mod tests {
         let shard = shard("DX_SHAPES_SHARD").unwrap();
         let size = symbol(&shard, &format!("{SHAPES}Circle.Size")).unwrap();
         assert!(
-            size.doc_markdown.contains("- small\n- large"),
+            size.doc_markdown.contains("can have.\n\n- small\n- large"),
             "{}",
             size.doc_markdown
         );

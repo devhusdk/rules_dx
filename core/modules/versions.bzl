@@ -133,6 +133,7 @@ CONSUMER_BAZEL_DEPS = {
     "windows_support": struct(floor = "0.4.1", tested = "0.4.1"),
     "google_benchmark": struct(floor = "1.10.0", tested = "1.10.0"),
     "rules_rust_prost": struct(floor = "0.75.0", tested = "0.75.0"),
+    "with_cfg.bzl": struct(floor = "0.12.0", tested = "0.12.0"),
 }
 
 NPM_HUBS = ["dx_npm_tools"]

@@ -66,12 +66,7 @@ write_file(
     visibility = ["//tools/ci/fill_pins:__pkg__"],
 )
 
-_INPUTS = [
-    "//config:config_flags.bzl",
-    "//config:runtime_reset.bzl",
-    "//config:tool_defaults.bzl",
-    "//patches/llvm:patches",
-]
+_INPUTS = ["//patches/llvm:patches"]
 
 bool_flag(
     name = "drop_stale_prebuilts",

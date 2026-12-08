@@ -194,7 +194,10 @@ rust_test(
 
 test_suite(
     name = "prebuilt_runtimes_test",
-    tests = ["@llvm//tests/prebuilt_runtimes:prebuilt_runtimes_test"],
+    tests = [
+        "@llvm//tests/prebuilt_runtimes:prebuilt_runtimes_test",
+        "@llvm//tests/prebuilt_runtimes/consumer:prebuilt_runtimes_consumer_test",
+    ],
 )
 
 test_suite(

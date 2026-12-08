@@ -15,15 +15,5 @@
       "trivial_casts": 18,
       "unused_results": 24
     }
-  },
-  "windows_arm64": {
-    "dx_setup_test": {
-      "clippy::absolute_paths": 1
-    }
-  },
-  "windows_x86_64": {
-    "dx_setup_test": {
-      "clippy::absolute_paths": 1
-    }
   }
 }

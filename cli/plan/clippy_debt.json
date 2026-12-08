@@ -34,21 +34,5 @@
       "unused_qualifications": 19,
       "unused_results": 50
     }
-  },
-  "windows_arm64": {
-    "dx_plan": {
-      "clippy::missing_const_for_fn": 1
-    },
-    "dx_plan_test": {
-      "clippy::missing_const_for_fn": 1
-    }
-  },
-  "windows_x86_64": {
-    "dx_plan": {
-      "clippy::missing_const_for_fn": 1
-    },
-    "dx_plan_test": {
-      "clippy::missing_const_for_fn": 1
-    }
   }
 }

@@ -55,21 +55,5 @@
       "trivial_casts": 1,
       "unused_results": 53
     }
-  },
-  "windows_arm64": {
-    "dx": {
-      "clippy::missing_const_for_fn": 1
-    },
-    "dx_cli_test": {
-      "clippy::default_numeric_fallback": 1
-    }
-  },
-  "windows_x86_64": {
-    "dx": {
-      "clippy::missing_const_for_fn": 1
-    },
-    "dx_cli_test": {
-      "clippy::default_numeric_fallback": 1
-    }
   }
 }

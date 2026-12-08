@@ -1,31 +1,23 @@
 {
   "macos_arm64": {
     "dx_nested_test": {
-      "clippy::absolute_paths": 3,
       "unused_results": 1
     }
   },
   "macos_x86_64": {
     "dx_nested_test": {
-      "clippy::absolute_paths": 3,
       "unused_results": 1
     }
   },
   "windows_arm64": {
     "dx_nested": {
-      "clippy::absolute_paths": 9,
-      "clippy::default_numeric_fallback": 1,
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1,
       "clippy::unused_trait_names": 1,
       "unreachable_pub": 6,
       "unused_qualifications": 5
     },
     "dx_nested_test": {
-      "clippy::absolute_paths": 17,
-      "clippy::default_numeric_fallback": 1,
       "clippy::let_underscore_must_use": 3,
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1,
       "clippy::unused_trait_names": 2,
       "let_underscore_drop": 3,
@@ -36,19 +28,13 @@
   },
   "windows_x86_64": {
     "dx_nested": {
-      "clippy::absolute_paths": 9,
-      "clippy::default_numeric_fallback": 1,
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1,
       "clippy::unused_trait_names": 1,
       "unreachable_pub": 6,
       "unused_qualifications": 5
     },
     "dx_nested_test": {
-      "clippy::absolute_paths": 17,
-      "clippy::default_numeric_fallback": 1,
       "clippy::let_underscore_must_use": 3,
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1,
       "clippy::unused_trait_names": 2,
       "let_underscore_drop": 3,

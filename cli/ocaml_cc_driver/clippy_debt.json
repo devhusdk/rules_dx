@@ -8,21 +8,5 @@
       "clippy::match_ref_pats": 1,
       "clippy::needless_borrowed_reference": 3
     }
-  },
-  "windows_arm64": {
-    "ocaml_cc_driver": {
-      "clippy::missing_const_for_fn": 1
-    },
-    "ocaml_cc_driver_test": {
-      "clippy::missing_const_for_fn": 1
-    }
-  },
-  "windows_x86_64": {
-    "ocaml_cc_driver": {
-      "clippy::missing_const_for_fn": 1
-    },
-    "ocaml_cc_driver_test": {
-      "clippy::missing_const_for_fn": 1
-    }
   }
 }

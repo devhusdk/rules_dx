@@ -75,21 +75,17 @@
   },
   "windows_arm64": {
     "dx_release_tools": {
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1
     },
     "dx_release_tools_test": {
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1
     }
   },
   "windows_x86_64": {
     "dx_release_tools": {
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1
     },
     "dx_release_tools_test": {
-      "clippy::missing_const_for_fn": 1,
       "clippy::unnecessary_wraps": 1
     }
   }

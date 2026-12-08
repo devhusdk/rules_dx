@@ -34,46 +34,28 @@
   },
   "macos_arm64": {
     "preflight_smoke_test": {
-      "clippy::absolute_paths": 1,
       "unused_qualifications": 1
     }
   },
   "macos_x86_64": {
     "preflight_smoke_test": {
-      "clippy::absolute_paths": 1,
       "unused_qualifications": 1
     }
   },
   "windows_arm64": {
     "dx_testing": {
-      "clippy::absolute_paths": 2,
-      "clippy::missing_inline_in_public_items": 1,
       "unused_results": 2
     },
     "dx_testing_test": {
-      "clippy::absolute_paths": 2,
-      "clippy::missing_inline_in_public_items": 1,
       "unused_results": 2
-    },
-    "preflight_smoke_test": {
-      "clippy::absolute_paths": 3,
-      "clippy::panic": 1
     }
   },
   "windows_x86_64": {
     "dx_testing": {
-      "clippy::absolute_paths": 2,
-      "clippy::missing_inline_in_public_items": 1,
       "unused_results": 2
     },
     "dx_testing_test": {
-      "clippy::absolute_paths": 2,
-      "clippy::missing_inline_in_public_items": 1,
       "unused_results": 2
-    },
-    "preflight_smoke_test": {
-      "clippy::absolute_paths": 3,
-      "clippy::panic": 1
     }
   }
 }

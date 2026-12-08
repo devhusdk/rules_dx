@@ -9,15 +9,5 @@
       "clippy::shadow_unrelated": 7,
       "unused_results": 9
     }
-  },
-  "windows_arm64": {
-    "quality_parsers_scripting_test": {
-      "clippy::default_numeric_fallback": 1
-    }
-  },
-  "windows_x86_64": {
-    "quality_parsers_scripting_test": {
-      "clippy::default_numeric_fallback": 1
-    }
   }
 }

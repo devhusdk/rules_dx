@@ -328,7 +328,7 @@ _raw_cc_library(
     srcs = ["native.c"],
     hdrs = ["native.h"],
     copts = ["/MD"],
-    target_compatible_with = ["@platforms//os:windows"],
+    tags = ["manual"],
 )
 
 rust_binary(
@@ -350,7 +350,7 @@ rust_binary(
     edition = "2021",
     link_deps = [":native_c"],
     rustc_flags = ["-Ctarget-feature=+crt-static"],
-    target_compatible_with = ["@platforms//os:windows"],
+    tags = ["manual"],
     deps = [":native_call"],
 )
 
@@ -373,6 +373,7 @@ rust_binary(
     crate_root = "src/main.rs",
     edition = "2021",
     link_deps = [":native_mixed_crt"],
+    tags = ["manual"],
     deps = [":native_call"],
 )
 
@@ -410,6 +411,7 @@ rust_static_library(
 cc_binary(
     name = "native_md_consumer",
     srcs = ["md_main.c"],
+    tags = ["manual"],
     deps = [":native_crt_static_archive"],
 )
 

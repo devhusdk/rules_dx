@@ -260,11 +260,58 @@ index da703d5f..4a866243 100644
  def files_root_prefix(directory):
      """The path a files root's names are under, from its repository's root.
  
+diff --git a/dart/pub/private/pubspec_reader/reader.bzl b/dart/pub/private/pubspec_reader/reader.bzl
+index 3ebf2c12..2f6207c8 100644
+--- a/dart/pub/private/pubspec_reader/reader.bzl
++++ b/dart/pub/private/pubspec_reader/reader.bzl
+@@ -314,7 +314,7 @@ def pubspec_reader_repositories(release_dart, project_dart, project_sdk):
+             src = str(_SOURCE),
+         )
+ 
+-def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = None):
++def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = None, directory = None):
+     """Reads a pubspec with the host's reader, without failing on what it refuses.
+ 
+     Args:
+@@ -325,6 +325,8 @@ def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = No
+             field must match; None not to check.
+         locked_versions: The version to compare each dependency's constraint
+             with, by package; None or a package left out to compare none.
++        directory: The `path` `pubspec` is relative to, when it is in another
++            repository; None for the repository's own root.
+ 
+     Returns:
+         `struct(error, refused, pubspec)`. `error` is what stops the pubspec
+@@ -344,7 +346,10 @@ def run_pubspec_reader(rctx, pubspec, expected_name = None, locked_versions = No
+         args.append(expected_name)
+     if locked_versions:
+         args.append("--locked=" + json.encode(locked_versions))
+-    result = rctx.execute(args)
++    if directory:
++        result = rctx.execute(args, working_directory = str(directory))
++    else:
++        result = rctx.execute(args)
+     out = result.stdout.strip()
+     if result.return_code != 0 or not out.startswith("{"):
+         fail("rules_dart's pubspec reader crashed on {} in @{}:\n{}{}".format(pubspec, rctx.original_name, result.stdout, result.stderr))
 diff --git a/dart/pub/pub_files_root.bzl b/dart/pub/pub_files_root.bzl
-index 77a0b95c..0a1436de 100644
+index 77a0b95c..57c5bd30 100644
 --- a/dart/pub/pub_files_root.bzl
 +++ b/dart/pub/pub_files_root.bzl
-@@ -11,14 +11,15 @@ Load nothing heavier than this file into such a rule: each `.bzl` it loads is
+@@ -1,24 +1,26 @@
+ """For a repository rule that fetches a pub package's files itself.
+ 
+-A source repository links a files repository in with `link_pub_files` from
++A source repository names a files repository's files by label, as
++`pub_lock_package` does, or links them in with `link_pub_files` from
+ `pub_lock_package.bzl`. rules_dart's own files repositories are made by
+ `pub.from_lock()`; a rule set that fetches a package's files from elsewhere
+ calls `write_pub_files_root` once its files are in place. One repository may
+ hold several packages, each in a directory of its own that it marks as a root
+-(`directory`), for source repositories to link in from there.
++(`directory`), for source repositories to name or link in from there.
+ 
+ Load nothing heavier than this file into such a rule: each `.bzl` it loads is
  part of the cache key of every package's files.
  """
  
@@ -279,11 +326,11 @@ index 77a0b95c..0a1436de 100644
 -    file whose load `link_pub_files` returns.
 +    package ships, so the root is a package of the targets a source repository
 +    names the files by (`lib_srcs` and `lib_resources`), and writes the file
-+    whose load `link_pub_files` returns.
++    that records what was fetched, whose load `link_pub_files` also returns.
  
      Args:
          rctx: The files repository's `repository_ctx`.
-@@ -31,5 +32,5 @@ def write_pub_files_root(rctx, fetched = None, directory = ""):
+@@ -31,5 +33,5 @@ def write_pub_files_root(rctx, fetched = None, directory = ""):
              names it by `pub_files_label(repo, directory)`.
      """
      prefix = files_root_prefix(directory)
@@ -316,7 +363,7 @@ index 0aa9ded9..976c9fe2 100644
          "package": attr.label(
              mandatory = True,
 diff --git a/dart/pub/pub_lock_package.bzl b/dart/pub/pub_lock_package.bzl
-index eb7b22c3..b5cda583 100644
+index eb7b22c3..464367ae 100644
 --- a/dart/pub/pub_lock_package.bzl
 +++ b/dart/pub/pub_lock_package.bzl
 @@ -5,9 +5,10 @@ repository (spoke), holding its files and the facts it states about itself as
@@ -333,6 +380,21 @@ index eb7b22c3..b5cda583 100644
  from which the source repository states the package's name, version and source
  (`pub_files_fetched`).
  Which packages it is built with — its dependency cycle, if pub resolved one —
+@@ -35,10 +36,10 @@ locks, and `published_by_rules_dart` names the packages rules_dart publishes.
+ `cycle` declarations.
+ 
+ Fetching. `pub_archive_files` and `pub_git_files` fetch a hosted or git
+-package into a repository of its own, which `link_pub_files` (naming it by
+-`pub_files_label`) links into a repository that builds it, and
+-`pub_files_fetched` reads what it fetched. `link_pub_path` serves a path
+-package's directory, `pub_lock_path_directory` finds it from the lock and the
++package into a repository of its own, which a repository that builds it
++(named by `pub_files_label`) refers to by label, or links in with
++`link_pub_files`, and `pub_files_fetched` reads what it fetched.
++`link_pub_path` serves a path package's directory, `pub_lock_path_directory` finds it from the lock and the
+ entry's `path`, wherever it is, and `pub_lock_path_source` gives its source.
+ A lock may name a directory outside its repository, by an absolute path or
+ one leaving it; a repository serving a `path` package, wherever it is, is
 @@ -64,15 +65,15 @@ whole repository, as Bazel's supply-chain metadata expects of a repository
  fetched from a registry.
  """
@@ -384,7 +446,7 @@ index eb7b22c3..b5cda583 100644
 -    if not refusal and ctx.path("pubspec.yaml").exists:
 -        read = read_pubspec(ctx, package_name, version)
 +    if not refusal and child("pubspec.yaml").exists:
-+        read = read_pubspec(ctx, package_name, version, pubspec = str(child("pubspec.yaml")) if files else "pubspec.yaml")
++        read = read_pubspec(ctx, package_name, version, directory = root if files else None)
          refusal = read.error
          if not refusal:
              language_version = read.pubspec.language_version
@@ -445,3 +507,57 @@ index eb7b22c3..b5cda583 100644
      )
  
  def _pub_lock_path_package_impl(ctx):
+@@ -287,6 +300,17 @@ _MEMBER_ATTRS = {
+     ),
+ }
+ 
++def pub_lock_package_impl(ctx):
++    """Implementation of `pub_lock_package`, exposed so a test can run it.
++
++    Args:
++        ctx: The repository context.
++
++    Returns:
++        The repository's `repo_metadata`.
++    """
++    return _pub_lock_package_impl(ctx)
++
+ pub_lock_package = repository_rule(
+     implementation = _pub_lock_package_impl,
+     attrs = _MEMBER_ATTRS | {
+diff --git a/dart/pub/pubspec.bzl b/dart/pub/pubspec.bzl
+index 18ecf699..3b56c399 100644
+--- a/dart/pub/pubspec.bzl
++++ b/dart/pub/pubspec.bzl
+@@ -9,7 +9,7 @@ repositories do, for hosted packages and for packages fetched another way.
+ 
+ load("//dart/pub/private/pubspec_reader:reader.bzl", "run_pubspec_reader")
+ 
+-def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", locked_versions = None):
++def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", locked_versions = None, directory = None):
+     """Reads a package's pubspec, saying so where pub would refuse it.
+ 
+     pub's checks apply to the fields this returns: `name` must be the package's,
+@@ -29,9 +29,12 @@ def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", loc
+             `name` must match, as pub requires; None to take any valid name,
+             for a pubspec read for itself rather than as a package's.
+         version: The package's version, for messages; empty for none.
+-        pubspec: The pubspec's path, relative to the repository.
++        pubspec: The pubspec's path, relative to the repository, or to `directory`.
+         locked_versions: The version the caller will build each of some
+             packages at, by name, to compare with the pubspec's constraints.
++        directory: The `path` `pubspec` is relative to, when the package is in
++            another repository; None for this repository's root. Messages name
++            the pubspec as given, never by this directory.
+ 
+     Returns:
+         `struct(error, pubspec)`. `error` is the message for a pubspec pub
+@@ -57,7 +60,7 @@ def read_pubspec(rctx, package_name, version = "", pubspec = "pubspec.yaml", loc
+           numbers, booleans, None), for fields pub's checks do not cover, such
+           as Flutter's `flutter:` block.
+     """
+-    result = run_pubspec_reader(rctx, pubspec, package_name, locked_versions)
++    result = run_pubspec_reader(rctx, pubspec, package_name, locked_versions, directory)
+     if not result.refused:
+         return result
+     if package_name == None:

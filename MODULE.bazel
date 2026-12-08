@@ -2075,6 +2075,7 @@ single_version_override(
     module_name = "rules_dart",
     patch_strip = 1,
     patches = [
+        "//patches/rules_dart:pub_members_by_label.patch",
         "//patches/rules_dart:registered_toolchains_lazy.patch",
     ],
     version = "0.11.0",

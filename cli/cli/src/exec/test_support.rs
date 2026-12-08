@@ -137,6 +137,8 @@ pub(crate) struct Harness {
     pub app_signal: Option<i32>,
     pub audit_today: Option<String>,
     pub bazel_code: i32,
+    /// Raw bytes written after the `raw_bep` events, such as a cut-off or undecodable frame.
+    pub bep_tail: Vec<u8>,
     pub build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub build_metrics: Option<String>,
     pub cwd: PathBuf,
@@ -442,6 +444,7 @@ impl Harness {
             app_signal: None,
             audit_today: Some(TEST_AUDIT_TODAY.to_owned()),
             bazel_code: 0i32,
+            bep_tail: Vec::new(),
             build_argv: Rc::new(RefCell::new(Vec::new())),
             build_metrics: None,
             cwd,
@@ -622,14 +625,15 @@ impl Harness {
 
     pub(crate) fn runner(&self) -> FakeRunner {
         if let Some(raw) = self.raw_bep.as_ref() {
-            let mut bep_lines = raw.clone();
+            let mut bep = encode_bep(&raw.join("\n")).expect("fake build events");
+            bep.extend_from_slice(&self.bep_tail);
             if !self.unterminated_bep {
-                bep_lines.push(self.last_event());
+                bep.extend(encode_bep(&self.last_event()).expect("last build event"));
             }
             return FakeRunner {
                 app_code: self.app_code,
                 app_signal: self.app_signal,
-                bep_lines,
+                bep,
                 build_argv: Rc::clone(&self.build_argv),
                 code: Some(self.bazel_code),
                 free_disk_bytes: self.free_disk_bytes,
@@ -688,7 +692,7 @@ impl Harness {
         FakeRunner {
             app_code: self.app_code,
             app_signal: self.app_signal,
-            bep_lines: lines,
+            bep: encode_bep(&lines.join("\n")).expect("fake build events"),
             build_argv: Rc::clone(&self.build_argv),
             code: if self.signalled {
                 None
@@ -767,7 +771,7 @@ impl Runner for ArgvProbe {
 pub(crate) struct FakeRunner {
     pub app_code: Option<i32>,
     pub app_signal: Option<i32>,
-    pub bep_lines: Vec<String>,
+    pub bep: Vec<u8>,
     pub build_argv: Rc<RefCell<Vec<Vec<String>>>>,
     pub code: Option<i32>,
     pub free_disk_bytes: Option<u64>,
@@ -811,9 +815,9 @@ impl Runner for FakeRunner {
         if !self.skip_bep
             && let Some(bep) = argv
                 .iter()
-                .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+                .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            std::fs::write(bep, self.bep_lines.join("\n"))?;
+            std::fs::write(bep, &self.bep)?;
         }
         if let (Some(payload), Some(path)) = (
             self.patch.as_ref(),
@@ -926,12 +930,37 @@ impl<R: Runner> Runner for AspectRunner<R> {
         lines.push(LAST_EVENT.to_owned());
         if let Some(bep) = argv
             .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            std::fs::write(bep, lines.join("\n"))?;
+            std::fs::write(bep, encode_bep(&lines.join("\n"))?)?;
         }
         Ok(ChildStatus::exited(i32::from(failed)))
     }
+}
+
+pub(crate) fn encode_bep(lines: &str) -> io::Result<Vec<u8>> {
+    dx_bep_testing::encode_stream(lines).map_err(io::Error::other)
+}
+
+/// `bytes` as octal `printf` escapes, so a fake `/bin/sh` Bazel writes a binary event file with
+/// builtins alone.
+#[cfg(unix)]
+pub(crate) fn printf_octal(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len().saturating_mul(4));
+    for byte in bytes {
+        text.push('\\');
+        for shift in [6u8, 3u8, 0u8] {
+            text.push(char::from(b'0' | ((byte >> shift) & 7u8)));
+        }
+    }
+    text
+}
+
+/// The frame of `event` without its last byte, as Bazel leaves a stream it stopped mid-event.
+pub(crate) fn cut_off_bep(event: &str) -> Vec<u8> {
+    let mut frame = encode_bep(event).expect("event");
+    let _cut = frame.pop();
+    frame
 }
 
 pub(crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {

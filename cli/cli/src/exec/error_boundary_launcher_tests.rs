@@ -1,4 +1,4 @@
-use super::super::test_support::{Harness, closed_pipe, hang_up};
+use super::super::test_support::{Harness, closed_pipe, encode_bep, hang_up, printf_octal};
 use core::time::Duration;
 use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
@@ -29,8 +29,9 @@ case " $* " in
     esac ;;
 esac
 for arg in "$@"; do
-  case "$arg" in --build_event_json_file=*) bep="${arg#--build_event_json_file=}" ;; esac
+  case "$arg" in --build_event_binary_file=*) bep="${arg#--build_event_binary_file=}" ;; esac
 done
+write_bep() { IFS= read -r frames < "$FAKE_BEPS/$1"; printf "$frames" > "$bep"; }
 case "$FAKE_BUILD" in
   findings)
     builds=0
@@ -41,15 +42,11 @@ case "$FAKE_BUILD" in
       "$FAKE_PROBE" --started="$FAKE_LOG.started" --sleep-ms=60000 --gate="$FAKE_LOG.gate"
     fi
     if [ -n "$DX_GENERATE_INTENDED" ]; then printf '%s' "$FAKE_WITNESS" > "$DX_GENERATE_INTENDED"; fi
-    if [ -n "$bep" ]; then
-      printf '{"id":{"namedSet":{"id":"0"}},"namedSetOfFiles":{"files":[{"uri":"file://%s"}]}}\n' "$FAKE_RESULT" > "$bep"
-      printf '{"id":{"targetCompleted":{"label":"//test:corpus"}},"completed":{"success":true,"outputGroup":[{"name":"dx_results","fileSets":[{"id":"0"}]}]}}\n' >> "$bep"
-      printf '{"id":{"buildMetrics":{}},"lastMessage":true}\n' >> "$bep"
-    fi ;;
-  badbep) printf 'not json\n' > "$bep" ;;
-  done) printf '{"id":{"buildMetrics":{}},"lastMessage":true}\n' > "$bep" ;;
+    if [ -n "$bep" ]; then write_bep findings.octal; fi ;;
+  badbep) write_bep bad.octal ;;
+  done) write_bep done.octal ;;
   nobep) ;;
-  cutbep) printf '%s\n{"id":{"testRes' '{"id":{"started":{}},"started":{}}' > "$bep" ;;
+  cutbep) write_bep cut.octal ;;
   sleep) if [ -n "$bep" ]; then : > "$bep"; fi; "$FAKE_PROBE" --started="$FAKE_LOG.started" --sleep-ms=30000 ;;
   *) : > "$bep" ;;
 esac
@@ -137,6 +134,7 @@ impl Consumer {
             .env("TMPDIR", self.base.join("tmp"))
             .env(WARN_BELOW_ENV, "0")
             .env("FAKE_LOG", self.log())
+            .env("FAKE_BEPS", &self.base)
             .stdin(Stdio::null());
         for &(key, value) in env {
             command.env(key, value);
@@ -168,6 +166,16 @@ impl Consumer {
         dx_testing::empty_git_repo(&workspace);
         let bazel = base.join("bin/bazel");
         dx_testing::executable_script(&bazel, FAKE_BAZEL);
+        let done = encode(&[r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#]);
+        let mut cut = encode(&[
+            r#"{"id":{"started":{}},"started":{}}"#,
+            r#"{"id":{"testResult":{}}}"#,
+        ]);
+        let _cut = cut.pop();
+        fs::write(base.join("done.octal"), printf_octal(&done)).expect("done bep");
+        fs::write(base.join("cut.octal"), printf_octal(&cut)).expect("cut bep");
+        let bad = printf_octal(&dx_bep_testing::UNDECODABLE_FRAME);
+        fs::write(base.join("bad.octal"), bad).expect("bad bep");
         Self {
             _scratch: scratch,
             base,
@@ -268,7 +276,7 @@ impl Consumer {
         }
     }
 
-    fn stage_findings(&self) -> (String, String) {
+    fn stage_findings(&self) -> String {
         let source = b"x = 1\n";
         fs::write(self.workspace().join("src/a.py"), source).expect("source");
         let snapshot = vec![FileSnapshot {
@@ -283,6 +291,17 @@ impl Consumer {
         );
         let path = self.base.join("findings.pb");
         fs::write(&path, result).expect("result");
+        let named = serde_json::json!({
+            "id": {"namedSet": {"id": "0"}},
+            "namedSetOfFiles": {"files": [{"uri": format!("file://{}", path.display())}]},
+        })
+        .to_string();
+        let bep = encode(&[
+            &named,
+            r#"{"id":{"targetCompleted":{"label":"//test:corpus"}},"completed":{"success":true,"outputGroup":[{"name":"dx_results","fileSets":[{"id":"0"}]}]}}"#,
+            r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#,
+        ]);
+        fs::write(self.base.join("findings.octal"), printf_octal(&bep)).expect("findings bep");
         let witness = serde_json::json!({
             "mode": "check",
             "result": "clean",
@@ -290,12 +309,16 @@ impl Consumer {
             "files": [],
             "ignored_imports": [],
         });
-        (path.display().to_string(), witness.to_string())
+        witness.to_string()
     }
 
     fn workspace(&self) -> PathBuf {
         self.base.join("ws")
     }
+}
+
+fn encode(lines: &[&str]) -> Vec<u8> {
+    encode_bep(&lines.join("\n")).expect("bep fixture")
 }
 
 fn with_mode<'input>(args: &[&'input str], flags: &[&'input str]) -> Vec<&'input str> {
@@ -733,7 +756,7 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
     let workspace = consumer.workspace();
     let plan = dx_adopt::plan_user_patches(&workspace).expect("plan");
     drop(dx_adopt::user_patches::apply(&workspace, &plan).expect("patches"));
-    let (result, witness) = consumer.stage_findings();
+    let witness = consumer.stage_findings();
     fs::create_dir_all(consumer.workspace().join("rep.sarif")).expect("destination dir");
     let outcome = consumer.run(
         &[
@@ -745,7 +768,6 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
         ],
         &[
             ("FAKE_BUILD", "findings"),
-            ("FAKE_RESULT", result.as_str()),
             ("FAKE_WITNESS", witness.as_str()),
         ],
         true,
@@ -820,13 +842,12 @@ fn check_cancellation_stops_before_any_later_phase() {
 #[test]
 fn check_cancellation_during_the_shared_build_stops_before_any_later_phase() {
     let consumer = Consumer::new();
-    let (result, witness) = consumer.stage_findings();
+    let witness = consumer.stage_findings();
     for signo in [SIGINT, SIGTERM] {
         let outcome = consumer.run_cancelled(
             &["check", "//...", "--output=json"],
             &[
                 ("FAKE_BUILD", "findings"),
-                ("FAKE_RESULT", result.as_str()),
                 ("FAKE_WITNESS", witness.as_str()),
                 ("FAKE_GATE_AT", "1"),
             ],
@@ -852,12 +873,11 @@ fn check_cancellation_during_the_shared_build_stops_before_any_later_phase() {
 #[test]
 fn check_with_a_stdout_closed_during_the_shared_build_ends_with_the_broken_pipe_exit() {
     let consumer = Consumer::new();
-    let (result, witness) = consumer.stage_findings();
+    let witness = consumer.stage_findings();
     let outcome = consumer.run_hung_up_after(
         &["check", "//...", "--output=json"],
         &[
             ("FAKE_BUILD", "findings"),
-            ("FAKE_RESULT", result.as_str()),
             ("FAKE_WITNESS", witness.as_str()),
             ("FAKE_GATE_AT", "1"),
         ],

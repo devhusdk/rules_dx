@@ -339,11 +339,11 @@ fn a_truncated_stream_keeps_the_status_and_says_it_is_incomplete() {
     let harness = Harness::new("bf-truncated");
     let uri = stderr_file(&harness, "e1", &format!("{ERROR_LINE}\n"));
     let good = failed_action("//a:lib", "c1", "Rustc", "out/a", &uri);
-    let harness_6 = with_bep(
-        "bf-truncated",
-        7,
-        vec![good, r#"{"id":{"actionCompleted":{"prim"#.to_owned()],
-    );
+    let harness_6 = Harness {
+        bep_tail: cut_off_bep(r#"{"id":{"progress":{}},"progress":{}}"#),
+        unterminated_bep: true,
+        ..with_bep("bf-truncated", 7, vec![good])
+    };
     let (code, out, _) = harness_6.run(&["build", "--output=json"]);
     assert_eq!(code, 7i32, "{out}");
     assert_eq!(failures_of(&out).len(), 1, "{out}");
@@ -354,7 +354,10 @@ fn a_truncated_stream_keeps_the_status_and_says_it_is_incomplete() {
 
 #[test]
 fn a_malformed_stream_never_changes_the_bazel_status() {
-    let harness = with_bep("bf-malformed", 9, vec!["not json".to_owned()]);
+    let harness = Harness {
+        bep_tail: dx_bep_testing::UNDECODABLE_FRAME.to_vec(),
+        ..with_bep("bf-malformed", 9, Vec::new())
+    };
     let (code, out, _) = harness.run(&["build", "--output=json"]);
     assert_eq!(code, 9i32, "{out}");
     assert!(failures_of(&out).is_empty(), "{:?}", failures_of(&out));
@@ -495,14 +498,14 @@ fn the_event_file_reaches_bazel_for_every_workflow_verb() {
         assert!(
             run.argv[0]
                 .iter()
-                .any(|arg| arg.starts_with("--build_event_json_file=")),
+                .any(|arg| arg.starts_with("--build_event_binary_file=")),
             "{verb}: {:?}",
             run.argv
         );
         assert!(
             run.argv[0]
                 .iter()
-                .any(|arg| arg == "--build_event_json_file_path_conversion=false"),
+                .any(|arg| arg == "--build_event_binary_file_path_conversion=false"),
             "{verb}: {:?}",
             run.argv
         );
@@ -529,8 +532,12 @@ fn and_coverage_leave_testonly_support_targets_out_of_the_top_level() {
 }
 
 fn summary_of(harness: &Harness, lines: &[String]) -> ReportedFailures {
-    let bep = harness.temp.join("summary.bep.json");
-    fs::write(&bep, lines.join("\n")).expect("bep");
+    summary_of_bytes(harness, &encode_bep(&lines.join("\n")).expect("bep"))
+}
+
+fn summary_of_bytes(harness: &Harness, bytes: &[u8]) -> ReportedFailures {
+    let bep = harness.temp.join("summary.bep.bin");
+    fs::write(&bep, bytes).expect("bep");
     let (mut out, mut err) = (Vec::new(), Vec::new());
     report_build_failures(&bep, dx_output::OutputMode::Json, &mut out, &mut err).expect("reported")
 }
@@ -582,7 +589,9 @@ fn an_empty_or_cut_off_stream_is_not_compile_only() {
     let harness = Harness::new("bf-sum-cut");
     assert_eq!(summary_of(&harness, &[]), ReportedFailures::default());
     let rustc = compile_action(&harness, "//a:lib", "Rustc", RENDERED_E0308);
-    let cut = summary_of(&harness, &[rustc, "{not json".to_owned()]);
+    let mut stream = encode_bep(&rustc).expect("bep");
+    stream.extend(cut_off_bep(r#"{"id":{"progress":{}},"progress":{}}"#));
+    let cut = summary_of_bytes(&harness, &stream);
     assert_eq!(cut.count, 1);
     assert!(!cut.compile_only);
     let (mut out, mut err) = (Vec::new(), Vec::new());

@@ -342,7 +342,7 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
         let args = command_args(line, "build");
         let bep = args
             .iter()
-            .filter(|arg| arg.starts_with("--build_event_json_file="))
+            .filter(|arg| arg.starts_with("--build_event_binary_file="))
             .collect::<Vec<_>>();
         assert!(
             has_cache_and_settings(&args, &cache)
@@ -354,7 +354,7 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
                 && bep.len() == 1
                 && Path::new(bep[0])
                     .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("bin"))
                 && args.last() == Some(&"//..."),
             "the -- payload reaches Bazel unchanged: {line}"
         );

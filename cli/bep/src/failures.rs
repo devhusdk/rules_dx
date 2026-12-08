@@ -2,9 +2,15 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 use std::path::PathBuf;
 
-use serde_json::{Map, Value};
+use build_event_stream_proto::failure_details_proto::failure_details::FailureDetail;
+use build_event_stream_proto::failure_details_proto::failure_details::failure_detail::Category;
+use build_event_stream_proto::failure_details_proto::failure_details::spawn::Code as SpawnCode;
 
-use super::file_uri_to_path;
+use super::proto::aborted::AbortReason;
+use super::proto::build_event::Payload;
+use super::proto::build_event_id::{ConfigurationId, Id};
+use super::proto::{Aborted, ActionExecuted, File, TargetComplete, TargetConfigured, TestSize};
+use super::{Events, file_uri_to_path};
 
 const MESSAGE_LIMIT: usize = 1000;
 
@@ -131,21 +137,14 @@ struct TargetFailure {
     stage: FailureStage,
 }
 
-fn configuration_of(entry: &Map<String, Value>) -> Option<String> {
-    entry
-        .get("configuration")
-        .and_then(Value::as_object)
-        .and_then(|configuration| configuration.get("id"))
-        .and_then(Value::as_str)
-        .map(str::to_owned)
+fn configuration_of(configuration: Option<&ConfigurationId>) -> Option<String> {
+    configuration
+        .map(|config| config.id.clone())
+        .filter(|id| !id.is_empty())
 }
 
-fn string_of(entry: &Map<String, Value>, field: &str) -> Option<String> {
-    entry
-        .get(field)
-        .and_then(Value::as_str)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
+fn non_empty(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 fn first_line(text: &str) -> Option<String> {
@@ -156,53 +155,33 @@ fn first_line(text: &str) -> Option<String> {
     Some(line.chars().take(MESSAGE_LIMIT).collect())
 }
 
-fn detail_stage(value: &Value) -> Option<(FailureStage, &'static str)> {
-    let detail = value.as_object()?;
-    if detail.contains_key("analysis") {
+fn detail_stage(detail: &FailureDetail) -> Option<(FailureStage, &'static str)> {
+    let category = detail.category.as_ref()?;
+    if matches!(*category, Category::Analysis(_)) {
         return Some((FailureStage::Analysis, "analysis_failed"));
     }
-    if detail.contains_key("packageLoading") {
+    if matches!(*category, Category::PackageLoading(_)) {
         return Some((FailureStage::Analysis, "loading_failed"));
     }
-    if detail.contains_key("externalRepository") || detail.contains_key("fetch") {
+    if matches!(*category, Category::ExternalRepository(_)) {
         return Some((FailureStage::ToolAcquisition, "tool_unavailable"));
     }
-    let spawn_code = detail
-        .get("spawn")
-        .and_then(Value::as_object)
-        .and_then(|spawn| spawn.get("code"))
-        .and_then(Value::as_str);
-    let missing_tool = detail
-        .get("message")
-        .and_then(Value::as_str)
-        .is_some_and(|message| message.contains("No such file or directory"));
-    if spawn_code == Some("EXECUTION_FAILED") && missing_tool {
-        return Some((FailureStage::ToolAcquisition, "tool_missing"));
-    }
-    None
+    let missing_tool = matches!(*category, Category::Spawn(ref spawn) if spawn.code() == SpawnCode::ExecutionFailed)
+        && detail.message.contains("No such file or directory");
+    missing_tool.then_some((FailureStage::ToolAcquisition, "tool_missing"))
 }
 
-fn stderr_ref(action: &Map<String, Value>) -> StderrRef {
-    let Some(uri) = action
-        .get("stderr")
-        .and_then(Value::as_object)
-        .and_then(|file| file.get("uri"))
-        .and_then(Value::as_str)
-    else {
+fn stderr_ref(stderr: Option<&File>) -> StderrRef {
+    let Some(source) = stderr.and_then(|file| file.file.as_ref()) else {
+        return StderrRef::Absent;
+    };
+    let super::proto::file::File::Uri(ref uri) = *source else {
         return StderrRef::Absent;
     };
     if super::is_bytestream_uri(uri) {
         return StderrRef::Remote;
     }
     file_uri_to_path(uri).map_or(StderrRef::Absent, StderrRef::Local)
-}
-
-fn exit_code_of(action: &Map<String, Value>) -> Option<i64> {
-    let value = action.get("exitCode")?;
-    value.as_i64().or_else(|| {
-        let text = value.as_str()?;
-        text.parse().ok()
-    })
 }
 
 fn classify_mnemonic(mnemonic: Option<&str>) -> (FailureStage, &'static str) {
@@ -226,133 +205,119 @@ fn classify_mnemonic(mnemonic: Option<&str>) -> (FailureStage, &'static str) {
     }
 }
 
-fn aborted_class(reason: Option<&str>) -> Option<(FailureStage, &'static str)> {
+const fn aborted_class(reason: AbortReason) -> Option<(FailureStage, &'static str)> {
     match reason {
-        Some("ANALYSIS_FAILURE") => Some((FailureStage::Analysis, "analysis_failed")),
-        Some("LOADING_FAILURE") => Some((FailureStage::Analysis, "loading_failed")),
-        Some("USER_INTERRUPTED") => Some((FailureStage::Unknown, "cancelled")),
-        Some("SKIPPED") => Some((FailureStage::Unknown, "skipped")),
-        Some("NO_BUILD" | "NO_ANALYZE") => None,
-        _ => Some((FailureStage::Unknown, "aborted")),
+        AbortReason::AnalysisFailure => Some((FailureStage::Analysis, "analysis_failed")),
+        AbortReason::LoadingFailure => Some((FailureStage::Analysis, "loading_failed")),
+        AbortReason::UserInterrupted => Some((FailureStage::Unknown, "cancelled")),
+        AbortReason::Skipped => Some((FailureStage::Unknown, "skipped")),
+        AbortReason::NoBuild | AbortReason::NoAnalyze => None,
+        AbortReason::Unknown
+        | AbortReason::TimeOut
+        | AbortReason::RemoteEnvironmentFailure
+        | AbortReason::Internal
+        | AbortReason::Incomplete
+        | AbortReason::OutOfMemory => Some((FailureStage::Unknown, "aborted")),
     }
 }
 
-fn label_of<'id>(id: &'id Map<String, Value>, keys: &[&str]) -> Option<(&'id str, Option<String>)> {
-    for key in keys {
-        if let Some(entry) = id.get(*key).and_then(Value::as_object)
-            && let Some(label) = entry.get("label").and_then(Value::as_str)
-        {
-            return Some((label, configuration_of(entry)));
-        }
+/// The label and configuration of the target an event id names.
+fn target_of(id: &Id) -> Option<(&str, Option<String>)> {
+    if let Id::TargetCompleted(ref target) = *id {
+        return Some((
+            &target.label,
+            configuration_of(target.configuration.as_ref()),
+        ));
+    }
+    if let Id::ConfiguredLabel(ref target) = *id {
+        return Some((
+            &target.label,
+            configuration_of(target.configuration.as_ref()),
+        ));
+    }
+    if let Id::UnconfiguredLabel(ref target) = *id {
+        return Some((&target.label, None));
+    }
+    if let Id::TargetConfigured(ref target) = *id {
+        return Some((&target.label, None));
     }
     None
 }
 
 fn record_configured(
-    object: &Map<String, Value>,
-    id: &Map<String, Value>,
+    id: &Id,
+    configured: &TargetConfigured,
     kinds: &mut BTreeMap<String, FailedTargetKind>,
 ) {
-    let Some(configured) = object.get("configured").and_then(Value::as_object) else {
+    let Id::TargetConfigured(ref target) = *id else {
         return;
     };
-    let Some((label, _)) = label_of(id, &["targetConfigured"]) else {
-        return;
-    };
-    let is_test = configured
-        .get("targetKind")
-        .and_then(Value::as_str)
-        .is_some_and(|kind| kind.ends_with("_test rule"))
-        || configured.contains_key("testSize");
+    let is_test = configured.target_kind.ends_with("_test rule")
+        || configured.test_size() != TestSize::Unknown;
     let kind = if is_test {
         FailedTargetKind::Test
     } else {
         FailedTargetKind::Other
     };
-    let _replaced = kinds.insert(label.to_owned(), kind);
+    let _replaced = kinds.insert(target.label.clone(), kind);
 }
 
-fn record_action(
-    id: &Map<String, Value>,
-    action: &Map<String, Value>,
-    actions: &mut Vec<ActionFailure>,
-) {
-    if action.get("success").and_then(Value::as_bool) == Some(true) {
+fn record_action(id: Option<&Id>, action: &ActionExecuted, actions: &mut Vec<ActionFailure>) {
+    if action.success {
         return;
     }
-    let identity = id.get("actionCompleted").and_then(Value::as_object);
-    let label = string_of(action, "label").or_else(|| string_of(identity?, "label"));
+    let identity = id.and_then(|kind| {
+        if let Id::ActionCompleted(ref completed) = *kind {
+            Some(completed)
+        } else {
+            None
+        }
+    });
     actions.push(ActionFailure {
-        configuration: configuration_of(action).or_else(|| identity.and_then(configuration_of)),
-        detail_stage: action.get("failureDetail").and_then(detail_stage),
-        exit_code: exit_code_of(action),
-        label,
-        mnemonic: string_of(action, "type"),
-        primary_output: identity.and_then(|entry| string_of(entry, "primaryOutput")),
-        stderr: stderr_ref(action),
+        configuration: identity.and_then(|entry| configuration_of(entry.configuration.as_ref())),
+        detail_stage: action.failure_detail.as_ref().and_then(detail_stage),
+        exit_code: (action.exit_code != 0i32).then_some(i64::from(action.exit_code)),
+        label: identity.and_then(|entry| non_empty(&entry.label)),
+        mnemonic: non_empty(&action.r#type),
+        primary_output: identity.and_then(|entry| non_empty(&entry.primary_output)),
+        stderr: stderr_ref(action.stderr.as_ref()),
     });
 }
 
-fn record_aborted(
-    id: &Map<String, Value>,
-    aborted: &Map<String, Value>,
-    targets: &mut Vec<TargetFailure>,
-) {
-    let Some((label, configuration)) = label_of(
-        id,
-        &[
-            "targetCompleted",
-            "configuredLabel",
-            "unconfiguredLabel",
-            "targetConfigured",
-        ],
-    ) else {
+fn record_aborted(id: &Id, aborted: &Aborted, targets: &mut Vec<TargetFailure>) {
+    let Some((label, configuration)) = target_of(id) else {
         return;
     };
-    let class = aborted
-        .get("failureDetail")
-        .and_then(detail_stage)
-        .or_else(|| aborted_class(aborted.get("reason").and_then(Value::as_str)));
-    let Some((stage, category)) = class else {
+    let Some((stage, category)) = aborted_class(aborted.reason()) else {
         return;
     };
     targets.push(TargetFailure {
         category,
         configuration,
         label: label.to_owned(),
-        message: aborted
-            .get("description")
-            .and_then(Value::as_str)
-            .and_then(first_line),
+        message: first_line(&aborted.description),
         stage,
     });
 }
 
-fn record_completed(
-    id: &Map<String, Value>,
-    completed: &Map<String, Value>,
-    targets: &mut Vec<TargetFailure>,
-) {
-    if completed.get("success").and_then(Value::as_bool) == Some(true) {
+fn record_completed(id: &Id, completed: &TargetComplete, targets: &mut Vec<TargetFailure>) {
+    if completed.success {
         return;
     }
-    let Some((label, configuration)) = label_of(id, &["targetCompleted"]) else {
+    let Id::TargetCompleted(ref target) = *id else {
         return;
     };
-    let detail = completed.get("failureDetail");
+    let detail = completed.failure_detail.as_ref();
     let (stage, category) = detail
         .and_then(detail_stage)
         .unwrap_or((FailureStage::Unknown, "target_not_built"));
     targets.push(TargetFailure {
         category,
-        configuration,
-        label: label.to_owned(),
+        configuration: configuration_of(target.configuration.as_ref()),
+        label: target.label.clone(),
         message: detail
-            .and_then(Value::as_object)
             .filter(|_| stage != FailureStage::Unknown)
-            .and_then(|object| object.get("message"))
-            .and_then(Value::as_str)
-            .and_then(first_line),
+            .and_then(|found| first_line(&found.message)),
         stage,
     });
 }
@@ -434,61 +399,58 @@ where
     let mut actions: Vec<ActionFailure> = Vec::new();
     let mut targets: Vec<TargetFailure> = Vec::new();
     let mut kinds: BTreeMap<String, FailedTargetKind> = BTreeMap::new();
+    let mut stream = Events::new(reader);
     let mut problem = None;
-    for (index, line) in reader.lines().enumerate() {
-        let line_no = index.saturating_add(1);
-        let text = match line {
-            Ok(text) => text,
+    loop {
+        let event = match stream.next_event() {
+            Ok(Some((_, event))) => event,
+            Ok(None) => break,
             Err(error) => {
-                problem = Some(format!("line {line_no}: unreadable stream line: {error}"));
+                problem = Some(error.to_string());
                 break;
             }
         };
-        if text.trim().is_empty() {
-            continue;
-        }
-        let event: Value = match serde_json::from_str(&text) {
-            Ok(event) => event,
-            Err(error) => {
-                problem = Some(format!("line {line_no}: invalid JSON: {error}"));
-                break;
+        let event_id = event.id.and_then(|wrapper| wrapper.id);
+        match (event_id.as_ref(), event.payload) {
+            (Some(target), Some(Payload::Configured(configured))) => {
+                record_configured(target, &configured, &mut kinds);
             }
-        };
-        let Some(object) = event.as_object() else {
-            problem = Some(format!("line {line_no}: event must be a JSON object"));
-            break;
-        };
-        let Some(id) = object.get("id").and_then(Value::as_object) else {
-            continue;
-        };
-        record_configured(object, id, &mut kinds);
-        if let Some(action) = object.get("action").and_then(Value::as_object) {
-            record_action(id, action, &mut actions);
-        } else if let Some(aborted) = object.get("aborted").and_then(Value::as_object) {
-            record_aborted(id, aborted, &mut targets);
-        } else if let Some(completed) = object.get("completed").and_then(Value::as_object) {
-            record_completed(id, completed, &mut targets);
+            (identity, Some(Payload::Action(action))) => {
+                record_action(identity, &action, &mut actions);
+            }
+            (Some(target), Some(Payload::Aborted(aborted))) => {
+                record_aborted(target, &aborted, &mut targets);
+            }
+            (Some(target), Some(Payload::Completed(completed))) => {
+                record_completed(target, &completed, &mut targets);
+            }
+            _ => {}
         }
     }
     BuildFailures {
         failures: assemble(&actions, targets, &kinds),
-        problem,
+        problem: problem.or_else(|| {
+            stream
+                .tail
+                .map(|(event, reason)| format!("event {event}: {reason}"))
+        }),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixture::stream;
 
     fn collect(lines: &[&str]) -> BuildFailures {
-        collect_build_failures(lines.join("\n").as_bytes())
+        collect_build_failures(stream(&lines.join("\n")))
     }
 
     fn action_line(label: &str, config: &str, mnemonic: &str, output: &str) -> String {
         let root = if cfg!(windows) { "C:/out" } else { "out" };
         let stderr = format!("file:///{root}/stderr-1");
         format!(
-            r#"{{"id":{{"actionCompleted":{{"primaryOutput":"{output}","label":"{label}","configuration":{{"id":"{config}"}}}}}},"action":{{"success":false,"type":"{mnemonic}","exitCode":1,"stderr":{{"name":"stderr","uri":"{stderr}"}},"label":"{label}","configuration":{{"id":"{config}"}}}}}}"#
+            r#"{{"id":{{"actionCompleted":{{"primaryOutput":"{output}","label":"{label}","configuration":{{"id":"{config}"}}}}}},"action":{{"success":false,"type":"{mnemonic}","exitCode":1,"stderr":{{"name":"stderr","uri":"{stderr}"}}}}}}"#
         )
     }
 
@@ -591,19 +553,14 @@ mod tests {
     }
 
     #[test]
-    fn a_truncated_stream_keeps_earlier_failures_and_names_the_line() {
+    fn a_truncated_stream_keeps_earlier_failures_and_names_the_event() {
         let line = action_line("//a:lib", "c", "Rustc", "out/a");
-        let found = collect(&[&line, r#"{"id":{"actionComp"#]);
+        let mut bytes = stream(&[line.as_str(), line.as_str()].join("\n")).into_inner();
+        let _last = bytes.pop();
+        let found = collect_build_failures(bytes.as_slice());
         assert_eq!(found.failures.len(), 1);
         let problem = found.problem.expect("problem");
-        assert!(problem.starts_with("line 2:"), "{problem}");
-    }
-
-    #[test]
-    fn a_non_object_event_is_a_problem() {
-        let found = collect(&["[1]"]);
-        assert_eq!(found.failures, Vec::<BuildFailure>::new());
-        assert!(found.problem.is_some());
+        assert!(problem.starts_with("event 2: cut off"), "{problem}");
     }
 
     #[test]
@@ -671,14 +628,9 @@ mod tests {
         let cases = [
             (r#""failureDetail":{"analysis":{}}"#, "analysis_failed"),
             (r#""failureDetail":{"packageLoading":{}}"#, "loading_failed"),
-            (r#""failureDetail":{"fetch":{}}"#, "tool_unavailable"),
             (
                 r#""failureDetail":{"externalRepository":{}}"#,
                 "tool_unavailable",
-            ),
-            (
-                r#""failureDetail":"text","type":"Genrule""#,
-                "action_failed",
             ),
             (
                 r#""failureDetail":{"spawn":{}},"type":"Genrule""#,
@@ -707,11 +659,11 @@ mod tests {
     }
 
     #[test]
-    fn exit_codes_and_stderr_uris_are_read_leniently() {
-        let text = collect(&[&action_with(r#""exitCode":"7""#)]);
-        assert_eq!(text.failures[0].exit_code, Some(7));
-        let junk = collect(&[&action_with(r#""exitCode":true"#)]);
-        assert_eq!(junk.failures[0].exit_code, None);
+    fn unset_exit_codes_and_foreign_stderr_uris_are_absent() {
+        let seven = collect(&[&action_with(r#""exitCode":7"#)]);
+        assert_eq!(seven.failures[0].exit_code, Some(7));
+        let unset = collect(&[&action_with(r#""exitCode":0"#)]);
+        assert_eq!(unset.failures[0].exit_code, None);
         let bad_uri = collect(&[&action_with(r#""stderr":{"uri":"https://host/x"}"#)]);
         assert_eq!(bad_uri.failures[0].stderr, StderrRef::Absent);
     }
@@ -726,7 +678,7 @@ mod tests {
         let cases = [
             ("LOADING_FAILURE", Some("loading_failed")),
             ("SKIPPED", Some("skipped")),
-            ("OTHER", Some("aborted")),
+            ("INTERNAL", Some("aborted")),
             ("NO_BUILD", None),
             ("NO_ANALYZE", None),
         ];
@@ -741,13 +693,13 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_blank_and_idless_lines_are_handled() {
-        let mut bytes = b"\n{\"note\":1}\n".to_vec();
-        bytes.extend_from_slice(&[0xff, 0xfe, b'\n']);
+    fn idless_and_undecodable_events_are_handled() {
+        let mut bytes = stream(r#"{"completed":{"success":false}}"#).into_inner();
+        bytes.extend_from_slice(&[0x02, 0xff, 0xfe]);
         let found = collect_build_failures(bytes.as_slice());
         assert_eq!(found.failures, Vec::<BuildFailure>::new());
         let problem = found.problem.expect("problem");
-        assert!(problem.starts_with("line 3: unreadable"), "{problem}");
+        assert!(problem.starts_with("event 2: undecodable"), "{problem}");
     }
 
     #[test]
@@ -791,7 +743,7 @@ mod tests {
 
     #[test]
     fn odd_ids_and_descriptions_leave_no_message() {
-        let blank = r#"{"id":{"targetCompleted":{},"configuredLabel":{"label":"//a:t"}},"aborted":{"reason":"SKIPPED","description":"  \n"}}"#;
+        let blank = r#"{"id":{"configuredLabel":{"label":"//a:t"}},"aborted":{"reason":"SKIPPED","description":"  \n"}}"#;
         let found = collect(&[blank]);
         assert_eq!(found.failures[0].message, None);
         let other_id = r#"{"id":{"progress":{}},"configured":{"targetKind":"rust_test rule"}}"#;

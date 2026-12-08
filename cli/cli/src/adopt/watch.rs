@@ -597,7 +597,7 @@ mod tests {
             self.seen.borrow_mut().push(argv.join(" "));
             if let Some(bep) = argv
                 .iter()
-                .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+                .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
             {
                 passed_bep(bep, "//a:one");
             }
@@ -894,7 +894,8 @@ mod tests {
             .map(Value::to_string)
             .collect::<Vec<_>>()
             .join("\n");
-        fs::write(bep, text).unwrap_or_else(|error| panic!("BEP {bep}: {error}"));
+        let bytes = dx_bep_testing::encode_stream(&text).expect("bep fixture");
+        fs::write(bep, bytes).unwrap_or_else(|error| panic!("BEP {bep}: {error}"));
     }
 
     #[test]

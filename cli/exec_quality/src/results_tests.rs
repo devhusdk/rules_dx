@@ -223,7 +223,7 @@ fn unstable_description_names_target_configuration_and_cause() {
 #[test]
 fn invalid_output_group_rejected() {
     let dir = temp_dir("group-tmp");
-    let bep = dir.path().join("empty.json");
+    let bep = dir.path().join("empty.bin");
     fs::write(&bep, "").expect("bep");
     let Err(error) = collect_results_in(
         &events(&bep),
@@ -279,9 +279,17 @@ fn produced(harness: &QualityWorkspace, label: &str, set: &str) -> Vec<String> {
     ]
 }
 
+fn encode(lines: &[String]) -> Vec<u8> {
+    dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode")
+}
+
 fn collect(harness: &QualityWorkspace, lines: &[String]) -> Collected {
-    let bep = harness.temp.join("events.json");
-    fs::write(&bep, lines.join("\n")).expect("bep");
+    collect_bytes(harness, &encode(lines))
+}
+
+fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
+    let bep = harness.temp.join("events.bin");
+    fs::write(&bep, bytes).expect("bep");
     collect_results_in(
         &events(&bep),
         &dx_bep::Foreign::default(),
@@ -462,12 +470,14 @@ fn an_invalid_result_names_its_producer() {
 fn a_cut_off_last_line_is_incomplete_not_invalid() {
     let harness = QualityWorkspace::new("producers-cut-off");
     harness.write_source("src/a.py", "x = 1\n");
-    let mut lines = produced(&harness, "//a:one", "0");
-    lines.push(r#"{"id":{"targetCo"#.to_owned());
-    let collected = collect(&harness, &lines);
+    let mut bytes = encode(&produced(&harness, "//a:one", "0"));
+    let mut cut = encode(&[LAST_EVENT.to_owned()]);
+    let _cut = cut.pop();
+    bytes.extend(cut);
+    let collected = collect_bytes(&harness, &bytes);
     assert!(!collected.complete);
     assert!(
-        collected.problems[0].starts_with("build events cut off at line 3: invalid JSON"),
+        collected.problems[0].starts_with("build events cut off at event 3: cut off after"),
         "{:?}",
         collected.problems
     );
@@ -517,11 +527,12 @@ fn an_artifact_reported_by_two_targets_is_read_once() {
 #[test]
 fn a_bad_line_mid_stream_is_reported_not_fatal() {
     let harness = QualityWorkspace::new("producers-mid-stream");
-    let mut lines = vec!["{\"id\":{\"targetCo".to_owned()];
-    lines.extend(produced(&harness, "//a:one", "0"));
+    let mut lines = produced(&harness, "//a:one", "0");
     lines.push(LAST_EVENT.to_owned());
-    let bep = harness.temp.join("events.json");
-    fs::write(&bep, lines.join("\n")).expect("bep");
+    let mut bytes = dx_bep_testing::UNDECODABLE_FRAME.to_vec();
+    bytes.extend(encode(&lines));
+    let bep = harness.temp.join("events.bin");
+    fs::write(&bep, bytes).expect("bep");
     let collected = collect_results_in(
         &events(&bep),
         &dx_bep::Foreign::default(),
@@ -534,7 +545,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
         collected
             .problems
             .iter()
-            .any(|path_value| path_value.contains("line 1: invalid JSON")),
+            .any(|path_value| path_value.contains("event 1: undecodable event")),
         "{:?}",
         collected.problems
     );

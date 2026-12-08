@@ -141,7 +141,7 @@ mod tests {
             "--jobs=4",
             "--output_groups=dx_env_plans",
             "--output_groups=dx_codegen_plans",
-            "--build_event_json_file=/tmp/bep.json",
+            "--build_event_binary_file=/tmp/bep.json",
             "@rules_dx//dx:env",
             "@rules_dx//dx:codegen",
         ] {
@@ -251,11 +251,11 @@ mod tests {
             ("--remote_download_outputs=all", DOWNLOAD_ALL_FLAG),
             ("--remote_download_all", DOWNLOAD_ALL_FLAG),
             (
-                "--nobuild_event_json_file_path_conversion",
+                "--nobuild_event_binary_file_path_conversion",
                 DOWNLOAD_TOPLEVEL_FLAG,
             ),
             (
-                "--build_event_json_file_path_conversion=false",
+                "--build_event_binary_file_path_conversion=false",
                 DOWNLOAD_TOPLEVEL_FLAG,
             ),
         ] {
@@ -292,9 +292,9 @@ mod tests {
         for conflicting in [
             "--aspects=//other.bzl%aspect",
             "--output_groups=other",
-            "--build_event_json_file=/tmp/other.json",
-            "--build_event_json_file_path_conversion",
-            "--build_event_json_file_path_conversion=true",
+            "--build_event_binary_file=/tmp/other.json",
+            "--build_event_binary_file_path_conversion",
+            "--build_event_binary_file_path_conversion=true",
             "--remote_download_minimal",
             "--remote_download_outputs=minimal",
         ] {

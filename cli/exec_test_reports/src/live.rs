@@ -5,9 +5,10 @@ use super::{
 use alloc::collections::BTreeSet;
 use core::mem;
 use core::time::Duration;
-use dx_bep::{OutputLocations, collect_test_events};
+use dx_bep::{
+    BepError, OutputLocations, collect_test_events, complete_events, configured_test, finished_test,
+};
 use dx_exec_core::common::FsArtifacts;
-use serde_json::Value;
 use std::fs::File;
 use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
@@ -110,37 +111,6 @@ impl<'input> LiveTests<'input> {
         }
     }
 
-    fn observe(&mut self, event: &Value) {
-        let id = event.get("id");
-        if let Some(label) = id
-            .and_then(|id| id.get("targetConfigured"))
-            .filter(|configured| configured.get("aspect").is_none())
-            .and_then(|configured| configured.get("label"))
-            .and_then(Value::as_str)
-            && event
-                .get("configured")
-                .and_then(|body| body.get("testSize"))
-                .is_some()
-        {
-            self.tests.insert(label.to_owned());
-        }
-        if let Some(label) = id
-            .and_then(|id| id.get("testSummary"))
-            .and_then(|summary| summary.get("label"))
-            .and_then(Value::as_str)
-        {
-            let status = event
-                .get("testSummary")
-                .and_then(|summary| summary.get("overallStatus"))
-                .and_then(Value::as_str);
-            if !matches!(status, Some("PASSED" | "FLAKY")) {
-                self.failed.insert(label.to_owned());
-            }
-            self.finished.insert(label.to_owned());
-            self.unsent.insert(label.to_owned());
-        }
-    }
-
     /// Poll.
     #[inline]
     pub fn poll(
@@ -161,7 +131,17 @@ impl<'input> LiveTests<'input> {
             return;
         }
         self.read_at = Some(now);
-        self.read();
+        if let Err(error) = self.read() {
+            self.closed = true;
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: {}: stopped streaming test results: {error}\n",
+                    self.verb.name()
+                ),
+            );
+            return;
+        }
         if self.send(out, err).is_err() {
             self.closed = true;
             return;
@@ -186,9 +166,9 @@ impl<'input> LiveTests<'input> {
         )
     }
 
-    fn read(&mut self) {
+    fn read(&mut self) -> Result<(), BepError> {
         let Ok(mut file) = File::open(self.bep) else {
-            return;
+            return Ok(());
         };
         let have = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
         if file.metadata().is_ok_and(|meta| meta.len() < have) {
@@ -202,23 +182,23 @@ impl<'input> LiveTests<'input> {
         let start = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
         if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut self.events).is_err()
         {
-            return;
+            return Ok(());
         }
-        while let Some(end) = self
-            .events
-            .get(self.scanned..)
-            .and_then(|rest| rest.iter().position(|byte| *byte == b'\n'))
-        {
-            let line = self
-                .events
-                .get(self.scanned..self.scanned + end)
-                .unwrap_or_default();
-            let event = serde_json::from_slice::<Value>(line).ok();
-            self.scanned += end + 1;
-            if let Some(event) = event {
-                self.observe(&event);
+        let (events, scanned) = complete_events(&self.events, self.scanned)?;
+        self.scanned = scanned;
+        for event in &events {
+            if let Some(label) = configured_test(event) {
+                self.tests.insert(label.to_owned());
+            }
+            if let Some((label, passed)) = finished_test(event) {
+                if !passed {
+                    self.failed.insert(label.to_owned());
+                }
+                self.finished.insert(label.to_owned());
+                self.unsent.insert(label.to_owned());
             }
         }
+        Ok(())
     }
 
     fn send(&mut self, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), i32> {

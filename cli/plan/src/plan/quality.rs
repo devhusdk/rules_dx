@@ -1239,7 +1239,7 @@ mod tests {
             "--@rules_dx//config:rustc_output_diagnostics=true",
             "--output_groups=dx_results,dx_skips",
             "--keep_going",
-            "--build_event_json_file=out/bep.json",
+            "--build_event_binary_file=out/bep.json",
             set.as_str(),
         ] {
             assert!(user < position(required), "{required}: {plan:?}");
@@ -1425,7 +1425,7 @@ mod tests {
             "{argv:?}"
         );
         assert!(
-            argv.contains(&"--build_event_json_file=out/bep.json"),
+            argv.contains(&"--build_event_binary_file=out/bep.json"),
             "{argv:?}"
         );
         assert_eq!(argv[argv.len() - 2], "//...");
@@ -1447,9 +1447,9 @@ mod tests {
             "--aspects=//other.bzl%aspect",
             "--output_groups=other",
             "--nokeep_going",
-            "--build_event_json_file=out/other.json",
-            "--build_event_json_file_path_conversion",
-            "--build_event_json_file_path_conversion=true",
+            "--build_event_binary_file=out/other.json",
+            "--build_event_binary_file_path_conversion",
+            "--build_event_binary_file_path_conversion=true",
             "--remote_download_minimal",
             "--remote_download_outputs=minimal",
             "--@rules_rust//rust/settings:clippy_output_diagnostics=false",
@@ -1511,8 +1511,8 @@ mod tests {
         for flag in [
             DOWNLOAD_TOPLEVEL_FLAG,
             KEEP_GOING_FLAG,
-            "--build_event_json_file=out/bep.json",
-            "--build_event_json_file_path_conversion=false",
+            "--build_event_binary_file=out/bep.json",
+            "--build_event_binary_file_path_conversion=false",
         ] {
             assert!(position(flag) > config, "{flag}: {plan:?}");
         }
@@ -1558,8 +1558,8 @@ mod tests {
     #[test]
     fn quality_plan_accepts_local_build_event_paths() {
         for option in [
-            "--nobuild_event_json_file_path_conversion",
-            "--build_event_json_file_path_conversion=false",
+            "--nobuild_event_binary_file_path_conversion",
+            "--build_event_binary_file_path_conversion=false",
         ] {
             let plan = plan_build(
                 Command::Lint,
@@ -1574,7 +1574,7 @@ mod tests {
             assert!(
                 plan.argv
                     .iter()
-                    .any(|arg| arg == "--build_event_json_file_path_conversion=false")
+                    .any(|arg| arg == "--build_event_binary_file_path_conversion=false")
             );
         }
     }

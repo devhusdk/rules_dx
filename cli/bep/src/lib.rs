@@ -13,14 +13,18 @@ pub mod metrics;
 pub mod outputs;
 /// Test outputs helpers.
 pub mod test_outputs;
-use core::iter::Enumerate;
-
 use std::fs::File;
 use std::io;
 use std::io::BufReader;
 use std::io::ErrorKind;
-use std::io::Lines;
+use std::io::Read as _;
 use std::path::Component;
+
+use build_event_stream_proto::build_event_stream as proto;
+use build_event_stream_proto::duration_proto::google::protobuf::Duration;
+use prost::Message as _;
+use prost::encoding::{WireType, decode_key, decode_varint};
+use proto::{BuildEvent, build_event, build_event_id};
 
 pub use failures::{
     BuildFailure, BuildFailures, FailedTargetKind, FailureStage, StderrRef, collect_build_failures,
@@ -34,13 +38,16 @@ pub use metrics::{
 pub use outputs::{OutputAccount, OutputEvents, collect_account, read_output_events};
 pub use test_outputs::{
     TestEvents, TestResultFile, TestResultRecord, TestSummaryRecord, UnbuiltTest,
-    collect_test_events,
+    collect_test_events, configured_test, finished_test,
 };
 
 use alloc::collections::BTreeSet;
 use dx_path::label::{Label, Repo};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+
+/// The most bytes a varint frame length takes.
+const MAX_VARINT_BYTES: usize = 10;
 
 /// Artifact reader.
 pub trait ArtifactReader {
@@ -154,24 +161,30 @@ pub enum BepError {
     #[error("unsupported artifact URI: {0}")]
     /// The bad file uri case.
     BadFileUri(dx_path::UriError),
+    #[error("frame length at byte {offset} is not a varint")]
+    /// The bad frame length case.
+    BadFrameLength {
+        /// Where the length starts in the stream.
+        offset: usize,
+    },
     #[error("empty output group: want a non-empty output group name")]
     /// The empty output group case.
     EmptyOutputGroup,
-    #[error("malformed event at line {line}: {reason}")]
+    #[error("malformed event {event}: {reason}")]
     /// The malformed event case.
     MalformedEvent {
-        /// The line.
-        line: u64,
+        /// The event number, counting from 1.
+        event: u64,
         /// The reason.
         reason: String,
     },
-    #[error("missing named set {id:?} referenced at line {line}")]
+    #[error("missing named set {id:?} referenced by event {event}")]
     /// The missing named set case.
     MissingNamedSet {
+        /// The event number, counting from 1.
+        event: u64,
         /// The id.
         id: String,
-        /// The line.
-        line: u64,
     },
     #[error(
         "missing test output {name:?} for {label} (run {run}, shard {shard}, attempt {attempt}): {reason}"
@@ -213,50 +226,93 @@ pub enum BepError {
     },
 }
 
-pub(crate) struct EventLines<R: BufRead> {
-    lines: Enumerate<Lines<R>>,
+/// Reads Bazel's binary stream of varint length-delimited `BuildEvent` frames, numbering them from 1.
+pub(crate) struct Events<R: BufRead> {
+    frame: Vec<u8>,
+    number: u64,
+    reader: R,
+    stopped: bool,
+    /// The first frame that was cut off or did not decode, with why.
     pub(crate) tail: Option<(u64, String)>,
 }
 
-impl<R: BufRead> EventLines<R> {
-    pub(crate) fn new(reader: R) -> Self {
+impl<R: BufRead> Events<R> {
+    fn cut(&mut self, number: u64, reason: String) {
+        self.stopped = true;
+        self.note(number, reason);
+    }
+
+    pub(crate) fn frame(&self) -> &[u8] {
+        &self.frame
+    }
+
+    pub(crate) const fn new(reader: R) -> Self {
         Self {
-            lines: reader.lines().enumerate(),
+            frame: Vec::new(),
+            number: 0,
+            reader,
+            stopped: false,
             tail: None,
+        }
+    }
+
+    /// Decodes the next event, noting and skipping a whole frame that does not decode.
+    pub(crate) fn next_event(&mut self) -> Result<Option<(u64, BuildEvent)>, BepError> {
+        while let Some(number) = self.next_frame()? {
+            match BuildEvent::decode(self.frame.as_slice()) {
+                Ok(event) => return Ok(Some((number, event))),
+                Err(error) => self.note(number, format!("undecodable event: {error}")),
+            }
+        }
+        Ok(None)
+    }
+
+    /// Reads the next whole frame into `frame` and returns its number; `None` ends the stream.
+    pub(crate) fn next_frame(&mut self) -> Result<Option<u64>, BepError> {
+        if self.stopped {
+            return Ok(None);
+        }
+        let number = self.number.saturating_add(1);
+        self.number = number;
+        let unreadable = |error: io::Error| BepError::MalformedEvent {
+            event: number,
+            reason: format!("unreadable stream: {error}"),
+        };
+        let length = match read_length(&mut self.reader).map_err(unreadable)? {
+            Length::End => {
+                self.stopped = true;
+                return Ok(None);
+            }
+            Length::Cut(reason) => {
+                self.cut(number, reason.to_owned());
+                return Ok(None);
+            }
+            Length::Bytes(length) => length,
+        };
+        self.frame.clear();
+        let _read = (&mut self.reader)
+            .take(length)
+            .read_to_end(&mut self.frame)
+            .map_err(unreadable)?;
+        let have = u64::try_from(self.frame.len()).unwrap_or(u64::MAX);
+        if have < length {
+            self.cut(number, format!("cut off after {have} of {length} bytes"));
+            return Ok(None);
+        }
+        Ok(Some(number))
+    }
+
+    fn note(&mut self, number: u64, reason: String) {
+        if self.tail.is_none() {
+            self.tail = Some((number, reason));
         }
     }
 }
 
-impl<R: BufRead> Iterator for EventLines<R> {
-    type Item = Result<(u64, serde_json::Value), BepError>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        loop {
-            let (index, line) = self.lines.next()?;
-            let line_no = u64::try_from(index.saturating_add(1)).unwrap_or(u64::MAX);
-            let parsed = match line {
-                Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
-                    .map_err(|error| (text.trim().is_empty(), format!("invalid JSON: {error}"))),
-                Err(error) if error.kind() == ErrorKind::InvalidData => {
-                    Err((false, format!("unreadable stream line: {error}")))
-                }
-                Err(error) => {
-                    return Some(Err(BepError::MalformedEvent {
-                        line: line_no,
-                        reason: format!("unreadable stream line: {error}"),
-                    }));
-                }
-            };
-            match parsed {
-                Ok(event) => return Some(Ok((line_no, event))),
-                Err((blank, reason)) => {
-                    if !blank && self.tail.is_none() {
-                        self.tail = Some((line_no, reason));
-                    }
-                }
-            }
-        }
-    }
+enum Length {
+    Bytes(u64),
+    Cut(&'static str),
+    End,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -343,6 +399,184 @@ pub struct TestOutputIdentity {
     pub shard_total: u32,
 }
 
+fn read_length<R>(reader: &mut R) -> io::Result<Length>
+where
+    R: BufRead,
+{
+    let mut value = 0u64;
+    for shift in (0u32..64u32).step_by(7) {
+        let next = loop {
+            match reader.fill_buf() {
+                Ok(buffer) => break buffer.first().copied(),
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        };
+        let Some(byte) = next else {
+            return Ok(if shift == 0 {
+                Length::End
+            } else {
+                Length::Cut("cut off inside the frame length")
+            });
+        };
+        reader.consume(1);
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Ok(Length::Bytes(value));
+        }
+    }
+    Ok(Length::Cut("frame length is not a varint"))
+}
+
+/// The field number of the event id kind in an encoded `BuildEvent`, without decoding the rest.
+pub(crate) fn id_tag(mut frame: &[u8]) -> Option<u32> {
+    while !frame.is_empty() {
+        let (field, wire) = decode_key(&mut frame).ok()?;
+        let skip = match wire {
+            WireType::Varint => {
+                let _value = decode_varint(&mut frame).ok()?;
+                continue;
+            }
+            WireType::SixtyFourBit => 8,
+            WireType::ThirtyTwoBit => 4,
+            WireType::LengthDelimited => usize::try_from(decode_varint(&mut frame).ok()?).ok()?,
+            WireType::StartGroup | WireType::EndGroup => return None,
+        };
+        let (body, rest) = frame.split_at_checked(skip)?;
+        if field == 1 && wire == WireType::LengthDelimited {
+            let mut id = body;
+            return decode_key(&mut id).ok().map(|(tag, _)| tag);
+        }
+        frame = rest;
+    }
+    None
+}
+
+/// The field number `kind` has in the `BuildEventId` oneof.
+pub(crate) fn kind_tag(kind: &build_event_id::Id) -> Option<u32> {
+    let mut encoded = Vec::new();
+    kind.encode(&mut encoded);
+    decode_key(&mut encoded.as_slice()).ok().map(|(tag, _)| tag)
+}
+
+/// Decodes the complete frames of `stream` from byte `from` on, as Bazel may still be writing the rest.
+///
+/// Returns the events and where the last complete frame ends; a complete frame that does not
+/// decode is skipped.
+///
+/// # Errors
+///
+/// Returns an error when a frame length can never complete, as no later write can fix it.
+#[inline]
+pub fn complete_events(stream: &[u8], from: usize) -> Result<(Vec<BuildEvent>, usize), BepError> {
+    let mut events = Vec::new();
+    let mut end = from;
+    loop {
+        let start = stream.get(end..).unwrap_or_default();
+        let mut rest = start;
+        let Ok(length) = decode_varint(&mut rest) else {
+            // prost rejects both a length still being written and one that runs past 10 bytes.
+            if start.len() >= MAX_VARINT_BYTES {
+                return Err(BepError::BadFrameLength { offset: end });
+            }
+            break;
+        };
+        let Some(body) = usize::try_from(length)
+            .ok()
+            .and_then(|size| rest.get(..size))
+        else {
+            break;
+        };
+        if let Ok(event) = BuildEvent::decode(body) {
+            events.push(event);
+        }
+        end = end
+            .saturating_add(start.len().saturating_sub(rest.len()))
+            .saturating_add(body.len());
+    }
+    Ok((events, end))
+}
+
+/// The JSON name of an event id kind, as `describe` reports it.
+#[must_use]
+#[inline]
+pub const fn kind_name(kind: &build_event_id::Id) -> &'static str {
+    use build_event_id::Id;
+    match *kind {
+        Id::Unknown(_) => "unknown",
+        Id::Progress(_) => "progress",
+        Id::Started(_) => "started",
+        Id::UnstructuredCommandLine(_) => "unstructuredCommandLine",
+        Id::StructuredCommandLine(_) => "structuredCommandLine",
+        Id::WorkspaceStatus(_) => "workspaceStatus",
+        Id::OptionsParsed(_) => "optionsParsed",
+        Id::Fetch(_) => "fetch",
+        Id::Configuration(_) => "configuration",
+        Id::TargetConfigured(_) => "targetConfigured",
+        Id::Pattern(_) => "pattern",
+        Id::PatternSkipped(_) => "patternSkipped",
+        Id::NamedSet(_) => "namedSet",
+        Id::TargetCompleted(_) => "targetCompleted",
+        Id::ActionCompleted(_) => "actionCompleted",
+        Id::UnconfiguredLabel(_) => "unconfiguredLabel",
+        Id::ConfiguredLabel(_) => "configuredLabel",
+        Id::TestResult(_) => "testResult",
+        Id::TestProgress(_) => "testProgress",
+        Id::TestSummary(_) => "testSummary",
+        Id::TargetSummary(_) => "targetSummary",
+        Id::BuildFinished(_) => "buildFinished",
+        Id::BuildToolLogs(_) => "buildToolLogs",
+        Id::BuildMetrics(_) => "buildMetrics",
+        Id::Workspace(_) => "workspace",
+        Id::BuildMetadata(_) => "buildMetadata",
+        Id::ConvenienceSymlinksIdentified(_) => "convenienceSymlinksIdentified",
+        Id::ExecRequest(_) => "execRequest",
+    }
+}
+
+/// Visits each decodable event of a stream in order.
+///
+/// # Errors
+///
+/// Returns an error when the stream cannot be read.
+#[inline]
+pub fn for_each_event<R, V>(reader: R, mut visit: V) -> Result<(), BepError>
+where
+    R: BufRead,
+    V: FnMut(BuildEvent),
+{
+    let mut events = Events::new(reader);
+    while let Some((_, event)) = events.next_event()? {
+        visit(event);
+    }
+    Ok(())
+}
+
+/// Reads the events of the given id kinds, skipping the others undecoded, until `visit` says stop.
+pub(crate) fn visit_kinds<R, V>(
+    reader: R,
+    kinds: &[build_event_id::Id],
+    mut visit: V,
+) -> Result<(), BepError>
+where
+    R: BufRead,
+    V: FnMut(BuildEvent) -> bool,
+{
+    let tags: Vec<u32> = kinds.iter().filter_map(kind_tag).collect();
+    let mut events = Events::new(reader);
+    while events.next_frame()?.is_some() {
+        if !id_tag(events.frame()).is_some_and(|tag| tags.contains(&tag)) {
+            continue;
+        }
+        if let Ok(event) = BuildEvent::decode(events.frame())
+            && visit(event)
+        {
+            break;
+        }
+    }
+    Ok(())
+}
+
 #[must_use]
 /// Target key.
 #[inline]
@@ -366,45 +600,44 @@ pub fn aspect_key(aspect: &str) -> &str {
     named.split_once('[').map_or(named, |(name, _)| name)
 }
 
-pub(crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
+pub(crate) fn duration_ms(value: Option<&Duration>) -> u64 {
+    value.map_or(0, |time| {
+        let millis = count(i64::from(time.nanos))
+            .checked_div(1_000_000)
+            .unwrap_or(0);
+        count(time.seconds)
+            .saturating_mul(1000)
+            .saturating_add(millis)
+    })
+}
+
+/// A count Bazel reports as a signed integer; negative means none.
+pub(crate) fn count(value: i64) -> u64 {
+    u64::try_from(value).unwrap_or(0)
+}
+
+pub(crate) fn malformed(event: u64, path: &str, detail: &str) -> BepError {
     BepError::MalformedEvent {
-        line,
+        event,
         reason: format!("{path}: {detail}"),
     }
 }
 
-pub(crate) fn readable_lines<R>(reader: R) -> impl Iterator<Item = String>
-where
-    R: BufRead,
-{
-    reader
-        .lines()
-        .map_while(|line| match line {
-            Err(error) if error.kind() != ErrorKind::InvalidData => None,
-            other => Some(other.ok()),
-        })
-        .flatten()
-}
-
-fn visit_events<V>(path: &Path, mut visit: V) -> io::Result<()>
-where
-    V: FnMut(&serde_json::Value) -> bool,
-{
+fn started_event(path: &Path) -> io::Result<Option<BuildEvent>> {
     let reader = BufReader::new(File::open(path)?);
-    for result in reader.lines() {
-        let line = match result {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::InvalidData => continue,
-            Err(error) => return Err(error),
-        };
-        let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else {
-            continue;
-        };
-        if visit(&event) {
-            break;
-        }
-    }
-    Ok(())
+    let mut found = None;
+    visit_kinds(
+        reader,
+        &[build_event_id::Id::Started(
+            build_event_id::BuildStartedId {},
+        )],
+        |event| {
+            found = Some(event);
+            true
+        },
+    )
+    .map_err(io::Error::other)?;
+    Ok(found)
 }
 
 /// Stream started.
@@ -414,17 +647,8 @@ where
 /// Returns an error when the operation fails.
 #[inline]
 pub fn stream_started(path: &Path) -> io::Result<bool> {
-    let mut started = false;
-    visit_events(path, |event| {
-        started = event
-            .pointer("/id/started")
-            .is_some_and(serde_json::Value::is_object)
-            && event
-                .get("started")
-                .is_some_and(serde_json::Value::is_object);
-        started
-    })?;
-    Ok(started)
+    Ok(started_event(path)?
+        .is_some_and(|event| matches!(event.payload, Some(build_event::Payload::Started(_)))))
 }
 
 /// Stream build tool version.
@@ -434,21 +658,12 @@ pub fn stream_started(path: &Path) -> io::Result<bool> {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn stream_build_tool_version(path: &Path) -> io::Result<Option<String>> {
-    let mut found = None;
-    visit_events(path, |event| {
-        if event
-            .pointer("/id/started")
-            .is_some_and(serde_json::Value::is_object)
-        {
-            found = event
-                .pointer("/started/buildToolVersion")
-                .and_then(serde_json::Value::as_str)
-                .filter(|version| !version.is_empty())
-                .map(str::to_owned);
+    Ok(started_event(path)?.and_then(|event| match event.payload {
+        Some(build_event::Payload::Started(started)) if !started.build_tool_version.is_empty() => {
+            Some(started.build_tool_version)
         }
-        found.is_some()
-    })?;
-    Ok(found)
+        _ => None,
+    }))
 }
 
 pub(crate) fn is_plain_relative(value: &str) -> bool {
@@ -692,8 +907,30 @@ pub fn non_shard_artifact_paths(
 }
 
 #[cfg(test)]
+pub(crate) mod fixture {
+    use std::io::Cursor;
+
+    use prost::Message as _;
+
+    use super::proto::BuildEvent;
+
+    /// The event a JSON fixture describes.
+    pub(crate) fn event(json: &str) -> BuildEvent {
+        let frame = dx_bep_testing::encode_event(&serde_json::from_str(json).expect("json"))
+            .expect("encode");
+        BuildEvent::decode_length_delimited(frame.as_slice()).expect("decode")
+    }
+
+    /// The binary stream of JSON fixture lines.
+    pub(crate) fn stream(json: &str) -> Cursor<Vec<u8>> {
+        Cursor::new(dx_bep_testing::encode_stream(json).expect("encode"))
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use core::iter;
     #[cfg(unix)]
     use std::ffi::OsString;
     use std::fs;
@@ -709,25 +946,32 @@ mod tests {
         attempt_total: 1,
     };
 
-    fn started_in(text: &str) -> io::Result<bool> {
+    fn encoded(json: &str) -> Vec<u8> {
+        fixture::stream(json).into_inner()
+    }
+
+    fn started_in(bytes: &[u8]) -> io::Result<bool> {
         let dir = tempfile::tempdir()?;
-        let path = dir.path().join("bep.json");
-        fs::write(&path, text)?;
+        let path = dir.path().join("bep.bin");
+        fs::write(&path, bytes)?;
         stream_started(&path)
     }
 
     #[test]
     fn stream_started_reads_only_real_started_events() {
-        let missing = stream_started(Path::new("/nonexistent/dx/bep.json")).unwrap_err();
+        let missing = stream_started(Path::new("/nonexistent/dx/bep.bin")).unwrap_err();
         assert_eq!(missing.kind(), ErrorKind::NotFound);
-        assert!(!started_in("").unwrap());
-        assert!(
-            !started_in("{\"id\":{\"started\":{}},\"aborted\":{\"reason\":\"INTERNAL\"}}\n")
-                .unwrap()
+        assert!(!started_in(b"").unwrap());
+        let aborted = encoded(r#"{"id":{"started":{}},"aborted":{"reason":"INTERNAL"}}"#);
+        assert!(!started_in(&aborted).unwrap());
+        let started = encoded(r#"{"id":{"started":{}},"started":{"uuid":"x"}}"#);
+        assert!(started_in(&started).unwrap());
+        let cut = started.get(..started.len() - 1).expect("cut");
+        assert!(!started_in(cut).unwrap());
+        let after_progress = encoded(
+            "{\"id\":{\"progress\":{}},\"progress\":{}}\n{\"id\":{\"started\":{}},\"started\":{}}",
         );
-        assert!(started_in("{\"id\":{\"started\":{}},\"started\":{\"uuid\":\"x\"}}\n").unwrap());
-        assert!(!started_in("not json\n{\"id\":{\"started\":{}},\"star").unwrap());
-        assert!(started_in("garbage\n{\"id\":{\"started\":{}},\"started\":{}}\n").unwrap());
+        assert!(started_in(&after_progress).unwrap());
     }
 
     #[test]
@@ -830,23 +1074,23 @@ mod tests {
     #[test]
     fn build_tool_version_comes_from_the_started_event() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("bep.json");
-        fs::write(
-            &path,
-            "garbage\n{\"id\":{\"started\":{}},\"started\":{\"buildToolVersion\":\"9.0.0\"}}\n",
-        )
-        .expect("write");
+        let path = dir.path().join("bep.bin");
+        let mut bytes = vec![0x02, 0xff, 0xfe];
+        bytes.extend(encoded(
+            r#"{"id":{"started":{}},"started":{"buildToolVersion":"9.0.0"}}"#,
+        ));
+        fs::write(&path, bytes).expect("write");
         assert_eq!(
             stream_build_tool_version(&path).unwrap().as_deref(),
             Some("9.0.0")
         );
         fs::write(
             &path,
-            "{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}}}\n",
+            encoded("{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}}}"),
         )
         .expect("write");
         assert_eq!(stream_build_tool_version(&path).unwrap(), None);
-        drop(stream_build_tool_version(Path::new("/nonexistent/dx/bep.json")).unwrap_err());
+        drop(stream_build_tool_version(Path::new("/nonexistent/dx/bep.bin")).unwrap_err());
     }
 
     fn on_windows<T>(windows: T, other: T) -> T {
@@ -1375,18 +1619,85 @@ mod tests {
     }
 
     #[test]
-    fn stream_readers_skip_a_non_utf8_line() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("bep.json");
-        let mut bytes = b"\xff\xfe\n".to_vec();
-        bytes.extend_from_slice(
-            b"{\"id\":{\"started\":{}},\"started\":{\"buildToolVersion\":\"9.0.0\"}}\n",
+    fn events_note_the_first_cut_or_undecodable_frame() {
+        let whole = encoded(
+            "{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}},\"progress\":{}}",
         );
-        fs::write(&path, bytes).expect("write");
-        assert!(stream_started(&path).expect("read"));
+        let mut events = Events::new(whole.get(..whole.len() - 1).expect("cut"));
         assert_eq!(
-            stream_build_tool_version(&path).expect("read").as_deref(),
-            Some("9.0.0")
+            events.next_event().unwrap().map(|(number, _)| number),
+            Some(1)
+        );
+        assert!(events.next_event().unwrap().is_none());
+        let (number, reason) = events.tail.clone().expect("tail");
+        assert_eq!(number, 2);
+        assert!(reason.starts_with("cut off after "), "{reason}");
+
+        let mut bytes = vec![0x02, 0xff, 0xfe];
+        bytes.extend_from_slice(&whole);
+        let mut resumed = Events::new(bytes.as_slice());
+        let numbers: Vec<u64> = iter::from_fn(|| resumed.next_event().unwrap())
+            .map(|(number, _)| number)
+            .collect();
+        assert_eq!(numbers, [2, 3]);
+        let (bad_number, bad_reason) = resumed.tail.expect("tail");
+        assert_eq!(bad_number, 1);
+        assert!(bad_reason.starts_with("undecodable event"), "{bad_reason}");
+    }
+
+    #[test]
+    fn complete_events_stop_before_a_partial_frame() {
+        let whole = encoded(
+            "{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}},\"progress\":{}}",
+        );
+        let (events, used) =
+            complete_events(whole.get(..whole.len() - 1).expect("cut"), 0).expect("cut frame");
+        assert_eq!(events.len(), 1);
+        assert!(used > 0 && used < whole.len() - 1, "{used}");
+        let (all, all_used) = complete_events(&whole, 0).expect("whole");
+        assert_eq!((all.len(), all_used), (2, whole.len()));
+        let (rest, rest_used) = complete_events(&whole, used).expect("from the second");
+        assert_eq!((rest.len(), rest_used), (1, whole.len()));
+    }
+
+    #[test]
+    fn complete_events_wait_for_a_length_cut_mid_varint() {
+        let event = format!(
+            "{{\"id\":{{\"progress\":{{}}}},\"progress\":{{\"stdout\":\"{}\"}}}}",
+            "x".repeat(200)
+        );
+        let whole = encoded(&event);
+        assert!(whole[0] & 0x80 != 0, "the length takes two bytes");
+        let (events, used) = complete_events(&whole[..1], 0).expect("half a length");
+        assert_eq!((events.len(), used), (0, 0));
+        let (all, all_used) = complete_events(&whole, 0).expect("whole");
+        assert_eq!((all.len(), all_used), (1, whole.len()));
+        let mut stream = encoded("{\"id\":{\"started\":{}},\"started\":{}}");
+        stream.push(whole[0]);
+        let mut read = Events::new(stream.as_slice());
+        assert_eq!(
+            read.next_event().expect("read").map(|(number, _)| number),
+            Some(1)
+        );
+        assert!(read.next_event().expect("read").is_none());
+        assert_eq!(
+            read.tail,
+            Some((2, "cut off inside the frame length".to_owned()))
+        );
+    }
+
+    #[test]
+    fn complete_events_reject_a_length_past_ten_bytes() {
+        let mut stream = encoded("{\"id\":{\"started\":{}},\"started\":{}}");
+        let bad = stream.len();
+        stream.extend([0xffu8; 11]);
+        assert_eq!(
+            complete_events(&stream, 0),
+            Err(BepError::BadFrameLength { offset: bad })
+        );
+        assert_eq!(
+            complete_events(&stream[..bad + 9], 0).map(|(events, used)| (events.len(), used)),
+            Ok((1, bad))
         );
     }
 

@@ -1,7 +1,11 @@
 use alloc::collections::BTreeMap;
 use std::io::BufRead;
 
-use serde_json::Value;
+use super::proto::build_event::Payload;
+use super::proto::build_event_id::{BuildMetricsId, BuildStartedId, Id, OptionsParsedId};
+use super::proto::build_metrics::ActionSummary as RawSummary;
+use super::proto::{BuildEvent, BuildMetrics};
+use super::{count, duration_ms, visit_kinds};
 
 const DISK_RUNNER: &str = "disk cache hit";
 
@@ -51,6 +55,20 @@ pub struct BuildTotals {
     pub wall_ms: Option<u64>,
 }
 
+fn last_metrics<R>(reader: R) -> Option<BuildMetrics>
+where
+    R: BufRead,
+{
+    let mut found = None;
+    let _complete = visit_kinds(reader, &[Id::BuildMetrics(BuildMetricsId {})], |event| {
+        if let Some(Payload::BuildMetrics(metrics)) = event.payload {
+            found = Some(metrics);
+        }
+        false
+    });
+    found
+}
+
 /// Collect action summary.
 #[must_use]
 #[inline]
@@ -58,22 +76,10 @@ pub fn collect_action_summary<R>(reader: R) -> Option<ActionSummary>
 where
     R: BufRead,
 {
-    let mut found = None;
-    for line in crate::readable_lines(reader) {
-        if !line.contains("\"buildMetrics\"") {
-            continue;
-        }
-        let Ok(event) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if event.pointer("/id/buildMetrics").is_none() {
-            continue;
-        }
-        if let Some(summary) = event.pointer("/buildMetrics/actionSummary") {
-            found = Some(parse_summary(summary));
-        }
-    }
-    found
+    last_metrics(reader)?
+        .action_summary
+        .as_ref()
+        .map(parse_summary)
 }
 
 /// The BES results URL of the build, such as `https://app.example.com/invocation/<uuid>`.
@@ -89,39 +95,31 @@ where
     let mut uuid = None;
     let mut results_url = None;
     let mut backend = false;
-    for line in crate::readable_lines(reader) {
-        let started = line.contains("\"started\"");
-        if !started && !line.contains("\"optionsParsed\"") {
-            continue;
-        }
-        let Ok(event) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if started && event.pointer("/id/started").is_some() {
-            uuid = event
-                .pointer("/started/uuid")
-                .and_then(Value::as_str)
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned);
-        }
-        if let Some(flags) = event
-            .pointer("/optionsParsed/cmdLine")
-            .and_then(Value::as_array)
-        {
-            for flag in flags.iter().filter_map(Value::as_str) {
-                if let Some(value) = flag.strip_prefix("--bes_backend=") {
-                    backend = !value.is_empty();
-                }
-                if let Some(value) = flag.strip_prefix("--bes_results_url=") {
-                    results_url = Some(value.to_owned());
-                }
+    let kinds = [
+        Id::Started(BuildStartedId {}),
+        Id::OptionsParsed(OptionsParsedId {}),
+    ];
+    let _complete = visit_kinds(reader, &kinds, |event: BuildEvent| {
+        match event.payload {
+            Some(Payload::Started(started)) => {
+                uuid = Some(started.uuid).filter(|id| !id.is_empty());
             }
-            // `started` and `optionsParsed` open the stream, so the rest is not read.
-            if uuid.is_some() {
-                break;
+            Some(Payload::OptionsParsed(options)) => {
+                for flag in &options.cmd_line {
+                    if let Some(value) = flag.strip_prefix("--bes_backend=") {
+                        backend = !value.is_empty();
+                    }
+                    if let Some(value) = flag.strip_prefix("--bes_results_url=") {
+                        results_url = Some(value.to_owned());
+                    }
+                }
+                // `started` and `optionsParsed` open the stream, so the rest is not read.
+                return uuid.is_some();
             }
+            _ => {}
         }
-    }
+        false
+    });
     let base = results_url.filter(|url| backend && is_plain_url(url))?;
     Some(format!("{}/{}", base.trim_end_matches('/'), uuid?))
 }
@@ -139,21 +137,10 @@ pub fn collect_bytes_received<R>(reader: R) -> Option<u64>
 where
     R: BufRead,
 {
-    let mut found = None;
-    for line in crate::readable_lines(reader) {
-        if !line.contains("\"bytesRecv\"") {
-            continue;
-        }
-        let Ok(event) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if let Some(bytes) =
-            event.pointer("/buildMetrics/networkMetrics/systemNetworkStats/bytesRecv")
-        {
-            found = Some(count_of(Some(bytes)));
-        }
-    }
-    found
+    let stats = last_metrics(reader)?
+        .network_metrics?
+        .system_network_stats?;
+    Some(stats.bytes_recv)
 }
 
 /// Collect build totals.
@@ -163,82 +150,66 @@ pub fn collect_build_totals<R>(reader: R) -> Option<BuildTotals>
 where
     R: BufRead,
 {
-    let mut found = None;
-    for line in crate::readable_lines(reader) {
-        if !line.contains("\"buildMetrics\"") {
-            continue;
-        }
-        let Ok(event) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        let Some(metrics) = event.get("buildMetrics") else {
-            continue;
-        };
-        found = Some(parse_totals(metrics));
-    }
-    found
+    last_metrics(reader).map(|metrics| parse_totals(&metrics))
 }
 
-fn parse_totals(metrics: &Value) -> BuildTotals {
-    let present = |pointer: &str| metrics.pointer(pointer).map(|value| count_of(Some(value)));
+fn parse_totals(metrics: &BuildMetrics) -> BuildTotals {
     let mut mnemonics: Vec<MnemonicTime> = metrics
-        .pointer("/actionSummary/actionData")
-        .and_then(Value::as_array)
-        .map(|rows| {
-            rows.iter()
-                .map(|row| MnemonicTime {
-                    cpu_ms: duration_ms(row.get("userTime"))
-                        .saturating_add(duration_ms(row.get("systemTime"))),
-                    executed: count_of(row.get("actionsExecuted")),
-                    mnemonic: row
-                        .get("mnemonic")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                })
-                .collect()
+        .action_summary
+        .iter()
+        .flat_map(|summary| &summary.action_data)
+        .map(|row| MnemonicTime {
+            cpu_ms: duration_ms(row.user_time.as_ref())
+                .saturating_add(duration_ms(row.system_time.as_ref())),
+            executed: count(row.actions_executed),
+            mnemonic: row.mnemonic.clone(),
         })
-        .unwrap_or_default();
+        .collect();
     mnemonics.sort_by(|left, right| {
         right
             .cpu_ms
             .cmp(&left.cpu_ms)
             .then_with(|| left.mnemonic.cmp(&right.mnemonic))
     });
+    let timing = metrics.timing_metrics.as_ref();
     BuildTotals {
-        critical_path_ms: metrics
-            .pointer("/timingMetrics/criticalPathTime")
-            .map(|value| duration_ms(Some(value))),
+        critical_path_ms: timing
+            .and_then(|times| times.critical_path_time.as_ref())
+            .map(|time| duration_ms(Some(time))),
         mnemonics,
-        peak_heap_bytes: present("/memoryMetrics/peakPostGcHeapSize"),
-        wall_ms: present("/timingMetrics/wallTimeInMs"),
+        peak_heap_bytes: metrics
+            .memory_metrics
+            .as_ref()
+            .map(|memory| count(memory.peak_post_gc_heap_size))
+            .filter(|bytes| *bytes > 0),
+        wall_ms: timing
+            .map(|times| count(times.wall_time_in_ms))
+            .filter(|millis| *millis > 0),
     }
 }
 
-fn parse_summary(summary: &Value) -> ActionSummary {
+fn parse_summary(summary: &RawSummary) -> ActionSummary {
     let mut disk = 0u64;
     let mut remote = 0u64;
     let mut spawned = 0u64;
     let mut kinds = BTreeMap::new();
     let mut total = None;
-    if let Some(runners) = summary.get("runnerCount").and_then(Value::as_array) {
-        for runner in runners {
-            let count = count_of(runner.get("count"));
-            let name = runner.get("name").and_then(Value::as_str);
-            match name {
-                Some(TOTAL_RUNNER) => total = Some(count),
-                Some(kind) => {
-                    let seen = kinds.entry(kind.to_owned()).or_insert(0u64);
-                    *seen = seen.saturating_add(count);
-                }
-                None => {}
+    for runner in &summary.runner_count {
+        let count = count(i64::from(runner.count));
+        let name = Some(runner.name.as_str()).filter(|name| !name.is_empty());
+        match name {
+            Some(TOTAL_RUNNER) => total = Some(count),
+            Some(kind) => {
+                let seen = kinds.entry(kind.to_owned()).or_insert(0u64);
+                *seen = seen.saturating_add(count);
             }
-            match name {
-                Some(DISK_RUNNER) => disk = disk.saturating_add(count),
-                Some(REMOTE_RUNNER) => remote = remote.saturating_add(count),
-                Some(TOTAL_RUNNER | INTERNAL_RUNNER) | None => {}
-                Some(_) => spawned = spawned.saturating_add(count),
-            }
+            None => {}
+        }
+        match name {
+            Some(DISK_RUNNER) => disk = disk.saturating_add(count),
+            Some(REMOTE_RUNNER) => remote = remote.saturating_add(count),
+            Some(TOTAL_RUNNER | INTERNAL_RUNNER) | None => {}
+            Some(_) => spawned = spawned.saturating_add(count),
         }
     }
     let process_total = total.unwrap_or_else(|| {
@@ -247,53 +218,32 @@ fn parse_summary(summary: &Value) -> ActionSummary {
             .fold(0u64, |sum, count| sum.saturating_add(*count))
     });
     ActionSummary {
-        created: count_of(summary.get("actionsCreated")),
+        created: count(summary.actions_created),
         disk_cache_hits: disk,
         executed: spawned,
-        local_cache_hits: count_of(summary.pointer("/actionCacheStatistics/hits")),
+        local_cache_hits: summary
+            .action_cache_statistics
+            .as_ref()
+            .map_or(0, |statistics| count(i64::from(statistics.hits))),
         process_kinds: kinds,
         process_total,
         remote_cache_hits: remote,
     }
 }
 
-fn duration_ms(value: Option<&Value>) -> u64 {
-    let Some(text) = value.and_then(Value::as_str) else {
-        return 0;
-    };
-    let Some(seconds) = text.strip_suffix('s') else {
-        return 0;
-    };
-    let (whole_text, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
-    let Ok(whole) = whole_text.parse::<u64>() else {
-        return 0;
-    };
-    if !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
-        return 0;
-    }
-    let millis: String = fraction.chars().chain("000".chars()).take(3).collect();
-    whole
-        .saturating_mul(1000)
-        .saturating_add(millis.parse().unwrap_or(0))
-}
-
-fn count_of(value: Option<&Value>) -> u64 {
-    value.map_or(0, |inner| match inner.as_str() {
-        Some(text) => text.parse().unwrap_or(0),
-        None => inner.as_u64().unwrap_or(0),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixture::stream;
+    use build_event_stream_proto::duration_proto::google::protobuf::Duration;
+    use std::io::Cursor;
 
     const FULL: &str = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"12","actionsExecuted":"13","runnerCount":[{"name":"total","count":13},{"name":"internal","count":4},{"name":"disk cache hit","count":2,"execKind":"Remote"},{"name":"remote cache hit","count":3,"execKind":"Remote"},{"name":"linux-sandbox","count":4}],"actionCacheStatistics":{"hits":5,"misses":9}}},"lastMessage":true}"#;
 
     const STARTED: &str = r#"{"id":{"started":{}},"started":{"uuid":"abc-123"}}"#;
 
     fn collect(lines: &[&str]) -> Option<ActionSummary> {
-        collect_action_summary(lines.join("\n").as_bytes())
+        collect_action_summary(stream(&lines.join("\n")))
     }
 
     #[test]
@@ -326,7 +276,7 @@ mod tests {
     }
 
     fn bes_url(flags: &[&str]) -> Option<String> {
-        collect_bes_url([STARTED, &options(flags)].join("\n").as_bytes())
+        collect_bes_url(stream(&[STARTED, &options(flags)].join("\n")))
     }
 
     #[test]
@@ -362,9 +312,9 @@ mod tests {
             "--bes_results_url=https://app.example.com/i/",
         ];
         let late = options(&["--bes_results_url=https://evil.example.com/"]);
-        let stream = [STARTED, &options(&flags), &late].join("\n");
+        let events = [STARTED, &options(&flags), &late].join("\n");
         assert_eq!(
-            collect_bes_url(stream.as_bytes()).as_deref(),
+            collect_bes_url(stream(&events)).as_deref(),
             Some("https://app.example.com/i/abc-123")
         );
     }
@@ -383,7 +333,7 @@ mod tests {
         ] {
             assert_eq!(bes_url(&[backend, secret]), None, "{secret}");
         }
-        let no_id = collect_bes_url(options(&[backend, url]).as_bytes());
+        let no_id = collect_bes_url(stream(&options(&[backend, url])));
         assert_eq!(no_id, None);
     }
 
@@ -398,7 +348,7 @@ mod tests {
         let line = bep_with_runners(
             r#"{"name":"total","count":1234},{"name":"disk cache hit","count":500},{"name":"remote cache hit","count":300},{"name":"internal","count":20},{"name":"linux-sandbox","count":300},{"name":"darwin-sandbox","count":50},{"name":"local","count":30},{"name":"worker","count":34}"#,
         );
-        let summary = collect_action_summary(line.as_bytes()).expect("summary");
+        let summary = collect_action_summary(stream(&line)).expect("summary");
         assert_eq!(summary.process_total, 1234);
         let kinds: Vec<(&str, u64)> = summary
             .process_kinds
@@ -424,7 +374,7 @@ mod tests {
         let line = bep_with_runners(
             r#"{"name":"internal","count":4},{"name":"worker","count":3},{"name":"worker","count":1}"#,
         );
-        let summary = collect_action_summary(line.as_bytes()).expect("summary");
+        let summary = collect_action_summary(stream(&line)).expect("summary");
         assert_eq!(summary.process_total, 8);
         assert_eq!(summary.process_kinds.get("worker"), Some(&4));
     }
@@ -432,14 +382,14 @@ mod tests {
     #[test]
     fn metrics_reads_bytes_received_from_network_stats() {
         let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"networkMetrics":{"systemNetworkStats":{"bytesRecv":"2048"}}}}"#;
-        assert_eq!(collect_bytes_received(line.as_bytes()), Some(2048));
-        assert_eq!(collect_bytes_received(FULL.as_bytes()), None);
+        assert_eq!(collect_bytes_received(stream(line)), Some(2048));
+        assert_eq!(collect_bytes_received(stream(FULL)), None);
     }
 
     #[test]
     fn metrics_reads_totals_and_orders_mnemonics_by_cpu_time() {
         let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"wallTimeInMs":"4200","criticalPathTime":"3.500s"},"memoryMetrics":{"peakPostGcHeapSize":"1048576"},"actionSummary":{"actionData":[{"mnemonic":"Genrule","actionsExecuted":"1","userTime":"0.010s","systemTime":"0.005s"},{"mnemonic":"CppCompile","actionsExecuted":"7","userTime":"0.900s","systemTime":"0.100s"}]}}}"#;
-        let totals = collect_build_totals(line.as_bytes()).expect("totals");
+        let totals = collect_build_totals(stream(line)).expect("totals");
         assert_eq!(totals.wall_ms, Some(4200));
         assert_eq!(totals.peak_heap_bytes, Some(0x10_0000));
         assert_eq!(totals.critical_path_ms, Some(3500));
@@ -447,27 +397,22 @@ mod tests {
         assert_eq!(totals.mnemonics[0].executed, 7);
         assert_eq!(totals.mnemonics[0].cpu_ms, 1000);
         assert_eq!(totals.mnemonics[1].cpu_ms, 15);
-        assert_eq!(
-            collect_build_totals(br#"{"id":{"started":{}}}"#.as_slice()),
-            None
-        );
+        assert_eq!(collect_build_totals(stream(STARTED)), None);
     }
 
     #[test]
-    fn metrics_reads_durations_in_whole_seconds_and_ignores_garbage() {
-        let text = |value: &str| duration_ms(Some(&Value::String(value.to_owned())));
-        assert_eq!(text("12s"), 12_000);
-        assert_eq!(text("1.250s"), 1250);
-        assert_eq!(text("0.000001s"), 0);
-        for bad in ["", "s", "12", "1.2.3s", "-1s", "abcs", "1.x5s"] {
-            assert_eq!(text(bad), 0, "{bad}");
-        }
+    fn durations_round_down_to_whole_milliseconds() {
+        let ms = |seconds, nanos| duration_ms(Some(&Duration { seconds, nanos }));
+        assert_eq!(ms(12i64, 0i32), 12_000);
+        assert_eq!(ms(1i64, 250_999_999i32), 1250);
+        assert_eq!(ms(0i64, 1000i32), 0);
+        assert_eq!(ms(-1i64, 0i32), 0);
         assert_eq!(duration_ms(None), 0);
     }
 
     #[test]
     fn metrics_accepts_numeric_int64_action_counts() {
-        let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":7,"actionsExecuted":6,"runnerCount":[{"name":"local","count":6}],"actionCacheStatistics":{"hits":"1"}}}}"#;
+        let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":7,"actionsExecuted":6,"runnerCount":[{"name":"local","count":6}],"actionCacheStatistics":{"hits":1}}}}"#;
         let summary = collect(&[line]).expect("summary");
         assert_eq!(summary.created, 7);
         assert_eq!(summary.executed, 6);
@@ -476,7 +421,7 @@ mod tests {
 
     #[test]
     fn metrics_without_event_has_no_action_counts() {
-        assert_eq!(collect(&[r#"{"id":{"started":{}}}"#]), None);
+        assert_eq!(collect(&[STARTED]), None);
         assert_eq!(collect(&[]), None);
     }
 
@@ -498,10 +443,11 @@ mod tests {
     }
 
     #[test]
-    fn metrics_saturates_executed_action_counts() {
-        let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsExecuted":"1","runnerCount":[{"name":"local","count":"18446744073709551615"},{"name":"remote","count":1},{"name":"disk cache hit","count":3}]}}}"#;
+    fn metrics_count_negative_action_counts_as_none() {
+        let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"-2","runnerCount":[{"name":"local","count":-5},{"name":"remote","count":1},{"name":"disk cache hit","count":3}]}}}"#;
         let summary = collect(&[line]).expect("summary");
-        assert_eq!(summary.executed, u64::MAX);
+        assert_eq!(summary.created, 0);
+        assert_eq!(summary.executed, 1);
         assert_eq!(summary.disk_cache_hits, 3);
     }
 
@@ -517,13 +463,21 @@ mod tests {
         assert_eq!(tested.remote_cache_hits, 2);
     }
 
+    fn encoded(lines: &[&str]) -> Vec<u8> {
+        stream(&lines.join("\n")).into_inner()
+    }
+
+    fn cut_after(lines: &[&str]) -> Cursor<Vec<u8>> {
+        let mut bytes = encoded(lines);
+        let _last = bytes.pop();
+        Cursor::new(bytes)
+    }
+
     #[test]
-    fn metrics_skips_cut_off_action_counts_line() {
-        let cut = FULL
-            .get(..FULL.len().saturating_div(2))
-            .expect("string slice within bounds");
-        assert_eq!(collect(&[r#"{"id":{"started":{}}}"#, cut]), None);
-        assert!(collect(&[FULL, cut]).is_some());
+    fn metrics_skips_a_cut_off_metrics_event() {
+        assert_eq!(collect_action_summary(cut_after(&[STARTED, FULL])), None);
+        assert!(collect_action_summary(cut_after(&[FULL, FULL])).is_some());
+        assert_eq!(collect_build_totals(cut_after(&[STARTED, FULL])), None);
     }
 
     #[test]
@@ -533,46 +487,23 @@ mod tests {
     }
 
     #[test]
-    fn metrics_skips_events_that_only_mention_build_metrics_in_the_body() {
-        let line = r#"{"id":{"started":{}},"note":"buildMetrics"}"#;
-        assert_eq!(collect(&[line]), None);
+    fn metrics_skips_a_cut_off_bytes_received_event() {
+        let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"networkMetrics":{"systemNetworkStats":{"bytesRecv":"7"}}}}"#;
+        assert_eq!(collect_bytes_received(cut_after(&[line])), None);
+        assert_eq!(collect_bytes_received(cut_after(&[line, line])), Some(7));
+    }
+
+    fn after_undecodable(line: &str) -> Cursor<Vec<u8>> {
+        let mut bytes = vec![0x02, 0xff, 0xfe];
+        bytes.extend(encoded(&[line]));
+        Cursor::new(bytes)
     }
 
     #[test]
-    fn metrics_skips_cut_off_bytes_received_line() {
-        let line =
-            r#"{"buildMetrics":{"networkMetrics":{"systemNetworkStats":{"bytesRecv":"7"}}}}"#;
-        let cut = line
-            .get(..line.len() - 8)
-            .expect("string slice within bounds");
-        assert_eq!(collect_bytes_received(cut.as_bytes()), None);
-        let both = format!("{cut}\n{line}");
-        assert_eq!(collect_bytes_received(both.as_bytes()), Some(7));
-    }
-
-    #[test]
-    fn totals_skip_cut_off_and_metricless_lines() {
-        let metricless = r#"{"id":{"started":{}},"note":"buildMetrics"}"#;
-        let cut = r#"{"buildMetrics":{"timingMetrics"#;
-        let input = format!("{cut}\n{metricless}");
-        assert_eq!(collect_build_totals(input.as_bytes()), None);
-    }
-
-    fn after_non_utf8(line: &str) -> Vec<u8> {
-        let mut bytes = b"\xff\xfe\n".to_vec();
-        bytes.extend_from_slice(line.as_bytes());
-        bytes
-    }
-
-    #[test]
-    fn a_non_utf8_line_does_not_hide_later_metrics() {
-        assert!(collect_action_summary(after_non_utf8(FULL).as_slice()).is_some());
-        assert!(collect_build_totals(after_non_utf8(FULL).as_slice()).is_some());
-        let recv =
-            r#"{"buildMetrics":{"networkMetrics":{"systemNetworkStats":{"bytesRecv":"7"}}}}"#;
-        assert_eq!(
-            collect_bytes_received(after_non_utf8(recv).as_slice()),
-            Some(7)
-        );
+    fn an_undecodable_event_does_not_hide_later_metrics() {
+        assert!(collect_action_summary(after_undecodable(FULL)).is_some());
+        assert!(collect_build_totals(after_undecodable(FULL)).is_some());
+        let recv = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"networkMetrics":{"systemNetworkStats":{"bytesRecv":"7"}}}}"#;
+        assert_eq!(collect_bytes_received(after_undecodable(recv)), Some(7));
     }
 }

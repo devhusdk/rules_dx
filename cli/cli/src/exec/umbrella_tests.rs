@@ -1,7 +1,7 @@
 use super::super::test_support::{
     AspectRunner, FORMAT_ASPECT, FakeRunner, Harness, LAST_EVENT, LINT_ASPECT, RENDERED_E0308,
-    TYPECHECK_ASPECT, aspect_events, build_metrics_line, event, events_of_kind, failed_action,
-    failed_target, finished_actions, graph_rule, intended_modify, intended_witness,
+    TYPECHECK_ASPECT, aspect_events, build_metrics_line, encode_bep, event, events_of_kind,
+    failed_action, failed_target, finished_actions, graph_rule, intended_modify, intended_witness,
     intended_witness_failed, invocation, json_events, stderr_file, temp_dir, test_result_full_line,
     umbrella_clean, umbrella_findings, write_bep_artifact,
 };
@@ -111,10 +111,11 @@ impl<R: Runner> Runner for FailAt<R> {
         }
         if let Some(bep) = argv
             .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            let rest = fs::read_to_string(bep).unwrap_or_default();
-            fs::write(bep, format!("{}\n{rest}", self.bep_line))?;
+            let mut bytes = encode_bep(&self.bep_line)?;
+            bytes.extend(fs::read(bep).unwrap_or_default());
+            fs::write(bep, bytes)?;
         }
         Ok(ChildStatus::exited(self.code))
     }
@@ -209,9 +210,9 @@ impl Runner for StagedRunner {
         );
         if let Some(bep) = argv
             .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            fs::write(bep, self.bep_lines.join("\n"))?;
+            fs::write(bep, encode_bep(&self.bep_lines.join("\n"))?)?;
         }
         Ok(ChildStatus::new(self.code, None))
     }
@@ -272,9 +273,12 @@ impl<R: Runner> Runner for StaleBuild<R> {
         }
         if let Some(bep) = argv
             .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+            .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            fs::write(bep, format!("{}\n{LAST_EVENT}", self.bep_line))?;
+            fs::write(
+                bep,
+                encode_bep(&format!("{}\n{LAST_EVENT}", self.bep_line))?,
+            )?;
         }
         Ok(ChildStatus::exited(1))
     }

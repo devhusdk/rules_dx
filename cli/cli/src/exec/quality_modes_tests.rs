@@ -1,8 +1,8 @@
 #[cfg(unix)]
 use super::test_support::invocation;
 use super::test_support::{
-    Harness, RENDERED_E0308, event, event_kinds, events_of_kind, failed_action, graph_rule,
-    json_events, stderr_file, two_file_replacements, umbrella_findings,
+    Harness, RENDERED_E0308, cut_off_bep, event, event_kinds, events_of_kind, failed_action,
+    graph_rule, json_events, stderr_file, two_file_replacements, umbrella_findings,
 };
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
@@ -495,14 +495,15 @@ fn signalled_bazel_is_operational() {
 #[test]
 fn garbled_bep_line_is_incomplete_results() {
     let harness = Harness {
-        raw_bep: Some(vec!["{not json".to_owned()]),
+        bep_tail: cut_off_bep(r#"{"id":{"progress":{}},"progress":{}}"#),
+        raw_bep: Some(Vec::new()),
         unterminated_bep: true,
         ..Harness::new("bad-bep")
     };
     let (code, _, err) = harness.run(&["lint", "--output=text"]);
     assert_eq!(code, 1i32);
     assert!(err.contains("dx: incomplete_results:"), "{err}");
-    assert!(err.contains("build events cut off at line 1"), "{err}");
+    assert!(err.contains("build events cut off at event 1"), "{err}");
 }
 
 #[test]

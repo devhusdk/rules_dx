@@ -1,7 +1,7 @@
 {
   "linux_x86_64": {
     "dx_exec_test_reports": {
-      "clippy::arithmetic_side_effects": 31,
+      "clippy::arithmetic_side_effects": 29,
       "clippy::as_conversions": 10,
       "clippy::else_if_without_else": 5,
       "clippy::exhaustive_structs": 1,
@@ -13,7 +13,7 @@
       "clippy::option_if_let_else": 1,
       "clippy::pattern_type_mismatch": 6,
       "clippy::pub_use": 3,
-      "clippy::shadow_reuse": 13,
+      "clippy::shadow_reuse": 10,
       "clippy::shadow_unrelated": 7,
       "clippy::single_char_lifetime_names": 2,
       "clippy::too_many_lines": 2,
@@ -24,7 +24,7 @@
     },
     "dx_exec_test_reports_test": {
       "clippy::absolute_paths": 1,
-      "clippy::arithmetic_side_effects": 31,
+      "clippy::arithmetic_side_effects": 29,
       "clippy::as_conversions": 11,
       "clippy::else_if_without_else": 5,
       "clippy::exhaustive_structs": 1,
@@ -37,7 +37,7 @@
       "clippy::option_if_let_else": 1,
       "clippy::pattern_type_mismatch": 6,
       "clippy::pub_use": 3,
-      "clippy::shadow_reuse": 13,
+      "clippy::shadow_reuse": 10,
       "clippy::shadow_unrelated": 11,
       "clippy::single_char_lifetime_names": 2,
       "clippy::too_many_lines": 2,

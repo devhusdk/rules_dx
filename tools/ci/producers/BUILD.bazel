@@ -43,6 +43,7 @@ rust_test(
     ),
     crate = ":producers_bin",
     deps = [
+        "//cli/bep/testing:dx_bep_testing",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
     ],

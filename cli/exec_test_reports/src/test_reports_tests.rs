@@ -442,10 +442,51 @@ fn bep_line(event: &serde_json::Value) -> String {
     format!("{event}\n")
 }
 
+fn encoded(stream: &str) -> Vec<u8> {
+    dx_bep_testing::encode_stream(stream).expect("bep fixture")
+}
+
+#[test]
+fn a_live_run_stops_at_a_frame_length_that_is_not_a_varint() {
+    let dir = dx_test_scratch::scratch("dx-exec-test-reports-live-bad-").expect("scratch");
+    let bep = dir.path().join("bep.bin");
+    let mut stream = encoded(&bep_line(&serde_json::json!({
+        "id": {"targetConfigured": {"label": "//a:t"}},
+        "configured": {"testSize": "SMALL"},
+    })));
+    let bad = stream.len();
+    stream.extend([0xffu8; 11]);
+    fs::write(&bep, &stream).expect("bep");
+    let start = Instant::now();
+    let mut live = LiveTests::new(
+        dir.path(),
+        &bep,
+        WorkflowVerb::Test,
+        OutputMode::Json,
+        start,
+    );
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    live.poll(&mut out, &mut err, start, false);
+    let stopped = String::from_utf8_lossy(&err).into_owned();
+    assert_eq!(
+        stopped,
+        format!(
+            "dx: test: stopped streaming test results: frame length at byte {bad} is not a varint\n"
+        )
+    );
+    live.poll(&mut out, &mut err, start + PROGRESS_EVERY, true);
+    assert_eq!(
+        String::from_utf8_lossy(&err),
+        stopped,
+        "no polling after the error"
+    );
+    assert_eq!(out, b"");
+}
+
 #[test]
 fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt() {
     let dir = dx_test_scratch::scratch("dx-exec-test-reports-live-").expect("scratch");
-    let bep = dir.path().join("bep.json");
+    let bep = dir.path().join("bep.bin");
     let xml = dir.path().join("test.xml");
     fs::write(
         &xml,
@@ -460,7 +501,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     };
     let mut stream = configured("//a:t");
     stream.push_str(&configured("//b:t"));
-    fs::write(&bep, &stream).expect("bep");
+    fs::write(&bep, encoded(&stream)).expect("bep");
     let start = Instant::now();
     let mut live = LiveTests::new(
         dir.path(),
@@ -482,7 +523,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         "id": {"testSummary": {"label": "//a:t"}},
         "testSummary": {"overallStatus": "FAILED"},
     })));
-    fs::write(&bep, &stream).expect("bep");
+    fs::write(&bep, encoded(&stream)).expect("bep");
     live.poll(&mut out, &mut err, start + PROGRESS_EVERY, false);
     let events: Vec<serde_json::Value> = String::from_utf8(out.clone())
         .expect("utf-8")

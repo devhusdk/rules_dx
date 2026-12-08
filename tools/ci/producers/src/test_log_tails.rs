@@ -214,8 +214,12 @@ mod tests {
             result_event("//a:fine", 1, "PASSED", &log),
         ]
         .join("\n");
-        let bep = dir.path().join("bep.json");
-        fs::write(&bep, stream).expect("bep");
+        let bep = dir.path().join("bep.bin");
+        fs::write(
+            &bep,
+            dx_bep_testing::encode_stream(&stream).expect("encode"),
+        )
+        .expect("bep");
         let (found, without_log) = bep_failures(&bep, dir.path()).expect("read");
         assert_eq!(without_log, 0);
         assert_eq!(
@@ -230,12 +234,9 @@ mod tests {
     #[test]
     fn bep_counts_failures_without_a_log() {
         let dir = dx_test_scratch::scratch("test_log_tails").expect("scratch");
-        let bep = dir.path().join("bep.json");
-        fs::write(
-            &bep,
-            r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"FAILED"}}"#,
-        )
-        .expect("bep");
+        let bep = dir.path().join("bep.bin");
+        let event = r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"testResult":{"status":"FAILED"}}"#;
+        fs::write(&bep, dx_bep_testing::encode_stream(event).expect("encode")).expect("bep");
         let (found, without_log) = bep_failures(&bep, dir.path()).expect("read");
         assert_eq!(found, Vec::<Failure>::new());
         assert_eq!(without_log, 1);

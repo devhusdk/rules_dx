@@ -399,6 +399,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/bep:dx_bep",
+        "//cli/bep/testing:dx_bep_testing",
         "//cli/codegen:dx_codegen",
         "//cli/conventional:dx_conventional",
         "//cli/diff:dx_diff",

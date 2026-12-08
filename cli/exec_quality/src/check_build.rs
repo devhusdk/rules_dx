@@ -271,7 +271,7 @@ impl SharedBuild {
         });
         let bep = env
             .temp_dir
-            .join(format!("dx-bep-{}-{}-shared.json", env.pid, env.nonce));
+            .join(format!("dx-bep-{}-{}-shared.bin", env.pid, env.nonce));
         let Some(bep_text) = bep.to_str() else {
             return Ok(None);
         };

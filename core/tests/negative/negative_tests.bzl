@@ -10,7 +10,6 @@ def _red_manifest(name):
         srcs = [":" + name],
         output_group = "starlark_manifest",
         testonly = True,
-        tags = ["manual"],
     )
 
 def red_failing_checks(name):

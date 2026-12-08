@@ -23,7 +23,6 @@ cc_library(
     name = "greet_api",
     hdrs = ["//cc/tests/fixtures/msvc_shared:greet.hpp"],
     includes = ["../fixtures/msvc_shared"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS,
 )
 
@@ -32,7 +31,6 @@ cc_library(
     srcs = ["//cc/tests/fixtures/msvc_shared:add.c"],
     hdrs = ["//cc/tests/fixtures/msvc_shared:add.h"],
     includes = ["../fixtures/msvc_shared"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS,
 )
 
@@ -42,7 +40,6 @@ cc_library(
         "//cc/tests/fixtures/msvc_shared:greet_static.cc",
         "//cc/tests/fixtures/msvc_shared:greet_static_suffix.cc",
     ],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS,
     deps = [":greet_api"],
 )
@@ -50,14 +47,12 @@ cc_library(
 cc_library(
     name = "greet_dll_lib",
     srcs = ["//cc/tests/fixtures/msvc_shared:greet_dll.cc"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS,
     deps = [":greet_api"],
 )
 
 cc_shared_library(
     name = "greet_dll",
-    tags = ["manual"],
     target_compatible_with = _WINDOWS,
     deps = [":greet_dll_lib"],
 )
@@ -66,7 +61,6 @@ cc_binary(
     name = "app",
     srcs = ["//cc/tests/fixtures/msvc_shared:shared_test.cc"],
     dynamic_deps = [":greet_dll"],
-    tags = ["manual"],
     target_compatible_with = _WINDOWS,
     deps = [
         ":add_c",

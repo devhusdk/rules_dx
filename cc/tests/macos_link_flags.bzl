@@ -52,5 +52,5 @@ def macos_link_flags_tests(name):
     Args:
         name: Name of the test.
     """
-    macos_link_args(name = name + "_args", tags = ["manual"], testonly = True)
+    macos_link_args(name = name + "_args", testonly = True)
     _signed_test(name = name, target_under_test = ":" + name + "_args")

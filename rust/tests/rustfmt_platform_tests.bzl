@@ -56,9 +56,9 @@ _linux_riscv64_test = _make("//tools/platforms:linux_riscv64")
 def rustfmt_platform_tests(name, size):
     """Declares the format aspect and missing-toolchain analysis tests for linux_x86_64 and linux_riscv64."""
     native.filegroup(name = name + "_subject", srcs = [])
-    _rustfmt_probe(name = name + "_probe", subject = ":" + name + "_subject", tags = ["manual"])
+    _rustfmt_probe(name = name + "_probe", subject = ":" + name + "_subject")
     _linux_x86_64_test(name = name + "_linux_x86_64_test", size = size, target_under_test = ":" + name + "_probe")
     _linux_riscv64_test(name = name + "_linux_riscv64_test", size = size, target_under_test = ":" + name + "_probe")
-    _tools_probe(name = name + "_tools_probe", tags = ["manual"])
+    _tools_probe(name = name + "_tools_probe")
     _missing_tools_test(name = name + "_missing_tools_test", size = size, target_under_test = ":" + name + "_tools_probe")
     native.test_suite(name = name, tests = [name + "_linux_x86_64_test", name + "_linux_riscv64_test", name + "_missing_tools_test"])

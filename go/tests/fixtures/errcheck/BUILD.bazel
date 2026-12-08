@@ -10,28 +10,24 @@ go_library(
     name = "clean",
     srcs = ["clean.go"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/clean",
-    tags = ["manual"],
 )
 
 go_library(
     name = "dirty",
     srcs = ["dirty.go"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/dirty",
-    tags = ["manual"],
 )
 
 go_library(
     name = "blank",
     srcs = ["blank.go"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/blank",
-    tags = ["manual"],
 )
 
 go_library(
     name = "assert",
     srcs = ["assert.go"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/assert",
-    tags = ["manual"],
 )
 
 errcheck_config(
@@ -44,5 +40,4 @@ go_library(
     srcs = ["blank.go"],
     aspect_hints = [":excludes"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/blank",
-    tags = ["manual"],
 )

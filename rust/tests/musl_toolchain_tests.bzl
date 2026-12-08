@@ -32,7 +32,7 @@ _linux_x86_64_musl_test = _make("linux_x86_64_musl", "x86_64-unknown-linux-musl"
 def musl_toolchain_tests(name, size = "small"):
     """Checks that the musl Linux platform takes the musl Rust toolchain and plain Linux keeps gnu."""
     probe = name + "_probe"
-    _triple_probe(name = probe, tags = ["manual"])
+    _triple_probe(name = probe)
     compatible = ["@platforms//cpu:x86_64", "@platforms//os:linux"]
     _linux_x86_64_test(
         name = name + "_linux_x86_64",

@@ -83,7 +83,7 @@ def path_mapping_tests(name, library, binary, proc_macro, env_file_library, carg
     path_mapping_test(name = name + "_cargo_env", target_under_test = cargo_env_library, want_mapped = True, size = size)
     tests = [name + "_library", name + "_binary", name + "_proc_macro", name + "_env_file", name + "_cargo_env"]
     for kind, crate in [("library", library), ("binary", binary)]:
-        _exec_pair(name = name + "_" + kind + "_pair", crate = crate, exec_crate = crate, testonly = True, tags = ["manual"])
+        _exec_pair(name = name + "_" + kind + "_pair", crate = crate, exec_crate = crate, testonly = True)
         path_mapping_exec_test(name = name + "_" + kind + "_exec", target_under_test = name + "_" + kind + "_pair", size = size)
         tests.append(name + "_" + kind + "_exec")
     native.test_suite(

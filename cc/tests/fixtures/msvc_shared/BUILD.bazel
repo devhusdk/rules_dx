@@ -39,7 +39,6 @@ cc_library(
         "greet_static.cc",
         "greet_static_suffix.cc",
     ],
-    tags = ["manual"],
     target_compatible_with = _MSVC_ONLY,
     deps = [":greet_api"],
 )
@@ -49,21 +48,18 @@ cc_library(
     srcs = ["add.c"],
     hdrs = ["add.h"],
     includes = ["."],
-    tags = ["manual"],
     target_compatible_with = _MSVC_ONLY,
 )
 
 cc_library(
     name = "greet_dll_lib",
     srcs = ["greet_dll.cc"],
-    tags = ["manual"],
     target_compatible_with = _MSVC_ONLY,
     deps = [":greet_api"],
 )
 
 cc_shared_library(
     name = "greet_dll",
-    tags = ["manual"],
     target_compatible_with = _MSVC_ONLY,
     deps = [":greet_dll_lib"],
 )
@@ -109,7 +105,6 @@ cc_library(
         "-dynamic_link_msvcrt",
         "static_link_msvcrt",
     ],
-    tags = ["manual"],
     target_compatible_with = _MSVC_ONLY,
     deps = [":greet_api"],
 )
@@ -117,7 +112,6 @@ cc_library(
 cc_binary(
     name = "crt_mix",
     srcs = ["crt_mix.cc"],
-    tags = ["manual"],
     target_compatible_with = _MSVC_ONLY,
     deps = [":static_crt_greet"],
 )

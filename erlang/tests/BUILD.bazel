@@ -106,7 +106,6 @@ dialyzer_plt(
     ],
     dialyzer = "//erlang/private/tools:dialyzer_bin",
     escript = "//erlang/private/tools:escript_bin",
-    tags = ["manual"],
 )
 
 rebuilt_identical_test(
@@ -120,7 +119,6 @@ elixirc_logs(
     name = "warns_elixirc_logs",
     testonly = True,
     dep = "//erlang/tests/fixtures/elixirc_warning:elixir_warns_upstream_beam_files",
-    tags = ["manual"],
 )
 
 rebuilt_identical_test(

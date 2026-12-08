@@ -315,7 +315,6 @@ cc_toolchain_identity_subject(
     name = "identity_under_test_msvc_arm64",
     compiler = "msvc",
     platforms = ["//tools/platforms:windows_arm64"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
 )
 

@@ -27,7 +27,6 @@ go_library(
     name = "base",
     srcs = ["base/base.go"],
     importpath = "rules_dx/go/tests/fixtures/golint/base",
-    tags = ["manual"],
 )
 
 go_library(
@@ -39,7 +38,6 @@ go_library(
         "tagged_on.go",
     ],
     importpath = "rules_dx/go/tests/fixtures/golint/app",
-    tags = ["manual"],
     deps = [
         ":base",
         "@com_github_pelletier_go_toml_v2//:go-toml",
@@ -50,7 +48,6 @@ go_library(
     name = "clean",
     srcs = ["clean.go"],
     importpath = "rules_dx/go/tests/fixtures/golint/clean",
-    tags = ["manual"],
     deps = [
         ":base",
         "@com_github_pelletier_go_toml_v2//:go-toml",

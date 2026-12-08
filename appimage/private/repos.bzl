@@ -55,7 +55,7 @@ def _tools_impl(rctx):
     cell = host_cell(rctx)
     if host_error(cell):
         rctx.file("BUILD.bazel", unsupported_build())
-        return
+        return rctx.repo_metadata(reproducible = True)
     tool = TOOLS[host_arch(cell)]
     fetch_pinned(
         rctx,
@@ -85,6 +85,7 @@ def _tools_impl(rctx):
         rctx.symlink("extract/squashfs-root/usr/bin/" + name, "bin/" + name)
     rctx.delete("appimagetool.AppImage")
     rctx.file("BUILD.bazel", hub_build())
+    return rctx.repo_metadata(reproducible = True)
 
 tools_repo = repository_rule(
     implementation = _tools_impl,

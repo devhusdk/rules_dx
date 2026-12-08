@@ -220,20 +220,17 @@ failure_test(
 
 stub_library(
     name = "share_stub",
-    tags = ["manual"],
 )
 
 write_file(
     name = "share_header",
     out = "share_api.h",
     content = ["int share_total(const char *text);"],
-    tags = ["manual"],
 )
 
 filegroup(
     name = "share_files",
     srcs = ["BUILD.bazel"],
-    tags = ["manual"],
 )
 
 apple_ios_app(
@@ -713,13 +710,11 @@ failure_test(
 
 signing_probe(
     name = "signing_probe",
-    tags = ["manual"],
 )
 
 signing_probe_device(
     name = "signing_probe_device",
     probe = ":signing_probe",
-    tags = ["manual"],
 )
 
 adhoc_signing_test(
@@ -941,12 +936,10 @@ apple_ios_xcframework(
 
 stub_archive(
     name = "share_archive",
-    tags = ["manual"],
 )
 
 stub_ios_lib(
     name = "device_share",
-    tags = ["manual"],
 )
 
 ios_lib_cell(
@@ -1066,7 +1059,6 @@ apple_macos_app_tests(
 
 stub_library(
     name = "ledger_stub",
-    tags = ["manual"],
 )
 
 apple_macos_app(
@@ -1120,7 +1112,6 @@ apple_macos_app(
     name = "macos_no_deployment",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1285,13 +1276,11 @@ cell_failure_test(
 
 signing_probe(
     name = "macos_signing_probe",
-    tags = ["manual"],
 )
 
 signing_probe_device(
     name = "macos_signing_probe_device",
     probe = ":macos_signing_probe",
-    tags = ["manual"],
 )
 
 adhoc_signing_test(
@@ -1311,7 +1300,6 @@ apple_macos_app(
 objc_library(
     name = "parts_lib",
     srcs = ["part.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -1356,7 +1344,6 @@ build_test(
 filegroup(
     name = "empty_plugin",
     srcs = [],
-    tags = ["manual"],
 )
 
 apple_macos_app(

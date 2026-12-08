@@ -11,7 +11,6 @@ swift_library(
     name = "covmap_lib",
     srcs = ["CovmapApp.swift"],
     module_name = "CovmapApp",
-    tags = ["manual"],
     target_compatible_with = APPLE_HOSTS,
 )
 

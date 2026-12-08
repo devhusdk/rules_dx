@@ -1,10 +1,11 @@
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use dx_module_bazel::ModuleFile;
-use dx_path::state::LOCAL_DIR;
+use dx_module_bazel::{ModuleFile, include_rel};
+use dx_path::state::DX_DIR;
 
 use super::graph_cache::{Walked, data_lines, input_lines, request_text, walk};
 
@@ -41,22 +42,107 @@ impl ModuleScan {
     }
 }
 
+/// What `bazel mod deps` reads outside the workspace walk's reach.
+#[derive(Default)]
+struct Found {
+    /// Override and local registry directories.
+    dirs: BTreeSet<PathBuf>,
+    /// The `bazelrc` files Bazel reads here, found or not.
+    rcs: BTreeSet<PathBuf>,
+}
+
+/// An entry of a `bazelrc` text.
+enum Hit {
+    Dir(String),
+    Import(String),
+}
+
+impl Found {
+    /// The directories named by the root `MODULE.bazel` and what it includes, and by the
+    /// `bazelrc` chain from `.bazelrc`, `.dx/bazelrc` and `flags`; `None` when one is unreadable.
+    fn read(workspace: &Path, flags: &[String]) -> Option<Self> {
+        let mut found = Self::default();
+        let mut modules = vec![String::from("MODULE.bazel")];
+        let mut seen = BTreeSet::new();
+        while let Some(rel) = modules.pop() {
+            if !seen.insert(rel.clone()) {
+                continue;
+            }
+            let text = match fs::read_to_string(workspace.join(&rel)) {
+                Ok(text) => text,
+                Err(error) if error.kind() == io::ErrorKind::NotFound && seen.len() == 1 => {
+                    continue;
+                }
+                Err(_) => return None,
+            };
+            let file = ModuleFile::parse(&text).ok()?;
+            for call in file.calls_named("local_path_override") {
+                let _new = found.dirs.insert(expanded(workspace, call.str("path")?));
+            }
+            for call in file.calls_named("include") {
+                let label = call.positional.first().or_else(|| call.arg("label"))?;
+                modules.push(include_rel("", &label.as_str_literal()?.value).ok()?);
+            }
+        }
+        let mut pending = vec![
+            workspace.join(".bazelrc"),
+            workspace.join(DX_DIR).join("bazelrc"),
+        ];
+        for flag in flags {
+            found.take(workspace, flag, &mut pending);
+        }
+        while let Some(rc) = pending.pop() {
+            if !found.rcs.insert(rc.clone()) {
+                continue;
+            }
+            match fs::read_to_string(&rc) {
+                Ok(text) => found.take(workspace, &text, &mut pending),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return None,
+            }
+        }
+        Some(found)
+    }
+
+    fn take(&mut self, workspace: &Path, text: &str, pending: &mut Vec<PathBuf>) {
+        for hit in hits(text) {
+            match hit {
+                Hit::Dir(dir) => {
+                    let _new = self.dirs.insert(expanded(workspace, &dir));
+                }
+                Hit::Import(rc) => pending.push(expanded(workspace, &rc)),
+            }
+        }
+    }
+}
+
 fn scan(workspace: &Path, flags: &[String]) -> Option<String> {
     let walked = walk(workspace)?;
     let mut body = String::new();
     input_lines(&mut body, workspace, "", &walked.inputs)?;
     data_lines(&mut body, workspace, "", &walked.files)?;
+    let found = Found::read(workspace, flags)?;
+    for rc in &found.rcs {
+        let digest = match fs::read(rc) {
+            Ok(bytes) => dx_digest::sha256_hex(&bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => String::from("absent"),
+            Err(_) => return None,
+        };
+        writeln!(body, "rc {digest} {}", rc.display()).ok()?;
+    }
     let canonical = fs::canonicalize(workspace).ok()?;
-    for declared in override_dirs(workspace, &walked, flags)? {
+    for declared in &found.dirs {
         let dir = fs::canonicalize(declared).ok()?;
         if covered(&canonical, &dir, &walked) {
             continue;
         }
         let mut other = walk(&dir)?;
-        // The workspace's own `.dx/local` holds the cache file, so it cannot be part of the key.
+        // The workspace subtree is keyed above; walking it again would also pick up its
+        // `bazel-*` links and the cache file under `.dx/local`.
         if let Ok(inside) = canonical.strip_prefix(&dir) {
-            let own = format!("{}/{LOCAL_DIR}/", inside.display());
+            let own = format!("{}/", slashed(inside));
             other.files.retain(|rel| !rel.starts_with(&own));
+            other.inputs.retain(|rel| !rel.starts_with(&own));
         }
         let prefix = format!("{}/", dir.display());
         writeln!(body, "override {}", dir.display()).ok()?;
@@ -64,6 +150,18 @@ fn scan(workspace: &Path, flags: &[String]) -> Option<String> {
         data_lines(&mut body, &dir, &prefix, &other.files)?;
     }
     Some(body)
+}
+
+fn expanded(workspace: &Path, declared: &str) -> PathBuf {
+    workspace.join(declared.replace("%workspace%", &workspace.display().to_string()))
+}
+
+/// Path text with `/` between components, as the walk spells relative paths on every platform.
+fn slashed(path: &Path) -> String {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Whether the workspace walk already saw files under `dir`.
@@ -74,7 +172,7 @@ fn covered(workspace: &Path, dir: &Path, walked: &Walked) -> bool {
     if rel.as_os_str().is_empty() {
         return true;
     }
-    let under = format!("{}/", rel.display());
+    let under = format!("{}/", slashed(rel));
     walked
         .files
         .iter()
@@ -82,47 +180,60 @@ fn covered(workspace: &Path, dir: &Path, walked: &Walked) -> bool {
         .any(|file| file.starts_with(&under))
 }
 
-/// The `local_path_override` and `--override_module` directories, or `None` when one is unreadable.
-fn override_dirs(workspace: &Path, walked: &Walked, flags: &[String]) -> Option<BTreeSet<PathBuf>> {
-    let mut dirs = BTreeSet::new();
-    let mut add = |declared: &str| {
-        let expanded = declared.replace("%workspace%", &workspace.display().to_string());
-        let _new = dirs.insert(workspace.join(expanded));
-    };
-    for rel in &walked.inputs {
-        let name = rel.rsplit('/').next().unwrap_or(rel);
-        let is_module =
-            rel == "MODULE.bazel" || (rel.ends_with(".MODULE.bazel") && name != ".MODULE.bazel");
-        if is_module {
-            let file = ModuleFile::parse(&fs::read_to_string(workspace.join(rel)).ok()?).ok()?;
-            for call in file.calls_named("local_path_override") {
-                add(call.str("path")?);
-            }
-        }
-        if name.ends_with("bazelrc") {
-            flag_paths(&fs::read_to_string(workspace.join(rel)).ok()?, &mut add);
-        }
-    }
-    for flag in flags {
-        flag_paths(flag, &mut add);
-    }
-    Some(dirs)
-}
-
-fn flag_paths(text: &str, add: &mut impl FnMut(&str)) {
-    let mut tokens = text
+/// The `--override_module` and `file://` `--registry` directories and the imports of a
+/// `bazelrc` text or command line.
+fn hits(text: &str) -> Vec<Hit> {
+    let mut found = Vec::new();
+    for line in text
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
-        .flat_map(str::split_whitespace);
-    while let Some(token) = tokens.next() {
-        let flag_value = match token.strip_prefix("--override_module") {
-            Some("") => tokens.next(),
-            Some(rest) => rest.strip_prefix('='),
-            None => None,
-        };
-        if let Some((_, path)) = flag_value.and_then(|pair| pair.split_once('=')) {
-            add(path.trim_matches(['"', '\'']));
+    {
+        let mut tokens = line.split_whitespace();
+        let first = tokens.next();
+        if matches!(first, Some("import" | "try-import")) {
+            if let Some(rc) = tokens.next() {
+                found.push(Hit::Import(unquoted(rc).to_owned()));
+            }
+            continue;
         }
+        let mut words = first.into_iter().chain(tokens);
+        while let Some(token) = words.next() {
+            if let Some(rest) = token.strip_prefix("--override_module") {
+                let value = if rest.is_empty() {
+                    words.next()
+                } else {
+                    rest.strip_prefix('=')
+                };
+                if let Some((_, path)) = value.and_then(|assign| assign.split_once('=')) {
+                    found.push(Hit::Dir(unquoted(path).to_owned()));
+                }
+            }
+            if let Some(rest) = token.strip_prefix("--registry") {
+                let value = if rest.is_empty() {
+                    words.next()
+                } else {
+                    rest.strip_prefix('=')
+                };
+                if let Some(path) = value.and_then(|url| unquoted(url).strip_prefix("file://")) {
+                    found.push(Hit::Dir(file_path(path).to_owned()));
+                }
+            }
+        }
+    }
+    found
+}
+
+fn unquoted(text: &str) -> &str {
+    text.trim_matches(['"', '\''])
+}
+
+/// `/C:/x` of a Windows `file:///C:/x` URL is `C:/x`.
+fn file_path(path: &str) -> &str {
+    match path.strip_prefix('/') {
+        Some(rest) if matches!(rest.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic()) => {
+            rest
+        }
+        _ => path,
     }
 }
 
@@ -267,5 +378,81 @@ mod tests {
         )
         .unwrap();
         assert_eq!(key(&e2e, &[]), None, "a path that is not a literal");
+    }
+
+    #[test]
+    fn an_rc_file_bazel_does_not_read_is_ignored() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-module-scan-").unwrap();
+        write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+        write(
+            scratch.path(),
+            "fixtures/a/.bazelrc",
+            "common --override_module=r=%workspace%/../../..\n",
+        )
+        .unwrap();
+        write(
+            scratch.path(),
+            "fixtures/a/MODULE.bazel",
+            "local_path_override(module_name = \"r\", path = \"/\")\n",
+        )
+        .unwrap();
+        let body = scan(scratch.path(), &[]).unwrap();
+        assert!(!body.contains("override "), "{body}");
+    }
+
+    #[test]
+    fn an_imported_rc_file_is_keyed_and_scanned_wherever_it_lives() {
+        let scratch = outer();
+        let e2e = scratch.path().join("e2e");
+        write(scratch.path(), "MODULE.bazel", "module(name = \"rules\")\n").unwrap();
+        write(&e2e, "MODULE.bazel", "module(name = \"e2e\")\n").unwrap();
+        write(&e2e, ".bazelrc", "try-import %workspace%/.bazelrc.user\n").unwrap();
+        let absent = key(&e2e, &[]).unwrap();
+        let root = scratch.path().display().to_string();
+        write(
+            &e2e,
+            ".bazelrc.user",
+            &format!("common --override_module=rules={root}\n"),
+        )
+        .unwrap();
+        let user = key(&e2e, &[]).unwrap();
+        assert_ne!(user, absent, "a new rc file");
+        write(scratch.path(), "cuda/pins.json", "{\"a\": 1}\n").unwrap();
+        assert_ne!(key(&e2e, &[]).unwrap(), user, "an override in the rc file");
+        let outside = dx_test_scratch::scratch("dx-resolve-module-rc-").unwrap();
+        write(outside.path(), "extra.rc", "common --noenable_bzlmod\n").unwrap();
+        let import = format!("import {}/extra.rc\n", outside.path().display());
+        write(&e2e, ".bazelrc", &import).unwrap();
+        let imported = key(&e2e, &[]).unwrap();
+        write(outside.path(), "extra.rc", "common --enable_bzlmod\n").unwrap();
+        assert_ne!(key(&e2e, &[]).unwrap(), imported, "an rc file outside");
+    }
+
+    #[test]
+    fn a_local_registry_is_part_of_the_key() {
+        let scratch = outer();
+        let registry = dx_test_scratch::scratch("dx-resolve-module-registry-").unwrap();
+        write(registry.path(), "bazel_registry.json", "{}\n").unwrap();
+        let flag = format!("--registry=file://{}", registry.path().display());
+        let e2e = scratch.path().join("e2e");
+        let before = key(&e2e, &[flag.as_str()]).unwrap();
+        write(registry.path(), "modules/m/metadata.json", "{}\n").unwrap();
+        assert_ne!(key(&e2e, &[flag.as_str()]).unwrap(), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn convenience_links_below_an_ancestor_override_are_not_keyed() {
+        use std::os::unix::fs::symlink;
+        let scratch = outer();
+        let e2e = scratch.path().join("e2e");
+        let built = dx_test_scratch::scratch("dx-resolve-module-built-").unwrap();
+        write(built.path(), "out.txt", "1\n").unwrap();
+        symlink(built.path().join("out.txt"), e2e.join("bazel-out")).unwrap();
+        let before = key(&e2e, &[]).unwrap();
+        write(built.path(), "out.txt", "22\n").unwrap();
+        assert_eq!(key(&e2e, &[]).unwrap(), before, "a build output");
+        write(scratch.path(), "other.txt", "x\n").unwrap();
+        assert_ne!(key(&e2e, &[]).unwrap(), before, "a source");
     }
 }

@@ -1,0 +1,13 @@
+Upstream: none (not filed yet: perl_download always checks a hash, so it can mark the repository reproducible for the repository contents cache)
+diff --git a/perl/repo.bzl b/perl/repo.bzl
+--- a/perl/repo.bzl
++++ b/perl/repo.bzl
+@@ -84,6 +84,8 @@
+         },
+     )
+ 
++    return ctx.repo_metadata(reproducible = True)
++
+ perl_download = repository_rule(
+     implementation = _perl_download_impl,
+     attrs = {

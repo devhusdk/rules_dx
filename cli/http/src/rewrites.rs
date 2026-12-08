@@ -215,6 +215,19 @@ mod tests {
     }
 
     #[test]
+    fn the_repo_config_sends_central_only_groups_to_central() {
+        let rewrites = parsed(include_str!("../../../tools/workspace/downloader.cfg"));
+        assert_eq!(
+            rewrites.amend("https://maven.google.com/org/ow2/asm/asm/9.7/asm-9.7.jar"),
+            Ok(vec![
+                "https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar".to_owned()
+            ])
+        );
+        let google = "https://maven.google.com/androidx/test/runner/1.5.2/runner-1.5.2.aar";
+        assert_eq!(rewrites.amend(google), Ok(vec![google.to_owned()]));
+    }
+
+    #[test]
     fn a_blocked_host_is_rewritten_to_its_mirror_and_subdomains_stay_blocked() {
         let rewrites = parsed(
             "all_blocked_message See go/mirror\n\

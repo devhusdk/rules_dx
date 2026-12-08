@@ -114,7 +114,6 @@
       "content",
       "newline",
       "out",
-      "tags",
       "visibility"
     ],
     "function": "apple_macos_app",
@@ -220,7 +219,6 @@
       "content",
       "newline",
       "out",
-      "tags",
       "testonly",
       "visibility"
     ],

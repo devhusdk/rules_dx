@@ -64,6 +64,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Every nested test has `requires-network` and `network-consumer`, so `dx test` skips it unless `--test_tag_filters=` is empty. `NESTED_BAZEL_NETWORK_ENV`, `STARTER_CONSUMER_TAGS` and `QUALIFICATION_TAGS` are deleted.
 - A nested test keeps `resources:nested_bazel:1`, `resources:cpu:2` and `resources:memory:2560`.
 - The result is cached. Its inputs are the pinned Bazel, the shim, `module_srcs` and the fixture.
+- A nested test that only queries or cquerys the consumer, like the prebuilt guards, carries `analysis_srcs` over `module_srcs`, without compiled-language sources.
 
 ### Size
 

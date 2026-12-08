@@ -2,6 +2,7 @@ load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
 
@@ -100,9 +101,15 @@ rust_test(
     },
 )
 
+analysis_srcs(
+    name = "guard_module_srcs",
+    testonly = True,
+    srcs = ["//:module_srcs"],
+)
+
 PREBUILT_GUARD_DATA = [
     "prebuilt_guard_allowlist.txt",
-    "//:module_srcs",
+    ":guard_module_srcs",
     "//cli/prebuilt:dx_hub_targets",
     "//cli/prebuilt:go_hub_targets",
     "//cli/prebuilt:python_hub_targets",

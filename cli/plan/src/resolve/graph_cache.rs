@@ -181,20 +181,33 @@ pub(super) fn is_convenience_link(name: &str, dir: &str) -> bool {
     dir.is_empty() && name.starts_with("bazel-")
 }
 
-pub(super) fn source_stamp(path: &Path) -> String {
+/// The size, mtime, inode and ctime of `path`, and whether the mtime is too recent to record.
+pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     let Ok(meta) = fs::metadata(path) else {
-        return String::from("?");
+        return (String::from("?"), false);
     };
-    let nanos = meta
-        .modified()
-        .ok()
-        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+    let modified = meta.modified().ok();
+    let nanos = modified
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |age| age.as_nanos());
-    format!("{} {nanos}", meta.len())
+    let racy = modified.is_none_or(load_graph::is_racy);
+    let mut stamp = format!("{} {nanos}", meta.len());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let _ok = write!(
+            stamp,
+            " {} {}.{}",
+            meta.ino(),
+            meta.ctime(),
+            meta.ctime_nsec()
+        );
+    }
+    (stamp, racy)
 }
 
 fn input_digest(path: &Path) -> Option<String> {
-    let stamp = source_stamp(path);
+    let (stamp, racy) = stamp_of(path);
     if let Ok(known) = DIGESTS.lock()
         && let Some(entry) = known.get(path)
         && entry.0 == stamp
@@ -202,7 +215,7 @@ fn input_digest(path: &Path) -> Option<String> {
         return Some(entry.1.clone());
     }
     let digest = dx_digest::sha256_hex(&load_graph::read_cached(path).ok()?);
-    if let Ok(mut known) = DIGESTS.lock() {
+    if !racy && let Ok(mut known) = DIGESTS.lock() {
         let _unused = known.insert(path.to_path_buf(), (stamp, digest.clone()));
     }
     Some(digest)
@@ -301,7 +314,8 @@ pub(super) fn input_lines(
     Some(())
 }
 
-/// One line per file of `root` that code cannot be: its path under `prefix`, size and mtime.
+/// One line per file of `root` that code cannot be: its path under `prefix` and stamp; `None`
+/// when a stamp is racy.
 pub(super) fn data_lines(
     text: &mut String,
     root: &Path,
@@ -312,8 +326,11 @@ pub(super) fn data_lines(
         .iter()
         .filter(|rel| !is_code(rel.rsplit('/').next().unwrap_or(rel)))
         .collect();
-    let stamps = par_map(&data, |rel| source_stamp(&root.join(rel.as_str())));
-    for (rel, stamp) in data.iter().zip(stamps) {
+    let stamps = par_map(&data, |rel| stamp_of(&root.join(rel.as_str())));
+    for (rel, (stamp, racy)) in data.iter().zip(stamps) {
+        if racy {
+            return None;
+        }
         writeln!(text, "- {prefix}{rel} {stamp}").ok()?;
     }
     Some(())
@@ -333,7 +350,10 @@ mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
     use crate::resolve::rule_graph;
-    use dx_test_scratch::write;
+    use core::time::Duration;
+    use std::time::SystemTime;
+    // Fixtures are settled, so a key of them is recorded.
+    use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
@@ -349,6 +369,20 @@ mod tests {
         write(scratch.path(), "pkg/defs.bzl", "").unwrap();
         write(scratch.path(), "pkg/a.py", "x = 1\n").unwrap();
         scratch
+    }
+
+    /// Writes `text` with an mtime far in the future, so its stamp stays racy.
+    fn write_racy(root: &Path, rel: &str, text: &str) {
+        write(root, rel, text).unwrap();
+        let future = UNIX_EPOCH
+            .checked_add(Duration::from_hours(1_000_000))
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(root.join(rel))
+            .unwrap()
+            .set_modified(future)
+            .unwrap();
     }
 
     fn answers() -> FakeQuery {
@@ -396,6 +430,36 @@ mod tests {
             assert_eq!(fake.calls().len(), before + 1, "{rel} invalidates");
             assert_ne!(got.stdout, b"one\n");
         }
+    }
+
+    #[test]
+    fn a_racy_stamp_is_never_a_key() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let input = |text: &str| {
+            write_racy(root, "pkg/BUILD.bazel", text);
+            let mut lines = String::new();
+            input_lines(&mut lines, root, "", &strings(&["pkg/BUILD.bazel"])).unwrap();
+            lines
+        };
+        assert_ne!(
+            input("one\n"),
+            input("two\n"),
+            "an input is keyed by content"
+        );
+        write_racy(root, "pkg/data.txt", "one\n");
+        let data = strings(&["pkg/data.txt"]);
+        assert_eq!(data_lines(&mut String::new(), root, "", &data), None);
+        let past = SystemTime::now()
+            .checked_sub(Duration::from_hours(1))
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(root.join("pkg/data.txt"))
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+        assert_eq!(data_lines(&mut String::new(), root, "", &data), Some(()));
     }
 
     #[cfg(unix)]

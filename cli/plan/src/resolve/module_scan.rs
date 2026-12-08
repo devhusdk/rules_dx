@@ -242,7 +242,8 @@ fn file_path(path: &str) -> &str {
 mod tests {
     use super::*;
     use crate::resolve::GraphCache;
-    use dx_test_scratch::write;
+    // Fixtures are settled, so a key of them is recorded.
+    use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
 
     const ARGV: &[&str] = &["mod", "deps"];

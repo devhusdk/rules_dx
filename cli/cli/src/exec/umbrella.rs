@@ -8,6 +8,7 @@ use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
 use core::mem;
+use dx_adopt::FileSnapshot;
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_exec_core::common::{
@@ -1374,6 +1375,8 @@ fn run_umbrella(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     } = env;
     let graph_memo = MemoizedGraphQuery::new(query_runner);
     let fix_apply = request.applies();
+    // An applying run writes files mid-phase.
+    let _files = (!fix_apply).then(FileSnapshot::begin);
     let base = Base {
         actions,
         audit_today,

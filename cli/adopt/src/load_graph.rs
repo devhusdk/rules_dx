@@ -1,5 +1,6 @@
 mod creators;
 
+use crate::families::{self, Listed};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
 use alloc::sync::Arc;
@@ -2334,7 +2335,7 @@ fn value_labels<'a>(value: &'a Value, labels: &mut Vec<&'a str>, complete: &mut 
     }
 }
 
-/// Walk workspace.
+/// Walk workspace. Inside a [`crate::FileSnapshot`] the listing is taken once per root.
 ///
 /// # Errors
 ///
@@ -2345,7 +2346,18 @@ pub fn walk_workspace(
     skip: &[&str],
     mut visit: impl FnMut(&str, &str, &str) -> bool,
 ) -> Result<(), DxError> {
+    let listed = families::snapshot_walk(workspace, skip, || list_workspace(workspace, skip))?;
+    for file in listed.iter() {
+        if visit(&file.name, &file.rel, &file.dir) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn list_workspace(workspace: &Path, skip: &[&str]) -> Result<Vec<Listed>, DxError> {
     let ignores = read_bazelignore(workspace)?;
+    let mut listed = Vec::new();
     let mut dirs: Vec<String> = vec![String::new()];
     while let Some(dir) = dirs.pop() {
         let shown = if dir.is_empty() { "." } else { dir.as_str() };
@@ -2367,12 +2379,16 @@ pub fn walk_workspace(
                 if !skip.contains(&name.as_str()) && !is_ignored(&rel, &ignores) {
                     dirs.push(rel);
                 }
-            } else if visit(&name, &rel, &dir) {
-                return Ok(());
+            } else {
+                listed.push(Listed {
+                    dir: dir.clone(),
+                    name,
+                    rel,
+                });
             }
         }
     }
-    Ok(())
+    Ok(listed)
 }
 
 #[cfg(test)]

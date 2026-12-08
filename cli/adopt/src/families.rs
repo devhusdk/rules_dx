@@ -4,6 +4,7 @@ use crate::AdoptError;
 use crate::licenses;
 use crate::module_deps;
 use alloc::collections::BTreeSet;
+use alloc::rc::Rc;
 use core::cell::RefCell;
 use dx_path::state;
 use dx_process_core::capture;
@@ -38,13 +39,22 @@ impl<'src> PackageScope<'src> {
     }
 }
 
+/// One non-directory entry of a workspace walk.
+#[derive(Debug)]
+pub(crate) struct Listed {
+    pub dir: String,
+    pub name: String,
+    pub rel: String,
+}
+
 #[derive(Debug)]
 struct Snapshot {
     files: Vec<String>,
     root: PathBuf,
+    walks: Vec<(PathBuf, Vec<String>, Rc<[Listed]>)>,
 }
 
-/// File snapshot.
+/// Until dropped, takes each walk and git's file list once per root on this thread.
 #[derive(Debug)]
 pub struct FileSnapshot {
     previous: Option<Snapshot>,
@@ -73,8 +83,41 @@ impl Snapshot {
         Self {
             files: Vec::new(),
             root: PathBuf::new(),
+            walks: Vec::new(),
         }
     }
+}
+
+/// The walk of `root`, listed by `list` unless the current snapshot already holds it.
+pub(crate) fn snapshot_walk<E>(
+    root: &Path,
+    skip: &[&str],
+    list: impl FnOnce() -> Result<Vec<Listed>, E>,
+) -> Result<Rc<[Listed]>, E> {
+    let same = |walk: &&(PathBuf, Vec<String>, Rc<[Listed]>)| walk.0 == root && walk.1 == skip;
+    let held = SNAPSHOT.with(|slot| {
+        slot.borrow().as_ref().and_then(|snapshot| {
+            snapshot
+                .walks
+                .iter()
+                .find(same)
+                .map(|walk| Rc::clone(&walk.2))
+        })
+    });
+    if let Some(listed) = held {
+        return Ok(listed);
+    }
+    let listed: Rc<[Listed]> = list()?.into();
+    SNAPSHOT.with(|slot| {
+        if let Some(snapshot) = slot.borrow_mut().as_mut() {
+            snapshot.walks.push((
+                root.to_path_buf(),
+                skip.iter().map(|dir| (*dir).to_owned()).collect(),
+                Rc::clone(&listed),
+            ));
+        }
+    });
+    Ok(listed)
 }
 
 fn core_marks() -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
@@ -356,10 +399,8 @@ fn source_files(root: &Path) -> Vec<String> {
     let files = list_source_files(root);
     SNAPSHOT.with(|slot| {
         if let Some(snapshot) = slot.borrow_mut().as_mut() {
-            *snapshot = Snapshot {
-                files: files.clone(),
-                root: root.to_path_buf(),
-            };
+            snapshot.files.clone_from(&files);
+            snapshot.root = root.to_path_buf();
         }
     });
     files
@@ -452,6 +493,7 @@ fn walk(root: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::load_graph;
     use alloc::collections::BTreeMap;
     use dx_config::{config, schema};
     use dx_test_scratch::{scratch, write};
@@ -491,6 +533,30 @@ mod tests {
         assert_eq!(source_files(root.path()), ["a.py"]);
         drop(guard);
         assert_eq!(source_files(root.path()).len(), 2);
+    }
+
+    #[test]
+    fn a_snapshot_walks_each_root_once_until_it_drops() {
+        let root = scratch("dx-families-walk-").unwrap();
+        let other = scratch("dx-families-walk-other-").unwrap();
+        write(root.path(), "a/BUILD", "").unwrap();
+        write(other.path(), "c/BUILD", "").unwrap();
+        let walked = |dir: &Path| {
+            let mut rels = Vec::new();
+            load_graph::walk_workspace(dir, &[".git"], |_name, rel, _dir| {
+                rels.push(rel.to_owned());
+                false
+            })
+            .unwrap();
+            rels
+        };
+        let guard = FileSnapshot::begin();
+        assert_eq!(walked(root.path()), ["a/BUILD"]);
+        assert_eq!(walked(other.path()), ["c/BUILD"]);
+        write(root.path(), "b/BUILD", "").unwrap();
+        assert_eq!(walked(root.path()), ["a/BUILD"]);
+        drop(guard);
+        assert_eq!(walked(root.path()).len(), 2);
     }
 
     #[test]

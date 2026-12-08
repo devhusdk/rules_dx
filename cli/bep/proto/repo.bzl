@@ -1,11 +1,11 @@
-"""The build event stream protos from the pinned Bazel source."""
+"""Module extension that fetches the build event stream protos of the Bazel release in .bazelversion."""
 
-_COMMIT = "2081482a32a497d35e43fd25e0d8e68cca4db29d"
+load("//tools/bazelisk:release.bzl", "bazel_release")
 
-_FILES = {
-    "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto": "f15a652c9804e09fabf3a77919ecaf314750e547daabc7572fd0fad058174316",
-    "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto": "679135cd318b1e13b920ded15094dc80a3483bb0c34514daeaa098b5fe334375",
-}
+_PATHS = [
+    "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto",
+    "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto",
+]
 
 _BUILD = """load("@rules_proto//proto:defs.bzl", "proto_library")
 
@@ -34,16 +34,37 @@ proto_library(
 """
 
 def _build_event_stream_repo_impl(rctx):
-    for path, sha256 in _FILES.items():
+    for path, sha256 in rctx.attr.files.items():
         rctx.download(
-            url = "https://raw.githubusercontent.com/devhusdk/bazel/{}/{}".format(_COMMIT, path),
+            url = "{}/{}".format(rctx.attr.base_url, path),
             output = path,
             sha256 = sha256,
         )
     rctx.file("BUILD.bazel", _BUILD)
     return rctx.repo_metadata(reproducible = True)
 
-build_event_stream_repo = repository_rule(
+_build_event_stream_repo = repository_rule(
     implementation = _build_event_stream_repo_impl,
-    doc = "Fetch the build event stream protos of the Bazel release in .bazelversion.",
+    attrs = {
+        "base_url": attr.string(mandatory = True),
+        "files": attr.string_dict(mandatory = True),
+    },
+)
+
+def _build_event_stream_impl(mctx):
+    pin = mctx.read(Label("//:.bazelversion")).strip()
+    release = bazel_release(pin)
+    base_url = "https://raw.githubusercontent.com/{}/bazel/{}".format(release.fork, release.version)
+    files = mctx.facts.get(pin)
+    if not files:
+        files = {
+            path: mctx.download(url = "{}/{}".format(base_url, path), output = path).sha256
+            for path in _PATHS
+        }
+    _build_event_stream_repo(name = "bazel_build_event_stream", base_url = base_url, files = files)
+    return mctx.extension_metadata(reproducible = True, facts = {pin: files})
+
+build_event_stream = module_extension(
+    implementation = _build_event_stream_impl,
+    doc = "Creates the build event stream protos of the pinned Bazel release.",
 )

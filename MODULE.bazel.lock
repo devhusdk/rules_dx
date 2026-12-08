@@ -4038,6 +4038,12 @@
     }
   },
   "facts": {
+    "//cli/bep/proto:repo.bzl%build_event_stream": {
+      "devhusdk/9.4.0-dx9": {
+        "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto": "f15a652c9804e09fabf3a77919ecaf314750e547daabc7572fd0fad058174316",
+        "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto": "679135cd318b1e13b920ded15094dc80a3483bb0c34514daeaa098b5fe334375"
+      }
+    },
     "//dotnet:extensions.bzl%dotnet": {
       "dotnet-sdk/v1:10.0.403": {
         "archives": {

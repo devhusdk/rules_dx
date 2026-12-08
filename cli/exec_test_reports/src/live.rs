@@ -6,7 +6,7 @@ use alloc::collections::BTreeSet;
 use core::mem;
 use core::time::Duration;
 use dx_bep::{
-    OutputLocations, collect_test_events, complete_events, configured_test, finished_test,
+    BepError, OutputLocations, collect_test_events, complete_events, configured_test, finished_test,
 };
 use dx_exec_core::common::FsArtifacts;
 use std::fs::File;
@@ -131,7 +131,17 @@ impl<'input> LiveTests<'input> {
             return;
         }
         self.read_at = Some(now);
-        self.read();
+        if let Err(error) = self.read() {
+            self.closed = true;
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx: {}: stopped streaming test results: {error}\n",
+                    self.verb.name()
+                ),
+            );
+            return;
+        }
         if self.send(out, err).is_err() {
             self.closed = true;
             return;
@@ -156,9 +166,9 @@ impl<'input> LiveTests<'input> {
         )
     }
 
-    fn read(&mut self) {
+    fn read(&mut self) -> Result<(), BepError> {
         let Ok(mut file) = File::open(self.bep) else {
-            return;
+            return Ok(());
         };
         let have = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
         if file.metadata().is_ok_and(|meta| meta.len() < have) {
@@ -172,10 +182,10 @@ impl<'input> LiveTests<'input> {
         let start = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
         if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut self.events).is_err()
         {
-            return;
+            return Ok(());
         }
-        let (events, used) = complete_events(self.events.get(self.scanned..).unwrap_or_default());
-        self.scanned += used;
+        let (events, scanned) = complete_events(&self.events, self.scanned)?;
+        self.scanned = scanned;
         for event in &events {
             if let Some(label) = configured_test(event) {
                 self.tests.insert(label.to_owned());
@@ -188,6 +198,7 @@ impl<'input> LiveTests<'input> {
                 self.unsent.insert(label.to_owned());
             }
         }
+        Ok(())
     }
 
     fn send(&mut self, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), i32> {

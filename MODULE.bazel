@@ -494,9 +494,8 @@ single_version_override(
     version = "0.75.0",
 )
 
-build_event_stream_repo = use_repo_rule("//cli/bep/proto:repo.bzl", "build_event_stream_repo")
-
-build_event_stream_repo(name = "bazel_build_event_stream")
+build_event_stream = use_extension("//cli/bep/proto:repo.bzl", "build_event_stream")
+use_repo(build_event_stream, "bazel_build_event_stream")
 
 # floor: equals tested
 bazel_dep(name = "rules_java", version = "10.0.0")

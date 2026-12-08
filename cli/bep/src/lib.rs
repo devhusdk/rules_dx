@@ -46,6 +46,9 @@ use dx_path::label::{Label, Repo};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
+/// The most bytes a varint frame length takes.
+const MAX_VARINT_BYTES: usize = 10;
+
 /// Artifact reader.
 pub trait ArtifactReader {
     /// Read artifact.
@@ -158,6 +161,12 @@ pub enum BepError {
     #[error("unsupported artifact URI: {0}")]
     /// The bad file uri case.
     BadFileUri(dx_path::UriError),
+    #[error("frame length at byte {offset} is not a varint")]
+    /// The bad frame length case.
+    BadFrameLength {
+        /// Where the length starts in the stream.
+        offset: usize,
+    },
     #[error("empty output group: want a non-empty output group name")]
     /// The empty output group case.
     EmptyOutputGroup,
@@ -450,17 +459,28 @@ pub(crate) fn kind_tag(kind: &build_event_id::Id) -> Option<u32> {
     decode_key(&mut encoded.as_slice()).ok().map(|(tag, _)| tag)
 }
 
-/// Decodes the complete frames at the front of `bytes`, as Bazel may still be writing the rest.
+/// Decodes the complete frames of `stream` from byte `from` on, as Bazel may still be writing the rest.
 ///
-/// Returns the events and how many bytes they took; a complete frame that does not decode is
-/// skipped.
-#[must_use]
+/// Returns the events and where the last complete frame ends; a complete frame that does not
+/// decode is skipped.
+///
+/// # Errors
+///
+/// Returns an error when a frame length can never complete, as no later write can fix it.
 #[inline]
-pub fn complete_events(bytes: &[u8]) -> (Vec<BuildEvent>, usize) {
+pub fn complete_events(stream: &[u8], from: usize) -> Result<(Vec<BuildEvent>, usize), BepError> {
     let mut events = Vec::new();
-    let mut used = 0usize;
-    let mut rest = bytes;
-    while let Ok(length) = decode_varint(&mut rest) {
+    let mut end = from;
+    loop {
+        let start = stream.get(end..).unwrap_or_default();
+        let mut rest = start;
+        let Ok(length) = decode_varint(&mut rest) else {
+            // prost rejects both a length still being written and one that runs past 10 bytes.
+            if start.len() >= MAX_VARINT_BYTES {
+                return Err(BepError::BadFrameLength { offset: end });
+            }
+            break;
+        };
         let Some(body) = usize::try_from(length)
             .ok()
             .and_then(|size| rest.get(..size))
@@ -470,10 +490,11 @@ pub fn complete_events(bytes: &[u8]) -> (Vec<BuildEvent>, usize) {
         if let Ok(event) = BuildEvent::decode(body) {
             events.push(event);
         }
-        rest = rest.get(body.len()..).unwrap_or_default();
-        used = bytes.len().saturating_sub(rest.len());
+        end = end
+            .saturating_add(start.len().saturating_sub(rest.len()))
+            .saturating_add(body.len());
     }
-    (events, used)
+    Ok((events, end))
 }
 
 /// The JSON name of an event id kind, as `describe` reports it.
@@ -1629,11 +1650,55 @@ mod tests {
         let whole = encoded(
             "{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}},\"progress\":{}}",
         );
-        let (events, used) = complete_events(whole.get(..whole.len() - 1).expect("cut"));
+        let (events, used) =
+            complete_events(whole.get(..whole.len() - 1).expect("cut"), 0).expect("cut frame");
         assert_eq!(events.len(), 1);
         assert!(used > 0 && used < whole.len() - 1, "{used}");
-        let (all, all_used) = complete_events(&whole);
+        let (all, all_used) = complete_events(&whole, 0).expect("whole");
         assert_eq!((all.len(), all_used), (2, whole.len()));
+        let (rest, rest_used) = complete_events(&whole, used).expect("from the second");
+        assert_eq!((rest.len(), rest_used), (1, whole.len()));
+    }
+
+    #[test]
+    fn complete_events_wait_for_a_length_cut_mid_varint() {
+        let event = format!(
+            "{{\"id\":{{\"progress\":{{}}}},\"progress\":{{\"stdout\":\"{}\"}}}}",
+            "x".repeat(200)
+        );
+        let whole = encoded(&event);
+        assert!(whole[0] & 0x80 != 0, "the length takes two bytes");
+        let (events, used) = complete_events(&whole[..1], 0).expect("half a length");
+        assert_eq!((events.len(), used), (0, 0));
+        let (all, all_used) = complete_events(&whole, 0).expect("whole");
+        assert_eq!((all.len(), all_used), (1, whole.len()));
+        let mut stream = encoded("{\"id\":{\"started\":{}},\"started\":{}}");
+        stream.push(whole[0]);
+        let mut read = Events::new(stream.as_slice());
+        assert_eq!(
+            read.next_event().expect("read").map(|(number, _)| number),
+            Some(1)
+        );
+        assert!(read.next_event().expect("read").is_none());
+        assert_eq!(
+            read.tail,
+            Some((2, "cut off inside the frame length".to_owned()))
+        );
+    }
+
+    #[test]
+    fn complete_events_reject_a_length_past_ten_bytes() {
+        let mut stream = encoded("{\"id\":{\"started\":{}},\"started\":{}}");
+        let bad = stream.len();
+        stream.extend([0xffu8; 11]);
+        assert_eq!(
+            complete_events(&stream, 0),
+            Err(BepError::BadFrameLength { offset: bad })
+        );
+        assert_eq!(
+            complete_events(&stream[..bad + 9], 0).map(|(events, used)| (events.len(), used)),
+            Ok((1, bad))
+        );
     }
 
     #[test]

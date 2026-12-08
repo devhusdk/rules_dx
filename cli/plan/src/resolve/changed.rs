@@ -1,4 +1,6 @@
 use std::path::Path;
+use std::sync::OnceLock;
+use std::thread;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 
@@ -84,13 +86,24 @@ enum Fallback {
 
 type Extensions = BTreeMap<String, BTreeSet<String>>;
 
+type Implicit = OnceLock<Result<dx_adopt::ImplicitDependencies, dx_error::DxError>>;
+
 struct Users<'a> {
     aspect_labels: &'a [String],
     graph: &'a RuleGraph,
+    implicit: &'a Implicit,
     workspace: &'a Path,
 }
 
 impl Users<'_> {
+    fn implicit_of<'cell>(
+        cell: &'cell Implicit,
+        workspace: &Path,
+        aspect_labels: &[String],
+    ) -> &'cell Result<dx_adopt::ImplicitDependencies, dx_error::DxError> {
+        cell.get_or_init(|| dx_adopt::implicit_dependencies(workspace, aspect_labels))
+    }
+
     fn widen(
         &self,
         seeds: &[String],
@@ -101,17 +114,18 @@ impl Users<'_> {
         targets: &mut Vec<String>,
     ) {
         self.widen_toolchain(seeds, what, widened);
-        let implicit = match dx_adopt::implicit_dependencies(self.workspace, self.aspect_labels) {
-            Ok(implicit) => implicit,
-            Err(detail) => {
-                push_widened(
-                    widened,
-                    "//...".to_owned(),
-                    format!("cannot read load graph: {detail}"),
-                );
-                return;
-            }
-        };
+        let implicit =
+            match Self::implicit_of(self.implicit, self.workspace, self.aspect_labels).as_ref() {
+                Ok(found) => found,
+                Err(detail) => {
+                    push_widened(
+                        widened,
+                        "//...".to_owned(),
+                        format!("cannot read load graph: {detail}"),
+                    );
+                    return;
+                }
+            };
         if let Some(used) = reached
             .iter()
             .find(|label| implicit.global.contains(label.as_str()))
@@ -1689,13 +1703,17 @@ pub fn resolve_affected(
     candidates.sort();
     candidates.dedup();
     let mut graph = None;
+    let implicit = Implicit::new();
     if !candidates.is_empty()
         || !narrowed.is_empty()
         || update.is_some()
         || !extensions.is_empty()
         || !fixtures.is_empty()
     {
-        let loaded = RuleGraph::load(workspace, runner, startup_options)?;
+        let loaded = thread::scope(|scope| {
+            let _warm = scope.spawn(|| Users::implicit_of(&implicit, workspace, aspect_labels));
+            RuleGraph::load(workspace, runner, startup_options)
+        })?;
         loaded.require_loaded(candidates.iter().map(|entry| {
             let label = &entry.1;
             label.as_str()
@@ -1704,6 +1722,7 @@ pub fn resolve_affected(
             workspace,
             aspect_labels,
             graph: &loaded,
+            implicit: &implicit,
         };
         for entry in &edited {
             let (path, label, names) = (&entry.0, &entry.1, &entry.2);
@@ -1897,6 +1916,7 @@ pub fn resolve_affected(
             workspace,
             aspect_labels,
             graph: loaded,
+            implicit: &implicit,
         };
         users.widen_implicit_users(
             &labels,

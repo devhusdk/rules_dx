@@ -20,7 +20,11 @@ case "${1:?}" in
           moved_all=1
           sudo mkdir -p "${trash}" || moved_all=0
           same_volume=0
-          [[ ${moved_all} == 0 || "$(stat -f %d "${trash}")" != "$(stat -f %d "${apps}")" ]] || same_volume=1
+          if [[ ${moved_all} == 1 ]]; then
+            trash_volume="$(stat -f %d "${trash}")"
+            apps_volume="$(stat -f %d "${apps}")"
+            [[ ${trash_volume} != "${apps_volume}" ]] || same_volume=1
+          fi
           for app in "${apps}"/Xcode*.app; do
             [[ ! -L ${app} ]] || continue
             real="$(cd "${app}" 2> /dev/null && pwd -P)" || continue
@@ -76,7 +80,8 @@ case "${1:?}" in
     done
     settled=0
     if [[ -f ${state}/xcode.moved ]]; then
-      keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
+      developer="$(xcode-select -p)"
+      keep="$(cd "${developer}/../.." && pwd -P)"
       deadline=$((SECONDS + ${DX_XCODE_POLL_SECONDS:-30}))
       while ((SECONDS < deadline)) && kill -0 "${xcode}" 2> /dev/null; do
         listed="$("${lsregister}" -dump 2> /dev/null | awk '

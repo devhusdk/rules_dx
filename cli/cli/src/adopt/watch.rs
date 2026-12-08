@@ -794,8 +794,8 @@ mod tests {
             cwd: &Path,
             env: &[(&str, &str)],
         ) -> io::Result<ChildStatus> {
-            let busy = !test_support::slot_settles_free(&self.dir, 1);
             let marked = env.contains(&(SLOT_ENV_VAR, "1"));
+            let busy = test_support::slot_busy(&self.dir, 1, marked);
             self.busy.borrow_mut().push((busy, marked));
             self.inner.run(argv, cwd, env)
         }

@@ -17,7 +17,6 @@ rust_static_library(
     name = "greet",
     srcs = ["greet.rs"],
     edition = "2024",
-    tags = ["manual"],
     target_compatible_with = [
         "@platforms//cpu:arm64",
         "@platforms//os:macos",
@@ -30,7 +29,6 @@ apple_macos_app(
     srcs = ["main.m"],
     bundle_id = "com.example.dxconformance",
     library = ":greet",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -39,7 +37,6 @@ apple_macos_app(
     name = "lint_dirty",
     srcs = ["lint_dirty.m"],
     bundle_id = "com.example.dxconformance.lintdirty",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -48,7 +45,6 @@ apple_macos_app(
     name = "format_dirty",
     srcs = ["format_dirty.m"],
     bundle_id = "com.example.dxconformance.formatdirty",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -87,7 +83,6 @@ apple_ios_lib(
     name = "ios_greet",
     srcs = ["greet.rs"],
     platform = "//apple:ios_sim_arm64",
-    tags = ["manual"],
 )
 
 # keep
@@ -97,7 +92,6 @@ apple_ios_app(
     bundle_id = "com.example.dxconformance.ioslintdirty",
     library = ":ios_greet",
     platform = "//apple:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -108,7 +102,6 @@ apple_ios_app(
     bundle_id = "com.example.dxconformance.iosformatdirty",
     library = ":ios_greet",
     platform = "//apple:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 

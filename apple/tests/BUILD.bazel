@@ -95,7 +95,6 @@ apple_ios_app_tests(
 
 apple_ios_lib(
     name = "no_platforms",
-    tags = ["manual"],
 )
 
 failure_test(
@@ -108,7 +107,6 @@ failure_test(
 apple_ios_lib(
     name = "bad_platform",
     platform = "@apple_support//platforms:macos_arm64",
-    tags = ["manual"],
 )
 
 failure_test(
@@ -121,7 +119,6 @@ failure_test(
 apple_ios_lib(
     name = "device_x86",
     platform = "@apple_support//platforms:macos_arm64",
-    tags = ["manual"],
 )
 
 failure_test(
@@ -134,7 +131,6 @@ failure_test(
 apple_ios_lib(
     name = "device_triple_on_simulator",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     triple = "aarch64-apple-ios",
 )
 
@@ -149,7 +145,6 @@ apple_ios_lib(
     name = "simulator_sdk_on_device",
     platform = "@apple_support//platforms:ios_arm64",
     sdk = "iphonesimulator",
-    tags = ["manual"],
 )
 
 failure_test(
@@ -163,7 +158,6 @@ apple_ios_lib(
     name = "old_deployment",
     deployment = "16.0",
     platform = "@apple_support//platforms:ios_arm64",
-    tags = ["manual"],
 )
 
 failure_test(
@@ -177,7 +171,6 @@ apple_ios_lib(
     name = "new_deployment",
     deployment = "19.0",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
 )
 
 failure_test(
@@ -190,7 +183,6 @@ failure_test(
 apple_ios_lib(
     name = "old_xcode",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     xcode_version = "15.4",
 )
 
@@ -208,7 +200,6 @@ apple_ios_lib(
         "",
     ],
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
 )
 
 failure_test(
@@ -220,20 +211,17 @@ failure_test(
 
 stub_library(
     name = "share_stub",
-    tags = ["manual"],
 )
 
 write_file(
     name = "share_header",
     out = "share_api.h",
     content = ["int share_total(const char *text);"],
-    tags = ["manual"],
 )
 
 filegroup(
     name = "share_files",
     srcs = ["BUILD.bazel"],
-    tags = ["manual"],
 )
 
 apple_ios_app(
@@ -242,7 +230,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -259,7 +246,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -276,7 +262,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "one",
 )
 
@@ -310,7 +295,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -328,7 +312,6 @@ apple_ios_app(
     deployment = "17.0",
     entry = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -345,7 +328,6 @@ apple_ios_app(
     deployment = "17.0",
     entry = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
     xcode_version = "16.4",
 )
@@ -372,7 +354,6 @@ apple_ios_app(
     bundle_id = "com.example.share",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -389,7 +370,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -407,7 +387,6 @@ apple_ios_app(
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_arm64",
     provisioning_profile = "share.plist",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -425,7 +404,6 @@ apple_ios_app(
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
     provisioning_profile = "share.mobileprovision",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -443,7 +421,6 @@ apple_ios_app(
     entitlements = "Share.plist",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -460,7 +437,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
     xcode_version = "16.4",
 )
@@ -504,7 +480,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
     xcode_version = "16.2",
 )
@@ -523,7 +498,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_stub",
     platform = "@apple_support//platforms:ios_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -541,7 +515,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":share_files",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -713,13 +686,11 @@ failure_test(
 
 signing_probe(
     name = "signing_probe",
-    tags = ["manual"],
 )
 
 signing_probe_device(
     name = "signing_probe_device",
     probe = ":signing_probe",
-    tags = ["manual"],
 )
 
 adhoc_signing_test(
@@ -815,7 +786,6 @@ apple_ios_xcframework(
         "@apple_support//platforms:ios_arm64",
         "@apple_support//platforms:ios_sim_arm64",
     ],
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -835,7 +805,6 @@ apple_ios_xcframework(
         "@apple_support//platforms:ios_arm64",
         "@apple_support//platforms:ios_sim_arm64",
     ],
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -856,7 +825,6 @@ apple_ios_xcframework(
         "@apple_support//platforms:ios_sim_arm64",
         "@apple_support//platforms:ios_sim_arm64",
     ],
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -899,7 +867,6 @@ apple_ios_xcframework(
         "@apple_support//platforms:ios_sim_arm64",
         "@apple_support//platforms:ios_x86_64",
     ],
-    tags = ["manual"],
     version = "1.0",
     xcode_version = "16.4",
 )
@@ -935,18 +902,15 @@ apple_ios_xcframework(
     deployment = "17.0",
     library = ":share_stub",
     platforms = ["@apple_support//platforms:ios_arm64"],
-    tags = ["manual"],
     version = "1.0",
 )
 
 stub_archive(
     name = "share_archive",
-    tags = ["manual"],
 )
 
 stub_ios_lib(
     name = "device_share",
-    tags = ["manual"],
 )
 
 ios_lib_cell(
@@ -979,7 +943,6 @@ apple_ios_app(
     deployment = "17.0",
     library = ":device_share",
     platform = "@apple_support//platforms:ios_sim_arm64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -998,7 +961,6 @@ apple_ios_xcframework(
     deployment = "17.0",
     library = ":device_share",
     platforms = ["@apple_support//platforms:ios_sim_arm64"],
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1066,14 +1028,12 @@ apple_macos_app_tests(
 
 stub_library(
     name = "ledger_stub",
-    tags = ["manual"],
 )
 
 apple_macos_app(
     name = "macos_no_bundle_id",
     srcs = ["main.m"],
     deployment = "14.0",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1089,7 +1049,6 @@ apple_macos_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "14.0",
-    tags = ["manual"],
     version = "one",
 )
 
@@ -1105,7 +1064,6 @@ apple_macos_app(
     name = "macos_no_entry",
     bundle_id = "com.example.ledger",
     deployment = "14.0",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1120,7 +1078,6 @@ apple_macos_app(
     name = "macos_no_deployment",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1136,7 +1093,6 @@ apple_macos_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "13.0",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1152,7 +1108,6 @@ apple_macos_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "16.0",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1169,7 +1124,6 @@ apple_macos_app(
     bundle_id = "com.example.ledger",
     deployment = "14.0",
     platform = "//tools/platforms:macos_x86_64",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1186,7 +1140,6 @@ apple_macos_app(
     bundle_id = "com.example.ledger",
     deployment = "14.0",
     provisioning_profile = "main.m",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1203,7 +1156,6 @@ apple_macos_app(
     bundle_id = "com.example.ledger",
     deployment = "14.0",
     entitlements = "main.m",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1219,7 +1171,6 @@ apple_macos_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "14.0",
-    tags = ["manual"],
     version = "1.0",
     xcode_version = "15.4",
 )
@@ -1236,7 +1187,6 @@ apple_macos_app(
     bundle_id = "com.example.ledger",
     deployment = "14.0",
     library = ":ledger_stub",
-    tags = ["manual"],
     version = "1.0",
 )
 
@@ -1270,7 +1220,6 @@ apple_macos_app(
     bundle_id = "com.example.ledger",
     deployment = "14.0",
     library = ":ledger_stub",
-    tags = ["manual"],
     version = "1.0",
     xcode_version = "16.2",
 )
@@ -1285,13 +1234,11 @@ cell_failure_test(
 
 signing_probe(
     name = "macos_signing_probe",
-    tags = ["manual"],
 )
 
 signing_probe_device(
     name = "macos_signing_probe_device",
     probe = ":macos_signing_probe",
-    tags = ["manual"],
 )
 
 adhoc_signing_test(
@@ -1311,7 +1258,6 @@ apple_macos_app(
 objc_library(
     name = "parts_lib",
     srcs = ["part.m"],
-    tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -1356,7 +1302,6 @@ build_test(
 filegroup(
     name = "empty_plugin",
     srcs = [],
-    tags = ["manual"],
 )
 
 apple_macos_app(
@@ -1365,7 +1310,6 @@ apple_macos_app(
     bundle_id = "com.example.emptyplugin",
     deployment = "14.0",
     plugins = [":empty_plugin"],
-    tags = ["manual"],
     version = "1.0",
 )
 

@@ -14,7 +14,6 @@ rust_static_library(
     name = "ledger_rust",
     srcs = ["ledger.rs"],
     edition = "2021",
-    tags = ["manual"],
     target_compatible_with = _MACOS_ARM64,
 )
 
@@ -25,7 +24,6 @@ apple_macos_app(
     deployment = "14.0",
     library = ":ledger_rust",
     resources = ["entries.txt"],
-    tags = ["manual"],
     version = "2.3",
 )
 
@@ -33,7 +31,6 @@ swift_library(
     name = "desk",
     srcs = ["DeskApp.swift"],
     module_name = "desk",
-    tags = ["manual"],
     target_compatible_with = _MACOS_ARM64,
 )
 
@@ -41,7 +38,6 @@ apple_macos_app(
     name = "desk_app",
     bundle_id = "com.example.desk",
     entry = ":desk",
-    tags = ["manual"],
     version = "1.0",
 )
 

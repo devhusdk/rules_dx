@@ -13,7 +13,6 @@ rust_static_library(
     name = "core_rust",
     srcs = ["core.rs"],
     edition = "2021",
-    tags = ["manual"],
     target_compatible_with = APPLE_HOSTS,
     deps = ["//examples/shared-rust:tasks_core"],
 )
@@ -22,7 +21,6 @@ rust_binary(
     name = "core_cli",
     srcs = ["cli.rs"],
     edition = "2021",
-    tags = ["manual"],
     target_compatible_with = _MACOS_ARM64,
     deps = ["//examples/shared-rust:tasks_core"],
 )
@@ -39,7 +37,6 @@ apple_ios_xcframework(
         "@apple_support//platforms:ios_sim_arm64",
     ],
     resources = ["board.txt"],
-    tags = ["manual"],
     version = "1.0",
 )
 

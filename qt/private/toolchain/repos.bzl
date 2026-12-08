@@ -864,9 +864,9 @@ def _link_required(ctx, root):
             continue
         target = ctx.path(relative)
         if not target.exists:
-            ctx.symlink(source, relative)
+            ctx.symlink(source.realpath, relative)
         elif source.is_dir and target.is_dir and str(target.realpath).startswith(own):
-            pending.extend([relative + "/" + child.basename for child in source.readdir()])
+            pending.extend([relative + "/" + child.basename for child in source.readdir(watch = "no")])
     fail("qt: '" + str(root) + "' holds too many entries to link")
 
 def _check_module(ctx, name):

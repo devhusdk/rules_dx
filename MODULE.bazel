@@ -2870,12 +2870,14 @@ use_repo(python_interpreters, "python_interpreters")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python", dev_dependency = True)
 python.toolchain(python_version = "3.12")
-python.override(available_python_versions = [
-    "3.11.18",
-    "3.12.16",
-    "3.14.10",
-])
-use_repo(python, "pythons_hub")
+python.override(available_python_versions = ["3.12.16"])
+use_repo(python, "python_3_12", "python_3_12_aarch64-apple-darwin", "pythons_hub")
+
+inject_repo(
+    python,
+    python_3_14 = "python_3_12",
+    **{"python_3_11_aarch64-apple-darwin": "python_3_12_aarch64-apple-darwin"}
+)
 
 dx_python = use_extension("//python:extensions.bzl", "python")
 use_repo(

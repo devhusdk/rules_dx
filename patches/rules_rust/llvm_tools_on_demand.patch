@@ -65,9 +65,9 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
 -            "A label to any file in the repository holding the `rustc` component (and `llvm-tools` and " +
 +            "A label to any file in the repository holding the `rustc` component (and " +
              "`rust-mingw`) when it is not in `components`. The `rust_toolchain` declared here takes the " +
-             "compiler, its libraries and its tools from there, so one download serves every target triple. " +
-             "A repository holding `clippy` without `rustc` links that repository's libraries beside " +
-@@ -588,6 +598,7 @@ def _rust_toolchain_tools_repository_impl(ctx):
+             "compiler, its libraries and its tools from there, so one download serves every target triple."
+         ),
+@@ -544,6 +554,7 @@ def _rust_toolchain_tools_repository_impl(ctx):
      std_anchor = None if COMPONENT.rust_std in components else ctx.attr.std_anchor
      cargo_anchor = None if COMPONENT.cargo in components else ctx.attr.cargo_anchor
      clippy_anchor = None if COMPONENT.clippy in components else ctx.attr.clippy_anchor
@@ -75,7 +75,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      has_rustc = COMPONENT.rustc in components or bool(rustc_anchor)
      has_std = COMPONENT.rust_std in components or bool(std_anchor)
      has_cargo = COMPONENT.cargo in components or bool(cargo_anchor)
-@@ -719,7 +730,8 @@ def _rust_toolchain_tools_repository_impl(ctx):
+@@ -661,7 +672,8 @@ def _rust_toolchain_tools_repository_impl(ctx):
              default_edition = ctx.attr.edition,
              tools_repository = rustc_anchor.repo_name if rustc_anchor else None,
              std_repository = std_anchor.repo_name if std_anchor else None,
@@ -85,7 +85,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
              include_linker = include_linker,
              include_objcopy = include_objcopy,
              extra_rustc_flags = ctx.attr.extra_rustc_flags,
-@@ -792,7 +804,7 @@ rust_toolchain_tools_repository = repository_rule(
+@@ -734,7 +746,7 @@ rust_toolchain_tools_repository = repository_rule(
          "triple into a repository of its own, and Cargo and Clippy into repositories which only " +
          "targets running them fetch. A repository with `declare_toolchains` declares the " +
          "`rust_toolchain` and its companions, naming the others through `rustc_anchor`, " +
@@ -94,7 +94,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          "\n" +
          "A given instance of this rule should be accompanied by a toolchain_repository_proxy " +
          "invocation to declare its toolchains to Bazel; the indirection allows separating toolchain " +
-@@ -881,9 +893,9 @@ def _shared_tool_repositories(
+@@ -823,9 +835,9 @@ def _shared_tool_repositories(
      """Declare the repositories every target triple of a toolchain shares.
  
      They are `<name>__rustc`, holding the compiler, the tools which run beside
@@ -107,7 +107,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
  
      Args:
          name (str): The prefix of the repository names.
-@@ -898,7 +910,7 @@ def _shared_tool_repositories(
+@@ -840,7 +852,7 @@ def _shared_tool_repositories(
          **kwargs: Download settings for `rust_toolchain_tools_repository` (`sha256s`, `urls`, `auth`, ...).
  
      Returns:
@@ -116,7 +116,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
      """
      names = {}
      for suffix in _SHARED_REPOSITORIES:
-@@ -974,9 +986,10 @@ def rust_toolchain_repository(
+@@ -914,9 +926,10 @@ def rust_toolchain_repository(
      to contain the toolchain declaration, and registers the toolchains.
  
      The release is spread over `<name>__rustc` (the compiler, the tools beside it and the
@@ -130,7 +130,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
  
      Args:
          name (str): The name of the generated repository
-@@ -1057,6 +1070,7 @@ def rust_toolchain_repository(
+@@ -997,6 +1010,7 @@ def rust_toolchain_repository(
          rustc_anchor = shared[COMPONENT.rustc],
          cargo_anchor = shared[COMPONENT.cargo],
          clippy_anchor = shared[COMPONENT.clippy],
@@ -138,7 +138,7 @@ diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
          **_target_components(exec_triple, target_triple, shared)
      )
  
-@@ -1512,6 +1526,7 @@ def rust_repository_set(
+@@ -1452,6 +1466,7 @@ def rust_repository_set(
              rustc_anchor = shared[COMPONENT.rustc],
              cargo_anchor = shared[COMPONENT.cargo],
              clippy_anchor = shared[COMPONENT.clippy],

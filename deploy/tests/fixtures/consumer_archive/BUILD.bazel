@@ -43,7 +43,6 @@ filegroup(
 filegroup(
     name = "consumer_empty_files",
     srcs = [],
-    tags = ["manual"],
 )
 
 consumer_archive(
@@ -306,7 +305,6 @@ rust_test(
 filegroup(
     name = "stray_files",
     srcs = ["NOTICE.txt"],
-    tags = ["manual"],
 )
 
 consumer_archive(
@@ -325,7 +323,6 @@ filegroup(
         "NOTICE.txt",
         "app.rs",
     ],
-    tags = ["manual"],
 )
 
 consumer_archive(

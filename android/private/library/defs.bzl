@@ -96,8 +96,6 @@ def android_native_library(
              (", got unknown " + ", ".join(unknown) if len(unknown) > 0 else ""))
     tuples = [_TUPLES_BY_PLATFORM[label] for label in labels]
     shared, rust_kwargs = android_split_native_kwargs(kwargs)
-    proxy_shared = _sdk_kwargs(shared)
-    proxy_shared["tags"] = sorted({tag: True for tag in shared.get("tags", []) + ["manual"]}.keys())
     if len(rust_srcs) == 1:
         rust_kwargs["crate_root"] = rust_srcs[0]
     rust_kwargs["deps"] = rust_kwargs.get("deps", []) + [":" + name + "_cc"]
@@ -136,7 +134,7 @@ def android_native_library(
             tuple = tuple,
             api_level = api_level,
             visibility = visibility,
-            **proxy_shared
+            **_sdk_kwargs(shared)
         )
     native.filegroup(
         name = name,

@@ -218,26 +218,22 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
                 binary = binary,
                 platform = label,
                 read_main_class = not main_class,
-                tags = ["manual"],
             )
             pkg_files(
                 name = name + "_files" + suffix,
                 srcs = [name + "_jars" + suffix],
                 prefix = "/app/lib",
                 strip_prefix = strip_prefix.files_only(),
-                tags = ["manual"],
             )
             pkg_tar(
                 name = name + "_layer" + suffix,
                 srcs = [name + "_files" + suffix],
-                tags = ["manual"],
             )
         else:
             _for_platform(
                 name = name + "_binary" + suffix,
                 binary = binary,
                 platform = label,
-                tags = ["manual"],
             )
             pkg_tar(
                 name = name + "_layer" + suffix,
@@ -245,7 +241,6 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
                 include_runfiles = True,
                 mode = "0755",
                 package_dir = "/app",
-                tags = ["manual"],
             )
         layers = [name + "_layer" + suffix]
         if runtime:
@@ -257,12 +252,10 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["@rules_dx
                 include = layout["include"],
                 prefix = "/opt/" + base,
                 strip_prefix = layout["strip"],
-                tags = ["manual"],
             )
             pkg_tar(
                 name = name + "_runtime" + suffix,
                 srcs = [name + "_runtime_files" + suffix],
-                tags = ["manual"],
             )
             layers = [name + "_runtime" + suffix] + layers
         image = name if single else name + "_image" + suffix

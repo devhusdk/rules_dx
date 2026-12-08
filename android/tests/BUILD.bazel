@@ -88,6 +88,7 @@ keystore_properties_test(
 android_rust_apk(
     name = "bad_app_id",
     app_id = "app",
+    tags = ["manual"],
     deps = [],
 )
 
@@ -102,6 +103,7 @@ android_rust_apk(
     name = "bad_abi",
     app_id = "com.example.app",
     platforms = ["//android:mips"],
+    tags = ["manual"],
     deps = [],
 )
 
@@ -123,6 +125,7 @@ android_rust_apk(
     name = "bad_api",
     api_level = 29,
     app_id = "com.example.app",
+    tags = ["manual"],
     deps = [],
 )
 
@@ -136,6 +139,7 @@ failure_test(
 android_rust_apk(
     name = "bad_version",
     app_id = "com.example.app",
+    tags = ["manual"],
     version_code = 0,
     deps = [],
 )
@@ -151,6 +155,7 @@ android_rust_apk(
     name = "bad_abis",
     app_id = "com.example.app",
     platforms = [],
+    tags = ["manual"],
     deps = [],
 )
 
@@ -161,6 +166,7 @@ android_rust_apk(
         "//android:x86_64",
         "//android:x86_64",
     ],
+    tags = ["manual"],
     deps = [],
 )
 
@@ -182,6 +188,7 @@ android_rust_apk(
     name = "bad_activity",
     activity = "",
     app_id = "com.example.app",
+    tags = ["manual"],
     deps = [],
 )
 

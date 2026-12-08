@@ -29,6 +29,7 @@ alias(
 
 def _hub_impl(rctx):
     rctx.file("BUILD.bazel", hub_build(rctx.attr.names))
+    return rctx.repo_metadata(reproducible = True)
 
 perl_toolchain_hub = repository_rule(
     implementation = _hub_impl,

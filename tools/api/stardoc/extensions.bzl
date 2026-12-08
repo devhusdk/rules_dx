@@ -18,6 +18,7 @@ def _stardoc_output_proto_repo_impl(rctx):
         sha256 = rctx.attr.sha256,
     )
     rctx.file("BUILD.bazel", _BUILD)
+    return rctx.repo_metadata(reproducible = True)
 
 _stardoc_output_proto_repo = repository_rule(
     implementation = _stardoc_output_proto_repo_impl,

@@ -1,11 +1,12 @@
 """Splits and pairs debug info with a binary."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("//core:native_coverage.bzl", "dx_toolchain_tool")
 
 def _split_impl(ctx):
     cc_toolchain = find_cc_toolchain(ctx, mandatory = False)
-    objcopy = dx_toolchain_tool(cc_toolchain, "llvm-objcopy") or ctx.executable._llvm_objcopy
+    toolchain_objcopy = dx_toolchain_tool(cc_toolchain, "llvm-objcopy")
+    objcopy = toolchain_objcopy or ctx.executable._llvm_objcopy
     stripped = ctx.actions.declare_file(ctx.label.name)
     debug = ctx.actions.declare_file(ctx.label.name + ".debug")
     manifest = ctx.actions.declare_file(ctx.label.name + ".symbols.json")
@@ -28,6 +29,7 @@ def _split_impl(ctx):
         tools = [objcopy],
         outputs = [stripped, debug, manifest],
         mnemonic = "DxSplitDebugInfo",
+        toolchain = CC_TOOLCHAIN_TYPE if toolchain_objcopy else None,
         progress_message = "Splitting debug info of %{label}",
     )
     return [

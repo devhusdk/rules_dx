@@ -14,6 +14,7 @@ def _unicode_compile_impl(ctx):
         outputs = [out],
         env = {"LANG": toolchain.locale, "LOCPATH": "/dx-no-such-locale-dir"},
         mnemonic = "DxHaskellUnicode",
+        toolchain = _HASKELL_TOOLCHAIN,
         progress_message = "Compiling Unicode source without a host locale",
     )
     return [DefaultInfo(files = depset([out]))]

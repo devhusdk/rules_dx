@@ -73,6 +73,7 @@ def _archive_tree_impl(ctx):
         arguments = [bsdtar.path, archive.path, tree.path],
         command = "set -eu; mkdir -p \"$3\"; \"$1\" -xf \"$2\" -C \"$3\"",
         mnemonic = "ExtractPrebuiltRuntimes",
+        toolchain = _TAR_TOOLCHAIN_TYPE,
     )
     return [DefaultInfo(files = depset([tree]))]
 

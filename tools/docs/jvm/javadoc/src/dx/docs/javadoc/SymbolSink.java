@@ -1,5 +1,6 @@
 package dx.docs.javadoc;
 
+import com.google.common.collect.ImmutableMap;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.util.DocTrees;
 import com.sun.source.util.TreePath;
@@ -25,7 +26,7 @@ final class SymbolSink {
   private final SymbolDetails details;
 
   /** The srcs manifest: absolute source path to the path the record names. */
-  private final Map<Path, String> files;
+  private final ImmutableMap<Path, String> files;
 
   /** Where problems are reported. */
   private final Reporter reporter;
@@ -46,7 +47,7 @@ final class SymbolSink {
     this.trees = trees;
     this.docs = docs;
     this.details = details;
-    this.files = files;
+    this.files = ImmutableMap.copyOf(files);
     this.reporter = reporter;
   }
 

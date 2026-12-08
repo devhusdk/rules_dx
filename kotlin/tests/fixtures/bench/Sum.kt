@@ -6,7 +6,7 @@ import org.openjdk.jmh.annotations.Benchmark
 open class Sum {
     /** Sum. */
     @Benchmark
-    open fun sum(): Long {
+    open fun total(): Long {
         var total = 0L
         for (i in 0 until COUNT) {
             total += i

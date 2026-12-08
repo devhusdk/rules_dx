@@ -16,7 +16,7 @@ class ClasspathTest {
 
     /** Owned classes come from the grades jar. */
     @Test
-    fun ownedClassesComeFromTheGradesJar() {
+    fun ownedClassesComeFromGradesJar() {
         assertTrue(jarOf(Student::class.java).fileName.toString().startsWith("grades_upstream"))
         assertEquals(jarOf(Student::class.java), jarOf(GradeReader::class.java))
         assertEquals(jarOf(Student::class.java), jarOf(BuildInfo::class.java))
@@ -24,7 +24,7 @@ class ClasspathTest {
 
     /** Dependency classes come from their own jars. */
     @Test
-    fun dependencyClassesComeFromTheirOwnJars() {
+    fun dependencyClassesHaveOwnJars() {
         assertNotEquals(jarOf(Student::class.java), jarOf(JsonParser::class.java))
         assertNotEquals(jarOf(Student::class.java), jarOf(ImmutableList::class.java))
         assertTrue(jarOf(JsonParser::class.java).fileName.toString().contains("gson"))

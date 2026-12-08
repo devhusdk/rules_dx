@@ -4,5 +4,5 @@ package solo
 /** Pure. */
 object Pure {
     /** Pure. */
-    fun pure(name: String): String = "hello " + name
+    fun greeting(name: String): String = "hello " + name
 }

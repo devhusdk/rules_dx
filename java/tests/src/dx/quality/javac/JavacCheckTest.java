@@ -44,7 +44,7 @@ public final class JavacCheckTest {
         () -> errorProneDataflowCheck(dir),
         JavacCheckTest::errorProneConfigAccountsForEveryCheck,
         () -> errorProneBeforeConsumerProcessors(dir));
-    System.out.println("ok");
+    CheckTestSupport.ok();
   }
 
   private static void strictFlags(final Path dir) throws IOException {

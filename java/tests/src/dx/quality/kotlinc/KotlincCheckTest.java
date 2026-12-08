@@ -34,7 +34,7 @@ public final class KotlincCheckTest {
         () -> werror(dir),
         () -> javaSource(dir),
         () -> friend(dir));
-    System.out.println("ok");
+    CheckTestSupport.ok();
   }
 
   private static String check(final List<String> request) throws IOException {

@@ -13,10 +13,10 @@ java_test(
     args = [
         "execute",
         "--select-class",
-        "hello.HelloJupiterTest",
+        "tests.fixtures.junit.HelloJupiterTest",
     ],
     main_class = "org.junit.platform.console.ConsoleLauncher",
-    test_class = "hello.HelloJupiterTest",
+    test_class = "tests.fixtures.junit.HelloJupiterTest",
     use_testrunner = False,
     runtime_deps = [
         "@maven//:org_junit_jupiter_junit_jupiter_engine",

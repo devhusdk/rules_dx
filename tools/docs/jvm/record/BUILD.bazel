@@ -35,6 +35,7 @@ java_test(
     ],
     deps = [
         ":api_record_writer",
+        "@maven//:com_google_guava_guava",
         "@maven//:org_junit_jupiter_junit_jupiter_api",
     ],
 )

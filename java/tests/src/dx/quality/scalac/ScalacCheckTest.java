@@ -52,7 +52,7 @@ public final class ScalacCheckTest {
         () -> analyzerKeyIsAccepted(dir),
         ScalacCheckTest::directOptionsPairJarsWithTargets,
         () -> directWithoutAnalyzerFails(dir));
-    System.out.println("ok");
+    CheckTestSupport.ok();
   }
 
   private static String check(final List<String> request) throws IOException {

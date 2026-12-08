@@ -1,5 +1,6 @@
 package dx.docs.javadoc;
 
+import com.google.common.collect.ImmutableSet;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,7 +39,7 @@ final class Modifiers {
       List.of(PUBLIC, PROTECTED, STATIC, FINAL, "transient", "volatile");
 
   /** The modifiers an interface member has without writing them. */
-  private static final Set<String> IMPLICIT = Set.of(PUBLIC, ABSTRACT);
+  private static final ImmutableSet<String> IMPLICIT = ImmutableSet.of(PUBLIC, ABSTRACT);
 
   private Modifiers() {}
 

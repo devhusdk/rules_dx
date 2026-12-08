@@ -3,6 +3,6 @@ package greet
 
 /** Helper. */
 object Helper {
-    /** Suffix. */
-    fun suffix(): String = " world"
+    /** The suffix. */
+    const val SUFFIX = " world"
 }

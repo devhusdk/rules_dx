@@ -9,6 +9,6 @@ class PureTest {
     /** Test pure. */
     @Test
     fun testPure() {
-        assertEquals("hello world", Pure.pure("world"))
+        assertEquals("hello world", Pure.greeting("world"))
     }
 }

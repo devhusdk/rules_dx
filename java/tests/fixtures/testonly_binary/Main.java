@@ -1,4 +1,9 @@
-package testonly;
+package testonly_binary;
+
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 
 /** The Main fixture. */
 public final class Main {
@@ -6,6 +11,12 @@ public final class Main {
 
   /** Runs the program. */
   public static void main(String[] args) {
-    System.out.println(Lib.name());
+    try (PrintStream out =
+        new PrintStream(
+            new FileOutputStream(FileDescriptor.out),
+            /* autoFlush= */ true,
+            StandardCharsets.UTF_8)) {
+      out.println(Lib.name());
+    }
   }
 }

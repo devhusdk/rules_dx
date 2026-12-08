@@ -1,4 +1,4 @@
-package testonly;
+package testonly_binary;
 
 /** The Lib fixture. */
 public final class Lib {

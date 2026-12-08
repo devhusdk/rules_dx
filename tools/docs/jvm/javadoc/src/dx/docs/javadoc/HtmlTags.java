@@ -1,16 +1,16 @@
 package dx.docs.javadoc;
 
+import com.google.common.collect.ImmutableMap;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 
 /** Writes the Markdown for the HTML tags of a comment. */
 final class HtmlTags {
   /** The Markdown mark of each emphasis tag. */
-  private static final Map<String, String> EMPHASIS =
-      Map.of("em", "*", "i", "*", "strong", "**", "b", "**");
+  private static final ImmutableMap<String, String> EMPHASIS =
+      ImmutableMap.of("em", "*", "i", "*", "strong", "**", "b", "**");
 
   /** Where the Markdown goes. */
   private final MarkdownBuffer buffer;

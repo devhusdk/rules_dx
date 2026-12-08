@@ -2,8 +2,9 @@
 // JUnit 6 adds native Kotlin `suspend` support; the `suspend` shape needs
 // kotlinx-coroutines-core plus kotlin-reflect on the classpath and stays a
 // documented capability, not fixture-proven here.
-package hello
+package junit
 
+import hello.Hello
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -12,6 +13,6 @@ class HelloJupiterTest {
     /** Test hello. */
     @Test
     fun testHello() {
-        assertEquals("hello world", Hello.hello("world"))
+        assertEquals("hello world", Hello.greeting("world"))
     }
 }

@@ -1,6 +1,9 @@
 package dx.quality.checktest;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -208,5 +211,16 @@ public final class CheckTestSupport {
       zip.closeEntry();
     }
     return jar;
+  }
+
+  /** Prints the success marker on standard output. */
+  public static void ok() {
+    try (PrintStream out =
+        new PrintStream(
+            new FileOutputStream(FileDescriptor.out),
+            /* autoFlush= */ true,
+            StandardCharsets.UTF_8)) {
+      out.println("ok");
+    }
   }
 }

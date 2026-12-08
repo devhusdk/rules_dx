@@ -3,6 +3,7 @@ package dx.docs.jvm;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.common.collect.ImmutableList;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,8 +28,8 @@ class ApiRecordWriterTest {
   private static final String QUALIFIED = "a.X";
 
   /** The keys a symbol leaves out when it has no such part. */
-  private static final List<String> OPTIONAL_KEYS =
-      List.of("overload", "returns", "params", "member_of", "implements");
+  private static final ImmutableList<String> OPTIONAL_KEYS =
+      ImmutableList.of("overload", "returns", "params", "member_of", "implements");
 
   private static ApiRecordWriter.Symbol type(final String qualified, final String doc) {
     return ApiRecordWriter.Symbol.builder(qualified, "class", "class X", doc, "a/X.java", 3)

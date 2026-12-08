@@ -104,7 +104,20 @@ real_source_target(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+    starlark_srcs = [
+        "BUILD.bazel",
+        "acquire.bzl",
+        "corpus_tests.bzl",
+        "extension.bzl",
+        "hub.bzl",
+        "hub_render.bzl",
+        "metadata_tests.bzl",
+        "ocaml_duniverse.bzl",
+        "platforms.bzl",
+        "platforms_tests.bzl",
+        "repos.bzl",
+        "tool_repo.bzl",
+    ],
     tags = ["corpus"],
     visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
 )

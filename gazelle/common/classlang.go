@@ -26,6 +26,7 @@ type ClassLangSpec struct {
 	External       string
 	Tests          *TestSpec
 	TestMergeable  []string
+	API            *ClassAPISpec
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -89,6 +90,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if s.PackageIDs {
 		spec.QualifiedIDs = func(path string) []string { return JVMQualifiedIDs(path, s.ParsePackage, identity) }
+	}
+	if s.API != nil {
+		spec.API = s.API.spec(s.PackageIDs, identity)
 	}
 	return spec
 }

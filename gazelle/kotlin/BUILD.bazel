@@ -10,6 +10,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "kotlin",
     srcs = [
+        "api.go",
         "doc.go",
         "lang.go",
         "parser.go",
@@ -104,6 +105,7 @@ rust_test(
 go_test(
     name = "kotlin_test",
     srcs = [
+        "api_test.go",
         "lang_test.go",
         "parser_test.go",
     ],
@@ -124,6 +126,8 @@ real_source_target(
         "testdata/android_keep/README.md",
         "testdata/compile_external/README.md",
         "testdata/entries/README.md",
+        "testdata/exposed_api/README.md",
+        "testdata/exposed_api_partial/README.md",
         "testdata/member_import/README.md",
         "testdata/merge/README.md",
         "testdata/source_only/README.md",

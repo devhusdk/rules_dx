@@ -1,0 +1,8 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "lib",
+    srcs = ["Api.kt"],
+    visibility = ["//visibility:public"],
+    deps = ["//third_party:multimap"],
+)

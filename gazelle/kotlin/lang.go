@@ -33,6 +33,7 @@ func NewLanguage() language.Language {
 		Candidates:     common.JVMCandidates,
 		Variant:        common.AndroidVariant("android_kotlin_library"),
 		External:       "maven",
+		API:            APISpec,
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			Name: TestTargetName,

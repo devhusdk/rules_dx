@@ -74,6 +74,7 @@ type SingleLangSpec struct {
 	IsIndexSource func(name string) bool
 	Directives    []string
 	External      string
+	API           *APISpec
 	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
@@ -83,6 +84,8 @@ type SingleLang struct {
 	errors    []GenerationError
 	ignores   []*IgnoreEntry
 	generated GeneratedRels
+	exposed   exposedAPI
+	uses      map[string]map[string]map[string]bool
 }
 
 func NewSingleLang(spec SingleLangSpec) *SingleLang { return &SingleLang{spec: spec} }
@@ -91,6 +94,8 @@ func (l *SingleLang) Before(context.Context) {
 	l.errors = nil
 	l.ignores = nil
 	l.generated = GeneratedRels{}
+	l.exposed = nil
+	l.uses = nil
 	Errors.Reset()
 }
 
@@ -214,8 +219,16 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			}
 			add(imp)
 		}
-		if l.spec.QualifiedIDs != nil && f != nil {
-			for _, id := range l.spec.QualifiedIDs(filepath.Join(filepath.Dir(f.Path), src)) {
+		if f == nil {
+			continue
+		}
+		path := filepath.Join(filepath.Dir(f.Path), src)
+		if l.spec.API != nil {
+			for _, id := range l.indexSource(path) {
+				add(id)
+			}
+		} else if l.spec.QualifiedIDs != nil {
+			for _, id := range l.spec.QualifiedIDs(path) {
 				add(id)
 			}
 		}
@@ -265,7 +278,18 @@ func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
-	ResolveSingle(c, ix, r, raw, from, l.ResolveSpecFor(c, r, from))
+	spec := l.ResolveSpecFor(c, r, from)
+	if names, ok := UnwrapImportSet(raw); ok && r.Kind() == spec.WantKind {
+		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
+			optional := make(map[string]bool, len(extra))
+			for _, name := range extra {
+				optional[name] = true
+			}
+			spec.Optional = func(name string) bool { return optional[name] }
+			raw = WrapImportSet(append(slices.Clone(names), extra...))
+		}
+	}
+	ResolveSingle(c, ix, r, raw, from, spec)
 }
 
 func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.Label) ResolveSpec {

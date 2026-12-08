@@ -118,7 +118,9 @@ object Cli {
                 OK
             }
 
-            else -> show(students, operands[0], out, err)
+            else -> {
+                show(students, operands[0], out, err)
+            }
         }
 
     private fun describe(student: Student): String {

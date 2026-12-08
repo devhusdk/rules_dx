@@ -7,6 +7,6 @@ import org.junit.Test
 class InferredTest {
     @Test
     fun testHello() {
-        assertEquals("hello world", Hello.hello("world"))
+        assertEquals("hello world", Hello.greeting("world"))
     }
 }

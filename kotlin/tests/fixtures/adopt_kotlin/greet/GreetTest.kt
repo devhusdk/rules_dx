@@ -11,13 +11,13 @@ class GreetTest {
     /** Test greet. */
     @Test
     fun testGreet() {
-        assertEquals("hello world", Greet.greet("world"))
+        assertEquals("hello world", Greet.greeting("world"))
     }
 
     /** Test suffix. */
     @Test
     fun testSuffix() {
-        assertEquals(" world", Helper.suffix())
+        assertEquals(" world", Helper.SUFFIX)
     }
 
     /** Test guava join. */

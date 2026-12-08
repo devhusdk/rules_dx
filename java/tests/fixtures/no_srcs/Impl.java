@@ -1,5 +1,5 @@
 // Seed Java library behind an exports-only java_library.
-package nosrcs;
+package no_srcs;
 
 /** The Impl fixture. */
 public final class Impl {

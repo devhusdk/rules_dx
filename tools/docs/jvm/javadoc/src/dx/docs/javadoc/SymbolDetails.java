@@ -1,9 +1,9 @@
 package dx.docs.javadoc;
 
+import com.google.common.collect.ImmutableSet;
 import dx.docs.jvm.ApiRecordWriter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
@@ -16,8 +16,8 @@ import javax.lang.model.type.TypeMirror;
 /** Collects what the record says about one declaration besides its signature. */
 final class SymbolDetails {
   /** The supertypes every class has without writing them. */
-  private static final Set<String> IMPLICIT_SUPERS =
-      Set.of("java.lang.Object", "java.lang.Enum", "java.lang.Record");
+  private static final ImmutableSet<String> IMPLICIT_SUPERS =
+      ImmutableSet.of("java.lang.Object", "java.lang.Enum", "java.lang.Record");
 
   /** The printer for types and symbol keys. */
   private final Names names;

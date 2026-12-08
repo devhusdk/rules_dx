@@ -15,7 +15,7 @@ java_binary(
     name = "testonly_main",
     testonly = True,
     srcs = ["Main.java"],
-    main_class = "testonly.Main",
+    main_class = "testonly_binary.Main",
     deps = [":lib"],
 )
 

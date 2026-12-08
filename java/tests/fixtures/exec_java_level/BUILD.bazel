@@ -8,13 +8,13 @@ package(default_visibility = ["//:__subpackages__"])
 java_binary(
     name = "probe",
     srcs = ["Probe.java"],
-    main_class = "execlevel.Probe",
+    main_class = "exec_java_level.Probe",
 )
 
 java_binary(
     name = "exec_probe",
     srcs = ["Probe.java"],
-    main_class = "execlevel.Probe",
+    main_class = "exec_java_level.Probe",
     tags = ["manual"],
 )
 

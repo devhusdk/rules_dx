@@ -35,7 +35,7 @@ final class Signatures {
   /* default */ String type(final TypeElement element) {
     final ElementKind kind = Model.kindOf(element);
     final StringBuilder out = new StringBuilder(AnnotationText.documented(element));
-    out.append(Modifiers.render(element, Modifiers.allowedForType(kind), false));
+    out.append(Modifiers.render(element, Modifiers.allowedForType(kind), /* inInterface= */ false));
     out.append(Kinds.keyword(kind)).append(' ').append(Model.simpleName(element));
     out.append(names.typeParameters(element.getTypeParameters()));
     if (kind == ElementKind.CLASS) {
@@ -52,7 +52,7 @@ final class Signatures {
       return "";
     }
     final String printed = names.type(element.getSuperclass());
-    return OBJECT.equals(printed) ? "" : EXTENDS + printed;
+    return printed.equals(OBJECT) ? "" : EXTENDS + printed;
   }
 
   private String interfacesClause(final TypeElement element, final boolean face) {

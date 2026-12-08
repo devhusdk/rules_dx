@@ -4,5 +4,5 @@ package hello
 /** Hello. */
 object Hello {
     /** Hello. */
-    fun hello(name: String): String = "hello " + name
+    fun greeting(name: String): String = "hello " + name
 }

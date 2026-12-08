@@ -1,5 +1,6 @@
 package dx.docs.javadoc;
 
+import com.google.common.collect.ImmutableList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -122,12 +123,12 @@ final class Names {
   }
 
   /** The overload list of a constructor or method. */
-  /* default */ List<String> overload(final ExecutableElement executable) {
-    final List<String> out = new ArrayList<>();
+  /* default */ ImmutableList<String> overload(final ExecutableElement executable) {
+    final ImmutableList.Builder<String> out = ImmutableList.builder();
     for (final VariableElement parameter : executable.getParameters()) {
       out.add(erasedSimple(parameter.asType()));
     }
-    return out;
+    return out.build();
   }
 
   /** The qualified name of a symbol, without any overload list. */

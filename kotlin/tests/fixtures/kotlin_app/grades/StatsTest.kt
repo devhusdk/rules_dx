@@ -6,41 +6,48 @@ import org.junit.Test
 
 /** Stats test. */
 class StatsTest {
-    private val ada = Student("ada", listOf(95, 88, 92))
-    private val bo = Student("bo", listOf(72, 65, 80))
-    private val cy = Student("cy", listOf(100, 100, 90))
+    private val ada = student("ada 95 88 92")
+    private val bo = student("bo 72 65 80")
+    private val cy = student("cy 100 100 90")
+
+    private fun student(line: String): Student {
+        val words = line.split(' ')
+        return Student(words[0], words.drop(1).map { it.toInt() })
+    }
+
+    private fun num(text: String): Int = text.toInt()
 
     /** Averages round half up in tenths. */
     @Test
     fun averagesRoundHalfUpInTenths() {
-        assertEquals(917, ada.averageTenths())
-        assertEquals(723, bo.averageTenths())
-        assertEquals(967, cy.averageTenths())
-        assertEquals(5, Student("x", listOf(0, 1)).averageTenths())
+        assertEquals(num("917"), ada.averageTenths())
+        assertEquals(num("723"), bo.averageTenths())
+        assertEquals(num("967"), cy.averageTenths())
+        assertEquals(num("5"), student("x 0 1").averageTenths())
     }
 
     /** Formats tenths. */
     @Test
     fun formatsTenths() {
-        assertEquals("91.7", Stats.tenths(917))
-        assertEquals("100.0", Stats.tenths(1000))
-        assertEquals("0.5", Stats.tenths(5))
+        assertEquals("91.7", Stats.tenths(num("917")))
+        assertEquals("100.0", Stats.tenths(num("1000")))
+        assertEquals("0.5", Stats.tenths(num("5")))
     }
 
     /** Letters follow the boundaries. */
     @Test
     fun lettersFollowTheBoundaries() {
-        assertEquals('A', Stats.letter(900))
-        assertEquals('B', Stats.letter(899))
-        assertEquals('C', Stats.letter(700))
-        assertEquals('D', Stats.letter(600))
-        assertEquals('F', Stats.letter(599))
+        assertEquals('A', Stats.letter(num("900")))
+        assertEquals('B', Stats.letter(num("899")))
+        assertEquals('C', Stats.letter(num("700")))
+        assertEquals('D', Stats.letter(num("600")))
+        assertEquals('F', Stats.letter(num("599")))
     }
 
     /** Ranks best first and breaks ties by name. */
     @Test
-    fun ranksBestFirstAndBreaksTiesByName() {
-        val twin = Student("aa", listOf(100, 100, 90))
+    fun ranksBestFirstTiesByName() {
+        val twin = student("aa 100 100 90")
         assertEquals(
             listOf("aa", "cy", "ada", "bo"),
             Stats.ranked(listOf(bo, ada, cy, twin)).map { it.name },

@@ -35,7 +35,7 @@ final class AnnotationText {
   private static boolean isDocumented(final AnnotationMirror mirror) {
     for (final AnnotationMirror meta :
         AnnotationFacts.annotationsOf(AnnotationFacts.typeOf(mirror))) {
-      if (DOCUMENTED_NAME.equals(Model.qualifiedName((TypeElement) AnnotationFacts.typeOf(meta)))) {
+      if (Model.qualifiedName((TypeElement) AnnotationFacts.typeOf(meta)).equals(DOCUMENTED_NAME)) {
         return true;
       }
     }
@@ -62,7 +62,7 @@ final class AnnotationText {
       final ExecutableElement member, final AnnotationValue held, final boolean only) {
     final String name = Model.simpleName(member);
     final String value = valueText(AnnotationFacts.valueOf(held));
-    return only && VALUE_NAME.equals(name) ? value : name + "=" + value;
+    return only && name.equals(VALUE_NAME) ? value : name + "=" + value;
   }
 
   private static String valueText(final Object value) {

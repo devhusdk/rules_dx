@@ -1,6 +1,6 @@
 package dx.docs.javadoc;
 
-import java.util.List;
+import com.google.common.collect.ImmutableList;
 
 /**
  * What identifies one record entry.
@@ -10,4 +10,5 @@ import java.util.List;
  * @param overload the overload list, or null
  * @param signature the declaration as shown
  */
-record SymbolHeader(String kind, String qualified, List<String> overload, String signature) {}
+record SymbolHeader(
+    String kind, String qualified, ImmutableList<String> overload, String signature) {}

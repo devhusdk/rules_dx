@@ -62,6 +62,6 @@ final class Model {
 
   /** Whether a kind is the record kind. */
   /* default */ static boolean isRecord(final ElementKind kind) {
-    return RECORD.equals(kind.name());
+    return kind.name().equals(RECORD);
   }
 }

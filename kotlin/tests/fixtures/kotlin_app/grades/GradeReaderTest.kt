@@ -15,69 +15,44 @@ class GradeReaderTest {
 
     /** Bundled resource is loaded from the library. */
     @Test
-    fun bundledResourceIsLoadedFromTheLibrary() {
+    fun bundledResourceIsLoaded() {
         val students = GradeReader.bundled()
         assertEquals(listOf("ada", "bo", "cy"), students.map { it.name })
-        assertEquals(listOf(95, 88, 92), students[0].scores)
+        assertEquals("95 88 92", students[0].scores.joinToString(" "))
     }
 
     /** Reads one student. */
     @Test
     fun readsOneStudent() {
-        val students = GradeReader.read(StringReader(one))
-        assertEquals(Student("ada", listOf(90, 80)), students.single())
-        assertEquals(850, students.single().averageTenths())
+        val student = GradeReader.read(StringReader(one)).single()
+        assertEquals("ada", student.name)
+        assertEquals("90 80", student.scores.joinToString(" "))
+        assertEquals("850", student.averageTenths().toString())
+        assertEquals("2", BuildInfo.SCHEMA.toString())
     }
 
-    /** Generated build info carries the schema file. */
+    /** Rejects scores outside 0 to 100 or not whole. */
     @Test
-    fun generatedBuildInfoCarriesTheSchemaFile() {
-        assertEquals(2, BuildInfo.SCHEMA)
-    }
-
-    /** Rejects score above max. */
-    @Test
-    fun rejectsScoreAboveMax() {
-        assertEquals(
-            "score must be a whole number from 0 to 100",
-            message(one.replace("90", "101")),
-        )
-    }
-
-    /** Rejects negative score. */
-    @Test
-    fun rejectsNegativeScore() {
-        assertEquals(
-            "score must be a whole number from 0 to 100",
-            message(one.replace("90", "-1")),
-        )
-    }
-
-    /** Rejects fractional score. */
-    @Test
-    fun rejectsFractionalScore() {
-        assertEquals(
-            "score must be a whole number from 0 to 100",
-            message(one.replace("90", "90.5")),
-        )
-    }
-
-    /** Rejects wrong type. */
-    @Test
-    fun rejectsWrongType() {
+    fun rejectsBadScores() {
+        for (bad in listOf("101", "-1", "90.5")) {
+            assertEquals(
+                bad,
+                "score must be a whole number from 0 to 100",
+                message(one.replace("90", bad)),
+            )
+        }
         assertEquals("score must be a number", message(one.replace("90", "\"90\"")))
-    }
-
-    /** Rejects empty scores. */
-    @Test
-    fun rejectsEmptyScores() {
         assertEquals("scores must not be empty", message("""[{"name":"ada","scores":[]}]"""))
+        assertEquals("scores must be an array", message("""[{"name":"ada","scores":{}}]"""))
     }
 
-    /** Rejects non array. */
+    /** Rejects documents with the wrong shape. */
     @Test
-    fun rejectsNonArray() {
+    fun rejectsWrongShapes() {
         assertEquals("grade file must hold an array", message("{}"))
+        assertEquals("name must be a string", message("""[{"name":3,"scores":[1]}]"""))
+        assertEquals("student must be an object", message("[1]"))
+        assertEquals("grade file is not valid JSON", message("[{\"name\": "))
     }
 
     /** Missing resource is reported. */
@@ -90,21 +65,9 @@ class GradeReaderTest {
         assertEquals("missing resource /grades/absent.json", e.message)
     }
 
-    /** Rejects non string name. */
+    /** Rejects json that only a lenient parser accepts. */
     @Test
-    fun rejectsNonStringName() {
-        assertEquals("name must be a string", message("""[{"name":3,"scores":[1]}]"""))
-    }
-
-    /** Rejects scores that are not an array. */
-    @Test
-    fun rejectsScoresThatAreNotAnArray() {
-        assertEquals("scores must be an array", message("""[{"name":"ada","scores":{}}]"""))
-    }
-
-    /** Rejects json that only alenient parser accepts. */
-    @Test
-    fun rejectsJsonThatOnlyALenientParserAccepts() {
+    fun rejectsLenientJson() {
         val lenient =
             listOf(
                 "[{'name':'ada','scores':[1]}]",
@@ -117,17 +80,5 @@ class GradeReaderTest {
         for (json in lenient) {
             assertEquals(json, "grade file is not valid JSON", message(json))
         }
-    }
-
-    /** Rejects broken json. */
-    @Test
-    fun rejectsBrokenJson() {
-        assertEquals("grade file is not valid JSON", message("[{\"name\": "))
-    }
-
-    /** Rejects non object student. */
-    @Test
-    fun rejectsNonObjectStudent() {
-        assertEquals("student must be an object", message("[1]"))
     }
 }

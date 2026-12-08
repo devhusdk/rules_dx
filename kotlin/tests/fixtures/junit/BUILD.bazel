@@ -14,10 +14,10 @@ kotlin_test(
     args = [
         "execute",
         "--select-class",
-        "hello.HelloJupiterTest",
+        "junit.HelloJupiterTest",
     ],
     main_class = "org.junit.platform.console.ConsoleLauncher",
-    test_class = "hello.HelloJupiterTest",
+    test_class = "junit.HelloJupiterTest",
     runtime_deps = [
         "@maven//:org_junit_jupiter_junit_jupiter_engine",
         "@maven//:org_junit_platform_junit_platform_console",
@@ -35,7 +35,7 @@ dx_coverage_test(
     args = [
         "execute",
         "--select-class",
-        "hello.HelloJupiterTest",
+        "junit.HelloJupiterTest",
     ],
     covered_source = "Hello.kt",
     subject = ":hello_jupiter_test",

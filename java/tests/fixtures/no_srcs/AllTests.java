@@ -1,5 +1,5 @@
 // Seed Java test run by a java_test with no srcs of its own.
-package nosrcs;
+package no_srcs;
 
 import static org.junit.Assert.assertEquals;
 

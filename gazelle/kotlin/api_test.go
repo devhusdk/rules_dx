@@ -12,6 +12,8 @@ import com.a.Alias as Renamed
 import com.a.Plain
 import com.a.Hidden
 import com.a.Wild.*
+import com.j.JsonProperty
+import com.j.Named
 
 class Box(val held: Plain, seed: Renamed, private val inner: Hidden, opt: Hidden = Hidden()) {
     private fun hidden(x: Hidden) {}
@@ -31,6 +33,10 @@ private class Secret { fun leak(x: Hidden) {} }
 internal object Local { fun leak(x: Hidden) {} }
 
 fun top(x: Hidden) {}
+
+class Dto(@JsonProperty("id") val id: String, @field:JsonProperty("n") val n: Plain)
+
+class Svc { fun find(@Named("q") q: String): Plain = TODO() }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +51,13 @@ fun top(x: Hidden) {}
 			"get":       {"com.a.Plain"},
 			"prop":      {"com.b.Qualified"},
 			"build":     {"com.a.Alias"},
+		},
+		"demo.Dto": {
+			constructor: {"com.a.Plain"},
+			"n":         {"com.a.Plain"},
+		},
+		"demo.Svc": {
+			"find": {"com.a.Plain"},
 		},
 		"demo.Sealed": {
 			"open": {"com.a.Plain"},

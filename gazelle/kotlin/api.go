@@ -299,7 +299,11 @@ func addMember(tree *treesitter.Tree, into map[string][]string, imports map[stri
 	}
 	for _, n := range signature {
 		tree.Walk(n, func(t *treesitter.Node) bool {
-			if tree.Type(t) == "user_type" {
+			switch tree.Type(t) {
+			case "modifiers", "parameter_modifiers", "annotation":
+				// An annotation is not part of the type a caller sees, so it never needs the annotation's jar.
+				return false
+			case "user_type":
 				if fqn := importedType(tree, t, imports); fqn != "" {
 					into[member] = appendUnique(into[member], fqn)
 				}

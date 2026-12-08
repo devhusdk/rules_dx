@@ -241,10 +241,6 @@ fn default_outcome(workspace: &Path, path: &str, intended: &[u8]) -> (i32, Strin
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
 /// Finalize.
 #[inline]
 pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {

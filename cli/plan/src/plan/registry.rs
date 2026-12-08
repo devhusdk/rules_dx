@@ -74,10 +74,6 @@ fn with_languages(command: &'static str) -> &'static [&'static str] {
     clippy::match_same_arms,
     reason = "one arm per command keeps each command spec independent"
 )]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
 /// Spec.
 #[inline]
 pub fn spec(command: Command) -> CommandSpec {

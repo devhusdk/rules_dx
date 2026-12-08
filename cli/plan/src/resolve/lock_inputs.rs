@@ -687,10 +687,6 @@ pub(crate) struct LockChange {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent on/off options, one per command line flag"
-)]
 pub(crate) struct Hub {
     pub cargo_lockfile: String,
     pub gems: bool,
@@ -828,10 +824,6 @@ fn workspace_path(label: &str) -> Result<String, dx_error::DxError> {
     Ok(label_parsed.file_path())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
 pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError> {
     let module = ModuleFile::parse(module_text)
         .map_err(|error| dx_error::DxError::failure(error.to_string()))?;

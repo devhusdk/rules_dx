@@ -3206,10 +3206,6 @@ pub fn lock_differs(committed: &str, pinned: &str) -> bool {
     committed.replace("\r\n", "\n") != pinned.replace("\r\n", "\n")
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of qualification steps read top to bottom"
-)]
 fn run_all(
     manifest: Manifest,
     root: &Path,

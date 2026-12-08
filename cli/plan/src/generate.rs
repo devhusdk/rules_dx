@@ -226,10 +226,6 @@ fn map_outcome(
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
 /// Project.
 #[inline]
 pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error> {

@@ -672,10 +672,6 @@ mod tests {
     const ANDROID_SDK_ASPECT: &str = "android/private/quality:android_sdk.bzl%android_sdk_aspect";
 
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one linear sequence of steps read top to bottom"
-    )]
     fn partition_provenance_options_cases() {
         let cases: &[(&[&str], &[&str], &[&str])] = &[
             (

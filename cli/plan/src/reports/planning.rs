@@ -505,10 +505,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one linear sequence of steps read top to bottom"
-    )]
     fn error_display_reports_variant() {
         assert_eq!(
             stdout_conflict(OutputError::SecondStdoutReport),

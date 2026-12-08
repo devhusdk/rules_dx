@@ -1,7 +1,0 @@
-{
-  "windows_x86_64": {
-    "parse_fuzz_bin": {
-      "clippy::absolute_paths": 1
-    }
-  }
-}

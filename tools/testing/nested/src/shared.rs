@@ -25,6 +25,8 @@ pub struct Holds {
     pub fetched: PathBuf,
     /// Install.
     pub install: PathBuf,
+    /// The test's output user root under the shared root.
+    pub output: PathBuf,
 }
 
 /// Lease.
@@ -42,6 +44,7 @@ struct Held {
 impl Held {
     fn holds(&self, path: &Path, used: SystemTime) -> bool {
         path == self.holds.install
+            || path == self.holds.output
             || path.starts_with(&self.holds.downloads)
             || (path.starts_with(&self.holds.fetched)
                 && used
@@ -88,9 +91,11 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
         text(&holds.install)?,
         text(&holds.downloads)?,
         text(&holds.fetched)?,
+        text(&holds.output)?,
     ];
     fs::write(&record, lines.join("\n"))
         .map_err(|error| format!("cannot write {}: {error}", record.display()))?;
+    sweep_outputs(root, &held, &name);
     evict(root, limit, &held, &name);
     guard
         .unlock()
@@ -155,11 +160,13 @@ fn read_record(path: &Path) -> Option<Held> {
     let install = next()?;
     let downloads = next()?;
     let fetched = next()?;
+    let output = next().unwrap_or_default();
     Some(Held {
         holds: Holds {
             downloads,
             fetched,
             install,
+            output,
         },
         since,
     })
@@ -183,9 +190,30 @@ pub fn usage(root: &Path) -> u64 {
     total
 }
 
+/// Trashes the output user roots no running test holds: they are left by a test that was killed.
+fn sweep_outputs(root: &Path, held: &[Held], tag: &str) {
+    let trash = root.join(TRASH);
+    for (index, path) in dirs(&root.join(crate::OUTPUT_ROOTS))
+        .into_iter()
+        .filter(|path| !held.iter().any(|lease| lease.holds.output == *path))
+        .enumerate()
+    {
+        let moved = fs::create_dir_all(&trash)
+            .and_then(|()| fs::rename(&path, trash.join(format!("{tag}-out-{index}"))));
+        if let Err(error) = moved {
+            warn(&format!(
+                "nested bazel: cannot sweep {}: {error}",
+                path.display()
+            ));
+        }
+    }
+}
+
 fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
     let trash = root.join(TRASH);
-    let mut total = usage(root).saturating_sub(usage(&trash));
+    let mut total = usage(root)
+        .saturating_sub(usage(&trash))
+        .saturating_sub(usage(&root.join(crate::OUTPUT_ROOTS)));
     if total <= limit {
         return;
     }
@@ -220,15 +248,21 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
 
 fn empty_trash(root: &Path) {
     for path in dirs(&root.join(TRASH)) {
-        dx_process_core::make_writable(&path);
-        if let Err(error) = fs::remove_dir_all(&path)
-            && error.kind() != ErrorKind::NotFound
-        {
-            warn(&format!(
-                "nested bazel: cannot delete {}: {error}",
-                path.display()
-            ));
-        }
+        remove(&path);
+    }
+}
+
+/// Deletes the tree at `path`, read-only entries included; a failure is only warned about.
+#[inline]
+pub fn remove(path: &Path) {
+    dx_process_core::make_writable(path);
+    if let Err(error) = fs::remove_dir_all(path)
+        && error.kind() != ErrorKind::NotFound
+    {
+        warn(&format!(
+            "nested bazel: cannot delete {}: {error}",
+            path.display()
+        ));
     }
 }
 
@@ -323,6 +357,7 @@ mod tests {
             downloads: bucket_dir.join("repository-cache"),
             fetched: bucket_dir.join("repo-contents"),
             install: root.join("install").join(install),
+            output: root.join("out").join(install),
         }
     }
 
@@ -438,6 +473,19 @@ mod tests {
         let _lease = lease(root, 0, &holds(root, "c", "")).expect("lease");
         assert!(!install.exists() && !download.exists() && !used.exists());
         assert_eq!(leases(root), 2);
+    }
+
+    #[test]
+    fn a_starting_lease_sweeps_output_roots_no_running_test_holds_and_never_evicts_for_them() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let root = dir.path();
+        let first = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
+        let live = entry(root, "out/a", 10_000, Duration::ZERO);
+        let dead = entry(root, "out/dead", 10_000, Duration::ZERO);
+        let repository = entry(root, "repo-contents/r", 10_000, DAY);
+        let second = lease(root, 15_000, &holds(root, "b", "")).expect("second lease");
+        assert!(live.exists() && !dead.exists() && repository.exists());
+        drop((first, second));
     }
 
     #[test]

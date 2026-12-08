@@ -6,6 +6,7 @@ exports_files([
     "empty_glob.patch",
     "hermetic_ocaml.patch",
     "native_cc_env.patch",
+    "option_visibility.patch",
     "platform_alias.patch",
     "platform_names.patch",
     "static_cc_deps.patch",

@@ -1,0 +1,11 @@
+Upstream: none (rules_dx only: makes the option config_setting visible to ocaml_module in other repositories; upstream obazl/rules_ocaml dormant since Mar 2025)
+--- a/cfg/option/BUILD.bazel
++++ b/cfg/option/BUILD.bazel
+@@ -1,5 +1,6 @@
+ config_setting(
+     name = "option",
+-    values = {"cpu": "foo"}
++    values = {"cpu": "foo"},
++    visibility = ["//visibility:public"],
+     #flag_values = {"@//command_line_option:output_groups": "foo"}
+ )

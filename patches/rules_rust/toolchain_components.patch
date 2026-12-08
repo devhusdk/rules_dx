@@ -2265,7 +2265,7 @@ new file mode 100644
 +    if exec_system == "windows":
 +        ctx.actions.run(
 +            executable = "cmd.exe",
-+            arguments = ["/C", "copy", "/Y", target.path.replace("/", "\\"), copy.path.replace("/", "\\")],
++            arguments = ["/C", 'copy /Y "{}" "{}"'.format(target.path.replace("/", "\\"), copy.path.replace("/", "\\"))],
 +            inputs = [target],
 +            outputs = [copy],
 +            mnemonic = "RustSysrootCopy",

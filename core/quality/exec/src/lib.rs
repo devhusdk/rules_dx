@@ -57,7 +57,7 @@ impl<'path> Root<'path> {
     }
 
     fn spellings(self) -> Vec<(String, String)> {
-        let [raw, json, slashes] = self.tokens();
+        let [raw, json, slashes, fwd] = self.tokens();
         let mut plain = vec![self.path.to_owned()];
         let forward = self.path.replace('\\', "/");
         if forward != self.path {
@@ -79,21 +79,24 @@ impl<'path> Root<'path> {
             }
         }
         let mut out = Vec::with_capacity(plain.len().saturating_mul(3));
+        let windows = self.path.contains('\\');
         for path in plain {
             let json_form = json_escaped(&path);
             let slash_form = slash_escaped(&path);
-            out.push((path, raw.clone()));
+            let token = if windows && !path.contains('\\') { &fwd } else { &raw };
+            out.push((path, token.clone()));
             out.push((json_form, json.clone()));
             out.push((slash_form, slashes.clone()));
         }
         out
     }
 
-    fn tokens(self) -> [String; 3] {
+    fn tokens(self) -> [String; 4] {
         [
             format!("${{{}}}", self.name),
             format!("${{{}_json}}", self.name),
             format!("${{{}_json_slashes}}", self.name),
+            format!("${{{}_fwd}}", self.name),
         ]
     }
 }
@@ -199,10 +202,11 @@ const fn ends_root(next: u8) -> bool {
 #[must_use]
 pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
     roots.iter().fold(bytes.to_vec(), |text, root| {
-        let [raw, json, slashes] = root.tokens();
+        let [raw, json, slashes, fwd] = root.tokens();
         let once = replaced(&text, &slashes, &slash_escaped(root.path));
         let twice = replaced(&once, &json, &json_escaped(root.path));
-        replaced(&twice, &raw, root.path)
+        let thrice = replaced(&twice, &fwd, &root.path.replace('\\', "/"));
+        replaced(&thrice, &raw, root.path)
     })
 }
 

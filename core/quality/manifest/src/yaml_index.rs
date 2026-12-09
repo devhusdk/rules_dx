@@ -73,49 +73,6 @@ impl<'a> Offsets<'a> {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Index {
-    pub column: u64,
-    pub line: u64,
-    pub pointers: BTreeMap<String, (u64, u64)>,
-}
-
-impl Index {
-    fn from_raw(raw: Raw) -> Self {
-        let (line, column) = raw.root.unwrap_or((1, 1));
-        let mut pointers = raw.pointers;
-        let _unused = pointers.entry(String::new()).or_insert((line, column));
-        Self {
-            column,
-            line,
-            pointers,
-        }
-    }
-
-    #[must_use]
-    pub fn locate(&self, pointer: &str) -> (u64, u64) {
-        let mut at = pointer;
-        loop {
-            if let Some(found) = self.pointers.get(at) {
-                return *found;
-            }
-            match at.rsplit_once('/') {
-                Some((parent, _)) => at = parent,
-                None => return (self.line, self.column),
-            }
-        }
-    }
-
-    #[must_use]
-    pub fn root_only() -> Self {
-        Self {
-            column: 1,
-            line: 1,
-            pointers: BTreeMap::from([(String::new(), (1, 1))]),
-        }
-    }
-}
-
 #[must_use]
 pub fn escape(token: &str) -> String {
     token.replace('~', "~0").replace('/', "~1")
@@ -242,58 +199,41 @@ pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
     Ok(done)
 }
 
-pub fn yaml_documents(text: &str) -> Result<Vec<Index>, SyntaxAt> {
-    Ok(scan_yaml(text, &[])?
-        .into_iter()
-        .map(Index::from_raw)
-        .collect())
-}
-
-#[must_use]
-pub fn json_index(text: &str) -> Index {
-    match scan_yaml(text, &[]) {
-        Ok(mut raws) if raws.len() == 1 => Index::from_raw(raws.remove(0)),
-        _ => Index::root_only(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn pointers(text: &str) -> Vec<BTreeMap<String, (u64, u64)>> {
+        scan_yaml(text, &[])
+            .expect("yaml")
+            .into_iter()
+            .map(|raw| raw.pointers)
+            .collect()
+    }
+
     #[test]
     fn yaml_anchors_aliases_and_styles() {
-        let text = "base: &b\n  x: 1\nuse: *b\nflow: {a: [1, 2], b: c}\n";
-        let docs = yaml_documents(text).expect("yaml");
+        let docs = pointers("base: &b\n  x: 1\nuse: *b\nflow: {a: [1, 2], b: c}\n");
         assert_eq!(docs.len(), 1);
         let doc = &docs[0];
-        assert_eq!(doc.locate("/base/x"), (2, 3));
-        assert_eq!(doc.locate("/use"), (3, 1));
-        assert_eq!(doc.locate("/flow/a/1"), (4, 15));
-        assert_eq!(doc.locate("/flow/b"), (4, 19));
-        assert_eq!(doc.locate("/flow/missing/deeper"), (4, 1));
+        assert_eq!(doc["/base/x"], (2, 3));
+        assert_eq!(doc["/use"], (3, 1));
+        assert_eq!(doc["/flow/a/1"], (4, 15));
+        assert_eq!(doc["/flow/b"], (4, 19));
     }
 
     #[test]
     fn yaml_columns_count_chars() {
-        let first = yaml_documents("\u{e5}\u{e5}: 1\nk: \u{f8}\u{f8}\nz: 2\n").expect("yaml");
-        assert_eq!(first[0].locate("/z"), (3, 1));
-        let second = yaml_documents("k: { \u{f8}: 1, b: 2 }\n").expect("yaml");
-        assert_eq!(second[0].locate("/k/b"), (1, 12));
+        let first = pointers("\u{e5}\u{e5}: 1\nk: \u{f8}\u{f8}\nz: 2\n");
+        assert_eq!(first[0]["/z"], (3, 1));
+        let second = pointers("k: { \u{f8}: 1, b: 2 }\n");
+        assert_eq!(second[0]["/k/b"], (1, 12));
     }
 
     #[test]
     fn yaml_syntax_errors_and_many_documents() {
-        let _unused = yaml_documents("a: [1\nb: 2\n").unwrap_err();
-        assert_eq!(yaml_documents("a: 1\n---\nb: 2\n").expect("yaml").len(), 2);
-    }
-
-    #[test]
-    fn json_goes_through_the_yaml_scanner_with_a_root_fallback() {
-        let index = json_index("{\n  \"a\": [\n    1\n  ]\n}");
-        assert_eq!(index.locate("/a/0"), (3, 5));
-        let broken = json_index("{\"a\": ");
-        assert_eq!(broken.locate("/a"), (1, 1));
+        let _unused = scan_yaml("a: [1\nb: 2\n", &[]).unwrap_err();
+        assert_eq!(pointers("a: 1\n---\nb: 2\n").len(), 2);
     }
 
     #[test]

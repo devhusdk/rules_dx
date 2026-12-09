@@ -128,8 +128,6 @@ fn scan(workspace: &Path, startup: &[String], flags: &[String]) -> Option<String
             continue;
         }
         let mut other = walk(&dir)?;
-        // The workspace subtree is keyed above; walking it again would also pick up its
-        // `bazel-*` links and the cache file under `.dx/local`.
         if let Ok(inside) = canonical.strip_prefix(&dir) {
             let own = format!("{}/", slashed(inside));
             other.files.retain(|rel| !rel.starts_with(&own));
@@ -242,7 +240,6 @@ fn file_path(path: &str) -> &str {
 mod tests {
     use super::*;
     use crate::resolve::GraphCache;
-    // Fixtures are settled, so a key of them is recorded.
     use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
 

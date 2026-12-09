@@ -525,7 +525,6 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
         case["config_files"] = [config]
     case.update(extra)
     if "selene" in tools:
-        # The lua aspect hook ships the Lua 5.4 std as a tool file; the matrix has no aspect, so it stages the same file.
         files = case.get("toolfile_srcs", [])
         rels = list(case.get("toolfile_rels", []))
         rels += [""] * (len(files) - len(rels))

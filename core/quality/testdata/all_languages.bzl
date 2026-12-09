@@ -469,7 +469,6 @@ _FAMILY_FILES = {
 
 _JVM_CHECK_TOOLS = ["javac", "kotlinc", "scalac"]
 
-# The core runs the hooks in this order and no other.
 _HOOK_ORDER = [
     "spotbugs",
     "dialyzer",

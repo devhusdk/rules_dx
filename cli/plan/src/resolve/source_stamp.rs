@@ -103,7 +103,6 @@ impl SourceStamp {
             return stamp;
         };
         stamp.head.clone_from(&text);
-        // A linked worktree's `.git` file names that worktree's own git directory.
         stamp.files = files.iter().filter(|rel| *rel != ".git").cloned().collect();
         let (rust, other): (Vec<&String>, Vec<&String>) =
             files.iter().partition(|rel| is_rust(rel));
@@ -290,7 +289,6 @@ fn parse(text: &str, key: &str) -> Option<(HashMap<String, Entry>, String, bool)
 #[cfg(test)]
 mod tests {
     use super::*;
-    // Fixtures are settled, so a clean stamp of them is recorded.
     use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
     use std::time::UNIX_EPOCH;

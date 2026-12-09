@@ -150,7 +150,6 @@ def _nvcc_case(name, contains, absent):
     }
 
 def _cuda_tidy_case(name, target, contains, absent):
-    # The default policy's curated cuda lint is clang_tidy, so no dedicated test config is needed.
     return {
         "name": "real_result_clang_tidy_cuda_" + name,
         "target": "//core/quality/testdata/nvcc_syntax:" + target,

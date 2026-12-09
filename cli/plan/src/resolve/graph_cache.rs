@@ -356,7 +356,6 @@ fn prune(dir: &Path) {
     let mut aged: Vec<(SystemTime, PathBuf)> = entries
         .flatten()
         .filter_map(|entry| {
-            // Not a staging file.
             let name = entry.file_name();
             if !name.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit) {
                 return None;
@@ -377,12 +376,11 @@ mod tests {
     use crate::resolve::FakeQuery;
     use crate::resolve::rule_graph;
     use core::time::Duration;
-    use std::time::SystemTime;
-    // Fixtures are settled, so a key of them is recorded.
     use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
+    use std::time::SystemTime;
 
     fn graph_argv() -> Vec<String> {
         rule_graph::query_argv(Path::new("/w"), &[])

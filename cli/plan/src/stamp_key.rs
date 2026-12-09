@@ -33,7 +33,6 @@ impl Host {
     #[inline]
     #[must_use]
     pub fn current() -> Self {
-        // `env::vars` panics on a variable that is not UTF-8.
         let vars = env::vars_os()
             .map(|(name, value)| {
                 (

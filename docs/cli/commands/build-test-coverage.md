@@ -205,7 +205,17 @@ Pass `--report <kind>=<path>`. Repeat it for more reports. `-` writes to stdout.
 
 The `results` file has `record_version`, `exit_code`, `run_id`, `complete`, and `results`. `run_id` matches `command_finished.run_id`.
 
-The `failures` file has `record_version`, `exit_code`, `complete`, `truncated`, `failures_omitted`, and `failures`. Each failure has `target`, `configuration`, `stage`, `category`, `action`, `diagnostics`, and a `stderr` object. dx drops command lines and never reports environment variables.
+The `failures` file has `record_version`, `exit_code`, `complete`, `truncated`, `failures_omitted`, and `failures`. When the build events are cut short or unreadable, it adds `problem` with the reason and sets `complete` to `false`. It lists at most 200 failures. `failures_omitted` counts the rest, and any omitted failure sets `complete` to `false`.
+
+Each failure has `target`, `configuration`, `stage`, `category`, `action`, `diagnostics`, and a `stderr` object. The `stderr` object has `status`, `bytes`, `truncated`, `redacted_lines`, and `text` when dx kept the text. `status` is one of:
+
+- `captured`: the text is in `text`.
+- `truncated`: `text` holds the start of the output, up to 64 KiB.
+- `structured`: dx parsed the diagnostics, so `diagnostics` holds them instead.
+- `omitted_limit`: earlier failures used up the 1 MiB budget for the whole file.
+- `remote`, `absent`, or `unreadable`: dx could not read the text.
+
+dx drops command lines and never reports environment variables.
 
 ## Keeping `.dx/local` in step
 

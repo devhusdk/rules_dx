@@ -11,6 +11,15 @@ HUB_NAME = "dx_scala_toolchains"
 def _suffix(version):
     return "_" + version.replace(".", "_")
 
+_SUFFIX_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-"
+
+def scala_version_ok(version):
+    """Returns whether version is <major>.<minor>.<patch>, safe to write into generated Starlark."""
+    parts = version.split(".")
+    if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit() or not parts[2][:1].isdigit():
+        return False
+    return len([c for c in parts[2].elems() if c not in _SUFFIX_CHARS]) == 0
+
 def scala_versions(settings):
     """Returns the default Scala version and every version, from the root module's `settings` tags."""
     if not settings:
@@ -23,7 +32,7 @@ def scala_versions(settings):
         if extra not in versions:
             versions.append(extra)
     for v in versions:
-        if len(v.split(".")) != 3:
+        if not scala_version_ok(v):
             fail("scala_config.settings: Scala version {} is not <major>.<minor>.<patch>".format(repr(v)))
     return version, versions
 

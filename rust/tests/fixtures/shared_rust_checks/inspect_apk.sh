@@ -20,6 +20,7 @@ for want in "package: name='${app_id}'" "sdkVersion:'${min_sdk}'" "application-l
 	}
 done
 work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 unzip -p "${apk}" assets/board.txt >"${work}/board.txt"
 unzip -p "${apk}" assets/notes.txt >"${work}/notes.txt"
 cmp "${work}/board.txt" "${board}" || {

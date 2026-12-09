@@ -333,11 +333,11 @@ The shipped `hadolint` config turns off inline ignores, so a `# hadolint ignore=
 
 `shfmt` runs in simplify mode, so it also simplifies code. It picks the shell dialect from the shebang or the file extension.
 
-`vale` runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = suggestion`, with `write-good.Passive` on, `write-good.E-Prime` off because it contradicts `Passive`, and `Vale.Spelling` off because spelling is left to `typos` and the project's own vocabulary. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings, and `write-good.So` is a suggestion.
+`vale` runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = suggestion`, with `write-good.Passive` on, `write-good.E-Prime` off, and `Vale.Spelling` off. `typos` checks spelling. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings, and `write-good.So` is a suggestion.
 
 `typos` checks file names and contents in the default `en` locale, which accepts both US and UK spellings, includes hidden files, and skips lockfiles and generated files.
 
-`checkmake` leaves `minphony` off because the required targets are the project's own; every other rule is on. `qmllint` enables the `Void` category, so `void expr` statements are findings. `qmlformat` writes `\n` line endings on every host, and `tombi` and `taplo` share a width of 80 columns.
+`checkmake` leaves `minphony` off; every other rule is on. `qmllint` enables the `Void` category, so `void expr` statements are findings. `qmlformat` writes `\n` line endings on every host, and `tombi` and `taplo` share a width of 80 columns.
 
 `luals` runs every diagnostic group except `strong` (`no-unknown`), which is project input: it flags each value from a third-party module the server cannot resolve, and a project has to supply type stubs for them. The `await` and `conventions` groups and the `incomplete-signature-doc`, `missing-global-doc` and `missing-local-export-doc` diagnostics are on. `selene` denies `high_cyclomatic_complexity` at its default maximum of 40.
 
@@ -575,7 +575,7 @@ A bound regal config may not set `capabilities.from.url`, use YAML aliases, merg
 
 A bound or root `buf.yaml` may not list `deps`, in v1 or v2, or in a v2 `modules` entry, and may not use YAML aliases, merge keys or tags. `dx` runs buf offline. Declare imported protos as `proto_library` deps instead.
 
-trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`) only when every `module` it calls has a plain `./` or `../` string `source` that stays inside the target's files, and the same holds for every local module those call. Otherwise the file gets a `dx/terraform-module-source` error and the tool skips it (terraform typecheck skips that whole directory), because the tool would download the module and `dx` runs them offline. terraform typecheck also checks the `module` blocks in the `run` blocks of test files (`.tftest.hcl` or `.tftest.json`) in the directory and in its `tests` directory, and the Terraform files a dependency keeps in the same directory. A problem in a dependency's file lands on one of your files and names the dependency's file. Vendor the module into your repo and point `source` at that directory.
+trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`) only when every `module` it calls has a plain `./` or `../` string `source` that stays inside the target's files, and the same holds for every local module those call. Otherwise the file gets a `dx/terraform-module-source` error and the tool skips it (terraform typecheck skips that whole directory). terraform typecheck also checks the `module` blocks in the `run` blocks of test files (`.tftest.hcl` or `.tftest.json`) in the directory and in its `tests` directory, and the Terraform files a dependency keeps in the same directory. A problem in a dependency's file lands on one of your files and names the dependency's file. Vendor the module into your repo and point `source` at that directory.
 
 ### Change a rule
 

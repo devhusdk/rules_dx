@@ -16,6 +16,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Instant, SystemTime};
 
 use crate::args::Command;
+use crate::args::Invocation;
 use crate::args::tokenizer;
 use core::cell::Cell;
 use core::error;
@@ -1265,6 +1266,12 @@ pub const fn needs_slot(command: Command) -> bool {
     )
 }
 
+#[must_use]
+#[inline]
+pub const fn holds_slot(invocation: &Invocation) -> bool {
+    needs_slot(invocation.command) && !invocation.plan_only
+}
+
 pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
     if !workspace.join("cli/cli/BUILD.bazel").is_file() {
         return 0;
@@ -1839,15 +1846,6 @@ pub(crate) fn wait_message(holder: &str) -> String {
     format!(
         "waiting for a build slot (held by {holder}); see dx status, or set --build-slots or DX_BUILD_SLOTS"
     )
-}
-
-#[must_use]
-pub(crate) fn parse_mem_available(text: &str) -> Option<u64> {
-    let line = text
-        .lines()
-        .find(|line| line.starts_with("MemAvailable:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    kib.checked_mul(1024)
 }
 
 fn reap_roots(defaults: &[PathBuf], paths: &rc::sections::StartupPaths) -> Vec<PathBuf> {

@@ -8,7 +8,7 @@ use std::io::Error;
 use std::io::Write;
 
 pub const SCHEMA_MAJOR: u64 = 4;
-pub const SCHEMA_MINOR: u64 = 6;
+pub const SCHEMA_MINOR: u64 = 7;
 
 pub const EVENTS: &[&str] = &[
     "build_failure",
@@ -141,13 +141,24 @@ pub struct ChangedLineCoverageEvent {
     pub uninstrumented: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SummaryEvent {
+    pub cache_free_bytes: Option<u64>,
     pub disk_bytes: Option<u64>,
     pub disk_cache_bytes: Option<u64>,
+    pub memory_available_bytes: Option<u64>,
+    pub memory_total_bytes: Option<u64>,
+    pub server_rss: Vec<ServerRss>,
     pub servers: u64,
     pub servers_rss_bytes: u64,
     pub slots: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerRss {
+    pub pid: u32,
+    pub rss_bytes: u64,
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -808,6 +819,29 @@ pub fn summary_event(summary: &SummaryEvent) -> Value {
     }
     if let Some(bytes) = summary.disk_cache_bytes {
         let _unused73 = map.insert("disk_cache_bytes".to_owned(), Value::from(bytes));
+    }
+    let per_server = summary
+        .server_rss
+        .iter()
+        .map(|server| {
+            let mut entry = serde_json::Map::new();
+            let _pid = entry.insert("pid".to_owned(), Value::from(server.pid));
+            let _rss = entry.insert("rss_bytes".to_owned(), Value::from(server.rss_bytes));
+            if let Some(workspace) = server.workspace.as_deref() {
+                let _workspace = entry.insert("workspace".to_owned(), Value::from(workspace));
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    let _per_server = map.insert("server_rss".to_owned(), Value::Array(per_server));
+    for (key, bytes) in [
+        ("memory_total_bytes", summary.memory_total_bytes),
+        ("memory_available_bytes", summary.memory_available_bytes),
+        ("cache_free_bytes", summary.cache_free_bytes),
+    ] {
+        if let Some(bytes) = bytes {
+            let _capacity = map.insert(key.to_owned(), Value::from(bytes));
+        }
     }
     Value::Object(map)
 }
@@ -1923,8 +1957,23 @@ mod tests {
     #[test]
     fn summary_event_shape() {
         let event = summary_event(&SummaryEvent {
+            cache_free_bytes: Some(0x8000),
             disk_bytes: Some(8192),
             disk_cache_bytes: Some(0x4000),
+            memory_available_bytes: Some(0x2000),
+            memory_total_bytes: Some(0x10000),
+            server_rss: vec![
+                ServerRss {
+                    pid: 7,
+                    rss_bytes: 4000,
+                    workspace: Some("/w/a".to_owned()),
+                },
+                ServerRss {
+                    pid: 9,
+                    rss_bytes: 96,
+                    workspace: None,
+                },
+            ],
             servers: 3,
             servers_rss_bytes: 4096,
             slots: 2,
@@ -1934,15 +1983,37 @@ mod tests {
         assert_eq!(event["servers_rss_bytes"], 4096u64);
         assert_eq!(event["disk_bytes"], 8192u64);
         assert_eq!(event["disk_cache_bytes"], 0x4000u64);
+        assert_eq!(event["memory_total_bytes"], 0x10000u64);
+        assert_eq!(event["memory_available_bytes"], 0x2000u64);
+        assert_eq!(event["cache_free_bytes"], 0x8000u64);
+        assert_eq!(
+            event["server_rss"],
+            serde_json::json!([
+                {"pid": 7, "rss_bytes": 4000, "workspace": "/w/a"},
+                {"pid": 9, "rss_bytes": 96},
+            ])
+        );
         let unmeasured = summary_event(&SummaryEvent {
+            cache_free_bytes: None,
             disk_bytes: None,
             disk_cache_bytes: None,
+            memory_available_bytes: None,
+            memory_total_bytes: None,
+            server_rss: Vec::new(),
             servers: 0,
             servers_rss_bytes: 0,
             slots: 2,
         });
-        assert!(unmeasured.get("disk_bytes").is_none());
-        assert!(unmeasured.get("disk_cache_bytes").is_none());
+        for key in [
+            "disk_bytes",
+            "disk_cache_bytes",
+            "memory_total_bytes",
+            "memory_available_bytes",
+            "cache_free_bytes",
+        ] {
+            assert!(unmeasured.get(key).is_none(), "{key}");
+        }
+        assert_eq!(unmeasured["server_rss"], serde_json::json!([]));
         assert_eq!(unmeasured["slots"], 2u64);
     }
 
@@ -2039,10 +2110,10 @@ mod tests {
     }
 
     #[test]
-    fn schema_is_four_six_with_forward_compat() {
+    fn schema_is_four_seven_with_forward_compat() {
         assert_eq!(SCHEMA_MAJOR, 4);
-        assert_eq!(SCHEMA_MINOR, 6);
-        assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 6u64}));
+        assert_eq!(SCHEMA_MINOR, 7);
+        assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 7u64}));
         assert!(!EVENTS.contains(&"test_case"));
         assert!(!EVENTS.contains(&"mutation"));
         let correlated = with_correlation(

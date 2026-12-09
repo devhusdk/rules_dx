@@ -81,7 +81,7 @@
           "const": 4
         },
         "minor": {
-          "const": 6
+          "const": 7
         }
       },
       "required": [
@@ -835,6 +835,18 @@
             },
             "whole_repo": {
               "type": "boolean"
+            },
+            "skipped_packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "resolved_by": {
+              "enum": [
+                "files",
+                "bazel"
+              ]
             }
           },
           "required": [
@@ -1727,6 +1739,42 @@
           "minimum": 0
         },
         "disk_cache_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "server_rss": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rss_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "workspace": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "pid",
+              "rss_bytes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "memory_total_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "memory_available_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_free_bytes": {
           "type": "integer",
           "minimum": 0
         }

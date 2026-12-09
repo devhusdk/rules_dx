@@ -360,7 +360,9 @@ impl Pool {
         self.meta_dir().join(format!("{slot}.json"))
     }
 
-    pub(crate) fn records(&self) -> Vec<Record> {
+    #[must_use]
+    #[inline]
+    pub fn records(&self) -> Vec<Record> {
         let mut records: Vec<Record> = Vec::new();
         let Ok(entries) = fs::read_dir(self.meta_dir()) else {
             return records;

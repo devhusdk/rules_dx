@@ -120,6 +120,8 @@ pub trait Host: Sync {
     fn max_slots(&self) -> usize {
         DEFAULT_MAX_SLOTS
     }
+    fn memory_available(&self) -> Option<u64>;
+    fn memory_total(&self) -> Option<u64>;
     fn now(&self) -> u64;
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
     fn process_alive(&self, pid: u32) -> bool;
@@ -425,6 +427,16 @@ impl Host for System {
             .ok()
             .and_then(|text| text.trim().parse().ok())
             .unwrap_or(DEFAULT_MAX_SLOTS)
+    }
+
+    #[inline]
+    fn memory_available(&self) -> Option<u64> {
+        dx_process::slot_pool::memory_available()
+    }
+
+    #[inline]
+    fn memory_total(&self) -> Option<u64> {
+        dx_process::slot_pool::available_memory()
     }
 
     #[inline]

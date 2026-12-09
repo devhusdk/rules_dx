@@ -3,8 +3,8 @@ use crate::{
     ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, DiagnosticEvent, EVENTS, Edit,
     Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FindingRecord,
     FinishedCounts, GenerationDetail, NoticeEvent, Origin, OwnedFileEvent, PackageRef, PhaseWall,
-    PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, Severity, SlotEvent,
-    StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, build_failure_event,
+    PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss, Severity,
+    SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, build_failure_event,
     capability_event, change_event, changed_line_coverage_event, command_finished, command_started,
     config_file_event, coverage_event, diagnostic_event, error_event, failure_event,
     family_tools_event, finding_value, generation_error_event, init_plan_event, nest_phase_event,
@@ -353,8 +353,16 @@ fn tail_samples() -> Vec<Value> {
         })
         .expect("status"),
         summary_event(&SummaryEvent {
+            cache_free_bytes: Some(1),
             disk_bytes: Some(1),
             disk_cache_bytes: Some(1),
+            memory_available_bytes: Some(1),
+            memory_total_bytes: Some(1),
+            server_rss: vec![ServerRss {
+                pid: 1,
+                rss_bytes: 1,
+                workspace: Some("/w".to_owned()),
+            }],
             servers: 1,
             servers_rss_bytes: 1,
             slots: 1,

@@ -193,32 +193,62 @@ pub struct Row {
     pub state: State,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Capacity {
+    pub cache_free_bytes: Option<u64>,
+    pub memory_available_bytes: Option<u64>,
+    pub memory_total_bytes: Option<u64>,
+    pub servers: Vec<Server>,
+}
+
+impl Capacity {
+    #[must_use]
+    #[inline]
+    pub const fn new(
+        cache_free_bytes: Option<u64>,
+        memory_available_bytes: Option<u64>,
+        memory_total_bytes: Option<u64>,
+        servers: Vec<Server>,
+    ) -> Self {
+        Self {
+            cache_free_bytes,
+            memory_available_bytes,
+            memory_total_bytes,
+            servers,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn servers_rss_bytes(&self) -> u64 {
+        self.servers.iter().map(|server| server.rss_bytes).sum()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Listing {
+    pub capacity: Capacity,
     pub disk_bytes: Option<u64>,
     pub disk_cache_bytes: Option<u64>,
     pub rows: Vec<Row>,
-    pub servers: u64,
-    pub servers_rss_bytes: u64,
 }
 
 impl Listing {
     #[must_use]
     #[inline]
     pub const fn new(
+        capacity: Capacity,
         disk_bytes: Option<u64>,
         disk_cache_bytes: Option<u64>,
         rows: Vec<Row>,
-        servers: u64,
-        servers_rss_bytes: u64,
     ) -> Self {
         Self {
+            capacity,
             disk_bytes,
             disk_cache_bytes,
             rows,
-            servers,
-            servers_rss_bytes,
         }
     }
 }
@@ -2227,12 +2257,21 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
         None
     };
     Ok(Listing {
+        capacity: capacity(pool, host, servers),
         disk_bytes: disk.then_some(slot_disk),
         disk_cache_bytes,
         rows,
-        servers: u64::try_from(servers.len()).unwrap_or(u64::MAX),
-        servers_rss_bytes: servers.iter().map(|server| server.rss_bytes).sum(),
     })
+}
+
+#[inline]
+pub fn capacity(pool: &Pool, host: &dyn Host, servers: Vec<Server>) -> Capacity {
+    Capacity {
+        cache_free_bytes: host.disk_space(&pool.base).map(|space| space.free),
+        memory_available_bytes: host.memory_available(),
+        memory_total_bytes: host.memory_total(),
+        servers,
+    }
 }
 
 #[inline]

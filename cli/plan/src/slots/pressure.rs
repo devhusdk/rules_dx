@@ -109,7 +109,7 @@ pub fn judge(psi: Option<&str>, meminfo: Option<&str>, low_available: u64) -> Op
     if let Some(avg10) = psi.and_then(parse_psi) {
         return Some(avg10 >= PSI_HIGH);
     }
-    let available = meminfo.and_then(super::parse_mem_available)?;
+    let available = meminfo.and_then(dx_process::slot_pool::parse_mem_available)?;
     Some(available < low_available)
 }
 

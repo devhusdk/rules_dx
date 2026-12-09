@@ -7,6 +7,7 @@ use collect_native::apple_post;
 use core::iter;
 use core::iter::Peekable;
 use core::mem;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
 use dx_cli::exec::EDIT_COMMIT_JSON_ENV;
@@ -89,10 +90,15 @@ impl Write for Captured {
 }
 
 struct BinaryQueryRunner {
+    bazel_runs: AtomicUsize,
     runner: BinaryLauncher,
 }
 
 impl QueryRunner for BinaryQueryRunner {
+    fn bazel_runs(&self) -> usize {
+        self.bazel_runs.load(Ordering::Relaxed)
+    }
+
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         const LIMIT: u64 = 16 * 1024 * 1024;
         Client::new(Settings::default())
@@ -106,6 +112,9 @@ impl QueryRunner for BinaryQueryRunner {
     }
 
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv.first().map(String::as_str) == Some(dx_process_core::launcher_argv0()) {
+            let _before = self.bazel_runs.fetch_add(1, Ordering::Relaxed);
+        }
         let stdout = Captured::default();
         let stderr = Captured::default();
         let mut spec = StreamSpec::new(
@@ -619,6 +628,7 @@ fn run() -> i32 {
     let reaped = groups::reap_orphans();
     let runner = BinaryLauncher::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
+        bazel_runs: AtomicUsize::new(0),
         runner: BinaryLauncher::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();
@@ -632,9 +642,12 @@ fn run() -> i32 {
         &mut err,
     );
     let gate = build_gate(&invocation, &workspace, &env_get);
-    let slot = match gate.as_ref().map_or(Ok(None), |gate| {
-        gate.hold(invocation.command, &mut err, &mut pending)
-    }) {
+    let slot = match gate
+        .as_ref()
+        .filter(|_| slots::holds_slot(&invocation))
+        .map_or(Ok(None), |gate| {
+            gate.hold(invocation.command, &mut err, &mut pending)
+        }) {
         Ok(slot) => slot,
         Err(stop) => {
             drop(out.write_all(&pending));

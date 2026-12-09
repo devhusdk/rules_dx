@@ -840,14 +840,6 @@ fn a_30_gib_rules_dx_host_runs_two_lanes_on_every_cpu() {
 }
 
 #[test]
-fn available_memory_text_parses() {
-    let text = "MemTotal: 4096 kB\nMemAvailable:    2048 kB\n";
-    assert_eq!(parse_mem_available(text), Some(2 << 20i32));
-    assert_eq!(parse_mem_available("MemAvailable: x kB\n"), None);
-    assert_eq!(parse_mem_available("MemTotal: 1 kB\n"), None);
-}
-
-#[test]
 fn memory_text_parses() {
     assert_eq!(
         parse_meminfo("MemFree: 1 kB\nMemTotal:       2048 kB\n"),
@@ -976,6 +968,21 @@ fn only_bazel_commands_take_slots() {
     }
     for command in [Command::Status, Command::Worktree, Command::Completion] {
         assert!(!needs_slot(command));
+    }
+}
+
+#[test]
+fn a_plan_only_invocation_holds_no_slot() {
+    for (argv, holds) in [
+        (&["test", "--affected"][..], true),
+        (&["test", "--affected", "--plan-only"], false),
+        (&["check", "--affected", "--plan-only"], false),
+        (&["build", "--affected", "--plan-only"], false),
+        (&["check"], true),
+        (&["status"], false),
+    ] {
+        let invocation = crate::args::parse(argv).expect("parses");
+        assert_eq!(holds_slot(&invocation), holds, "{argv:?}");
     }
 }
 

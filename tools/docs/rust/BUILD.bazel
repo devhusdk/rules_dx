@@ -1,8 +1,8 @@
 load("@crates//:crates.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality/testdata:real_aspect_subject.bzl", "real_docs_shard_files")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load(":aspect.bzl", "rust_docs_shard_files")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
@@ -11,17 +11,23 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-real_docs_shard_files(
+rust_docs_shard_files(
     name = "fixture_rustdoc_json",
     testonly = True,
     group = "rustdoc_json",
     target = "//tools/docs/rust/fixture:docs_fixture",
 )
 
-real_docs_shard_files(
+rust_docs_shard_files(
     name = "fixture_srcs_file",
     testonly = True,
     group = "srcs_manifest",
+    target = "//tools/docs/rust/fixture:docs_fixture",
+)
+
+rust_docs_shard_files(
+    name = "fixture_aspect_shard",
+    testonly = True,
     target = "//tools/docs/rust/fixture:docs_fixture",
 )
 
@@ -53,13 +59,13 @@ rust_test(
     crate_name = "extract_test",
     crate_root = "extract_test.rs",
     data = [
+        ":fixture_aspect_shard",
         ":fixture_rustdoc_json",
         ":fixture_srcs_file",
-        "//core/quality/testdata:docs_fixture_aspect_shard",
         "@dx_prebuilt//dx:rust_extract",
     ],
     env = {
-        "DX_ASPECT_SHARD": "$(rootpath //core/quality/testdata:docs_fixture_aspect_shard)",
+        "DX_ASPECT_SHARD": "$(rootpath :fixture_aspect_shard)",
         "DX_FIXTURE_RUSTDOC": "$(rootpath :fixture_rustdoc_json)",
         "DX_FIXTURE_SRCS": "$(rootpath :fixture_srcs_file)",
         "DX_RUST_EXTRACT": "$(rootpath @dx_prebuilt//dx:rust_extract)",

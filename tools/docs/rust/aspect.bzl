@@ -1,6 +1,7 @@
 """Rust documentation shard aspect."""
 
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
+load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/rust:defs.bzl", "RUSTDOC_TOOLCHAIN_TYPES", "rust_doc_inputs_aspect", "rust_shard_action")
 
@@ -51,3 +52,5 @@ real_rust_docs_aspect = aspect(
         for toolchain_type in [_RUST_DOCS_TOOLCHAIN, _CC_DOCS_TOOLCHAIN] + RUSTDOC_TOOLCHAIN_TYPES
     ],
 )
+
+rust_docs_shard_files = docs_shard_files_rule(real_rust_docs_aspect)

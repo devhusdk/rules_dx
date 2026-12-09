@@ -3,7 +3,6 @@
 load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(
     "//core/quality/testdata:all_languages.bzl",
     "real_ansible_lint_aspect",
@@ -139,33 +138,12 @@ load(
     "real_zig_lint_aspect",
     "real_zig_typecheck_aspect",
 )
+load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
 
-visibility(["//core/...", "//tools/..."])
+visibility(["//core/..."])
 
 def _label_text(label):
     return strip_canonical(str(label))
-
-def _real_aspect_subject_impl(ctx):
-    target = ctx.attr.target
-    dx_files = []
-    if OutputGroupInfo in target:
-        groups = target[OutputGroupInfo]
-        if "dx_results" in groups:
-            dx_files = sorted(
-                groups["dx_results"].to_list(),
-                key = lambda f: f.basename,
-            )
-    basenames = [f.basename for f in dx_files]
-    return [
-        DefaultInfo(files = depset([])),
-        OutputGroupInfo(dx_results = depset(dx_files)),
-        DxSubjectInfo(fields = {
-            "dx_count": str(len(basenames)),
-            "dx_results": ",".join(basenames) if len(basenames) > 0 else "(none)",
-            "has_quality_sources": str(QualitySourcesInfo in target),
-            "label": _label_text(ctx.attr.target.label),
-        }),
-    ]
 
 _REAL_ASPECTS = [
     real_cc_format_aspect,
@@ -300,18 +278,7 @@ _REAL_ASPECTS = [
     real_yaml_lint_aspect,
 ]
 
-def _subject_rule(aspects):
-    return rule(
-        implementation = _real_aspect_subject_impl,
-        attrs = {
-            "target": attr.label(
-                aspects = aspects,
-                mandatory = True,
-            ),
-        },
-    )
-
-_real_aspect_subject = _subject_rule(_REAL_ASPECTS)
+_real_aspect_subject = real_subject_rule(_REAL_ASPECTS)
 
 def real_aspect_subject(target, name = None, **kwargs):
     """Declares the all-aspects subject of target; name defaults to <target name>_subject."""
@@ -323,41 +290,41 @@ def real_aspect_subject(target, name = None, **kwargs):
 
 _CORE_ASPECTS = [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_typecheck_aspect]
 
-real_rust_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_rust_lint_aspect, real_rust_format_aspect])
+real_rust_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_rust_lint_aspect, real_rust_format_aspect])
 
-real_go_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_go_lint_aspect, real_go_format_aspect, real_go_typecheck_aspect])
+real_go_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_go_lint_aspect, real_go_format_aspect, real_go_typecheck_aspect])
 
-real_d_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, real_d_format_aspect, real_d_typecheck_aspect])
+real_d_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, real_d_format_aspect, real_d_typecheck_aspect])
 
-real_zig_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_zig_lint_aspect, real_zig_format_aspect, real_zig_typecheck_aspect])
+real_zig_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_zig_lint_aspect, real_zig_format_aspect, real_zig_typecheck_aspect])
 
-real_ruby_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_ruby_lint_aspect, real_ruby_format_aspect, real_ruby_typecheck_aspect])
+real_ruby_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ruby_lint_aspect, real_ruby_format_aspect, real_ruby_typecheck_aspect])
 
-real_haskell_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_haskell_lint_aspect, real_haskell_format_aspect, real_haskell_typecheck_aspect])
+real_haskell_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_haskell_lint_aspect, real_haskell_format_aspect, real_haskell_typecheck_aspect])
 
-real_ocaml_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_ocaml_lint_aspect, real_ocaml_format_aspect, real_ocaml_typecheck_aspect])
+real_ocaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_ocaml_lint_aspect, real_ocaml_format_aspect, real_ocaml_typecheck_aspect])
 
-real_jvm_aspect_subject = _subject_rule([android_sdk_aspect] + _CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_jvm_typecheck_aspect])
+real_jvm_aspect_subject = real_subject_rule([android_sdk_aspect] + _CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_jvm_typecheck_aspect])
 
-real_kotlin_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_kotlin_format_aspect, real_kotlin_lint_aspect, real_kotlin_typecheck_aspect])
+real_kotlin_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_kotlin_format_aspect, real_kotlin_lint_aspect, real_kotlin_typecheck_aspect])
 
-real_scala_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_scala_format_aspect, real_scala_lint_aspect, real_scala_typecheck_aspect])
+real_scala_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_jvm_lint_aspect, real_jvm_format_aspect, real_scala_format_aspect, real_scala_lint_aspect, real_scala_typecheck_aspect])
 
-real_beam_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_erlang_lint_aspect, real_erlang_format_aspect, real_erlang_typecheck_aspect, real_elixir_format_aspect, real_elixir_lint_aspect])
+real_beam_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_erlang_lint_aspect, real_erlang_format_aspect, real_erlang_typecheck_aspect, real_elixir_format_aspect, real_elixir_lint_aspect])
 
-real_dotnet_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_dotnet_lint_aspect, real_dotnet_format_aspect, real_dotnet_typecheck_aspect])
+real_dotnet_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_dotnet_lint_aspect, real_dotnet_format_aspect, real_dotnet_typecheck_aspect])
 
-real_js_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_js_eslint_lint_aspect, real_js_gplint_lint_aspect, real_js_graphql_eslint_lint_aspect, real_js_redocly_lint_aspect, real_js_stylelint_lint_aspect, real_js_prettier_format_aspect, real_js_remark_format_aspect, real_js_graphql_eslint_typecheck_aspect, real_js_typecheck_aspect])
+real_js_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_js_eslint_lint_aspect, real_js_gplint_lint_aspect, real_js_graphql_eslint_lint_aspect, real_js_redocly_lint_aspect, real_js_stylelint_lint_aspect, real_js_prettier_format_aspect, real_js_remark_format_aspect, real_js_graphql_eslint_typecheck_aspect, real_js_typecheck_aspect])
 
-real_python_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_python_lint_aspect, real_python_format_aspect, real_python_typecheck_aspect])
+real_python_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_python_lint_aspect, real_python_format_aspect, real_python_typecheck_aspect])
 
-real_cc_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_cc_lint_aspect, real_cc_format_aspect, real_cc_typecheck_aspect])
+real_cc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_cc_lint_aspect, real_cc_format_aspect, real_cc_typecheck_aspect])
 
-real_yaml_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_yaml_lint_aspect, real_yaml_format_aspect])
+real_yaml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_yaml_lint_aspect, real_yaml_format_aspect])
 
-real_sql_aspect_subject = _subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, real_sql_format_aspect])
+real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspect, real_sql_format_aspect])
 
-real_core_aspect_subject = _subject_rule(_CORE_ASPECTS)
+real_core_aspect_subject = real_subject_rule(_CORE_ASPECTS)
 
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
@@ -446,18 +413,6 @@ real_docs_subject = rule(
     implementation = _real_docs_subject_impl,
     doc = "Observes the docs shards that the docs aspects build for a target.",
     attrs = {
-        "target": attr.label(aspects = real_docs_aspects, mandatory = True),
-    },
-)
-
-def _real_docs_shard_files_impl(ctx):
-    return [DefaultInfo(files = ctx.attr.target[OutputGroupInfo][ctx.attr.group])]
-
-real_docs_shard_files = rule(
-    implementation = _real_docs_shard_files_impl,
-    doc = "Exposes one output group that the docs aspects build for a target.",
-    attrs = {
-        "group": attr.string(default = "dx_docs_shards"),
         "target": attr.label(aspects = real_docs_aspects, mandatory = True),
     },
 )

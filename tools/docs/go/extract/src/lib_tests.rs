@@ -1,8 +1,6 @@
 use super::*;
 use serde_json::json;
-use std::env;
 use std::fs;
-use std::process;
 
 fn item(kind: &str, name: &str, recv: &str, type_kind: &str) -> Value {
     json!({
@@ -169,11 +167,11 @@ fn malformed_documents_are_rejected() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
-    let missing = base.join(format!("go-extract-missing-{}.json", process::id()));
+    let scratch = dx_test_scratch::scratch("go-extract-missing-").unwrap();
+    let missing = scratch.path().join("missing.json");
     let options = Options {
         json: missing.display().to_string(),
-        out: base.join("unused.pb").display().to_string(),
+        out: scratch.path().join("unused.pb").display().to_string(),
     };
     let error = run(&options).unwrap_err();
     assert!(
@@ -206,9 +204,8 @@ fn argv_is_parsed() {
 
 #[test]
 fn run_writes_nothing_on_failure() {
-    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
-    let dir = base.join(format!("go-extract-{}", process::id()));
-    fs::create_dir_all(&dir).unwrap();
+    let scratch = dx_test_scratch::scratch("go-extract-").unwrap();
+    let dir = scratch.path();
     let json = dir.join("in.json");
     let out = dir.join("out.pb");
     fs::write(&json, document(json!([])).to_string()).unwrap();

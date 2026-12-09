@@ -51,6 +51,7 @@ It deletes these entries of `.dx/local/`:
 - `bin`, `bin.next`, `bin.prev`;
 - `ide`, `docs`, `profile`;
 - `results.json`, `fingerprint`, `sync.fingerprint`;
+- the caches `rule_graph`, `test_support`, `skipped_targets`, `scoped_sources`, `generate_clean` and `module_fresh`;
 - the entries in `leases` that no running process holds.
 
 It keeps:

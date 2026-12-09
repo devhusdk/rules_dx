@@ -240,12 +240,36 @@ pub fn available_memory() -> Option<u64> {
     None
 }
 
+#[cfg(target_os = "linux")]
+#[must_use]
+#[inline]
+pub fn memory_available() -> Option<u64> {
+    parse_mem_available(&fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+#[cfg(not(target_os = "linux"))]
+#[must_use]
+#[inline]
+pub const fn memory_available() -> Option<u64> {
+    None
+}
+
+fn meminfo_bytes(text: &str, field: &str) -> Option<u64> {
+    let line = text.lines().find(|line| line.starts_with(field))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    kib.checked_mul(1024)
+}
+
 #[must_use]
 #[inline]
 pub fn parse_meminfo(text: &str) -> Option<u64> {
-    let line = text.lines().find(|line| line.starts_with("MemTotal:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    kib.checked_mul(1024)
+    meminfo_bytes(text, "MemTotal:")
+}
+
+#[must_use]
+#[inline]
+pub fn parse_mem_available(text: &str) -> Option<u64> {
+    meminfo_bytes(text, "MemAvailable:")
 }
 
 #[must_use]

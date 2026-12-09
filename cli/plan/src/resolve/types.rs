@@ -171,6 +171,11 @@ pub struct QueryResult {
 
 pub trait QueryRunner {
     #[inline]
+    fn bazel_runs(&self) -> usize {
+        0
+    }
+
+    #[inline]
     fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
         None
     }

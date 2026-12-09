@@ -11,7 +11,7 @@ use dx_exec_core::common::{
     Env, Failure, check_stdout_write, emit_built, emit_event, report_failure, set_field,
 };
 use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, SlotEvent, SummaryEvent, command_finished,
+    FinishedCounts, NoticeEvent, OutputMode, ServerRss, SlotEvent, SummaryEvent, command_finished,
     command_started, notice_event, slot_event, summary_event,
 };
 use dx_plan::args::Invocation;
@@ -20,7 +20,9 @@ use dx_process::rc;
 use dx_worktree::bazel;
 use dx_worktree::hook::Kind;
 use dx_worktree::host::{Host, SYSTEM};
-use dx_worktree::ops::{self, AddRequest, Added, Listing, PrunePlan, Released, Row, Warning, size};
+use dx_worktree::ops::{
+    self, AddRequest, Added, Capacity, Listing, PrunePlan, Released, Row, Warning, size,
+};
 use dx_worktree::pool::{Pool, Who, cache_base, lease_for_dir};
 use dx_worktree::{WorktreeError, hook};
 
@@ -231,8 +233,45 @@ fn add(
             false,
         ),
     )?;
-    add_output(out, err, invocation, branch, &added)?;
+    let slots = u64::try_from(pool.records().len()).unwrap_or(u64::MAX);
+    let totals = summary(
+        slots,
+        &ops::capacity(&pool, host, host.servers()),
+        None,
+        None,
+    );
+    add_output(out, err, invocation, branch, &added, &totals)?;
     Ok(0)
+}
+
+fn summary(
+    slots: u64,
+    capacity: &Capacity,
+    disk_bytes: Option<u64>,
+    disk_cache_bytes: Option<u64>,
+) -> SummaryEvent {
+    SummaryEvent {
+        cache_free_bytes: capacity.cache_free_bytes,
+        disk_bytes,
+        disk_cache_bytes,
+        memory_available_bytes: capacity.memory_available_bytes,
+        memory_total_bytes: capacity.memory_total_bytes,
+        server_rss: capacity
+            .servers
+            .iter()
+            .map(|server| ServerRss {
+                pid: server.pid,
+                rss_bytes: server.rss_bytes,
+                workspace: server
+                    .workspace
+                    .as_ref()
+                    .map(|dir| dir.to_string_lossy().into_owned()),
+            })
+            .collect(),
+        servers: u64::try_from(capacity.servers.len()).unwrap_or(u64::MAX),
+        servers_rss_bytes: capacity.servers_rss_bytes(),
+        slots,
+    }
 }
 
 fn warning_events(out: &mut dyn Write, warnings: &[Warning]) -> Result<(), i32> {
@@ -256,6 +295,7 @@ fn add_output(
     invocation: &Invocation,
     branch: &str,
     added: &Added,
+    summary: &SummaryEvent,
 ) -> Result<(), i32> {
     start(out, invocation, "default")?;
     if invocation.output == OutputMode::Json {
@@ -274,6 +314,7 @@ fn add_output(
         })
         .unwrap_or(serde_json::Value::Null);
         emit_event(out, &event)?;
+        emit_event(out, &summary_event(summary))?;
     } else if invocation.path_only || quiet_text(invocation) {
         warn_lines(err, &added.warnings);
         if let Some(base) = added.base.as_deref() {
@@ -432,8 +473,8 @@ fn list_lines(listing: &Listing) -> Vec<String> {
     }
     let mut totals = format!(
         "{} bazel server(s) running, {} resident",
-        listing.servers,
-        size(listing.servers_rss_bytes)
+        listing.capacity.servers.len(),
+        size(listing.capacity.servers_rss_bytes())
     );
     if let Some(bytes) = listing.disk_bytes {
         let _written = write!(totals, ", {} across slots", size(bytes));
@@ -468,16 +509,16 @@ fn list_events(out: &mut dyn Write, listing: &Listing) -> Result<(), Failed> {
     for row in &listing.rows {
         emit_event(out, &row_event("list", row))?;
     }
+    let slots = u64::try_from(listing.rows.iter().filter(|row| row.slot.is_some()).count())
+        .unwrap_or(u64::MAX);
     emit_event(
         out,
-        &summary_event(&SummaryEvent {
-            slots: u64::try_from(listing.rows.iter().filter(|row| row.slot.is_some()).count())
-                .unwrap_or(u64::MAX),
-            servers: listing.servers,
-            servers_rss_bytes: listing.servers_rss_bytes,
-            disk_bytes: listing.disk_bytes,
-            disk_cache_bytes: listing.disk_cache_bytes,
-        }),
+        &summary_event(&summary(
+            slots,
+            &listing.capacity,
+            listing.disk_bytes,
+            listing.disk_cache_bytes,
+        )),
     )?;
     Ok(())
 }
@@ -992,7 +1033,7 @@ mod tests {
     use super::*;
     use dx_plan::args;
     use dx_testing::cli;
-    use dx_worktree::host::Download;
+    use dx_worktree::host::{Download, Server};
     use dx_worktree::ops::State;
     use dx_worktree::setup;
     use std::fs;
@@ -1021,8 +1062,24 @@ mod tests {
         args::parse(&cli::strings(words)).expect("parse")
     }
 
+    fn capacity() -> Capacity {
+        Capacity::new(
+            Some(40 << 30i32),
+            Some(12 << 30i32),
+            Some(30 << 30i32),
+            vec![Server::new(
+                9,
+                1024,
+                Some(PathBuf::from("/path")),
+                None,
+                None,
+            )],
+        )
+    }
+
     fn listing(disk: Option<u64>) -> Listing {
         Listing::new(
+            capacity(),
             disk,
             None,
             vec![built(|item1: &mut Row| {
@@ -1037,8 +1094,6 @@ mod tests {
                 item1.disk_bytes = disk;
                 item1.prunable = false;
             })],
-            1,
-            1024,
         )
     }
 
@@ -1106,15 +1161,36 @@ mod tests {
 
     #[test]
     fn list_json_measures_the_disk_cache_only_with_disk() {
-        let summary = |disk: Option<u64>| {
+        let measured = |disk: Option<u64>| {
             let mut out = Vec::new();
-            assert!(list_events(&mut out, &Listing::new(disk, disk, Vec::new(), 0, 0)).is_ok());
+            let listing = Listing::new(Capacity::default(), disk, disk, Vec::new());
+            assert!(list_events(&mut out, &listing).is_ok());
             let text = String::from_utf8(out).expect("utf8");
             serde_json::from_str::<serde_json::Value>(text.lines().last().expect("summary"))
                 .expect("json")
         };
-        assert!(summary(None).get("disk_cache_bytes").is_none());
-        assert_eq!(summary(Some(8192))["disk_cache_bytes"], 8192u64);
+        assert!(measured(None).get("disk_cache_bytes").is_none());
+        assert_eq!(measured(Some(8192))["disk_cache_bytes"], 8192u64);
+    }
+
+    #[test]
+    fn list_json_summary_reports_capacity() {
+        let mut out = Vec::new();
+        assert!(list_events(&mut out, &listing(None)).is_ok());
+        let text = String::from_utf8(out).expect("utf8");
+        let event: serde_json::Value =
+            serde_json::from_str(text.lines().last().expect("summary")).expect("json");
+        assert_eq!(event["event"], "summary");
+        assert_eq!(event["slots"], 1u64);
+        assert_eq!(event["servers"], 1u64);
+        assert_eq!(event["servers_rss_bytes"], 1024u64);
+        assert_eq!(event["memory_total_bytes"], 30u64 << 30i32);
+        assert_eq!(event["memory_available_bytes"], 12u64 << 30i32);
+        assert_eq!(event["cache_free_bytes"], 40u64 << 30i32);
+        assert_eq!(
+            event["server_rss"],
+            serde_json::json!([{"pid": 9, "rss_bytes": 1024, "workspace": "/path"}])
+        );
     }
 
     #[test]
@@ -1184,11 +1260,23 @@ mod tests {
         )
     }
 
+    fn add_summary() -> SummaryEvent {
+        summary(2, &capacity(), None, None)
+    }
+
     fn render(words: &[&str]) -> (String, String) {
         let invocation = parsed(words);
         let mut out = Vec::new();
         let mut err = Vec::new();
-        add_output(&mut out, &mut err, &invocation, "x", &added()).expect("output");
+        add_output(
+            &mut out,
+            &mut err,
+            &invocation,
+            "x",
+            &added(),
+            &add_summary(),
+        )
+        .expect("output");
         (
             String::from_utf8(out).expect("utf8"),
             String::from_utf8(err).expect("utf8"),
@@ -1207,7 +1295,11 @@ mod tests {
             .iter()
             .map(|event| event["event"].as_str().expect("event"))
             .collect();
-        assert_eq!(kinds, ["command_started", "notice", "slot"], "{text}");
+        assert_eq!(
+            kinds,
+            ["command_started", "notice", "slot", "summary"],
+            "{text}"
+        );
         assert_eq!(events[1]["severity"], "warning");
         assert_eq!(events[1]["code"], "fetch_failed");
         assert_eq!(
@@ -1217,6 +1309,16 @@ mod tests {
         assert_eq!(events[2]["action"], "add");
         assert_eq!(events[2]["state"], "held");
         assert_eq!(events[2]["base"], "origin/main");
+        assert_eq!(events[3]["slots"], 2u64);
+        assert_eq!(events[3]["servers"], 1u64);
+        assert_eq!(events[3]["servers_rss_bytes"], 1024u64);
+        assert_eq!(events[3]["memory_total_bytes"], 30u64 << 30i32);
+        assert_eq!(events[3]["memory_available_bytes"], 12u64 << 30i32);
+        assert_eq!(events[3]["cache_free_bytes"], 40u64 << 30i32);
+        assert_eq!(
+            events[3]["server_rss"],
+            serde_json::json!([{"pid": 9, "rss_bytes": 1024, "workspace": "/path"}])
+        );
     }
 
     #[test]
@@ -1229,22 +1331,49 @@ mod tests {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let invocation = parsed(&["worktree", "add", "x"]);
-        add_output(&mut out, &mut err, &invocation, "x", &reused).expect("output");
+        add_output(
+            &mut out,
+            &mut err,
+            &invocation,
+            "x",
+            &reused,
+            &add_summary(),
+        )
+        .expect("output");
         assert_eq!(
             String::from_utf8(out).expect("utf8"),
             "dx worktree: x is in slot 3 at /cache/slots/3\n"
         );
         let mut json_out = Vec::new();
         let json_invocation = parsed(&["worktree", "add", "x", "--output=json"]);
-        add_output(&mut json_out, &mut err, &json_invocation, "x", &reused).expect("output");
+        add_output(
+            &mut json_out,
+            &mut err,
+            &json_invocation,
+            "x",
+            &reused,
+            &add_summary(),
+        )
+        .expect("output");
         let text = String::from_utf8(json_out).expect("utf8");
-        let slot: serde_json::Value =
-            serde_json::from_str(text.lines().last().expect("slot")).expect("json");
+        let slot: serde_json::Value = text
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("json"))
+            .find(|event| event["event"] == "slot")
+            .expect("slot");
         assert_eq!(slot["event"], "slot");
         assert!(slot.get("base").is_none(), "{text}");
         let mut path_out = Vec::new();
         let path_invocation = parsed(&["worktree", "add", "x", "--path-only"]);
-        add_output(&mut path_out, &mut err, &path_invocation, "x", &reused).expect("output");
+        add_output(
+            &mut path_out,
+            &mut err,
+            &path_invocation,
+            "x",
+            &reused,
+            &add_summary(),
+        )
+        .expect("output");
         assert_eq!(
             String::from_utf8(path_out).expect("utf8"),
             "/cache/slots/3\n"
@@ -1259,7 +1388,15 @@ mod tests {
         let mut out = Vec::new();
         let mut err = Vec::new();
         start(&mut out, &invocation, "default").expect("start");
-        add_output(&mut out, &mut err, &invocation, "x", &added()).expect("output");
+        add_output(
+            &mut out,
+            &mut err,
+            &invocation,
+            "x",
+            &added(),
+            &add_summary(),
+        )
+        .expect("output");
         assert_eq!(finish(&mut out, &invocation, 0i32), 0i32);
         assert_eq!(String::from_utf8(out).expect("utf8"), "/cache/slots/3\n");
         assert_eq!(
@@ -1302,7 +1439,7 @@ mod tests {
         ));
         let mut out = Vec::new();
         let mut err = Vec::new();
-        add_output(&mut out, &mut err, &invocation, "x", &added).expect("output");
+        add_output(&mut out, &mut err, &invocation, "x", &added, &add_summary()).expect("output");
         assert_eq!(String::from_utf8(out).expect("utf8"), "/cache/slots/3\n");
         assert_eq!(
             String::from_utf8(err).expect("utf8"),

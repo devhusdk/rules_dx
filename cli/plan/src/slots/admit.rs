@@ -92,11 +92,7 @@ impl Machine for SystemMachine {
     }
 
     fn mem_available(&self) -> Option<u64> {
-        if !cfg!(target_os = "linux") {
-            return None;
-        }
-        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-        super::parse_mem_available(&text)
+        dx_process::slot_pool::memory_available()
     }
 
     fn now(&self) -> SystemTime {

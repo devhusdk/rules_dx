@@ -13,6 +13,7 @@ use dx_path::state;
 use dx_path::state::DX_DIR;
 use dx_path::state::LOCAL_DIR;
 use dx_path::state::RULE_GRAPH;
+use dx_worktree::pool::Pool;
 use std::collections::HashMap;
 use std::fs;
 use std::panic;
@@ -53,6 +54,7 @@ impl<'runner> PersistentGraphQuery<'runner> {
 pub struct GraphCache {
     dir: PathBuf,
     key: Option<String>,
+    shared: Option<PathBuf>,
 }
 
 impl GraphCache {
@@ -63,6 +65,7 @@ impl GraphCache {
         Self {
             dir: state::local_dir(scan.workspace()).join(file),
             key: scan.key(argv),
+            shared: None,
         }
     }
 
@@ -73,6 +76,16 @@ impl GraphCache {
         Self {
             dir: state::local_dir(workspace).join(file),
             key: names_key(argv, workspace),
+            shared: None,
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn pooled(workspace: &Path, file: &str, argv: &[String]) -> Self {
+        Self {
+            shared: Pool::open_slot(workspace).map(|pool| state::local_dir(&pool.base).join(file)),
+            ..Self::new(workspace, file, argv)
         }
     }
 
@@ -81,9 +94,13 @@ impl GraphCache {
     #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
         let key = self.key.as_deref()?;
-        let bytes = fs::read(self.dir.join(key)).ok()?;
-        let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
-        (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
+        if let Some(body) = entry_body(&self.dir, key) {
+            return Some(body);
+        }
+        let shared = self.shared.as_deref()?;
+        let body = entry_body(shared, key)?;
+        link_entry(shared, &self.dir, key);
+        Some(body)
     }
 
     /// Write.
@@ -102,11 +119,39 @@ impl GraphCache {
             .and_then(|()| dx_atomic_fs::write_atomic(&entry, &content));
         if written.is_ok() {
             prune(&self.dir);
+            if let Some(shared) = self.shared.as_deref() {
+                link_entry(&self.dir, shared, key);
+            }
         }
     }
 }
 
+fn entry_body(dir: &Path, key: &str) -> Option<Vec<u8>> {
+    let bytes = fs::read(dir.join(key)).ok()?;
+    let (head, body) = bytes.split_at_checked(key.len().saturating_add(1))?;
+    (head.strip_suffix(b"\n")? == key.as_bytes()).then(|| body.to_vec())
+}
+
+fn link_entry(from: &Path, to: &Path, key: &str) {
+    let entry = to.join(key);
+    let linked = fs::create_dir_all(to).and_then(|()| fs::hard_link(from.join(key), &entry));
+    if linked.is_ok() {
+        drop(
+            fs::File::options()
+                .write(true)
+                .open(&entry)
+                .and_then(|file| file.set_modified(SystemTime::now())),
+        );
+        prune(to);
+    }
+}
+
 impl QueryRunner for PersistentGraphQuery<'_> {
+    #[inline]
+    fn bazel_runs(&self) -> usize {
+        self.inner.bazel_runs()
+    }
+
     #[inline]
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         self.inner.fetch_registry_file(url)
@@ -126,7 +171,7 @@ impl QueryRunner for PersistentGraphQuery<'_> {
         if !is_graph_query(argv) {
             return self.inner.run_query(argv, cwd);
         }
-        let cache = GraphCache::new(cwd, RULE_GRAPH, argv);
+        let cache = GraphCache::pooled(cwd, RULE_GRAPH, argv);
         if let Some(stdout) = cache.read() {
             return Ok(QueryResult {
                 code: Some(0),
@@ -399,6 +444,52 @@ mod tests {
             FakeQuery::ok("two\n"),
             FakeQuery::ok("three\n"),
         ])
+    }
+
+    fn fill(root: &Path) {
+        write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
+        write(root, "pkg/BUILD.bazel", "").unwrap();
+        write(root, "pkg/a.py", "x = 1\n").unwrap();
+    }
+
+    #[test]
+    fn slots_of_one_pool_share_a_graph_and_others_do_not() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-graph-pool-").unwrap();
+        let root = scratch.path();
+        let main = root.join("main");
+        fill(&main);
+        let base = root.join("pool");
+        write(
+            &base,
+            &format!("{DX_DIR}/repo"),
+            &format!("{}\n", main.display()),
+        )
+        .unwrap();
+        let first = base.join("1");
+        let second = base.join("2");
+        let outside = root.join("outside");
+        for workspace in [&first, &second, &outside] {
+            fill(workspace);
+        }
+        let fake = answers();
+        let argv = graph_argv();
+        let answer = |workspace: &Path| {
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, workspace)
+                .unwrap()
+                .stdout
+        };
+        assert_eq!(answer(&first), b"one\n");
+        assert_eq!(answer(&second), b"one\n");
+        assert_eq!(fake.calls().len(), 1);
+        assert_eq!(
+            fs::read_dir(state::local_dir(&second).join(RULE_GRAPH))
+                .unwrap()
+                .count(),
+            1
+        );
+        assert_eq!(answer(&outside), b"two\n");
+        assert_eq!(fake.calls().len(), 2);
     }
 
     #[test]

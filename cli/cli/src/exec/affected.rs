@@ -6,7 +6,7 @@ mod tests {
     use dx_plan::args;
     use dx_plan::args::grammar;
     use dx_plan::plan::managed_aspects;
-    use dx_plan::resolve::QueryResult;
+    use dx_plan::resolve::{PersistentGraphQuery, QueryResult};
     use dx_test_scratch::write;
     use dx_testing::cli;
     use std::fs;
@@ -34,6 +34,10 @@ mod tests {
     }
 
     impl QueryRunner for GitRunner {
+        fn bazel_runs(&self) -> usize {
+            self.expressions.borrow().len()
+        }
+
         fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             if argv[0] == "git" {
                 let out = Process::new("git")
@@ -86,6 +90,7 @@ mod tests {
             targets: Vec::new(),
             tests: Vec::new(),
             typecheck: Vec::new(),
+            queried_bazel: false,
             unscoped: false,
             skipped_packages: Vec::new(),
             whole_repo: false,
@@ -1586,6 +1591,26 @@ mod tests {
     }
 
     #[test]
+    fn a_cached_rule_graph_resolves_from_files_and_a_miss_from_bazel() {
+        let dir = repo();
+        write(dir.path(), "a/a.txt", "changed\n").unwrap();
+        let invocation = args::parse(&cli::strings(&["test", "--affected"])).expect("parses");
+        let runner = GitRunner::new(&[&graph()]);
+        let cached = PersistentGraphQuery::new(&runner);
+        let resolve = || {
+            resolve_plan(&invocation, dir.path(), &cached, &mut Vec::new(), false)
+                .expect("plan")
+                .json(Command::Test)
+        };
+        let cold = resolve();
+        assert_eq!(cold["resolved_by"], json!("bazel"));
+        let warm = resolve();
+        assert_eq!(warm["resolved_by"], json!("files"));
+        assert_eq!(warm["targets"], cold["targets"]);
+        assert_eq!(runner.expressions.borrow().len(), 1);
+    }
+
+    #[test]
     fn check_json_reports_the_selected_tests() {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
@@ -1611,6 +1636,7 @@ mod tests {
             targets: Vec::new(),
             tests: Vec::new(),
             typecheck: Vec::new(),
+            queried_bazel: false,
             unscoped: false,
             skipped_packages: Vec::new(),
             whole_repo: false,
@@ -1781,6 +1807,7 @@ mod tests {
             targets: labels(&["//svc/api:lib", "//svc:bin", "//web:app"]),
             tests: labels(&["//svc/api:test", "//web:test"]),
             typecheck: labels(&["//svc/api:lib", "//svc:bin", "//web:app"]),
+            queried_bazel: false,
             unscoped: false,
             skipped_packages: Vec::new(),
             whole_repo: false,
@@ -2084,6 +2111,7 @@ pub(crate) struct AffectedPlan {
     pub generate: Vec<String>,
     pub graph: Option<RuleGraph>,
     pub lint: Vec<String>,
+    pub queried_bazel: bool,
     pub skipped_packages: Vec<String>,
     pub targets: Vec<String>,
     pub tests: Vec<String>,
@@ -2116,6 +2144,7 @@ impl AffectedPlan {
             "targets": self.targets,
             "widened": widened,
             "whole_repo": self.whole_repo,
+            "resolved_by": if self.queried_bazel { "bazel" } else { "files" },
         });
         if !self.skipped_packages.is_empty() {
             set_field(&mut value, "skipped_packages", json!(self.skipped_packages));
@@ -2400,6 +2429,7 @@ pub(crate) fn plan(
         targets: Vec::new(),
         tests: Vec::new(),
         typecheck: Vec::new(),
+        queried_bazel: false,
         unscoped: false,
         skipped_packages: Vec::new(),
         whole_repo: false,
@@ -2793,6 +2823,7 @@ fn resolve_plan(
     err: &mut dyn Write,
     text: bool,
 ) -> Result<AffectedPlan, PlanError> {
+    let runs = query_runner.bazel_runs();
     let base = match invocation.since.as_deref() {
         Some(rev) => since_base(workspace, query_runner, rev),
         None => affected_base(workspace, query_runner, invocation.base.as_deref()),
@@ -2835,6 +2866,7 @@ fn resolve_plan(
             &TagFilter::from_options(invocation.raw_bazel_options()),
         )?;
     }
+    plan.queried_bazel = query_runner.bazel_runs() != runs;
     Ok(plan)
 }
 

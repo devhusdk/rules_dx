@@ -243,7 +243,7 @@ If the disk stays full, `add` refuses with `disk_full`. Run
 `dx worktree prune --apply --bases`.
 
 `--output=json` streams `command_started`, one `slot` event per slot and
-`command_finished`. `list` adds a `summary` event. A fetch failure adds a
+`command_finished`. `add` and `list` add a `summary` event after the slots. A fetch failure adds a
 `notice` event with code `fetch_failed`.
 
 `slot` fields: `action` (`add`, `release`, `list`, `path`, `prune`,
@@ -253,8 +253,12 @@ optional `slot`, `branch`, `holder`, `reason`, `base`, `disk_bytes`, `entries`,
 `kept`, `orphaned`, `release`, `skipped` or `stale`. A `prune` event with
 `state` `release` is a held slot that `prune` releases; its `disk_bytes` counts
 the output bases the release deletes. `summary` fields: `slots`,
-`servers`, `servers_rss_bytes` and, with `--disk`, `disk_bytes` and
-`disk_cache_bytes`.
+`servers`, `servers_rss_bytes`, `server_rss` (one `pid`, `rss_bytes` and
+optional `workspace` per running Bazel server), and, when the host reports
+them, `memory_total_bytes`, `memory_available_bytes` (Linux only) and
+`cache_free_bytes`, the free disk where the slots live. With `--disk`, `list`
+adds `disk_bytes` and `disk_cache_bytes`. These fields only report; `add`
+never waits or refuses because of them.
 
 ## Exit codes
 

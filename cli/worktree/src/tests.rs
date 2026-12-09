@@ -85,6 +85,7 @@ pub(crate) struct FakeHost {
     pub footprint: Mutex<BTreeMap<u32, u64>>,
     pub idle: Mutex<BTreeMap<u32, Option<bool>>>,
     pub max_slots: AtomicUsize,
+    pub memory: Mutex<(Option<u64>, Option<u64>)>,
     pub occupied: Arc<Mutex<Vec<PathBuf>>>,
     pub on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -172,6 +173,7 @@ impl FakeHost {
             on_scan: Mutex::new(None),
             on_shutdown: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
+            memory: Mutex::new((None, None)),
         }
     }
 
@@ -341,6 +343,14 @@ impl Host for FakeHost {
 
     fn max_slots(&self) -> usize {
         self.max_slots.load(Ordering::SeqCst)
+    }
+
+    fn memory_available(&self) -> Option<u64> {
+        self.memory.lock().expect("memory").1
+    }
+
+    fn memory_total(&self) -> Option<u64> {
+        self.memory.lock().expect("memory").0
     }
 
     fn now(&self) -> u64 {
@@ -4807,6 +4817,36 @@ fn list_reports_the_shared_disk_cache_size_with_disk() {
             .disk_cache_bytes,
         Some(0)
     );
+}
+
+#[test]
+fn list_reports_memory_servers_and_free_cache_disk() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let servers = vec![
+        Server::new(7, 3 * GIB, Some(PathBuf::from("/elsewhere")), None, None),
+        Server::new(8, GIB, None, None, None),
+    ];
+    host.servers
+        .lock()
+        .expect("servers")
+        .extend(servers.clone());
+    *host.memory.lock().expect("memory") = (Some(30 * GIB), Some(12 * GIB));
+    host.disks
+        .lock()
+        .expect("disks")
+        .push((pool.base.clone(), DiskSpace::new(40 * GIB, 400 * GIB)));
+    let listing = ops::list(&pool, &host, false).expect("list");
+    assert_eq!(
+        listing.capacity,
+        ops::Capacity::new(Some(40 * GIB), Some(12 * GIB), Some(30 * GIB), servers)
+    );
+    assert_eq!(listing.capacity.servers_rss_bytes(), 4 * GIB);
+    *host.memory.lock().expect("memory") = (None, None);
+    host.disks.lock().expect("disks").clear();
+    let blind = ops::capacity(&pool, &host, Vec::new());
+    assert_eq!(blind, ops::Capacity::default());
 }
 
 #[test]

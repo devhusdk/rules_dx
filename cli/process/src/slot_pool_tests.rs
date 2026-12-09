@@ -72,6 +72,14 @@ fn meminfo_text_gives_total_bytes() {
 }
 
 #[test]
+fn meminfo_text_gives_available_bytes() {
+    let text = "MemTotal: 4096 kB\nMemAvailable:    2048 kB\n";
+    assert_eq!(parse_mem_available(text), Some(2 << 20i32));
+    assert_eq!(parse_mem_available("MemAvailable: x kB\n"), None);
+    assert_eq!(parse_mem_available("MemTotal: 1 kB\n"), None);
+}
+
+#[test]
 fn cgroup_limits_ignore_unlimited_and_junk() {
     assert_eq!(parse_cgroup_limit("1073741824\n"), Some(1 << 30i32));
     assert_eq!(parse_cgroup_limit("max\n"), None);

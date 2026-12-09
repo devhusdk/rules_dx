@@ -113,6 +113,7 @@ def _test_tags_sources_impl(rctx):
     rctx.file("files.json", json.encode(files))
     rctx.file("all_paths.json", json.encode(paths))
     rctx.file("BUILD.bazel", 'exports_files(["sources.json", "files.json", "all_paths.json"])\n')
+    return rctx.repo_metadata(reproducible = True)
 
 test_tags_sources = repository_rule(
     implementation = _test_tags_sources_impl,

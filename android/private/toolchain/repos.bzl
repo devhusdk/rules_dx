@@ -175,6 +175,7 @@ def _android_ndk_toolchain_repo_impl(ctx):
             exec_root = ndk.repo_root + "/extracted",
         )
     ctx.file("BUILD.bazel", toolchain_build(ndks, api_level, ctx.attr.cxx_runtime))
+    return ctx.repo_metadata(reproducible = True)
 
 android_ndk_toolchain_repo = repository_rule(
     implementation = _android_ndk_toolchain_repo_impl,

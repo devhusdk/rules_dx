@@ -11,7 +11,7 @@ load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
-load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_upstream", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_upstream", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -99,9 +99,15 @@ def _libstdcxx_forward(rustc_flags = None):
         "crt_static": crt_static,
     }
 
+def _rust_warnings_as_errors(kwargs):
+    """Returns kwargs with -Dwarnings and the cc treat_warnings_as_errors link feature unless warnings_as_errors is off."""
+    rest, rustc_flags = dx_warnings_as_errors(kwargs, ["-Dwarnings"])
+    _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    return dx_append_flags(dx_append_flags(rest, "rustc_flags", rustc_flags), "features", features)
+
 def rust_libstdcxx_upstream(kwargs, link):
     """Returns upstream kwargs that build only below the forwarder on libstdc++ platforms."""
-    out = dx_warnings_flags(kwargs, "rustc_flags", ["-Dwarnings"])
+    out = _rust_warnings_as_errors(kwargs)
     out["target_compatible_with"] = (out.get("target_compatible_with") or []) + select({
         _LIBSTDCXX_READY: [],
         _LIBSTDCXX: [_INCOMPATIBLE],
@@ -414,7 +420,7 @@ def rust_bench(
 
 def _rust_wasi_test(name, srcs, crate, edition, visibility, preopens, runtime, **kwargs):
     """Builds the test crate for WASI preview 1 and runs it under Wasmtime."""
-    upstream_kwargs = dx_warnings_flags({key: value for key, value in kwargs.items() if key not in ("args", "env", "data")}, "rustc_flags", ["-Dwarnings"])
+    upstream_kwargs = _rust_warnings_as_errors({key: value for key, value in kwargs.items() if key not in ("args", "env", "data")})
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))

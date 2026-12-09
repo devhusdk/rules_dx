@@ -14,7 +14,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
@@ -138,7 +138,9 @@ def swift_kwargs(kwargs):
 
 def _swift_upstream_kwargs(kwargs):
     """Returns the swift upstream kwargs with the static, index, strict-concurrency and warnings-as-errors settings."""
-    out = dx_append_flags(dx_warnings_flags(kwargs, "copts", ["-warnings-as-errors"]), "features", _STATIC + _INDEX)
+    rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
+    _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    out = dx_append_flags(dx_append_flags(dx_append_flags(rest, "copts", copts), "features", features), "features", _STATIC + _INDEX)
     out = dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
     return dx_append_flags(out, "copts", select({
         Label("//swift/private/platforms:is_windows_static_crt"): ["-libc", "MT"],

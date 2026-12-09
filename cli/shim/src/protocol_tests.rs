@@ -221,9 +221,11 @@ fn cache_root_precedence() {
         ("HOME", "/home/u"),
         ("USERPROFILE", "/profile"),
     ];
-    let cases: [Case<'_>; 8] = [
+    let cases: [Case<'_>; 10] = [
         (&all, false, Some("/dx")),
+        (&all, true, Some("/dx")),
         (&all[1..], false, Some("/xdg/dx")),
+        (&all[1..], true, Some("/xdg/dx")),
         (&all[2..], false, Some("/home/u/.cache/dx")),
         (&all[2..], true, Some("/profile/.cache/dx")),
         (

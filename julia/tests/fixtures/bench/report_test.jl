@@ -10,3 +10,12 @@ using Test: @test, @testset
     @test occursin("\"schema\":\"dx-bench/v1\"", report)
     @test occursin("\"name\":\"noop\"", report)
 end
+
+@testset "escaped names" begin
+    dir = mktempdir()
+    withenv("TEST_UNDECLARED_OUTPUTS_DIR" => dir) do
+        run_benchmarks(["a\tb\n\"c\"\\" => () -> 1]; seconds = 0.05)
+    end
+    report = read(joinpath(dir, "dx-bench.json"), String)
+    @test occursin("\"name\":\"a\\u0009b\\u000a\\\"c\\\"\\\\\"", report)
+end

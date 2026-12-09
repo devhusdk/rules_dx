@@ -103,7 +103,7 @@ fn pin_check(pinned: Result<String, AdoptError>) -> StatusCheck {
         Ok(version) if version_pin_matches_module(&version, MODULE_VERSION) => check(
             "pin",
             "ok",
-            format!("dx {version} vs module {MODULE_VERSION}"),
+            format!("MODULE.bazel pins rules_dx {version}, matching this dx"),
             "dx status",
         ),
         Ok(version) => check(
@@ -913,6 +913,10 @@ node.toolchain(node_version = pinned)
     fn pin_check_holds_when_the_module_matches_this_dx() {
         let check = pin_check(Ok(MODULE_VERSION.to_owned()));
         assert_eq!(check.status, "ok", "{}", check.detail);
+        assert_eq!(
+            check.detail,
+            format!("MODULE.bazel pins rules_dx {MODULE_VERSION}, matching this dx")
+        );
     }
 
     #[test]

@@ -9,7 +9,6 @@ Most setups need the proxy in the environment and the company CA in two places.
 ```sh
 export HTTPS_PROXY=http://proxy.example.com:3128
 export NO_PROXY=localhost,127.0.0.1
-export CURL_CA_BUNDLE=/etc/ssl/company-ca.pem
 ```
 
 Then import the CA into a Java trust store for Bazel, and install it in the OS trust store, or name it in `SSL_CERT_FILE`, for the `dx` shim and deploy uploads. The sections below show each step.
@@ -57,18 +56,6 @@ rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) mirror.bazel.bu
 rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) bcr.cloudflaremirrors.com/github.com/$1/$2/archive/$4.$3
 rewrite codeload\.github\.com/([^/]+)/([^/]+)/(tar\.gz|zip)/(.+) codeload.github.com/$1/$2/$3/$4
 ```
-
-## dx
-
-`dx` downloads the pinned `dx` binary with `curl`, or with `wget` when `curl` is missing. Both read `HTTPS_PROXY` and `NO_PROXY`.
-
-Add a company CA with the tool's own setting. For curl:
-
-```sh
-export CURL_CA_BUNDLE=/etc/ssl/company-ca.pem
-```
-
-For wget, set `ca_certificate` in `~/.wgetrc`.
 
 ## The dx shim
 

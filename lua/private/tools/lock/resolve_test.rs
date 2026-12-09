@@ -28,15 +28,13 @@ mod tests {
         }
     }
 
-    struct LeafModule(&'static str);
+    struct LeafModule(String);
 
     impl Download for LeafModule {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             if url.ends_with("/leaf-1.2-0.rockspec") {
                 let text = fs::read_to_string(dx_testing::env_file("LEAF")).expect("fixture");
-                return Ok(text
-                    .replace("\"leaf.lua\"", &format!("{:?}", self.0))
-                    .into_bytes());
+                return Ok(text.replace("\"leaf.lua\"", &self.0).into_bytes());
             }
             Site::new().bytes(url)
         }
@@ -141,13 +139,49 @@ mod tests {
             "../leaf.lua",
         ] {
             let dir = set(APP);
-            let error = lock(dir.path(), &LeafModule(path)).expect_err("refused");
+            let error = lock(dir.path(), &LeafModule(format!("{path:?}"))).expect_err("refused");
             assert!(
                 error
                     .to_string()
                     .contains("it must be a relative path inside the source"),
                 "{path}: {error}"
             );
+        }
+    }
+
+    #[test]
+    fn string_escapes_decode_like_lua() {
+        for literal in [
+            r#""le\97f.lua""#,
+            r#""l\x65af.lua""#,
+            r#""\u{6C}eaf.lua""#,
+            "'leaf\\z\n  .lua'",
+        ] {
+            let dir = set(APP);
+            assert_eq!(
+                lock(dir.path(), &LeafModule(literal.to_owned())),
+                Ok(Outcome::Written),
+                "{literal}"
+            );
+        }
+        for literal in [r#""\x2e\x2e/leaf.lua""#, r#""\46\46/leaf.lua""#] {
+            let dir = set(APP);
+            let error = lock(dir.path(), &LeafModule(literal.to_owned())).expect_err("refused");
+            assert!(
+                error
+                    .to_string()
+                    .contains("it must be a relative path inside the source"),
+                "{literal}: {error}"
+            );
+        }
+        for (literal, message) in [
+            (r#""\q.lua""#, "invalid escape \\q"),
+            (r#""\x2g.lua""#, "\\x needs two hex digits"),
+            (r#""\xff.lua""#, "escape for code 255"),
+        ] {
+            let dir = set(APP);
+            let error = lock(dir.path(), &LeafModule(literal.to_owned())).expect_err("refused");
+            assert!(error.to_string().contains(message), "{literal}: {error}");
         }
     }
 }

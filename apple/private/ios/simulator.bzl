@@ -8,9 +8,11 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 
 def simulator_errors(simulator):
-    """Returns one error string when no simulator is declared."""
+    """Returns one error string when the simulator is missing or spans lines."""
     if simulator == "":
         return ["apple_simulator: simulator names the target simulator by name or UDID"]
+    if "\n" in simulator or "\r" in simulator:
+        return ["apple_simulator: simulator must be one line"]
     return []
 
 def _simctl_impl(ctx):

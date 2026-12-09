@@ -1154,6 +1154,20 @@ func TestGenerateTSConfigTargetExtendsParent(t *testing.T) {
 	}
 }
 
+func TestGenerateTSConfigTargetExtendsParentDir(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "libs/tsconfig.json", "{}\n")
+	writeFixture(t, root, "libs/greet/tsconfig.json", `{"extends": ".."}`)
+	result, l := generateAt(t, root, "libs/greet", "tsconfig.json")
+	if len(l.Errors()) != 0 {
+		t.Fatalf("errors = %q", l.Errors())
+	}
+	cfg := ruleOf(result, configKind, configName)
+	if cfg == nil || strings.Join(cfg.AttrStrings("deps"), ",") != "//libs:tsconfig" {
+		t.Fatalf("typescript_config = %v, want deps //libs:tsconfig", cfg)
+	}
+}
+
 func TestGenerateNearestAncestorTSConfigAndDeclaration(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, "tsconfig.json", "{}\n")

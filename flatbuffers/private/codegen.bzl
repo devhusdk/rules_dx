@@ -201,10 +201,17 @@ flatbuffers_java_library = rule(
     provides = [JavaInfo],
 )
 
+_RUST_IDENTIFIER_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+
+def _is_rust_identifier(text):
+    return text != "" and not text[0].isdigit() and len([c for c in text.elems() if c not in _RUST_IDENTIFIER_CHARS]) == 0
+
 def _rust_srcs_impl(ctx):
     info = ctx.attr.library[FlatBuffersInfo]
     root = resolve_root("flatbuffers_rust_library", ctx.label, ctx.attr.library, ctx.file.root)
     base = root.basename[:-len("." + root.extension)]
+    if not _is_rust_identifier(base):
+        fail("flatbuffers_rust_library {}: root schema {} names Rust module {}_generated, which is no Rust identifier; rename the schema".format(ctx.label, root.short_path, base))
     _check_deps(ctx, [ctx.attr.library])
     generated = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/" + base + "_generated.rs")
     ctx.actions.run(

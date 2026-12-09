@@ -124,6 +124,21 @@ fn the_total_budget_marks_later_failures_omitted() {
 }
 
 #[test]
+fn failures_past_two_hundred_are_counted_not_listed() {
+    let lines = (0i32..201i32)
+        .map(|index| action(&format!("//c:t{index}"), "CppLink", None))
+        .collect();
+    let harness = with_bep("fr-limit", 1, lines);
+    drop(harness.run(&["build", "--report=failures=f.json"]));
+    let report = read_report(&harness, "f.json");
+    assert_eq!(report["failures"].as_array().expect("failures").len(), 200);
+    assert_eq!(report["failures_omitted"], 1i32);
+    assert_eq!(report["truncated"], true);
+    assert_eq!(report["complete"], false);
+    assert!(report.get("problem").is_none());
+}
+
+#[test]
 fn remote_missing_and_absent_stderr_are_marked_unavailable() {
     let scratch = tempfile::tempdir().expect("scratch");
     let gone = dx_path::uri(&scratch.path().join("gone").join("stderr")).expect("uri");

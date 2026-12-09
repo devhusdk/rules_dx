@@ -61,6 +61,22 @@ class ManifestEntryTest(unittest.TestCase):
         assert languages.manifest_entry(line) == ("_main/a b", "C:/Users/J D\\q\n")
 
 
+class PlatformNamesTest(unittest.TestCase):
+    """Check the display names of the platforms a page lists."""
+
+    def test_every_host_has_a_display_name(self) -> None:
+        """Name each CI host, so no page shows a raw platform key."""
+        hosts = {
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "macos_x86_64",
+            "windows_arm64",
+            "windows_x86_64",
+        }
+        assert set(languages.PLATFORM_NAMES) == hosts
+
+
 class RebaseLinksTest(unittest.TestCase):
     """Check how rebase_links rewrites relative links."""
 

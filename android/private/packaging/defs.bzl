@@ -428,6 +428,9 @@ def _adb_selection_impl(ctx):
         failures.extend(app_id_errors(ctx.attr.app_id))
     if ctx.attr.require_activity and ctx.attr.activity == "":
         failures.append("dx_android_adb: activity must not be empty")
+    for attr_name, value in [("serial", ctx.attr.serial), ("activity", ctx.attr.activity)]:
+        if "\n" in value or "\r" in value:
+            failures.append("dx_android_adb: " + attr_name + " must be one line")
     if len(failures) > 0:
         fail("; ".join(failures))
     return []

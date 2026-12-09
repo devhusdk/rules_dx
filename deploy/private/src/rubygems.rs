@@ -228,8 +228,15 @@ fn file_list_refusal(
 }
 
 fn gem_failure_lines(output: &capture::Captured, token: &str) -> Vec<String> {
-    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    gem_stream_lines(&output.stdout, &output.stderr, token)
+}
+
+fn gem_stream_lines(stdout: &[u8], stderr: &[u8], token: &str) -> Vec<String> {
+    let mut text = String::from_utf8_lossy(stdout).into_owned();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&String::from_utf8_lossy(stderr));
     if !token.is_empty() {
         text = text.replace(token, "[redacted]");
     }
@@ -423,6 +430,22 @@ mod tests {
     use std::fs::Permissions;
 
     const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  spec.name = \"demo\"\n  spec.version = '1.2.3'\n  spec.files = [\"lib/demo.rb\"]\nend\n";
+
+    #[test]
+    fn failure_lines_keep_stdout_and_stderr_apart() {
+        assert_eq!(
+            gem_stream_lines(b"Pushing gem", b"ERROR: denied for s3cr3t\n", "s3cr3t"),
+            ["Pushing gem", "ERROR: denied for [redacted]"]
+        );
+        assert_eq!(
+            gem_stream_lines(b"Pushing gem\n", b"ERROR: denied", ""),
+            ["Pushing gem", "ERROR: denied"]
+        );
+        assert_eq!(
+            gem_stream_lines(b"", b"ERROR: denied", ""),
+            ["ERROR: denied"]
+        );
+    }
 
     #[test]
     fn gemspec_must_match_target() {

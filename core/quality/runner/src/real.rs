@@ -602,6 +602,7 @@ mod tests {
         REAL_TOOLS, absolute_argv, launcher_env, parsed, resolves_launcher, spawn_argv, tool_env,
     };
     use crate::RunnerError;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use quality_exec::schema::Runfiles;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
@@ -660,7 +661,7 @@ mod tests {
             ..super::real_fixtures::plain_tool()
         };
         let backend = super::RealBackend::new(
-            std::collections::BTreeMap::from([("ruff".to_owned(), tool)]),
+            BTreeMap::from([("ruff".to_owned(), tool)]),
             PathBuf::from("/scratch"),
         )
         .with_shard("py");
@@ -899,5 +900,86 @@ mod tests {
     #[test]
     fn keep_sorted_runner_edge_is_present() {
         assert!(REAL_TOOLS.contains(&"keep_sorted"));
+    }
+
+    #[test]
+    fn quality_page_lists_every_real_tool() {
+        const QUALITY_DOC: &str = include_str!("../../../../docs/cli/commands/quality.md");
+        let listed: Vec<&str> = QUALITY_DOC
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `"))
+            .filter_map(|row| row.split_once(" |").map(|(names, _)| names))
+            .flat_map(|names| names.split(", "))
+            .map(|name| name.trim_matches('`'))
+            .collect();
+        for &tool_id in REAL_TOOLS {
+            assert!(
+                listed.contains(&tool_id),
+                "{tool_id} has no row in docs/cli/commands/quality.md"
+            );
+        }
+    }
+
+    #[test]
+    fn quality_page_not_on_cells_match_the_tool_registry() {
+        const QUALITY_DOC: &str = include_str!("../../../../docs/cli/commands/quality.md");
+        const REGISTRY: &str = include_str!("../../tools_registry.bzl");
+        const PLATFORMS: [&str; 5] = [
+            "linux_x86_64",
+            "linux_arm64",
+            "macos_arm64",
+            "windows_x86_64",
+            "windows_arm64",
+        ];
+        let json = REGISTRY
+            .split_once("json.decode(r\"\"\"")
+            .and_then(|(_, rest)| rest.split_once("\"\"\")"))
+            .map(|(json, _)| json)
+            .expect("FAMILY_TOOL_ROWS json");
+        let families: BTreeMap<String, Vec<serde_json::Value>> =
+            serde_json::from_str(json).expect("registry parses");
+        let mut not_on: BTreeMap<&str, BTreeSet<Vec<&str>>> = BTreeMap::new();
+        for row in families.values().flatten() {
+            let id = row["id"].as_str().expect("tool id");
+            let supports = row["support"].as_array().into_iter().flatten();
+            not_on
+                .entry(id)
+                .or_default()
+                .extend(supports.map(|support| {
+                    let unsupported = support.get("unsupported").and_then(|u| u.as_object());
+                    PLATFORMS
+                        .into_iter()
+                        .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))
+                        .collect::<Vec<_>>()
+                }));
+        }
+        let mut in_table = false;
+        let mut checked = 0;
+        for line in QUALITY_DOC.lines() {
+            if line == "| Tool | Checks | Not on |" {
+                in_table = true;
+                continue;
+            }
+            if !line.starts_with('|') {
+                in_table = false;
+            }
+            let Some(tool_row) = line.strip_prefix("| `").filter(|_| in_table) else {
+                continue;
+            };
+            let cells: Vec<&str> = tool_row.split(" |").map(str::trim).collect();
+            let cell = cells[2];
+            for name in cells[0].split(", ").map(|name| name.trim_matches('`')) {
+                let sets = not_on
+                    .get(name)
+                    .unwrap_or_else(|| panic!("{name} is not in the tool registry"));
+                if sets.len() > 1 {
+                    continue;
+                }
+                let want: Vec<String> = sets.iter().flatten().map(|p| format!("`{p}`")).collect();
+                assert_eq!(cell, want.join(", "), "Not on cell of {name}");
+                checked += 1;
+            }
+        }
+        assert!(checked > 100, "checked only {checked} tools");
     }
 }

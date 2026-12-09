@@ -5,7 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Strips a trailing `.exe` (any case) so launcher names compare equal across platforms.
 pub(crate) fn launcher_stem(name: &str) -> &str {
     let Some(cut) = name.len().checked_sub(4) else {
         return name;
@@ -16,8 +15,6 @@ pub(crate) fn launcher_stem(name: &str) -> &str {
     }
 }
 
-/// Returns the manifest named by `RUNFILES_MANIFEST_FILE`, or writes one under `tmp` from the
-/// `runfiles` tree.
 pub(crate) fn manifest_file(runfiles: &str, tmp: &Path) -> PathBuf {
     if let Ok(manifest) = env::var("RUNFILES_MANIFEST_FILE") {
         return manifest.into();

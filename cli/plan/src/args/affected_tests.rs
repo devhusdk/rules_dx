@@ -34,6 +34,7 @@ fn affected_takes_scopes_on_the_graph_commands() {
         Command::Typecheck,
         Command::Format,
         Command::Check,
+        Command::Fetch,
     ] {
         let name = command.name();
         for words in [
@@ -131,6 +132,53 @@ fn base_needs_affected_and_excludes_since() {
     ));
     drop(parse(&strings(&["test", "--affected", "--base=a", "--since=b"])).unwrap_err());
     drop(parse(&strings(&["test", "--affected", "--base="])).unwrap_err());
+}
+
+#[test]
+fn quality_base_needs_affected() {
+    for command in ["lint", "typecheck", "format"] {
+        assert_eq!(
+            parse(&strings(&[command, "--base=origin/develop"])),
+            Err(ArgsError::BaseNeedsAffected),
+            "{command}"
+        );
+        let got =
+            parse(&strings(&[command, "--affected", "--base=origin/develop"])).expect(command);
+        assert_eq!(got.base.as_deref(), Some("origin/develop"), "{command}");
+    }
+}
+
+#[test]
+fn base_needs_affected_on_every_affected_command() {
+    for command in ["build", "test", "coverage", "check", "fetch"] {
+        assert_eq!(
+            parse(&strings(&[command, "--base=origin/develop"])),
+            Err(ArgsError::BaseNeedsAffected),
+            "{command}"
+        );
+    }
+    assert_eq!(
+        parse(&strings(&["deploy", "//a:b", "--base=origin/develop"])),
+        Err(ArgsError::BaseNeedsAffected)
+    );
+    assert_eq!(
+        parse(&strings(&["deploy", "//a:b", "--since=main"])),
+        Err(ArgsError::SinceNeedsAffected)
+    );
+}
+
+#[test]
+fn audit_base_needs_affected() {
+    for command in ["security", "license"] {
+        assert_eq!(
+            parse(&strings(&[command, "--base=origin/develop"])),
+            Err(ArgsError::BaseNeedsAffected),
+            "{command}"
+        );
+        let got =
+            parse(&strings(&[command, "--affected", "--base=origin/develop"])).expect(command);
+        assert_eq!(got.base.as_deref(), Some("origin/develop"), "{command}");
+    }
 }
 
 #[test]

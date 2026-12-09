@@ -936,8 +936,6 @@ pub(crate) fn encode_bep(lines: &str) -> io::Result<Vec<u8>> {
     dx_bep_testing::encode_stream(lines).map_err(io::Error::other)
 }
 
-/// `bytes` as octal `printf` escapes, so a fake `/bin/sh` Bazel writes a binary event file with
-/// builtins alone.
 #[cfg(unix)]
 pub(crate) fn printf_octal(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len().saturating_mul(4));
@@ -950,7 +948,6 @@ pub(crate) fn printf_octal(bytes: &[u8]) -> String {
     text
 }
 
-/// The frame of `event` without its last byte, as Bazel leaves a stream it stopped mid-event.
 pub(crate) fn cut_off_bep(event: &str) -> Vec<u8> {
     let mut frame = encode_bep(event).expect("event");
     let _cut = frame.pop();

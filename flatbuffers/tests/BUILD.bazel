@@ -185,6 +185,18 @@ failure_test(
     target = ":foreign_root_rs_generated",
 )
 
+flatbuffers_rust_library(
+    name = "hyphen_rs",
+    library = "//flatbuffers/tests/fixtures/hyphen",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "rust_hyphen_root_test",
+    expected_failure_substring = "which is no Rust identifier",
+    target = ":hyphen_rs_generated",
+)
+
 flatbuffers_library(
     name = "external_fbs",
     srcs = ["//flatbuffers:reflection_fbs_schema"],

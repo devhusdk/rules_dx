@@ -5,7 +5,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strings"
 )
 
 var npmManifestFile = ManifestName("npm")
@@ -126,10 +125,11 @@ func TSConfigParents(repoRoot, rel string) ([]string, error) {
 	}
 	var out []string
 	for _, ext := range list {
-		if !strings.HasPrefix(ext, "./") && !strings.HasPrefix(ext, "../") {
+		base, ok := pathExtendsBase(filepath.Join(repoRoot, filepath.FromSlash(rel)), ext)
+		if !ok {
 			continue
 		}
-		abs, ok := existingConfigFile(filepath.Join(repoRoot, filepath.FromSlash(rel), filepath.FromSlash(ext)))
+		abs, ok := existingConfigFile(base)
 		if !ok {
 			continue
 		}

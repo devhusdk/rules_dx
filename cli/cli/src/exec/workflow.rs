@@ -779,6 +779,17 @@ mod tests {
     use std::process;
 
     #[test]
+    fn fetch_runs_one_bazel_fetch_and_keeps_its_exit_code() {
+        for code in [0i32, 37i32] {
+            let harness = Harness::new("fetch-exit");
+            let run = harness.probe_with(&invocation(&["fetch"]), &[Some(code)]);
+            assert_eq!(run.code, code, "{run:?}");
+            assert_eq!(run.argv.len(), 1, "{run:?}");
+            assert!(run.argv[0].contains(&"fetch".to_owned()), "{run:?}");
+        }
+    }
+
+    #[test]
     fn whole_repo_tests_coverage_checks_no_minimum() {
         let dir = tempfile::tempdir().expect("tempdir");
         dx_test_scratch::write(

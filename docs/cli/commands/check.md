@@ -32,7 +32,7 @@ Args after `--` go to Bazel.
 | `--affected` | Use only the targets your git changes reach, and run only their tests in the last phase. |
 | `--coverage` | With `--affected` or the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
 | `--since <ref>` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
-| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. |
+| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |
 | `--plan-only` | With `--affected`: print the affected plan and exit `0` without building, linting or testing. Without `--affected`, exits `2`. |
 | `--lint-scope direct\|closure` | With `--affected`: the lint phase adds the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exits `2`. |
 | `--fail-on info\|warning\|error` | Fail on findings of this severity or worse. Applies to `format`, `lint` and `typecheck`. |
@@ -101,7 +101,8 @@ In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check --af
 Before any phase, `dx check` fails when your change adds build output or a large file:
 
 - a new file under `target/`, `node_modules/`, `__pycache__/`, `.gradle/`, or a top-level `bazel-*` directory;
-- a new file under a `build/` directory that has no `BUILD`, `BUILD.bazel`, `pom.xml`, `CMakeLists.txt` or `build.gradle` in it;
+- a new `bazel-*` symlink in any directory;
+- a new file under a `build/` directory that has no `BUILD`, `BUILD.bazel`, `pom.xml`, `CMakeLists.txt`, `build.gradle`, `Cargo.toml`, `package.json`, `go.mod` or `pyproject.toml` in it. A `build/` directory is kept when the `Cargo.toml` beside it sets `build = "build/..."`;
 - a changed file over 1 MiB. Lock files such as `MODULE.bazel.lock` are exempt.
 
 To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everything under that directory:
@@ -111,7 +112,7 @@ To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everythi
 allow = ["assets/video.mp4", "testdata/big/"]
 ```
 
-Outside a Git checkout, this check is skipped.
+A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `2` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
 
 ## Output
 
@@ -138,8 +139,8 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, or a report could not be written. |
-| `2` | Usage or scope error. |
+| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, the change adds build output or a large file, or a report could not be written. |
+| `2` | Usage or scope error, or `git` failed in the build output check. |
 | Bazel's code | The phase that stopped the run keeps Bazel's code. |
 
 The `test` and `coverage` phases keep Bazel's code:

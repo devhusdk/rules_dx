@@ -83,7 +83,9 @@ dx test --affected --since origin/release
 - `--affected` uses the targets your git changes reach: the changed targets
   and everything that depends on them. It compares against the merge-base with
   the default branch, or the ref you pass with `--since`. It does not combine
-  with scopes or `--here`.
+  with `--here`. With scopes, `build`, `test`, `coverage`, `fetch`, `lint`,
+  `typecheck`, `format` and `check` keep only the affected targets inside them.
+  Other commands reject scopes with it.
 
 Each command's defaults and the accepted shapes are in
 [Scope Defaults](scope-defaults.md).
@@ -224,7 +226,7 @@ run may hold back from a free slot for up to 30 seconds.
 dx reads memory pressure like this:
 
 - Linux: `/proc/pressure/memory` `some avg10` is 10 or more. Without that file,
-  free memory is under one slot's memory.
+  `MemAvailable` in `/proc/meminfo` is under 3 GiB.
 - macOS: the kernel level `kern.memorystatus_vm_pressure_level` is 2 or 4.
 - Other hosts: no signal, so a waiting run never holds back.
 
@@ -319,19 +321,20 @@ Shim environment:
 
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`
   version.
-- `DX_CACHE_DIR=<dir>`: cache root. Otherwise `$XDG_CACHE_HOME/dx`, then
-  `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as
-  unset.
+- `DX_CACHE_DIR=<dir>`: cache root, an absolute path. Otherwise
+  `$XDG_CACHE_HOME/dx` when that is absolute, then `~/.cache/dx`
+  (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as unset.
 - `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<asset>`
-  instead of the GitHub release. It must be `https://`, or `http://` to
-  `127.0.0.1`, `[::1]` or `localhost`. With `DX_VERSION`, the shim fully
-  trusts this server and its `.sha256` files.
+  instead of the GitHub release. It must be `https://` with a host and no
+  credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. With
+  `DX_VERSION`, the shim fully trusts this server and its `.sha256` files.
 
 Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 - `0`: success.
-- `2`: usage error: a bad `DX_VERSION`, a bad `DX_RELEASE_BASE_URL`, or an
-  unknown `dx shim` command.
+- `2`: usage error: a bad `DX_VERSION`, a bad `DX_RELEASE_BASE_URL`, a
+  relative `DX_CACHE_DIR`, `HOME` or `USERPROFILE`, or an unknown `dx shim`
+  command.
 - `1`: any other failure: no binary for your platform, a failed
   download, a sha256 mismatch, or a cache it cannot write.
 - Otherwise the exit code or signal is the dx binary's own.

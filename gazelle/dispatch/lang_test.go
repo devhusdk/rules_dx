@@ -471,6 +471,8 @@ func TestConfigureRejectsUnknownIgnoreLanguage(t *testing.T) {
 		{value: "ts react", want: `unknown language "ts"`},
 		{value: "", want: "malformed"},
 		{value: "python requests"},
+		{value: "protobuf google/api/annotations.proto"},
+		{value: "avro shared/event.avsc"},
 		{value: "go go b", want: "malformed"},
 		{value: "rust a b c", want: "malformed"},
 	}

@@ -2766,3 +2766,17 @@ fn a_real_ping_child_is_reaped_on_stop() {
     warmth.stop(child);
     assert_ne!(process::probe(pid), Presence::Reachable);
 }
+
+#[test]
+fn without_psi_memory_pressure_is_under_three_gib_available() {
+    let available = |bytes: u64| format!("MemAvailable: {} kB\n", bytes / 1024);
+    let three_gib: u64 = 3 << 30;
+    assert_eq!(
+        pressure::judge(None, Some(&available(three_gib - 1024)), LOW_AVAILABLE),
+        Some(true)
+    );
+    assert_eq!(
+        pressure::judge(None, Some(&available(three_gib)), LOW_AVAILABLE),
+        Some(false)
+    );
+}

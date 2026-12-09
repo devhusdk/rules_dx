@@ -21,7 +21,6 @@ use std::thread;
 
 const FORMAT: &str = "dx-rule-graph-v3";
 
-/// Entries kept per cache; a rule graph entry can be tens of megabytes.
 const KEEP: usize = 4;
 
 static DIGESTS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
@@ -143,7 +142,6 @@ impl QueryRunner for PersistentGraphQuery<'_> {
     }
 }
 
-/// The workspace files that make up a cache key.
 pub(super) struct Walked {
     /// Every other file.
     pub files: Vec<String>,
@@ -151,8 +149,6 @@ pub(super) struct Walked {
     pub inputs: Vec<String>,
 }
 
-/// Whether a module extension has no reason to read `name`, so an edit cannot change what
-/// `bazel mod deps` answers.
 pub(super) fn is_code(name: &str) -> bool {
     name.rsplit_once('.')
         .is_some_and(|(_, extension)| dx_families::source_extensions().contains(extension))
@@ -177,14 +173,10 @@ pub(super) fn is_graph_input(name: &str) -> bool {
         || name.ends_with("bazelrc")
 }
 
-/// Bazel's `bazel-*` symlinks appear in the workspace root once any build ran. They are not
-/// sources and Bazel ignores them, so they must not change the key: a job that built its tools
-/// first would otherwise never share a graph with one that fetched them.
 pub(super) fn is_convenience_link(name: &str, dir: &str) -> bool {
     dir.is_empty() && name.starts_with("bazel-")
 }
 
-/// The size, mtime, inode and ctime of `path`, and whether the mtime is too recent to record.
 pub(super) fn stamp_of(path: &Path) -> (String, bool) {
     let Ok(meta) = fs::metadata(path) else {
         return (String::from("?"), false);
@@ -224,7 +216,6 @@ fn input_digest(path: &Path) -> Option<String> {
     Some(digest)
 }
 
-/// Maps `work` over `items` on every core, keeping the results in item order.
 pub(super) fn par_map<T, R, F>(items: &[T], work: F) -> Vec<R>
 where
     T: Sync,
@@ -277,7 +268,6 @@ pub(super) fn walk(workspace: &Path) -> Option<Walked> {
     Some(Walked { files, inputs })
 }
 
-/// One line each for the request, the environment key and every graph input's content.
 pub(super) fn head_text(
     argv: &[String],
     workspace: &Path,
@@ -303,7 +293,6 @@ pub(super) fn request_text(argv: &[String]) -> String {
     format!("{FORMAT}\n{}\n", argv.join("\0"))
 }
 
-/// One line per graph input of `root`: its content digest and its path under `prefix`.
 pub(super) fn input_lines(
     text: &mut String,
     root: &Path,
@@ -317,8 +306,6 @@ pub(super) fn input_lines(
     Some(())
 }
 
-/// One line per file of `root` that code cannot be: its path under `prefix` and stamp; `None`
-/// when a stamp is racy.
 pub(super) fn data_lines(
     text: &mut String,
     root: &Path,
@@ -348,7 +335,6 @@ fn names_key(argv: &[String], workspace: &Path) -> Option<String> {
     Some(dx_digest::sha256_hex(text.as_bytes()))
 }
 
-/// Removes all but the [`KEEP`] newest keyed entries of `dir`.
 fn prune(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -395,7 +381,6 @@ mod tests {
         scratch
     }
 
-    /// Writes `text` with an mtime far in the future, so its stamp stays racy.
     fn write_racy(root: &Path, rel: &str, text: &str) {
         write(root, rel, text).unwrap();
         let future = UNIX_EPOCH

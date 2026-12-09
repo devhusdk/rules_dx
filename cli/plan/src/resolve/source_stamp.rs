@@ -11,19 +11,15 @@ use super::graph_cache::{Walked, head_text, par_map, stamp_of, walk};
 use super::rust_facts::comment_free_digest;
 use dx_path::state;
 
-/// The stamp recorded for a racy Rust file, which no stamp matches, so the next read checks it.
 const RACY: &str = "racy";
 
-/// A Rust file as recorded.
 struct Entry {
     facts: Option<String>,
     stamp: String,
 }
 
-/// A Rust file as it is before the run.
 #[derive(Debug)]
 struct Tracked {
-    /// The comment-free digest, recorded or read before the run.
     facts: Option<String>,
     racy: bool,
     rel: String,
@@ -56,9 +52,6 @@ pub struct SourceStamp {
 }
 
 impl SourceStamp {
-    /// The digest of every input's content, which no worktree's mtimes can change.
-    ///
-    /// None when the key is unknown or any input cannot be read.
     fn content_key(&self) -> Option<&str> {
         let _key = self.key.as_deref()?;
         self.content
@@ -240,7 +233,6 @@ impl SourceStamp {
     }
 }
 
-/// Drops shared entries other than `keep` that nobody has stored in a fortnight.
 fn prune(dir: &Path, keep: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -266,7 +258,6 @@ fn is_rust(rel: &str) -> bool {
         && !rel.contains(['\t', '\n'])
 }
 
-/// The entries and body, and whether `key` wrote them.
 fn parse(text: &str, key: &str) -> Option<(HashMap<String, Entry>, String, bool)> {
     let (head, rest) = text.split_once('\n')?;
     let (manifest, body) = match rest.strip_prefix('\n') {
@@ -312,7 +303,6 @@ mod tests {
         SourceStamp::new(root, "stamp", &strings(&["generate"]), &[])
     }
 
-    /// Writes `text` with an mtime of `at`.
     fn write_at(root: &Path, rel: &str, text: &str, at: SystemTime) {
         dx_test_scratch::write(root, rel, text).unwrap();
         fs::File::options()
@@ -501,7 +491,6 @@ mod tests {
         assert_eq!(stamp(root).read().as_deref(), Some(&b"clean\n"[..]));
     }
 
-    /// A repository with a worktree `name` whose files are copied from `from`.
     fn worktree(repo: &Path, name: &str, from: &Path) -> PathBuf {
         let root = repo.join(name);
         let gitdir = repo.join(".git/worktrees").join(name);

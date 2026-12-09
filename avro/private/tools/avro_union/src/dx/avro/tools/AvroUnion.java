@@ -42,11 +42,20 @@ public final class AvroUnion {
     final List<Path> deferred = new ArrayList<>();
     SchemaParseException last = null;
     for (final Path input : pending) {
+      final Map<String, Schema> parsed;
       try {
-        known.putAll(parse(input, known));
+        parsed = parse(input, known);
       } catch (SchemaParseException e) {
         last = e;
         deferred.add(input);
+        continue;
+      }
+      for (final Map.Entry<String, Schema> entry : parsed.entrySet()) {
+        final Schema previous = known.putIfAbsent(entry.getKey(), entry.getValue());
+        if (previous != null && !previous.equals(entry.getValue())) {
+          throw new IllegalArgumentException(
+              input + " redefines " + entry.getKey() + " differently from another schema");
+        }
       }
     }
     if (deferred.size() == pending.size()) {

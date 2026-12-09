@@ -44,30 +44,27 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be one line, `bazel_dep(name = "rules_dx", version = "...")`. A dep in an `include()`d file or spread over several lines is refused and nothing is written.
 2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
 3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
-6. Dx-owned keys of an existing `.vscode/settings.json` and the `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
-7. The dx block of an existing `AGENTS.md`.
-8. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
-9. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
-10. Editor files in `.dx/local/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+4. Dx-owned keys of an existing `.vscode/settings.json` and the `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
+5. The dx block of an existing `AGENTS.md`.
+6. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
+7. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
+8. Editor files in `.dx/local/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 
 Steps 1 and 2 are skipped when `rules_dx` is already at `--to`. No step creates a launcher, `AGENTS.md`, `CLAUDE.md`, `.vscode/settings.json` or `ci.yml`.
 
 ## Output
 
-The check prints `upgrade current: <to>` and exits `0` when the pin and `rules_dx` are at `--to`. Otherwise it changes nothing and exits `1`. If `MODULE.bazel` would change, it first prints:
+The check prints `upgrade current: <to>` and exits `0` when the pin and `rules_dx` are at `--to`. Otherwise it changes nothing and exits `1`. It prints what `--apply` would change, in this order:
 
 ```text
 MODULE.bazel: rules_dx <old> -> <to>
-then: bazel mod deps --lockfile_mode=update
-```
-
-After that come the files a refresh would rewrite:
-
-```text
 <path>: refresh
 <path>: refreshed by rules_dx <to>
+then: bazel mod deps --lockfile_mode=update
 note: <entry>: fix by hand
 ```
+
+The `MODULE.bazel` and `then:` lines appear only when `MODULE.bazel` would change.
 
 `<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending. `note:` lines (for example a `.bazelignore` without `.dx`) are files refresh never rewrites; they do not keep the check pending.
 
@@ -76,6 +73,8 @@ Then:
 ```text
 dx: upgrade_pending: pin <pin> can move to <to> (run `dx upgrade --to <to> --apply`)
 ```
+
+When the pin is already `<to>`, the message is `rules_dx in MODULE.bazel can move to <to>` if `MODULE.bazel` still differs, else `pin <to> has stale files`. In JSON, the listed lines join the `upgrade_pending` message, separated by `; `.
 
 `--apply` prints `pinned <to> (upgrade from <pin>)`, or `pinned <to> (upgrade current)` on a rerun, then `wrote <path>` for each changed file. During a handoff it prints only `wrote <path>` lines. Then one line per tool whose base file under `.dx/config/` changed:
 

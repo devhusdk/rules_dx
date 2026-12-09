@@ -133,7 +133,7 @@ exclude = ["//third_party/..."]
 
 ### dx.toml `[families.<id>]`
 
-Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Default tools](quality.md#default-tools).
+Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Quality configs](../../quality-configs.md#default-tools).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|

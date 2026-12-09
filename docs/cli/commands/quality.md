@@ -40,7 +40,7 @@ dx format [flags] [scope...] [-- bazel-options ...]
 | `--here` | Scope to the current directory tree. |
 | `--affected` | Scope to targets your changes reach. `format` takes only the targets that read a changed file. `lint` adds the targets that depend on them directly. It adds every target that depends on them with `--lint-scope closure` or when a dependency version changes. With none, prints `no affected targets` and exits `0`. With `--diff`, the line goes to stderr and stdout stays empty. |
 | `--since <ref>` | With `--affected`: diff from this ref instead of the merge-base. Without `--affected`, exit `2`. |
-| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. |
+| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exit `2`. |
 | `--lint-scope direct\|closure` | `lint` only. With `--affected`: add the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exit `2`. |
 | `--workspace <dir>` | Use this workspace dir. |
 | `-q, --quiet` | Hide summaries. Findings and failures still print. |
@@ -101,7 +101,7 @@ Several targets that fix the same file apply identical fixes once. Fixes that di
 
 With `--platforms`, a finding's JSON `origins` list the Bazel configuration of each host that reported it.
 
-`dx lint` without `--apply` also fails with exit `1` when the checkout holds build output or a file over 1 MiB, as `dx check` does.
+`dx lint` without `--apply` also fails with `build_output_in_change` and exit `1` when the change adds build output or a file over 1 MiB, as [`dx check`](check.md#build-output-check) does. When `git` fails in that check, it exits `2` with `build_output_git_failed`.
 
 ### Severities and rule IDs
 
@@ -126,8 +126,8 @@ dx has no suppression of its own. Use the tool's native inline form:
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write. |
-| `2` | Usage, scope or owner error. |
+| `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write; build output or a large file in the change (`lint` without `--apply`). |
+| `2` | Usage, scope or owner error, or `git` failed in the build output check. |
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
 
@@ -178,40 +178,7 @@ To change a rule, edit the tool's root config file. See
 
 ### Default tools
 
-| Family | Format | Lint | Typecheck |
-| --- | --- | --- | --- |
-| `astro` | `prettier` | `typos` | `tsc` |
-| `bicep` | `bicep` | `bicep`, `trivy_config`, `typos` | disabled |
-| `cc` | `clang_format` | `clang_tidy`, `typos` | disabled |
-| `cloudformation` | disabled | `cfn_lint`, `trivy_config`, `typos` | disabled |
-| `core` | `yamlfmt` | `actionlint`, `zizmor` | disabled |
-| `dockerfile` | disabled | `hadolint`, `typos` | disabled |
-| `go` | `gofumpt` | `errcheck`, `govet`, `staticcheck`, `typos` | `gotype` |
-| `graphql` | `prettier` | `typos` | disabled |
-| `helm` | disabled | `helm`, `trivy_config`, `typos` | disabled |
-| `html` | `prettier` | `typos` | disabled |
-| `java` | `google_java_format` | `pmd`, `spotbugs`, `typos` | `javac` |
-| `javascript` | `biome` | `biome`, `typos` | disabled |
-| `json` | `biome` | `biome` | disabled |
-| `kotlin` | `ktfmt` | `detekt`, `typos` | `kotlinc` |
-| `kubernetes` | disabled | `kubeconform`, `trivy_config`, `typos` | disabled |
-| `markdown` | disabled | `lychee`, `markdown_check`, `typos` | disabled |
-| `mdx` | `remark` | `lychee`, `typos` | disabled |
-| `objc` | `clang_format` | `typos` | `clang_syntax` |
-| `python` | `ruff` | `ruff`, `typos` | `ty` |
-| `rust` | `rustfmt` | `clippy`, `typos` | `rustc` |
-| `scala` | `scalafmt` | `typos` | `scalac` |
-| `shell` | `shfmt` | `shellcheck`, `typos` | disabled |
-| `starlark` | `buildifier` | `buildifier`, `typos` | disabled |
-| `svelte` | `prettier` | `typos` | disabled |
-| `swift` | `swift_format` | `swift_lint`, `typos` | disabled |
-| `text` | disabled | `keep_sorted`, `typos` | disabled |
-| `toml` | `tombi` | `tombi`, `typos` | disabled |
-| `typescript` | `biome` | `biome`, `typos` | `tsc` |
-| `vue` | `prettier` | `typos` | disabled |
-| `yaml` | `yamlfmt` | `yamllint` | disabled |
-
-Families outside this table are opt-in.
+[Quality configs](../../quality-configs.md#default-tools) lists the format, lint and typecheck tools each family runs by default. Families outside that table are opt-in.
 
 ## Tools
 
@@ -241,7 +208,7 @@ An override applies to the targets dx checks. Tools that a build runs on the exe
 
 rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
 
-Tools with an override flag: `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `gofumpt`, `gotype`, `qmlformat`, `qmllint`, `julia_format`, `zig_ast_check`, `zig_fmt`, `swift_format`, `swift_lint`, `dart`, `perlcritic`, `perltidy`, `erlfmt`, `elvis`, `dialyzer`, `jet`, `julialint`, `luals`, `phpcs`, `phpstan`, `sorbet`, `mix_format`, `credo`, `ormolu`, `nixfmt`, `flatc`.
+Every tool in the tables below has an override flag named `tool_<id>`, except `clang_syntax`, `clang_tidy`, `clippy`, `csc`, `elixirc`, `erlc`, `flang`, `fsc`, `ghc`, `javac`, `kotlinc`, `ldc`, `nvcc_syntax`, `ocaml`, `roslyn`, `rustc`, `rustfmt`, `scalac`, `swiftc`, `tsc` and `zig`. `avro_tools` uses `tool_avro`, and `trivy_config` and `trivy_image_config` share `tool_trivy`.
 
 The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and `nixfmt` binaries must be a single executable file. The others must be executable targets. Anything else fails analysis with the tool named.
 
@@ -377,6 +344,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `pmd`, `spotbugs` | Lint Java | |
 | `javac` | Typecheck Java | |
 | `ktfmt` | Format Kotlin | |
+| `detekt` | Lint Kotlin | |
 | `kotlinc` | Typecheck Kotlin | |
 | `scalafmt` | Format Scala | |
 | `scalafix` | Lint Scala | |
@@ -395,37 +363,38 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `ruff` | Format and lint Python and Jupyter; audit | |
 | `pydoclint` | Lint Python | |
 | `ty` | Typecheck Python and Jupyter | |
-| `rubocop` | Format and lint Ruby | `windows_x86_64`, `windows_arm64` |
+| `rubocop` | Format and lint Ruby | |
 | `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
 | `phpcs` | Lint PHP | `windows_arm64` |
 | `phpstan` | Typecheck PHP | `windows_arm64` |
-| `perltidy` | Format Perl | `windows_arm64` |
-| `perlcritic` | Lint Perl | `windows_arm64` |
+| `perltidy` | Format Perl | |
+| `perlcritic` | Lint Perl | |
 | `stylua` | Format Lua | |
-| `selene` | Lint Lua | |
+| `selene` | Lint Lua | `windows_arm64` |
 | `luals` | Typecheck Lua | |
 | `julia_format` | Format Julia | `windows_arm64` |
 | `julialint` | Lint Julia | `windows_arm64` |
 | `jet` | Typecheck Julia | |
 | `mix_format` | Format Elixir | |
 | `credo` | Lint Elixir | |
-| `dialyzer` | Typecheck Erlang and Elixir | `windows_x86_64`, `windows_arm64` |
-| `erlfmt` | Format Erlang | `windows_x86_64`, `windows_arm64` |
-| `elvis` | Lint Erlang | `windows_x86_64`, `windows_arm64` |
-| `erlc` | Typecheck Erlang | `windows_x86_64`, `windows_arm64` |
+| `dialyzer` | Typecheck Erlang and Elixir | |
+| `erlfmt` | Format Erlang | |
+| `elvis` | Lint Erlang | |
+| `erlc` | Typecheck Erlang | |
 | `elixirc` | Typecheck Elixir | `windows_x86_64`, `windows_arm64` |
 | `ormolu` | Format Haskell | |
 | `hlint` | Lint Haskell | |
+| `weeder` | Lint Haskell for unused code | `windows_arm64` |
 | `ghc` | Typecheck Haskell | |
 | `topiary` | Format OCaml | |
-| `zanuda` | Lint OCaml | all but `linux_x86_64` |
+| `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
 | `ocaml` | Typecheck OCaml (opt-in) | |
-| `dart` | Format, lint and typecheck Dart | `windows_arm64` |
-| `psscriptanalyzer` | Format and lint PowerShell | `windows_x86_64`, `windows_arm64` |
+| `dart` | Format, lint and typecheck Dart | |
+| `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
 | `shellcheck` | Lint shell | |
-| `qmlformat` | Format QML | `windows_x86_64`, `windows_arm64` |
-| `qmllint` | Lint and typecheck QML | `windows_x86_64`, `windows_arm64` |
+| `qmlformat` | Format QML | |
+| `qmllint` | Lint and typecheck QML | |
 
 ### Web
 
@@ -467,8 +436,8 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `trivy_config` | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep (through `bicep build`) for misconfigurations at every severity | |
 | `trivy_image_config` | Lint the user, healthcheck and secrets in the image config of an `oci_image_from_binary` image, offline | |
 | `container_structure_test` | Typecheck the config, files and licenses of an `oci_image_from_binary` image against its `structure_tests` configs with the tar driver, without a container runtime | |
-| `nixfmt` | Format Nix | `macos_arm64`, `windows_x86_64`, `windows_arm64` |
-| `deadnix` | Lint Nix | |
+| `nixfmt` | Format Nix | `windows_x86_64`, `windows_arm64` |
+| `deadnix` | Lint Nix | `windows_arm64` |
 | `opa` | Format and typecheck Rego | |
 | `regal` | Lint Rego | |
 | `cue` | Format and typecheck CUE | |
@@ -506,8 +475,8 @@ List `:json_schemas` in the `aspect_hints` of the target that owns the TOML file
 | --- | --- | --- |
 | `buf` | Format, lint and typecheck (`buf build`) Protocol Buffers; breaking changes with `dx lint --breaking-against` | |
 | `flatc` | Lint and typecheck FlatBuffers | |
-| `capnp` | Lint and typecheck Cap'n Proto | `linux_arm64`, `macos_arm64`, `windows_x86_64` |
-| `thrift` | Lint and typecheck Thrift | `linux_arm64`, `macos_arm64`, `windows_x86_64` |
+| `capnp` | Lint and typecheck Cap'n Proto | |
+| `thrift` | Lint and typecheck Thrift | |
 | `avro_tools` | Lint and typecheck Avro | |
 
 Schema languages have no formatter, so `--apply` has nothing to fix for them.

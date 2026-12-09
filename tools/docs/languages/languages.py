@@ -16,6 +16,7 @@ PLATFORM_NAMES = {
     "linux_arm64": "Linux arm64",
     "linux_x86_64": "Linux x86_64",
     "macos_arm64": "macOS arm64",
+    "macos_x86_64": "macOS x86_64",
     "windows_arm64": "Windows arm64",
     "windows_x86_64": "Windows x86_64",
 }

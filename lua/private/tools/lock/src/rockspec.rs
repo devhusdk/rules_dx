@@ -181,6 +181,70 @@ fn long_end(chars: &[char], from: usize, level: usize) -> Option<usize> {
     (from..chars.len()).find(|&at| chars.get(at..).is_some_and(|rest| rest.starts_with(&close)))
 }
 
+fn digits(chars: &[char], from: usize, radix: u32, most: usize) -> (u32, usize) {
+    let mut number = 0;
+    let mut at = from;
+    while at - from < most {
+        let Some(digit) = chars.get(at).and_then(|ch| ch.to_digit(radix)) else {
+            break;
+        };
+        number = number * radix + digit;
+        at += 1;
+    }
+    (number, at)
+}
+
+fn escape(chars: &[char], at: usize, value: &mut String) -> Result<usize, String> {
+    let next = *chars.get(at).ok_or("unterminated string")?;
+    let simple = match next {
+        'a' => Some('\u{7}'),
+        'b' => Some('\u{8}'),
+        'f' => Some('\u{c}'),
+        'n' | '\n' => Some('\n'),
+        'r' => Some('\r'),
+        't' => Some('\t'),
+        'v' => Some('\u{b}'),
+        '\\' | '"' | '\'' => Some(next),
+        _ => None,
+    };
+    if let Some(ch) = simple {
+        value.push(ch);
+        return Ok(at + 1);
+    }
+    let (code, end) = match next {
+        'z' => {
+            let mut end = at + 1;
+            while chars.get(end).is_some_and(|ch| ch.is_whitespace()) {
+                end += 1;
+            }
+            return Ok(end);
+        }
+        'x' => {
+            let (code, end) = digits(chars, at + 1, 16, 2);
+            if end != at + 3 {
+                return Err("\\x needs two hex digits".to_owned());
+            }
+            (code, end)
+        }
+        '0'..='9' => digits(chars, at, 10, 3),
+        'u' if chars.get(at + 1) == Some(&'{') => {
+            let (code, end) = digits(chars, at + 2, 16, 8);
+            if end == at + 2 || chars.get(end) != Some(&'}') {
+                return Err("\\u needs hex digits in braces".to_owned());
+            }
+            (code, end + 1)
+        }
+        other => return Err(format!("invalid escape \\{other}")),
+    };
+    let ch = char::from_u32(code)
+        .filter(|ch| next == 'u' || ch.is_ascii())
+        .ok_or_else(|| {
+            format!("escape for code {code} is not an ASCII byte or a character; write it directly")
+        })?;
+    value.push(ch);
+    Ok(end)
+}
+
 fn tokenize(text: &str) -> Result<Vec<Token>, String> {
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
@@ -204,15 +268,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
             loop {
                 match chars.get(at).copied() {
                     None | Some('\n') => return Err("unterminated string".to_owned()),
-                    Some('\\') => {
-                        let next = chars.get(at + 1).ok_or("unterminated string")?;
-                        value.push(match *next {
-                            'n' => '\n',
-                            't' => '\t',
-                            other => other,
-                        });
-                        at += 2;
-                    }
+                    Some('\\') => at = escape(&chars, at + 1, &mut value)?,
                     Some(end) if end == ch => {
                         at += 1;
                         break;

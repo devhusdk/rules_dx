@@ -1,0 +1,5 @@
+namespace hyphen;
+
+table Odd {
+  id: int;
+}

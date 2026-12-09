@@ -70,6 +70,15 @@ fn scaffold(root: &Path, name: &str, title: &str) -> Result<Vec<String>, String>
     if !valid_name(name) {
         return Err(format!("{name}: use lowercase letters, digits and _"));
     }
+    if title.is_empty()
+        || title
+            .chars()
+            .any(|ch| ch == '"' || ch == '\\' || ch.is_control())
+    {
+        return Err(format!(
+            "{title:?}: the title must be non-empty, without quotes, backslashes or control characters"
+        ));
+    }
     let dir = root.join(name);
     if dir.exists() {
         return Err(format!("{name}: already exists"));
@@ -162,6 +171,11 @@ mod tests {
             scaffold(root, "taken", "x"),
             Err("taken: already exists".to_owned())
         );
+        for title in ["", "My \"Lang\"", "C:\\Lang", "Two\nLines"] {
+            let err = scaffold(root, "titled", title).expect_err("bad title");
+            assert!(err.contains("without quotes, backslashes"), "{err}");
+        }
+        assert!(!root.join("titled").exists());
         drop(scaffold(root, "fresh", "Fresh").expect("first"));
         assert_eq!(
             scaffold(root, "fresh", "Fresh"),

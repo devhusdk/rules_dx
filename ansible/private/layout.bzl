@@ -98,10 +98,6 @@ def _glob_match(pattern, segments):
             p = pat[i]
             if p == "**":
                 table[i][j] = table[i + 1][j] or (j < m and table[i][j + 1])
-            elif p.startswith("**."):
-                table[i][j] = j < m and _segment_match("*" + p[2:], segments[j]) and (table[i + 1][j + 1] or table[i][j + 1])
-                if not table[i][j] and j < m:
-                    table[i][j] = table[i][j + 1]
             else:
                 table[i][j] = j < m and _segment_match(p, segments[j]) and table[i + 1][j + 1]
     return table[0][0]

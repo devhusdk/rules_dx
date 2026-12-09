@@ -12,7 +12,6 @@ use std::time::UNIX_EPOCH;
 use dx_path::lookup::find_command_in;
 use dx_process::rc::sections::load_rc;
 
-/// `DX_*` variables that reach a Bazel run dx caches the answer of.
 const DX_VARS: [&str; 5] = [
     "DX_BUILD_MODE",
     "DX_CC_TOOLCHAINS",
@@ -119,7 +118,6 @@ fn keyed_var(name: &str) -> bool {
         || DX_VARS.contains(&name)
 }
 
-/// One line per `bazelrc` the chain reads, found or not, in reading order.
 fn rc_lines(text: &mut String, workspace: &Path, startup: &[String], host: &Host) -> Option<()> {
     let read: RefCell<Vec<(PathBuf, Option<String>)>> = RefCell::new(Vec::new());
     let read_file = |path: &Path| {
@@ -161,7 +159,6 @@ fn stat(path: &Path) -> String {
     format!("{} {} {nanos}", path.display(), meta.len())
 }
 
-/// A workspace path as `%workspace%/<rel>`, so every worktree of a checkout gets one key.
 fn shown(workspace: &Path, path: &Path) -> String {
     path.strip_prefix(workspace).map_or_else(
         |_| path.display().to_string(),

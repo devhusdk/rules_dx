@@ -1,7 +1,8 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//scala/private:validate.bzl", "scala_scalacopts_with_warnings_as_errors")
+load("//scala/private/toolchain:config_extension.bzl", "scala_version_ok")
 load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_third_version_tests", "scala_unused_not_downgraded_tests")
 load(":wartremover_version_tests.bzl", "wartremover_version_tests")
 
@@ -11,6 +12,26 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
     extra_checks = [
+        expect_true(
+            "plain Scala version",
+            scala_version_ok("2.13.18"),
+        ),
+        expect_true(
+            "release candidate Scala version",
+            scala_version_ok("3.6.0-RC1"),
+        ),
+        expect_false(
+            "quoted Scala version",
+            scala_version_ok("2.13.18'"),
+        ),
+        expect_false(
+            "two-part Scala version",
+            scala_version_ok("2.13"),
+        ),
+        expect_false(
+            "non-numeric minor",
+            scala_version_ok("3.x.1"),
+        ),
         expect_equal(
             "empty gains fatal warnings",
             scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],

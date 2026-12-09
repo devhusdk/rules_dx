@@ -32,18 +32,13 @@ To set the shell for Bazel only, use `user.bazelrc`:
 build:windows "--shell_executable=C:/Program Files/Git/usr/bin/bash.exe"
 ```
 
-## PowerShell
+## The dx shim
 
 The `dx` shim downloads the `dx` release that your `MODULE.bazel` names from
 GitHub and checks its sha256. It caches the binary in
-`%USERPROFILE%\.cache\dx`. It needs network access to `github.com`. For proxy and custom CA setup, see
+`%USERPROFILE%\.cache\dx`, or `DX_CACHE_DIR` or `XDG_CACHE_HOME` when set. It
+needs network access to `github.com` the first time. For proxy and custom CA setup, see
 [Corporate proxy and custom CA](../../proxy-and-ca.md).
-
-Windows PowerShell 5.1 ships with Windows. Check it is on `PATH`:
-
-```powershell
-powershell -NoProfile -Command '$PSVersionTable.PSVersion'
-```
 
 ## Symlinks
 

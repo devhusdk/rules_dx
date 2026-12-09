@@ -137,6 +137,7 @@ rust_test(
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
+        "//docs:cli/commands/audit-update.md",
     ],
     coverage_lib = ":dx_adopt",
     crate_name = "dx_adopt",

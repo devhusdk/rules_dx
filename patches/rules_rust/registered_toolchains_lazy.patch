@@ -97,7 +97,7 @@ diff --git a/rust/rustfmt/BUILD.bazel b/rust/rustfmt/BUILD.bazel
 diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.bzl
 --- a/rust/private/repository_utils.bzl
 +++ b/rust/private/repository_utils.bzl
-@@ -600,6 +600,17 @@ def BUILD_for_rustdoc_toolchain(name, rustdoc, rust_toolchain):
+@@ -590,6 +590,17 @@ def BUILD_for_rustdoc_toolchain(name, rustdoc, rust_toolchain):
          rust_toolchain = rust_toolchain,
      )
  
@@ -115,7 +115,7 @@ diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.b
  _build_file_for_toolchain_template = """\
  toolchain(
      name = "{name}",
-@@ -620,6 +631,7 @@ def BUILD_for_toolchain(
+@@ -609,6 +620,7 @@ def BUILD_for_toolchain(
          target_compatible_with,
          exec_compatible_with):
      target_settings_value = "target_settings = {},".format(json.encode(target_settings)) if target_settings else "# target_settings = []"

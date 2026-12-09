@@ -38,7 +38,7 @@ dx license  [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--fr
 | --- | --- |
 | `--affected` | Runs the sets that own targets your git changes reach. Not with scopes or `--here`. |
 | `--since <ref>` | With `--affected`: compares against this ref instead of the default branch merge-base. Without `--affected`, exits `2`. |
-| `--base <ref>` | With `--affected`: takes the merge-base with this branch instead of the default branch. Not with `--since`. |
+| `--base <ref>` | With `--affected`: takes the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |
 | `--here` | Uses the current directory tree. Not with scopes. |
 | `--offline` | Runs without network. Uses the newest advisory data on disk, or fails with `offline_required`. |
 | `--frozen` | Keeps manifest and lock resolution unchanged. |
@@ -61,7 +61,7 @@ dx license  [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--fr
 | `--build-slots-wait <duration>` | Gives up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Passes one Bazel startup option. Repeatable. |
 
-Bazel options after `--` do not apply.
+`dx security` passes options after `--` to the [container image](#container-images) build. `dx license` takes none and exits `2` with them.
 
 ### Scopes
 
@@ -332,7 +332,7 @@ dx update --apply <set:package>
 | `-o`, `--output text\|json` | Sets the output format. JSON streams events while the command runs. |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--build-slots`, `--build-slots-wait` | Global flags, as for `dx security`. |
 
-`--report` and Bazel options after `--` do not apply.
+`--report` and options after `--` exit `2`.
 
 ### Selectors
 
@@ -598,15 +598,15 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `uv.project` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
 | `go_deps.from_file` with `go_mod` | `go` | `go_mod` | `go.sum` beside it |
 | `ruby.lock` of `@rules_dx//ruby:extensions.bzl` | `name` | `Gemfile` beside the lock | `lock` and `Gemfile.lock` beside it |
-| `composer.lock` of `@rules_dx//php:extensions.bzl` | `name` | `composer.json` beside the lock | `lock` |
-| `dub.lock` of `@rules_dx//d:extensions.bzl` | `name` | `dub.json` beside `lock` | `lock` |
+| `composer.lock` of `@rules_dx//php:extensions.bzl` | `name` | `composer.json` beside the lock | `lock` and `composer.lock` beside it |
+| `dub.lock` of `@rules_dx//d:extensions.bzl` | `name` | `dub.json` or `dub.sdl` beside the lock | `lock` and `dub.selections.json` beside it |
 | `fpm.lock` of `@rules_dx//fortran:extensions.bzl` | `name` | `fpm.toml` beside the lock | `lock` |
-| `luarocks.lock` of `@rules_dx//lua:extensions.bzl` | `name` | `lock` | |
-| `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside `lock` | `lock` |
-| `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `cpanfile.snapshot` and `cpan.lock.json` |
+| `luarocks.lock` of `@rules_dx//lua:extensions.bzl` | `name` | `*.rockspec` beside the lock | `lock` |
+| `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
+| `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
 | `pub.from_lock` of `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
 | `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
-| `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `nuget` | `paket.dependencies` | `nuget.lock.json`, `paket.lock` |
+| `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `paket.dependencies` beside the lock | `lock` and `paket.lock` beside it |
 
 The sections below also cover `swiftpm`, `opam`, `hex`, `cabal`, `ansible` and `bicep` sets.
 
@@ -631,6 +631,7 @@ use_repo(pnpm, "pnpm")
 - Hubs without `pnpm_lock` are skipped. The root `MODULE.bazel` must load pnpm as shown.
 - `--apply` runs `bazel run @pnpm//:pnpm -- --dir <set directory> install --lockfile-only` and writes that `pnpm-lock.yaml` only. With `set:package` it runs `update <packages> --lockfile-only`.
 - A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails with `updater exited <code>` when the lock is stale. A check with `set:package` is unsupported.
+- A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - The set is unsupported when `locks` omits `<set directory>/pnpm-lock.yaml`, or when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
 - `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `set = "npm"`.
@@ -720,8 +721,8 @@ go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//third_party/go:go.mod")
 ```
 
-- The `go.mod` must parse and have no local-path `replace`. The root `MODULE.bazel` needs `bazel_dep(name = "rules_go")` with no `repo_name`. A root `MODULE.bazel` that mentions `go_env` makes the set unsupported.
-- dx copies `go.mod` and `go.sum` to a scratch directory and runs `bazel run @rules_go//go -- -C <scratch>/out mod download all` with `GOENV=off`, `GOWORK=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-modcacherw` and an empty module cache. It needs Go 1.20 or newer. It never edits `go.mod`; a changed `go.mod` fails the set.
+- The `go.mod` must parse and have no local-path `replace`. A root `MODULE.bazel` that mentions `go_env` makes the set unsupported.
+- dx copies `go.mod` and `go.sum` to a scratch directory and runs `bazel run @rules_dx//go/private/tools:go -- -C <scratch>/out mod download all` with `GOENV=off`, `GOWORK=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-modcacherw` and an empty module cache. The Go SDK that rules_go registers must be 1.20 or newer, for `go -C`. It never edits `go.mod`; a changed `go.mod` fails the set.
 - A check compares the generated `go.sum` with the committed one. `--apply` writes `go.sum` when the bytes differ. Entries are added, never pruned; prune with `go mod tidy`.
 - It uses Go's public proxy and checksum database. Private modules are unsupported. A host `GOPROXY`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, `GONOSUMCHECK`, `GOSUMDB`, `GOINSECURE`, `GOVCS` or `GOAUTH` makes the set unsupported.
 - `--offline` fails with `offline_required` in both modes. `--apply --frozen` fails with `frozen_locked`; a check with `--frozen` runs.
@@ -842,8 +843,8 @@ zig.lock(
 use_repo(zig, "zig")
 ```
 
-- `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it.
-- `dx update --apply <set>` runs the pinned Zig resolver, which downloads each archive dependency and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. `.path` dependencies are skipped.
+- `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
 - `dx security` has no advisory source for zig.
 
 ### opam
@@ -890,8 +891,9 @@ ansible.lock(
 )
 ```
 
-- `ansible.lock.json` is `lock`; `requirements.yml` is the manifest and must sit beside it. Each `collections` entry has a `name` and an exact `version`, and every dependency of a collection is listed too.
+- `ansible.lock.json` is `lock`; `requirements.yml` is the manifest and must sit beside it. Each `collections` entry needs a `namespace.collection` `name` and an exact `version`. dx does not resolve collection dependencies, so list them too.
 - `dx update --apply <set>` runs the pinned Galaxy resolver, which downloads each Galaxy archive and rewrites `ansible.lock.json`. `dx update` runs it in check mode. It does not move versions, and `<set>:<namespace.collection>` is refused. `--offline` fails with `offline_required`; `--apply --frozen` fails with `frozen_locked`.
+- `dx security` has no advisory source for ansible.
 
 ### bicep
 
@@ -905,5 +907,6 @@ use_repo(bicep, "bicep")
 ```
 
 - The manifests are the `*.bicep` files beside `bicep.lock.json`. Each `br:HOST/PATH:TAG` or `br/public:PATH:TAG` module reference is locked to its manifest and layer sha256. One module takes one tag per set. A check runs the lock step with `--check` and fails when the lock is stale.
-- To move a module, edit the tag in the `.bicep` file and run `dx generate --apply` or `dx update --apply bicep`. dx never picks a registry tag.
-- A locked module is `@bicep//HOST/PATH`, for example `@bicep//mcr.microsoft.com/bicep/avm/res/storage/storage-account`.
+- To move a module, edit the tag in the `.bicep` file and run `dx generate --apply` or `dx update --apply <set>`. dx never picks a registry tag.
+- A locked module is `@<set>//HOST/PATH`, for example `@bicep//mcr.microsoft.com/bicep/avm/res/storage/storage-account`.
+- `dx security` has no advisory source for bicep.

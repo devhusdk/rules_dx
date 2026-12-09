@@ -228,6 +228,16 @@ mod tests {
     }
 
     #[test]
+    fn upgrade_help_names_the_module_bazel_pin() {
+        let help = [Command::Upgrade.describe(), Command::Upgrade.scopes_text()];
+        for text in help {
+            assert!(text.contains("MODULE.bazel"), "{text}");
+            assert!(!text.contains(".dx/pins"), "{text}");
+            assert!(!text.contains("launcher"), "{text}");
+        }
+    }
+
+    #[test]
     fn help_names_check_default_and_apply() {
         assert!(
             Command::Check.describe().contains("check by default"),
@@ -338,6 +348,17 @@ mod tests {
         assert_eq!(Command::Deploy.scope_policy(), "require-label");
         assert_eq!(Command::Clean.scope_policy(), "reject");
         assert_eq!(Command::Update.scope_policy(), "selector-default-all");
+    }
+
+    #[test]
+    fn deploy_and_status_usage_name_their_flags() {
+        let deploy = Command::Deploy.meta().usage;
+        assert!(
+            deploy.contains("--affected [--since <ref>|--base <ref>]"),
+            "{deploy}"
+        );
+        let status = Command::Status.meta().usage;
+        assert!(status.contains("[--capabilities] [--files]"), "{status}");
     }
 
     #[test]
@@ -767,8 +788,8 @@ static DEPLOY: CommandMeta = CommandMeta {
     name: "deploy",
     scope_policy: "require-label",
     describe: "dry run one deploy target; --apply publishes it",
-    usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]",
-    scopes: "Scopes: exactly one main-workspace label (//pkg:target); patterns (//...), multiple labels, and file/path scopes are usage failures.",
+    usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]\n       dx deploy [--apply] [--debug|--release] --affected [--since <ref>|--base <ref>]",
+    scopes: "Scopes: exactly one main-workspace label (//pkg:target), or none with --affected; patterns (//...), multiple labels, and file/path scopes are usage failures.",
     is_managed: false,
     is_adoption: false,
     default_release: true,
@@ -856,9 +877,9 @@ static UPGRADE: CommandMeta = CommandMeta {
     command: Command::Upgrade,
     name: "upgrade",
     scope_policy: "reject",
-    describe: "move the pin to any version, newer or older, and refresh existing launchers and the AGENTS.md block (check by default; --apply moves)",
+    describe: "move the rules_dx pin in MODULE.bazel to any version, newer or older, and refresh the AGENTS.md block (check by default; --apply moves)",
     usage: "Usage: dx upgrade [--apply] [--to <version>]",
-    scopes: "Scopes: none (repository-wide: reads and writes .dx/pins, refreshes existing dx launchers and an existing AGENTS.md block; a --to other than this binary's version hands off to that version's dx and returns its exit code; --to defaults to the newest rules_dx release in the registry; positional scopes rejected).",
+    scopes: "Scopes: none (repository-wide: reads and writes the rules_dx bazel_dep in MODULE.bazel and MODULE.bazel.lock, refreshes existing dx files and an existing AGENTS.md block; a --to other than this binary's version hands off to that version's dx and returns its exit code; --to defaults to the newest rules_dx release in the registry; positional scopes rejected).",
     is_managed: false,
     is_adoption: true,
     default_release: false,
@@ -872,7 +893,7 @@ static STATUS: CommandMeta = CommandMeta {
     name: "status",
     scope_policy: "reject",
     describe: "report workspace status; --capabilities adds command capabilities",
-    usage: "Usage: dx status",
+    usage: "Usage: dx status [--capabilities] [--files]",
     scopes: "Scopes: none (status takes no scopes).",
     is_managed: false,
     is_adoption: true,

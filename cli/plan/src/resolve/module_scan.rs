@@ -18,7 +18,6 @@ pub struct ModuleScan {
 }
 
 impl ModuleScan {
-    /// The key for `argv`, or `None` when the scan could not read everything.
     pub(super) fn key(&self, argv: &[String]) -> Option<String> {
         let mut text = request_text(argv);
         text.push_str(self.body.as_deref()?);
@@ -40,24 +39,18 @@ impl ModuleScan {
     }
 }
 
-/// What `bazel mod deps` reads outside the workspace walk's reach.
 #[derive(Default)]
 struct Found {
-    /// Override and local registry directories.
     dirs: BTreeSet<PathBuf>,
-    /// The `bazelrc` files Bazel reads here, found or not.
     rcs: BTreeSet<PathBuf>,
 }
 
-/// An entry of a `bazelrc` text.
 enum Hit {
     Dir(String),
     Import(String),
 }
 
 impl Found {
-    /// The directories named by the root `MODULE.bazel` and what it includes, and by the
-    /// `bazelrc` chain from `.bazelrc`, `.dx/bazelrc` and `flags`; `None` when one is unreadable.
     fn read(workspace: &Path, flags: &[String]) -> Option<Self> {
         let mut found = Self::default();
         let mut modules = vec![String::from("MODULE.bazel")];
@@ -145,7 +138,6 @@ fn expanded(workspace: &Path, declared: &str) -> PathBuf {
     workspace.join(declared.replace("%workspace%", &workspace.display().to_string()))
 }
 
-/// Path text with `/` between components, as the walk spells relative paths on every platform.
 fn slashed(path: &Path) -> String {
     path.components()
         .map(|part| part.as_os_str().to_string_lossy())
@@ -153,7 +145,6 @@ fn slashed(path: &Path) -> String {
         .join("/")
 }
 
-/// Whether the workspace walk already saw files under `dir`.
 fn covered(workspace: &Path, dir: &Path, walked: &Walked) -> bool {
     let Ok(rel) = dir.strip_prefix(workspace) else {
         return false;
@@ -169,8 +160,6 @@ fn covered(workspace: &Path, dir: &Path, walked: &Walked) -> bool {
         .any(|file| file.starts_with(&under))
 }
 
-/// The `--override_module` and `file://` `--registry` directories and the imports and
-/// `--bazelrc` files of a `bazelrc` text or command line.
 fn hits(text: &str) -> Vec<Hit> {
     let mut found = Vec::new();
     for line in text
@@ -226,7 +215,6 @@ fn unquoted(text: &str) -> &str {
     text.trim_matches(['"', '\''])
 }
 
-/// `/C:/x` of a Windows `file:///C:/x` URL is `C:/x`.
 fn file_path(path: &str) -> &str {
     match path.strip_prefix('/') {
         Some(rest) if matches!(rest.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic()) => {

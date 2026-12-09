@@ -122,6 +122,7 @@ single_version_override(
         "//patches/llvm:stage0_linkmode.patch",
         "//patches/llvm:runtime_consumer_reset.patch",
         "//patches/llvm:mingw_sanitizer_ms_extensions.patch",
+        "//patches/llvm:runtime_lcov_reset.patch",
     ],
     version = "0.8.27",
 )

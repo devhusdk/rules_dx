@@ -302,8 +302,10 @@ fn sddl(path: &Path) -> Result<String, String> {
     })?;
     drop(std::fs::remove_file(&file));
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .filter_map(|pair| <[u8; 2]>::try_from(pair).ok().map(u16::from_le_bytes))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     String::from_utf16_lossy(&units)
         .lines()

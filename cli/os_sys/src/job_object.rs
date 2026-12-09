@@ -2,15 +2,21 @@ use crate::win32::{Access, open, owned_or_last_error, struct_size};
 use core::ptr::{null, null_mut};
 use std::io;
 use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle};
-use windows_sys::Win32::Foundation::ERROR_MORE_DATA;
+use std::time::Instant;
+use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
+use windows_sys::Win32::System::IO::{
+    CreateIoCompletionPort, GetQueuedCompletionStatus, OVERLAPPED,
+};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_ASSOCIATE_COMPLETION_PORT,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectAssociateCompletionPortInformation, JobObjectBasicAccountingInformation,
     JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
     SetInformationJobObject, TerminateJobObject,
 };
-use windows_sys::Win32::System::Threading::TerminateProcess;
+use windows_sys::Win32::System::SystemServices::JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO;
+use windows_sys::Win32::System::Threading::{INFINITE, TerminateProcess};
 
 const _: () = assert!(size_of::<usize>() == 8, "dx supports only 64-bit Windows");
 
@@ -26,6 +32,7 @@ pub enum Limit {
 #[derive(Debug)]
 pub struct JobObject {
     handle: OwnedHandle,
+    port: Option<OwnedHandle>,
 }
 
 impl JobObject {
@@ -86,7 +93,36 @@ impl JobObject {
         if applied == 0i32 {
             return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
         }
-        Ok(Self { handle })
+        Ok(Self { handle, port: None })
+    }
+
+    #[inline]
+    pub fn with_completion_port(limit: Limit) -> io::Result<Self> {
+        let mut job = Self::new(limit)?;
+        // SAFETY: INVALID_HANDLE_VALUE with a null existing port creates a new port that is not tied to a file.
+        let raw = unsafe { CreateIoCompletionPort(INVALID_HANDLE_VALUE, null_mut(), 0, 1) };
+        // SAFETY: CreateIoCompletionPort returns a new handle owned by the caller, or null.
+        let or_null = unsafe { HandleOrNull::from_raw_handle(raw) };
+        let port = owned_or_last_error(or_null)?;
+        let info = JOBOBJECT_ASSOCIATE_COMPLETION_PORT {
+            CompletionKey: job.handle.as_raw_handle(),
+            CompletionPort: port.as_raw_handle(),
+        };
+        let size = struct_size::<JOBOBJECT_ASSOCIATE_COMPLETION_PORT>()?;
+        // SAFETY: the job and port handles are live and info is the association structure of the size passed.
+        let associated = unsafe {
+            SetInformationJobObject(
+                job.handle.as_raw_handle(),
+                JobObjectAssociateCompletionPortInformation,
+                (&raw const info).cast(),
+                size,
+            )
+        };
+        if associated == 0i32 {
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
+        }
+        job.port = Some(port);
+        Ok(job)
     }
 
     #[inline]
@@ -129,6 +165,64 @@ impl JobObject {
         }
         Err(io::Error::other("the job's process list kept growing"))
         // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
+    }
+
+    #[inline]
+    pub fn wait_empty(&self, deadline: Instant) -> io::Result<()> {
+        let port = self.port.as_ref().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the job has no completion port",
+            )
+        })?;
+        if self.active_processes()? == 0 {
+            return Ok(());
+        }
+        loop {
+            let millis = u32::try_from(
+                deadline
+                    .saturating_duration_since(Instant::now())
+                    .as_millis(),
+            )
+            .unwrap_or(u32::MAX)
+            .min(INFINITE - 1);
+            let mut message = 0u32;
+            let mut key = 0usize;
+            let mut overlapped: *mut OVERLAPPED = null_mut();
+            // SAFETY: port is a live completion port and the three out pointers are writable locals.
+            let dequeued = unsafe {
+                GetQueuedCompletionStatus(
+                    port.as_raw_handle(),
+                    &raw mut message,
+                    &raw mut key,
+                    &raw mut overlapped,
+                    millis,
+                )
+            };
+            if dequeued == 0i32 {
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() != Some(WAIT_TIMEOUT.cast_signed()) {
+                    return Err(err); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
+                }
+                break;
+            }
+            if message == JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO
+                && key == self.handle.as_raw_handle().addr()
+            {
+                return Ok(());
+            }
+        }
+        let active = self.active_processes()?;
+        if active == 0 {
+            return Ok(());
+        }
+        Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!(
+                "{active} processes are still in the job at the deadline: {:?}",
+                self.process_ids()?
+            ),
+        ))
     }
 
     #[inline]

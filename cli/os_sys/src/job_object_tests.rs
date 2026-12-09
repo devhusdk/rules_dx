@@ -3,9 +3,12 @@
 use crate::job_object::{JobObject, Limit};
 use crate::win32::{CREATE_SUSPENDED, resume_threads};
 use crate::win32_tests::child;
+use core::time::Duration;
+use std::io;
 use std::os::windows::io::AsHandle as _;
 use std::os::windows::process::CommandExt as _;
 use std::process::Child;
+use std::time::Instant;
 
 fn suspended_child() -> Child {
     child(None)
@@ -59,4 +62,42 @@ fn an_exited_process_cannot_be_assigned() {
     let mut child = child(Some(0i32)).spawn().expect("spawn");
     let _status = child.wait().expect("wait");
     assert!(job.assign(child.as_handle()).is_err());
+}
+
+const FAR: Duration = Duration::from_secs(3600);
+
+#[test]
+fn an_empty_job_is_empty_at_once() {
+    let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
+    job.wait_empty(Instant::now() + FAR).expect("empty");
+}
+
+#[test]
+fn a_terminated_job_is_empty_before_the_deadline() {
+    let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
+    let mut child = suspended_child();
+    job.assign(child.as_handle()).expect("assign");
+    resume_threads(child.id()).expect("resume");
+    job.terminate(7).expect("terminate");
+    job.wait_empty(Instant::now() + FAR).expect("empty");
+    assert_eq!(job.active_processes().expect("count"), 0);
+    assert_eq!(child.wait().expect("wait").code(), Some(7i32));
+}
+
+#[test]
+fn a_job_without_a_port_cannot_be_waited_on() {
+    let job = JobObject::new(Limit::KillOnClose).expect("job");
+    let err = job.wait_empty(Instant::now()).expect_err("no port");
+    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+}
+
+#[test]
+fn a_live_member_at_the_deadline_is_an_error() {
+    let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
+    let mut child = suspended_child();
+    job.assign(child.as_handle()).expect("assign");
+    let err = job.wait_empty(Instant::now()).expect_err("still running");
+    assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    job.terminate(7).expect("terminate");
+    let _status = child.wait().expect("wait");
 }

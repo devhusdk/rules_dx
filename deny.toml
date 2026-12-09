@@ -34,13 +34,14 @@ allow = [
   "Zlib",
 ]
 exceptions = [{ allow = ["GPL-3.0-or-later"], crate = "deadnix" }]
-unused-allowed-license = "allow"
-unused-license-exception = "allow"
+unused-allowed-license = "deny"
+unused-license-exception = "deny"
 
 [licenses.private]
 ignore = true
 
 [bans]
+wildcards = "deny"
 multiple-versions = "allow"
 deny = [
   { crate = "openssl-sys", reason = "links the host OpenSSL; use rustls" },

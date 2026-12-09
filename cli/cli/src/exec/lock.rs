@@ -193,7 +193,7 @@ mod tests {
             let (code, out, err) = harness.run(words);
             assert_eq!(code, 1i32, "{words:?}: {out}{err}");
             assert!(err.contains("lock_missing"), "{err}");
-            assert!(module_argvs(&harness).is_empty());
+            assert!(module_argvs(&harness).is_empty(), "no module command runs");
         }
     }
 }

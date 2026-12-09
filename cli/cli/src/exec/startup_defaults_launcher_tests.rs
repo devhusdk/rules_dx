@@ -58,10 +58,10 @@ fn dx_binary() -> PathBuf {
 
 fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (Option<i32>, String, String) {
     let mut command = assert_cmd::Command::new(dx_binary());
-    command.current_dir(dir);
+    let _unused = command.current_dir(dir);
     for entry in envs {
         let (name, value) = (&entry.0, &entry.1);
-        command.env(name, value);
+        let _unused_2 = command.env(name, value);
     }
     let output = command.args(words).output().expect("dx runs");
     (
@@ -277,8 +277,8 @@ fn init_and_completion_run_without_a_workspace() {
     let start = root.to_string_lossy();
     let tools = root.join("fake-bin");
     fs::create_dir_all(&tools).expect("fake bin");
-    let bazel = tools.join(format!("bazel{}", EXE_SUFFIX));
-    fs::copy(dx_testing::process_probe(), &bazel).expect("fake bazel");
+    let bazel = tools.join(format!("bazel{EXE_SUFFIX}"));
+    let _unused = fs::copy(dx_testing::process_probe(), &bazel).expect("fake bazel");
     fs::write(tools.join("stop"), "").expect("fake bazel stop file");
     dx_testing::empty_git_repo(root);
     let path = tools.to_string_lossy();

@@ -65,7 +65,7 @@ fn a_leftover_dx_primary_in_the_main_checkout_is_ignored() {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let env = harness.env(&runner, &mut out, &mut err);
-        super::execute_until(&invocation, env, &|| false);
+        let _unused = super::execute_until(&invocation, env, &|| false);
         let stderr = String::from_utf8(err).expect("stderr");
         assert!(!stderr.contains("refused"), "{mode} run: {stderr}");
         assert!(

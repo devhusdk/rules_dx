@@ -744,15 +744,13 @@ mod tests {
             .expect("launcher run");
         assert_eq!(
             builds[at],
-            [
-                launcher.clone(),
-                "--dir".to_owned(),
-                dir,
-                "--check".to_owned()
-            ]
+            [launcher, "--dir".to_owned(), dir, "--check".to_owned()]
         );
         drop(builds);
-        assert!(resolver_runs(&harness, resolver).is_empty());
+        assert!(
+            resolver_runs(&harness, resolver).is_empty(),
+            "the resolver does not run"
+        );
         let workspace = harness.workspace.to_string_lossy().into_owned();
         let env = &harness.seen_env.borrow()[at];
         assert!(

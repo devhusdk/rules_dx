@@ -446,7 +446,7 @@ impl Run {
             }
             return Some(Step::Stop);
         }
-        self.failed_code.get_or_insert(code);
+        let _first = self.failed_code.get_or_insert(code);
         self.failed_phases.push((phase, label));
         None
     }
@@ -472,15 +472,15 @@ const fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
 }
 
 fn parse_capture(bytes: &[u8]) -> Result<Value, CaptureState> {
-    let document: Value = serde_json::from_slice(bytes).map_err(malformed)?;
+    let document: Value = serde_json::from_slice(bytes).map_err(|error| malformed(&error))?;
     if !matches!(document.get("runs"), Some(&Value::Array(_))) {
         return Err(CaptureState::Malformed);
     }
-    drop(serde_json::from_slice::<Sarif>(bytes).map_err(malformed)?);
+    drop(serde_json::from_slice::<Sarif>(bytes).map_err(|error| malformed(&error))?);
     Ok(document)
 }
 
-fn malformed(error: serde_json::Error) -> CaptureState {
+fn malformed(error: &serde_json::Error) -> CaptureState {
     tracing::info!(%error, "sarif capture is malformed");
     CaptureState::Malformed
 }
@@ -547,7 +547,7 @@ fn explain_selection_stop(
     }
     let lines: Vec<&[u8]> = phase_out
         .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
+        .filter(|candidate| !candidate.is_empty())
         .collect();
     let closing = lines.last().is_some_and(|last| {
         matches!(
@@ -1350,7 +1350,7 @@ fn relay_phase(
         run.shared.as_mut(),
     );
     ran.kind = settled_kind(ran.code, ran.kind);
-    let phase_err = tee.copy;
+    let phase_err = tee.into_copy();
     let stop =
         (ran.kind == PhaseKind::Selection && ran.code != 0i32).then_some(phase_err.as_slice());
     let forwarded = relay.finish(err, ran.code, stop);
@@ -1682,7 +1682,7 @@ pub(super) fn lint_commits(
 
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {
     let mut command = dx_process_core::capture::git(workspace);
-    command.args(args);
+    let _configured = command.args(args);
     match dx_process_core::capture::run_checked(&mut command, DEFAULT_TIMEOUT) {
         Ok(output) => Some(output.stdout_text()),
         Err(error) => {

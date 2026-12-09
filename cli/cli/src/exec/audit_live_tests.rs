@@ -429,7 +429,8 @@ fn edit_yanked(
 pub(super) fn seed_yanked(harness: &Harness, key: &str, names: &[&str]) {
     edit_yanked(harness, key, &|map| {
         for name in names {
-            map.entry((*name).to_owned())
+            let _unused = map
+                .entry((*name).to_owned())
                 .or_insert_with(|| serde_json::json!([]));
         }
     });

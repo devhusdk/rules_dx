@@ -120,14 +120,14 @@ fn each_quality_command_runs_one_build_over_the_families_in_scope() {
         assert_eq!(code, 0i32, "{command}: {out}{err}");
         let builds = harness.build_argv.borrow();
         assert_eq!(builds.len(), 1, "{command}: {builds:?}");
-        let sets: Vec<&String> = builds[0]
+        let sets = builds[0]
             .iter()
             .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
-            .collect();
+            .count();
         let found = families(&builds[0]);
         assert!(found.iter().any(|id| id == family), "{command}: {found:?}");
         assert!(!found.iter().any(|id| id == "nix"), "{command}: {found:?}");
-        assert_eq!(sets.len(), 1, "{command}: {builds:?}");
+        assert_eq!(sets, 1, "{command}: {builds:?}");
     }
 }
 

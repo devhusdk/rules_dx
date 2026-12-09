@@ -32,6 +32,14 @@ pub struct AdoptEnv<'input> {
     pub workspace: &'input Path,
 }
 
+impl std::fmt::Debug for AdoptEnv<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AdoptEnv")
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
+    }
+}
+
 pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
     use dx_adopt::AdoptError as AdoptFailure;
     let message = match *error {

@@ -1496,7 +1496,7 @@ source = { registry = "https://pypi.org/simple" }
         assert!(
             trivy
                 .windows(2)
-                .any(|pair| pair[0] == "--cache-dir" && Path::new(&pair[1]) == cache),
+                .any(|pair| matches!(pair, [flag, value] if flag == "--cache-dir" && Path::new(value) == cache)),
             "{trivy:?}"
         );
         assert!(

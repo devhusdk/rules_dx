@@ -837,7 +837,7 @@ mod tests {
             .expect("shared");
         drop(held);
         drop(nested);
-        lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free");
+        drop(lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free"));
         for command in [Command::Worktree, Command::Completion] {
             assert!(hold_slot(command, &slot, Duration::ZERO).is_none());
         }

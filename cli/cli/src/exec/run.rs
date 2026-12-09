@@ -606,11 +606,11 @@ mod tests {
                 "{out}"
             );
             assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
-            let notices: Vec<_> = events_of_kind(&events, "notice")
+            let notices = events_of_kind(&events, "notice")
                 .into_iter()
                 .filter(|notice| notice["code"] == "disk_low")
-                .collect();
-            assert_eq!(notices.len(), 1, "{out}");
+                .count();
+            assert_eq!(notices, 1, "{out}");
             let finished = events.last().expect("finished");
             assert_eq!(finished["exit_code"], serde_json::json!(36i32), "{out}");
         }
@@ -977,11 +977,11 @@ mod tests {
                     .map(|line| serde_json::from_str(line).expect("event"))
                     .collect();
                 assert_eq!(events[0]["event"], "command_started");
-                let operations: Vec<&serde_json::Value> = events
+                let operations = events
                     .iter()
                     .filter(|event| event["event"] == "operation")
-                    .collect();
-                assert_eq!(operations.len(), count, "{out}");
+                    .count();
+                assert_eq!(operations, count, "{out}");
                 let last = events.last().expect("finished");
                 assert_eq!(last["event"], "command_finished");
                 assert_eq!(last["exit_code"], code);

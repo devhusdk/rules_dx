@@ -191,24 +191,30 @@ mod tests {
         };
         let dir = env.home.join(".cache/dx/bin").join(version);
         fs::create_dir_all(&dir).expect("cache dir");
-        fs::copy(env_file("DX_BIN"), dir.join(format!("dx-{os}-{arch}"))).expect("cache dx");
+        let _copied =
+            fs::copy(env_file("DX_BIN"), dir.join(format!("dx-{os}-{arch}"))).expect("cache dx");
     }
 
     fn consumer_repo(root: &Path, env: &Env, version: &str) {
         let origin = root.parent().expect("base").join("origin.git");
-        dx_test_scratch::git(
-            root.parent().expect("base"),
-            root.parent().expect("base"),
-            &[
-                "init",
-                "--quiet",
-                "--bare",
-                "--initial-branch=main",
-                origin.to_str().expect("utf8"),
-            ],
-        )
-        .unwrap();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(
+            dx_test_scratch::git(
+                root.parent().expect("base"),
+                root.parent().expect("base"),
+                &[
+                    "init",
+                    "--quiet",
+                    "--bare",
+                    "--initial-branch=main",
+                    origin.to_str().expect("utf8"),
+                ],
+            )
+            .unwrap(),
+        );
+        drop(
+            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                .unwrap(),
+        );
         write(
             &root.join("MODULE.bazel"),
             &format!(
@@ -217,15 +223,19 @@ mod tests {
         );
         init(root, env);
         cache_dx(env, version);
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(
-            root,
-            root,
-            &["remote", "add", "origin", origin.to_str().expect("utf8")],
-        )
-        .unwrap();
-        dx_test_scratch::git(root, root, &["push", "--quiet", "-u", "origin", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(
+            dx_test_scratch::git(
+                root,
+                root,
+                &["remote", "add", "origin", origin.to_str().expect("utf8")],
+            )
+            .unwrap(),
+        );
+        drop(
+            dx_test_scratch::git(root, root, &["push", "--quiet", "-u", "origin", "main"]).unwrap(),
+        );
     }
 
     fn assert_guard_hook(root: &Path, env: &Env, guard: &str) {
@@ -472,29 +482,39 @@ mod tests {
     fn hook_repo(name: &str) -> (TempDir, PathBuf, Env) {
         let (guard, root, env) = scratch_env(name);
         let origin = root.parent().expect("base").join("origin.git");
-        dx_test_scratch::git(
-            root.parent().expect("base"),
-            root.parent().expect("base"),
-            &[
-                "init",
-                "--quiet",
-                "--bare",
-                "--initial-branch=main",
-                origin.to_str().expect("utf8"),
-            ],
-        )
-        .unwrap();
-        dx_test_scratch::git(&root, &root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(
+            dx_test_scratch::git(
+                root.parent().expect("base"),
+                root.parent().expect("base"),
+                &[
+                    "init",
+                    "--quiet",
+                    "--bare",
+                    "--initial-branch=main",
+                    origin.to_str().expect("utf8"),
+                ],
+            )
+            .unwrap(),
+        );
+        drop(
+            dx_test_scratch::git(&root, &root, &["init", "--quiet", "--initial-branch=main"])
+                .unwrap(),
+        );
         write(&root.join("MODULE.bazel"), "module(name = \"consumer\")\n");
-        dx_test_scratch::git(&root, &root, &["add", "."]).unwrap();
-        dx_test_scratch::git(&root, &root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(
-            &root,
-            &root,
-            &["remote", "add", "origin", origin.to_str().expect("utf8")],
-        )
-        .unwrap();
-        dx_test_scratch::git(&root, &root, &["push", "--quiet", "-u", "origin", "main"]).unwrap();
+        drop(dx_test_scratch::git(&root, &root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(&root, &root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(
+            dx_test_scratch::git(
+                &root,
+                &root,
+                &["remote", "add", "origin", origin.to_str().expect("utf8")],
+            )
+            .unwrap(),
+        );
+        drop(
+            dx_test_scratch::git(&root, &root, &["push", "--quiet", "-u", "origin", "main"])
+                .unwrap(),
+        );
         (guard, root, env)
     }
 

@@ -190,7 +190,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-status-tools-ok-").unwrap();
         let root = scratch.path();
         let env = select(root);
-        install(&env, root, "tool");
+        let _unused = install(&env, root, "tool");
         fs::write(env.join("values.json"), r#"{"tool":"v"}"#).expect("values");
         let check = managed_tools_check(root);
         assert_eq!(check.status, "ok", "{}", check.detail);

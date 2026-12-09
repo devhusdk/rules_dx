@@ -212,14 +212,18 @@ fn run_as_tool() -> Option<i32> {
         tool
     } else {
         let tool = subcommand_for(args.peek()?)?;
-        args.next();
+        let _subcommand = args.next();
         tool
     };
-    let lossy = |args: Peekable<ArgsOs>| -> Vec<String> {
-        args.map(|arg| arg.to_string_lossy().into_owned()).collect()
+    let lossy = |remaining: Peekable<ArgsOs>| -> Vec<String> {
+        remaining
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
     };
-    let named = |name: &str, args: Peekable<ArgsOs>| -> Vec<String> {
-        iter::once(name.to_owned()).chain(lossy(args)).collect()
+    let named = |name: &str, remaining: Peekable<ArgsOs>| -> Vec<String> {
+        iter::once(name.to_owned())
+            .chain(lossy(remaining))
+            .collect()
     };
     Some(match tool {
         Tool::Runner => entry::run_cli(&lossy(args)),
@@ -335,7 +339,7 @@ fn apply_bazel_sh(invocation: &Invocation) {
     let read = |path: &Path| fs::read(path).ok();
     match explicit(&get, &read) {
         Some(BazelSh::Unset) => {
-            dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)])
+            dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]);
         }
         Some(BazelSh::Keep | _) => {}
         None => match portable_git::provision(&get).and_then(|git| {
@@ -599,7 +603,7 @@ fn run() -> i32 {
         Err(code) => return code,
     };
     plan::set_pattern_dir(temp_dir.path());
-    let inherit_stdout = matches!(invocation.output, OutputMode::Text { quiet: _ })
+    let inherit_stdout = matches!(invocation.output, OutputMode::Text { .. })
         && !invocation
             .reports
             .iter()
@@ -629,11 +633,10 @@ fn run() -> i32 {
     };
     let gate = if slot.is_some() { None } else { gate };
     let held = slot.as_ref().map(|slot| slot.runner(&runner));
-    let slot_runner = held
-        .as_ref()
-        .map_or(&runner as &dyn dx_process::Runner, |held| {
-            held as &dyn dx_process::Runner
-        });
+    let slot_runner: &dyn dx_process::Runner = match held.as_ref() {
+        Some(held) => held,
+        None => &runner,
+    };
     preset_sync::sync_preset(&invocation, &workspace, &mut err);
     plan::set_rust_settings(&workspace);
     if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {

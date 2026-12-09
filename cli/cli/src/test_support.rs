@@ -47,7 +47,7 @@ mod tests {
             .expect("try")
             .expect("free");
         let (sender, settled) = mpsc::channel();
-        let waiter = dir.clone();
+        let waiter = dir;
         let settler = thread::spawn(move || {
             sender
                 .send(settles_within(&waiter, 1, Duration::from_secs(30)))

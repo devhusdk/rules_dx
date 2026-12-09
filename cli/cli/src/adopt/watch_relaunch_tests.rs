@@ -42,13 +42,13 @@ impl Watch {
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
         dx_testing::empty_git_repo(&workspace);
-        fs::copy(
+        let _unused = fs::copy(
             dx_testing::process_probe(),
             bin.join(format!("bazel{}", env::consts::EXE_SUFFIX)),
         )
         .expect("fake bazel");
         let mut command = Command::new(dx_binary());
-        command
+        let _unused_2 = command
             .args(["watch", "run", "//app:bin"])
             .current_dir(&workspace)
             .env_clear()
@@ -65,12 +65,12 @@ impl Watch {
             .stdout(Stdio::null())
             .stderr(File::create(base.join("stderr")).expect("stderr file"));
         if let Some(app_args) = tree {
-            command
+            let _unused_3 = command
                 .env("PROCESS_PROBE_APP_ARGS", app_args)
                 .env("PROCESS_PROBE_APP_DESCENDANT", "1");
         }
         if let Some(root) = env::var_os("SystemRoot") {
-            command.env("SystemRoot", root);
+            let _unused_4 = command.env("SystemRoot", root);
         }
         #[cfg(windows)]
         {
@@ -80,7 +80,7 @@ impl Watch {
             command.creation_flags(CREATE_NO_WINDOW);
         }
         let child = command.spawn().expect("dx starts");
-        Watch {
+        Self {
             _scratch: scratch,
             child,
             state,

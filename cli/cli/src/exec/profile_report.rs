@@ -244,7 +244,7 @@ pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
         return String::from_utf8(bytes).map_err(|error| Error::new(ErrorKind::InvalidData, error));
     }
     let mut text = String::new();
-    GzDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;
+    let _read = GzDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;
     Ok(text)
 }
 
@@ -530,6 +530,6 @@ mod tests {
 
     #[test]
     fn report_rejects_a_truncated_trace() {
-        build(r#"{"traceEvents":[{"cat":"#, None, None).expect_err("truncated trace");
+        let _unused = build(r#"{"traceEvents":[{"cat":"#, None, None).expect_err("truncated trace");
     }
 }

@@ -71,7 +71,7 @@ fn tree(dir: &Path, root: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
             tree(&path, root, out);
         } else {
             let rel = path.strip_prefix(root).expect("under root").to_path_buf();
-            out.insert(rel, fs::read(&path).expect("read"));
+            drop(out.insert(rel, fs::read(&path).expect("read")));
         }
     }
 }
@@ -224,7 +224,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     let kept = || {
         let mut files = BTreeMap::new();
         for rel in [".bazelrc", ".gitignore", ".dx/bazelrc"] {
-            files.insert(PathBuf::from(rel), fs::read(root.join(rel)).expect(rel));
+            drop(files.insert(PathBuf::from(rel), fs::read(root.join(rel)).expect(rel)));
         }
         files
     };
@@ -313,7 +313,7 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
         .unwrap_or_else(|_| panic!("missing path for {name}"));
         let text = fs::read(resolve_runfiles(&rel)).expect("read fixture");
         fs::write(root.join(name), &text).expect("stage fixture");
-        originals.insert(name, text);
+        drop(originals.insert(name, text));
     }
     init(&root, &home);
     for (name, text) in &originals {

@@ -2561,11 +2561,7 @@ fn zero_case_xml_reports_zero_counts() {
 #[test]
 fn cached_no_cases_result_counts_cached_and_no_cases() {
     let harness = Harness::new("test-outcome-cached-zero");
-    let uri = write_bep_artifact(
-        &harness,
-        "empty.xml",
-        "<testsuites></testsuites>".as_bytes(),
-    );
+    let uri = write_bep_artifact(&harness, "empty.xml", b"<testsuites></testsuites>");
     let harness_40 = Harness {
         raw_bep: Some(vec![test_result_full_line(
             "//a:t",
@@ -2652,11 +2648,11 @@ fn single_missing_xml_fails_when_bazel_passed() {
         .expect("missing target outcome");
     assert_eq!(missing["evidence_complete"], serde_json::json!(false));
     assert_eq!(missing["artifacts"]["missing"], serde_json::json!(1i32));
-    let incomplete: Vec<_> = events_of_kind(&events, "error")
+    let incomplete = events_of_kind(&events, "error")
         .into_iter()
         .filter(|error| error["code"] == serde_json::json!("incomplete_results"))
-        .collect();
-    assert_eq!(incomplete.len(), 1, "{out}");
+        .count();
+    assert_eq!(incomplete, 1, "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(1i32));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
@@ -3155,11 +3151,11 @@ fn a_result_without_xml_beside_one_with_xml_is_incomplete() {
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(1i32));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
-    let incomplete: Vec<_> = events_of_kind(&events, "error")
+    let incomplete = events_of_kind(&events, "error")
         .into_iter()
         .filter(|error| error["code"] == "incomplete_results")
-        .collect();
-    assert_eq!(incomplete.len(), 1, "{out_4}");
+        .count();
+    assert_eq!(incomplete, 1, "{out_4}");
 }
 
 #[test]
@@ -3902,11 +3898,11 @@ fn filtered_targets_are_reported_and_counted() {
     assert_eq!(outcomes[0]["target"], serde_json::json!("//a:slow"));
     assert_eq!(outcomes[0]["outcome"], serde_json::json!("filtered"));
     assert!(outcomes[0].get("evidence_complete").is_none(), "{out}");
-    let notices: Vec<_> = events_of_kind(&events, "notice")
+    let notices = events_of_kind(&events, "notice")
         .into_iter()
         .filter(|notice| notice["code"] == serde_json::json!("tests_filtered"))
-        .collect();
-    assert_eq!(notices.len(), 1, "{out}");
+        .count();
+    assert_eq!(notices, 1, "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(
         finished["tests"]["skipped"],

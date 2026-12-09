@@ -1117,11 +1117,12 @@ pub(crate) fn build_metrics_line(
 }
 
 pub(crate) fn finished_actions(out: &str) -> Option<serde_json::Value> {
-    out.lines()
+    let finished = out
+        .lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .find(|event| event["event"] == "command_finished")
-        .and_then(|event| event.get("actions").cloned())
+        .find(|event| event["event"] == "command_finished")?;
+    finished.get("actions").cloned()
 }
 
 pub(crate) fn test_result_line(label: &str, entries: &[(String, String)]) -> String {

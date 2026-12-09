@@ -9,13 +9,17 @@ pub(crate) enum Fault {
 }
 
 pub(crate) struct Sink {
-    pub bytes: Vec<u8>,
+    bytes: Vec<u8>,
     fail_from_write: usize,
     fault: Fault,
     writes: usize,
 }
 
 impl Sink {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     pub(crate) fn names(&self) -> Vec<String> {
         self.text()
             .lines()

@@ -298,10 +298,10 @@ pub(super) fn preflight(root: &Path, prefix: &str, files: &[InitFile]) -> Result
     check_pin(root, prefix)?;
     dx_adopt::preflight_preset(root).map_err(|error| from_adopt(prefix, &error))?;
     let io = io_error;
-    setup::inspect(root, &hook_paths(files)).map_err(io)?;
-    agents::planned(root, true).map_err(io)?;
-    claude_md::state(root).map_err(io)?;
-    copilot_md::imported(root).map_err(io)?;
+    let _hooks = setup::inspect(root, &hook_paths(files)).map_err(io)?;
+    let _agents = agents::planned(root, true).map_err(io)?;
+    let _claude = claude_md::state(root).map_err(io)?;
+    let _copilot = copilot_md::imported(root).map_err(io)?;
     Ok(())
 }
 
@@ -430,8 +430,8 @@ fn refresh(
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
-    let record = |applied: &mut Applied, paths: Vec<String>| {
-        applied
+    let record = |target: &mut Applied, paths: Vec<String>| {
+        target
             .wrote
             .extend(paths.into_iter().map(|path| prefix_entry(prefix, &path)));
     };
@@ -692,22 +692,22 @@ mod tests {
         assert!(ci.starts_with("# dx: yours, except the rules_dx pin\n"));
 
         let other = dx_test_scratch::scratch("dx-init-headers-hand-").unwrap();
-        let root = other.path();
-        fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
-        fs::write(root.join(".editorconfig"), "root = true\n").expect("editorconfig");
-        fs::write(root.join(".gitignore"), "target/\n").expect("gitignore");
-        fs::create_dir_all(root.join(".github/workflows")).expect("workflows");
+        let root_2 = other.path();
+        fs::write(root_2.join("main.rs"), "fn main() {}\n").expect("source");
+        fs::write(root_2.join(".editorconfig"), "root = true\n").expect("editorconfig");
+        fs::write(root_2.join(".gitignore"), "target/\n").expect("gitignore");
+        fs::create_dir_all(root_2.join(".github/workflows")).expect("workflows");
         let mut hand = ci.lines().skip(1).collect::<Vec<_>>().join("\n");
         hand.push('\n');
-        fs::write(root.join(".github/workflows/ci.yml"), &hand).expect("ci");
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0i32, "{err}");
-        let read = |path: &str| fs::read_to_string(root.join(path)).expect(path);
+        fs::write(root_2.join(".github/workflows/ci.yml"), &hand).expect("ci");
+        let (code_2, _out_2, err_2) = run(&invocation(&["init", "--apply"]), root_2);
+        assert_eq!(code_2, 0i32, "{err_2}");
+        let read = |path: &str| fs::read_to_string(root_2.join(path)).expect(path);
         assert_eq!(read(".editorconfig"), "root = true\n");
         assert!(read(".gitignore").starts_with("target/\n"));
         assert!(!read(".gitignore").contains("dx: yours"));
         assert_eq!(read(".github/workflows/ci.yml"), hand);
-        let drift = drift_of(root);
+        let drift = drift_of(root_2);
         for path in [".editorconfig", ".gitignore", ".github/workflows/ci.yml"] {
             assert!(!drift.stale.iter().any(|stale| stale == path), "{path}");
         }
@@ -851,9 +851,9 @@ mod tests {
         owned_paths.sort();
         assert_eq!(wrote, owned_paths);
         assert_eq!(drift_of(root), super::Drift::default());
-        let (code, out, err) = run(&invocation(&["init"]), root);
-        assert_eq!(code, 0i32, "{err}");
-        assert!(out.contains("init current"), "{out}");
+        let (code_3, out_2, err_3) = run(&invocation(&["init"]), root);
+        assert_eq!(code_3, 0i32, "{err_3}");
+        assert!(out_2.contains("init current"), "{out_2}");
         scratch.close().expect("cleanup");
     }
 
@@ -877,8 +877,8 @@ mod tests {
             module.contains(&format!("pnpm_lock = \"//:{lock}\"")),
             "{module}"
         );
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0i32, "{err}");
+        let (code_4, _out_3, err_4) = run(&invocation(&["init", "--apply"]), root);
+        assert_eq!(code_4, 0i32, "{err_4}");
         let again = fs::read_to_string(root.join("MODULE.bazel")).expect("read");
         assert_eq!(again, module);
         scratch.close().expect("cleanup");
@@ -943,11 +943,11 @@ mod tests {
                 file.path
             );
             if file.path != "MODULE.bazel" {
-                let (code, _out, _err) = run(
+                let (code_5, _out_4, _err) = run(
                     &invocation(&["init", "--agents=claude,codex,gemini,copilot"]),
                     root,
                 );
-                assert_eq!(code == 0i32, !file.essential, "{}", file.path);
+                assert_eq!(code_5 == 0i32, !file.essential, "{}", file.path);
             }
             fs::write(&full, kept).expect("restore");
             fs::set_permissions(&full, mode).expect("mode");
@@ -1042,11 +1042,11 @@ mod tests {
                 .stale
                 .contains(&".vscode/settings.json".to_owned())
         );
-        let (code, _out, err) = run(
+        let (code_6, _out_5, err_5) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
             root,
         );
-        assert_eq!(code, 0i32, "{err}");
+        assert_eq!(code_6, 0i32, "{err_5}");
         assert_eq!(drift_of(root), super::Drift::default());
         scratch.close().expect("cleanup");
     }

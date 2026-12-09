@@ -26,7 +26,6 @@ rust_library(
         "src/parsers/buildifier.rs",
         "src/parsers/capnp.rs",
         "src/parsers/cfn_lint.rs",
-        "src/parsers/check_jsonschema.rs",
         "src/parsers/checkmake.rs",
         "src/parsers/clang_format.rs",
         "src/parsers/clang_syntax.rs",

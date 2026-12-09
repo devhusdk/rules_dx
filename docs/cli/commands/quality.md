@@ -208,7 +208,7 @@ An override applies to the targets dx checks. Tools that a build runs on the exe
 
 rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
 
-Tools with an override flag: `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `gofumpt`, `gotype`, `qmlformat`, `qmllint`, `julia_format`, `zig_ast_check`, `zig_fmt`, `swift_format`, `swift_lint`, `dart`, `perlcritic`, `perltidy`, `erlfmt`, `elvis`, `dialyzer`, `jet`, `julialint`, `luals`, `phpcs`, `phpstan`, `sorbet`, `mix_format`, `credo`, `ormolu`, `nixfmt`, `flatc`.
+Every tool in the tables below has an override flag named `tool_<id>`, except `clang_syntax`, `clang_tidy`, `clippy`, `csc`, `elixirc`, `erlc`, `flang`, `fsc`, `ghc`, `javac`, `kotlinc`, `ldc`, `nvcc_syntax`, `ocaml`, `roslyn`, `rustc`, `rustfmt`, `scalac`, `swiftc`, `tsc` and `zig`. `avro_tools` uses `tool_avro`, and `trivy_config` and `trivy_image_config` share `tool_trivy`.
 
 The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and `nixfmt` binaries must be a single executable file. The others must be executable targets. Anything else fails analysis with the tool named.
 
@@ -344,6 +344,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `pmd`, `spotbugs` | Lint Java | |
 | `javac` | Typecheck Java | |
 | `ktfmt` | Format Kotlin | |
+| `detekt` | Lint Kotlin | |
 | `kotlinc` | Typecheck Kotlin | |
 | `scalafmt` | Format Scala | |
 | `scalafix` | Lint Scala | |
@@ -383,9 +384,10 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `elixirc` | Typecheck Elixir | `windows_x86_64`, `windows_arm64` |
 | `ormolu` | Format Haskell | |
 | `hlint` | Lint Haskell | |
+| `weeder` | Lint Haskell for unused code | `windows_arm64` |
 | `ghc` | Typecheck Haskell | |
 | `topiary` | Format OCaml | |
-| `zanuda` | Lint OCaml | all but `linux_x86_64` |
+| `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
 | `ocaml` | Typecheck OCaml (opt-in) | |
 | `dart` | Format, lint and typecheck Dart | `windows_arm64` |
 | `psscriptanalyzer` | Format and lint PowerShell | `windows_x86_64`, `windows_arm64` |
@@ -434,7 +436,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `trivy_config` | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep (through `bicep build`) for misconfigurations at every severity | |
 | `trivy_image_config` | Lint the user, healthcheck and secrets in the image config of an `oci_image_from_binary` image, offline | |
 | `container_structure_test` | Typecheck the config, files and licenses of an `oci_image_from_binary` image against its `structure_tests` configs with the tar driver, without a container runtime | |
-| `nixfmt` | Format Nix | `macos_arm64`, `windows_x86_64`, `windows_arm64` |
+| `nixfmt` | Format Nix | `windows_x86_64`, `windows_arm64` |
 | `deadnix` | Lint Nix | |
 | `opa` | Format and typecheck Rego | |
 | `regal` | Lint Rego | |

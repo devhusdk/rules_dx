@@ -900,4 +900,22 @@ mod tests {
     fn keep_sorted_runner_edge_is_present() {
         assert!(REAL_TOOLS.contains(&"keep_sorted"));
     }
+
+    #[test]
+    fn quality_page_lists_every_real_tool() {
+        const QUALITY_DOC: &str = include_str!("../../../../docs/cli/commands/quality.md");
+        let listed: Vec<&str> = QUALITY_DOC
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `"))
+            .filter_map(|row| row.split_once(" |").map(|(names, _)| names))
+            .flat_map(|names| names.split(", "))
+            .map(|name| name.trim_matches('`'))
+            .collect();
+        for &tool_id in REAL_TOOLS {
+            assert!(
+                listed.contains(&tool_id),
+                "{tool_id} has no row in docs/cli/commands/quality.md"
+            );
+        }
+    }
 }

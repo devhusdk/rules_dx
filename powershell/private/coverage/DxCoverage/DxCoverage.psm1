@@ -40,10 +40,21 @@ function Get-DxRunfilesPath {
         Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
         Select-Object -First 1
     if ($manifest) {
-        $prefix = "$Rlocation "
         foreach ($entry in [System.IO.File]::ReadLines($manifest)) {
-            if ($entry.StartsWith($prefix, [System.StringComparison]::Ordinal)) {
-                return [System.IO.Path]::GetFullPath($entry.Substring($prefix.Length))
+            $escaped = $entry.StartsWith(' ')
+            if ($escaped) {
+                $entry = $entry.Substring(1)
+            }
+            $key, $target = $entry.Split(' ', 2)
+            if (-not $target) {
+                continue
+            }
+            if ($escaped) {
+                $key = $key.Replace('\s', ' ').Replace('\n', "`n").Replace('\b', '\')
+                $target = $target.Replace('\n', "`n").Replace('\b', '\')
+            }
+            if ($key -ceq $Rlocation) {
+                return [System.IO.Path]::GetFullPath($target)
             }
         }
     }

@@ -5,6 +5,8 @@ if [[ "${RUNNER_OS:-}" != macOS || "${RUNNER_ARCH:-}" != ARM64 ]]; then
 fi
 {
   echo "common --notrack_incremental_state"
+  echo "cquery --track_incremental_state"
+  echo "aquery --track_incremental_state"
   echo "common --local_resources=memory=HOST_RAM*.2"
 } >> user.bazelrc
 echo "DX_NESTED_BAZEL_HEAP=1g" >> "${GITHUB_ENV:?}"

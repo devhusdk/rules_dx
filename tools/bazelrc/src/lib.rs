@@ -697,9 +697,8 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
 #[inline]
 pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<String> {
     let owned = collision_lines(rendered);
-    let joined = root_content.replace("\\\r\n", "").replace("\\\n", "");
     let mut collisions = Vec::new();
-    for raw in joined.lines() {
+    for raw in joined_lines(root_content).lines() {
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -1174,6 +1173,7 @@ mod tests {
             "\tbuild --verbose_failures",
             "build \\\n--verbose_failures\n",
             "build \\\r\n--verbose_failures\r\n",
+            "\u{feff}build --verbose_failures\n",
         ] {
             assert_eq!(
                 owned_collisions_in_content(root, &rendered),

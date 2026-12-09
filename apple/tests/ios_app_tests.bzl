@@ -358,6 +358,11 @@ def _app_checks():
         ["apple_simulator: simulator names the target simulator by name or UDID"],
     ))
     checks.append(expect_equal(
+        "multi-line simulator fails",
+        simulator_errors("iPhone 16\narg=boot"),
+        ["apple_simulator: simulator must be one line"],
+    ))
+    checks.append(expect_equal(
         "app tests export coverage through the post action",
         ios_test_coverage_kwargs({"A": "1"}),
         {"collect_code_coverage": False, "env": {"A": "1", "COLLECT_PROFDATA": "1"}},

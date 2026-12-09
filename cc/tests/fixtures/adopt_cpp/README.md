@@ -11,7 +11,7 @@ bazel test //cc/tests/fixtures/adopt_cpp/...
 
 Both tests pass (`greet_test`, `pure_test`).
 
-`copts` reaches the compiler exactly as written, so `-std=c++17` here stays C++17. Warnings are errors because the repository selects the `treat_warnings_as_errors` toolchain feature, not because the wrapper adds a flag. The same feature can also be selected on the command line:
+`copts` reaches the compiler exactly as written, so `-std=c++17` here stays C++17. Warnings are errors because each rule adds the `treat_warnings_as_errors` toolchain feature, not a compiler flag. The same feature can also be selected on the command line:
 
 ```sh
 bazel build --features=treat_warnings_as_errors //cc/tests/fixtures/adopt_cpp/...

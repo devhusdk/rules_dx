@@ -9,17 +9,20 @@ const MAX_CONFIG_DEPTH: usize = 32;
 
 const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
 
+const PRESET_RC: &str = ".dx/bazelrc";
+
 /// One bazelrc line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     command: String,
     config: Option<String>,
+    preset: bool,
     tokens: Vec<String>,
 }
 
 impl Line {
-    pub(super) fn is_startup(&self) -> bool {
-        self.command == "startup" && self.config.is_none()
+    pub(super) fn is_user_startup(&self) -> bool {
+        self.command == "startup" && self.config.is_none() && !self.preset
     }
 
     pub(super) fn is_startup_any(&self) -> bool {
@@ -186,7 +189,7 @@ pub fn load_rc(
     let mut lines = Vec::new();
     let mut seen = HashSet::new();
     for path in rc_files(env_get, workspace, read_user_rc, startup) {
-        load(&path, workspace, read_file, &mut seen, 0, &mut lines);
+        load(&path, workspace, read_file, false, &mut seen, 0, &mut lines);
     }
     lines
 }
@@ -310,6 +313,7 @@ fn load(
     path: &Path,
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,
+    in_preset: bool,
     seen: &mut HashSet<PathBuf>,
     depth: usize,
     lines: &mut Vec<Line>,
@@ -317,6 +321,7 @@ fn load(
     if depth > MAX_IMPORT_DEPTH || !seen.insert(path.to_path_buf()) {
         return;
     }
+    let preset = in_preset || path == workspace.join(PRESET_RC);
     let Some(text) = read_file(path) else {
         return;
     };
@@ -334,6 +339,7 @@ fn load(
                 &target,
                 workspace,
                 read_file,
+                preset,
                 seen,
                 depth.saturating_add(1),
                 lines,
@@ -347,6 +353,7 @@ fn load(
         lines.push(Line {
             command: command.to_owned(),
             config,
+            preset,
             tokens: tail.to_vec(),
         });
     }

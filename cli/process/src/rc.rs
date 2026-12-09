@@ -1029,7 +1029,7 @@ fn user_jvm_options(
         });
     let in_rc = lines
         .iter()
-        .filter(|line| line.is_startup())
+        .filter(|line| line.is_user_startup())
         .flat_map(|line| {
             let tokens = line.tokens();
             tokens
@@ -1055,7 +1055,7 @@ fn user_sets_jvm_option(user: &[String], arg: &str) -> bool {
 
 fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {
     let mut least: Option<u64> = None;
-    for line in lines.iter().filter(|line| line.is_startup()) {
+    for line in lines.iter().filter(|line| line.is_user_startup()) {
         let tokens = line.tokens();
         for (index, token) in tokens.iter().enumerate() {
             let next = tokens.get(index.saturating_add(1)).map(String::as_str);

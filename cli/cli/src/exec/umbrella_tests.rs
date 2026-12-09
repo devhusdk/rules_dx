@@ -1143,10 +1143,14 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
 #[test]
 fn whole_repo_check_discards_the_analysis_state_between_phases() {
     let discards = |argv: &[String]| {
-        ["--notrack_incremental_state", "--nokeep_state_after_build"]
-            .iter()
-            .map(|flag| argv.iter().any(|arg| arg == flag))
-            .collect::<Vec<bool>>()
+        [
+            "--notrack_incremental_state",
+            "--nokeep_state_after_build",
+            "--discard_analysis_cache",
+        ]
+        .iter()
+        .map(|flag| argv.iter().any(|arg| arg == flag))
+        .collect::<Vec<bool>>()
     };
     let mut whole = umbrella_clean("umbrella-whole-repo-discard");
     whole.intended = Some(intended_witness("default", true, "", ""));
@@ -1155,14 +1159,14 @@ fn whole_repo_check_discards_the_analysis_state_between_phases() {
     let builds = whole.build_argv.borrow();
     assert_eq!(builds.len(), 4, "{builds:?}");
     for argv in builds.iter() {
-        assert_eq!(discards(argv), [true, true], "{argv:?}");
+        assert_eq!(discards(argv), [true, true, true], "{argv:?}");
     }
     let scoped = umbrella_findings("umbrella-scoped-keeps-analysis");
     let (_, out_2, err_2) = scoped.run(&["check", "//test:corpus", "--output=text"]);
     let scoped_builds = scoped.build_argv.borrow();
     assert!(!scoped_builds.is_empty(), "{out_2}{err_2}");
     for argv in scoped_builds.iter() {
-        assert_eq!(discards(argv), [false, false], "{argv:?}");
+        assert_eq!(discards(argv), [false, false, false], "{argv:?}");
     }
 }
 

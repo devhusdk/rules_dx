@@ -240,7 +240,6 @@ rust_library(
         package_name = "deploy/dx_deploy_tools",
         normal = True,
     ),
-    allow_unsafe_code = True,
     crate_name = "dx_deploy_tools",
     crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],

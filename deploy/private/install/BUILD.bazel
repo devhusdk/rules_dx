@@ -13,7 +13,6 @@ rust_library(
         package_name = "deploy/private/dx_install_tools",
         normal = True,
     ),
-    allow_unsafe_code = True,
     crate_name = "dx_install_tools",
     crate_root = "src/lib.rs",
     deps = [

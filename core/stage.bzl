@@ -9,7 +9,7 @@ def stage_own(ctx, prefix, entries):
         link = ctx.actions.declare_file(prefix + "/" + entry.path)
         ctx.actions.symlink(output = link, target_file = entry.file)
         staged.append(link)
-    root = "/".join([p for p in [ctx.bin_dir.path, ctx.label.workspace_root, ctx.label.package, prefix] if p])
+    root = "/".join([p for p in [ctx.bin_dir.path, ctx.label.repo_root, ctx.label.package, prefix] if p])
     return struct(root = root, staged = staged)
 
 def check_import_paths(kind, label, entries):

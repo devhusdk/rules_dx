@@ -5,7 +5,7 @@ load("//core:wrapper.bzl", "dx_quality_sources")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
 def _roots(files):
-    return sorted({f.owner.workspace_root: True for f in files if f.owner and f.owner.workspace_root}.keys())
+    return sorted({f.owner.repo_root: True for f in files if f.owner and f.owner.repo_root}.keys())
 
 def _conform_impl(ctx):
     lib = ctx.attr.library[FlatBuffersInfo]

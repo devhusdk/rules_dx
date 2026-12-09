@@ -254,7 +254,7 @@ def _ios_lib_cell_impl(ctx):
         xcode,
         found,
     )
-    root = ctx.label.workspace_root
+    root = ctx.label.repo_root
     headers = CcInfo(
         compilation_context = cc_common.create_compilation_context(
             headers = depset(ctx.files.hdrs),

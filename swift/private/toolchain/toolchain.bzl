@@ -90,7 +90,7 @@ def _swift_cross_toolchain(name, exec_cpu, target_cpu):
         ],
         os = "linux",
         parsed_version = _VERSION,
-        sdkroot = Label("@dx_swift_sysroot_linux_" + target_cpu + "//:files").workspace_root,
+        sdkroot = Label("@dx_swift_sysroot_linux_" + target_cpu + "//:files").repo_root,
         static_runtime = [target_repo + "//:linux_static_runtime"],
         swift_tools = name + "_tools",
         version_file = exec_repo + "//:.swift-version",
@@ -110,7 +110,7 @@ def swift_linux_toolchain(name, exec_cpu, target_cpu):
             libs + "//:link_libs/libxml2.so",
         ],
         linkopts = [
-            "-L" + Label(libs + "//:host_libs").workspace_root + "/link_libs",
+            "-L" + Label(libs + "//:host_libs").repo_root + "/link_libs",
             "-lgcc_eh",
         ],
         srcs = [
@@ -121,7 +121,7 @@ def swift_linux_toolchain(name, exec_cpu, target_cpu):
     _swift_cross_toolchain("swift_cross_" + pair, exec_cpu, target_cpu)
     runtime = None if exec_cpu == target_cpu else ":swift_cross_" + target_cpu + "_" + target_cpu
 
-    resource_dir = Label("@dx_swift_linux_" + target_cpu + "//:files").workspace_root + "/usr/lib/swift"
+    resource_dir = Label("@dx_swift_linux_" + target_cpu + "//:files").repo_root + "/usr/lib/swift"
 
     _with_link_libs(
         name = name,

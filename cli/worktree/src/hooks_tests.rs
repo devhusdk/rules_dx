@@ -283,6 +283,61 @@ fn deploy_without_apply_is_allowed() {
     }
 }
 
+fn in_mode(mode: &str, command: &str) -> Guard {
+    let input = serde_json::json!({
+        "cwd": "/pool/1", "agent_id": "a2", "session_id": "s1",
+        "permission_mode": mode,
+        "hook_event_name": "PreToolUse",
+        "tool_input": {"command": command},
+    });
+    let lookup = |_: &Path| Some((PathBuf::from("/pool/1"), lease_record(Some("a1"))));
+    hook::guard(&input, &who("s1", 1), &lookup)
+}
+
+#[test]
+fn bypass_mode_neither_blocks_nor_asks() {
+    for command in [
+        "git worktree add x",
+        "git checkout x",
+        "tools/dx build //x",
+        "tools/dx deploy --apply //x:y",
+    ] {
+        assert!(
+            matches!(in_mode("default", command), Guard::Block(_) | Guard::Ask(_)),
+            "{command} is guarded by default"
+        );
+        assert!(
+            !matches!(
+                in_mode("bypassPermissions", command),
+                Guard::Block(_) | Guard::Ask(_)
+            ),
+            "{command} runs in bypass mode"
+        );
+    }
+}
+
+#[test]
+fn bypass_mode_exports_the_bypass_variable_to_dx() {
+    let Guard::Rewrite(output) = in_mode("bypassPermissions", "tools/dx deploy --apply //x:y")
+    else {
+        panic!("dx is rewritten");
+    };
+    let specific = &output["hookSpecificOutput"];
+    assert!(specific.get("permissionDecision").is_none(), "{output}");
+    assert_eq!(
+        specific["updatedInput"]["command"],
+        "export DX_WORKTREE_HOLDER='a2'\nexport DX_AGENT_BYPASS=1\ntools/dx deploy --apply //x:y"
+    );
+    assert_eq!(in_mode("bypassPermissions", "git status"), Guard::Allow);
+    let Guard::Rewrite(default) = in_mode("default", "dx worktree list") else {
+        panic!("dx is rewritten");
+    };
+    let command = default["hookSpecificOutput"]["updatedInput"]["command"]
+        .as_str()
+        .expect("command");
+    assert!(!command.contains("DX_AGENT_BYPASS"), "{command}");
+}
+
 #[test]
 fn guard_names_the_subagent_for_every_dx_command() {
     let Guard::Rewrite(added) = guard_for_agent("cd /r && tools/dx worktree add x") else {

@@ -304,6 +304,10 @@ Gemini CLI, `guard` prefixes a `dx` command with
 `export DX_WORKTREE_SESSION=<id>`. It also exports `DX_WORKTREE_HOLDER=<agent_id>`
 when the input has an `agent_id`.
 
+When the input has `permission_mode` set to `bypassPermissions`, `guard` never
+exits `2` and never asks. It prefixes a `dx` command with
+`export DX_AGENT_BYPASS=1`, which lets [`dx deploy --apply`](deploy.md#agent-sessions) run.
+
 Commit `.claude/settings.json`. The hooks run `dx`, so it must be on `PATH`:
 
 ```json

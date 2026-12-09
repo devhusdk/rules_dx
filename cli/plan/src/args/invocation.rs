@@ -325,6 +325,7 @@ pub struct Invocation {
     pub affected: bool,
     pub affected_handoff: Option<AffectedHandoff>,
     pub agent: bool,
+    pub agent_bypass: bool,
     pub agents: Vec<Agent>,
     pub allow_major: bool,
     pub app_args: Vec<String>,
@@ -971,6 +972,7 @@ mod tests {
             bench_compare: None,
             path_only: false,
             agent: false,
+            agent_bypass: false,
             piped: false,
             bazel_startup_options: Vec::new(),
         }

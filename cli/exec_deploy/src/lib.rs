@@ -222,7 +222,7 @@ fn refuse_agent_apply(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<i32> {
-    if !invocation.applies() || !invocation.agent || ci {
+    if !invocation.applies() || !invocation.agent || invocation.agent_bypass || ci {
         return None;
     }
     let message = format!(

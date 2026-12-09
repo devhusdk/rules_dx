@@ -83,7 +83,9 @@ dx test --affected --since origin/release
 - `--affected` uses the targets your git changes reach: the changed targets
   and everything that depends on them. It compares against the merge-base with
   the default branch, or the ref you pass with `--since`. It does not combine
-  with scopes or `--here`.
+  with `--here`. With scopes, `build`, `test`, `coverage`, `fetch`, `lint`,
+  `typecheck`, `format` and `check` keep only the affected targets inside them.
+  Other commands reject scopes with it.
 
 Each command's defaults and the accepted shapes are in
 [Scope Defaults](scope-defaults.md).

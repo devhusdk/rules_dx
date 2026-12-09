@@ -34,6 +34,7 @@ fn affected_takes_scopes_on_the_graph_commands() {
         Command::Typecheck,
         Command::Format,
         Command::Check,
+        Command::Fetch,
     ] {
         let name = command.name();
         for words in [

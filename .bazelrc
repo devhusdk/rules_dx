@@ -77,3 +77,4 @@ try-import %workspace%/user.bazelrc
 common --incompatible_disable_starlark_host_transitions
 common --incompatible_config_setting_private_default_visibility
 common --incompatible_check_testonly_for_output_files
+common --incompatible_check_external_repo_source_dir_package_boundary

@@ -184,6 +184,10 @@ cc_objc_library(
     name = "clean_objc",
     srcs = ["clean.m"],
     target_compatible_with = ["@platforms//os:macos"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
 )
 
 cc_objc_library(

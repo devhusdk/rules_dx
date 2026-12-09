@@ -226,8 +226,8 @@ startup --shutdown_on_low_sys_mem
 # Drop disk cache entries unused for 14 days.
 common --experimental_disk_cache_gc_max_age=14d
 
-# Keep the disk cache under 20 GB.
-common --experimental_disk_cache_gc_max_size=20G
+# Keep the disk cache under 40 GB.
+common --experimental_disk_cache_gc_max_size=40G
 
 # Keep the repository cache downloads under 40 GB.
 common --experimental_repository_cache_gc_max_size=40G

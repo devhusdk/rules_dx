@@ -271,8 +271,8 @@ const RESOURCE_FLAGS: [Flag; 20] = [
         "Drop disk cache entries unused for 14 days.",
     ),
     (
-        "common --experimental_disk_cache_gc_max_size=20G",
-        "Keep the disk cache under 20 GB.",
+        "common --experimental_disk_cache_gc_max_size=40G",
+        "Keep the disk cache under 40 GB.",
     ),
     (
         "common --experimental_repository_cache_gc_max_size=40G",

@@ -85,9 +85,9 @@ Another holder's slot is freed only when it is reclaimable or with `--force`. It
 this repository it removes the checkout and keeps the branch.
 
 Commands that run Bazel inside a slot start its server with
-`--max_idle_secs=900` and a `--host_jvm_args=-Xmx<n>g` heap ceiling, so an idle
-slot's server exits after 15 minutes (sooner under memory pressure). A
-`startup --max_idle_secs` in a bazelrc file replaces the 900.
+`--max_idle_secs=1800` and a `--host_jvm_args=-Xmx<n>g` heap ceiling, so an idle
+slot's server exits after 30 minutes (sooner under memory pressure). A
+`startup --max_idle_secs` in a bazelrc file replaces the 1800.
 
 dx sizes lanes, heaps and action memory from one budget, in GiB:
 
@@ -276,12 +276,12 @@ The main checkout and every slot share one Bazel disk cache at
 dx build //... -- --disk_cache=
 ```
 
-dx also adds `--experimental_disk_cache_gc_max_size=20G` and
+dx also adds `--experimental_disk_cache_gc_max_size=40G` and
 `--experimental_disk_cache_gc_max_age=14d` unless an rc file or your arguments
 set either flag. Change them in `~/.bazelrc`:
 
 ```text
-common --experimental_disk_cache_gc_max_size=40G
+common --experimental_disk_cache_gc_max_size=80G
 common --experimental_disk_cache_gc_max_age=30d
 ```
 

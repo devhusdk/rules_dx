@@ -24,7 +24,7 @@ pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
 
 pub const PRESET_LOCAL_RESOURCES: [&str; 2] = ["cpu=HOST_CPUS*.75", "memory=HOST_RAM*.25"];
 
-pub const DISK_CACHE_GC_MAX_SIZE: &str = "20G";
+pub const DISK_CACHE_GC_MAX_SIZE: &str = "40G";
 
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 

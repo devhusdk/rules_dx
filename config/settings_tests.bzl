@@ -72,6 +72,12 @@ _WORKSPACE_CONFIG_OVERRIDES = {
     "typos": "typos.toml",
 }
 
+_PINNED_SHIPPED_CONFIGS = {
+    "config.buf": "shipped:buf",
+    "config.hadolint": "shipped:hadolint",
+    "config.yamllint": "shipped:yamllint",
+}
+
 _WORKSPACE_FAMILY_OVERRIDES = {
     "family.toml.format": "taplo",
     "family.toml.lint": "taplo,typos",
@@ -82,6 +88,7 @@ def _expected_workspace_fields():
     for tool_id in base_dirs():
         if tool_id not in CONFIG_REQUIRED_TOOLS:
             fields["config." + tool_id] = "shipped:" + base_dirs()[tool_id]
+    fields.update(_PINNED_SHIPPED_CONFIGS)
     fields.update({"config." + tool_id: path for tool_id, path in _WORKSPACE_CONFIG_OVERRIDES.items()})
     for family_id, entry in CURATED_DEFAULTS.items():
         for capability in CAPABILITIES:

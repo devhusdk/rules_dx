@@ -26,10 +26,28 @@ mod tests {
         }
     }
 
+    fn unescape(raw: &str) -> String {
+        raw.replace("\\s", " ")
+            .replace("\\n", "\n")
+            .replace("\\b", "\\")
+    }
+
+    fn manifest_entry(line: &str) -> Option<(String, String)> {
+        match line.strip_prefix(' ') {
+            Some(escaped) => {
+                let (key, path) = escaped.split_once(' ')?;
+                Some((unescape(key), unescape(path)))
+            }
+            None => line
+                .split_once(' ')
+                .map(|(key, path)| (key.to_owned(), path.to_owned())),
+        }
+    }
+
     fn copy_manifest(manifest: &Path, to: &Path) {
         for line in dx_testing::read(manifest).lines() {
-            if let Some((key, path)) = line.split_once(' ') {
-                place(Path::new(path), &to.join(key));
+            if let Some((key, path)) = manifest_entry(line).filter(|(_, path)| !path.is_empty()) {
+                place(Path::new(&path), &to.join(key));
             }
         }
     }
@@ -46,6 +64,18 @@ mod tests {
             .find_map(|name| env::var_os(name).filter(|value| !value.is_empty()))
             .expect("the test has a runfiles tree");
         copy_tree(Path::new(&tree), to);
+    }
+
+    #[test]
+    fn manifest_entries_unescape_spaced_and_backslashed_paths() {
+        assert_eq!(
+            manifest_entry("_main/a /r/a b"),
+            Some(("_main/a".to_owned(), "/r/a b".to_owned()))
+        );
+        assert_eq!(
+            manifest_entry(" _main/a\\sb\\bc C:\\br\\ba b"),
+            Some(("_main/a b\\c".to_owned(), "C:\\r\\a b".to_owned()))
+        );
     }
 
     #[test]

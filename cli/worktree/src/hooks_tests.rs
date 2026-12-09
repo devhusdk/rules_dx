@@ -6,6 +6,7 @@ use crate::hook::Guard;
 use crate::pool::Record;
 use crate::tests::*;
 use core::cell::Cell;
+use core::sync::atomic::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -190,6 +191,7 @@ fn the_caller_session_prefers_the_environment_over_the_payload() {
     let none = Who {
         session: None,
         agent: None,
+        bypass: false,
         pid: 1,
     };
     assert_eq!(hook::guard(&input("s1"), &none, &lookup), Guard::Allow);
@@ -815,6 +817,117 @@ fn hook_create_on_low_disk_keeps_the_leased_base_and_drops_other_free_bases() {
     assert_eq!(created.slot, right_value.slot, "the warmest free slot");
     assert!(base_b.exists(), "the leased slot keeps its base");
     assert!(!base_a.exists());
+}
+
+fn bypassing(session: &str, pid: u32) -> Who {
+    Who {
+        bypass: true,
+        ..who(session, pid)
+    }
+}
+
+#[test]
+fn bypass_add_takes_over_a_branch_another_session_holds() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    host.live(20);
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
+    assert_eq!(refused.code, "branch_held");
+    let taken = ops::add(&pool, &host, &bypassing("s2", 20), &existing("feature/a"))
+        .expect("bypass takes over");
+    assert_eq!(taken.path, added.path);
+    assert!(
+        taken
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "branch_taken_over"),
+        "{:?}",
+        taken.warnings
+    );
+    let record = pool.record(taken.slot).expect("record");
+    assert_eq!(record.session.as_deref(), Some("s2"));
+}
+
+#[test]
+fn bypass_add_past_the_slot_cap_warns() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    host.max_slots.store(1, Ordering::SeqCst);
+    let me = who("s1", 10);
+    let _first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let full = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
+    assert_eq!(full.code, "pool_full");
+    let second = ops::add(&pool, &host, &bypassing("s1", 10), &create("feature/b"))
+        .expect("bypass grows the pool");
+    assert!(
+        second
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "pool_full"),
+        "{:?}",
+        second.warnings
+    );
+    assert_eq!(pool.records().len(), 2);
+}
+
+#[test]
+fn bypass_release_frees_another_sessions_slot_but_keeps_uncommitted_work() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    host.live(20);
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+    let dirty = ops::add(&pool, &host, &who("s1", 10), &create("feature/b")).expect("b");
+    fs::write(dirty.path.join("a.txt"), "changed\n").expect("edit");
+    let refused =
+        ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
+    assert_eq!(refused.code, "slot_leased");
+    let released = ops::release(&pool, &host, &bypassing("s2", 20), &added.path, false)
+        .expect("bypass releases");
+    assert!(!released.already_free);
+    assert!(
+        released
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "slot_leased"),
+        "{:?}",
+        released.warnings
+    );
+    let kept = ops::release(&pool, &host, &bypassing("s2", 20), &dirty.path, false)
+        .expect_err("dirty work stays");
+    assert_eq!(kept.code, "dirty_slot");
+    assert!(kept.message.contains("--force"), "{}", kept.message);
+}
+
+#[test]
+fn hook_create_in_bypass_mode_grows_a_full_pool() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    host.max_slots.store(1, Ordering::SeqCst);
+    let _first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+    let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
+    let full = hook::create(&pool, &host, &who("s1", 10), &input).expect_err("full");
+    assert_eq!(full.code, "pool_full");
+    let bypass = serde_json::json!({
+        "name": "agent one", "cwd": fixture.main, "permission_mode": "bypassPermissions",
+    });
+    let created = hook::create(&pool, &host, &who("s1", 10), &bypass).expect("create");
+    assert!(
+        created
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "pool_full"),
+        "{:?}",
+        created.warnings
+    );
 }
 
 #[test]

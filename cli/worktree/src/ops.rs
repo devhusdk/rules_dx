@@ -1027,21 +1027,7 @@ fn held_branch(
         }));
     }
     if request.force {
-        if pool.busy(record.slot) {
-            return Err(busy_error(pool, record.slot).into());
-        }
-        let mut adopted = record.clone();
-        adopted.lease_to(who);
-        stamp(host, &mut adopted);
-        adopted.last_used = now;
-        pool.write(&adopted)?;
-        return Ok(Some(Added {
-            base: None,
-            path,
-            reused: true,
-            slot: record.slot,
-            warnings: mem::take(warnings),
-        }));
+        return adopt(pool, host, who, record, now, warnings).map(Some);
     }
     let held = hold(pool, host, record, &Snapshot::new(host));
     stop_check(host)?;
@@ -1055,10 +1041,42 @@ fn held_branch(
         if let Hold::Waiting(reason) = held {
             message = format!("{message}; {reason}");
         }
+        if who.bypass {
+            warnings.push(Warning {
+                code: "branch_taken_over",
+                message: format!("{message}; took it over in bypass mode"),
+            });
+            return adopt(pool, host, who, record, now, warnings).map(Some);
+        }
         message.push_str("; pick another branch or pass --force to take it over");
         return Err(WorktreeError::refused("branch_held", &message).into());
     }
     Ok(None)
+}
+
+fn adopt(
+    pool: &Pool,
+    host: &dyn Host,
+    who: &Who,
+    record: &Record,
+    now: u64,
+    warnings: &mut Vec<Warning>,
+) -> Result<Added, Missed> {
+    if pool.busy(record.slot) {
+        return Err(busy_error(pool, record.slot).into());
+    }
+    let mut adopted = record.clone();
+    adopted.lease_to(who);
+    stamp(host, &mut adopted);
+    adopted.last_used = now;
+    pool.write(&adopted)?;
+    Ok(Added {
+        base: None,
+        path: pool.slot_path(record.slot),
+        reused: true,
+        slot: record.slot,
+        warnings: mem::take(warnings),
+    })
 }
 
 fn ensure_not_checked_out(
@@ -1128,17 +1146,26 @@ fn choose<'life_a>(
     })
 }
 
-fn pool_room(host: &dyn Host, records: &[Record]) -> Result<(), WorktreeError> {
+fn pool_room(
+    host: &dyn Host,
+    who: &Who,
+    records: &[Record],
+) -> Result<Option<Warning>, WorktreeError> {
     let max = host.max_slots();
     let kept = records.len();
     if max == 0 || kept < max {
-        return Ok(());
+        return Ok(None);
+    }
+    let full = format!("all {kept} slots are held or in use and {MAX_SLOTS_ENV} is {max}");
+    if who.bypass {
+        return Ok(Some(Warning {
+            code: "pool_full",
+            message: format!("{full}; added a slot anyway in bypass mode"),
+        }));
     }
     Err(WorktreeError::refused(
         "pool_full",
-        &format!(
-            "all {kept} slots are held or in use and {MAX_SLOTS_ENV} is {max}; release a slot with `dx worktree release`, or raise {MAX_SLOTS_ENV}"
-        ),
+        &format!("{full}; release a slot with `dx worktree release`, or raise {MAX_SLOTS_ENV}"),
     ))
 }
 
@@ -1319,7 +1346,7 @@ fn lease_once(
     let reclaimed = choice.reclaimed;
     delete_stale(pool, host, &stale_slots(&records, chosen, now));
     if chosen.is_none() {
-        pool_room(host, &pool.records())?;
+        warnings.extend(pool_room(host, who, &pool.records())?);
     }
     let slot = chosen.map_or_else(|| pool.next_slot(&records), |record| record.slot);
     let fresh = chosen.is_none();
@@ -1779,7 +1806,18 @@ fn release_locked(
             Hold::Reclaimable
         );
     stop_check(host)?;
-    if !reclaimable {
+    let mut warnings = Vec::new();
+    if !reclaimable && who.bypass {
+        warnings.push(Warning {
+            code: "slot_leased",
+            message: format!(
+                "slot {slot} is leased to {}; released it anyway in bypass mode",
+                record
+                    .holder(holder_alive(host, &record))
+                    .unwrap_or_else(|| "nobody".to_owned())
+            ),
+        });
+    } else if !reclaimable {
         return Err(WorktreeError::usage(
             "slot_leased",
             &format!(
@@ -1800,7 +1838,7 @@ fn release_locked(
         path: slot_path,
         removed: false,
         slot: Some(slot),
-        warnings: Vec::new(),
+        warnings,
     })
 }
 

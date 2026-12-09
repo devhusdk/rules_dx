@@ -958,17 +958,26 @@ fn pool_hook(
     err: &mut dyn Write,
     op: impl FnOnce(&Pool, &serde_json::Value, &mut dyn Write) -> Result<i32, WorktreeError>,
 ) -> i32 {
-    let run = || -> Result<i32, WorktreeError> {
-        let input = hook::parse(stdin)?;
-        if hook::ignored(kind, &input) {
-            return Ok(0);
-        }
-        let dir = hook::cwd(&input).unwrap_or_else(|| workspace.to_path_buf());
-        let pool = open_pool(&dir)?;
-        op(&pool, &input, &mut *err)
+    let input = match hook::parse(stdin) {
+        Ok(input) => input,
+        Err(error) => return hook_error(err, &error),
     };
-    match run() {
+    if hook::ignored(kind, &input) {
+        return 0;
+    }
+    let dir = hook::cwd(&input).unwrap_or_else(|| workspace.to_path_buf());
+    match open_pool(&dir).and_then(|pool| op(&pool, &input, &mut *err)) {
         Ok(code) => code,
+        Err(error) if kind != Kind::Create && hook::bypass(&input) => {
+            dx_output::write_stderr(
+                err,
+                format_args!(
+                    "dx worktree: warning: {error}
+"
+                ),
+            );
+            0
+        }
         Err(error) => hook_error(err, &error),
     }
 }
@@ -2052,6 +2061,24 @@ mod tests {
             (stop_code, stop_out.as_str(), stop_err.as_str()),
             (0i32, "", "")
         );
+    }
+
+    #[test]
+    fn stop_and_remove_hooks_warn_instead_of_failing_in_bypass_mode() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for (kind, mode, code) in [
+            (Kind::Remove, "default", 1i32),
+            (Kind::Remove, "bypassPermissions", 0i32),
+            (Kind::Stop, "default", 1i32),
+            (Kind::Stop, "bypassPermissions", 0i32),
+        ] {
+            let stdin =
+                serde_json::json!({ "permission_mode": mode, "cwd": dir.path() }).to_string();
+            let (got, out, err) = hook(kind, &stdin, dir.path());
+            assert_eq!(got, code, "{kind:?} {mode}: {err}");
+            assert_eq!(out, "", "{kind:?} {mode}");
+            assert!(err.starts_with("dx worktree: "), "{err}");
+        }
     }
 
     #[test]

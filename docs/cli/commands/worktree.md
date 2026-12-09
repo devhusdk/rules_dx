@@ -307,6 +307,19 @@ when the input has an `agent_id`.
 When the input has `permission_mode` set to `bypassPermissions`, `guard` never
 exits `2` and never asks. It prefixes a `dx` command with
 `export DX_AGENT_BYPASS=1`, which lets [`dx deploy --apply`](deploy.md#agent-sessions) run.
+In that mode `create` adds a slot past the limit and takes over a held branch,
+with a warning on stderr, and `remove` and `stop` print failures as warnings and
+exit `0`.
+
+## Bypass mode
+
+With `DX_AGENT_BYPASS=1`:
+
+- `add` takes over a branch another holder has (`branch_taken_over`) and adds a
+  slot past `DX_WORKTREE_MAX_SLOTS` (`pool_full`), with a warning.
+- `release` frees another holder's slot with a `slot_leased` warning.
+- Other `dx` commands run in a slot leased to another session.
+- `release` still keeps uncommitted or unpushed work; pass `--force` to discard it.
 
 Commit `.claude/settings.json`. The hooks run `dx`, so it must be on `PATH`:
 

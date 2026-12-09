@@ -345,6 +345,19 @@ fn recycle_gone(pool: &Pool, host: &dyn Host, who: &Who) -> Vec<u32> {
     freed
 }
 
+#[must_use]
+#[inline]
+pub fn bypass(input: &Value) -> bool {
+    field(input, "permission_mode").as_deref() == Some(BYPASS_MODE)
+}
+
+fn in_mode(who: &Who, input: &Value) -> Who {
+    Who {
+        bypass: who.bypass || bypass(input),
+        ..who.clone()
+    }
+}
+
 #[inline]
 pub fn create(
     pool: &Pool,
@@ -352,6 +365,7 @@ pub fn create(
     who: &Who,
     input: &Value,
 ) -> Result<Added, WorktreeError> {
+    let who = &in_mode(who, input);
     let name = field(input, "name").ok_or_else(|| missing(Kind::Create, "name"))?;
     let freed = recycle_gone(pool, host, who);
     let warnings = ops::refresh(pool, host)?;
@@ -401,6 +415,7 @@ pub fn remove(
     let Some(slot) = pool.slot_of(&path) else {
         return Ok(None);
     };
+    let who = &in_mode(who, input);
     let owner = Who {
         agent: pool.record(slot).and_then(|record| record.agent),
         ..who.clone()
@@ -880,7 +895,7 @@ fn decide(
     lease: LeaseLookup<'_>,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Guard {
-    let bypass = field(input, "permission_mode").as_deref() == Some(BYPASS_MODE);
+    let bypass = bypass(input);
     if !bypass && let Some(line) = blocked(input) {
         return Guard::Block(line);
     }
@@ -955,6 +970,7 @@ fn foreign_slot(input: &Value, who: &Who, lease: LeaseLookup<'_>) -> Option<Stri
     }
     let caller = Who {
         agent: field(input, "agent_id"),
+        bypass: who.bypass,
         pid: who.pid,
         session: who.session.clone().or_else(|| field(input, "session_id")),
     };

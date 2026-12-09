@@ -8,6 +8,7 @@ use crate::module_pin::ModuleEdit;
 use alloc::collections::BTreeSet;
 use core::cmp::Reverse;
 use core::fmt::Display;
+use core::fmt::Write as _;
 use core::mem;
 use core::ops::Range;
 use dx_merge::block;
@@ -470,10 +471,10 @@ fn string_list(items: &[&str], indent: usize) -> String {
         [one] => format!("[\"{one}\"]"),
         many => {
             let pad = " ".repeat(indent + 4);
-            let lines: String = many
-                .iter()
-                .map(|item| format!("{pad}\"{item}\",\n"))
-                .collect();
+            let lines = many.iter().fold(String::new(), |mut out, item| {
+                writeln!(out, "{pad}\"{item}\",").unwrap_or_default();
+                out
+            });
             format!("[\n{lines}{}]", " ".repeat(indent))
         }
     }
@@ -549,14 +550,15 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
         "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)\n"
     ));
     if !has_sdk {
-        let sdks: String = GO_SDKS
-            .iter()
-            .map(|entry| { let (platform, archive, sha) = (&entry.0, &entry.1, &entry.2);
-                format!(
-                    "        \"{platform}\": [\n            \"{archive}\",\n            \"{sha}\",\n        ],\n"
-                )
-            })
-            .collect();
+        let sdks = GO_SDKS.iter().fold(String::new(), |mut out, entry| {
+            let (platform, archive, sha) = (&entry.0, &entry.1, &entry.2);
+            writeln!(
+                out,
+                "        \"{platform}\": [\n            \"{archive}\",\n            \"{sha}\",\n        ],"
+            )
+            .unwrap_or_default();
+            out
+        });
         text.push_str(&format!(
             "{GO_BINDING}.download(\n    sdks = {{\n{sdks}    }},\n    version = \"{GO_SDK_VERSION}\",\n)\n"
         ));

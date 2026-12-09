@@ -1,6 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use serde_json::Value;
 use std::fs;
 use std::io::Result as IoResult;
@@ -511,10 +512,10 @@ pub fn stub_url(path: &Path) -> String {
 #[must_use]
 pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     let quoted = |items: &[String]| -> String {
-        items
-            .iter()
-            .map(|item| format!("        \"{item}\",\n"))
-            .collect()
+        items.iter().fold(String::new(), |mut out, item| {
+            writeln!(out, "        \"{item}\",").unwrap_or_default();
+            out
+        })
     };
     let mut build = String::from("load(\":defs.bzl\", \"target_root\")\n");
     for root in roots {
@@ -582,10 +583,10 @@ pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
 #[inline]
 #[must_use]
 pub fn wrapper_build(targets: &[&str]) -> String {
-    let deps: String = targets
-        .iter()
-        .map(|target| format!("        \"{target}\",\n"))
-        .collect();
+    let deps = targets.iter().fold(String::new(), |mut out, target| {
+        writeln!(out, "        \"{target}\",").unwrap_or_default();
+        out
+    });
     let mut build = String::from("load(\":defs.bzl\", \"check_root\", \"docs_root\")\n");
     for name in ["check", "docs"] {
         build.push_str(&format!(

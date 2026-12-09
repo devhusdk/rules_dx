@@ -1,3 +1,4 @@
+use core::fmt::Write as _;
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
@@ -212,13 +213,11 @@ fn read_explained(cache: &GraphCache) -> Option<Vec<(String, String)>> {
 }
 
 fn write_explained(cache: &GraphCache, explained: &[(String, String)]) {
-    let body: String = explained
-        .iter()
-        .map(|entry| {
-            let (label, constraint) = (&entry.0, &entry.1);
-            format!("{label}\t{constraint}\n")
-        })
-        .collect();
+    let body = explained.iter().fold(String::new(), |mut out, entry| {
+        let (label, constraint) = (&entry.0, &entry.1);
+        writeln!(out, "{label}\t{constraint}").unwrap_or_default();
+        out
+    });
     cache.write(body.as_bytes());
 }
 

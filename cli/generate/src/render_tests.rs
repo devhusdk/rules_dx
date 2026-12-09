@@ -416,7 +416,6 @@ fn renders_no_dx_toml_rc() {
     common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
     common --@rules_dx//config:clippy_flag=-Wunnameable_types
     common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
-    common --@rules_dx//config:clippy_flag=-Aclippy::format_collect
     common --@rules_dx//config:clippy_flag=-Aclippy::format_push_string
     common --@rules_dx//config:clippy_flag=-Aclippy::missing_errors_doc
     common --@rules_dx//config:clippy_flag=-Aclippy::missing_panics_doc

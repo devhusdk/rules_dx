@@ -2,6 +2,7 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
+use core::fmt::Write as _;
 
 use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
 
@@ -123,14 +124,14 @@ pub fn parse_overrides(spec: &str, table: &Table) -> Result<Overrides, String> {
 #[inline]
 #[must_use]
 pub fn render_overrides(overrides: &Overrides) -> String {
-    overrides
-        .iter()
-        .map(|(module, version)| {
-            format!(
-                "single_version_override(\n    module_name = \"{module}\",\n    version = \"{version}\",\n)\n"
-            )
-        })
-        .collect()
+    overrides.iter().fold(String::new(), |mut out, (module, version)| {
+        writeln!(
+            out,
+            "single_version_override(\n    module_name = \"{module}\",\n    version = \"{version}\",\n)"
+        )
+        .unwrap_or_default();
+        out
+    })
 }
 
 #[inline]

@@ -121,14 +121,15 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 mod tests {
     use super::*;
     use core::cell::RefCell;
+    use core::fmt::Write as _;
 
     const MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = [\"junit:junit:4.12\", \"org.apache.commons:commons-lang3:3.12.0\", \"com.x:fresh:1.0\", \"com.x:gone:1.0\", \"bad:coordinate\", \"g:a:jar:sources:1.0\"])\n";
 
     fn metadata(versions: &[&str]) -> String {
-        let list: String = versions
-            .iter()
-            .map(|value| format!("<version>{value}</version>"))
-            .collect();
+        let list = versions.iter().fold(String::new(), |mut out, value| {
+            write!(out, "<version>{value}</version>").unwrap_or_default();
+            out
+        });
         format!(
             "<metadata><versioning><latest>zzz</latest><versions>{list}</versions></versioning></metadata>"
         )

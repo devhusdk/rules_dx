@@ -13,6 +13,7 @@ extern crate alloc;
 #[cfg(test)]
 #[path = "render_tests.rs"]
 mod render_tests;
+use core::fmt::Write as _;
 use core::iter;
 
 pub use dx_tool_configs as tools_gen;
@@ -464,10 +465,10 @@ fn list(items: &[String], indent: usize) -> String {
         [one] => format!("[\"{one}\"]"),
         _ => {
             let pad = " ".repeat(indent + 4);
-            let body: String = items
-                .iter()
-                .map(|item| format!("{pad}\"{item}\",\n"))
-                .collect();
+            let body = items.iter().fold(String::new(), |mut out, item| {
+                writeln!(out, "{pad}\"{item}\",").unwrap_or_default();
+                out
+            });
             format!("[\n{body}{}]", " ".repeat(indent))
         }
     }

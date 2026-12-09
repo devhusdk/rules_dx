@@ -4,6 +4,7 @@ mod tests {
     use super::*;
     use alloc::collections::BTreeSet;
     use core::cell::RefCell;
+    use core::fmt::Write as _;
     use dx_adopt::preflight::RULES_DX_DEPS;
     use dx_adopt::user_patches;
     use dx_plan::resolve::QueryResult;
@@ -707,10 +708,10 @@ mod tests {
     }
 
     fn script_launchers(harness: &Harness, resolvers: &[&str]) {
-        let lines: String = resolvers
-            .iter()
-            .map(|resolver| format!("@{resolver}:lock {}\n", launcher_path(resolver)))
-            .collect();
+        let lines = resolvers.iter().fold(String::new(), |mut out, resolver| {
+            writeln!(out, "@{resolver}:lock {}", launcher_path(resolver)).unwrap_or_default();
+            out
+        });
         harness.query.script_stdout(&lines);
         *harness.query.info.borrow_mut() = Some(QueryResult {
             code: Some(0i32),

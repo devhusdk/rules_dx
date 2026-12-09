@@ -1,3 +1,4 @@
+use core::fmt::Write as _;
 use core::time::Duration;
 use std::fs::File;
 use std::io::{self, Write};
@@ -313,13 +314,11 @@ pub fn admit(
         if alone || fits || gave_up {
             if lock.is_some() {
                 pending.push((seconds(machine.now()), workspace.to_path_buf()));
-                let text: String = pending
-                    .iter()
-                    .map(|entry| {
-                        let (at, path) = (&entry.0, &entry.1);
-                        format!("{at} {}\n", path.display())
-                    })
-                    .collect();
+                let text = pending.iter().fold(String::new(), |mut out, entry| {
+                    let (at, path) = (&entry.0, &entry.1);
+                    writeln!(out, "{at} {}", path.display()).unwrap_or_default();
+                    out
+                });
                 drop(dx_atomic_fs::write_atomic(
                     &record_path(dir),
                     text.as_bytes(),

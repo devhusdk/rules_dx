@@ -26,6 +26,7 @@ sh_test(
         "'BenchmarkParse ns/op'",
         "'BenchmarkParse B/op'",
         "'BenchmarkParse allocs/op'",
+        "'BenchmarkQuoted/name_\"x\"_\\y ns/op'",
         "--",
         "$(rootpath //go/private:bench_run.sh)",
         "$(rootpath :parse_bench_bin)",

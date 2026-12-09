@@ -272,6 +272,7 @@ test_suite(
     tests = [
         ":aspect_subject_analysis",
         ":config_subject_analysis",
+        ":empty_ignored_observation_test",
         ":exec_group_forwarder_analysis",
         ":fixture_execution",
         ":fuzz_bench_kwargs",

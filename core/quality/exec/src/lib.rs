@@ -83,7 +83,11 @@ impl<'path> Root<'path> {
         for path in plain {
             let json_form = json_escaped(&path);
             let slash_form = slash_escaped(&path);
-            let token = if windows && !path.contains('\\') { &fwd } else { &raw };
+            let token = if windows && !path.contains('\\') {
+                &fwd
+            } else {
+                &raw
+            };
             out.push((path, token.clone()));
             out.push((json_form, json.clone()));
             out.push((slash_form, slashes.clone()));

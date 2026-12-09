@@ -2030,7 +2030,10 @@ mod tests {
             let exit = report(&failure, OutputMode::Json, &mut out, &mut err);
             let text = String::from_utf8(out).expect("utf8");
             assert_eq!(exit, want_exit, "{text}");
-            assert!(text.contains(&format!("\"code\":\"{want_code}\"")), "{text}");
+            assert!(
+                text.contains(&format!("\"code\":\"{want_code}\"")),
+                "{text}"
+            );
         }
     }
 

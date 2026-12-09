@@ -70,10 +70,7 @@ pub enum SelectionProblem {
         hint: Option<String>,
     },
     #[error("unknown tool `{tool}` in dx.toml `skip_tools`{}", suggestion(.hint.as_deref()))]
-    UnknownSkippedTool {
-        hint: Option<String>,
-        tool: String,
-    },
+    UnknownSkippedTool { hint: Option<String>, tool: String },
     #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint.as_deref()))]
     UnknownTool {
         family: String,

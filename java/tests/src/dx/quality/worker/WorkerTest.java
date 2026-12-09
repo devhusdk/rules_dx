@@ -74,7 +74,8 @@ public final class WorkerTest {
     final Map<?, ?> crash = (Map<?, ?>) JsonText.read(new StringReader(responses.get(2)));
     expect(Long.valueOf(1).equals(crash.get("exitCode")), "a crash is exit 1", responses.get(2));
     expect(
-        String.valueOf(crash.get("output")).contains("java.io.UncheckedIOException: java.io.IOException: crash"),
+        String.valueOf(crash.get("output"))
+            .contains("java.io.UncheckedIOException: java.io.IOException: crash"),
         "the crash is reported",
         responses.get(2));
     final Map<?, ?> after = (Map<?, ?>) JsonText.read(new StringReader(responses.get(3)));

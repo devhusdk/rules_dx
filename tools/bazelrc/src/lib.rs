@@ -489,9 +489,7 @@ pub enum ImportState {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PresetError {
-    OwnedCollision {
-        lines: String,
-    },
+    OwnedCollision { lines: String },
 }
 
 impl core::fmt::Display for PresetError {

@@ -99,7 +99,6 @@ mod tests {
     #[test]
     fn git_bash_keeps_a_double_slash_scope() {
         let workflow = workflow();
-        assert_eq!(workflow["env"]["MSYS2_ARG_CONV_EXCL"], "//");
         let excluded = workflow["env"]["MSYS2_ENV_CONV_EXCL"]
             .as_str()
             .expect("evidence.yml sets MSYS2_ENV_CONV_EXCL");

@@ -8,6 +8,7 @@ static ERL_NIF_TERM probe(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
 
 ERL_NIF_INIT_PROLOGUE
 ERL_NIF_INIT_GLOB
+ERL_NIF_INIT_DECL(probe_nif);
 ERL_NIF_INIT_DECL(probe_nif) {
   static ErlNifFunc funcs[] = {{"probe", 0, probe, 0}};
   static ErlNifEntry entry = {

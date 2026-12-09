@@ -12,6 +12,7 @@ static ERL_NIF_TERM fnv1a(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
 
 ERL_NIF_INIT_PROLOGUE
 ERL_NIF_INIT_GLOB
+ERL_NIF_INIT_DECL(kv_checksum);
 ERL_NIF_INIT_DECL(kv_checksum) {
   static ErlNifFunc funcs[] = {{"fnv1a", 1, fnv1a, 0}};
   static ErlNifEntry entry = {

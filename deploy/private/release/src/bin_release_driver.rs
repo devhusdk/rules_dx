@@ -66,8 +66,13 @@ enum StageError {
         first: String,
         second: String,
     },
-    Hash { asset: String, source: io::Error },
-    InvalidPath { asset: String },
+    Hash {
+        asset: String,
+        source: io::Error,
+    },
+    InvalidPath {
+        asset: String,
+    },
 }
 
 impl fmt::Display for StageError {
@@ -679,7 +684,10 @@ mod tests {
     fn stage_errors_keep_their_text() {
         let error = stage_assets(&["..".to_owned()]).unwrap_err();
         assert!(matches!(error, StageError::InvalidPath { .. }));
-        assert_eq!(error.to_string(), "release: asset path .. names no file to upload");
+        assert_eq!(
+            error.to_string(),
+            "release: asset path .. names no file to upload"
+        );
         let hash_error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
         assert!(matches!(hash_error, StageError::Hash { .. }));
         assert!(

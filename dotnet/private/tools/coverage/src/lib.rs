@@ -82,7 +82,10 @@ mod tests {
     #[test]
     fn quotes_target_args_by_windows_command_line_rules() {
         assert_eq!(quote_arg("C:\\x\\y"), "C:\\x\\y");
-        assert_eq!(quote_arg("C:\\Program Files\\x"), "\"C:\\Program Files\\x\"");
+        assert_eq!(
+            quote_arg("C:\\Program Files\\x"),
+            "\"C:\\Program Files\\x\""
+        );
         assert_eq!(quote_arg("C:\\my dir\\"), "\"C:\\my dir\\\\\"");
         assert_eq!(quote_arg("a\\\"b"), "\"a\\\\\\\"b\"");
     }

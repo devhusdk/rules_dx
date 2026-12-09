@@ -47,7 +47,7 @@ def _xml_attr(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
 def apk_manifest_text(app_id, activity, api_level, library, permissions, version_code, version_name):
-    """Returns the AndroidManifest.xml text android_rust_apk generates (pure, for tests)."""
+    """Returns the AndroidManifest.xml text android_rust_apk generates."""
     lines = [
         "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"",
         "    package=\"" + _xml_attr(app_id) + "\"",

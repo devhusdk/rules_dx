@@ -760,7 +760,10 @@ fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
         .collect();
     for scratch_root in &roots {
         let resolved = scratch_root.canonicalize().expect("canonical scratch");
-        assert!(resolved.starts_with(&canonical), "{resolved:?} under {canonical:?}");
+        assert!(
+            resolved.starts_with(&canonical),
+            "{resolved:?} under {canonical:?}"
+        );
         let name = scratch_root.file_name().expect("name").to_string_lossy();
         assert!(name.starts_with("dx-scratch-"), "{name}");
     }

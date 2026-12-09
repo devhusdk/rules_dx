@@ -657,7 +657,11 @@ mod tests {
             .expect_err("a 403 is refused");
         server.join().expect("server");
         assert_eq!(error.exit_code(), 3, "{}", error.message());
-        assert!(error.message().contains("GitHub answered 403"), "{}", error.message());
+        assert!(
+            error.message().contains("GitHub answered 403"),
+            "{}",
+            error.message()
+        );
     }
 
     #[test]

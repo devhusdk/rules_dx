@@ -667,7 +667,10 @@ mod tests {
         let file = dir.path().join("file");
         fs::write(&file, "not a directory").expect("file");
         let error = clear_dir(&file).expect_err("a file is not a directory tree");
-        assert!(error.starts_with(&format!("remove {}: ", file.display())), "{error}");
+        assert!(
+            error.starts_with(&format!("remove {}: ", file.display())),
+            "{error}"
+        );
     }
 
     #[test]

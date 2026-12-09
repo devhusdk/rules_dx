@@ -35,7 +35,7 @@ _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverag
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib", "-Clink-arg=/ignore:4099"]
 _CLANG_CL = Label("//core/platforms:clang_cl")
-_CLANG_CL_LINK_FLAGS = ["-Clink-arg=-DEFAULTLIB:libc++.lib"]
+CLANG_CL_LINK_FLAGS = ["-Clink-arg=-DEFAULTLIB:libc++.lib"]
 _MSVC_OPT = Label("//core/platforms:msvc_opt")
 
 _MSVC_LINK = Label("//rust/private/tools/msvc_paths:msvc_link_exec")
@@ -108,7 +108,7 @@ def rust_libstdcxx_upstream(kwargs, link):
             _MSVC: MSVC_LINK_FLAGS,
             "//conditions:default": [],
         }) + select({
-            _CLANG_CL: _CLANG_CL_LINK_FLAGS,
+            _CLANG_CL: CLANG_CL_LINK_FLAGS,
             "//conditions:default": [],
         }) + select({
             _MSVC_OPT: _MSVC_OPT_LINK_FLAGS,

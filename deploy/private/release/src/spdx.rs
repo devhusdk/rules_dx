@@ -9,21 +9,11 @@ use core::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpdxError {
     DocumentId,
-    FileDigest {
-        digest: String,
-        base: String,
-    },
+    FileDigest { digest: String, base: String },
     License(String),
-    NoFile {
-        base: String,
-    },
-    NoPackage {
-        digest: String,
-    },
-    PackageDigest {
-        digest: String,
-        package: String,
-    },
+    NoFile { base: String },
+    NoPackage { digest: String },
+    PackageDigest { digest: String, package: String },
     UnnamedPackage,
     Version,
 }

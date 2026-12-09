@@ -363,24 +363,24 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `ruff` | Format and lint Python and Jupyter; audit | |
 | `pydoclint` | Lint Python | |
 | `ty` | Typecheck Python and Jupyter | |
-| `rubocop` | Format and lint Ruby | `windows_x86_64`, `windows_arm64` |
+| `rubocop` | Format and lint Ruby | |
 | `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
 | `phpcs` | Lint PHP | `windows_arm64` |
 | `phpstan` | Typecheck PHP | `windows_arm64` |
-| `perltidy` | Format Perl | `windows_arm64` |
-| `perlcritic` | Lint Perl | `windows_arm64` |
+| `perltidy` | Format Perl | |
+| `perlcritic` | Lint Perl | |
 | `stylua` | Format Lua | |
-| `selene` | Lint Lua | |
+| `selene` | Lint Lua | `windows_arm64` |
 | `luals` | Typecheck Lua | |
 | `julia_format` | Format Julia | `windows_arm64` |
 | `julialint` | Lint Julia | `windows_arm64` |
 | `jet` | Typecheck Julia | |
 | `mix_format` | Format Elixir | |
 | `credo` | Lint Elixir | |
-| `dialyzer` | Typecheck Erlang and Elixir | `windows_x86_64`, `windows_arm64` |
-| `erlfmt` | Format Erlang | `windows_x86_64`, `windows_arm64` |
-| `elvis` | Lint Erlang | `windows_x86_64`, `windows_arm64` |
-| `erlc` | Typecheck Erlang | `windows_x86_64`, `windows_arm64` |
+| `dialyzer` | Typecheck Erlang and Elixir | |
+| `erlfmt` | Format Erlang | |
+| `elvis` | Lint Erlang | |
+| `erlc` | Typecheck Erlang | |
 | `elixirc` | Typecheck Elixir | `windows_x86_64`, `windows_arm64` |
 | `ormolu` | Format Haskell | |
 | `hlint` | Lint Haskell | |
@@ -389,12 +389,12 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
 | `ocaml` | Typecheck OCaml (opt-in) | |
-| `dart` | Format, lint and typecheck Dart | `windows_arm64` |
-| `psscriptanalyzer` | Format and lint PowerShell | `windows_x86_64`, `windows_arm64` |
+| `dart` | Format, lint and typecheck Dart | |
+| `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
 | `shellcheck` | Lint shell | |
-| `qmlformat` | Format QML | `windows_x86_64`, `windows_arm64` |
-| `qmllint` | Lint and typecheck QML | `windows_x86_64`, `windows_arm64` |
+| `qmlformat` | Format QML | |
+| `qmllint` | Lint and typecheck QML | |
 
 ### Web
 
@@ -437,7 +437,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `trivy_image_config` | Lint the user, healthcheck and secrets in the image config of an `oci_image_from_binary` image, offline | |
 | `container_structure_test` | Typecheck the config, files and licenses of an `oci_image_from_binary` image against its `structure_tests` configs with the tar driver, without a container runtime | |
 | `nixfmt` | Format Nix | `windows_x86_64`, `windows_arm64` |
-| `deadnix` | Lint Nix | |
+| `deadnix` | Lint Nix | `windows_arm64` |
 | `opa` | Format and typecheck Rego | |
 | `regal` | Lint Rego | |
 | `cue` | Format and typecheck CUE | |
@@ -475,8 +475,8 @@ List `:json_schemas` in the `aspect_hints` of the target that owns the TOML file
 | --- | --- | --- |
 | `buf` | Format, lint and typecheck (`buf build`) Protocol Buffers; breaking changes with `dx lint --breaking-against` | |
 | `flatc` | Lint and typecheck FlatBuffers | |
-| `capnp` | Lint and typecheck Cap'n Proto | `linux_arm64`, `macos_arm64`, `windows_x86_64` |
-| `thrift` | Lint and typecheck Thrift | `linux_arm64`, `macos_arm64`, `windows_x86_64` |
+| `capnp` | Lint and typecheck Cap'n Proto | |
+| `thrift` | Lint and typecheck Thrift | |
 | `avro_tools` | Lint and typecheck Avro | |
 
 Schema languages have no formatter, so `--apply` has nothing to fix for them.

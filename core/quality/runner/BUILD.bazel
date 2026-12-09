@@ -216,6 +216,7 @@ rust_test(
         "//core/quality/configs/zizmor:config.txt",
         "//core/quality/configs/zanuda:config.txt",
         "//core/quality/configs/pmd:config.xml",
+        "//core/quality:tools_registry.bzl",
         "//docs:cli/commands/quality.md",
         "//lua/private/quality:lua54.yml",
     ],

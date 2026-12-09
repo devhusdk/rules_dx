@@ -40,6 +40,7 @@ exports_files([
     "corpus_styles/Dx/Launcher.yml",
     "corpus_styles/Dx/Markers.yml",
     "taplo_lint.schema.json",
+    "tools_registry.bzl",
 ])
 
 write_source_files(

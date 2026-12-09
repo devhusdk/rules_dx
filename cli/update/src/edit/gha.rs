@@ -445,16 +445,14 @@ mod comment_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
     #[cfg(all(unix, not(target_os = "macos")))]
     use std::ffi::OsStr;
     use std::fs;
 
     #[test]
     fn list_workflows_keeps_only_utf8_files() {
-        use std::process;
-        let root = env::temp_dir().join(format!("dx-gha-list-{}", process::id()));
-        dx_atomic_fs::discard_dir(&root);
+        let scratch = dx_test_scratch::scratch("gha_list").unwrap();
+        let root = scratch.path();
         let dir = root.join(WORKFLOW_DIR);
         fs::create_dir_all(dir.join("folder.yml")).unwrap();
         fs::write(dir.join("ci.yml"), "name: ci\n").unwrap();
@@ -466,9 +464,8 @@ mod tests {
             fs::write(odd, "name: odd\n").unwrap();
         }
         assert_eq!(
-            list_workflows(&root).unwrap(),
+            list_workflows(root).unwrap(),
             vec![".github/workflows/ci.yml".to_owned()]
         );
-        fs::remove_dir_all(&root).unwrap();
     }
 }

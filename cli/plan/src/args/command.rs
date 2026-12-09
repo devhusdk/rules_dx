@@ -1003,59 +1003,32 @@ static LOCK: CommandMeta = CommandMeta {
 };
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
-    #[value(help = "Bench")]
     Bench,
-    #[value(help = "Build")]
     Build,
-    #[value(help = "Check")]
     Check,
-    #[value(help = "Clean")]
     Clean,
-    #[value(help = "Completion")]
     Completion,
-    #[value(help = "Config")]
     Config,
-    #[value(help = "Coverage")]
     Coverage,
-    #[value(help = "Deploy")]
     Deploy,
-    #[value(help = "Docs")]
     Docs,
-    #[value(help = "Fetch")]
     Fetch,
-    #[value(help = "Format")]
     Format,
-    #[value(help = "Fuzz")]
     Fuzz,
-    #[value(help = "Generate")]
     Generate,
-    #[value(help = "Init")]
     Init,
-    #[value(help = "License")]
     License,
-    #[value(help = "Lint")]
     Lint,
-    #[value(help = "Lock")]
     Lock,
-    #[value(help = "Run")]
     Run,
-    #[value(help = "Security")]
     Security,
-    #[value(help = "Status")]
     Status,
-    #[value(help = "Sync")]
     Sync,
-    #[value(help = "Test")]
     Test,
-    #[value(help = "Typecheck")]
     Typecheck,
-    #[value(help = "Update")]
     Update,
-    #[value(help = "Upgrade")]
     Upgrade,
-    #[value(help = "Watch")]
     Watch,
-    #[value(help = "Worktree")]
     Worktree,
 }
 

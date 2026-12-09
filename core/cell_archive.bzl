@@ -1,8 +1,4 @@
-"""The repository rule that downloads one cell of a dx_pins.pin tool.
-
-It lives apart from //core:toolchain_hub.bzl and //core:repo.bzl because a repository rule's cache key covers every .bzl
-file it loads: the hub and check code there changes far more often than the download does.
-"""
+"""The repository rule that downloads one cell of a dx_pins.pin tool."""
 
 load(":fetch.bzl", "fetch_pinned", "gem_extract")
 load(":ghcr.bzl", "ghcr_headers")

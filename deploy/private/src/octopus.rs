@@ -10,7 +10,6 @@ use alloc::fmt;
 use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use serde_json::{Value, json};
-use std::env;
 use std::fs;
 use std::io;
 use std::io::Write as _;
@@ -578,6 +577,14 @@ fn octopus_live_main(package: &Path, spec: &OctopusDrop<'_>) -> i32 {
     }
 }
 
+fn env_override(value: String, default: &str) -> String {
+    if value.is_empty() {
+        default.to_owned()
+    } else {
+        value
+    }
+}
+
 pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "octopus_deploy",
@@ -603,10 +610,8 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
             return 1;
         }
     };
-    let space = env::var("OCTOPUS_SPACE").unwrap_or_else(|_| spec.space_default.to_owned());
-    let server = Some(env_or_empty("OCTOPUS_URL"))
-        .filter(|url| !url.is_empty())
-        .unwrap_or_else(|| spec.url_default.to_owned());
+    let space = env_override(env_or_empty("OCTOPUS_SPACE"), spec.space_default);
+    let server = env_override(env_or_empty("OCTOPUS_URL"), spec.url_default);
     let deploy_to: Vec<String> = spec
         .deploy_to
         .iter()
@@ -1163,6 +1168,13 @@ mod tests {
             matches!(error_next, OctopusError::Status { status: 302, .. }),
             "{error_next}"
         );
+    }
+
+    #[test]
+    fn empty_environment_overrides_keep_the_build_defaults() {
+        assert_eq!(env_override(String::new(), "Ops"), "Ops");
+        assert_eq!(env_override("Spaces-2".to_owned(), "Ops"), "Spaces-2");
+        assert_eq!(env_override(String::new(), ""), "");
     }
 
     #[test]

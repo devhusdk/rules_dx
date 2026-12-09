@@ -2649,7 +2649,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:shellcheck",
         source_class = "shell",
         generated = {
-            "matrix/shellcheck_optional.sh": "#!/usr/bin/env bash\nvalue=1\necho \"$value\"\n",
+            "matrix/shellcheck_optional.sh": "#!/usr/bin/env bash\nwhich bash\n",
         },
         platforms = ["linux_x86_64"],
     ),

@@ -3,7 +3,7 @@
 # //tools/testing/consumer:check_tools; refresh with `bazel run //tools/testing/consumer:update_check_tools`.
 baseline: actionlint buildifier container_structure_test keep_sorted lychee markdown_check notebook_outputs taplo tombi trivy_image_config typos zizmor
 android: aspect:android/private/quality:android_sdk.bzl%android_sdk_aspect
-ansible: ansible_lint cfn_lint helm kubeconform trivy_config yamlfmt yamllint
+ansible: ansible_lint cfn_lint trivy_config yamlfmt yamllint
 api_spec: buf
 apple:
 asciidoc:
@@ -12,7 +12,7 @@ avro: avro_tools capnp flatc thrift
 bicep: bicep trivy_config
 capnproto: avro_tools capnp flatc thrift
 cc: clang_format clang_syntax clang_tidy nvcc_syntax qmlformat qmllint
-cloudformation: ansible_lint biome cfn_lint helm kubeconform trivy_config yamlfmt yamllint
+cloudformation: ansible_lint biome cfn_lint trivy_config yamlfmt yamllint
 cmake: cmakelint gersemi
 csharp: csc csharpier fantomas fsc fsharplint roslyn
 cuda:

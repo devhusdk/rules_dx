@@ -42,13 +42,11 @@ def _repo_naming(toolchain):
     return "{} exec, {} target: {}".format("windows" if "windows" in toolchain.exec_triple else "other", "msvc" if is_msvc(toolchain) else "other", kind)
 
 def _rules_rust_constraints(triple):
-    """Returns the constraints rules_rust gives a triple, with the musl libc rules_dx adds and the labels rules_dx aliases resolved."""
-    renamed = {
-        "@platforms//os:osx": "@platforms//os:macos",
-        "@rules_rust//rust/platform:wasi_preview_1": "//rust/platform:wasi_preview_1",
-    }
+    """Returns the constraints rules_rust gives a triple, with the musl libc rules_dx adds and without the WASI version, as rules_dx registers one WASI triple."""
+    renamed = {"@platforms//os:osx": "@platforms//os:macos"}
     libc = [_LIBC_MUSL] if triple.endswith("-musl") else []
-    return sorted([str(Label(renamed.get(c, c))) for c in triple_to_constraint_set(triple)] + libc)
+    constraints = [c for c in triple_to_constraint_set(triple) if c != "@rules_rust//rust/platform:wasi_preview_1"]
+    return sorted([str(Label(renamed.get(c, c))) for c in constraints] + libc)
 
 _HUBS = main_build(hub_toolchains(RUST_VERSION), []) + msvc_build(hub_toolchains(RUST_VERSION), []) + musl_build(hub_toolchains(RUST_VERSION), []) + rustfmt_build()
 
@@ -151,6 +149,11 @@ def toolchain_identity_tests(name, size = "small"):
                 "each triple has the constraints rules_rust gives it",
                 {triple: sorted(triple_constraints(triple)) for triple in target_triples()},
                 {triple: _rules_rust_constraints(triple) for triple in target_triples()},
+            ),
+            expect_equal(
+                "the hub has one WASI triple, so its toolchains need no WASI version constraint",
+                [t for t in target_triples() if str(Label("@platforms//os:wasi")) in triple_constraints(t)],
+                ["wasm32-wasip1"],
             ),
             expect_false(
                 "the hubs name no rules_rust target, so registering them does not fetch rules_rust",

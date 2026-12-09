@@ -158,9 +158,6 @@ common:linux --experimental_output_paths=strip
 # On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.
 common:macos --experimental_output_paths=strip
 
-# Keep Rustc link actions path mapped when a C++ link string names a generated file, since the pinned Bazel maps cc_common strings (bazelbuild/bazel#30789).
-common --@rules_dx//config:cc_common_supports_path_mapping=true
-
 # Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.
 common:ci --jobs=64
 
@@ -527,3 +524,4 @@ build:macos --@rules_dx//config:pipelined_compilation=true
 build:windows --@rules_dx//config:pipelined_compilation=true
 build --@rules_dx//config:extra_rustc_flags=--deny=warnings
 build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings
+build --@rules_dx//config:cc_common_supports_path_mapping=true

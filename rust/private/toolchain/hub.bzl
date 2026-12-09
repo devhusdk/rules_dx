@@ -40,7 +40,6 @@ _TRIPLE_CONSTRAINTS = {row["rust"]: row["constraints"] for row in PLATFORMS.valu
 _RUST_ENVIRONMENT_CONSTRAINTS = {
     "aarch64-apple-ios": ["@apple_support//constraints:device"],
     "aarch64-apple-ios-sim": ["@apple_support//constraints:simulator"],
-    "wasm32-wasip1": ["//rust/platform:wasi_preview_1"],
     "x86_64-apple-ios": ["@apple_support//constraints:simulator"],
 }
 
@@ -67,7 +66,7 @@ def crate_triples():
     return sorted(triples.keys())
 
 def triple_constraints(triple):
-    """Returns the constraint labels of a Rust triple: its platform's, its libc's and the Apple environment or WASI version rules_rust adds."""
+    """Returns the constraint labels of a Rust triple: its platform's, its libc's and the Apple environment rules_rust adds."""
     if triple not in _TRIPLE_CONSTRAINTS:
         fail("no rules_dx platform has the Rust triple " + triple)
     return [str(Label(c)) for c in _TRIPLE_CONSTRAINTS[triple] + _RUST_ENVIRONMENT_CONSTRAINTS.get(triple, [])]
@@ -109,7 +108,7 @@ def _toolchain_with_companions(toolchain, target_settings):
     constraints = dict(
         exec_compatible_with = triple_constraints(toolchain.exec_triple),
         target_compatible_with = triple_constraints(toolchain.target),
-        target_settings = [str(Label("//rust/toolchain/channel:" + toolchain.channel))] + target_settings,
+        target_settings = target_settings,
     )
     parts = [toolchain_target(name = toolchain.name, toolchain = _tool(toolchain.name), toolchain_type = str(Label("//rust/toolchain:rust")), **constraints)]
     for kind in COMPANIONS.values():

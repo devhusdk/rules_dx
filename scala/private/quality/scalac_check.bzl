@@ -211,7 +211,7 @@ def _scalac_check_impl(target, ctx):
 
 scalac_check_aspect = aspect(
     implementation = _scalac_check_impl,
-    doc = "Runs scalac (rules_scala, Scala 2.13 and 3.3+) without emitting classes over a target's sources and records the diagnostics without failing the build.",
+    doc = "Type-checks a Scala target with scalac and records the diagnostics.",
     attr_aspects = ["upstream"],
     propagation_predicate = helper_admits,
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],

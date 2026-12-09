@@ -228,6 +228,16 @@ mod tests {
     }
 
     #[test]
+    fn upgrade_help_names_the_module_bazel_pin() {
+        let help = [Command::Upgrade.describe(), Command::Upgrade.scopes_text()];
+        for text in help {
+            assert!(text.contains("MODULE.bazel"), "{text}");
+            assert!(!text.contains(".dx/pins"), "{text}");
+            assert!(!text.contains("launcher"), "{text}");
+        }
+    }
+
+    #[test]
     fn help_names_check_default_and_apply() {
         assert!(
             Command::Check.describe().contains("check by default"),
@@ -856,9 +866,9 @@ static UPGRADE: CommandMeta = CommandMeta {
     command: Command::Upgrade,
     name: "upgrade",
     scope_policy: "reject",
-    describe: "move the pin to any version, newer or older, and refresh existing launchers and the AGENTS.md block (check by default; --apply moves)",
+    describe: "move the rules_dx pin in MODULE.bazel to any version, newer or older, and refresh the AGENTS.md block (check by default; --apply moves)",
     usage: "Usage: dx upgrade [--apply] [--to <version>]",
-    scopes: "Scopes: none (repository-wide: reads and writes .dx/pins, refreshes existing dx launchers and an existing AGENTS.md block; a --to other than this binary's version hands off to that version's dx and returns its exit code; --to defaults to the newest rules_dx release in the registry; positional scopes rejected).",
+    scopes: "Scopes: none (repository-wide: reads and writes the rules_dx bazel_dep in MODULE.bazel and MODULE.bazel.lock, refreshes existing dx files and an existing AGENTS.md block; a --to other than this binary's version hands off to that version's dx and returns its exit code; --to defaults to the newest rules_dx release in the registry; positional scopes rejected).",
     is_managed: false,
     is_adoption: true,
     default_release: false,

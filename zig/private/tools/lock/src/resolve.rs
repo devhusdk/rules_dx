@@ -409,7 +409,7 @@ pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Er
 fn has_extension(path: &str, extension: &str) -> bool {
     Path::new(path)
         .extension()
-        .is_some_and(|found| found.eq_ignore_ascii_case(extension))
+        .is_some_and(|found| found == extension)
 }
 
 fn archive_kind(url: &str) -> Option<Kind> {

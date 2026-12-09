@@ -425,11 +425,7 @@ fn source_of(rock: &str, source: Option<&Value>) -> Result<(Vec<String>, String)
             dir,
         ));
     }
-    if !url.starts_with("https://")
-        || Path::new(url)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("git"))
-    {
+    if !url.starts_with("https://") || Path::new(url).extension().is_some_and(|ext| ext == "git") {
         return Err(format!(
             "{rock}: source {url} is not an https archive URL or a GitHub tag"
         ));

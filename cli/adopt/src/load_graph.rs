@@ -1618,7 +1618,7 @@ fn is_main_label(text: &str, names: &[String]) -> bool {
 fn is_starlark_file(label: &str) -> bool {
     Path::new(label)
         .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl") || ext.eq_ignore_ascii_case("scl"))
+        .is_some_and(|ext| ext == "bzl" || ext == "scl")
 }
 
 fn label_path(label: &str, package: &str, names: &[String]) -> Option<(String, String)> {

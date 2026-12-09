@@ -106,7 +106,7 @@ fn one_per_kind(labels: &[(String, String)], compatible: &BTreeSet<String>) -> V
 fn capture(argv: &[String], workspace: &Path) -> Result<String, String> {
     let (program, tail) = argv.split_first().ok_or("empty command")?;
     let output = Command::new(program)
-        .tail(args)
+        .args(tail)
         .current_dir(workspace)
         .output()
         .map_err(|err| format!("{program}: {err}"))?;
@@ -213,7 +213,7 @@ fn compare(first: &[u8], second: &[u8]) -> Result<Vec<String>, String> {
 fn run(argv: &[String], workspace: &Path) -> Result<(), String> {
     let (program, tail) = argv.split_first().ok_or("empty command")?;
     let status = Command::new(program)
-        .tail(args)
+        .args(tail)
         .current_dir(workspace)
         .status()
         .map_err(|err| format!("{program}: {err}"))?;

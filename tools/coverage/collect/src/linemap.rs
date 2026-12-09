@@ -342,9 +342,8 @@ pub(crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
+    use dx_test_scratch::TempDir;
     use std::path::Path;
-    use std::process;
 
     const KEPT: &str = "# 1 \"cuda/tests/conformance/greet.cu\"\n\
         int a;\n\
@@ -358,12 +357,11 @@ mod tests {
         # 1 \"<built-in>\"\n\
         int b;\n";
 
-    fn scratch(name: &str, text: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("linemap_{name}_{}", process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("greet.compute_120.cudafe1.cpp");
+    fn scratch(name: &str, text: &str) -> (TempDir, PathBuf) {
+        let dir = dx_test_scratch::scratch(&format!("linemap_{name}")).unwrap();
+        let path = dir.path().join("greet.compute_120.cudafe1.cpp");
         fs::write(&path, text).unwrap();
-        path
+        (dir, path)
     }
 
     #[test]
@@ -395,7 +393,7 @@ mod tests {
 
     #[test]
     fn merges_lines_functions_and_branches_into_targets() {
-        let kept = scratch("merge", KEPT);
+        let (_dir, kept) = scratch("merge", KEPT);
         let sf = "bazel-out/k8/bin/greet.keep/greet.compute_120.cudafe1.cpp";
         let report = format!(
             "SF:cuda/tests/conformance/greet.cu\nDA:3,5\nDA:4,0\nLF:2\nLH:2\nend_of_record\n\
@@ -410,7 +408,6 @@ mod tests {
              DA:1,1\nDA:3,5\nDA:4,4\nLF:3\nLH:3\nend_of_record\n\
              SF:cuda/tests/conformance/greet.h\nFNF:0\nFNH:0\nBRF:0\nBRH:0\nDA:10,8\nLF:1\nLH:1\nend_of_record\n"
         );
-        fs::remove_dir_all(kept.parent().unwrap()).unwrap();
     }
 
     #[test]

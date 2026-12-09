@@ -201,10 +201,9 @@ mod tests {
 
     #[test]
     fn converts_a_clover_report_on_disk() {
-        let dir = env::temp_dir().join(format!("coverage_run_{}", process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let clover = dir.join("clover.xml");
-        let out = dir.join("out.lcov");
+        let dir = dx_test_scratch::scratch("coverage_run").unwrap();
+        let clover = dir.path().join("clover.xml");
+        let out = dir.path().join("out.lcov");
         fs::write(
             &clover,
             "<coverage><project><file name=\"/o/t.php/app/A.php\"><line num=\"3\" type=\"stmt\" count=\"1\"/></file></project></coverage>",
@@ -212,7 +211,6 @@ mod tests {
         .unwrap();
         convert(&clover, &out, "/t.php/").unwrap();
         let text = fs::read_to_string(&out).unwrap();
-        fs::remove_dir_all(&dir).unwrap();
         assert_eq!(text, "SF:app/A.php\nDA:3,1\nLF:1\nLH:1\nend_of_record\n");
     }
 
@@ -221,9 +219,9 @@ mod tests {
     fn a_tree_of_linked_files_resolves_to_where_the_files_live() {
         use std::os::unix::fs::symlink;
 
-        let dir = env::temp_dir().join(format!("coverage_run_tree_{}", process::id()));
-        let real = dir.join("out").join("t.php");
-        let linked = dir.join("runfiles").join("t.php");
+        let dir = dx_test_scratch::scratch("coverage_run_tree").unwrap();
+        let real = dir.path().join("out").join("t.php");
+        let linked = dir.path().join("runfiles").join("t.php");
         fs::create_dir_all(real.join("vendor")).unwrap();
         fs::create_dir_all(linked.join("vendor")).unwrap();
         fs::write(real.join("vendor").join("autoload.php"), "<?php\n").unwrap();
@@ -234,7 +232,6 @@ mod tests {
         .unwrap();
         let resolved = real_tree(&linked);
         let expected = real.canonicalize().unwrap();
-        fs::remove_dir_all(&dir).unwrap();
         assert_eq!(resolved, Ok(expected));
     }
 

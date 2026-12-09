@@ -1,13 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_release_tools::presubmit::{
-        host_build_flags, host_run_flags, host_targets, platforms_for,
-    };
     use dx_release_tools::render_bcr_source_for_digest;
-
-    const LINUX: &[&str] = &["debian11", "ubuntu2204"];
-
-    const MACOS: &[&str] = &["macos_arm64"];
 
     fn template(name: &str) -> String {
         dx_testing::read_runfiles(&format!(".bcr/{name}"))
@@ -77,79 +70,46 @@ mod tests {
         assert_eq!(strings(&all["test_targets"]), ["//..."]);
     }
 
-    fn count(targets: &[(String, String)], target: &str) -> usize {
-        targets
+    fn tasks_on(presubmit: &yaml_serde::Value, platform: &str) -> Vec<String> {
+        presubmit["bcr_test_module"]["tasks"]
+            .as_mapping()
+            .expect("tasks are a mapping")
             .iter()
-            .filter(|(_, item_value)| item_value == target)
-            .count()
+            .filter(|(_, task)| task["platform"].as_str() == Some(platform))
+            .map(|(name, _)| name.as_str().expect("a task name").to_owned())
+            .collect()
     }
 
     #[test]
-    fn presubmit_linux_host_builds_qt_once() {
-        let targets = host_targets(&template("presubmit.yml"), LINUX);
-        assert_eq!(count(&targets, "//qt_hello"), 1);
-    }
-
-    #[test]
-    fn presubmit_macos_host_builds_everything_and_skips_qt() {
-        let targets = host_targets(&template("presubmit.yml"), MACOS);
-        assert_eq!(count(&targets, "//..."), 2);
-        assert_eq!(count(&targets, "//qt_hello"), 0);
-    }
-
-    #[test]
-    fn presubmit_platforms_split_macos_by_architecture() {
-        assert_eq!(platforms_for("macos", "aarch64"), ["macos_arm64"]);
-        assert_eq!(platforms_for("macos", "x86_64"), ["macos"]);
-        assert_eq!(platforms_for("linux", "x86_64"), LINUX);
-        assert_eq!(platforms_for("linux", "aarch64"), ["ubuntu2204_arm64"]);
-        assert_eq!(platforms_for("windows", "aarch64"), ["windows"]);
-        let no_platforms: &[&str] = &[];
-        assert_eq!(platforms_for("freebsd", "x86_64"), no_platforms);
-    }
-
-    #[test]
-    fn presubmit_every_host_gets_the_shared_targets() {
-        for host in [LINUX, MACOS, &["windows"], &["ubuntu2204_arm64"]] {
-            let targets = host_targets(&template("presubmit.yml"), host);
-            assert!(targets.contains(&("build".to_owned(), "//...".to_owned())));
-            assert!(targets.contains(&("test".to_owned(), "//...".to_owned())));
-        }
-    }
-
-    #[test]
-    fn presubmit_unknown_host_gets_only_matrix_tasks() {
-        let targets = host_targets(&template("presubmit.yml"), &[]);
-        assert_eq!(count(&targets, "//qt_hello"), 0);
-        assert_eq!(count(&targets, "//..."), 2);
-    }
-
-    #[test]
-    fn presubmit_run_flags_belong_to_the_run_task() {
-        let text = template("presubmit.yml");
-        assert_eq!(host_run_flags(&text, LINUX), ["--", "--help"]);
-        assert!(
-            host_targets(&text, LINUX)
-                .iter()
-                .any(|pair| pair == &("run".to_owned(), "@rules_dx//dx/launch:dx".to_owned()))
-        );
-    }
-
-    #[test]
-    fn presubmit_qt_builds_for_the_qt_platform_of_the_host() {
-        let text = template("presubmit.yml");
+    fn presubmit_matrix_tasks_run_on_every_platform() {
+        let presubmit = yaml("presubmit.yml");
         assert_eq!(
-            host_build_flags(&text, LINUX, "//qt_hello"),
-            ["--platforms=@rules_dx//qt:linux_x86_64"]
+            tasks_on(&presubmit, "${{ platform }}"),
+            ["run_dx_help", "test_all"]
         );
+        let all = &presubmit["bcr_test_module"]["tasks"]["test_all"];
         assert_eq!(
-            host_build_flags(&text, &["ubuntu2204_arm64"], "//qt_hello"),
-            ["--platforms=@rules_dx//qt:linux_arm64"]
-        );
-        assert_eq!(
-            host_build_flags(&text, LINUX, "//..."),
+            strings(&all["build_flags"]),
             ["--skip_incompatible_explicit_targets"]
         );
+    }
+
+    #[test]
+    fn presubmit_qt_builds_once_per_linux_platform_for_its_architecture() {
+        let presubmit = yaml("presubmit.yml");
+        for (platform, qt_platform) in [
+            ("debian11", "--platforms=@rules_dx//qt:linux_x86_64"),
+            ("ubuntu2204", "--platforms=@rules_dx//qt:linux_x86_64"),
+            ("ubuntu2204_arm64", "--platforms=@rules_dx//qt:linux_arm64"),
+        ] {
+            let names = tasks_on(&presubmit, platform);
+            assert_eq!(names.len(), 1, "{platform}: {names:?}");
+            let task = &presubmit["bcr_test_module"]["tasks"][names[0].as_str()];
+            assert_eq!(strings(&task["build_targets"]), ["//qt_hello"]);
+            assert_eq!(strings(&task["build_flags"]), [qt_platform]);
+        }
+        assert!(tasks_on(&presubmit, "macos_arm64").is_empty());
+        assert!(tasks_on(&presubmit, "windows").is_empty());
     }
 
     #[test]

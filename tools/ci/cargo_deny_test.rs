@@ -273,7 +273,7 @@ mod tests {
             match serde_json::from_str::<Value>(line) {
                 Ok(record) => match unused_ignore(&record) {
                     Some(id) => {
-                        unused.insert(id);
+                        let _inserted = unused.insert(id);
                     }
                     None => found.extend(finding(&record)),
                 },

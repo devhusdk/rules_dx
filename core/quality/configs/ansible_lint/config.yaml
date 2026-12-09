@@ -1,6 +1,6 @@
 ---
 enable_list:
-  - args
+  - args[module]
   - complexity
   - empty-string-compare
   - galaxy-version-incorrect
@@ -8,7 +8,100 @@ enable_list:
   - no-log-password
   - no-prompting
   - no-same-owner
-profile: production
-skip_list: []
 strict: true
+tags:
+  - args[module]
+  - avoid-implicit
+  - command-instead-of-module
+  - command-instead-of-shell
+  - complexity
+  - deprecated-bare-vars
+  - deprecated-local-action
+  - deprecated-module
+  - empty-string-compare
+  - fqcn[action-core]
+  - fqcn[action]
+  - fqcn[canonical]
+  - fqcn[deep]
+  - fqcn[keyword]
+  - galaxy-version-incorrect
+  - galaxy[invalid-dependency-version]
+  - galaxy[no-changelog]
+  - galaxy[no-license]
+  - galaxy[no-repository]
+  - galaxy[no-runtime]
+  - galaxy[tags-count]
+  - galaxy[tags-format]
+  - galaxy[tags-length]
+  - galaxy[tags]
+  - galaxy[version-missing]
+  - ignore-errors
+  - inline-env-var
+  - internal-error
+  - jinja[invalid]
+  - key-order[task]
+  - latest[git]
+  - latest[hg]
+  - literal-compare
+  - load-failure
+  - meta-incorrect
+  - meta-no-tags
+  - meta-runtime[invalid-version]
+  - meta-runtime[unsupported-version]
+  - name[casing]
+  - name[missing]
+  - name[play]
+  - name[prefix]
+  - name[template]
+  - name[unique]
+  - no-changed-when
+  - no-free-form
+  - no-free-form[raw-non-string]
+  - no-free-form[raw]
+  - no-handler
+  - no-jinja-when
+  - no-log-password
+  - no-prompting
+  - no-relative-paths
+  - no-same-owner
+  - package-latest
+  - parser-error
+  - partial-become
+  - risky-file-permissions
+  - risky-octal
+  - risky-shell-pipe
+  - role-name
+  - role-name[path]
+  - sanity[bad-ignore]
+  - sanity[cannot-ignore]
+  - schema
+  - schema[ansible-lint-config]
+  - schema[ansible-navigator-config]
+  - schema[changelog]
+  - schema[execution-environment]
+  - schema[galaxy]
+  - schema[inventory]
+  - schema[meta-runtime]
+  - schema[meta]
+  - schema[molecule]
+  - schema[moves]
+  - schema[play-argspec]
+  - schema[playbook]
+  - schema[requirements]
+  - schema[role-arg-spec]
+  - schema[rulebook]
+  - schema[tasks]
+  - schema[vars]
+  - var-naming[no-jinja]
+  - var-naming[no-keyword]
+  - var-naming[no-reserved]
+  - var-naming[no-role-prefix]
+  - var-naming[non-ascii]
+  - var-naming[non-string]
+  - var-naming[pattern]
+  - var-naming[read-only]
+  - warning
+  - yaml[key-duplicates]
+  - yaml[octal-values]
+  - yaml[truthy]
 warn_list: []

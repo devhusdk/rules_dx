@@ -12,11 +12,18 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Self-checking test for {@link KotlincCheck}; exits non-zero on the first failed expectation.
+ *
+ * <p>Each argument is the runfiles path of one compiler jar.
+ */
 public final class KotlincCheckTest {
+  /** The compiler. */
   private static final List<String> COMPILER = new ArrayList<>();
 
   private KotlincCheckTest() {}
 
+  /** Runs the program. */
   public static void main(final String[] args) throws IOException {
     COMPILER.addAll(compilerRequest(List.of(args), part -> part.endsWith("kotlin-stdlib.jar")));
     final Path dir = Files.createTempDirectory("kotlinc_check_test");

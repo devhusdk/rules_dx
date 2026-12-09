@@ -23,12 +23,15 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
 
+/** Runs javac up to flow analysis on a target's sources and renders a JSON log. */
 public final class JavacCheck {
 
   private JavacCheck() {}
 
+  /** The werror code. */
   private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
 
+  /** Checks the request and returns the JSON log. */
   public static String check(final List<String> request) throws IOException {
     final List<String> sources = new ArrayList<>();
     final List<String> srcjars = new ArrayList<>();

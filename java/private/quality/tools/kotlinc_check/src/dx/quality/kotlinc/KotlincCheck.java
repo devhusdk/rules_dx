@@ -20,17 +20,38 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Runs kotlinc on a target's sources without keeping classes and renders a JSON log.
+ *
+ * <p>The driver is never built against kotlin-compiler. It loads the consumer toolchain's own
+ * compiler jars in an isolated class loader and talks to {@code K2JVMCompiler} and {@code
+ * MessageCollector} by reflection, so it follows whichever kotlinc version the consumer uses.
+ */
 public final class KotlincCheck {
 
+  /**
+   * Code of the error reported when {@code -Werror} turned warnings into a failure. kotlinc reports
+   * that error without a position or a name, and the runner's parser looks for this exact code.
+   */
   /* default */ static final String WERROR_CODE = "kotlinc.warnings.as.errors";
 
+  /** Code of a diagnostic kotlinc gave no internal name. */
   /* default */ static final String GENERIC_CODE = "kotlinc";
 
+  /** The named. */
   private static final Pattern NAMED =
       Pattern.compile("^\\[([A-Z][A-Z0-9_]*)\\] (.*)$", Pattern.DOTALL);
 
   private KotlincCheck() {}
 
+  /**
+   * Checks the request and returns the JSON log.
+   *
+   * <p>Each request line is {@code key=value}. Keys are {@code source} (.kt, .kts or .java, the
+   * latter only to resolve symbols), {@code srcjar}, {@code classpath}, {@code compiler} (the
+   * toolchain's compiler jars), {@code plugin}, {@code pluginopt}, {@code friend}, {@code
+   * kotlincopt} and {@code module}; they may repeat.
+   */
   public static String check(final List<String> request) throws IOException {
     final List<String> sources = new ArrayList<>();
     final List<String> srcjars = new ArrayList<>();
@@ -165,11 +186,15 @@ public final class KotlincCheck {
     return out.toString();
   }
 
+  /** The reflective {@code MessageCollector} that records every diagnostic. */
   private static final class Collector implements InvocationHandler {
+    /** The entries. */
     private final List<Entry> entries;
 
+    /** The names. */
     private final Map<String, String> names;
 
+    /** The errors. */
     private boolean errors;
 
     /* default */ Collector(final List<Entry> entries, final Map<String, String> names) {
@@ -244,6 +269,7 @@ public final class KotlincCheck {
     }
   }
 
+  /** kotlinc reports absolute paths; the runner matches the working-directory-relative ones. */
   private static String relative(final String path) {
     final Path cwd = Path.of("").toAbsolutePath();
     final Path absolute;

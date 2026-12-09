@@ -12,14 +12,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
+/** Hands out one class loader per toolchain's compiler jars and keeps it for later requests. */
 public final class CompilerLoader {
+  /** The lock. */
   private static final ReentrantLock LOCK = new ReentrantLock();
 
+  /** The loaders by jar paths, one per toolchain a worker serves. */
   private static final Map<List<String>, Cached> CACHE = new HashMap<>();
 
+  /** Tests for cached. */
   private static final class Cached {
+    /** The jar sizes and times the loader was opened over. */
     private final List<String> key;
 
+    /** The loader. */
     private final ClassLoader loader;
 
     private Cached(final List<String> key, final ClassLoader loader) {
@@ -30,6 +36,7 @@ public final class CompilerLoader {
 
   private CompilerLoader() {}
 
+  /** The loader for {@code jars}; callers must not close it. */
   public static ClassLoader get(final List<String> jars) throws IOException {
     return get(jars, URLClassLoader::new);
   }
@@ -63,8 +70,10 @@ public final class CompilerLoader {
     }
   }
 
+  /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
   @FunctionalInterface
   /* default */ interface Factory {
+    /** Handles open. */
     ClassLoader open(URL[] urls, ClassLoader parent);
   }
 }

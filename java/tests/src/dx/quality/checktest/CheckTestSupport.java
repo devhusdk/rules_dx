@@ -16,17 +16,21 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+/** Helpers the javac, kotlinc, scalac and scala3 check tests share. */
 public final class CheckTestSupport {
   private static final Pattern SPACE = Pattern.compile(" ");
   private static final Pattern SPACES = Pattern.compile(" +");
 
   private CheckTestSupport() {}
 
+  /** One test case. */
   @FunctionalInterface
   public interface Case {
+    /** Runs the case. */
     void run() throws IOException;
   }
 
+  /** Runs the cases whose position modulo {@code TEST_TOTAL_SHARDS} is {@code TEST_SHARD_INDEX}. */
   public static void runShard(final Case... cases) throws IOException {
     final String total = System.getenv("TEST_TOTAL_SHARDS");
     final String index = System.getenv("TEST_SHARD_INDEX");
@@ -43,6 +47,7 @@ public final class CheckTestSupport {
     }
   }
 
+  /** Writes a file under {@code dir}, creating its parents. */
   public static Path write(final Path dir, final String name, final String body)
       throws IOException {
     final Path path = dir.resolve(name);
@@ -54,16 +59,23 @@ public final class CheckTestSupport {
     return path;
   }
 
+  /** Fails with the log when the condition does not hold. */
   public static void expect(final boolean condition, final String what, final String log) {
     if (!condition) {
       throw new AssertionError(what + "; log: " + log);
     }
   }
 
+  /** Counts non-overlapping occurrences of {@code what}. */
   public static int occurrences(final String text, final String what) {
     return text.split(Pattern.quote(what), -1).length - 1;
   }
 
+  /**
+   * Turns runfiles jar paths into {@code compiler=} request lines.
+   *
+   * <p>A jar whose runfiles path matches {@code isLibrary} is also put on the {@code classpath=}.
+   */
   public static List<String> compilerRequest(
       final List<String> args, final Predicate<String> isLibrary) {
     final String runfiles = System.getenv("TEST_SRCDIR");
@@ -80,6 +92,7 @@ public final class CheckTestSupport {
     return request;
   }
 
+  /** The {@code STRICT_FLAGS} environment variable as one {@code <prefix>=<flag>} line each. */
   public static List<String> strictFlags(final String prefix) {
     final String flags = System.getenv("STRICT_FLAGS");
     if (flags == null || flags.isBlank()) {
@@ -92,6 +105,13 @@ public final class CheckTestSupport {
     return lines;
   }
 
+  /**
+   * Runs the strict flags over a clean and a dirty fixture.
+   *
+   * <p>The clean one must pass with no diagnostics, which also fails on a flag the compiler does
+   * not know or has deprecated. The dirty one must fail with {@code message}, and that run must not
+   * complain about a flag either.
+   */
   public static void strictFlagsCheck(
       final Function<List<String>, String> check,
       final String prefix,
@@ -118,6 +138,7 @@ public final class CheckTestSupport {
     }
   }
 
+  /** The runfiles path an environment variable names. */
   public static String runfile(final String variable) {
     final String path = System.getenv(variable);
     if (path == null || path.isBlank()) {
@@ -126,6 +147,13 @@ public final class CheckTestSupport {
     return Path.of(System.getenv("TEST_SRCDIR"), path).toString();
   }
 
+  /**
+   * Runs the shipped wartremover config over a clean fixture, a bug fixture and a style fixture.
+   *
+   * <p>The bug and style fixtures must fail. The environment names the plugin jar ({@code
+   * WARTREMOVER_JAR}) and the config file ({@code WARTS_CONFIG}); {@code extras} is the file of
+   * this Scala major.
+   */
   public static void wartremoverCheck(
       final Function<List<String>, String> check,
       final Path dir,
@@ -166,12 +194,14 @@ public final class CheckTestSupport {
         failure);
   }
 
+  /** Returns {@code request} followed by {@code extra}. */
   public static List<String> with(final List<String> request, final List<String> extra) {
     final List<String> all = new ArrayList<>(request);
     all.addAll(extra);
     return all;
   }
 
+  /** Writes {@code dir/gen.srcjar} holding one entry. */
   public static Path writeSrcjar(final Path dir, final String entry, final String body)
       throws IOException {
     final Path jar = dir.resolve("gen.srcjar");
@@ -183,6 +213,7 @@ public final class CheckTestSupport {
     return jar;
   }
 
+  /** Prints the success marker on standard output. */
   public static void ok() {
     try (PrintStream out =
         new PrintStream(

@@ -16,9 +16,14 @@ import org.apache.avro.Schema;
 import org.apache.avro.SchemaParseException;
 import org.apache.avro.idl.IdlReader;
 
+/**
+ * Writes every named type of the given .avsc and .avdl files once, as one union schema; .avdl
+ * imports resolve relative to the importing file, as in the Avro IDL specification.
+ */
 public final class AvroUnion {
   private AvroUnion() {}
 
+  /** Writes the union schema. */
   public static void main(final String[] args) throws IOException {
     List<Path> pending = Arrays.stream(args).skip(1).map(Paths::get).toList();
     if (pending.isEmpty()) {

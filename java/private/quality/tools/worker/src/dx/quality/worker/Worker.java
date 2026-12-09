@@ -19,16 +19,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Entry point of the JVM check drivers, as a one-shot command or a Bazel persistent worker.
+ *
+ * <p>Each request is {@code key=value} lines with one {@code output=PATH}; a check failure is a
+ * non-zero exit, never a crashed worker.
+ */
 public final class Worker {
+  /** Whether the worker's print streams flush on every line. */
   private static final boolean AUTO_FLUSH = true;
 
   private Worker() {}
 
+  /** One check run: the request lines without {@code output=}, returning the rendered log. */
   @FunctionalInterface
   public interface Check {
+    /** Handles run. */
     String run(List<String> request) throws IOException;
   }
 
+  /** Runs one check tool and returns its process exit code. */
   public static int run(final String name, final List<String> args, final Check check) {
     final PrintStream stderr = processStream(FileDescriptor.err);
     if (args.size() == 1 && Objects.equals(args.get(0), "--persistent_worker")) {
@@ -54,6 +64,7 @@ public final class Worker {
     return 0;
   }
 
+  /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
   public static void serve(
       final String name, final InputStream input, final OutputStream out, final Check check)
       throws IOException {

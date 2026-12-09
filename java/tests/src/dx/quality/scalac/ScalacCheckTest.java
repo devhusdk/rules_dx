@@ -15,11 +15,18 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Self-checking test for {@link ScalacCheck}; exits non-zero on the first failed expectation.
+ *
+ * <p>Each argument is the runfiles path of one compiler or library jar.
+ */
 public final class ScalacCheckTest {
+  /** The jars. */
   private static final List<String> JARS = new ArrayList<>();
 
   private ScalacCheckTest() {}
 
+  /** Runs the program. */
   public static void main(final String[] args) throws IOException {
     JARS.addAll(
         compilerRequest(
@@ -132,6 +139,7 @@ public final class ScalacCheckTest {
         log);
   }
 
+  /** The deprecated. */
   private static final String DEPRECATED =
       "object D {\n  @deprecated(\"no\", \"1\") def old: Int = 1\n  def g: Int = old\n}\n";
 
@@ -152,6 +160,7 @@ public final class ScalacCheckTest {
     expect(log.contains("\"code\":\"" + ScalacCheck.WERROR_CODE + "\""), "werror sentinel", log);
   }
 
+  /** The unused. */
   private static final String UNUSED_SOURCE =
       """
       import scala.collection.mutable
@@ -183,6 +192,7 @@ public final class ScalacCheckTest {
     expect(occurrences(log, "\"severity\":\"warning\"") == 2, "last -Wconf keeps warnings", log);
   }
 
+  /** The guards. */
   private static final List<String> GUARD_SOURCES =
       List.of(
           "scalacopt=-Wvalue-discard",

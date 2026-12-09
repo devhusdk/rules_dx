@@ -8,45 +8,70 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * The little JSON the worker protocol needs: read one value from a stream, quote one string.
+ *
+ * <p>Bazel may write a request across several lines, so values are read by structure, not by line.
+ * Numbers come back as {@link Double} or {@link Long}, objects as {@link Map}, arrays as {@link
+ * List}.
+ */
 final class Json {
+  /** The newline literal. */
   private static final char NEWLINE = '\n';
 
+  /** The return literal. */
   private static final char RETURN = '\r';
 
+  /** The tab literal. */
   private static final char TAB = '\t';
 
+  /** The first printable literal. */
   private static final int FIRST_PRINTABLE = 0x20;
 
+  /** The close brace literal. */
   private static final char CLOSE_BRACE = '}';
 
+  /** The comma literal. */
   private static final char COMMA = ',';
 
+  /** The close bracket literal. */
   private static final char CLOSE_BRACKET = ']';
 
+  /** The quote literal. */
   private static final char QUOTE_CHAR = '"';
 
+  /** The backslash literal. */
   private static final char BACKSLASH = '\\';
 
+  /** The esc b literal. */
   private static final char ESC_B = 'b';
 
+  /** The esc f literal. */
   private static final char ESC_F = 'f';
 
+  /** The esc n literal. */
   private static final char ESC_N = 'n';
 
+  /** The esc r literal. */
   private static final char ESC_R = 'r';
 
+  /** The esc t literal. */
   private static final char ESC_T = 't';
 
+  /** The esc u literal. */
   private static final char ESC_U = 'u';
 
+  /** The source of the JSON text. */
   private final Reader reader;
 
+  /** The next character when already read, else -2. */
   private int peeked = -2;
 
   private Json(final Reader reader) {
     this.reader = reader;
   }
 
+  /** The next value, or null when the stream ends before one starts. */
   /* default */ static Object read(final Reader reader) throws IOException {
     final Json json = new Json(reader);
     if (json.skipSpace() == -1) {

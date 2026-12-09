@@ -15,7 +15,6 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-# Generated code: ocaml_lex turns tokens.mll into tokens.ml.
 ocaml_lex(
     name = "tokens_ml",
     src = "tokens.mll",

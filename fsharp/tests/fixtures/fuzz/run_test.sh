@@ -4,7 +4,6 @@ set -eu
 
 driver="$1"
 run="$2"
-# The seed holds the planted crash, so the first run finds it.
 seeds="$(dirname "$3")"
 shift 3
 

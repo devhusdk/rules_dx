@@ -13,7 +13,6 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-# The same algorithm in plain OCaml, for the bytecode cell.
 ocaml_module(
     name = "portable",
     sig = "//ocaml/tests/fixtures/ocaml_app/checksum:checksum_sig",

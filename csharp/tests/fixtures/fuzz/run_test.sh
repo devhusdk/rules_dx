@@ -5,7 +5,6 @@ set -eu
 driver="$1"
 harness="$2"
 run="$3"
-# The seed holds the planted crash, so the first run finds it.
 seeds="$(dirname "$4")"
 
 out="${TEST_TMPDIR}/out"

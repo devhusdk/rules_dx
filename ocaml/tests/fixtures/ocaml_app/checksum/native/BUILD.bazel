@@ -22,7 +22,6 @@ cc_library(
     hdrs = ["checksum.h"],
 )
 
-# The C-backed implementation needs the native (sys) cell: the bytecode cell links no C code.
 ocaml_module(
     name = "native",
     cc_deps = {":checksum_c": "static"},

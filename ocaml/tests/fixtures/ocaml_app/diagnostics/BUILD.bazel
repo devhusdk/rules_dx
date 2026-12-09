@@ -13,7 +13,6 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-# Negative case: the compiler must reject this file.
 ocaml_module(
     name = "syntax_error",
     struct = "syntax_error.ml",

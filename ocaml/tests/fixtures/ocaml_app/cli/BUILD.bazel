@@ -60,7 +60,6 @@ sh_test(
     tags = ["no-coverage"],
 )
 
-# Negative case: Astring is used without being declared.
 ocaml_module(
     name = "report_without_astring",
     struct = "report_without_astring.ml",

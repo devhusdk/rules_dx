@@ -28,8 +28,8 @@ TOOLS = {
 }
 
 _PHPSTAN_ATTRS = {
-    "_phpstan_deprecation_rules": attr.label(default = "@dx_phpstan_deprecation_rules//:files", cfg = "exec", doc = "The pinned phpstan-deprecation-rules the shipped config includes."),
-    "_phpstan_strict_rules": attr.label(default = "@dx_phpstan_strict_rules//:files", cfg = "exec", doc = "The pinned phpstan-strict-rules the shipped config includes."),
+    "_phpstan_deprecation_rules": attr.label(default = "@dx_phpstan_deprecation_rules//:files", cfg = "exec", doc = "The pinned phpstan-deprecation-rules whose classes the shipped config registers."),
+    "_phpstan_strict_rules": attr.label(default = "@dx_phpstan_strict_rules//:files", cfg = "exec", doc = "The pinned phpstan-strict-rules whose classes the shipped config registers."),
 }
 
 SHARD_SPECS = {

@@ -65,7 +65,7 @@ benchmark becomes one row of `dx-bench.json`, in seconds.
 | Typecheck | `ty` |
 
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
-See [Tool config files](../docs/cli/commands/quality.md#tool-config-files).
+See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md#tool-config-files).
 To also check docstrings with `pydoclint`, add it in `dx.toml`:
 
 ```toml

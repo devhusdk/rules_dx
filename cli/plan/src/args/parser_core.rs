@@ -302,6 +302,24 @@ fn bazel_options_forward_verbatim_after_separator() {
 }
 
 #[test]
+fn breaking_against_sets_the_rules_dx_qualified_flag() {
+    let got = parse(&strings(&[
+        "lint",
+        "--breaking-against=origin/main",
+        "--",
+        "--jobs=4",
+    ]))
+    .expect("parse");
+    assert_eq!(
+        got.bazel_options,
+        strings(&[
+            "--@rules_dx//config:buf_breaking_against=origin/main",
+            "--jobs=4",
+        ])
+    );
+}
+
+#[test]
 fn missing_command_fails() {
     assert_eq!(parse(&strings(&[])), Err(ArgsError::MissingCommand));
     assert_usage(

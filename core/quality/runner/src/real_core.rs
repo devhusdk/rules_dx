@@ -511,7 +511,11 @@ pub(super) fn markdown_without_sibling_flag(
 
 #[test]
 pub(super) fn markdown_siblings_stay_off_the_checker_invocation() {
-    let backend = backend_for("markdown_check", plain_tool(), markdown_without_sibling_flag);
+    let backend = backend_for(
+        "markdown_check",
+        plain_tool(),
+        markdown_without_sibling_flag,
+    );
     let mut siblings = BTreeMap::new();
     let _unused = siblings.insert("LICENSE".to_owned(), "license text\n".to_owned());
     let found = backend

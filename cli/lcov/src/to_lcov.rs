@@ -139,12 +139,19 @@ mod tests {
 
     #[test]
     fn rejects_a_flag_without_its_value() {
-        let error = parse_args(&strings(&["--from", "clover", "in", "out", "--sources"]))
-            .expect_err("--sources without a value");
-        assert!(error.message().contains("--sources needs a value"), "{error}");
-        let error =
-            parse_args(&strings(&["in", "out", "--from"])).expect_err("--from without a value");
-        assert!(error.message().contains("--from needs a value"), "{error}");
+        for (words, flag) in [
+            (
+                &["--from", "clover", "in", "out", "--sources"][..],
+                "--sources",
+            ),
+            (&["in", "out", "--from"], "--from"),
+        ] {
+            let error = parse_args(&strings(words)).expect_err(flag);
+            assert!(
+                error.message().contains(&format!("{flag} needs a value")),
+                "{error}"
+            );
+        }
     }
 
     #[test]

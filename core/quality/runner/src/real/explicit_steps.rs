@@ -908,7 +908,11 @@ fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation,
         .iter()
         .map(|entry| (entry.0.as_str(), entry.1.as_path()))
         .collect();
-    Ok(commands::markdown_check(&input.tool.binary, &documents, &kinds))
+    Ok(commands::markdown_check(
+        &input.tool.binary,
+        &documents,
+        &kinds,
+    ))
 }
 
 fn spotbugs_step(tool_id: &str, input: &CheckInput<'_>) -> Result<Invocation, RunnerError> {

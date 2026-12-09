@@ -516,7 +516,10 @@ fn audit_update_hub_table_matches_rules_dx_lock_sets() {
         assert_eq!(quoted(locks_cell), locks, "{tag}");
         let _new = checked.insert(tag);
     }
-    assert!(checked.len() >= 9, "only {checked:?} rules_dx lock hubs found");
+    assert!(
+        checked.len() >= 9,
+        "only {checked:?} rules_dx lock hubs found"
+    );
     assert!(checked.contains("hex.lock"), "{checked:?}");
 }
 

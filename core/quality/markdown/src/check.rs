@@ -187,7 +187,9 @@ fn parse_source_mapping(raw: &str) -> Result<Mapping, String> {
             exec: exec.to_owned(),
             ws: ws.to_owned(),
         }),
-        _ => Err(format!("malformed --source {raw:?}, want WS_PATH=EXEC_PATH")),
+        _ => Err(format!(
+            "malformed --source {raw:?}, want WS_PATH=EXEC_PATH"
+        )),
     }
 }
 

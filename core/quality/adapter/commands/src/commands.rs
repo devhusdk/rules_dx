@@ -990,11 +990,7 @@ pub fn remark_fix(
 }
 
 #[must_use]
-pub fn markdown_check(
-    binary: &Path,
-    sources: &[(&str, &Path)],
-    kinds: &[&str],
-) -> Invocation {
+pub fn markdown_check(binary: &Path, sources: &[(&str, &Path)], kinds: &[&str]) -> Invocation {
     let mut argv = Vec::with_capacity(1 + 2 * (sources.len() + kinds.len()));
     argv.push(binary.as_os_str().to_owned());
     for kind in kinds {

@@ -104,24 +104,16 @@ dx run //tools/testing:locks -- --check
 
 ## Use the remote cache
 
-A remote cache lets Bazel reuse results that other machines already built. Export your BuildBuddy API key and turn on the read-only cache:
+`dx.toml` names the BuildBuddy cache. Store your BuildBuddy API key once per machine. Every checkout and worktree slot then uses the cache. dx also finds a key in `BUILDBUDDY_API_KEY` or `~/.config/buildbuddy/key`. Otherwise paste the key at the prompt:
 
 ```sh
-export BUILDBUDDY_API_KEY=<key>
-mkdir -p .dx/local
-echo 'common --config=bb-ro' > .dx/local/remote_cache.bazelrc
-dx test --affected
+(umask 077; mkdir -p ~/.config/dx/remote-cache; read -rs key; printf '%s\n' "$key" > ~/.config/dx/remote-cache/remote.buildbuddy.io)
+dx status
 ```
 
-`.bazelrc` imports `.dx/local/remote_cache.bazelrc`. The file holds no key. Delete it to build without the remote cache. `--config=bb-ro` reads the cache without writing to it, and builds an action on this machine when the cache fails or does not answer.
+The `remote_cache` line of `dx status` shows where the key came from and the remote cache hits of the last build. See `docs/remote-cache.md`.
 
-To write to the cache too, add `--config=bb`:
-
-```sh
-dx test --affected -- --config=bb
-```
-
-`--config=bb` reads the key from the environment through `tools/buildbuddy-credential-helper.sh` on Linux and macOS. Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
+Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
 
 ## Work in a cloud container
 
@@ -163,7 +155,7 @@ Until dx is built, the hooks in `.claude/settings.json` let commands run without
 
 Without user namespaces, Bazel uses `processwrapper-sandbox` instead of `linux-sandbox` on its own. You need no flag.
 
-Without a key, the remote cache returns no hits, so leave `--config=bb` and `--config=ci` off. With a key, `dx` already turns on `--config=bb-ro`.
+Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` already uses the remote cache.
 
 ## Add a language
 

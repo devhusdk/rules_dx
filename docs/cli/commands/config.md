@@ -130,6 +130,7 @@ exclude = ["//third_party/..."]
 | `check` | table | empty | Extra checks for `dx check`. |
 | `affected` | table | empty | Settings for `--affected`. See below. |
 | `coverage` | table | empty | Coverage minimums. See below. |
+| `cache` | table | empty | The remote cache every build uses. See below. |
 
 ### dx.toml `[families.<id>]`
 
@@ -178,6 +179,18 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 |---|---|---|---|
 | `min` | integer | off | Whole percent, 0 to 100, of the eligible lines of the production sources in scope. Below it the run exits `1`. |
 | `min_changed_lines` | integer | off | Whole percent, 0 to 100, of the executable lines added since the base `--affected` uses: `--since`, else the merge base with `--base`, `[affected] base`, or the default branch. Below it the run exits `1`. It needs that base in the Git history. |
+
+### dx.toml `[cache]`
+
+dx adds the remote cache to every `build`, `test`, `coverage` and `run` in every checkout and worktree slot. See [Use a remote cache](../../remote-cache.md).
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `remote` | string | off | The cache URL: `grpcs://`, `grpc://`, `https://` or `http://`. It must not hold a key. |
+| `header` | string | none | The HTTP header that carries the key, such as `"x-buildbuddy-api-key"`. Left out, dx sends no key. |
+| `upload` | boolean | `true` | Upload local results to the cache. `false` only reads it. |
+
+dx reads the key from `DX_REMOTE_CACHE_KEY`, else from `~/.config/dx/remote-cache/<host>`. For `*.buildbuddy.io`, dx also reads `BUILDBUDDY_API_KEY` and `~/.config/buildbuddy/key`. Never put the key in `dx.toml`. `DX_REMOTE_CACHE=off` turns the cache off for one run.
 
 ## security.toml
 

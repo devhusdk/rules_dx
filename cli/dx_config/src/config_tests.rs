@@ -114,3 +114,47 @@ fn coverage_minimums_parse_and_stay_within_a_percent() {
         message("schema_version = 1\n[coverage]\nminimum = 1").contains("unknown field `minimum`")
     );
 }
+
+#[test]
+fn the_cache_table_names_a_remote_cache_and_its_header() {
+    let config = parse(
+        "schema_version = 1\n[cache]\nremote = \"grpcs://remote.buildbuddy.io\"\nheader = \"x-buildbuddy-api-key\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        config.cache.remote.as_deref(),
+        Some("grpcs://remote.buildbuddy.io")
+    );
+    assert_eq!(config.cache.header.as_deref(), Some("x-buildbuddy-api-key"));
+    assert!(config.cache.upload);
+    assert!(
+        !parse("schema_version = 1\n[cache]\nremote = \"grpc://c:9092\"\nupload = false\n")
+            .unwrap()
+            .cache
+            .upload
+    );
+    assert_eq!(parse("schema_version = 1").unwrap().cache.remote, None);
+}
+
+#[test]
+fn a_cache_url_with_credentials_or_an_odd_scheme_is_an_error() {
+    assert!(
+        message("schema_version = 1\n[cache]\nremote = \"grpcs://user:key@cache.example.com\"\n")
+            .contains("hold no credentials")
+    );
+    assert!(
+        message("schema_version = 1\n[cache]\nremote = \"cache.example.com\"\n")
+            .contains("must start with grpc://")
+    );
+    assert!(
+        message("schema_version = 1\n[cache]\nremote = \"grpcs://c\"\nheader = \"x key\"\n")
+            .contains("HTTP header name")
+    );
+    assert!(
+        message("schema_version = 1\n[cache]\nheader = \"x-key\"\n")
+            .contains("needs [cache] remote")
+    );
+    assert!(
+        message("schema_version = 1\n[cache]\nkey = \"secret\"\n").contains("unknown field `key`")
+    );
+}

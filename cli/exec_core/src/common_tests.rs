@@ -187,7 +187,7 @@ fn actions_line_formats_action_counts() {
     print_actions(OutputMode::Text { quiet: false }, &tally, &mut err);
     assert_eq!(
         String::from_utf8(err).expect("utf8"),
-        "dx: 20 actions, 6 executed, 14 cached\n"
+        "dx: 20 actions, 6 executed, 14 cached (8 local, 2 disk, 4 remote)\n"
     );
 }
 

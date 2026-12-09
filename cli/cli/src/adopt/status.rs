@@ -15,6 +15,7 @@ use super::init_files;
 use super::init_files::Drift;
 use super::operational;
 use super::status_tools;
+use crate::exec::remote_cache;
 use alloc::collections::BTreeSet;
 use dx_adopt::FileSnapshot;
 use dx_adopt::Ownership;
@@ -24,6 +25,7 @@ use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
 use dx_plan::slots;
+use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV};
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
 use std::fs;
@@ -369,6 +371,89 @@ fn share_check(
     })
 }
 
+fn remote_cache_check(
+    workspace: &Path,
+    env_get: &dyn Fn(&str) -> Option<String>,
+    reachable: &dyn Fn(&RemoteState) -> bool,
+) -> dx_adopt::StatusCheck {
+    let check = |status: &str, detail: String, hint: String| dx_adopt::StatusCheck {
+        detail,
+        hint,
+        name: "remote_cache".to_owned(),
+        status: status.to_owned(),
+    };
+    let Some(cache) = remote_cache::configured(workspace) else {
+        return check(
+            "ok",
+            "dx.toml names no remote cache".to_owned(),
+            "add [cache] remote to dx.toml to share build outputs across checkouts and machines"
+                .to_owned(),
+        );
+    };
+    let Some(state) = RemoteState::resolve(cache, env_get, &|path| fs::read_to_string(path).ok())
+    else {
+        return check(
+            "warn",
+            "dx.toml [cache] remote has no host".to_owned(),
+            "fix [cache] remote in dx.toml".to_owned(),
+        );
+    };
+    let url = state.cache.url.clone();
+    let credential = match &state.status {
+        RemoteStatus::TurnedOff => {
+            return check(
+                "warn",
+                format!("{url} is off: {SWITCH_ENV}=off"),
+                format!("unset {SWITCH_ENV}"),
+            );
+        }
+        RemoteStatus::MissingKey(_) => {
+            let message = state.gap().unwrap_or_default();
+            let (detail, hint) = message.split_once("; ").unwrap_or((&message, ""));
+            return check("warn", detail.to_owned(), hint.to_owned());
+        }
+        RemoteStatus::Active(Credential::Env(name)) => format!("key from {name}"),
+        RemoteStatus::Active(Credential::File(path)) => format!("key from {}", path.display()),
+        RemoteStatus::Active(Credential::NotNeeded) => "no key needed".to_owned(),
+    };
+    let hits = remote_cache::last_run(workspace).map_or_else(
+        || "no run recorded yet".to_owned(),
+        |run| {
+            let percent = run
+                .remote
+                .saturating_mul(100)
+                .checked_div(run.actions())
+                .unwrap_or(0);
+            format!(
+                "last run: {} of {} actions from the remote cache ({percent}%)",
+                run.remote,
+                run.actions()
+            )
+        },
+    );
+    if reachable(&state) {
+        let hint = if dx_process::rc::current().rc_names_other_remote_cache("build", &[]) {
+            "your rc files set another --remote_cache, so builds use that cache instead"
+        } else {
+            "dx turns the remote cache on for every build"
+        };
+        check(
+            "ok",
+            format!("{url} reachable; {credential}; {hits}"),
+            hint.to_owned(),
+        )
+    } else {
+        check(
+            "warn",
+            format!("{url} unreachable; {credential}; {hits}"),
+            format!(
+                "check the network path to {}:{}; builds run locally until it answers",
+                state.host, state.port
+            ),
+        )
+    }
+}
+
 fn emit_status_json(
     invocation: &Invocation,
     checks: &[dx_adopt::StatusCheck],
@@ -532,6 +617,10 @@ pub(crate) fn execute_status(
     if let Some(check) = share_check(workspace, &env_get) {
         checks.push(check);
     }
+    let cache_dir = dx_process::rc::user_cache_dir(&env_get);
+    checks.push(remote_cache_check(workspace, &env_get, &|state| {
+        state.reachable(cache_dir.as_deref())
+    }));
     if invocation.output == OutputMode::Json {
         return emit_status_json(invocation, &checks, &bound, &records, &owned, out, err);
     }
@@ -613,6 +702,83 @@ mod tests {
         );
         assert!(check.detail.contains("feature/a"), "{}", check.detail);
         assert!(lease_check(scratch.path()).is_none());
+    }
+
+    #[test]
+    fn remote_cache_check_reports_the_key_reach_and_last_hit_rate_without_the_key() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-status-remote-").unwrap();
+        let root = scratch.path();
+        let none = remote_cache_check(root, &|_| None, &|_| true);
+        assert_eq!(
+            (none.name.as_str(), none.status.as_str()),
+            ("remote_cache", "ok")
+        );
+        assert!(none.detail.contains("no remote cache"), "{}", none.detail);
+        fs::write(
+            root.join("dx.toml"),
+            "schema_version = 1\n[cache]\nremote = \"grpcs://remote.buildbuddy.io\"\nheader = \"x-buildbuddy-api-key\"\n",
+        )
+        .expect("dx.toml");
+        let config = root.join("config");
+        let env = |name: &str| (name == "XDG_CONFIG_HOME").then(|| config.display().to_string());
+        let key = config
+            .join("dx")
+            .join("remote-cache")
+            .join("remote.buildbuddy.io");
+        let missing = remote_cache_check(root, &env, &|_| true);
+        assert_eq!(missing.status, "warn");
+        assert!(
+            missing.detail.contains("no key found"),
+            "{}",
+            missing.detail
+        );
+        assert!(
+            missing.hint.contains("DX_REMOTE_CACHE_KEY"),
+            "{}",
+            missing.hint
+        );
+        assert!(
+            missing.hint.contains(&key.display().to_string()),
+            "{}",
+            missing.hint
+        );
+        fs::create_dir_all(key.parent().expect("parent")).expect("mkdir");
+        fs::write(&key, "s3cr3t-value\n").expect("key");
+        let fresh = remote_cache_check(root, &env, &|_| true);
+        assert_eq!(fresh.status, "ok");
+        assert!(
+            fresh.detail.contains("no run recorded yet"),
+            "{}",
+            fresh.detail
+        );
+        let tally = crate::ActionTally::default();
+        tally.record(&dx_output::lifecycle::ActionCounts {
+            executed: 6,
+            local: 1,
+            remote: 3,
+            ..dx_output::lifecycle::ActionCounts::default()
+        });
+        remote_cache::record_last_run(root, &tally);
+        let ok = remote_cache_check(root, &env, &|_| true);
+        assert_eq!(ok.status, "ok");
+        for part in [
+            "grpcs://remote.buildbuddy.io reachable",
+            &format!("key from {}", key.display()),
+            "3 of 10 actions from the remote cache (30%)",
+        ] {
+            assert!(ok.detail.contains(part), "{part}: {}", ok.detail);
+        }
+        let down = remote_cache_check(root, &env, &|_| false);
+        assert_eq!(down.status, "warn");
+        assert!(down.detail.contains("unreachable"), "{}", down.detail);
+        assert!(
+            down.hint.contains("remote.buildbuddy.io:443"),
+            "{}",
+            down.hint
+        );
+        for check in [missing, fresh, ok, down] {
+            assert!(!check.detail.contains("s3cr3t") && !check.hint.contains("s3cr3t"));
+        }
     }
 
     #[test]

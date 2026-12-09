@@ -12,6 +12,8 @@ pub struct DxConfig {
     #[serde(default)]
     pub affected: AffectedConfig,
     #[serde(default)]
+    pub cache: CacheConfig,
+    #[serde(default)]
     pub check: CheckConfig,
     #[serde(default)]
     pub coverage: CoverageConfig,
@@ -42,6 +44,59 @@ pub struct CoverageConfig {
 pub struct LargeFiles {
     #[serde(default)]
     pub allow: Vec<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CacheConfig {
+    #[serde(default)]
+    pub header: Option<String>,
+    #[serde(default)]
+    pub remote: Option<String>,
+    #[serde(default = "uploads_by_default")]
+    pub upload: bool,
+}
+
+impl Default for CacheConfig {
+    fn default() -> Self {
+        Self {
+            header: None,
+            remote: None,
+            upload: true,
+        }
+    }
+}
+
+const fn uploads_by_default() -> bool {
+    true
+}
+
+const REMOTE_SCHEMES: [&str; 4] = ["grpc://", "grpcs://", "http://", "https://"];
+
+fn cache_problem(cache: &CacheConfig) -> Option<String> {
+    if let Some(remote) = cache.remote.as_deref() {
+        let rest = REMOTE_SCHEMES
+            .iter()
+            .find_map(|scheme| remote.strip_prefix(scheme));
+        let Some(rest) = rest else {
+            return Some(format!(
+                "[cache] remote = \"{remote}\" must start with grpc://, grpcs://, http:// or https://"
+            ));
+        };
+        let host = rest.split('/').next().unwrap_or_default();
+        if host.is_empty() || host.contains('@') || rest.chars().any(char::is_whitespace) {
+            return Some(format!(
+                "[cache] remote = \"{remote}\" must name a host and hold no credentials; put the key in DX_REMOTE_CACHE_KEY"
+            ));
+        }
+    } else if cache.header.is_some() {
+        return Some("[cache] header needs [cache] remote".to_owned());
+    }
+    let header = cache.header.as_deref()?;
+    let token = |ch: char| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_';
+    (header.is_empty() || !header.chars().all(token)).then(|| {
+        format!("[cache] header = \"{header}\" must be an HTTP header name, such as x-buildbuddy-api-key")
+    })
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
@@ -159,6 +214,9 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
                 message: format!("[coverage] {key} = {over} is not a whole percent from 0 to 100"),
             });
         }
+    }
+    if let Some(message) = cache_problem(&config.cache) {
+        return Err(LoadProblem::Invalid { message });
     }
     for pattern in &config.scope.exclude {
         if !conventions::is_valid_pattern(pattern) {

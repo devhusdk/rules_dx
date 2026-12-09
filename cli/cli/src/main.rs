@@ -12,6 +12,7 @@ use dx_cli::exec::AUDIT_TODAY_ENV;
 use dx_cli::exec::EDIT_COMMIT_JSON_ENV;
 use dx_cli::exec::first_run;
 use dx_cli::exec::preset_sync;
+use dx_cli::exec::remote_cache;
 use dx_cli::portable_git;
 use dx_cli::startup;
 use dx_cli::{ActionTally, Env, execute, print_actions};
@@ -561,7 +562,11 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     let cwd = current_dir_or_fail(invocation)?;
     let workspace = resolve_workspace(invocation, &cwd)?;
     let env_get = |name: &str| env::var(name).ok();
-    dx_process::rc::configure_real_in(&workspace, slots::slot_lane(&workspace, &env_get));
+    dx_process::rc::configure_real_in(
+        &workspace,
+        slots::slot_lane(&workspace, &env_get),
+        remote_cache::configured(&workspace),
+    );
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
             &format!("dx: {message}"),
@@ -620,6 +625,12 @@ fn run() -> i32 {
     let mut out = stdout.lock();
     let mut err = io::stderr();
     let mut pending = report_reaped(&invocation, &reaped, &mut err);
+    remote_cache::warn_if_off(
+        &invocation,
+        dx_process::rc::current(),
+        &mut pending,
+        &mut err,
+    );
     let gate = build_gate(&invocation, &workspace, &env_get);
     let slot = match gate.as_ref().map_or(Ok(None), |gate| {
         gate.hold(invocation.command, &mut err, &mut pending)
@@ -672,6 +683,7 @@ fn run() -> i32 {
         },
     );
     print_actions(invocation.output, &actions, &mut err);
+    remote_cache::record_last_run(&workspace, &actions);
     remove_run_dir(temp_dir);
     code
 }

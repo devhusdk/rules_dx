@@ -234,7 +234,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 20] = [
+const RESOURCE_FLAGS: [Flag; 21] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -300,8 +300,12 @@ const RESOURCE_FLAGS: [Flag; 20] = [
         "Cap the memory of all persistent workers together at 4 GB.",
     ),
     (
-        "build --experimental_worker_multiplex_sandboxing",
-        "Run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.",
+        "build:linux --experimental_worker_multiplex_sandboxing",
+        "On Linux, run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.",
+    ),
+    (
+        "build:macos --experimental_worker_multiplex_sandboxing",
+        "On macOS, run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.",
     ),
     (
         "build --worker_max_instances=JavacCheck=2",
@@ -739,8 +743,15 @@ mod tests {
     fn sandboxed_javac_shares_one_multiplex_worker() {
         assert!(
             rendered_flag_lines(&render("my_dx"))
-                .contains("build --experimental_worker_multiplex_sandboxing")
+                .contains("build:linux --experimental_worker_multiplex_sandboxing")
         );
+    }
+
+    #[test]
+    fn windows_javac_workers_are_never_multiplex_sandboxed() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        assert!(!flags.contains("build --experimental_worker_multiplex_sandboxing"));
+        assert!(!flags.contains("build:windows --experimental_worker_multiplex_sandboxing"));
     }
 
     #[test]

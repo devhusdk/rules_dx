@@ -1,6 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":source_directory_headers_test.bzl", "source_directory_headers_test")
 
 exports_files([
     "dx_cc_extension.patch",
@@ -11,16 +10,12 @@ exports_files([
     "pins.patch",
     "reproducible_extensions.patch",
     "rules_dx_hosts.patch",
-    "source_directory_headers.patch",
 ])
-
-source_directory_headers_test(name = "source_directory_headers_test")
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "source_directory_headers_test.bzl",
     ],
     tags = ["corpus"],
 )

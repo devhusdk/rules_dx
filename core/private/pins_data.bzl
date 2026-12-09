@@ -1212,12 +1212,12 @@ ARCHIVES = {
         "version": "3.6.3",
     },
     "dx_windows_support": {
-        "sha256": "98fa582e4cce11509c78f760e8ac74abf755872b3ba90dd25427024d2e53a890",
-        "strip_prefix": "windows_support-0.4.1",
+        "sha256": "9930fedd440ce0ca99316034cefb3a90f06c36ba03b4e10861fcbfd6209b829d",
+        "strip_prefix": "windows_support-0.5.0",
         "urls": [
-            "https://github.com/hermeticbuild/windows_support/releases/download/v0.4.1/windows_support-v0.4.1.tar.gz",
+            "https://github.com/hermeticbuild/windows_support/releases/download/v0.5.0/windows_support-v0.5.0.tar.gz",
         ],
-        "version": "0.4.1",
+        "version": "0.5.0",
     },
     "erlang_app_thoas": {
         "sha256": "9187a4a283a4cdb0640d9ab84575e2cbe47fe68366fd47ea4a8a983def415207",

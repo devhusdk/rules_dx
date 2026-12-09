@@ -1,6 +1,6 @@
 """Android SDK, NDK and packaging pin and selection coverage."""
 
-load("//android/private/packaging:defs.bzl", "abi_transition_settings")
+load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_manifest_text")
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "abis_for", "app_id_errors", "manifest_lib_name", "sdk_request_errors")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
@@ -73,6 +73,11 @@ def _packaging_checks():
     checks.append(expect_true(
         "manifest errors app id api version and activity",
         len(android_apk_manifest_errors("app", 29, 0, "")) == 4,
+    ))
+    checks.append(expect_contains(
+        "manifest escapes a hostile version name",
+        apk_manifest_text("com.example.app", "android.app.NativeActivity", 31, "app", [], 1, "1.0 \"beta\" <R&D>"),
+        "android:versionName=\"1.0 &quot;beta&quot; &lt;R&amp;D&gt;\">",
     ))
     checks.append(expect_equal("default sign errors", android_release_sign_errors(["v1", "v2", "v3"], 0), []))
     checks.append(expect_equal("min sdk sign errors", android_release_sign_errors(["v2"], 31), []))

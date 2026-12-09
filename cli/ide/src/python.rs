@@ -124,7 +124,6 @@ fn link_entries(site: &Path, target: &Path) -> Result<(), DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn locked_labels_skip_the_workspace_projects() {

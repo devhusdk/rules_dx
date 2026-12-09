@@ -165,7 +165,6 @@ pub(crate) fn build_index(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn external_tools_resolve_under_the_execution_root() {

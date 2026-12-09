@@ -297,7 +297,6 @@ pub fn warn(message: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     const DAY: Duration = Duration::from_hours(24);
 

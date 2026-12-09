@@ -1529,6 +1529,7 @@ dx_pins.archive(
         "//patches/rules_cuda:reproducible_component.patch",
         "//patches/rules_cuda:toolchain_type_alias.patch",
         "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
+        "//patches/rules_cuda:dlink_external_includes.patch",
     ],
     pins = "//cuda:pins.json",
 )

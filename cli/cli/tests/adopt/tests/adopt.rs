@@ -242,7 +242,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     let generated = || {
         let mut files = BTreeMap::new();
         tree(&dot_dx, &root, &mut files);
-        files.retain(|path, _| !path.starts_with(".dx/local") && path != Path::new(".dx/pins"));
+        files.retain(|path, _| !path.starts_with(".dx/local"));
         files
     };
     let before = generated();
@@ -253,9 +253,6 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     );
     for entry in fs::read_dir(&dot_dx).expect("read .dx") {
         let path = entry.expect("entry").path();
-        if path.file_name().is_some_and(|name| name == "pins") {
-            continue;
-        }
         if path.is_dir() {
             fs::remove_dir_all(&path).expect("remove dir");
         } else {

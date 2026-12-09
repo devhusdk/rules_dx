@@ -46,6 +46,10 @@ rule "terraform_module_pinned_source" {
   enabled = true
 }
 
+rule "terraform_module_shallow_clone" {
+  enabled = true
+}
+
 rule "terraform_module_version" {
   enabled = true
   exact   = true
@@ -76,5 +80,9 @@ rule "terraform_unused_declarations" {
 }
 
 rule "terraform_unused_required_providers" {
+  enabled = true
+}
+
+rule "terraform_workspace_remote" {
   enabled = true
 }

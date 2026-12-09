@@ -1,0 +1,11 @@
+Upstream: none (not filed yet: the options bzl_library depends on the capabilities bzl_library instead of its unexported .bzl file)
+--- a/src/main/starlark/core/options/BUILD.bazel
++++ b/src/main/starlark/core/options/BUILD.bazel
+@@ -19,6 +19,6 @@
+     srcs = glob(["*.bzl"]),
+     visibility = ["//visibility:public"],
+     deps = [
+-        "@com_github_jetbrains_kotlin//:capabilities.bzl",
++        "@com_github_jetbrains_kotlin//:capabilities",
+     ],
+ )

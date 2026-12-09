@@ -1,0 +1,12 @@
+Upstream: none (not filed yet: the interpreter repository exports its Python binary)
+--- a/py/private/interpreter/repository.bzl
++++ b/py/private/interpreter/repository.bzl
+@@ -222,6 +222,8 @@
+ 
+ package(default_visibility = ["//visibility:public"])
+ 
++exports_files(["{python_bin}"])
++
+ # --- Optional interpreter features ---
+ 
+ {feature_targets}

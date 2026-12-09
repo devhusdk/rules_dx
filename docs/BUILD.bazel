@@ -6,12 +6,21 @@ load("//tools/docs/quality_configs:quality_configs.bzl", "quality_configs_docs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
+    "README.md",
+    "adopting-existing-bazel.md",
+    "adopting-without-bazel.md",
+    "bazel-for-dx-users.md",
     "cli/commands/README.md",
+    "cli/commands/audit-update.md",
     "cli/commands/config.md",
+    "cli/commands/deploy.md",
     "cli/commands/generate.md",
     "cli/commands/init.md",
     "cli/commands/quality.md",
+    "cli/commands/upgrade.md",
+    "github-ci.md",
     "own-cc-toolchain.md",
+    "proxy-and-ca.md",
     "tutorial.md",
 ])
 

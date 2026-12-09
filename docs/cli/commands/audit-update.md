@@ -61,7 +61,7 @@ dx license  [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--fr
 | `--build-slots-wait <duration>` | Gives up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Passes one Bazel startup option. Repeatable. |
 
-Bazel options after `--` do not apply.
+`dx security` passes options after `--` to the [container image](#container-images) build. `dx license` takes none and exits `2` with them.
 
 ### Scopes
 
@@ -332,7 +332,7 @@ dx update --apply <set:package>
 | `-o`, `--output text\|json` | Sets the output format. JSON streams events while the command runs. |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--build-slots`, `--build-slots-wait` | Global flags, as for `dx security`. |
 
-`--report` and Bazel options after `--` do not apply.
+`--report` and options after `--` exit `2`.
 
 ### Selectors
 

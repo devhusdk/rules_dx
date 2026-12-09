@@ -70,6 +70,7 @@ dx_runner_attr_test(
 
 cc_library(
     name = "prefix",
+    srcs = ["prefix.cc"],
     hdrs = ["prefix.h"],
 )
 

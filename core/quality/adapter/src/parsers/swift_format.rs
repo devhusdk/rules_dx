@@ -1,5 +1,3 @@
-//! Parser for swift format output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, rewrite_format};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
 use crate::{ColumnEncoding, ToolSeverity};
@@ -16,11 +14,6 @@ const SYNTAX: Dialect = Dialect {
     tool: TOOL,
 };
 
-/// Parses swift format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_swift_format(
     stdout: &[u8],

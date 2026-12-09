@@ -1,5 +1,3 @@
-//! Parser for elvis output.
-
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 use super::common::{
@@ -12,11 +10,6 @@ const FAILED: &str = "Elvis: linting failed";
 
 const ERROR: &str = "Error: ";
 
-/// Parses elvis.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_elvis(
     stdout: &[u8],

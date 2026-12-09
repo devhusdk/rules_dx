@@ -39,79 +39,46 @@ pub(crate) const CRATES_INDEX: &str = "https://index.crates.io";
 pub(crate) const CRATES_DL: &str = "https://static.crates.io/crates";
 const CRATES_FETCH_LIMIT: u64 = 64 << 20;
 
-/// Why a crates deploy failed.
 #[non_exhaustive]
 #[derive(Debug)]
 pub(crate) enum CratesError {
-    /// The API compatibility check failed.
     ApiCheck(ApiCheckError),
-    /// The baseline could not be exported for the API check.
     BaselineExport(ApiCheckError),
-    /// A cargo command failed.
     CargoFailed {
-        /// The cargo command that failed.
         command: &'static str,
-        /// Exit status text.
         status: String,
-        /// Output lines from cargo.
         lines: Vec<String>,
     },
-    /// A crate file does not match its index checksum.
     ChecksumMismatch {
-        /// The crate file.
         file_name: String,
-        /// Checksum the index lists.
         expected: String,
-        /// Checksum of the file.
         got: String,
     },
-    /// Fetching the published crate failed.
     Fetch(ApiCheckError),
-    /// A crate archive holds a member that does not belong to it.
     ForeignMember {
-        /// The crate file.
         file_name: String,
-        /// The offending member.
         member: String,
-        /// Why the member is refused.
         reason: &'static str,
     },
-    /// A file is not a valid crate.
     InvalidCrate {
-        /// The crate file.
         file_name: String,
-        /// The read error.
         source: io::Error,
     },
-    /// A file operation failed.
     Io(PathIoError),
-    /// The manifest name differs from the target.
     NameMismatch {
-        /// Name found in the manifest.
         found: Option<String>,
-        /// Name the target expects.
         target: String,
     },
-    /// The crate has no manifest.
     NoManifest,
-    /// The registry does not list the version.
     NotPublished {
-        /// Crate name.
         name: String,
-        /// Release version.
         version: String,
     },
-    /// The crate paths could not be resolved.
     Paths(io::Error),
-    /// The deploy was refused with a message.
     Refused(String),
-    /// A child process failed.
     Run(RunError),
-    /// Staging failed.
     Stage(StageError),
-    /// The staged crate has no manifest.
     StagedNoManifest,
-    /// A temporary directory could not be made.
     TempDir(io::Error),
 }
 
@@ -224,23 +191,15 @@ impl Error for CratesError {
     }
 }
 
-/// Inputs of the crates API check.
 #[derive(Debug)]
 #[non_exhaustive]
 pub(crate) struct CratesApiCheck<'src> {
-    /// Baseline to compare against.
     pub api_baseline: &'src str,
-    /// API compatibility rule set.
     pub api_compat: &'src str,
-    /// Runfile path of cargo.
     pub cargo_rloc: &'src str,
-    /// Crate directory.
     pub crate_dir: &'src str,
-    /// Runfile path of rustc.
     pub rustc_rloc: &'src str,
-    /// Runfile path of rustdoc.
     pub rustdoc_rloc: &'src str,
-    /// Runfile path of cargo-semver-checks.
     pub semver_checks_rloc: &'src str,
 }
 

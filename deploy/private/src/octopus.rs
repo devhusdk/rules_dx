@@ -31,47 +31,29 @@ pub(crate) const OCTOPUS_GATE: OwnerGate = OwnerGate {
     approved: "OCTOPUS_PUBLISH_APPROVED",
 };
 
-/// Settings of one Octopus drop.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct OctopusDrop<'src> {
-    /// Release channel.
     pub channel: &'src str,
-    /// Name of the deployment.
     pub deploy_name: &'src str,
-    /// Environments to deploy to.
     pub deploy_to: &'src [String],
-    /// Octopus project name.
     pub project: &'src str,
-    /// Octopus server URL.
     pub server: &'src str,
-    /// Octopus space.
     pub space: &'src str,
-    /// Release version.
     pub version: &'src str,
 }
 
-/// Settings of one Octopus launch.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct OctopusLaunch<'src> {
-    /// Release channel.
     pub channel: &'src str,
-    /// Name of the deployment.
     pub deploy_name: &'src str,
-    /// Environments to deploy to.
     pub deploy_to: &'src [String],
-    /// Package file name.
     pub package: &'src str,
-    /// Runfile path of the package.
     pub package_rloc: &'src str,
-    /// Octopus project name.
     pub project: &'src str,
-    /// Space used when none is set.
     pub space_default: &'src str,
-    /// Server URL used when none is set.
     pub url_default: &'src str,
-    /// Release version.
     pub version: &'src str,
 }
 

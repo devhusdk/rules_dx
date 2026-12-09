@@ -1,5 +1,3 @@
-//! Parser for pkl output.
-
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
@@ -11,11 +9,6 @@ const TRAILER: &str = "An error occurred during formatting.";
 
 const EVAL_HEADER: &str = "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}";
 
-/// Parses pkl.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_pkl(
     stdout: &[u8],
@@ -118,11 +111,6 @@ fn split_location(message: &str) -> (&str, u64, u64) {
     }
 }
 
-/// Parses pkl eval.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_pkl_eval(
     stdout: &[u8],

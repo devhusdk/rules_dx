@@ -1,8 +1,5 @@
-//! Writes the scripts that put a tool on `PATH` under its own name.
-
 use std::path::Path;
 
-/// The directory under a scratch root that holds the path tool wrappers.
 pub const PATH_TOOLS_DIR: &str = "dx-path-tools";
 
 fn quote(text: &str) -> String {
@@ -54,13 +51,6 @@ fn windows_wrapper(
     Ok(out)
 }
 
-/// Writes the wrapper that runs the absolute `binary` with `args` first and `env` set, as `name` (`name.cmd` on Windows) in `dir`.
-///
-/// The wrapper clears `PATH`, so a launcher that needs an interpreter finds none it was not given.
-///
-/// # Errors
-///
-/// Returns an error when the wrapper cannot be written, or when a Windows wrapper would need a character `cmd` expands.
 #[inline]
 pub fn write_path_wrapper(
     dir: &Path,

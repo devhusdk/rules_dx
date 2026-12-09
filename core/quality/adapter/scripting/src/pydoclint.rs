@@ -1,5 +1,3 @@
-//! Parser for pydoclint output.
-
 use quality_finding::common::{FileFinding, ParseError, code_name, known_spelled, missing, point};
 use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
@@ -35,11 +33,6 @@ fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {
     Ok((number, rule, message.to_owned()))
 }
 
-/// Parses pydoclint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_pydoclint(
     stderr: &[u8],

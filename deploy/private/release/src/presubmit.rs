@@ -1,11 +1,8 @@
-//! Selects presubmit targets and flags for the host platform.
-
 struct Task {
     lists: Vec<(String, Vec<String>)>,
     platform: String,
 }
 
-/// Presubmit platform names that run on a host with this OS and architecture.
 #[must_use]
 #[inline]
 pub fn platforms_for(os: &str, arch: &str) -> &'static [&'static str] {
@@ -19,14 +16,12 @@ pub fn platforms_for(os: &str, arch: &str) -> &'static [&'static str] {
     }
 }
 
-/// Presubmit platform names that run on this host.
 #[must_use]
 #[inline]
 pub fn host_platforms() -> &'static [&'static str] {
     platforms_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
-/// Presubmit run, test and build targets for the host.
 #[must_use]
 #[inline]
 pub fn host_targets(presubmit: &str, host: &[&str]) -> Vec<(String, String)> {
@@ -54,7 +49,6 @@ pub fn host_targets(presubmit: &str, host: &[&str]) -> Vec<(String, String)> {
     pairs
 }
 
-/// Presubmit run flags for the host.
 #[must_use]
 #[inline]
 pub fn host_run_flags(presubmit: &str, host: &[&str]) -> Vec<String> {
@@ -70,7 +64,6 @@ pub fn host_run_flags(presubmit: &str, host: &[&str]) -> Vec<String> {
     flags
 }
 
-/// Presubmit build flags for the host builds of one target.
 #[must_use]
 #[inline]
 pub fn host_build_flags(presubmit: &str, host: &[&str], target: &str) -> Vec<String> {

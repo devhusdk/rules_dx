@@ -25,10 +25,8 @@ use std::time::Instant;
 
 const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
 #[cfg(unix)]
-/// The longest `sun_path` macOS takes, terminator included.
 const SOCKET_PATH_LIMIT: usize = 104;
 #[cfg(unix)]
-/// A plugin socket name under a temp dir, such as tflint's `plugin123456789`.
 const SOCKET_NAME: &str = "/plugin1234567890123";
 
 type TokenCase<'case> = (
@@ -441,7 +439,6 @@ fn each_fix_group_takes_only_the_batch_files_it_names() {
             command: command("upper"),
             files: vec!["a.toml".to_owned()],
         },
-        // `single` rejects a spawn that lists several files, so the batch is retried file by file.
         FixGroup {
             command: command("single"),
             files: vec!["b.toml".to_owned(), "c.toml".to_owned()],
@@ -1623,7 +1620,6 @@ fn verbatim_prefixes_are_dropped_but_unc_shares_keep_theirs() {
 #[cfg(unix)]
 #[test]
 fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
-    // A long exec temp dir is the macOS case: the scratch root under it leaves no room for a socket.
     let root = temp(&"long".repeat(30));
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);

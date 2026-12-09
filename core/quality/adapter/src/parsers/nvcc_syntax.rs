@@ -1,5 +1,3 @@
-//! Parser for nvcc syntax output.
-
 use super::clang_syntax::{diagnostic, include_entry, locate, split_rule};
 use super::common::{FileFinding, ParseError, finding, lines, require_findings};
 use crate::ToolSeverity;
@@ -53,11 +51,6 @@ fn is_noise(line: &str) -> bool {
             }))
 }
 
-/// Parses nvcc syntax.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_nvcc_syntax(
     stderr: &[u8],

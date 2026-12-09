@@ -63,7 +63,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let Some(cfg) = call.config else {
                     return Err(missing_base(tool_id));
                 };
-                // A replay reads the capture of the run that already extracted them.
                 if backend.replay.is_none() {
                     RealBackend::extract_scalafix_semanticdb(tool_id, tool, scratch)?;
                 }

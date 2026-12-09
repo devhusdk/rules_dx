@@ -1,13 +1,6 @@
-//! Parser for stylelint output.
-
 use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
 use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
-/// Parses stylelint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_stylelint(
     stdout: &[u8],

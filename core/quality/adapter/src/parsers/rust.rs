@@ -1,5 +1,3 @@
-//! Parser for rust output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name};
@@ -61,7 +59,6 @@ impl ClippySpan {
     }
 }
 
-/// rustc counts the final newline as a column, so end-of-file is reported one column past it.
 fn eof_aware(line: u64, column: u64, source_line: Option<&str>) -> TextPosition {
     let past_newline = source_line
         .map(|text| crate::column_width(text, ColumnEncoding::Scalars).saturating_add(2));
@@ -93,11 +90,6 @@ fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseEr
     }
 }
 
-/// Parses clippy.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_clippy(
     stderr: &[u8],
@@ -107,11 +99,6 @@ pub fn parse_clippy(
     parse_rust_diagnostics("clippy", stderr, code, files)
 }
 
-/// Parses rustc.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_rustc(
     stderr: &[u8],

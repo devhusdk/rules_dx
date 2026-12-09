@@ -1,5 +1,3 @@
-//! Parser for sqlfluff output.
-
 use alloc::collections::BTreeSet;
 
 use serde::Deserialize;
@@ -38,11 +36,6 @@ fn first_line(bytes: &[u8]) -> String {
         .to_owned()
 }
 
-/// Parses sqlfluff.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_sqlfluff(
     stdout: &[u8],

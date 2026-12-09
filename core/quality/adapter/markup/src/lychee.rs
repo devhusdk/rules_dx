@@ -1,5 +1,3 @@
-//! Parser for lychee output.
-
 use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
 };
@@ -7,11 +5,6 @@ use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "lychee";
 
-/// Parses lychee.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_lychee(
     stdout: &[u8],

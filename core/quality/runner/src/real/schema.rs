@@ -252,7 +252,6 @@ pub(super) fn check_buf_config(tool_id: &str, text: &str) -> Result<(), RunnerEr
     buf_preflight::check_config(text).map_err(|err| execution(tool_id, err))
 }
 
-/// The base image `buf breaking` compares against. A split run names it under the exec root, which the exec action expands where it runs.
 pub(super) fn breaking_image(
     tool_id: &str,
     tool: &super::RealTool,
@@ -453,7 +452,6 @@ fn import_path_copy(
     Ok(matching_import(workspace, &bytes, &candidates))
 }
 
-/// The staged copy of the import that has the checked file's name and bytes, preferring the one whose path the file's workspace path ends with.
 pub(super) fn matching_import(
     workspace: &str,
     bytes: &[u8],

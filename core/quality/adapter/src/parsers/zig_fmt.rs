@@ -1,15 +1,8 @@
-//! Parser for zig fmt output.
-
 use super::common::{FileFinding, ParseError, Spelling, code_name, listed_paths};
 use super::zig_ast_check::zig_errors;
 
 const TOOL: &str = "zig_fmt";
 
-/// Parses zig fmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_zig_fmt(
     stdout: &[u8],

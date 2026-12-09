@@ -1,65 +1,30 @@
-//! Helpers shared by the parsers.
-
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const DEV_NULL: &str = "/dev/null";
 
-/// A finding with the file it was reported for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFinding {
-    /// The reported file.
     pub file: String,
-    /// The finding.
     pub finding: Finding,
 }
 
-/// A tool report that could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ParseError {
-    /// The analysis was incomplete.
     #[error("{tool} analysis was incomplete: {detail}")]
-    Incomplete {
-        /// What went wrong.
-        detail: String,
-        /// The tool id.
-        tool: &'static str,
-    },
-    /// The report is not valid JSON.
+    Incomplete { detail: String, tool: &'static str },
     #[error("{tool} output is not the pinned JSON grammar: {detail}")]
-    Json {
-        /// What went wrong.
-        detail: String,
-        /// The tool id.
-        tool: &'static str,
-    },
-    /// The report is outside the pinned grammar.
+    Json { detail: String, tool: &'static str },
     #[error("{tool} output is outside the pinned grammar: {detail}")]
-    Shape {
-        /// What went wrong.
-        detail: String,
-        /// The tool id.
-        tool: &'static str,
-    },
-    /// A file was not among the checked files.
+    Shape { detail: String, tool: &'static str },
     #[error("{tool} reported an unchecked file: {path}")]
-    UnknownFile {
-        /// The unchecked path.
-        path: String,
-        /// The tool id.
-        tool: &'static str,
-    },
-    /// The vale config is unusable.
+    UnknownFile { path: String, tool: &'static str },
     #[error("vale needs a usable config: {detail}")]
-    ValeConfig {
-        /// What went wrong.
-        detail: String,
-    },
+    ValeConfig { detail: String },
 }
 
 impl ParseError {
-    /// Shape error for `tool` with `detail`.
     #[inline]
     pub fn shape<Detail>(tool: &'static str, detail: Detail) -> Self
     where
@@ -72,16 +37,11 @@ impl ParseError {
     }
 }
 
-/// Which exit codes a diff tool may use.
 #[derive(Debug, Clone, Copy)]
 pub enum DiffExit {
-    /// Any non-zero exit.
     NonZero,
-    /// Exit one.
     One,
-    /// Exit zero.
     Zero,
-    /// Exit zero or one.
     ZeroOrOne,
 }
 
@@ -96,17 +56,13 @@ impl DiffExit {
     }
 }
 
-/// How listed paths are matched to the checked files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Spelling<'input> {
-    /// Paths relative to this directory.
     Below(&'input Path),
-    /// Paths spelled exactly as given.
     Exact,
 }
 
-/// Whether two Windows paths name the same file, ignoring drive letter case and slash style.
 #[must_use]
 #[inline]
 pub fn same_drive_path(first_path: &str, second_path: &str) -> bool {
@@ -135,11 +91,6 @@ pub fn same_drive_path(first_path: &str, second_path: &str) -> bool {
     }
 }
 
-/// File in `files` that names the same path as `path`.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when no file in `files` matches `path`.
 #[inline]
 pub fn known<'input>(
     tool: &'static str,
@@ -156,11 +107,6 @@ pub fn known<'input>(
         })
 }
 
-/// The listed file that `path`, taken relative to `cwd`, names.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when `path` names no listed file.
 #[inline]
 pub fn known_relative<'input>(
     tool: &'static str,
@@ -186,11 +132,6 @@ pub fn known_relative<'input>(
         })
 }
 
-/// File in `files` whose POSIX spelling equals `path`'s.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when no file in `files` matches `path`.
 #[inline]
 pub fn known_spelled<'input>(
     tool: &'static str,
@@ -208,11 +149,6 @@ pub fn known_spelled<'input>(
         })
 }
 
-/// File in `files` matching `path` the way the host spells paths.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when no file in `files` matches `path`.
 #[inline]
 pub fn known_native<'input>(
     tool: &'static str,
@@ -226,11 +162,6 @@ pub fn known_native<'input>(
     }
 }
 
-/// The listed file that `path` names once `.` and `..` parts are resolved lexically.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when `path` escapes its root or names no listed file.
 #[inline]
 pub fn known_lexical<'input>(
     tool: &'static str,
@@ -260,11 +191,6 @@ pub fn known_lexical<'input>(
         })
 }
 
-/// Non-empty trimmed lines of `raw`.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when `raw` is not UTF-8.
 #[inline]
 pub fn lines<'input>(
     tool: &'static str,
@@ -277,11 +203,6 @@ pub fn lines<'input>(
         .collect())
 }
 
-/// Known file that prefixes `line`, and the text after its colon.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when `line` does not start with a known file.
 #[inline]
 pub fn located<'input>(
     tool: &'static str,
@@ -305,7 +226,6 @@ pub fn located<'input>(
     })
 }
 
-/// Longest file in `files` followed by a colon at the start of `line`.
 #[must_use]
 #[inline]
 pub fn prefixed<'input>(
@@ -329,7 +249,6 @@ pub fn prefixed<'input>(
         .max_by_key(|pair| pair.0.len())
 }
 
-/// Row and column from `row<sep>column` text.
 #[must_use]
 #[inline]
 pub fn row_col(text: &str, sep: char) -> Option<(u64, u64)> {
@@ -337,7 +256,6 @@ pub fn row_col(text: &str, sep: char) -> Option<(u64, u64)> {
     Some((row.trim().parse().ok()?, col.trim().parse().ok()?))
 }
 
-/// Path, row and column from `path:row:column` text.
 #[must_use]
 #[inline]
 pub fn path_row_col(text: &str) -> Option<(&str, u64, u64)> {
@@ -349,11 +267,6 @@ pub fn path_row_col(text: &str) -> Option<(&str, u64, u64)> {
     Some((path, row.trim().parse().ok()?, col.trim().parse().ok()?))
 }
 
-/// Line, column and message from `line:column:message` text.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when the line, column or message is missing or malformed.
 #[inline]
 pub fn columned<'input>(
     tool: &'static str,
@@ -370,11 +283,6 @@ pub fn columned<'input>(
     Ok((line_no, column, tail))
 }
 
-/// The number in `text`, the part of `line` that holds `what`.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when `text` is missing or not a number.
 #[inline]
 pub fn numbered(
     tool: &'static str,
@@ -388,7 +296,6 @@ pub fn numbered(
         .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))
 }
 
-/// Finding with no end, suggestions or related spans.
 #[must_use]
 #[inline]
 pub fn finding(
@@ -416,11 +323,6 @@ pub fn finding(
     }
 }
 
-/// Error when a non-zero exit reported no findings.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when a non-zero exit reported no findings.
 #[inline]
 pub fn require_findings(
     tool: &'static str,
@@ -436,28 +338,24 @@ pub fn require_findings(
     Ok(())
 }
 
-/// Start position with no end.
 #[must_use]
 #[inline]
 pub fn point(line: u64, column: u64) -> (TextPosition, Option<TextPosition>) {
     (TextPosition { column, line }, None)
 }
 
-/// Shape error for a line that lacks `what`.
 #[must_use]
 #[inline]
 pub fn missing(tool: &'static str, what: &str, line: &str) -> ParseError {
     ParseError::shape(tool, format!("malformed {what}: {line}"))
 }
 
-/// Exit code as text, or `signal` when there is none.
 #[must_use]
 #[inline]
 pub fn code_name(code: Option<i32>) -> String {
     code.map_or_else(|| "signal".to_owned(), |code| code.to_string())
 }
 
-/// Paths of the files a unified diff changes.
 #[must_use]
 #[inline]
 pub fn diff_paths(text: &str) -> Vec<String> {
@@ -492,7 +390,6 @@ pub fn diff_paths(text: &str) -> Vec<String> {
     paths
 }
 
-/// Old and new line counts from a unified diff hunk header.
 #[must_use]
 #[inline]
 pub fn hunk_counts(line: &str) -> Option<(usize, usize)> {
@@ -630,11 +527,6 @@ fn rubocop_offense(
     })
 }
 
-/// Findings from rubocop-style JSON output.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when a cop crashed or the output does not have the expected shape.
 #[inline]
 pub fn rubocop_json(
     tool: &'static str,
@@ -707,7 +599,6 @@ pub fn rubocop_json(
     Ok(findings)
 }
 
-/// Rubocop crash.
 #[inline]
 #[must_use]
 pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
@@ -733,11 +624,6 @@ fn rubocop_error_summary(line: &str) -> bool {
         && matches!(rest, "error occurred:" | "errors occurred:")
 }
 
-/// One finding per file a formatter's diff output names.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when the exit code does not match the diff, or the diff names an unknown file.
 #[inline]
 pub fn diff_format(
     tool: &'static str,
@@ -766,11 +652,6 @@ pub fn diff_format(
     unformatted(tool, files, &paths)
 }
 
-/// One finding per file a formatter lists as unformatted.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when a non-zero exit lists no paths, or a listed path is unknown.
 #[inline]
 pub fn listed_paths(
     tool: &'static str,
@@ -812,11 +693,6 @@ pub fn listed_paths(
     Ok(findings)
 }
 
-/// Finding when a formatter's output differs from its input.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when the exit is not 0, or the output is empty for a non-empty input.
 #[inline]
 pub fn rewrite_format(
     tool: &'static str,
@@ -842,11 +718,6 @@ pub fn rewrite_format(
     Ok(vec![unformatted_at(tool, file, 1, 1, encoding)])
 }
 
-/// `bytes` as UTF-8 text.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] when `bytes` is not UTF-8.
 #[inline]
 pub fn as_text<'input>(tool: &'static str, bytes: &'input [u8]) -> Result<&'input str, ParseError> {
     core::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
@@ -874,7 +745,6 @@ fn unformatted(
         .collect()
 }
 
-/// Unformatted-file finding at `line` and `column`.
 #[must_use]
 #[inline]
 pub fn unformatted_at(
@@ -895,7 +765,6 @@ pub fn unformatted_at(
     )
 }
 
-/// Removes ANSI escape sequences from a line.
 #[must_use]
 #[inline]
 pub fn strip_ansi(line: &str) -> String {

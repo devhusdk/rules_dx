@@ -1,5 +1,3 @@
-//! Parser for csharpier output.
-
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known, row_col, unformatted_at,
 };
@@ -10,11 +8,6 @@ const TOOL: &str = "csharpier";
 const UNFORMATTED: &str = " - Was not formatted.";
 const SYNTAX: &str = " - Was not formatted due to syntax errors.";
 
-/// Parses csharpier.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_csharpier(
     stderr: &[u8],

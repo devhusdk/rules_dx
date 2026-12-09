@@ -1,5 +1,3 @@
-//! Release matrix cells: qualification records and their verification.
-
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::error::Error as StdError;
 use core::fmt;
@@ -15,7 +13,6 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::import_allowed;
 use serde::{Deserialize, Serialize};
 
-/// Check names every cell record lists, in order.
 const CHECKS: [&str; 12] = [
     "format",
     "digest",
@@ -37,7 +34,6 @@ const CONSUMER_CONFIG_BUILD: &str = "alias(
 )
 ";
 const CONSUMER_DIR: &str = "consumer";
-/// Template files copied into the consumer workspace, as source and destination.
 pub const CONSUMER_FILES: [(&str, &str); 2] = [
     ("consumer.BUILD.bazel", "BUILD.bazel"),
     ("lib.rs", "src/lib.rs"),
@@ -49,80 +45,55 @@ const INSTALL_DIR: &str = "dx install \u{e9} \u{fc}";
 const MACHINES: [&str; 2] = ["x86_64", "aarch64"];
 const MATRIX_SCHEMA: &str = "release-matrix/v1";
 const MOVED_DIR: &str = "moved \u{fc}";
-/// Usage line for the `qualify` subcommand.
 pub const QUALIFY_USAGE: &str = "qualify --matrix <release_matrix.json> --cell <name> --archive <path> --rebuild <path> --work <dir> --sha <commit> --version <version> --workflow-ref <ref> --workflow-sha <commit> --run-id <id> --job <name> --out <record.json> [--consumer <template dir> --checkout <rules_dx dir> [--accept-licenses <id,id>]] [--symbols <zip> --symbols-rebuild <zip>]";
 const OSES: [&str; 3] = ["linux", "macos", "windows"];
 const RENAME_ATTEMPTS: u32 = 8;
 const RENAME_BACKOFF: Duration = Duration::from_millis(100);
-/// Schema tag of a cell record.
 pub const RECORD_SCHEMA: &str = "release-cell/v1";
 const STDOUT_HEAD: usize = 3000;
 const STDOUT_TAIL: usize = 1000;
-/// Usage line for the `verify` subcommand.
 pub const VERIFY_USAGE: &str = "verify --matrix <release_matrix.json> --records <dir> --archives <dir> --sha <commit> --version <version> --workflow-ref <ref>";
-/// Usage line for the `version` subcommand.
 pub const VERSION_USAGE: &str = "version --exe <path>";
 const WINDOWS_BAZELRC: &str = "startup --output_user_root=C:/bz
 startup --windows_enable_symlinks
 ";
 
-/// Facts about the archive a cell produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct ArchiveFacts {
-    /// Size in bytes.
     pub bytes: u64,
-    /// File name.
     pub name: String,
-    /// Hex SHA-256 digest.
     pub sha256: String,
 }
 
-/// Facts about the shipped binary.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct BinaryFacts {
-    /// Target ABI name.
     pub abi: String,
-    /// Size in bytes.
     pub bytes: u64,
-    /// Container format name.
     pub format: String,
-    /// Machine architecture name.
     pub machine: String,
-    /// Imported libraries.
     pub needed: Vec<String>,
-    /// Hex SHA-256 digest.
     pub sha256: String,
 }
 
-/// One release matrix cell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Cell {
-    /// Target architecture label.
     pub arch: String,
-    /// Executable member name.
     pub exe: String,
-    /// Archive format, `tar.gz` or `zip`.
     pub format: String,
-    /// Machine architecture, `x86_64` or `aarch64`.
     pub machine: String,
-    /// Cell name.
     pub name: String,
-    /// Notice file names shipped under `notices/`.
     pub notices: Vec<String>,
-    /// Operating system, `linux`, `macos` or `windows`.
     pub os: String,
-    /// Runtime library member names.
     pub runtime: Vec<String>,
 }
 
 impl Cell {
-    /// File name of the cell archive.
     #[inline]
     #[must_use]
     pub fn archive_name(&self) -> String {
@@ -130,21 +101,16 @@ impl Cell {
     }
 }
 
-/// Verdict of one qualification check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum Verdict {
-    /// The check failed.
     Failed,
-    /// The check passed.
     Ok,
-    /// The check did not run.
     Skipped,
 }
 
 impl Verdict {
-    /// Variant name as text.
     #[inline]
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -156,104 +122,68 @@ impl Verdict {
     }
 }
 
-/// One named qualification check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Check {
-    /// Failure detail, empty when the check passed.
     pub detail: String,
-    /// Check name.
     pub name: String,
-    /// Check verdict.
     pub verdict: Verdict,
 }
 
-/// One archive member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Member {
-    /// Unix mode bits.
     pub mode: u32,
-    /// Member path.
     pub name: String,
-    /// Hex SHA-256 digest.
     pub sha256: String,
 }
 
-/// The runner that qualified a cell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct RunnerFacts {
-    /// Runner architecture.
     pub arch: String,
-    /// Runner operating system.
     pub os: String,
 }
 
-/// Measured record of one qualified cell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct CellRecord {
-    /// Archive facts.
     pub archive: ArchiveFacts,
-    /// Binary facts.
     pub binary: BinaryFacts,
-    /// Cell name.
     pub cell: String,
-    /// Per-check verdicts.
     pub checks: Vec<Check>,
-    /// Job name.
     pub job: String,
-    /// Archive members.
     pub members: Vec<Member>,
-    /// Overall verdict.
     pub result: Verdict,
-    /// Run id.
     pub run_id: String,
-    /// Runner facts.
     pub runner: RunnerFacts,
-    /// Record schema tag.
     pub schema: String,
-    /// Source commit.
     pub sha: String,
-    /// Release version.
     pub version: String,
-    /// Workflow ref.
     pub workflow_ref: String,
-    /// Workflow commit.
     pub workflow_sha: String,
 }
 
 impl CellRecord {
-    /// Renders the record as pretty JSON.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the record cannot be rendered.
     #[inline]
     pub fn render(&self) -> Result<String, CellError> {
         crate::pretty_json(self).map_err(CellError::Render)
     }
 }
 
-/// Output of one command run.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RunOutput {
-    /// Standard error text.
     pub stderr: String,
-    /// Standard output text.
     pub stdout: String,
-    /// Whether the command exited successfully.
     pub success: bool,
 }
 
 impl RunOutput {
-    /// Builds a command output.
     #[inline]
     #[must_use]
     pub const fn new(success: bool, stdout: String, stderr: String) -> Self {
@@ -265,9 +195,7 @@ impl RunOutput {
     }
 }
 
-/// Runs commands for qualification.
 pub trait Runner {
-    /// Runs `program` with `args` in `cwd`.
     fn run(&self, program: &Path, args: &[&str], cwd: &Path) -> RunOutput;
 }
 
@@ -278,20 +206,15 @@ struct Consumer {
     template: PathBuf,
 }
 
-/// Expected provenance of every record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Expected {
-    /// Source commit.
     pub sha: String,
-    /// Release version.
     pub version: String,
-    /// Workflow ref.
     pub workflow_ref: String,
 }
 
 impl Expected {
-    /// Builds the expected provenance.
     #[inline]
     #[must_use]
     pub const fn new(sha: String, version: String, workflow_ref: String) -> Self {
@@ -303,20 +226,15 @@ impl Expected {
     }
 }
 
-/// Verification outcome of one matrix cell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CellOutcome {
-    /// Cell name.
     pub cell: String,
-    /// Rejection reasons, empty when qualified.
     pub reasons: Vec<String>,
-    /// The cell record, when one was found.
     pub record: Option<CellRecord>,
 }
 
 impl CellOutcome {
-    /// Whether the cell has no rejection reasons.
     #[inline]
     #[must_use]
     pub const fn qualified(&self) -> bool {
@@ -324,18 +242,14 @@ impl CellOutcome {
     }
 }
 
-/// Verification outcome of a whole matrix.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Verification {
-    /// Per-cell outcomes.
     pub cells: Vec<CellOutcome>,
-    /// Problems not tied to a matrix cell.
     pub stray: Vec<String>,
 }
 
 impl Verification {
-    /// Whether every cell qualified and nothing is stray.
     #[inline]
     #[must_use]
     pub fn ok(&self) -> bool {
@@ -398,130 +312,77 @@ impl Verdicts {
     }
 }
 
-/// Error from reading, qualifying or verifying release cells.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum CellError {
-    /// Clearing a directory failed.
     Clear {
-        /// The directory.
         path: PathBuf,
-        /// The IO error.
         source: io::Error,
     },
-    /// A command failed.
     Command {
-        /// Command line.
         command: String,
-        /// Trimmed standard error.
         stderr: String,
-        /// Clipped standard output.
         stdout: String,
     },
-    /// Copying a file failed.
     Copy {
-        /// The source file.
         from: PathBuf,
-        /// The IO error.
         source: io::Error,
     },
-    /// An empty id in the accepted license list.
     EmptyLicenseId {
-        /// The whole list.
         list: String,
     },
-    /// A flag requires another flag.
     FlagRequires {
-        /// The given flag.
         flag: &'static str,
-        /// The flag it needs.
         requires: &'static str,
     },
-    /// A flag was given twice.
     GivenTwice {
-        /// The flag.
         flag: String,
     },
-    /// `dx init` wrote no `MODULE.bazel`.
     InitWroteNoModule(PathIoError),
-    /// The consumer directory is inside the checkout.
     InsideCheckout {
-        /// The checkout.
         checkout: PathBuf,
-        /// The consumer directory.
         dir: PathBuf,
     },
-    /// A filesystem operation failed.
     Io(PathIoError),
-    /// A matrix cell is invalid.
     MatrixCell {
-        /// The cell name.
         cell: String,
-        /// Why it is invalid.
         reason: String,
     },
-    /// A cell name appears twice in the matrix.
     MatrixDuplicate {
-        /// The cell name.
         cell: String,
     },
-    /// The matrix has no cells.
     MatrixEmpty,
-    /// The matrix is not valid JSON.
     MatrixJson(serde_json::Error),
-    /// The matrix schema tag is wrong.
     MatrixSchema {
-        /// The schema found.
         schema: String,
     },
-    /// A required flag is missing.
     MissingFlag {
-        /// The flag name.
         name: String,
     },
-    /// A flag needs a value.
     NeedsValue {
-        /// The flag.
         flag: String,
     },
-    /// No `dx <version>` line in the output.
     NoVersionLine {
-        /// The output.
         stdout: String,
     },
-    /// A record is not valid JSON.
     RecordJson {
-        /// The record path.
         path: PathBuf,
-        /// The parse error.
         source: serde_json::Error,
     },
-    /// A record schema tag is wrong.
     RecordSchema {
-        /// The record path.
         path: PathBuf,
-        /// The schema found.
         schema: String,
     },
-    /// Rendering JSON failed.
     Render(dx_fingerprint::FingerprintError),
-    /// The `dx init` snippet already overrides `rules_dx`.
     SnippetOverride,
-    /// The `dx init` snippet does not declare `rules_dx` once.
     SnippetRulesDx {
-        /// The snippet.
         snippet: String,
     },
-    /// Staging the consumer failed.
     Stage(Box<Self>),
-    /// An unknown argument.
     UnknownArgument {
-        /// The argument.
         flag: String,
     },
-    /// An unknown cell name.
     UnknownCell {
-        /// The cell name.
         name: String,
     },
 }
@@ -698,11 +559,6 @@ fn len_u64(len: usize) -> u64 {
     u64::try_from(len).unwrap_or(u64::MAX)
 }
 
-/// Parses and validates a release matrix.
-///
-/// # Errors
-///
-/// Returns an error when the JSON, schema, or any cell is invalid, or when the matrix is empty.
 #[inline]
 pub fn parse_matrix(text: &str) -> Result<Vec<Cell>, CellError> {
     let matrix: Matrix = serde_json::from_str(text).map_err(CellError::MatrixJson)?;
@@ -1477,7 +1333,6 @@ fn read_record(path: &Path) -> Result<CellRecord, CellError> {
     Ok(record)
 }
 
-/// Verifies every matrix cell against its record and archive.
 #[inline]
 #[must_use]
 pub fn verify_each(
@@ -1547,11 +1402,6 @@ pub fn verify_each(
     Verification { cells, stray }
 }
 
-/// Verifies the matrix and returns every record, or all rejection messages.
-///
-/// # Errors
-///
-/// Returns the rejection messages when any cell fails verification.
 #[inline]
 pub fn verify(
     matrix: &[Cell],
@@ -1770,11 +1620,6 @@ fn parse_verify_args(args: &[String]) -> Result<VerifyArgs, CellError> {
     })
 }
 
-/// Parses `qualify` arguments, qualifies the cell, and writes the record.
-///
-/// # Errors
-///
-/// Returns an error when the arguments are invalid or the record cannot be written.
 #[inline]
 pub fn qualify_main(args: &[String], runner: &dyn Runner) -> Result<CellRecord, CellError> {
     let (inputs, out) = parse_qualify_args(args, OS, ARCH)?;
@@ -1783,7 +1628,6 @@ pub fn qualify_main(args: &[String], runner: &dyn Runner) -> Result<CellRecord, 
     Ok(record)
 }
 
-/// Renders a verification as text, one line per outcome.
 #[inline]
 #[must_use]
 pub fn render_verification(verification: &Verification) -> String {
@@ -1813,11 +1657,6 @@ pub fn render_verification(verification: &Verification) -> String {
     lines.concat()
 }
 
-/// Parses `verify` arguments and verifies the matrix, returning success and the report.
-///
-/// # Errors
-///
-/// Returns an error when the arguments or the matrix are invalid.
 #[inline]
 pub fn verify_main(args: &[String]) -> Result<(bool, String), CellError> {
     let parsed = parse_verify_args(args)?;
@@ -1841,11 +1680,6 @@ fn printed_version(stdout: &str) -> Result<String, CellError> {
         })
 }
 
-/// Runs `--version` on the executable and returns the printed version.
-///
-/// # Errors
-///
-/// Returns an error when the arguments are invalid, the run fails, or no version line is printed.
 #[inline]
 pub fn version_main(args: &[String], runner: &dyn Runner) -> Result<String, CellError> {
     let flags = parse_flags(args, &["exe"], &[])?;

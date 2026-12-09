@@ -1,4 +1,3 @@
-//! The crate.
 #[cfg(test)]
 mod tests {
     use dx_release_tools::presubmit::{

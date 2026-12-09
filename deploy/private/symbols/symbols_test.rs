@@ -1,5 +1,3 @@
-//! Symbol splitting and symbolization tests.
-
 #[cfg(test)]
 mod tests {
     use core::iter;

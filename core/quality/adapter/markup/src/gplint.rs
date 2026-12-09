@@ -1,5 +1,3 @@
-//! Parser for gplint output.
-
 use quality_finding::common::{FileFinding, ParseError, code_name, known};
 use quality_finding::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
@@ -73,11 +71,6 @@ fn gplint_error(
     })
 }
 
-/// Parses gplint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_gplint(
     stdout: &[u8],

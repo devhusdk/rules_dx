@@ -35,13 +35,10 @@ use core::slice;
 use std::ffi::OsString;
 use std::fs;
 
-/// The bundled standard phpcs runs when the consumer binds no config.
 const PHPCS_STANDARD: &str = "PSR12";
 
-/// The rule level `PHPStan` runs at when the consumer binds no config.
 const PHPSTAN_LEVEL: u8 = 5;
 
-/// BEAM, PHP, Ruby, Lua and Haskell tools with their own launch and parse.
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "dialyzer",
@@ -300,7 +297,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
 ];
 
-/// What one phpstan spawn needs: the invocation, and the tmp dir and generated config it reads, as the full runner and the split plan both lay them out under `root`.
 pub(super) struct PhpstanSetup {
     pub invocation: Invocation,
     pub neon: PathBuf,
@@ -308,14 +304,12 @@ pub(super) struct PhpstanSetup {
     pub tmp_dir: PathBuf,
 }
 
-/// What one dialyzer spawn needs: the invocation and the input list it reads, as the full runner and the split plan both lay them out under `root`.
 pub(super) struct DialyzerSetup {
     pub input_list: PathBuf,
     pub input_text: String,
     pub invocation: Invocation,
 }
 
-/// The dialyzer spawn over the staged beams, or none when no owned beam is staged: an app with no sources has an empty ebin directory and nothing to analyse.
 pub(super) fn dialyzer_setup(binary: &Path, staged: &[&str], root: &Path) -> Option<DialyzerSetup> {
     let under = |prefix: &str| -> Vec<PathBuf> {
         let mut rels: Vec<&str> = staged
@@ -337,7 +331,6 @@ pub(super) fn dialyzer_setup(binary: &Path, staged: &[&str], root: &Path) -> Opt
         .chain(under("dx-dialyzer/aux/"))
         .filter(is_beam)
         .collect();
-    // Language compiler beams go on the code path for dialyzer.
     let code_dir = root.join("dx-dialyzer/pa");
     let code_dirs: Vec<&Path> = if under("dx-dialyzer/pa/").is_empty() {
         Vec::new()
@@ -372,7 +365,6 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
         .map_err(|err| execution(tool_id, format!("write dialyzer input list: {err}")))?;
     let out = backend.run(tool_id, tool, &setup.invocation, scratch)?;
     let mut findings = parsed(tool_id, parse_dialyzer(&out.stdout, out.code, &name_refs))?;
-    // The parser names owned files by workspace path.
     for found in &mut findings {
         if let Some(hit) = pairs.iter().find(|pair| pair.0 == found.file) {
             found.file = hit.1.to_string_lossy().into_owned();
@@ -387,7 +379,6 @@ fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
     let config = call.config;
-    // phpcs reports the paths it was given, resolved; pass and match canonical ones.
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
     for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
         let real = real_launcher(absolute);
@@ -396,7 +387,6 @@ fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         }
         owned.push((real, absolute));
     }
-    // Always name a standard.
     let standard: OsString = match config {
         Some(path) => real_launcher(path).into_os_string(),
         None => PHPCS_STANDARD.into(),
@@ -479,7 +469,6 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     Ok(findings)
 }
 
-/// The pkl-lsp spawn over `files`. The companions are named under `${execroot}` so the split plan and its replay agree, which an absolute path of the full runner passes through unchanged.
 pub(super) fn pkl_lsp_invocation(
     tool: &RealTool,
     scratch_root: &Path,
@@ -512,7 +501,6 @@ pub(super) fn pkl_lsp_invocation(
     ))
 }
 
-/// The tool as the pkl-lsp spawn sees it: the companions are named by path, so the child needs no PATH shims.
 pub(super) fn bare_tool(tool: &RealTool) -> RealTool {
     RealTool {
         binary: tool.binary.clone(),
@@ -583,7 +571,6 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
     let config = call.config.ok_or_else(|| missing_base(tool_id))?;
-    // LuaLS reports file URIs of the real paths, so analyse and match canonical ones.
     let root = real_launcher(scratch.root());
     if !root.is_dir() {
         return Err(execution(
@@ -610,7 +597,6 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         .iter()
         .any(|entry| entry.0.starts_with("dx-luals/mod/"))
         .then(|| root.join("dx-luals/mod"));
-    // The bound config is a flat .luarc.json object; .jsonc is not read.
     let text = fs::read_to_string(config)
         .map_err(|err| execution(tool_id, format!("read luals config: {err}")))?;
     let consumer: serde_json::Value = serde_json::from_str(&text).map_err(|err| {
@@ -628,7 +614,6 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let report = work.join("check.json");
     let invocation = commands::luals_check(&tool.binary, &root, &work, &report, &luarc);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    // LuaLS exits 0 with findings, so only the report tells a run from a crash.
     let body = fs::read(&report).map_err(|err| {
         execution(
             tool_id,
@@ -737,7 +722,6 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     Ok(findings)
 }
 
-/// The sorted staged dependency sources sorbet reads along with the owned files.
 pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Vec<PathBuf> {
     let mut deps: Vec<PathBuf> = staged
         .iter()
@@ -764,7 +748,6 @@ fn sorbet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     inputs.extend(deps.iter().map(PathBuf::as_path));
     let invocation = commands::sorbet_check(&tool.binary, &inputs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    // Sorbet prints its errors on stderr.
     parsed(tool_id, parse_sorbet(&out.stderr, out.code, &strs))
 }
 
@@ -773,7 +756,6 @@ fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    // One process per file: --standard-output takes a single file.
     let mut findings = Vec::new();
     for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
         let invocation = commands::perltidy_check(&tool.binary, absolute.as_path(), call.config);
@@ -859,7 +841,6 @@ fn credo(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let Some(config) = call.config else {
         return Err(execution(tool_id, "credo needs a config path".to_owned()));
     };
-    // Credo prints paths relative to its working directory, so it gets them that way.
     let cwd = scratch.root().join(&cwd_rel);
     let relative = refs
         .iter()
@@ -952,7 +933,6 @@ fn ormolu(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let scratch = &call.staged.scratch;
     let (refs, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-    // One process per file.
     let mut merged = Vec::new();
     for (name, path) in strs.iter().zip(refs.iter()) {
         let invocation = commands::ormolu_check(&tool.binary, slice::from_ref(path));

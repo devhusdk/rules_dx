@@ -1,5 +1,3 @@
-//! Parser for markdown output.
-
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
@@ -13,11 +11,6 @@ struct MarkdownLine {
     path: String,
 }
 
-/// Parses markdown findings.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_markdown_findings(
     stdout: &[u8],

@@ -214,7 +214,6 @@ fn empty_report_unchecked(argv: &[OsString], _cwd: &Path) -> io::Result<ChildOut
     })
 }
 
-/// `empty_report` for the tools launched with a scratch HOME.
 fn empty_report_scratch_home(
     argv: &[OsString],
     cwd: &Path,
@@ -1774,7 +1773,6 @@ fn roslyn_sarif(results: &[String]) -> String {
     )
 }
 
-/// One Roslyn tool fed a SARIF log and exit status per target framework.
 fn roslyn_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealTool {
     let mut tool = delegated_tool(PathBuf::new());
     tool.upstream_diagnostics.clear();
@@ -1906,7 +1904,6 @@ fn delegated_csc_requires_the_exit_status() {
     assert!(error.to_string().contains("csc"), "{error}");
 }
 
-/// One fsc tool fed an fsc log and exit status per target framework.
 fn fsc_pivots(scratch: &Path, pivots: &[(&str, &str, Option<&str>)]) -> RealTool {
     let mut tool = delegated_tool(PathBuf::new());
     tool.upstream_diagnostics.clear();

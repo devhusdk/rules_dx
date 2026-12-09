@@ -635,8 +635,6 @@ fn reanchor_reports_unstaged_file_without_panicking() {
     assert!(matches!(err, RunnerError::UnplaceableFinding { .. }));
 }
 
-/// The fixtures that report a path inside JSON must escape it, because a Windows path holds
-/// backslashes and a bare one either fails the parse or decodes as an escape such as `\b`.
 #[test]
 fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     let dir = tempfile::Builder::new()
@@ -1245,7 +1243,6 @@ fn gersemi_config_arg(argv: &[OsString]) -> PathBuf {
     PathBuf::from(&argv[at + 1])
 }
 
-/// Stands in for gersemi: a file holding `BAD` is unformatted, `-i` rewrites it to `GOOD`.
 fn gersemi_run(
     argv: &[OsString],
     env: &[(OsString, OsString)],
@@ -1421,7 +1418,6 @@ fn gersemi_failing_without_a_diff_is_an_error_not_a_clean_run() {
         .unwrap_err();
 }
 
-/// Stands in for mbake: a file holding `BAD` is unformatted, a fix run rewrites it to `GOOD`.
 fn mbake_run(
     argv: &[OsString],
     env: &[(OsString, OsString)],
@@ -2609,7 +2605,6 @@ fn bicep_sarif(file: &str, rule: &str, level: &str, line: u64, column: u64) -> S
     )
 }
 
-/// The scratch root and the environment every bicep launch must see.
 fn bicep_scratch(env: &[(OsString, OsString)]) -> PathBuf {
     assert_hermetic_scratch_home(env);
     let value = |key: &str| {
@@ -2935,7 +2930,7 @@ fn bicep_failures_are_never_clean() {
     for (spawn, skip_format) in cases {
         for capability in ["lint", "format"] {
             if capability == "format" && skip_format {
-                continue; // format output is source text; garbage there is a diff, not a parse error
+                continue;
             }
             let _unused_14 = backend_for("bicep", plain_tool(), spawn)
                 .diagnose("bicep", capability, &one)
@@ -2992,7 +2987,6 @@ fn cmakelint_fake(
             total += 1;
         }
     }
-    // A bound config's marker reaches the tool through the file it names.
     if configured.contains("filter=-readability/wonkycase") {
         stdout.clear();
         total = 0;
@@ -3358,7 +3352,6 @@ fn sqlfluff_has_no_delegated_mode() {
     assert!(err.to_string().contains("no delegated mode"), "{err}");
 }
 
-/// Records each argv, then behaves as `sqlfluff format` (rewrites `a,b`) or as the lint fake.
 fn sqlfluff_format_fake(
     argv: &[OsString],
     cwd: &Path,
@@ -3425,7 +3418,6 @@ fn sqlfluff_format_check_lints_with_only_the_format_rules() {
     assert_eq!(clean, []);
 }
 
-/// Records each run's `--dialect` and file names, and reports every file clean.
 fn sqlfluff_dialect_fake(
     argv: &[OsString],
     _cwd: &Path,
@@ -3834,7 +3826,6 @@ fn typstyle_syntax_error_at_exit_zero_is_never_clean() {
         .expect("diagnosed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].path, "a.typ");
-    // typstyle leaves the erroneous file as it was, so the recheck still reports it.
     let kept = backend
         .apply_fix("typstyle", "a.typ", TYPST_ERRONEOUS, "format")
         .expect("fix round completes");
@@ -3856,8 +3847,6 @@ fn typstyle_unknown_exit_and_junk_output_are_never_clean() {
     }
 }
 
-/// A fake nixfmt that follows the real contract: `--check` never writes, a syntax error exits 1
-/// with a located block on stderr and leaves the file alone, and a fix rewrites unformatted files.
 fn fake_nixfmt(
     argv: &[OsString],
     _cwd: &Path,
@@ -3886,8 +3875,6 @@ fn fake_nixfmt(
     })
 }
 
-/// A fake `dx_topiary` that follows its contract: check mode lists the paths that would change
-/// and exits 1, `--write` rewrites them, and a file holding `BROKEN` is a syntax error (exit 2).
 fn fake_topiary(
     argv: &[OsString],
     _cwd: &Path,
@@ -4365,7 +4352,6 @@ fn chktex_tool(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    // TEXMFCNF names the web2c dir of the TeX Live tree the binary sits in.
     let texmfcnf: Vec<PathBuf> = env
         .iter()
         .filter(|entry| {
@@ -5565,7 +5551,6 @@ fn ansible_lint_duplicate_collection_under_two_roots_is_an_error() {
     assert!(err.to_string().contains("dxtest.tiny"), "{err}");
 }
 
-/// Stands in for `cue vet`: asserts the argv, the module-root cwd and the sealed environment.
 fn cue_vet_fake(
     argv: &[OsString],
     cwd: &Path,
@@ -5642,7 +5627,6 @@ fn cue_vet_fake(
     })
 }
 
-/// Stands in for `pkl eval`: asserts the sealed argv and environment, one module per spawn.
 fn pkl_eval_fake(
     argv: &[OsString],
     _cwd: &Path,
@@ -5769,7 +5753,6 @@ fn terraform_calls() -> Vec<Vec<String>> {
     TERRAFORM_CALLS.with(|calls| core::mem::take(&mut *calls.borrow_mut()))
 }
 
-/// A terraform tool whose module-source preflight is the `dx terraform_preflight` the family supplies.
 fn terraform_tool() -> RealTool {
     let mut tool = plain_tool();
     tool.path_tools = vec![PathTool {
@@ -5780,7 +5763,6 @@ fn terraform_tool() -> RealTool {
     tool
 }
 
-/// Stands in for `terraform` and for `dx terraform_preflight`: `init -json` and `validate -json`, decided by the module text, and a preflight that finds nothing.
 fn terraform_fake(
     argv: &[OsString],
     _cwd: &Path,
@@ -5798,7 +5780,6 @@ fn terraform_fake(
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     TERRAFORM_CALLS.with(|calls| calls.borrow_mut().push(words.clone()));
-    // Path tools put their directory on PATH; every other pin must still hold.
     let unpathed: Vec<(OsString, OsString)> = env
         .iter()
         .filter(|pair| !pair.0.eq_ignore_ascii_case("PATH"))

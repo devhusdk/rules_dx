@@ -1,5 +1,3 @@
-//! Parser for erlfmt output.
-
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -15,11 +13,6 @@ const NOISE: &[&str] = &[
     "[warn] Code style issues found in the above file(s). Forgot to run erlfmt?",
 ];
 
-/// Parses erlfmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_erlfmt(
     stdout: &[u8],

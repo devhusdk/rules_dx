@@ -9,62 +9,42 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Ambient variables a Windows tool spawn keeps, since the OS loader needs them.
 pub const WINDOWS_AMBIENT_KEYS: &[&str] = &["SystemRoot"];
 
-/// How long a tool may run before it is stopped.
 pub const SPAWN_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// What a mirrored file holds: its bytes or a link to a file elsewhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MirrorContents {
-    /// Bytes written into the scratch copy.
     Bytes(Vec<u8>),
-    /// Path the scratch copy links to.
     Link(PathBuf),
 }
 
-/// One file to place under the scratch root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MirrorFile {
-    /// What the file holds.
     pub contents: MirrorContents,
-    /// Path of the file relative to the scratch root.
     pub mirror_rel: PathBuf,
 }
 
-/// How a mirrored file was placed in the scratch root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StagedContents {
-    /// Written from bytes.
     Bytes,
-    /// Copied from the original.
     Copied,
-    /// Linked to the original.
     Linked,
 }
 
-/// A file placed in the scratch root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StagedFile {
-    /// How the file was placed.
     pub contents: StagedContents,
-    /// Path of the file relative to the scratch root.
     pub mirror_rel: PathBuf,
 }
 
-/// The exit code and captured output of a spawned tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildOutput {
-    /// Exit code, or `None` when the tool did not exit normally.
     pub code: Option<i32>,
-    /// Captured standard error.
     pub stderr: Vec<u8>,
-    /// Captured standard output.
     pub stdout: Vec<u8>,
 }
 
-/// Places `files` under the root of `scratch` and reports how each was placed.
 pub fn materialize(scratch: &Scratch, files: &[MirrorFile]) -> io::Result<Vec<StagedFile>> {
     let root = scratch.root();
     let mut staged = Vec::with_capacity(files.len());
@@ -145,7 +125,6 @@ fn ensure_no_symlink_prefix(root: &Path, path: &Path, rel: &Path) -> io::Result<
     Ok(())
 }
 
-/// Builds the environment a tool runs with, from `extra` and the `ambient` variables worth keeping.
 #[must_use]
 pub fn hermetic_env(
     scratch: &Path,
@@ -214,7 +193,6 @@ fn build_env(
     out
 }
 
-/// Runs `argv` in `cwd` with `env`, stopping it after `SPAWN_TIMEOUT`.
 pub fn spawn(
     argv: &[impl AsRef<OsStr>],
     cwd: &Path,
@@ -223,7 +201,6 @@ pub fn spawn(
     spawn_with_timeout(argv, cwd, env, SPAWN_TIMEOUT)
 }
 
-/// Runs `argv` in `cwd` with `env`, stopping it after `timeout`.
 pub fn spawn_with_timeout(
     argv: &[impl AsRef<OsStr>],
     cwd: &Path,

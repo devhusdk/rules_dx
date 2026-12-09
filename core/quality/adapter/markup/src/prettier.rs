@@ -1,5 +1,3 @@
-//! Parser for prettier output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_at,
@@ -17,11 +15,6 @@ struct SvelteFrame {
     pending: Option<usize>,
 }
 
-/// Parses prettier check.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_prettier_check(
     stderr: &[u8],
@@ -31,11 +24,6 @@ pub fn parse_prettier_check(
     parse_prettier_check_with_sources(stderr, code, files, |_| None)
 }
 
-/// Parses prettier check with sources.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_prettier_check_with_sources(
     stderr: &[u8],

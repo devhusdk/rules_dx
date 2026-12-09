@@ -1,5 +1,3 @@
-//! Parser for jsonnetfmt output.
-
 use super::common::{
     FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths, prefixed, row_col,
 };
@@ -8,11 +6,6 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "jsonnetfmt";
 
-/// Parses jsonnetfmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_jsonnetfmt(
     stdout: &[u8],

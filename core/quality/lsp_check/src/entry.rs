@@ -1,5 +1,3 @@
-//! The command line of `lsp_check`.
-
 use crate::{Options, check, exception_headers};
 use alloc::sync::Arc;
 use core::time::Duration;
@@ -127,7 +125,6 @@ fn run(args: &[String]) -> Result<bool, String> {
 }
 
 // LCOV_EXCL_START - reason: thin shim, issue: 6553
-/// Runs `lsp_check` with `args` and returns its exit code: 0 clean, 1 diagnostics, 2 failure.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

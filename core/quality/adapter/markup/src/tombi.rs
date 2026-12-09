@@ -1,5 +1,3 @@
-//! Parser for tombi output.
-
 use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_lexical, require_findings,
     unformatted_at,
@@ -40,11 +38,6 @@ fn start(entry: &serde_json::Value) -> Result<TextPosition, ParseError> {
     })
 }
 
-/// Parses tombi.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_tombi(
     report: &[u8],

@@ -1,5 +1,3 @@
-//! Parser for keep sorted output.
-
 use crate::{ColumnEncoding, TextPosition};
 use serde::Deserialize;
 
@@ -21,11 +19,6 @@ struct KeepSortedReport {
     path: String,
 }
 
-/// Parses keep sorted.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_keep_sorted(
     stdout: &[u8],
@@ -62,11 +55,6 @@ pub fn parse_keep_sorted(
     Ok(findings)
 }
 
-/// Parses keep sorted lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_keep_sorted_lint(
     stdout: &[u8],

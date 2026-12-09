@@ -1,5 +1,3 @@
-//! Parser for buildifier output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, finding, known, unformatted_at};
@@ -32,11 +30,6 @@ struct BuildifierPosition {
     line: u64,
 }
 
-/// Parses buildifier.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_buildifier(
     stdout: &[u8],

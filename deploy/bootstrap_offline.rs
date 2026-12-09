@@ -1,4 +1,3 @@
-//! Runs the offline bootstrap.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use dx_bootstrap::{Command, parse_args, run, usage};

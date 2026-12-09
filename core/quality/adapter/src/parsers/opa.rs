@@ -1,5 +1,3 @@
-//! Parser for opa output.
-
 use serde::Deserialize;
 
 use super::common::{
@@ -31,11 +29,6 @@ struct Location {
     row: u64,
 }
 
-/// Parses opa fmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_opa_fmt(
     stdout: &[u8],
@@ -116,11 +109,6 @@ pub fn parse_opa_fmt(
     Ok(findings)
 }
 
-/// Parses opa check.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_opa_check(
     stdout: &[u8],

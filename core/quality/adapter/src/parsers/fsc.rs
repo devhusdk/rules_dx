@@ -1,5 +1,3 @@
-//! Parser for fsc output.
-
 use super::common::code_name;
 use super::common::{FileFinding, ParseError, finding, lines};
 use crate::ToolSeverity;
@@ -104,11 +102,6 @@ fn owned<'input>(path: &str, files: &[&'input str]) -> Option<&'input str> {
         .copied()
 }
 
-/// Parses fsc.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_fsc(
     output: &[u8],

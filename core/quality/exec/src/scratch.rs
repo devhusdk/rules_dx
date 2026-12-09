@@ -8,7 +8,6 @@ use std::process;
 use std::thread;
 
 const PREFIX: &str = "dx-scratch-";
-/// Name prefix of a `ShortTmp` directory.
 pub const SHORT_PREFIX: &str = "dxtmp-";
 const ATTEMPTS: u64 = 64;
 const REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
@@ -16,24 +15,15 @@ const ERROR_SHARING_VIOLATION: i32 = 32;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// A short private directory for a spawn's `TMPDIR`, removed when dropped.
-///
-/// Unix socket paths are capped at 104 bytes on macOS, and the exec's own temp dir can be long, so a tool that binds a socket under its temp dir needs a dir near `/tmp`. The directory is `0700`.
 #[derive(Debug)]
 pub struct ShortTmp(PathBuf);
 
-/// A private directory a tool runs in, removed when dropped.
 #[derive(Debug)]
 pub struct Scratch {
     root: PathBuf,
 }
 
 impl Scratch {
-    /// Removes the directory, retrying while a tool still holds a file; read-only entries are made writable.
-    ///
-    /// # Errors
-    ///
-    /// Returns the last removal error.
     #[inline]
     pub fn close(self) -> io::Result<()> {
         let mut outcome = fs::remove_dir_all(&self.root);
@@ -52,11 +42,6 @@ impl Scratch {
         outcome
     }
 
-    /// Creates a fresh `dx-scratch-` directory under `parent`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when no directory can be created.
     #[inline]
     pub fn create(parent: &Path) -> io::Result<Self> {
         let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free scratch name");
@@ -83,11 +68,6 @@ impl Scratch {
         }
     }
 
-    /// Resolves `rel` under the root and rejects paths that escape it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `rel` is empty, absolute, holds a null byte or backslash, or leaves the root.
     #[inline]
     pub fn resolve(&self, rel: &Path) -> io::Result<PathBuf> {
         let invalid = |what: &str| {
@@ -126,7 +106,6 @@ impl Scratch {
         }
     }
 
-    /// The canonical root.
     #[inline]
     #[must_use]
     pub fn root(&self) -> &Path {
@@ -149,7 +128,6 @@ impl Scratch {
     }
 }
 
-/// A scratch dropped without `close` (an error path) still goes away; `close` stays the way to see a removal error.
 impl Drop for Scratch {
     #[inline]
     fn drop(&mut self) {
@@ -158,11 +136,6 @@ impl Drop for Scratch {
 }
 
 impl ShortTmp {
-    /// Creates a fresh directory under `/tmp`, or under the system temp dir where `/tmp` is missing.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when no directory can be created.
     #[inline]
     pub fn create() -> io::Result<Self> {
         let base = if Path::new("/tmp").is_dir() {
@@ -190,7 +163,6 @@ impl ShortTmp {
         Err(last)
     }
 
-    /// The directory.
     #[inline]
     #[must_use]
     pub fn path(&self) -> &Path {
@@ -232,9 +204,6 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
     dir.canonicalize()
 }
 
-/// Gives the owner full access to `path` and everything under it, never following a symlink.
-///
-/// Kept local: `dx_process_core` would link dozens of crates into this allowlisted binary.
 fn make_writable(path: &Path) {
     let Ok(metadata) = fs::symlink_metadata(path) else {
         return;

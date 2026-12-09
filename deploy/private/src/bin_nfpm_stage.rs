@@ -1,4 +1,3 @@
-//! Process shim for nfpm staging.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 // LCOV_EXCL_START - reason: thin wrapper, issue: 1055

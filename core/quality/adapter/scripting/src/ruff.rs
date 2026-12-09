@@ -1,5 +1,3 @@
-//! Parser for ruff output.
-
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, known};
@@ -141,11 +139,6 @@ fn ruff_position(
     })
 }
 
-/// Parses ruff.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_ruff(
     stdout: &[u8],
@@ -188,11 +181,6 @@ pub fn parse_ruff(
     Ok(findings)
 }
 
-/// Parses ruff format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_ruff_format(
     stdout: &[u8],

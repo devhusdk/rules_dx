@@ -41,7 +41,6 @@ const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 const FANTOMAS_EDITORCONFIG: &[u8] = b"root = true\n\n[*.{fs,fsi,fsx}]\nend_of_line = lf\n";
 const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
 
-/// Where the selene hook stages the shipped Lua 5.4 std, apart from any std the user ships.
 pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
 
 const SELENE_STD_FILE: &str = "lua54.yml";
@@ -53,7 +52,6 @@ pub(super) struct FsharplintInputs {
     pub refs: Vec<PathBuf>,
 }
 
-/// What a scalafix spawn reads: its classpath, and the jars whose semanticdb members something extracts into the directories that lead it.
 pub(super) struct ScalafixClasspath {
     pub classpath: Vec<PathBuf>,
     pub extracts: Vec<(PathBuf, PathBuf)>,
@@ -157,7 +155,6 @@ impl RealBackend {
         }
     }
 
-    /// Extracts the semanticdb of every owned jar, as the scalafix spawn's classpath expects to find it.
     pub(super) fn extract_scalafix_semanticdb(
         tool_id: &str,
         tool: &RealTool,
@@ -446,7 +443,6 @@ pub(super) fn pin_bicep_cache(bound: Option<Vec<u8>>, root: &Path) -> Vec<u8> {
     out
 }
 
-/// Where the shipped selene std belongs among `rels`: `lua54.yml` at the scratch root, or nowhere when the user ships a std at the root or beside the config.
 pub(crate) fn selene_std_rel<'rel, I>(tool: &RealTool, rels: I) -> Option<&'static str>
 where
     I: IntoIterator<Item = &'rel Path>,
@@ -529,7 +525,6 @@ fn is_qmldir(path: &Path) -> bool {
     path.file_name().and_then(std::ffi::OsStr::to_str) == Some("qmldir")
 }
 
-/// The import roots of the `qmldir` files among `context`, given as staged path and text.
 pub(super) fn qml_import_roots_of_texts<'text>(
     context: impl IntoIterator<Item = (&'text Path, &'text str)>,
 ) -> Vec<PathBuf> {
@@ -593,7 +588,6 @@ pub(super) fn staged_names(tool: &RealTool) -> Vec<&str> {
         .collect()
 }
 
-/// The classpath over the staged jars, named relative to `root`; it names the extraction directories but makes none.
 pub(super) fn scalafix_classpath(staged: &[&str], root: &Path) -> ScalafixClasspath {
     let jars = |prefix: &'static str| {
         staged

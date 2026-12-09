@@ -1,4 +1,3 @@
-//! Crate root.
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};

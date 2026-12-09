@@ -1,15 +1,8 @@
-//! Parser for zig compile output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, prefixed};
 use super::zig_ast_check::zig_errors;
 
 const TOOL: &str = "zig";
 
-/// Parses zig compile.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_zig_compile(
     output: &[u8],

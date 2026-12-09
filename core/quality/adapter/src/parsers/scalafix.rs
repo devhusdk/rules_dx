@@ -1,5 +1,3 @@
-//! Parser for scalafix output.
-
 use super::common::{
     FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col,
 };
@@ -252,11 +250,6 @@ fn diff_findings(
     Ok(patches)
 }
 
-/// Parses scalafix.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_scalafix(
     stdout: &[u8],

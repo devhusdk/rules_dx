@@ -1,5 +1,3 @@
-//! Tests the Qt quality adapter.
-
 use dx_testing::env_file;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
 use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};

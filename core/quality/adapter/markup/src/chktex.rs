@@ -1,5 +1,3 @@
-//! Parser for chktex output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -11,11 +9,6 @@ const TOOL: &str = "chktex";
 const UNREADABLE: &str = "Unable to open the TeX file";
 const FIELDS: usize = 6;
 
-/// Parses chktex.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_chktex(
     stdout: &[u8],

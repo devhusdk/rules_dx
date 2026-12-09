@@ -1,5 +1,3 @@
-//! Parser for avro output.
-
 use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -42,11 +40,6 @@ fn idl_position(message: &str) -> Option<(u64, u64)> {
     Some((row, number(tail)?))
 }
 
-/// Parses avro.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_avro(
     stderr: &[u8],
@@ -114,7 +107,6 @@ pub fn parse_avro(
     }
 }
 
-/// Avdl imports.
 #[must_use]
 #[inline]
 pub fn avdl_imports(source: &str) -> Vec<String> {

@@ -1,5 +1,3 @@
-//! Parser for dart analyze output.
-
 use super::common::same_drive_path;
 use serde::Deserialize;
 
@@ -8,12 +6,9 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dart";
 
-/// Dart analyze view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DartAnalyzeView {
-    /// The Lint.
     Lint,
-    /// The Typecheck.
     Typecheck,
 }
 
@@ -65,11 +60,6 @@ fn is_lint(kind: &str) -> Result<bool, ParseError> {
     }
 }
 
-/// Parses dart analyze.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_dart_analyze(
     stdout: &[u8],

@@ -1,24 +1,16 @@
-//! Release tooling: candidate checks, signing, SBOMs, notices and the BCR entry.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
-/// Release candidate archives, local registries and git state.
 pub mod candidate;
-/// Release matrix cells: qualification records and their verification.
 pub mod cell;
 mod deploy;
-/// Joins the shipped crate graph with license texts into the notice inventory.
 pub mod inventory;
-/// Release ledger records and their backends.
 pub mod ledger;
-/// Bazel module checks for the release.
 pub mod modules;
-/// Selects presubmit targets and flags for the host platform.
 pub mod presubmit;
 mod provenance;
 mod publish;
-/// Runtime license sections of the notice.
 pub mod runtimes;
 mod spdx;
 mod tool;
@@ -67,83 +59,50 @@ macro_rules! release_repository {
     };
 }
 
-/// Release repository URL.
 pub const RELEASE_REPOSITORY: &str = release_repository!();
-/// Git remote URL of the release repository.
 pub const RELEASE_REMOTE: &str = concat!(release_repository!(), ".git");
 
-/// Module name expected in Bazel Central Registry entries.
 pub const BCR_WANT_MODULE: &str = "rules_dx";
-/// Sigstore TUF trust root URL.
 pub const SIGNING_TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
-/// Media type of Sigstore bundles.
 pub const SIGNING_BUNDLE_MEDIA_TYPE: &str = "application/vnd.dev.sigstore.bundle.v0.3+json";
-/// Default OIDC issuer for signing identities.
 pub const SIGNING_ISSUER_DEFAULT: &str = "https://token.actions.githubusercontent.com";
-/// Builder identity of release provenance.
 pub const PROVENANCE_BUILDER_RELEASE: &str =
     concat!(release_repository!(), "/.github/workflows/release.yml");
 
 const BCR_PR_PREFIX: &str = "https://github.com/bazelbuild/bazel-central-registry/pull/";
 
 #[derive(Debug)]
-/// A failure rendering or checking a Bazel Central Registry entry.
 pub enum BcrError {
-    /// A file could not be hashed.
     Hash {
-        /// Path concerned.
         path: PathBuf,
-        /// Underlying error.
         source: io::Error,
     },
-    /// The metadata integrity does not match the archive digest.
     IntegrityMismatch {
-        /// Digest concerned.
         digest: String,
-        /// Value the release requires.
         want: String,
-        /// Value the metadata carries.
         have: String,
     },
-    /// The archive digest is not 64 lowercase hex characters.
     InvalidDigest {
-        /// Digest concerned.
         digest: String,
-        /// Underlying error.
         source: dx_digest::DigestError,
     },
-    /// The module name is not `rules_dx`.
     InvalidModule {
-        /// Module name that was given.
         module: String,
     },
-    /// The version is not a release version in semantic form.
     InvalidVersion {
-        /// Version that was given.
         version: String,
     },
-    /// A file operation failed.
     Io(PathIoError),
-    /// The entry could not be rendered.
     Render(FingerprintError),
-    /// The candidate source metadata is not JSON.
     SourceNotJson(serde_json::Error),
-    /// The metadata strip prefix does not match the release.
     StripPrefixMismatch {
-        /// Value the release requires.
         want: String,
-        /// Value the metadata carries.
         have: String,
     },
-    /// The check ran as a dry run, and the release workflow submits the entry.
     SubmittedByWorkflow,
-    /// The version is the placeholder 0.0.0, which cannot be published.
     UnpublishableVersion,
-    /// The metadata URL does not match the release.
     UrlMismatch {
-        /// Value the release requires.
         want: String,
-        /// Value the metadata carries.
         have: String,
     },
 }
@@ -223,49 +182,29 @@ impl core::error::Error for BcrError {
 }
 
 #[derive(Debug)]
-/// A failure reading or checking a release tag.
 pub enum TagError {
-    /// The candidate could not be built.
     Candidate(CandidateError),
-    /// A live release was started without the candidate commit.
     NoCommit {
-        /// Release tag concerned.
         tag: String,
     },
-    /// The release lacks the owner approval it needs.
     NotApproved,
-    /// The tag is not `v` followed by a semantic version.
     NotVPrefixed {
-        /// Release tag concerned.
         tag: String,
     },
-    /// The tag is the dry-run placeholder.
     PlaceholderTag,
-    /// The remote tag points at another commit than the candidate.
     RemoteMismatch {
-        /// Release tag concerned.
         tag: String,
-        /// Commit the remote tag points at.
         sha: String,
-        /// Candidate commit.
         commit: String,
-        /// Git remote that was asked.
         remote: &'static str,
     },
-    /// The remote tag lookup failed.
     RemoteTag {
-        /// Git remote that was asked.
         remote: &'static str,
-        /// Underlying error.
         source: CandidateError,
     },
-    /// The remote tag could not be read.
     RemoteUnreadable {
-        /// Release tag concerned.
         tag: String,
-        /// Git remote that was asked.
         remote: &'static str,
-        /// Underlying error.
         source: GitError,
     },
 }
@@ -337,36 +276,22 @@ impl core::error::Error for TagError {
 }
 
 #[derive(Debug)]
-/// A failure in the release pipeline.
 pub enum ReleaseError {
-    /// The approve flag is not true or false.
     BadApprove,
-    /// The candidate could not be built.
     Candidate(CandidateError),
-    /// A release cell failed.
     Cell(CellError),
-    /// A file operation failed.
     Io {
-        /// Name of the tool.
         tool: &'static str,
-        /// Underlying error.
         source: PathIoError,
     },
-    /// The release ledger failed.
     Ledger(LedgerError),
-    /// A required flag was not given.
     MissingFlag {
-        /// Name of the flag.
         name: &'static str,
     },
-    /// The workspace directory is not an absolute path.
     NoWorkspace {
-        /// Name of the tool.
         tool: &'static str,
     },
-    /// The publish check failed.
     Publish(PublishError),
-    /// The tag check failed.
     Tag(TagError),
 }
 
@@ -455,47 +380,19 @@ impl From<PublishError> for ReleaseError {
 }
 
 #[derive(Debug)]
-/// A failure rendering or writing an SBOM or provenance file.
 pub enum SbomError {
-    /// A path has no UTF-8 file name.
-    Basename {
-        /// Path concerned.
-        path: PathBuf,
-    },
-    /// The provenance builder is not the release builder.
-    Builder {
-        /// Builder that was given.
-        builder: String,
-    },
-    /// A file could not be hashed.
-    Hash {
-        /// Path concerned.
-        path: PathBuf,
-        /// Underlying error.
-        source: io::Error,
-    },
-    /// A file operation failed.
+    Basename { path: PathBuf },
+    Builder { builder: String },
+    Hash { path: PathBuf, source: io::Error },
     Io(PathIoError),
-    /// A lock file could not be read.
     Lock(DxError),
-    /// The lock file kind is not supported.
-    LockKind {
-        /// Lock file kind that was given.
-        kind: String,
-    },
-    /// A manifest could not be read.
+    LockKind { kind: String },
     Manifest(DxError),
-    /// The provenance statement is not valid.
     Provenance(ProvenanceError),
-    /// The provenance statement is not valid JSON.
     ProvenanceJson(serde_json::Error),
-    /// The document could not be rendered.
     Render(FingerprintError),
-    /// The runtimes table could not be read.
     Runtimes(runtimes::RuntimesError),
-    /// The SPDX document is not valid.
     Spdx(SpdxError),
-    /// The SPDX document is not valid JSON.
     SpdxJson(serde_json::Error),
 }
 
@@ -561,19 +458,12 @@ impl From<PathIoError> for SbomError {
 }
 
 #[derive(Debug)]
-/// A failure while signing release assets.
 pub enum SigningError {
-    /// Cosign could not run or failed.
     Cosign(CosignError),
-    /// There are no assets to sign.
     NoAssets,
-    /// The signing identity is not set.
     NoIdentity,
-    /// The output directory could not be prepared.
     Outdir(PathIoError),
-    /// The cosign pin could not be read.
     Pin(CosignError),
-    /// Signing failed with a message from the signer.
     Sign(String),
 }
 
@@ -614,50 +504,31 @@ impl core::error::Error for SigningError {
 }
 
 #[derive(Debug)]
-/// Git state of a release checkout.
 pub struct GitState {
-    /// Commit that HEAD points at.
     pub head: String,
-    /// Commit that the tag points at, if the tag exists.
     pub tag_commit: Option<String>,
-    /// Whether the working tree has uncommitted changes.
     pub tree_dirty: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// A failure checking notice text.
 pub enum NoticeTextError {
-    /// A notice body does not match the digest in the manifest.
     BodyDigest {
-        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
-        /// Digest the text has.
         got: String,
     },
-    /// A manifest entry has an empty notice body.
     EmptyBody {
-        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
     },
-    /// The notice lacks an entry header.
     MissingHeader {
-        /// Entry header concerned.
         header: String,
     },
-    /// The manifest lists no entries.
     NoEntries,
-    /// The notice has no root header.
     NoRoot,
-    /// A manifest entry has no notice text.
     NoText {
-        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
     },
-    /// The notice holds content outside the audited entries.
     Outside,
-    /// The notice repeats an entry header.
     RepeatedHeader {
-        /// Entry header concerned.
         header: String,
     },
 }
@@ -716,49 +587,29 @@ impl core::error::Error for NoticeTextError {
 }
 
 #[derive(Debug)]
-/// A failure rendering or writing a notice.
 pub enum NoticeError {
-    /// Several input files match the text path of an entry.
     Ambiguous {
-        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
-        /// Input files that match.
         paths: Vec<PathBuf>,
     },
-    /// A text input does not match the digest in the manifest.
     Digest {
-        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
-        /// Digest the text has.
         got: String,
     },
-    /// A text input is empty.
     EmptyText {
-        /// Path concerned.
         path: PathBuf,
     },
-    /// A file operation failed.
     Io(PathIoError),
-    /// A manifest could not be read.
     Manifest(DxError),
-    /// The manifest lists no entries.
     NoEntries,
-    /// No input file matches the text path of an entry.
     NoMatch {
-        /// Manifest entry concerned.
         entry: Box<NoticeEntry>,
     },
-    /// The notice has no root header.
     NoRoot,
-    /// A text input could not be read.
     Read(PathIoError),
-    /// The runtimes table could not be read.
     Runtimes(runtimes::RuntimesError),
-    /// The notice text is invalid.
     Text(NoticeTextError),
-    /// A text input has no UTF-8 file name.
     TextName {
-        /// Path concerned.
         path: PathBuf,
     },
 }
@@ -878,28 +729,24 @@ where
 }
 
 #[must_use]
-/// Prints the usage text for a binary and returns its exit code.
 #[inline]
 pub fn bin_usage(prog: &str, usage: &str) -> i32 {
     eprintln!("usage: {prog} {usage}");
     1
 }
 
-/// Reports that a target could not be written and returns its exit code.
 #[inline]
 pub fn bin_cannot_write(prog: &str, target: &Path, error: impl fmt::Display) -> i32 {
     eprintln!("{prog}: cannot write {}: {error}", target.display());
     1
 }
 
-/// Reports a failure and returns its exit code.
 #[inline]
 pub fn bin_error(diagnostic: impl fmt::Display) -> i32 {
     eprintln!("{diagnostic}");
     1
 }
 
-/// Renders an SPDX document for a source tree.
 #[inline]
 pub fn render_spdx(
     base: &str,
@@ -910,7 +757,6 @@ pub fn render_spdx(
     render_spdx_with_crates(base, digest, package, supplier, &[])
 }
 
-/// Renders an SPDX document that includes the crate graph.
 #[inline]
 pub fn render_spdx_with_crates(
     base: &str,
@@ -922,7 +768,6 @@ pub fn render_spdx_with_crates(
     render_spdx_full(base, digest, package, supplier, crates, &[])
 }
 
-/// Renders the full SPDX document.
 #[inline]
 pub fn render_spdx_full(
     base: &str,
@@ -1037,7 +882,6 @@ fn add_runtimes(document: &mut spdx::Document, runtimes: &[runtimes::RuntimeReco
     }
 }
 
-/// Renders the SLSA provenance statement for a build.
 #[inline]
 pub fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<String, SbomError> {
     pretty_json(&serde_json::json!({
@@ -1058,7 +902,6 @@ pub fn render_provenance(base: &str, digest: &str, builder: &str) -> Result<Stri
     .map_err(SbomError::Render)
 }
 
-/// Renders the source.json of a Bazel Central Registry entry.
 #[inline]
 pub fn render_bcr_source(module: &str, version: &str) -> Result<String, BcrError> {
     pretty_json(&serde_json::json!({
@@ -1088,13 +931,11 @@ fn spdx_id(kind: &str, name: &str, version: &str) -> String {
     format!("SPDXRef-{kind}-{clean}")
 }
 
-/// Writes an SPDX document for a source tree.
 #[inline]
 pub fn write_spdx(src: &Path, dst: &Path, package: &str, supplier: &str) -> Result<(), SbomError> {
     write_spdx_with_inventory(src, dst, package, supplier, None)
 }
 
-/// Writes an SPDX document with the license inventory.
 #[inline]
 pub fn write_spdx_with_inventory(
     src: &Path,
@@ -1106,7 +947,6 @@ pub fn write_spdx_with_inventory(
     write_spdx_full(src, dst, package, supplier, inventory, None)
 }
 
-/// Writes the full SPDX document.
 #[inline]
 pub fn write_spdx_full(
     src: &Path,
@@ -1119,7 +959,6 @@ pub fn write_spdx_full(
     write_spdx_locked(src, dst, package, supplier, inventory, runtimes, &[])
 }
 
-/// Parses the notice entries of a lock file.
 #[inline]
 pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomError> {
     use dx_audit::locks;
@@ -1157,7 +996,6 @@ pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomErro
         .collect())
 }
 
-/// Writes an SPDX document for a locked dependency set.
 #[inline]
 pub fn write_spdx_locked(
     src: &Path,
@@ -1189,7 +1027,6 @@ pub fn write_spdx_locked(
     Ok(())
 }
 
-/// Writes the provenance statement for a build.
 #[inline]
 pub fn write_provenance(src: &Path, dst: &Path, builder: &str) -> Result<(), SbomError> {
     provenance_builder_error(builder)?;
@@ -1200,14 +1037,12 @@ pub fn write_provenance(src: &Path, dst: &Path, builder: &str) -> Result<(), Sbo
     Ok(())
 }
 
-/// Writes the source.json of a Bazel Central Registry entry.
 #[inline]
 pub fn write_bcr_source(dst: &Path, module: &str, version: &str) -> Result<(), BcrError> {
     let text = render_bcr_source(module, version)?;
     path_io::write_scratch(dst, text.as_bytes()).map_err(BcrError::Io)
 }
 
-/// Converts a sha256 digest into a Bazel Central Registry integrity value.
 #[inline]
 pub fn bcr_integrity_of_digest(digest: &str) -> Result<String, BcrError> {
     let raw = dx_digest::parse_hex(digest).map_err(|source| BcrError::InvalidDigest {
@@ -1235,27 +1070,23 @@ fn bcr_candidate_version_error(version: &str) -> Result<(), BcrError> {
 }
 
 #[must_use]
-/// URL of the source archive of a module version.
 #[inline]
 pub fn bcr_source_url(module: &str, version: &str) -> String {
     format!("{RELEASE_REPOSITORY}/releases/download/v{version}/{module}-{version}.tar.gz")
 }
 
 #[must_use]
-/// URL of the documentation archive of a module version.
 #[inline]
 pub fn bcr_docs_url(module: &str, version: &str) -> String {
     format!("{RELEASE_REPOSITORY}/releases/download/v{version}/{module}-{version}.docs.tar.gz")
 }
 
 #[must_use]
-/// Strip prefix of the source archive of a module version.
 #[inline]
 pub fn bcr_strip_prefix(module: &str, version: &str) -> String {
     format!("{module}-{version}")
 }
 
-/// Renders the source.json of a Bazel Central Registry entry for a digest.
 #[inline]
 pub fn render_bcr_source_for_digest(
     module: &str,
@@ -1278,7 +1109,6 @@ pub fn render_bcr_source_for_digest(
     .map_err(BcrError::Render)
 }
 
-/// Writes the source.json of a Bazel Central Registry entry for an archive.
 #[inline]
 pub fn write_bcr_source_for_archive(
     dst: &Path,
@@ -1294,7 +1124,6 @@ pub fn write_bcr_source_for_archive(
     bcr_integrity_of_digest(&digest)
 }
 
-/// Maps a candidate failure to a Bazel Central Registry error.
 #[inline]
 pub fn bcr_candidate_error(
     source_text: &str,
@@ -1354,7 +1183,6 @@ fn bcr_source_error(
     Ok(())
 }
 
-/// Maps a remote tag read failure to a release error.
 #[inline]
 pub fn release_remote_error(
     candidate: &candidate::Candidate,
@@ -1381,7 +1209,6 @@ pub fn release_remote_error(
 }
 
 #[must_use]
-/// Builds the ledger record for a remote release tag.
 #[inline]
 pub fn release_remote_record(
     candidate: &candidate::Candidate,
@@ -1399,7 +1226,6 @@ pub fn release_remote_record(
     }
 }
 
-/// Checks that a provenance builder identity is the release builder.
 #[inline]
 pub fn provenance_builder_error(builder: &str) -> Result<(), SbomError> {
     if builder == PROVENANCE_BUILDER_RELEASE {
@@ -1419,7 +1245,6 @@ fn basename_of(path: &str) -> String {
 }
 
 #[must_use]
-/// Renders the dry-run report for a Bazel Central Registry submission.
 #[inline]
 pub fn render_bcr_dry_run(module: &str, version: &str, inputs: &[String]) -> String {
     let mut out = String::new();
@@ -1443,7 +1268,6 @@ pub fn render_bcr_dry_run(module: &str, version: &str, inputs: &[String]) -> Str
     out
 }
 
-/// Runs the Bazel Central Registry submission.
 #[inline]
 pub fn bcr_run(
     module: &str,
@@ -1463,7 +1287,6 @@ pub fn bcr_run(
 }
 
 #[must_use]
-/// Builds the ledger record for a Bazel Central Registry submission.
 #[inline]
 pub fn bcr_submit_record(subject: &str, result: &str, pr_url: &str) -> OpRecord {
     let (state, detail) = match (result, pr_url) {
@@ -1485,7 +1308,6 @@ pub fn bcr_submit_record(subject: &str, result: &str, pr_url: &str) -> OpRecord 
 }
 
 #[must_use]
-/// Renders the dry-run report for signing.
 #[inline]
 pub fn render_signing_dry_run(
     identity: &str,
@@ -1522,7 +1344,6 @@ pub fn render_signing_dry_run(
     out
 }
 
-/// Runs signing for the release assets.
 #[inline]
 pub fn signing_run(
     identity: &str,
@@ -1585,7 +1406,6 @@ fn signing_live(
 }
 
 #[must_use]
-/// Builds dry-run ledger records for signing the assets.
 #[inline]
 pub fn signing_dry_run_records(assets: &[String]) -> Vec<OpRecord> {
     assets
@@ -1602,7 +1422,6 @@ pub fn signing_dry_run_records(assets: &[String]) -> Vec<OpRecord> {
 }
 
 #[must_use]
-/// Signs the release assets.
 #[inline]
 pub fn signing_sign_assets(
     identity: &str,
@@ -1653,7 +1472,6 @@ fn signing_sign_one(
 }
 
 #[must_use]
-/// Renders the dry-run report for a release.
 #[inline]
 pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
     let mut out = String::new();
@@ -1692,7 +1510,6 @@ pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
     out
 }
 
-/// Builds the release candidate for a tag.
 #[inline]
 pub fn release_candidate(
     tag: &str,
@@ -1709,7 +1526,6 @@ pub fn release_candidate(
     candidate::Candidate::new(version, commit).map_err(TagError::Candidate)
 }
 
-/// Builds the ledger records of a live release.
 #[inline]
 pub fn release_live_records(
     tag: &str,
@@ -1764,7 +1580,6 @@ pub fn release_live_records(
     )])
 }
 
-/// Runs a release.
 #[inline]
 pub fn release_run(
     tag: &str,
@@ -1780,7 +1595,6 @@ pub fn release_run(
     Ok(render_ledger(&records))
 }
 
-/// Verifies SBOM files against their sources.
 #[inline]
 pub fn sbom_verify_files(
     artifact: &Path,
@@ -1802,7 +1616,6 @@ pub fn sbom_verify_files(
 }
 
 #[must_use]
-/// Header line of a notice entry.
 #[inline]
 pub fn notice_entry_header(entry: &NoticeEntry) -> String {
     format!(
@@ -1812,7 +1625,6 @@ pub fn notice_entry_header(entry: &NoticeEntry) -> String {
 }
 
 #[must_use]
-/// Counts how many times a header occurs in a notice text.
 #[inline]
 pub fn notice_header_count(text: &str, header: &str) -> usize {
     text.lines()
@@ -1821,7 +1633,6 @@ pub fn notice_header_count(text: &str, header: &str) -> usize {
 }
 
 #[must_use]
-/// Body of a notice entry in a notice text.
 #[inline]
 pub fn notice_entry_body<'a>(
     notice_text: &'a str,
@@ -1845,7 +1656,6 @@ pub fn notice_entry_body<'a>(
     notice_text.get(begin..)
 }
 
-/// Verifies notice text against its entries.
 #[inline]
 pub fn verify_notice_text(
     notice_text: &str,
@@ -1906,7 +1716,6 @@ pub fn verify_notice_text(
 }
 
 #[must_use]
-/// Renders the notice text for the entries.
 #[inline]
 pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
     let mut sorted = entries.to_vec();
@@ -1963,7 +1772,6 @@ fn read_texts(text_files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, NoticeEr
     Ok(texts)
 }
 
-/// Whether notice text matches the expected text.
 #[inline]
 pub fn notice_text_matches<'a, T>(
     text_path: &str,
@@ -2022,7 +1830,6 @@ pub(crate) fn join_notice_entries(
     Ok(joined)
 }
 
-/// Writes a notice file.
 #[inline]
 pub fn write_notice(
     manifest: &Path,
@@ -2042,7 +1849,6 @@ pub fn write_notice(
     Ok(())
 }
 
-/// Verifies notice files against their sources.
 #[inline]
 pub fn notice_verify_files(
     notice: &Path,

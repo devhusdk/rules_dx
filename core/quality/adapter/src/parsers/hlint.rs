@@ -1,5 +1,3 @@
-//! Parser for hlint output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known_native};
@@ -51,11 +49,6 @@ fn message(hint: &Hint) -> String {
     }
 }
 
-/// Parses hlint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_hlint(
     stdout: &[u8],

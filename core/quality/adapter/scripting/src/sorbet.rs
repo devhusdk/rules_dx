@@ -1,5 +1,3 @@
-//! Parser for sorbet output.
-
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 use quality_finding::common::{FileFinding, ParseError, as_text, code_name, finding};
@@ -8,11 +6,6 @@ const TOOL: &str = "sorbet";
 
 const URL_PREFIX: &str = " https://srb.help/";
 
-/// Parses sorbet.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_sorbet(
     output: &[u8],

@@ -1,5 +1,3 @@
-//! Parser for nixfmt output.
-
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
@@ -13,11 +11,6 @@ enum Header<'input> {
     Unformatted(&'input str),
 }
 
-/// Parses nixfmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_nixfmt(
     stdout: &[u8],

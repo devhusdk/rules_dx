@@ -1,4 +1,3 @@
-//! Checks the deploy launchers and packages for each packaging mode.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

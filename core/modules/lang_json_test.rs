@@ -1,5 +1,3 @@
-//! Checks every lang.json against its schema and the platform table.
-
 extern crate alloc;
 
 #[cfg(test)]

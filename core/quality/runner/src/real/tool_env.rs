@@ -1,5 +1,3 @@
-//! The env each tool spawns with on top of the hermetic env, read by both the full runner and the split plan.
-
 use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
     execution,
@@ -8,9 +6,6 @@ use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-/// The tools that read runfiles of their own; every other tool reads none.
-///
-/// The Python bundles always get theirs, tree or manifest; the `js_binary` launchers take a manifest only when one sits beside them.
 const RUNFILES: &[(&str, Runfiles)] = &[
     ("ansible_lint", Runfiles::Own),
     ("asciidoctor", Runfiles::OwnIfPresent),
@@ -32,7 +27,6 @@ const RUNFILES: &[(&str, Runfiles)] = &[
     ("yamllint", Runfiles::Own),
 ];
 
-/// Where latexindent keeps its log and backups, under the scratch root.
 pub(super) const LATEXINDENT_CRUFT_REL: &str = ".dx-latexindent";
 
 const NO_COLOR: Op = Op::Set("NO_COLOR", Value::Text("1"));
@@ -162,39 +156,24 @@ const ROWS: &[Row] = &[
     },
 ];
 
-/// What one variable is set to.
 #[derive(Debug, Clone, Copy)]
 enum Value {
-    /// A path beside the scratch root, created as a directory.
     BesideScratchDir(&'static str),
-    /// A path under the scratch root.
     Scratch(&'static str),
-    /// A path under the scratch root, created as a directory first.
     ScratchDir(&'static str),
-    /// A path under the scratch root, created as an empty file first.
     ScratchFile(&'static str),
-    /// `%SystemRoot%\System32` of the host, left out when the host has no `SystemRoot`.
     System32,
-    /// The `texmf-dist/web2c` dir of the TeX Live tree the binary sits in.
     TexLiveConfig,
-    /// Literal text.
     Text(&'static str),
 }
 
-/// One change to the env.
 #[derive(Debug, Clone, Copy)]
 enum Op {
-    /// Makes a relative value of the variable absolute against the exec root.
     Absolute(&'static str),
-    /// Creates a directory under the scratch root.
     MakeDir(&'static str),
-    /// Replaces the variable.
     Set(&'static str, Value),
-    /// Drops the variable.
     Unset(&'static str),
-    /// Drops every variable whose name starts with the prefix.
     UnsetPrefix(&'static str),
-    /// Replaces the variable on Windows hosts only.
     WindowsSet(&'static str, Value),
 }
 struct Row {
@@ -202,7 +181,6 @@ struct Row {
     tool: &'static str,
 }
 
-/// One change with its value as a template; the value says what the full runner makes or resolves on the host.
 enum Change {
     Absolute(&'static str),
     MakeDir(&'static str),
@@ -211,7 +189,6 @@ enum Change {
     UnsetPrefix(&'static str),
 }
 
-/// What a planned spawn has exec make first, as `${scratch}` and `${scratch_parent}` templates.
 #[derive(Debug, Default)]
 pub(super) struct Made {
     pub archives: Vec<(String, String)>,
@@ -222,7 +199,6 @@ pub(super) struct Made {
     pub outputs: Vec<String>,
 }
 
-/// Which runfiles the tool reads, for the full runner and the split plan alike.
 pub(super) fn runfiles(tool_id: &str) -> Runfiles {
     RUNFILES
         .iter()
@@ -230,7 +206,6 @@ pub(super) fn runfiles(tool_id: &str) -> Runfiles {
         .map_or(Runfiles::None, |&(_, mode)| mode)
 }
 
-/// The changes for one spawn: the tool's own row, and that of a path tool when the spawn runs it.
 fn changes(
     tool_id: &str,
     tool: &RealTool,
@@ -253,7 +228,6 @@ fn changes(
             Op::WindowsSet(..) if !cfg!(windows) => continue,
             Op::Set(key, value) | Op::WindowsSet(key, value) => {
                 let planned = template(tool_id, tool, value)?;
-                // A Windows host without `SystemRoot` keeps its PATH.
                 if matches!(value, Value::System32) && planned.is_none() {
                     continue;
                 }
@@ -273,7 +247,6 @@ fn utf8<'path>(tool_id: &str, path: &'path Path) -> Result<&'path str, RunnerErr
         .ok_or_else(|| execution(tool_id, format!("path is not UTF-8: {}", path.display())))
 }
 
-/// The TeX Live config dir as a template: absolute when the binary is, else under `${execroot}`.
 fn tex_live_config(tool_id: &str, binary: &Path) -> Result<String, RunnerError> {
     let root = binary.ancestors().nth(3).ok_or_else(|| {
         execution(
@@ -289,7 +262,6 @@ fn tex_live_config(tool_id: &str, binary: &Path) -> Result<String, RunnerError> 
     Ok(utf8(tool_id, &anchored.join("texmf-dist").join("web2c"))?.to_owned())
 }
 
-/// The argument templates exec spawns by canonical path: the java launcher pkl-lsp runs, which finds its runtime from its own location.
 pub(super) fn resolved_args(tool_id: &str, tool: &RealTool) -> Vec<String> {
     if tool_id != "pkl_lsp" {
         return Vec::new();
@@ -306,7 +278,6 @@ pub(super) fn resolved_args(tool_id: &str, tool: &RealTool) -> Vec<String> {
         .collect()
 }
 
-/// Whether the tool binds unix sockets under its temp dir, so a spawn needs a short private one.
 pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")
 }
@@ -325,7 +296,6 @@ pub(super) fn scrub(tool_id: &str) -> Vec<String> {
     patterns.iter().map(|&pattern| pattern.to_owned()).collect()
 }
 
-/// The template a value plans to, or none when only the full runner can resolve it.
 fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<String>, RunnerError> {
     Ok(match value {
         Value::Scratch(rel) | Value::ScratchDir(rel) | Value::ScratchFile(rel) => {
@@ -345,7 +315,6 @@ fn set(env: &mut Vec<(OsString, OsString)>, key: &str, value: OsString) {
     env.push((OsString::from(key), value));
 }
 
-/// Applies a change that sets no value.
 fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) {
     match *change {
         Change::Absolute(key) => {
@@ -367,7 +336,6 @@ fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) 
     }
 }
 
-/// Applies the tool's rows to the env of one full-runner spawn, making the dirs and files they name.
 pub(super) fn apply(
     tool_id: &str,
     tool: &RealTool,
@@ -435,9 +403,6 @@ fn prepare(tool_id: &str, value: Value, path: &Path) -> Result<(), RunnerError> 
     made.map_err(|err| execution(tool_id, format!("{}: {err}", path.display())))
 }
 
-/// Applies the tool's rows to a planned env as `${scratch}` and `${execroot}` templates, and lists what the spawn needs made first.
-///
-/// A value only the host can resolve has no split plan.
 pub(super) fn plan(
     tool_id: &str,
     tool: &RealTool,

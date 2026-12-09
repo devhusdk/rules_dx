@@ -1,5 +1,3 @@
-//! Parser for remark output.
-
 use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, known, located, row_col, unformatted_at,
 };
@@ -7,11 +5,6 @@ use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "remark";
 
-/// Parses remark.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_remark(
     stdout: &[u8],

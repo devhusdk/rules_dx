@@ -1,16 +1,9 @@
-//! Parser for xml check output.
-
 use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
 use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 use quality_xml_check::{RULES, XmlFinding};
 
 const TOOL: &str = "xml_check";
 
-/// Parses xml check.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_xml_check(
     stdout: &[u8],

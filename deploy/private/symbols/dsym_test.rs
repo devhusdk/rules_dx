@@ -1,5 +1,3 @@
-//! Tests the dSYM symbol bundles.
-
 use dx_testing::{env_file, must};
 use std::path::{Path, PathBuf};
 

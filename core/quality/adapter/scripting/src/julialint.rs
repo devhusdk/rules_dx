@@ -1,16 +1,9 @@
-//! Parser for julialint output.
-
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 use quality_finding::common::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "julialint";
 
-/// Parses julialint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_julialint(
     report: &[u8],

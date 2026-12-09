@@ -1,14 +1,7 @@
-//! Parser for rubocop output.
-
 use std::path::Path;
 
 use quality_finding::common::{FileFinding, ParseError, rubocop_json};
 
-/// Parses rubocop.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_rubocop(
     stdout: &[u8],

@@ -1,6 +1,3 @@
-//! Every tool with config metadata reads only the config dx binds. A tool that is added without a
-//! row here fails `every_configured_tool_has_a_row`.
-
 use super::*;
 use std::collections::BTreeSet;
 
@@ -11,12 +8,8 @@ const BIN: &str = "/scratch/bin/tool";
 const FILE: &str = "/scratch/src/file";
 
 enum How {
-    /// The bound config path is on the command line.
     Arg(fn(&Path, &Path, &Path) -> Invocation),
-    /// The invocation carries a flag that turns config discovery off.
     NoAutoConfig(fn(&Path, &Path) -> Invocation, &'static str),
-    /// The runner stages the bound config alone in the scratch tree, or passes it through a
-    /// launcher the adapter cannot build here; the runner tests cover it.
     Staged,
 }
 

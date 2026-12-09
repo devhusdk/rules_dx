@@ -1,5 +1,3 @@
-//! Parser for capnp output.
-
 use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -94,11 +92,6 @@ fn finding(
     }
 }
 
-/// Parses capnp.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_capnp(
     stderr: &[u8],

@@ -1,13 +1,9 @@
 use std::collections::BTreeMap;
 
-/// A group of files that share one nested sqlfluff config chain.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Group {
-    /// Files in the group, sorted and de-duplicated.
     pub files: Vec<String>,
-    /// Relative paths of the nested config files layered onto the bound config.
     pub layers: Vec<String>,
-    /// The merged config text, or `None` when no nested config applies.
     pub merged: Option<String>,
 }
 
@@ -97,11 +93,6 @@ fn render(leaves: &Leaves) -> String {
     out
 }
 
-/// Merges config layers in order, later layers overriding earlier keys.
-///
-/// # Errors
-///
-/// Returns an error when a layer is not valid sqlfluff config.
 pub fn merge(layers: &[&str]) -> Result<String, String> {
     let mut merged = Leaves::new();
     for text in layers {
@@ -126,11 +117,6 @@ fn depth(dir: &str) -> usize {
     }
 }
 
-/// Groups files by the nested sqlfluff configs that apply to them.
-///
-/// # Errors
-///
-/// Returns an error when a nested config cannot be merged.
 pub fn group(
     bound: &str,
     nested: &[(String, String)],

@@ -1,5 +1,4 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-//! Release tool subcommand entry point.
 
 use core::iter;
 use std::env;

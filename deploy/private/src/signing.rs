@@ -1,5 +1,3 @@
-//! Cosign signing of release assets and images.
-
 use alloc::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,79 +21,47 @@ const REUSABLE_WORKFLOW_REPOSITORY: &str = "devhusdk/rules_dx";
 
 const SIGN_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Failure while verifying the cosign pin or signing assets and images.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum CosignError {
-    /// The output directory could not be created.
     CreateDir(PathIoError),
-    /// The cosign binary hash differs from the pin.
     Digest {
-        /// Path of the cosign binary.
         path: String,
-        /// Digest found on disk.
         actual: String,
-        /// Digest the pin requires.
         want: String,
     },
-    /// An invocation had no binary.
     EmptyArgv,
-    /// The cosign binary could not be hashed.
     Hash {
-        /// Path of the cosign binary.
         path: String,
-        /// Underlying I/O error.
         source: io::Error,
     },
-    /// A cosign image step exited with an error.
     ImageStepFailed {
-        /// Command line that failed.
         argv: String,
-        /// Image reference the step targeted.
         reference: String,
-        /// Captured standard error.
         stderr: String,
     },
-    /// An asset path had no file name.
     NoFileName {
-        /// Asset path.
         path: PathBuf,
     },
-    /// Signing was required but no identity was available.
     NoIdentity,
-    /// The cosign process could not be run.
     Run {
-        /// Command line that failed to start.
         argv: String,
-        /// Underlying process error.
         source: RunError,
     },
-    /// Cosign failed to sign an asset.
     SignFailed {
-        /// Command line that failed.
         argv: String,
-        /// Asset being signed.
         asset: String,
     },
-    /// Cosign rejected a freshly written bundle.
     VerifyFailed {
-        /// Command line that failed.
         argv: String,
-        /// Asset being verified.
         asset: String,
     },
-    /// The cosign binary reports a different version than the pin.
     Version {
-        /// Version the pin requires.
         want: String,
-        /// Version the binary reported.
         got: String,
     },
-    /// The Docker config file could not be written.
     WriteDockerConfig {
-        /// Docker config path.
         path: PathBuf,
-        /// Underlying I/O error.
         source: io::Error,
     },
 }
@@ -166,20 +132,15 @@ impl error::Error for CosignError {
     }
 }
 
-/// Pinned cosign binary: path, version and sha256.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct CosignPin<'pin> {
-    /// Path of the cosign binary.
     pub path: &'pin str,
-    /// Digest the binary must have.
     pub sha256: &'pin str,
-    /// Version the binary must report.
     pub version: &'pin str,
 }
 
 impl<'pin> CosignPin<'pin> {
-    /// Builds a pin from its three parts.
     #[inline]
     #[must_use]
     pub const fn new(path: &'pin str, version: &'pin str, sha256: &'pin str) -> Self {
@@ -303,7 +264,6 @@ pub(crate) fn identity_regexp(repository: &str) -> String {
     )
 }
 
-/// Builds the cosign argv that signs an asset into a bundle.
 #[must_use]
 #[inline]
 pub fn sign_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<String> {
@@ -325,7 +285,6 @@ pub(crate) fn sign_key_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<Stri
     argv
 }
 
-/// Builds the cosign argv that verifies an asset against its bundle.
 #[must_use]
 #[inline]
 pub fn verify_argv(
@@ -384,7 +343,6 @@ pub(crate) fn verify_regexp_argv(
     )
 }
 
-/// Extracts the git version from the cosign version output.
 #[inline]
 pub fn cosign_git_version(version_output: &str) -> Option<&str> {
     version_output
@@ -393,7 +351,6 @@ pub fn cosign_git_version(version_output: &str) -> Option<&str> {
         .map(str::trim)
 }
 
-/// Whether the cosign version output reports the wanted version.
 #[must_use]
 #[inline]
 pub fn signing_version_ok(version_output: &str, want: &str) -> bool {
@@ -416,7 +373,6 @@ fn inherited_command(binary: &str) -> Command {
     command
 }
 
-/// Checks that the installed cosign matches the pinned version.
 #[inline]
 pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     let actual =
@@ -444,7 +400,6 @@ pub fn check_pin(pin: &CosignPin<'_>) -> Result<(), CosignError> {
     Ok(())
 }
 
-/// Signs one asset into its bundle and verifies it when asked.
 #[inline]
 pub fn sign_one(
     pin: &CosignPin<'_>,

@@ -1,4 +1,3 @@
-//! Parsers for the output of web, documentation and data-format quality tools.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 pub mod biome;

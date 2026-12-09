@@ -13,44 +13,29 @@ const ALL_KINDS: [FindingKind; 3] = [
     FindingKind::UnclosedCodeFence,
 ];
 
-/// `FindingKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FindingKind {
-    /// `HeadingHierarchy`.
     HeadingHierarchy,
-    /// `MissingCodeFenceLanguage`.
     MissingCodeFenceLanguage,
-    /// `UnclosedCodeFence`.
     UnclosedCodeFence,
 }
 
-/// Finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
-    /// Kind.
     pub kind: FindingKind,
-    /// Line.
     pub line: u32,
-    /// Message.
     pub message: String,
 }
 
-/// `CheckOutcome`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CheckOutcome {
-    /// Findings.
     pub findings: Vec<Finding>,
 }
 
-/// `MarkdownError`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MarkdownError {
-    /// A file could not be read.
     #[error("{message}")]
-    Io {
-        /// What went wrong.
-        message: String,
-    },
+    Io { message: String },
 }
 
 impl From<String> for MarkdownError {
@@ -90,7 +75,6 @@ enum EmptyRejection {
     Separate(&'static str),
 }
 
-/// Check markdown.
 #[must_use]
 #[inline]
 pub fn check_markdown(text: &str) -> CheckOutcome {
@@ -138,7 +122,6 @@ pub(crate) fn push_finding(
     });
 }
 
-/// Kind id.
 #[must_use]
 #[inline]
 pub const fn kind_id(kind: FindingKind) -> &'static str {
@@ -273,7 +256,6 @@ fn parse_sibling_mapping(raw: &str) -> Result<Mapping, String> {
     parse_mapping("--sibling", raw)
 }
 
-/// Run cli.
 #[inline]
 pub fn run_cli(
     args: &[String],

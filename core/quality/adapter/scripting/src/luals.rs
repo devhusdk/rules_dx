@@ -1,16 +1,9 @@
-//! Parser for luals output.
-
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 use quality_finding::common::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "luals";
 
-/// Parses luals.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, stdout)?;

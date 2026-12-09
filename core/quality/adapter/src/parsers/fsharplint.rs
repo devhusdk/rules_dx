@@ -1,5 +1,3 @@
-//! Parser for fsharplint output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known};
@@ -22,11 +20,6 @@ struct FSharpLintRecord {
     start_line: u64,
 }
 
-/// Parses fsharplint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_fsharplint(
     stdout: &[u8],

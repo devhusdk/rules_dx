@@ -1,5 +1,3 @@
-//! Parser for tinymist output.
-
 use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_spelled,
 };
@@ -16,11 +14,6 @@ struct Diagnostic<'input> {
     severity: ToolSeverity,
 }
 
-/// Parses tinymist.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_tinymist(
     stdout: &[u8],

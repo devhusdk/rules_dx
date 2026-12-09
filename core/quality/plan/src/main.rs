@@ -1,5 +1,3 @@
-//! The `quality_plan` tool: the plan half of a split quality shard, as a persistent worker or one run.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use quality_runner::split;

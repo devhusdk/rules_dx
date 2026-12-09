@@ -1,5 +1,3 @@
-//! Parser for spotbugs output.
-
 use std::path::Path;
 
 use serde_sarif::sarif::{Location, Region};
@@ -8,8 +6,6 @@ use super::common::{FileFinding, ParseError};
 use super::sarif::{read_sarif, sarif_findings};
 use crate::ColumnEncoding;
 
-/// Path components that only generated output lives under: Bazel output trees, fetched
-/// external repositories and the JMH annotation processor's source directory.
 const GENERATED_COMPONENTS: [&str; 3] = ["bazel-out", "external", "jmh_generated"];
 
 fn file_name(path: &str) -> Option<&str> {
@@ -61,8 +57,6 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
     }
 }
 
-/// Whether the result sits in generated code no checked file owns, such as sources an annotation
-/// processor wrote. A finding in any other unmatched file stays, so it still fails as unknown.
 fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> bool {
     let uris: Vec<&str> = result
         .locations
@@ -89,11 +83,6 @@ fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> b
         })
 }
 
-/// Parses spotbugs.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_spotbugs(
     stdout: &[u8],
@@ -109,7 +98,6 @@ pub fn parse_spotbugs(
         if let Some(results) = run.results.as_mut() {
             let before = results.len();
             results.retain(|result| !in_generated_source(result, files));
-            // The nonzero exit came from the findings just dropped.
             if before > 0 && results.is_empty() {
                 code = Some(0i32);
             }
@@ -184,7 +172,6 @@ mod tests {
         )
         .expect_err("unknown file");
         assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
-        // A look-alike name is not a generated-output component.
         let lookalike = parse_spotbugs(
             sarif_at("externals/Other.java").as_bytes(),
             Some(1i32),

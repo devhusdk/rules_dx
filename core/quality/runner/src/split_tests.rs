@@ -2171,7 +2171,6 @@ fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
         file: "docs/a.md",
         id: "lychee",
     };
-    // The tool's binary does not exist, so the exec step fails after its scratch exists.
     let (_dir, root, request) = tool_request(&tool, "lint", "[b](b.md)\n");
     let output = root.join("out.pb");
     let error = run_request(
@@ -2190,7 +2189,6 @@ fn a_failed_exec_keeps_its_message_and_leaves_no_scratch_or_temp_files() {
     assert!(!root.join("out.pb.capture.json").exists());
 }
 
-/// A chart the helm plan checks, with fake `helm` and `kubeconform` scripts: the first prints the one rendered file, the second answers with `kubeconform`.
 #[cfg(unix)]
 fn helm_chart_request(kubeconform: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt as _;
@@ -2259,7 +2257,6 @@ fi"#,
     (dir, root, request)
 }
 
-/// The diagnostics of one request through plan, exec and parse, and through the full runner.
 #[cfg(unix)]
 fn split_and_full(
     dir: dx_test_scratch::TempDir,

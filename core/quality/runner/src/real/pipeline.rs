@@ -14,11 +14,6 @@ use std::ffi::OsStr;
 type Converged = (BTreeMap<String, String>, u32, Convergence);
 
 impl RealBackend {
-    /// Diagnose.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[cfg(test)]
     #[inline]
     pub(crate) fn diagnose(
@@ -30,11 +25,6 @@ impl RealBackend {
         self.diagnose_with_siblings(tool_id, capability, files, &BTreeMap::new())
     }
 
-    /// Diagnose with resolve.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub(crate) fn diagnose_with_resolve(
         &self,
@@ -102,11 +92,6 @@ impl RealBackend {
         cleaned(tool_id, scratch, diagnostics)
     }
 
-    /// Diagnose with siblings.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[cfg(test)]
     #[inline]
     pub(crate) fn diagnose_with_siblings(
@@ -120,11 +105,6 @@ impl RealBackend {
     }
 }
 
-/// Run real pipeline.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[cfg(test)]
 #[inline]
 pub(crate) fn run_real_pipeline(
@@ -137,11 +117,6 @@ pub(crate) fn run_real_pipeline(
     run_real_pipeline_with_siblings(producer, capability, stages, files, &[], backend)
 }
 
-/// Run real pipeline with resolve.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub(crate) fn run_real_pipeline_with_resolve(
     producer: &str,
@@ -158,11 +133,6 @@ pub(crate) fn run_real_pipeline_with_resolve(
     .map_err(|err| backend.located(err))
 }
 
-/// Run real pipeline with siblings.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[cfg(test)]
 #[inline]
 pub(crate) fn run_real_pipeline_with_siblings(
@@ -176,11 +146,6 @@ pub(crate) fn run_real_pipeline_with_siblings(
     run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
 
-/// Runs the parse half of a split shard: the checks answer from the capture and the fixes are the capture's changed files.
-///
-/// # Errors
-///
-/// Returns an error when the capture does not match the checks the request runs.
 #[inline]
 pub(crate) fn run_replayed_pipeline(
     producer: &str,

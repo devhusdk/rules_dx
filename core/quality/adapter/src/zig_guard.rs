@@ -134,7 +134,6 @@ impl<'a> StdNames<'a> {
     }
 }
 
-/// Lists zig code that drops errors, panics on unfinished code, or casts without a SAFETY note.
 #[must_use]
 pub fn zig_guard(file: &str, source: &str) -> Vec<FileFinding> {
     let lexed = lex(source);

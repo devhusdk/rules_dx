@@ -1,5 +1,3 @@
-//! Deploy tools: staging, signing and publishing to package registries.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,

@@ -1,4 +1,3 @@
-//! Crate root.
 #[cfg(test)]
 mod tests {
     use std::path::Path;

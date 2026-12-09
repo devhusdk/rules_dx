@@ -1,5 +1,3 @@
-//! Parser for msvc syntax output.
-
 use super::common::{FileFinding, ParseError, finding, lines, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -84,11 +82,6 @@ fn checked<'input>(file: &str, files: &[&'input str]) -> Option<&'input str> {
         .find(|candidate| relative == *candidate || relative.ends_with(&format!("/{candidate}")))
 }
 
-/// Parses msvc syntax.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_msvc_syntax(
     stdout: &[u8],

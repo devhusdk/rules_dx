@@ -1,5 +1,3 @@
-//! Joins the shipped crate graph with license texts into the notice inventory.
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;

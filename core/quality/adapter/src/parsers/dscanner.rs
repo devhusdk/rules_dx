@@ -1,5 +1,3 @@
-//! Parser for dscanner output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -8,11 +6,6 @@ const TOOL: &str = "dscanner";
 const DSCANNER_SENTINEL: &str = "dx";
 const DSCANNER_FIELDS: usize = 9;
 
-/// Parses dscanner.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_dscanner(
     stdout: &[u8],

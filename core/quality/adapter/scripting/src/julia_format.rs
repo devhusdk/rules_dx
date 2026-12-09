@@ -1,5 +1,3 @@
-//! Parser for julia format output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -10,11 +8,6 @@ use quality_finding::common::{
 
 const TOOL: &str = "julia_format";
 
-/// Parses julia format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_julia_format(
     stdout: &[u8],

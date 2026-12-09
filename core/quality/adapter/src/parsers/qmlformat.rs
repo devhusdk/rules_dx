@@ -1,13 +1,6 @@
-//! Parser for qmlformat output.
-
 use super::common::{FileFinding, ParseError, rewrite_format};
 use crate::ColumnEncoding;
 
-/// Parses qmlformat.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_qmlformat(
     stdout: &[u8],

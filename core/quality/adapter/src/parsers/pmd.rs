@@ -1,14 +1,7 @@
-//! Parser for pmd output.
-
 use super::common::{FileFinding, ParseError};
 use super::sarif::parse_sarif;
 use crate::ColumnEncoding;
 
-/// Parses pmd.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_pmd(
     stdout: &[u8],

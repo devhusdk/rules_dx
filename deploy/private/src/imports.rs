@@ -60,7 +60,6 @@ const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
     ),
 ];
 
-/// Tells whether an import is a system library or ships with the runtime.
 #[inline]
 #[must_use]
 pub fn import_allowed(os: &str, needed: &str, runtime: &[String]) -> bool {

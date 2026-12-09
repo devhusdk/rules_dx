@@ -15,7 +15,6 @@ use std::io::Write as _;
 
 pub(crate) const DEPLOY_CONFIG_ENV: &str = "DX_DEPLOY_CONFIG";
 
-/// Deploy target settings, tagged by kind.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(
     tag = "kind",
@@ -25,560 +24,359 @@ pub(crate) const DEPLOY_CONFIG_ENV: &str = "DX_DEPLOY_CONFIG";
 )]
 #[non_exhaustive]
 pub(crate) enum DeployConfig {
-    /// Settings for the archive deploy target.
     Archive(ArchiveConfig),
-    /// Settings for the cloudflare pages deploy target.
     CloudflarePages(CloudflarePagesConfig),
-    /// Settings for the conan deploy target.
     Conan(ConanConfig),
-    /// Settings for the cpan deploy target.
     Cpan(CpanConfig),
-    /// Settings for the crates deploy target.
     Crates(CratesConfig),
-    /// Settings for the github deploy target.
     Github(GithubConfig),
-    /// Settings for the hackage deploy target.
     Hackage(HackageConfig),
-    /// Settings for the helm chart deploy target.
     HelmChart(HelmChartConfig),
-    /// Settings for the hex deploy target.
     Hex(HexConfig),
-    /// Settings for the homebrew tap deploy target.
     HomebrewTap(HomebrewTapConfig),
-    /// Settings for the luarocks deploy target.
     Luarocks(LuarocksConfig),
-    /// Settings for the maven deploy target.
     Maven(MavenConfig),
-    /// Settings for the npm deploy target.
     Npm(NpmConfig),
-    /// Settings for the nuget deploy target.
     Nuget(NugetConfig),
-    /// Settings for the oci deploy target.
     Oci(OciConfig),
-    /// Settings for the octopus deploy target.
     Octopus(OctopusConfig),
-    /// Settings for the opam deploy target.
     Opam(OpamConfig),
-    /// Settings for the packagist deploy target.
     Packagist(PackagistConfig),
-    /// Settings for the pub deploy target.
     Pub(PubConfig),
-    /// Settings for the pypi deploy target.
     Pypi(PypiConfig),
-    /// Settings for the rubygems deploy target.
     Rubygems(RubygemsConfig),
 }
 
-/// Settings for the archive deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct ArchiveConfig {
-    /// The app runfiles location.
     #[serde(rename = "app_rloc")]
     pub app: String,
-    /// The checksum runfiles location.
     #[serde(rename = "checksum_rloc")]
     pub checksum: String,
-    /// The tarball runfiles location.
     #[serde(rename = "tarball_rloc")]
     pub tarball: String,
 }
 
-/// Settings for the github deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct GithubConfig {
-    /// The api baseline.
     pub api_baseline: String,
-    /// The api compat.
     pub api_compat: String,
-    /// The apidiff runfiles location.
     #[serde(default)]
     pub apidiff_rloc: String,
-    /// The asset runfiles locations.
     pub asset_rlocs: Vec<String>,
-    /// The attestations.
     #[serde(default)]
     pub attestations: Vec<Attestation>,
-    /// The cosign runfiles location.
     #[serde(default)]
     pub cosign_rloc: String,
-    /// The cosign sha256.
     #[serde(default)]
     pub cosign_sha256: String,
-    /// The cosign version.
     #[serde(default)]
     pub cosign_version: String,
-    /// The deploy name.
     pub deploy_name: String,
-    /// The gh runfiles location.
     #[serde(default)]
     pub gh_rloc: String,
-    /// The go modules.
     #[serde(default)]
     pub go_modules: Vec<String>,
-    /// The go runfiles location.
     #[serde(default)]
     pub go_rloc: String,
-    /// The notes.
     #[serde(default)]
     pub notes: String,
-    /// The notes diff.
     #[serde(default)]
     pub notes_diff: Vec<String>,
-    /// The notes runfiles location.
     #[serde(default)]
     pub notes_rloc: String,
-    /// The sign.
     pub sign: String,
-    /// The tag.
     pub tag: String,
 }
 
-/// Settings for the homebrew tap deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct HomebrewTapConfig {
-    /// The binary.
     pub binary: String,
-    /// The deploy name.
     pub deploy_name: String,
-    /// The desc.
     pub desc: String,
-    /// The formula.
     pub formula: String,
-    /// The gh runfiles location.
     pub gh_rloc: String,
-    /// The homepage.
     pub homepage: String,
-    /// The release runfiles location.
     pub release_rloc: String,
-    /// The repo.
     pub repo: String,
-    /// The ruby runfiles location.
     pub ruby_rloc: String,
-    /// The tap.
     pub tap: String,
 }
 
-/// Settings for the cloudflare pages deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct CloudflarePagesConfig {
-    /// The account id.
     pub account_id: String,
-    /// The branch.
     pub branch: String,
-    /// The deploy name.
     pub deploy_name: String,
-    /// The production branch.
     pub production_branch: String,
-    /// The project.
     pub project: String,
-    /// The site runfiles location.
     pub site_rloc: String,
-    /// The wrangler runfiles location.
     pub wrangler_rloc: String,
 }
 
-/// Settings for the pypi deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct PypiConfig {
-    /// The api baseline.
     pub api_baseline: String,
-    /// The api compat.
     pub api_compat: String,
-    /// The api package.
     #[serde(default)]
     pub api_package: String,
-    /// The api src.
     #[serde(default)]
     pub api_src: String,
-    /// The attestations runfiles location.
     #[serde(default)]
     pub attestations_rloc: String,
-    /// The dist name.
     pub dist_name: String,
-    /// The griffe runfiles location.
     #[serde(default)]
     pub griffe_rloc: String,
-    /// The registry url.
     pub registry_url: String,
-    /// The sdist runfiles location.
     #[serde(default)]
     pub sdist_rloc: Option<String>,
-    /// The wheel runfiles location.
     pub wheel_rloc: String,
 }
 
-/// Settings for the helm chart deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct HelmChartConfig {
-    /// The deploy name.
     pub deploy_name: String,
-    /// The files.
     pub files: Vec<crate::HelmFile>,
-    /// The helm runfiles location.
     pub helm_rloc: String,
-    /// The registry.
     pub registry: String,
-    /// The repository.
     pub repository: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the npm deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct NpmConfig {
-    /// The api baseline.
     pub api_baseline: String,
-    /// The api compat.
     pub api_compat: String,
-    /// The api extractor runfiles location.
     #[serde(default)]
     pub api_extractor_rloc: String,
-    /// The feed runfiles location.
     pub feed_rloc: String,
-    /// The node runfiles location.
     #[serde(default)]
     pub node_rloc: String,
-    /// The npm cli runfiles location.
     #[serde(default)]
     pub npm_cli_rloc: String,
-    /// The tarball runfiles location.
     pub tarball_rloc: String,
 }
 
-/// Settings for the nuget deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct NugetConfig {
-    /// The api baseline.
     pub api_baseline: String,
-    /// The api compat.
     pub api_compat: String,
-    /// The apicompat runfiles location.
     #[serde(default)]
     pub apicompat_rloc: String,
-    /// The deploy name.
     pub deploy_name: String,
-    /// The dotnet runfiles location.
     #[serde(default)]
     pub dotnet_rloc: String,
-    /// The nupkg runfiles location.
     pub nupkg_rloc: String,
-    /// The package id.
     pub package_id: String,
-    /// The registry url.
     pub registry_url: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the cpan deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct CpanConfig {
-    /// The deploy name.
     pub deploy_name: String,
-    /// The dist runfiles location.
     pub dist_rloc: String,
-    /// The package.
     pub package: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the conan deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct ConanConfig {
-    /// The conan runfiles location.
     #[serde(default)]
     pub conan_rloc: String,
-    /// The deploy name.
     pub deploy_name: String,
-    /// The package.
     pub package: String,
-    /// The recipe runfiles locations.
     pub recipe_rlocs: Vec<String>,
-    /// The remote.
     pub remote: String,
-    /// The remote url.
     pub remote_url: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the hackage deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct HackageConfig {
-    /// The deploy name.
     pub deploy_name: String,
-    /// The package.
     pub package: String,
-    /// The sdist runfiles location.
     pub sdist_rloc: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the opam deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct OpamConfig {
-    /// The deploy name.
     pub deploy_name: String,
-    /// The opam file runfiles location.
     pub opam_file_rloc: String,
-    /// The opam runfiles location.
     pub opam_rloc: String,
-    /// The package.
     pub package: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the packagist deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct PackagistConfig {
-    /// The composer runfiles location.
     pub composer_rloc: String,
-    /// The deploy name.
     pub deploy_name: String,
-    /// The package.
     pub package: String,
-    /// The repository url.
     pub repository_url: String,
 }
 
-/// Settings for the luarocks deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct LuarocksConfig {
-    /// The deploy name.
     pub deploy_name: String,
-    /// The package.
     pub package: String,
-    /// The rockspec runfiles location.
     pub rockspec_rloc: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the pub deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct PubConfig {
-    /// The api baseline.
     pub api_baseline: String,
-    /// The api compat.
     pub api_compat: String,
-    /// The apitool runfiles location.
     #[serde(default)]
     pub apitool_rloc: String,
-    /// The dart runfiles location.
     #[serde(default)]
     pub dart_rloc: String,
-    /// The flutter dart runfiles location.
     #[serde(default)]
     pub flutter_dart_rloc: String,
-    /// The flutter root runfiles location.
     #[serde(default)]
     pub flutter_root_rloc: String,
-    /// The package dir.
     #[serde(default)]
     pub package_dir: String,
-    /// The package name.
     pub package_name: String,
-    /// The package runfiles locations.
     pub package_rlocs: Vec<String>,
-    /// The registry url.
     pub registry_url: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the crates deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct CratesConfig {
-    /// The api baseline.
     pub api_baseline: String,
-    /// The api compat.
     pub api_compat: String,
-    /// The cargo runfiles location.
     #[serde(default)]
     pub cargo_rloc: String,
-    /// The crate dir.
     #[serde(default)]
     pub crate_dir: String,
-    /// The crate name.
     pub crate_name: String,
-    /// The crate runfiles locations.
     pub crate_rlocs: Vec<String>,
-    /// The rustc runfiles location.
     #[serde(default)]
     pub rustc_rloc: String,
-    /// The rustdoc runfiles location.
     #[serde(default)]
     pub rustdoc_rloc: String,
-    /// The semver checks runfiles location.
     #[serde(default)]
     pub semver_checks_rloc: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the hex deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct HexConfig {
-    /// The package name.
     pub package_name: String,
-    /// The package runfiles locations.
     pub package_rlocs: Vec<String>,
-    /// The tool.
     pub tool: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the rubygems deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct RubygemsConfig {
-    /// The gem name.
     pub gem_name: String,
-    /// The gem runfiles locations.
     pub gem_rlocs: Vec<String>,
-    /// The ruby runfiles location.
     #[serde(default)]
     pub ruby_rloc: String,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the maven deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct MavenConfig {
-    /// The api baseline.
     pub api_baseline: String,
-    /// The api compat.
     pub api_compat: String,
-    /// The artifact.
     pub artifact: String,
-    /// The group.
     pub group: String,
-    /// The japicmp runfiles location.
     #[serde(default)]
     pub japicmp_rloc: String,
-    /// The jar runfiles location.
     pub jar_rloc: String,
-    /// The java runfiles location.
     #[serde(default)]
     pub java_rloc: String,
-    /// The javadoc runfiles location.
     #[serde(default)]
     pub javadoc_rloc: Option<String>,
-    /// The pom runfiles location.
     pub pom_rloc: String,
-    /// The sources runfiles location.
     #[serde(default)]
     pub sources_rloc: Option<String>,
-    /// The version.
     pub version: String,
 }
 
-/// Settings for the oci deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct OciConfig {
-    /// The cosign runfiles location.
     #[serde(default)]
     pub cosign_rloc: String,
-    /// The cosign sha256.
     #[serde(default)]
     pub cosign_sha256: String,
-    /// The cosign version.
     #[serde(default)]
     pub cosign_version: String,
-    /// The image runfiles location.
     pub image_rloc: String,
-    /// The label.
     #[serde(default)]
     pub label: String,
-    /// The platform.
     pub platform: String,
-    /// The registry.
     pub registry: String,
-    /// The repository.
     pub repository: String,
-    /// The sbom runfiles location.
     #[serde(default)]
     pub sbom_rloc: String,
-    /// The scan.
     #[serde(default = "default_scan")]
     pub scan: String,
-    /// The scan severity.
     #[serde(default = "default_scan_severity")]
     pub scan_severity: String,
-    /// The sign.
     #[serde(default = "default_oci_sign")]
     pub sign: String,
-    /// The tag.
     pub tag: String,
 }
 
-/// Settings for the octopus deploy target.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub(crate) struct OctopusConfig {
-    /// The channel.
     pub channel: String,
-    /// The deploy name.
     pub deploy_name: String,
-    /// The deploy to.
     pub deploy_to: Vec<String>,
-    /// The package.
     pub package: String,
-    /// The package runfiles location.
     pub package_rloc: String,
-    /// The project.
     pub project: String,
-    /// The registry url.
     pub registry_url: String,
-    /// The space.
     pub space: String,
-    /// The version.
     pub version: String,
 }
 
@@ -613,11 +411,6 @@ fn oci_sbom_line(rloc: &str) -> String {
     )
 }
 
-/// Checks that the text is a valid deploy config document.
-///
-/// # Errors
-///
-/// Returns the parse failure message when the text is not a deploy config.
 #[inline]
 pub fn check_deploy_config(text: &str) -> Result<(), String> {
     serde_json::from_str::<DeployConfig>(text)
@@ -625,11 +418,6 @@ pub fn check_deploy_config(text: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// Loads the deploy config named by the deploy config environment variable.
-///
-/// # Errors
-///
-/// Returns a message when the variable is unset or the config cannot be read or parsed.
 #[inline]
 pub fn load_deploy_config<T>() -> Result<T, String>
 where
@@ -936,7 +724,6 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
     }
 }
 
-/// Runs the deploy target described by the deploy config.
 #[inline]
 #[must_use]
 pub fn deploy_tool_main(argv: &[String]) -> i32 {

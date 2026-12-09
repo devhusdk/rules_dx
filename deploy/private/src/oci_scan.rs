@@ -60,21 +60,16 @@ impl Error for ScanError {
     }
 }
 
-/// How a deploy reacts to image scan findings.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum ScanMode {
-    /// Findings fail the deploy.
     Fail,
-    /// No scan runs.
     #[default]
     Off,
-    /// Findings are reported but do not fail the deploy.
     Warn,
 }
 
 impl ScanMode {
-    /// Parses `off`, `warn` or `fail`.
     #[inline]
     #[must_use]
     pub(crate) fn parse(text: &str) -> Option<Self> {
@@ -87,17 +82,12 @@ impl ScanMode {
     }
 }
 
-/// Image checks a deploy runs before it publishes.
 #[non_exhaustive]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct OciChecks {
-    /// Label that selects policy exceptions.
     pub label: String,
-    /// How scan findings are handled.
     pub scan: ScanMode,
-    /// Lowest severity that counts.
     pub scan_severity: String,
-    /// Image signing settings.
     pub signing: ImageSigning,
 }
 

@@ -1,5 +1,3 @@
-//! Parser for sarif output.
-
 use std::collections::HashMap;
 use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path};
 
@@ -319,7 +317,6 @@ fn check_invocations(tool: &'static str, invocations: &[Invocation]) -> Result<(
     Ok(())
 }
 
-/// Parses a SARIF log from a tool's stdout into findings.
 pub fn parse_sarif(
     tool: &'static str,
     stdout: &[u8],

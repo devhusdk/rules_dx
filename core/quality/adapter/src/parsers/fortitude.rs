@@ -1,5 +1,3 @@
-//! Parser for fortitude output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known_native};
@@ -45,11 +43,6 @@ fn position(what: &str, at: &Position) -> Result<TextPosition, ParseError> {
     })
 }
 
-/// Parses fortitude.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_fortitude(
     stdout: &[u8],

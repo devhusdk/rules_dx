@@ -1,24 +1,16 @@
 use crate::{Cell, Notebook, NotebookError, Span};
 use core::cmp::Reverse;
 
-/// Cell outputs.
 pub const CELL_OUTPUTS: &str = "cell-outputs";
 
-/// Execution count.
 pub const EXECUTION_COUNT: &str = "execution-count";
 
-/// Output finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputFinding {
-    /// Cell.
     pub cell: usize,
-    /// Column.
     pub column: u64,
-    /// Line.
     pub line: u64,
-    /// Message.
     pub message: String,
-    /// Str.
     pub rule: &'static str,
 }
 
@@ -51,11 +43,6 @@ fn dirty_outputs(text: &str, cell: &Cell) -> Option<Span> {
     (!inner.trim().is_empty()).then_some(span)
 }
 
-/// Output findings.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn output_findings(text: &str) -> Result<Vec<OutputFinding>, NotebookError> {
     let notebook = Notebook::parse(text)?;
@@ -90,11 +77,6 @@ fn position(text: &str, offset: usize) -> (u64, u64) {
     )
 }
 
-/// Strip outputs.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn strip_outputs(text: &str) -> Result<String, NotebookError> {
     let notebook = Notebook::parse(text)?;

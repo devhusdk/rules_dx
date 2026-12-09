@@ -1,5 +1,3 @@
-//! Parser for staticcheck output.
-
 use super::common::{FileFinding, ParseError, code_name, known};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -27,11 +25,6 @@ fn position(value: &serde_json::Value, what: &str) -> Result<TextPosition, Parse
     Ok(TextPosition { column, line })
 }
 
-/// Parses staticcheck.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_staticcheck(
     stdout: &[u8],

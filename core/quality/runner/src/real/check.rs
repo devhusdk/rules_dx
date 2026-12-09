@@ -554,7 +554,6 @@ pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGr
     groups
 }
 
-/// The module roots, as workspace directories, that the named files declare with a `cue.mod/module.cue`.
 pub(super) fn cue_module_roots<'name>(names: impl Iterator<Item = &'name str>) -> Vec<String> {
     names
         .filter_map(|ws| {
@@ -567,12 +566,10 @@ pub(super) fn cue_module_roots<'name>(names: impl Iterator<Item = &'name str>) -
         .collect()
 }
 
-/// Whether the file belongs to a module's `cue.mod` tree, which cue vet never takes as a package of its own.
 pub(super) fn cue_module_file(ws: &str) -> bool {
     ws.starts_with("cue.mod/") || ws.contains("/cue.mod/")
 }
 
-/// The module root, directory and package clause of the one cue vet that covers the file.
 pub(super) fn cue_vet_group(modules: &[String], ws: &str, text: &str) -> (String, String, String) {
     let dir = ws.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
     let root = modules
@@ -584,7 +581,6 @@ pub(super) fn cue_vet_group(modules: &[String], ws: &str, text: &str) -> (String
     (root, dir, cue_package_clause(text))
 }
 
-/// The package argument of one cue vet, relative to its module root.
 pub(super) fn cue_vet_spec(root: &str, dir: &str, package: &str) -> String {
     let rel = if root.is_empty() {
         dir
@@ -604,7 +600,6 @@ pub(super) fn cue_vet_spec(root: &str, dir: &str, package: &str) -> String {
     spec
 }
 
-/// Whether a pkl module is abstract, which `pkl eval` can only load and not render.
 pub(super) fn pkl_load_only(text: &str) -> bool {
     text.lines()
         .any(|line| line.trim_start().starts_with("abstract module"))
@@ -676,7 +671,6 @@ mod scratch_root_tests {
     }
 }
 
-/// The plugin mirrors `terraform init` reads, each named under `anchor`, and whether they are the empty stand-in a module without providers needs.
 pub(super) fn terraform_mirrors(
     tool: &RealTool,
     anchor: &Path,

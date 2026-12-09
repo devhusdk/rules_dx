@@ -1,5 +1,3 @@
-//! Parser for stylua output.
-
 use serde::Deserialize;
 
 use quality_finding::ToolSeverity;
@@ -42,11 +40,6 @@ struct Location {
     start_line: u64,
 }
 
-/// Parses stylua.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_stylua(
     stdout: &[u8],

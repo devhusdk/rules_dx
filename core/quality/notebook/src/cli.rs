@@ -3,7 +3,6 @@ use std::io::Result as IoResult;
 
 const USAGE: &str = "usage: quality_notebook outputs [--fix] FILE...";
 
-/// Run cli.
 #[inline]
 pub fn run_cli(
     args: &[String],

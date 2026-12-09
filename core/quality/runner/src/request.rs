@@ -5,7 +5,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use std::path::PathBuf;
 
-/// Path tool allowlist.
 pub const PATH_TOOL_ALLOWLIST: &[(&str, &[&str])] = &[
     ("vale", &["rst2html", "asciidoctor"]),
     ("helm", &["kubeconform"]),
@@ -16,132 +15,52 @@ pub const PATH_TOOL_ALLOWLIST: &[(&str, &[&str])] = &[
     ("actionlint", &["shellcheck"]),
 ];
 
-/// Request schema version.
 pub const REQUEST_SCHEMA_VERSION: u32 = 1;
 
-/// Request error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RequestError {
-    /// Bad path.
     #[error("invalid {role} {path:?}: {reason}")]
     BadPath {
-        /// Role.
         role: String,
-        /// Path.
         path: String,
-        /// Reason.
         reason: String,
     },
-    /// Duplicate mapping.
     #[error("duplicate {role} {path:?}")]
-    DuplicateMapping {
-        /// Role of the mapped path.
-        role: String,
-        /// Path that is mapped twice.
-        path: String,
-    },
-    /// Duplicate stage.
+    DuplicateMapping { role: String, path: String },
     #[error("duplicate stage for tool {tool:?}")]
-    DuplicateStage {
-        /// Id of the tool concerned.
-        tool: String,
-    },
-    /// Empty class ids.
+    DuplicateStage { tool: String },
     #[error("empty class ids at stage {stage}")]
-    EmptyClassIds {
-        /// Index of the stage.
-        stage: usize,
-    },
-    /// Empty exec.
+    EmptyClassIds { stage: usize },
     #[error("empty exec path for {role} {workspace:?}")]
-    EmptyExec {
-        /// Role of the mapped path.
-        role: String,
-        /// Workspace path concerned.
-        workspace: String,
-    },
-    /// Empty producer.
+    EmptyExec { role: String, workspace: String },
     #[error("empty producer: want a non-empty producer")]
     EmptyProducer,
-    /// Empty stage sources.
     #[error("empty stage sources at stage {stage}")]
-    EmptyStageSources {
-        /// Index of the stage.
-        stage: usize,
-    },
-    /// Empty stages.
+    EmptyStageSources { stage: usize },
     #[error("empty stages: want at least one stage")]
     EmptyStages,
-    /// Empty tool id.
     #[error("empty tool id at stage {stage}")]
-    EmptyToolId {
-        /// Index of the stage.
-        stage: usize,
-    },
-    /// Json.
+    EmptyToolId { stage: usize },
     #[error("malformed request: {detail}")]
-    Json {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Missing source.
+    Json { detail: String },
     #[error("stage source {path:?} has no declared source input")]
-    MissingSource {
-        /// Stage source path.
-        path: String,
-    },
-    /// Missing tool.
+    MissingSource { path: String },
     #[error("stage tool {tool:?} has no declared tool entry")]
-    MissingTool {
-        /// Id of the tool concerned.
-        tool: String,
-    },
-    /// Shadowed mapping.
+    MissingTool { tool: String },
     #[error("{role} {path:?} shadows a checked source")]
-    ShadowedMapping {
-        /// Role of the mapped path.
-        role: String,
-        /// Path that shadows a checked source.
-        path: String,
-    },
-    /// Tool without binary.
+    ShadowedMapping { role: String, path: String },
     #[error("tool entry {tool:?} has neither a binary nor upstream diagnostics")]
-    ToolWithoutBinary {
-        /// Id of the tool concerned.
-        tool: String,
-    },
-    /// Unknown capability.
+    ToolWithoutBinary { tool: String },
     #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
-    UnknownCapability {
-        /// Capability name that was given.
-        capability: String,
-    },
-    /// Unknown path tool.
+    UnknownCapability { capability: String },
     #[error("tool {tool:?} may not be given {name:?} on its PATH")]
-    UnknownPathTool {
-        /// Id of the tool concerned.
-        tool: String,
-        /// Name given on the tool PATH.
-        name: String,
-    },
-    /// Unknown tool.
+    UnknownPathTool { tool: String, name: String },
     #[error("unknown tool {tool:?}: want a real adapter tool")]
-    UnknownTool {
-        /// Id of the tool concerned.
-        tool: String,
-    },
-    /// Unreferenced tool.
+    UnknownTool { tool: String },
     #[error("tool entry {tool:?} is used by no stage")]
-    UnreferencedTool {
-        /// Id of the tool concerned.
-        tool: String,
-    },
-    /// Unsupported schema.
+    UnreferencedTool { tool: String },
     #[error("unsupported request schema {found}: want {REQUEST_SCHEMA_VERSION}")]
-    UnsupportedSchema {
-        /// Schema version the request declares.
-        found: u32,
-    },
+    UnsupportedSchema { found: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -167,28 +86,17 @@ struct PathToolDoc {
     name: String,
 }
 
-/// Real request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RealRequest {
-    /// Capability.
     pub capability: String,
-    /// Producer.
     pub producer: String,
-    /// Resolve lists.
     pub resolve_lists: Vec<ResolveList>,
-    /// Resolves.
     pub resolves: Vec<(String, String)>,
-    /// Scratch parent.
     pub scratch_parent: Option<String>,
-    /// Siblings.
     pub siblings: Vec<(String, String)>,
-    /// Sources.
     pub sources: Vec<(String, String)>,
-    /// Stages.
     pub stages: Vec<StageSpec>,
-    /// Tools.
     pub tools: BTreeMap<String, RequestTool>,
-    /// Unsafe fixes.
     pub unsafe_fixes: bool,
 }
 
@@ -214,43 +122,26 @@ struct RequestDoc {
     unsafe_fixes: bool,
 }
 
-/// Request tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestTool {
-    /// Args.
     pub args: Vec<String>,
-    /// Binary.
     pub binary: Option<PathBuf>,
-    /// Config rel.
     pub config_rel: Option<String>,
-    /// Dep lists.
     pub dep_lists: Vec<PathBuf>,
-    /// Dialect.
     pub dialect: Option<String>,
-    /// Edition.
     pub edition: Option<String>,
-    /// Env.
     pub env: Vec<(String, String)>,
-    /// File lists.
     pub file_lists: Vec<PathBuf>,
-    /// Files.
     pub files: Vec<(String, String)>,
-    /// Path tools.
     pub path_tools: Vec<PathTool>,
-    /// Search paths.
     pub search_paths: Vec<PathBuf>,
-    /// Upstream.
     pub upstream: Vec<PathBuf>,
 }
 
-/// Resolve list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolveList {
-    /// Extensions.
     pub extensions: Vec<String>,
-    /// List.
     pub list: PathBuf,
-    /// Strip roots.
     pub strip_roots: Option<PathBuf>,
 }
 
@@ -520,11 +411,6 @@ fn non_empty_paths(
     Ok(out)
 }
 
-/// Parse real request.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_real_request(bytes: &[u8]) -> Result<RealRequest, RequestError> {
     let doc: RequestDoc = serde_json::from_slice(bytes).map_err(|error| RequestError::Json {

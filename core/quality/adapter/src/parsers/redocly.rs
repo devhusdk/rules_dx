@@ -1,5 +1,3 @@
-//! Parser for redocly output.
-
 use std::path::{Component, Path, PathBuf};
 
 use super::common::{FileFinding, ParseError, code_name, point};
@@ -127,11 +125,6 @@ fn problem_finding(
     })
 }
 
-/// Parses redocly.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_redocly(
     stdout: &[u8],

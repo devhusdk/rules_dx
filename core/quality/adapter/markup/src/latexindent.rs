@@ -1,5 +1,3 @@
-//! Parser for latexindent output.
-
 use quality_finding::ColumnEncoding;
 use quality_finding::common::{FileFinding, ParseError, as_text, code_name, unformatted_at};
 
@@ -8,11 +6,6 @@ const TOOL: &str = "latexindent";
 
 const FATAL: &str = "FATAL:";
 
-/// Parses latexindent.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_latexindent(
     stdout: &[u8],

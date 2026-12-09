@@ -32,12 +32,10 @@ struct ConfigRun {
     merged: Option<String>,
 }
 
-/// One sqlfluff spawn: the files that share a config and a dialect.
 pub(super) struct SqlfluffRun {
     pub config: PathBuf,
     pub dialect: &'static str,
     pub files: Vec<PathBuf>,
-    /// The text of `config` when it is a merge of nested configs written under the scratch, which a split plan has exec write.
     pub merged: Option<String>,
 }
 
@@ -144,7 +142,6 @@ fn plan_configs(
     files: &[&Path],
 ) -> Result<Vec<ConfigRun>, RunnerError> {
     use std::fs;
-    // A split plan runs before the config is staged, so the bound bytes stand in for the file.
     let read_error = |err: &dyn Display| execution(tool_id, format!("read config: {err}"));
     let text = tool.bound_config().map_or_else(
         || fs::read_to_string(bound).map_err(|err| read_error(&err)),

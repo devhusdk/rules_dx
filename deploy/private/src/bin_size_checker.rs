@@ -1,4 +1,3 @@
-//! Process shim for the `size_checker` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::iter;

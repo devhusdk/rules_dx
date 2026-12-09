@@ -1,5 +1,3 @@
-//! Parser for elixirc output.
-
 use super::common::{FileFinding, ParseError};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
 use crate::ColumnEncoding;
@@ -81,11 +79,6 @@ fn unlocated(message: &str) -> ParseError {
     ParseError::shape("elixirc", format!("error without a location: {message}"))
 }
 
-/// Parses elixirc.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_elixirc(
     output: &[u8],

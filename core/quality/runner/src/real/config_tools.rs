@@ -343,7 +343,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 ));
             };
             let source = Path::new(layout);
-            // A replay reads the capture of the run that already copied the layout.
             if backend.replay.is_none() {
                 let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
                 let from = std::env::current_dir()
@@ -395,7 +394,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let source = Path::new(layout);
             let archive = scratch.root().join(DOCKER_ARCHIVE_REL);
             let staged = structure_test_configs(scratch.root(), configs);
-            // A replay reads the capture of the run that already built the archive and copied the configs.
             if backend.replay.is_none() {
                 let cwd = std::env::current_dir()
                     .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
@@ -819,7 +817,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
 ];
 
-/// The severities `trivy config` reports, from the bound config or the shipped one.
 pub(super) fn trivy_severities(
     tool_id: &str,
     tool: &RealTool,
@@ -888,7 +885,6 @@ fn scan_chart(
     }
     Ok(findings)
 }
-/// The `terraform_preflight` spawn over `paths` and what it reports. The scan runs as a spawn so the split engine plans it, and exec runs it on the files it staged.
 pub(super) fn terraform_preflight_problems(
     backend: &RealBackend,
     tool_id: &str,
@@ -917,7 +913,6 @@ pub(super) fn terraform_preflight_problems(
     }
 }
 
-/// The dx the family put on the tool's path tools to run the preflight subcommand.
 pub(super) fn preflight_binary<'tool>(
     tool_id: &str,
     tool: &'tool RealTool,
@@ -937,7 +932,6 @@ pub(super) fn preflight_binary<'tool>(
         })
 }
 
-/// `dx terraform_preflight MODE ROOT PATH...`, the one command line the full runner spawns and the split plan writes.
 pub(super) fn preflight_invocation(
     binary: &Path,
     mode: &str,
@@ -1059,7 +1053,6 @@ pub(super) fn zizmor_check_invocation(
     Ok(commands::zizmor_check(&tool.binary, refs, &persona))
 }
 
-/// Where each structure test config is copied under the scratch root, so the spawn names only scratch paths; an index keeps same-named configs apart.
 pub(super) fn structure_test_configs(root: &Path, configs: &[String]) -> Vec<PathBuf> {
     configs
         .iter()

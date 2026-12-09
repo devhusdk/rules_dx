@@ -1,5 +1,3 @@
-//! Parser for trivy config output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -13,11 +11,6 @@ fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input s
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
-/// Parses trivy config.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_trivy_config(
     stdout: &[u8],

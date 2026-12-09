@@ -1,14 +1,7 @@
-//! Parser for scalafmt output.
-
 use std::path::Path;
 
 use super::common::{FileFinding, ParseError, Spelling, code_name, listed_paths};
 
-/// Parses scalafmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_scalafmt(
     stdout: &[u8],

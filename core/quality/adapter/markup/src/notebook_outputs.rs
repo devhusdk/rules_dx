@@ -1,5 +1,3 @@
-//! Parser for notebook outputs output.
-
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, known_native, point};
@@ -16,11 +14,6 @@ struct OutputLine {
     rule: String,
 }
 
-/// Parses notebook outputs.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_notebook_outputs(
     stdout: &[u8],

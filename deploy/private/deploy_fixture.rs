@@ -1,5 +1,3 @@
-//! Prints the name this fixture binary was invoked as.
-
 use std::env;
 use std::io::{self, Write as _};
 use std::path::Path;

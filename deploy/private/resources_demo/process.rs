@@ -1,5 +1,3 @@
-//! Demo resource processor that prefixes its input with a marker line.
-
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};

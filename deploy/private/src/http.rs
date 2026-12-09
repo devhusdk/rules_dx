@@ -1,5 +1,3 @@
-//! HTTP helpers for registry clients.
-
 use core::time::Duration;
 
 use base64::Engine as _;

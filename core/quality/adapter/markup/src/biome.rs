@@ -1,5 +1,3 @@
-//! Parser for biome output.
-
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, known_native, unformatted_at};
@@ -68,11 +66,6 @@ fn lenient_position(position: &BiomePosition) -> TextPosition {
     }
 }
 
-/// Parses biome lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_biome_lint(
     stdout: &[u8],
@@ -125,11 +118,6 @@ pub fn parse_biome_lint(
     Ok(findings)
 }
 
-/// Parses biome format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_biome_format(
     stdout: &[u8],

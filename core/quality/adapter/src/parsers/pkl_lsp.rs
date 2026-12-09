@@ -1,5 +1,3 @@
-//! Parser for pkl lsp output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known_native, lines};
@@ -30,11 +28,6 @@ fn severity(value: u64) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-/// Parses pkl lsp.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_pkl_lsp(
     stdout: &[u8],

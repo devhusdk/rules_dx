@@ -1,5 +1,3 @@
-//! Parser for zanuda output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known_native};
@@ -42,11 +40,6 @@ fn position(line: u64) -> Result<TextPosition, ParseError> {
     Ok(TextPosition { line, column: 1 })
 }
 
-/// Parses zanuda.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_zanuda(
     report: &[u8],

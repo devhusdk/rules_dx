@@ -46,69 +46,38 @@ pub(crate) const MAVEN_GATE: OwnerGate = OwnerGate {
 
 const MAVEN_CENTRAL_READ_URL: &str = "https://repo1.maven.org/maven2";
 
-/// Failures of the maven deploy.
 #[derive(Debug)]
 #[non_exhaustive]
 pub(crate) enum MavenError {
-    /// Failure: api check.
     ApiCheck(ApiCheckError),
-    /// Failure: bad credentials.
     BadCredentials,
-    /// Failure: http client.
     HttpClient(dx_http::Error),
-    /// Failure: japicmp.
     Japicmp(RunError),
-    /// Failure: no deployment id.
     NoDeploymentId(String),
-    /// Failure: passphrase.
     Passphrase(PgpError),
-    /// Failure: passphrase without key.
     PassphraseWithoutKey,
-    /// Failure: pom entity.
     PomEntity(String),
-    /// Failure: pom no project.
     PomNoProject,
-    /// Failure: pom root.
     PomRoot(String),
-    /// Failure: pom text.
     PomText(quick_xml::Error),
-    /// Failure: pom utf8.
     PomUtf8(Utf8Error),
-    /// Failure: pom version.
     PomVersion(String),
-    /// Failure: pom xml.
     PomXml(quick_xml::Error),
-    /// Failure: public key.
-    /// Failure: read pom.
     ReadPom(PathIoError),
-    /// Failure: refused.
     Refused(String),
-    /// Failure: signature.
     Signature(PgpError),
-    /// Failure: signature mismatch.
     SignatureMismatch,
-    /// Failure: signing key.
     SigningKey(PgpError),
-    /// Failure: snapshot.
     Snapshot,
-    /// Failure: temp dir.
     TempDir(io::Error),
-    /// Failure: unsigned.
     Unsigned,
-    /// Failure: upload.
     Upload {
-        /// The url.
         url: String,
-        /// The source.
         source: dx_http::Error,
     },
-    /// Failure: upload failed.
     UploadFailed {
-        /// The url.
         url: String,
-        /// The status.
         status: u16,
-        /// The text.
         text: String,
     },
 }

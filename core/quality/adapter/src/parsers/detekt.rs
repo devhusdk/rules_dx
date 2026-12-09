@@ -1,5 +1,3 @@
-//! Parser for detekt output.
-
 use quick_xml::XmlVersion;
 use quick_xml::encoding::Decoder;
 use quick_xml::events::{BytesStart, Event};
@@ -103,11 +101,6 @@ fn finding(
     })
 }
 
-/// Parses detekt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_detekt(
     report: &[u8],

@@ -1,5 +1,3 @@
-//! Parser for deadnix output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, require_findings};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -80,11 +78,6 @@ fn deadnix_result(
     })
 }
 
-/// Parses deadnix.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_deadnix(
     stdout: &[u8],

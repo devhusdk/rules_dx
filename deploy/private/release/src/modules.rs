@@ -105,19 +105,13 @@ use crate::candidate::{call_end, string_fields};
 
 const ROOT_ONLY_OVERRIDES: [&str; 2] = ["local_path_override", "git_override"];
 
-/// Module error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModuleError {
-    /// Root only override.
     RootOnlyOverride {
-        /// The overrides.
         overrides: Vec<(String, &'static str)>,
     },
-    /// Version mismatch.
     VersionMismatch {
-        /// The have.
         have: String,
-        /// The want.
         want: String,
     },
 }
@@ -190,11 +184,6 @@ fn field<'a>(call: &'a Call, key: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// Module version error.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn module_version_error(text: &str, version: &str) -> Result<(), ModuleError> {
     let have = calls(text, "module")
@@ -210,11 +199,6 @@ pub fn module_version_error(text: &str, version: &str) -> Result<(), ModuleError
     Ok(())
 }
 
-/// Root only override error.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn root_only_override_error(text: &str) -> Result<(), ModuleError> {
     let deps = calls(text, "bazel_dep");

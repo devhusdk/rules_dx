@@ -1,5 +1,3 @@
-//! Parser for swiftc output.
-
 use super::common::{FileFinding, ParseError};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
 use crate::ColumnEncoding;
@@ -17,11 +15,6 @@ const DIALECT: Dialect = Dialect {
     tool: "swiftc",
 };
 
-/// Parses swiftc.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_swiftc(
     output: &[u8],

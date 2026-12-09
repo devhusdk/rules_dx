@@ -1,5 +1,3 @@
-//! Parser for docstrfmt output.
-
 use quality_finding::ColumnEncoding;
 use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, known_native, unformatted_at,
@@ -7,11 +5,6 @@ use quality_finding::common::{
 
 const TOOL: &str = "docstrfmt";
 
-/// Parses docstrfmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_docstrfmt(
     stdout: &[u8],

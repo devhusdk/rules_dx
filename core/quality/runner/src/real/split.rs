@@ -15,7 +15,6 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The typecheckers whose rows build the spawn; every other typechecker only parses upstream diagnostics.
 const SPAWNING_TYPECHECKERS: &[&str] = &[
     "avro_tools",
     "buf",
@@ -39,7 +38,6 @@ const SPAWNING_TYPECHECKERS: &[&str] = &[
     "ty",
 ];
 
-/// What a split check row builds its invocation from: `refs` stands for the files of one spawn and `dirs` for their parent directories.
 pub(super) struct CheckInput<'input> {
     pub capability: &'input str,
     pub config: Option<&'input Path>,
@@ -54,7 +52,6 @@ pub(super) struct CheckInput<'input> {
 
 pub(super) type CheckInvocation = fn(&CheckInput<'_>) -> Result<Invocation, RunnerError>;
 
-/// One tool the split engine plans; a row without an invocation spawns nothing and its parser reads upstream diagnostics.
 pub(super) struct SplitCheck {
     pub each_file: bool,
     pub id: &'static str,
@@ -62,7 +59,6 @@ pub(super) struct SplitCheck {
     pub per_file_on_failure: fn(&str) -> bool,
 }
 
-/// Answers tool spawns from an exec capture, in the order exec ran them.
 pub(crate) struct Replay {
     runs: VecDeque<Run>,
 }
@@ -75,7 +71,6 @@ struct Planned<'plan> {
 }
 
 impl Replay {
-    /// Splits `files` into the batches exec checked, read from the captured runs still to come, so the parser spawns what exec ran.
     pub(crate) fn batches<'path>(
         &self,
         tool_id: &str,
@@ -191,7 +186,6 @@ pub(super) fn required_config<'input>(
         .ok_or_else(|| execution(tool_id, format!("{tool_id} needs a config path")))
 }
 
-/// Writes the files exec captured beside a run where the spawn left them, so the parser reads them as the full runner does.
 fn restore_files(tool_id: &str, run: &Run, roots: &[Root<'_>]) -> Result<(), RunnerError> {
     for (path, bytes) in &run.files {
         let target = PathBuf::from(
@@ -226,7 +220,6 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(explicit_steps::SPLIT_CHECKS.iter())
 }
 
-/// Whether the check spawns a command: a row without an invocation, or a tool that carries upstream diagnostics, only parses them.
 fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
     check.invocation.is_some() && tool.upstream_diagnostics.is_empty()
 }
@@ -256,9 +249,6 @@ pub(super) fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<Stri
     Ok(text(tool_id, value)?.replace(root, SCRATCH))
 }
 
-/// The wrappers that put each path tool on `PATH` under its own name, with the runfiles its launcher reads.
-///
-/// pkl-lsp names its companions by path in its argv, so it gets no wrappers.
 fn planned_path_tools(tool_id: &str, tool: &RealTool) -> Result<Vec<PathTool>, RunnerError> {
     if tool_id == "pkl_lsp" {
         return Ok(Vec::new());
@@ -331,9 +321,6 @@ fn planned_command(
     Ok(command)
 }
 
-/// Builds one exec stage: the check and fix commands with `${scratch}` for the scratch root and `${files}` for the staged files.
-///
-/// `around.known` holds every workspace path the shard stages, so a fixer finds empty files where it expects the ones it does not rewrite.
 pub(crate) fn split_stage(
     backend: &RealBackend,
     tool_id: &str,
@@ -362,7 +349,6 @@ pub(crate) fn split_stage(
     built
 }
 
-/// What the check's own invocation reads that exec must make first, beyond what the tool's env rows make.
 fn made_by_check(
     tool_id: &str,
     input: &CheckInput<'_>,
@@ -431,7 +417,6 @@ fn made_by_check(
     Ok(made)
 }
 
-/// The spawns exec runs after the row's own in every batch, in the order the full runner spawns them.
 fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>, RunnerError> {
     match (tool_id, input.capability) {
         ("bicep", "format") => {
@@ -447,7 +432,6 @@ fn later_steps(tool_id: &str, input: &CheckInput<'_>) -> Result<Vec<Invocation>,
     }
 }
 
-/// Config files the full runner rewrites while staging, as scratch-relative path and text, which exec writes before every spawn in place of the bound file; bytes the full runner passes through unchanged, such as non-UTF-8, stay the bound file.
 fn rewritten_configs(tool_id: &str, tool: &RealTool) -> Vec<(String, String)> {
     if tool_id != "bicep" {
         return Vec::new();
@@ -571,7 +555,6 @@ fn split_stage_in(
         None => None,
     };
     let mut stage = Stage::default();
-    // An explicit command names its files itself, so one batch runs every step once.
     let explicit = explicit_steps::is_explicit(tool_id, capability);
     stage.check_budget = match (
         check.each_file,

@@ -1,12 +1,9 @@
-//! Runs quality tools until the file set stops changing.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
-/// Entry point for quality runs.
 pub mod entry;
 mod real;
-/// Requests for quality runs.
 pub mod request;
 pub mod split;
 
@@ -34,114 +31,51 @@ use quality_result::{
     },
 };
 
-/// One stage of a quality run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StageSpec {
-    /// Classes the stage applies to.
     pub class_ids: Vec<String>,
-    /// Files the stage reads and fixes.
     pub source_paths: Vec<String>,
-    /// Tool that runs the stage.
     pub tool_id: String,
 }
 
-/// A file passed to a quality run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileInput {
-    /// File contents.
     pub bytes: Vec<u8>,
-    /// Repository path.
     pub path: String,
 }
 
-/// Errors from a quality run.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RunnerError {
-    /// A file path was given twice.
     #[error("duplicate file {path:?}")]
-    DuplicateFile {
-        /// Repeated path.
-        path: String,
-    },
-    /// A stage has no class ids.
+    DuplicateFile { path: String },
     #[error("empty class ids at stage {stage}")]
-    EmptyClassIds {
-        /// Stage index.
-        stage: usize,
-    },
-    /// The producer name is empty.
+    EmptyClassIds { stage: usize },
     #[error("empty producer: want a non-empty producer")]
     EmptyProducer,
-    /// A stage has no source paths.
     #[error("empty stage sources at stage {stage}")]
-    EmptyStageSources {
-        /// Stage index.
-        stage: usize,
-    },
-    /// The request has no stages.
+    EmptyStageSources { stage: usize },
     #[error("empty stages: want at least one stage")]
     EmptyStages,
-    /// A stage has an empty tool id.
     #[error("empty tool id at stage {stage}")]
-    EmptyToolId {
-        /// Stage index.
-        stage: usize,
-    },
-    /// A file is not valid UTF-8.
+    EmptyToolId { stage: usize },
     #[error("invalid UTF-8 for {path:?}: {reason}")]
-    InvalidUtf8 {
-        /// File path.
-        path: String,
-        /// Decoder error text.
-        reason: String,
-    },
-    /// A stage refers to a file that was not given.
+    InvalidUtf8 { path: String, reason: String },
     #[error("missing file {path:?}")]
-    MissingFile {
-        /// Missing path.
-        path: String,
-    },
-    /// A tool could not run.
+    MissingFile { path: String },
     #[error("tool execution failed for {tool_id}: {detail}")]
-    ToolExecution {
-        /// Failure text.
-        detail: String,
-        /// Tool id.
-        tool_id: String,
-    },
-    /// A tool returned output that could not be used.
+    ToolExecution { detail: String, tool_id: String },
     #[error("invalid tool output for {tool_id}: {detail}")]
-    ToolOutput {
-        /// Output problem.
-        detail: String,
-        /// Tool id.
-        tool_id: String,
-    },
-    /// A capability name is not known.
+    ToolOutput { detail: String, tool_id: String },
     #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
-    UnknownCapability {
-        /// Name given.
-        capability: String,
-    },
-    /// A tool id is not registered.
+    UnknownCapability { capability: String },
     #[error("unknown tool {tool_id:?}")]
-    UnknownTool {
-        /// Tool id given.
-        tool_id: String,
-    },
-    /// A finding has no place in the file.
+    UnknownTool { tool_id: String },
     #[error("unplaceable finding for {tool_id}: {detail}")]
-    UnplaceableFinding {
-        /// Finding text.
-        detail: String,
-        /// Tool id.
-        tool_id: String,
-    },
+    UnplaceableFinding { detail: String, tool_id: String },
 }
 
 pub(crate) type Texts = BTreeMap<String, String>;
 
-/// Returns the round limit for a capability.
 #[must_use]
 #[inline]
 pub fn max_rounds_for_capability(capability: &str) -> u32 {

@@ -28,6 +28,7 @@ sh_test(
     args = [
         "$(rootpath //tools/testing:bench_json_check)",
         "'All.sum ns/op'",
+        "'All.sum, \"quoted\" \\ ns/op'",
         "--",
         "$(rootpath //haskell/private:bench_run.sh)",
         "$(rootpath :sum_bench_bin)",

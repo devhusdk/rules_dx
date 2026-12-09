@@ -28,6 +28,20 @@ mod tests {
             ],
         ),
         (
+            "android/private/toolchain/repos.bzl",
+            &[
+                "android/private/platforms/defs.bzl",
+                "android/private/platforms/validate.bzl",
+                "android/private/sdk/repos.bzl",
+                "core/cells.bzl",
+                "core/fetch.bzl",
+                "core/host.bzl",
+                "core/modules/platforms.bzl",
+                "core/platform_key.bzl",
+                "core/private/pins/dx_android.bzl",
+            ],
+        ),
+        (
             "ansible/private/lock/collections_repo.bzl",
             &["core/fetch.bzl"],
         ),
@@ -49,7 +63,9 @@ mod tests {
         ("cc/private/toolchain/hub_repo.bzl", &[]),
         ("cc/private/toolchain/runtime_notice.bzl", &[]),
         ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
+        ("cli/sbom/schema/extensions.bzl", &[]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
+        ("config/rust_settings.bzl", &[]),
         (
             "core/cell_archive.bzl",
             &["core/fetch.bzl", "core/ghcr.bzl"],

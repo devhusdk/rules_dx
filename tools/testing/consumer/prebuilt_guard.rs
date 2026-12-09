@@ -6,6 +6,8 @@ use std::fs;
 use std::io::Result as IoResult;
 use std::path::Path;
 
+pub const ANY_LANG: &str = "*";
+
 pub const BUILD_SCRIPT: &str = ":_bs_";
 
 pub const COMPILED: &[&str] = &[
@@ -238,6 +240,28 @@ pub fn drop_rule_set_repos(
 
 #[inline]
 #[must_use]
+pub fn eager_repos(
+    fetched: &BTreeSet<String>,
+    lazy: &BTreeMap<String, BTreeSet<String>>,
+    langs: &[&str],
+) -> Vec<String> {
+    lazy.iter()
+        .filter(|(repo, only)| {
+            fetched.contains(*repo)
+                && !only.contains(ANY_LANG)
+                && !langs.iter().any(|lang| only.contains(*lang))
+        })
+        .map(|(repo, only)| {
+            format!(
+                "fetches @@{repo}, which lazy_repos.txt lets only {} consumers fetch",
+                only.iter().cloned().collect::<Vec<_>>().join(" or ")
+            )
+        })
+        .collect()
+}
+
+#[inline]
+#[must_use]
 pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
     cquery
         .lines()
@@ -305,6 +329,41 @@ fn label_repo(label: &str) -> &str {
         .split("//")
         .next()
         .unwrap_or_default()
+}
+
+#[inline]
+pub fn lazy_repos(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let mut repos = BTreeMap::new();
+    for (number, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (entry, reason) = line.split_once('#').unwrap_or((line, ""));
+        if reason.trim().is_empty() {
+            return Err(format!("line {}: no `# reason`: {line}", number + 1));
+        }
+        match entry.split_whitespace().collect::<Vec<_>>()[..] {
+            [repo, ref langs @ ..] if !langs.is_empty() && !repo.starts_with('@') => {
+                if repos
+                    .insert(
+                        repo.to_owned(),
+                        langs.iter().map(|lang| (*lang).to_owned()).collect(),
+                    )
+                    .is_some()
+                {
+                    return Err(format!("line {}: {repo} is listed twice", number + 1));
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "line {}: want `<canonical repo> <lang>...` or `<canonical repo> {ANY_LANG}`: {line}",
+                    number + 1
+                ));
+            }
+        }
+    }
+    Ok(repos)
 }
 
 #[inline]
@@ -583,6 +642,27 @@ mod tests {
         assert!(compiles_rules_dx_sources(
             "@@rules_dx+//java/private/quality/tools/javac_check:javac_check_lib (abc)\n"
         ));
+    }
+
+    #[test]
+    fn a_lazy_repo_fails_only_a_consumer_outside_its_languages() {
+        let lazy = lazy_repos(
+            "# header\nrules_kotlin+ kotlin android  # kotlin\nrules_rust+ *  # part D\nrules_rust_wasm_bindgen+ rust  # wasm\n",
+        )
+        .expect("parses");
+        let fetched = BTreeSet::from([
+            "rules_go+".to_owned(),
+            "rules_kotlin+".to_owned(),
+            "rules_rust+".to_owned(),
+        ]);
+        assert_eq!(
+            eager_repos(&fetched, &lazy, &["go", "lua"]),
+            [
+                "fetches @@rules_kotlin+, which lazy_repos.txt lets only android or kotlin consumers fetch"
+            ]
+        );
+        assert!(eager_repos(&fetched, &lazy, &["kotlin"]).is_empty());
+        assert!(eager_repos(&fetched, &lazy, &["go", "android"]).is_empty());
     }
 
     #[test]
@@ -868,6 +948,14 @@ mod tests {
     }
 
     #[test]
+    fn lazy_repo_lines_need_a_language_and_a_reason() {
+        drop(lazy_repos("rules_kotlin+ kotlin\n").unwrap_err());
+        drop(lazy_repos("rules_kotlin+  # no language\n").unwrap_err());
+        drop(lazy_repos("@@rules_kotlin+ kotlin  # apparent\n").unwrap_err());
+        drop(lazy_repos("rules_kotlin+ kotlin  # a\nrules_kotlin+ java  # b\n").unwrap_err());
+    }
+
+    #[test]
     fn only_rules_dx_compiled_binaries_count() {
         let cquery = "\
     rust_binary rule @@rules_dx+//cli/cli:dx (abc)
@@ -1022,6 +1110,12 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             "file:///C:/t/_tmp/stubs/go"
         );
         assert_eq!(stub_url(Path::new("/opt/stubs/go")), "file:///opt/stubs/go");
+    }
+
+    #[test]
+    fn the_lazy_repos_file_parses() {
+        let lazy = lazy_repos(include_str!("lazy_repos.txt")).expect("parses");
+        assert!(lazy.contains_key("rules_flutter+"));
     }
 
     #[test]

@@ -30,6 +30,24 @@ def _base(config):
         return "override copy"
     return "none"
 
+def _tool_cell(tools):
+    return ", ".join(["`%s`" % tool for tool in tools]) if tools else "disabled"
+
+def default_tools_table():
+    """Returns the default tools table, one line per element."""
+    rows = [
+        "| Family | Format | Lint | Typecheck |",
+        "| --- | --- | --- | --- |",
+    ]
+    for family, entry in CURATED_DEFAULTS.items():
+        rows.append("| `%s` | %s | %s | %s |" % (
+            family,
+            _tool_cell(entry["format"]),
+            _tool_cell(entry["lint"]),
+            _tool_cell(entry["typecheck"]),
+        ))
+    return rows
+
 def tool_config_table():
     """Returns the generated table, one line per element."""
     curated = _curated()

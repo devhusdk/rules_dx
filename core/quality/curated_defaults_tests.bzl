@@ -3,6 +3,7 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
 load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS", "curated_schema_error")
+load(":tool_config_docs.bzl", "default_tools_table")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//core/quality/tests"])
@@ -414,6 +415,16 @@ def curated_defaults_unit_tests(name):
                     "lint": ["actionlint", "zizmor"],
                     "typecheck": [],
                 },
+            ),
+            expect_equal(
+                "the default tools table has one row per curated family",
+                len(default_tools_table()),
+                2 + len(CURATED_DEFAULTS),
+            ),
+            expect_equal(
+                "the default tools table names each tool and marks an empty capability disabled",
+                [row for row in default_tools_table() if row.startswith("| `core` ")],
+                ["| `core` | `yamlfmt` | `actionlint`, `zizmor` | disabled |"],
             ),
         ],
     )

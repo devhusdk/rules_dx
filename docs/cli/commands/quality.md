@@ -178,40 +178,7 @@ To change a rule, edit the tool's root config file. See
 
 ### Default tools
 
-| Family | Format | Lint | Typecheck |
-| --- | --- | --- | --- |
-| `astro` | `prettier` | `typos` | `tsc` |
-| `bicep` | `bicep` | `bicep`, `trivy_config`, `typos` | disabled |
-| `cc` | `clang_format` | `clang_tidy`, `typos` | disabled |
-| `cloudformation` | disabled | `cfn_lint`, `trivy_config`, `typos` | disabled |
-| `core` | `yamlfmt` | `actionlint`, `zizmor` | disabled |
-| `dockerfile` | disabled | `hadolint`, `typos` | disabled |
-| `go` | `gofumpt` | `errcheck`, `govet`, `staticcheck`, `typos` | `gotype` |
-| `graphql` | `prettier` | `typos` | disabled |
-| `helm` | disabled | `helm`, `trivy_config`, `typos` | disabled |
-| `html` | `prettier` | `typos` | disabled |
-| `java` | `google_java_format` | `pmd`, `spotbugs`, `typos` | `javac` |
-| `javascript` | `biome` | `biome`, `typos` | disabled |
-| `json` | `biome` | `biome` | disabled |
-| `kotlin` | `ktfmt` | `detekt`, `typos` | `kotlinc` |
-| `kubernetes` | disabled | `kubeconform`, `trivy_config`, `typos` | disabled |
-| `markdown` | disabled | `lychee`, `markdown_check`, `typos` | disabled |
-| `mdx` | `remark` | `lychee`, `typos` | disabled |
-| `objc` | `clang_format` | `typos` | `clang_syntax` |
-| `python` | `ruff` | `ruff`, `typos` | `ty` |
-| `rust` | `rustfmt` | `clippy`, `typos` | `rustc` |
-| `scala` | `scalafmt` | `typos` | `scalac` |
-| `shell` | `shfmt` | `shellcheck`, `typos` | disabled |
-| `starlark` | `buildifier` | `buildifier`, `typos` | disabled |
-| `svelte` | `prettier` | `typos` | disabled |
-| `swift` | `swift_format` | `swift_lint`, `typos` | disabled |
-| `text` | disabled | `keep_sorted`, `typos` | disabled |
-| `toml` | `tombi` | `tombi`, `typos` | disabled |
-| `typescript` | `biome` | `biome`, `typos` | `tsc` |
-| `vue` | `prettier` | `typos` | disabled |
-| `yaml` | `yamlfmt` | `yamllint` | disabled |
-
-Families outside this table are opt-in.
+[Quality configs](../../quality-configs.md#default-tools) lists the format, lint and typecheck tools each family runs by default. Families outside that table are opt-in.
 
 ## Tools
 

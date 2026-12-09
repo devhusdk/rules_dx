@@ -729,6 +729,20 @@ dx_wrapper_contract_tests(
             ),
         ),
         expect_equal(
+            "label sources split by file name",
+            [
+                [src.name for src in part]
+                for part in cuda_split_srcs([
+                    Label("//cuda/tests:k.cu"),
+                    Label("//cuda/tests:main.cc"),
+                ])
+            ],
+            [
+                ["k.cu"],
+                ["main.cc"],
+            ],
+        ),
+        expect_equal(
             "cuda cells",
             sorted(CUDA_CELLS.keys()),
             [

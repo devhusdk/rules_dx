@@ -152,7 +152,8 @@ def cuda_split_srcs(srcs):
     device = []
     host = []
     for src in srcs or []:
-        if src.endswith(".cu") or src.endswith(".cuh"):
+        path = src.name if type(src) == "Label" else src
+        if path.endswith(".cu") or path.endswith(".cuh"):
             device.append(src)
         else:
             host.append(src)

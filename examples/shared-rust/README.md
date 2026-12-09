@@ -17,7 +17,7 @@ dx test //examples/shared-rust/...
 | Crate or target | Role |
 | --- | --- |
 | `tasks_model` | Task and board parsing, title and asset checks. |
-| `tasks_core` | Board commands, summaries, and asset digests through the pinned `adler2` 2.0.1 crate. |
+| `tasks_core` | Board commands, summaries, and asset digests through the pinned `adler2` crate. |
 | `tasks` | Native and WASI CLI: `tasks [--asset=PATH]... BOARD [COMMAND]...`. |
 | `shared_tasks` | Browser `rust_wasm_bindgen_binary` with the `wasm-bindgen` interface. |
 | `tasks_ffi`, `tasks_interface` | C interface (`ffi/tasks.h`) over the same core. |

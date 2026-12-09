@@ -8,7 +8,7 @@ in place of `cargo`, `pytest`, `ruff`, `ty`, `tsc` or `biome`.
 
 ## Steps
 
-1. Install `dx` and Bazelisk as in the [tutorial](tutorial.md#install).
+1. Install `dx` as in the [tutorial](tutorial.md#install).
 
 2. From the repo root, preview what `dx init` would write, then write it:
 

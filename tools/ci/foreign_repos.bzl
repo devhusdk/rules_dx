@@ -90,7 +90,7 @@ foreign_repos_test = rule(
 )
 
 def foreign_repos_tests(name):
-    """Adds one linux `foreign_repos_test` per non-manual rule declared so far in the package, except the clippy lint tests that build for another host on purpose."""
+    """Adds one linux `foreign_repos_test` per non-manual rule declared so far, except cross-host clippy tests."""
     foreign = foreign_repos("linux")
     for rule_name, rule in native.existing_rules().items():
         tags = rule.get("tags", ())

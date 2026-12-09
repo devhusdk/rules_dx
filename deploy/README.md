@@ -439,8 +439,7 @@ native_runtime(
 
 - `redistribution`: required. `app_local` ships `srcs` at the archive root
   and `notice` as `notices/<name>`. `os_supplied` ships nothing and needs
-  empty `srcs`. `build_only` fails the build, because compiler and SDK
-  files cannot ship.
+  empty `srcs`. `build_only` fails the build.
 - `version` and `source`: required and non-empty.
 - `notice`: required for `app_local`. The `notice` output group carries it,
   so a `filegroup(output_group = "notice")` can feed a wheel's

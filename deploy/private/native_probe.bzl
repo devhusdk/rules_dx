@@ -47,7 +47,7 @@ def _msvc_files_impl(ctx):
 
 dx_native_probe_msvc_files = rule(
     implementation = _msvc_files_impl,
-    doc = "The files of srcs built with //cc:compiler=msvc, so the msvc probe wheel is compiled by MSVC whatever the command line compiler.",
+    doc = "The files of srcs built with //cc:compiler=msvc.",
     attrs = {
         "srcs": attr.label_list(cfg = _msvc_transition, doc = "The targets built with MSVC."),
     },

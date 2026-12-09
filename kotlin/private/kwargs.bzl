@@ -51,7 +51,7 @@ def kotlin_test_entry_kwargs(name, srcs, package, kwargs):
     return dict(kwargs, test_class = test_class)
 
 def kotlin_test_main_class(test_class):
-    """Returns the select dict for kt_jvm_test main_class: the test class under Windows coverage, else the dx runner."""
+    """Returns the select dict for the kt_jvm_test main_class."""
     return {
         str(Label("//core/platforms:coverage_windows")): test_class,
         "//conditions:default": DX_JVM_TEST_RUNNER,

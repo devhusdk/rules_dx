@@ -342,7 +342,7 @@ def pe_link_attrs(exe_suffix):
 CC_TARGET_FLAGS = ["C compiler flags", "C++ compiler flags"]
 
 def ghc_settings(source, cc_target = ""):
-    """Returns the bindist's lib/settings text with every host program replaced; a cc_target sets the C and C++ compiler target."""
+    """Returns the bindist lib/settings text with host programs replaced."""
     lines = []
     seen = []
     for line in source.split("\n"):
@@ -650,7 +650,7 @@ ghc_repo = repository_rule(
 )
 
 def alias_repository(cell, host_os = None, host_arch = None):
-    """Returns the repository the hub aliases of one target cell select: the cross cell when only that one runs on the host."""
+    """Returns the repository the hub aliases of one target cell select."""
     if host_os == None or cell_matches_host(cell, host_os, host_arch):
         return cell_repo(HUB_NAME, cell)
     for name, cross in sorted(CROSS_CELLS.items()):

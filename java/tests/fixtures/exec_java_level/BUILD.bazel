@@ -4,7 +4,6 @@ load("@rules_dx//java:defs.bzl", "java_binary")
 
 package(default_visibility = ["//:__subpackages__"])
 
-# Stream.toList needs Java 16: probe fails the build below 17, exec_probe does for the exec config.
 java_binary(
     name = "probe",
     srcs = ["Probe.java"],

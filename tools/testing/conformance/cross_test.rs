@@ -1,5 +1,3 @@
-//! Checks that a cross-compiled subject has the image its platform expects.
-
 #[cfg(test)]
 mod runfiles_manifest;
 

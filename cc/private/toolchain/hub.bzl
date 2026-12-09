@@ -195,7 +195,7 @@ def cc_hub_bootstrap():
     return _build([e.name for e in entries], entries)
 
 def cc_hub_files(cc_toolchains):
-    """Returns the hub's BUILD files by path; both packages hold no toolchain when cc_toolchains is the string off."""
+    """Returns the hub's BUILD files by path."""
     if cc_toolchains == "off":
         return {"BUILD.bazel": "", "bootstrap/BUILD.bazel": ""}
     return {"BUILD.bazel": cc_hub(), "bootstrap/BUILD.bazel": cc_hub_bootstrap()}

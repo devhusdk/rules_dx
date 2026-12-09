@@ -158,7 +158,7 @@ def _toolchain_compile_env(ctx):
     return cc_common.get_environment_variables(feature_configuration = config, action_name = ACTION_NAMES.cpp_compile, variables = variables)
 
 def cuda_include_dirs(includes, header_paths):
-    """Keeps the include dirs that exist in the execroot: a generated-root twin of a source dir holds no file unless a header is generated there."""
+    """Keeps the include dirs that exist in the execroot."""
     return [
         include
         for include in includes
@@ -317,7 +317,7 @@ def _header_language_impl(_target, ctx):
     return [CcHeaderLanguageInfo(cpp = cpp)]
 
 def _header_language_edges(ctx):
-    """Follows upstream and deps out of main-repo targets only, so a direct external dep is judged by its own files."""
+    """Follows upstream and deps out of main-repo targets only."""
     if real_in_main_repo(ctx):
         return ["upstream", "deps"]
     return []
@@ -398,7 +398,7 @@ _NvccInfo = provider(
 )
 
 def _cuda_header_actions(target, ctx):
-    """Synthesizes one nvcc command line per workspace CUDA header of a rules_cuda library that compiles nothing, for clang-tidy."""
+    """Synthesizes one nvcc command line per CUDA header of a header-only library."""
     if _RULES_CUDA_TOOLCHAIN_TYPE not in ctx.rule.toolchains:
         return []
     toolchain = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE][_NvccInfo]

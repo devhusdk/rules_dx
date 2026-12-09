@@ -1,5 +1,3 @@
-//! Runs one conformance subject in the mode its target names.
-
 #[cfg(test)]
 mod runfiles_manifest;
 

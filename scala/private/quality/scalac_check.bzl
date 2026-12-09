@@ -36,7 +36,7 @@ def wartremover_attr(version):
     return "_wartremover_" + version.replace(".", "_")
 
 def _wartremover(ctx, version, scala3):
-    """Returns (plugin jars, wart list files) for the toolchain's Scala version; fails when no plugin is pinned for it."""
+    """Returns (plugin jars, wart list files) for the toolchain's Scala version."""
     name = wartremover_attr(version)
     if name == None:
         fail("wartremover has no pinned plugin for Scala {}; the supported versions are {}".format(version, ", ".join(_WARTREMOVER_VERSIONS)))

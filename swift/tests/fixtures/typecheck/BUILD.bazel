@@ -6,7 +6,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# :broken cannot compile, so it stays out of wildcard builds.
 # keep
 swift_library(
     name = "clean",

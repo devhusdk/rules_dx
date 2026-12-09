@@ -129,24 +129,21 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
         **dx_without_warnings_attr(kwargs)
     )
 
-def kotlin_bench(name, *, srcs, deps = None, tags = None, **kwargs):
-    """Runs the JMH benchmarks in Kotlin srcs and writes dx-bench.json for dx bench."""
+def _kotlin_javac_opts_off(name):
+    """Declares javac options without warnings for a generated library and returns its kwargs."""
     kt_javac_options(
         name = name + "_javac_opts",
         warn = "off",
         testonly = True,
         visibility = ["//visibility:private"],
     )
+    return {"javac_opts": ":" + name + "_javac_opts"}
 
-    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs, {"javac_opts": ":" + name + "_javac_opts"})
+def kotlin_bench(name, *, srcs, deps = None, tags = None, **kwargs):
+    """Runs the JMH benchmarks in Kotlin srcs and writes dx-bench.json for dx bench."""
+    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs, _kotlin_javac_opts_off(name))
 
 def kotlin_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):
     """A Jazzer fuzz target plus a `<name>_run` runner for `dx fuzz`."""
     target_class = jazzer_target_class("kotlin_fuzz_test", name, srcs, target_class, native.package_name(), ".kt")
-    kt_javac_options(
-        name = name + "_javac_opts",
-        warn = "off",
-        testonly = True,
-        visibility = ["//visibility:private"],
-    )
-    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs, {"javac_opts": ":" + name + "_javac_opts"})
+    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs, _kotlin_javac_opts_off(name))

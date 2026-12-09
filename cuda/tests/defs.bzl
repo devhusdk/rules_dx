@@ -27,6 +27,8 @@ with_clang_compiler = rule(
     },
 )
 
+LABEL_SRCS = [Label("//cuda/tests:k.cu"), Label("//cuda/tests:main.cc")]
+
 CudaCompileInfo = provider(
     doc = "Command lines of the nvcc compile actions of one target.",
     fields = {"commands": "List of (executable path, argv) tuples."},

@@ -1,4 +1,4 @@
-"""The cc_windows extension: the MSVC runtime and Windows SDK repositories, kept apart so windows_support is fetched only when they are."""
+"""The cc_windows extension: the MSVC runtime and Windows SDK repositories."""
 
 load("@dx_windows_support//windows/private/extensions:msvc_runtime.bzl", "MSVC_RUNTIME_CONFIGURE_ATTRS", "msvc_asan_repository", "msvc_runtime_repository")
 load("@dx_windows_support//windows/private/extensions:windows_sdk.bzl", "WINDOWS_SDK_CONFIGURE_ATTRS", "windows_sdk_repository")

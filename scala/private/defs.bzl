@@ -65,7 +65,7 @@ def scala_binary(name, *, srcs = None, visibility = None, **kwargs):
     java_deploy_jar_target(name, visibility, kwargs)
 
 def scala_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over scala_test. The dx test runner runs unless main_class is set. -Xfatal-warnings is on unless warnings_as_errors is False."""
+    """Minimal wrapper over scala_test; the dx runner runs unless main_class is set."""
     dx_wrap_test(
         name,
         _scala_test,
@@ -77,7 +77,7 @@ def scala_test(name, *, srcs = None, visibility = None, **kwargs):
     )
 
 def scala_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):
-    """A Jazzer fuzz target plus a `<name>_run` runner for `dx fuzz`. target_class is inferred from the name or the single src when unset."""
+    """A Jazzer fuzz target plus a `<name>_run` runner for `dx fuzz`."""
     target_class = jazzer_target_class("scala_fuzz_test", name, srcs, target_class, native.package_name(), ".scala")
     jazzer_fuzz(name, scala_library, srcs, deps, target_class, visibility, tags, kwargs)
 

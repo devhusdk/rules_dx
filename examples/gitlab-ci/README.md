@@ -47,8 +47,7 @@ include:
 | `bench_max_regression` | Default `20`. Percent a benchmark may be slower than the merge base before the `bench` job fails. |
 
 The coverage minimums come from `[coverage]` in `dx.toml` (`min` and
-`min_changed_lines`), not from template inputs, so CI and local runs apply the
-same ones.
+`min_changed_lines`).
 
 On merge requests the template fetches the target branch and points
 `origin/HEAD` at it, so `--affected`, `--breaking-against` and changed-line
@@ -88,8 +87,6 @@ Add to `.gitignore`:
 ```text
 .cache/
 reports/
-bazel-*
-.dx/
 ```
 
 Add to `.bazelignore`:
@@ -104,8 +101,7 @@ Every job keeps `reports/` as an artifact, also when the job fails. A job
 that hits its timeout keeps nothing.
 
 - `reports/junit.xml` shows in the merge request test widget.
-- `reports/coverage.lcov` and `reports/dx.sarif` are plain artifacts. GitLab coverage reports take only Cobertura or
-  JaCoCo, and the SARIF widget needs GitLab Ultimate.
+- `reports/coverage.lcov` and `reports/dx.sarif` are plain artifacts.
 
 ## Exit status
 
@@ -116,11 +112,8 @@ or untracked files. The job prints the missing path or the changed files.
 ## Caching
 
 The jobs share one cache of the Bazel repository cache under `.cache/bazel/`.
-The key is `MODULE.bazel.lock` and `.bazelversion`. GitLab
-keeps separate caches for protected and unprotected branches, so merge
-request pipelines never write the cache that default branch pipelines read.
-Bazel checks every cached file by its hash. Bazelisk is downloaded fresh in
-every job.
+The key is `MODULE.bazel.lock` and `.bazelversion`. Bazelisk is downloaded
+fresh in every job.
 
 ## Remote cache
 

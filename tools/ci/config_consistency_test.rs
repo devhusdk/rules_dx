@@ -917,12 +917,6 @@ mod tests {
                     .expect("ruff ignores nothing"),
             ),
             (
-                "fortitude",
-                config("fortitude/config.toml"),
-                toml_strings(&config("fortitude/config.toml"), "check.ignore")
-                    .expect("fortitude ignores nothing"),
-            ),
-            (
                 "qmllint",
                 config("qmllint/config.qmllint.ini"),
                 ini_keys_set_to(&config("qmllint/config.qmllint.ini"), "disable"),

@@ -12,7 +12,7 @@ use std::io::Read as _;
 #[cfg(unix)]
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 #[cfg(unix)]
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::Mutex;
 
 #[cfg(unix)]

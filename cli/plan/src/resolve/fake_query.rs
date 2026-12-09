@@ -125,7 +125,6 @@ mod tests {
     use super::*;
     use core::slice;
     use dx_testing::cli::{graph_rule, strings};
-    use std::fs;
 
     #[test]
     fn results_replay_in_queue_order() {

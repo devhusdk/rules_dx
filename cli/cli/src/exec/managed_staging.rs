@@ -72,9 +72,6 @@ pub(crate) fn symlink_leaf(target: &Path, link: &Path) -> io::Result<()> {
 mod tests {
     use super::super::test_support::temp_dir;
     use super::*;
-    use dx_path::state;
-    use dx_setup::GENERATED_DIR_NAME;
-    use std::fs;
 
     #[test]
     fn managed_generation_dir_guards_foreign_state() {

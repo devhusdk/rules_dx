@@ -236,7 +236,6 @@ mod tests {
     use super::*;
     use dx_exec_core::common::FileChange;
     use dx_output::Severity;
-    use std::fs;
 
     const ORIGINAL: &[u8] = "\u{e9} = 1\r\nbad\r\n".as_bytes();
 

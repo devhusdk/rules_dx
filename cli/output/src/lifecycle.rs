@@ -1353,12 +1353,8 @@ pub fn write_event(writer: &mut dyn Write, event: &Value) -> Result<(), OutputEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::diagnostics::Excerpt;
-    use serde_json::Value;
-    use std::io::Error;
     use std::io::ErrorKind;
     use std::io::Result;
-    use std::io::Write;
 
     const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

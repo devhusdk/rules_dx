@@ -13,7 +13,6 @@ use core::cell::{Cell, RefCell};
 use core::slice;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::BuildMode;
-use dx_plan::args::Invocation;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
 use dx_plan::plan::GENERATE_ENV_SCOPE;
@@ -21,13 +20,9 @@ use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports;
 use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::SelectionContext;
-use dx_process::{ChildStatus, Runner};
-use dx_process_core::capture::DEFAULT_TIMEOUT;
+use dx_process::ChildStatus;
 use quality_result::proto::Convergence;
-use std::fs;
-use std::io::ErrorKind;
-use std::io::{self, Write};
-use std::path::Path;
+use std::io;
 use std::process;
 
 const NOT_CONVERGED: &str = "dx: not_converged: //test:corpus did not converge: \

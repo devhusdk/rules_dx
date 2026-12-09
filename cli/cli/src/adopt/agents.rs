@@ -127,8 +127,6 @@ mod tests {
     use dx_plan::args;
     use dx_plan::args::grammar;
     use dx_test_scratch::scratch;
-    use std::fs;
-    use std::io::ErrorKind;
 
     #[test]
     fn the_block_is_short_and_names_the_agent_commands() {

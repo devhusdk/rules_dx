@@ -12,7 +12,6 @@ use crate::lifecycle::{
     StreamStdin,
 };
 use crate::{ChildStatus, Runner, stderr_tail};
-use core::convert::AsRef;
 
 const STREAM_CLEANUP: CleanupBudget = CleanupBudget::new(
     Duration::from_secs(5),

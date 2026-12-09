@@ -165,7 +165,6 @@ fn string_list(value: Option<&toml::Value>) -> Vec<String> {
 mod tests {
     use super::*;
     use dx_ecosystems::Ecosystem;
-    use std::fs;
 
     #[test]
     fn cargo_machete_ignored_is_not_reported() {

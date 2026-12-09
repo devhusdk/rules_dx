@@ -1,12 +1,8 @@
 use super::*;
 
 use crate::guidance::EVIDENCE_GAP_NEXT;
-use core::cell::RefCell;
 use dx_plan::args;
-use dx_plan::disk;
 use dx_plan::resolve::QueryResult;
-use std::fs;
-use std::fs::File;
 
 use dx_output::{FinishedCounts, command_finished};
 use std::path::PathBuf;

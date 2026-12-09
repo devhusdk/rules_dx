@@ -2610,7 +2610,6 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
 
 #[cfg(unix)]
 fn exit_status(exit: Exit) -> ExitStatus {
-    use dx_process_core::lifecycle::Exit;
     use std::os::unix::process::ExitStatusExt as _;
     match exit {
         Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8i32),

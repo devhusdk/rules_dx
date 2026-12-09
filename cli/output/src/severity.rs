@@ -89,7 +89,6 @@ pub const fn meets_threshold(severity: Severity, threshold: Threshold) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::OutputError;
 
     #[test]
     fn threshold_comparison_matches_evaluator_order() {

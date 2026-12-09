@@ -366,7 +366,6 @@ mod tests {
     use dx_testing::cli::strings;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use std::time::SystemTime;
 
     fn graph_argv() -> Vec<String> {
         rule_graph::query_argv(Path::new("/w"), &[])

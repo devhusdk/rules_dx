@@ -1,5 +1,4 @@
 use super::*;
-use object::pod;
 use std::env;
 use std::env::consts::ARCH;
 use std::fs;

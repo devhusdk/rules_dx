@@ -72,7 +72,6 @@ pub(crate) fn prepare_managed_sides(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn managed_commit_errors_map_to_failures() {

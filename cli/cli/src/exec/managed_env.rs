@@ -131,7 +131,6 @@ mod tests {
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
-    use std::fs;
 
     #[test]
     fn managed_live_invalid_env_shard_fails_closed() {

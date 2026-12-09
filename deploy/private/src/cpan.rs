@@ -382,7 +382,6 @@ mod tests {
     use super::*;
     use crate::test_support::*;
     use std::net::TcpListener;
-    use std::path::PathBuf;
     use std::sync::mpsc;
     use std::sync::mpsc::Receiver;
     use std::thread;

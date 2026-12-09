@@ -165,7 +165,7 @@ pub fn plan(
 
 #[cfg(test)]
 mod tests {
-    use super::super::outcome::{ReportedOutcome, ReportedStatus, UpdateReport};
+    use super::super::outcome::ReportedOutcome;
     use super::*;
     use dx_adopt::lock_hubs::lock_of;
 

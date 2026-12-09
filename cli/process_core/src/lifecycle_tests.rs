@@ -12,7 +12,6 @@ use std::io::Read as _;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
 #[cfg(unix)]
-use std::process::Child;
 use std::sync::MutexGuard;
 
 const INTERACTIVE: CleanupBudget = CleanupBudget {

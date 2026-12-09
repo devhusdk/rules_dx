@@ -364,10 +364,9 @@ pub fn render_sarif_with_failures(
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeMap;
 
     use super::*;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     fn finding(tool: &str, severity: Severity, path: Option<&str>) -> DiagnosticEvent {
         DiagnosticEvent {
@@ -849,7 +848,7 @@ mod tests {
         assert!(first.partial_fingerprints.is_some());
         assert!(first.rule_index.is_some());
         assert!(typed.runs[0].column_kind.is_some());
-        assert_eq!(typed.version, serde_json::Value::String("2.1.0".to_owned()));
+        assert_eq!(typed.version, Value::String("2.1.0".to_owned()));
         assert_eq!(typed.runs.len(), 2);
         assert_eq!(typed.runs[0].tool.driver.name, "lint-tool");
         assert_eq!(typed.runs[0].results.as_ref().expect("results").len(), 2);

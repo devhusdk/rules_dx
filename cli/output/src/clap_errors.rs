@@ -109,9 +109,6 @@ pub fn first_line(error: &clap::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::error::ContextKind;
-    use clap::error::ContextValue;
-    use clap::error::ErrorKind;
     use core::iter;
 
     #[test]

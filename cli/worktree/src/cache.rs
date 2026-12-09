@@ -58,10 +58,8 @@ fn tagged(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use std::path::PathBuf;
 
     fn tag(dir: &Path) {
         fs::create_dir_all(dir).unwrap();

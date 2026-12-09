@@ -181,7 +181,6 @@ mod tests {
     use super::*;
     use dx_path::state;
     use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
-    use std::fs;
 
     #[test]
     fn managed_live_invalid_codegen_shard_fails_closed() {

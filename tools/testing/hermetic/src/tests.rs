@@ -2,14 +2,7 @@ use super::*;
 use core::time::Duration;
 #[cfg(unix)]
 use dx_adopt::user_patches::MODULES;
-use std::env;
-use std::env::consts::ARCH;
-use std::env::consts::EXE_SUFFIX;
-use std::env::consts::OS;
-use std::fs;
-use std::fs::File;
 #[cfg(unix)]
-use std::fs::Permissions;
 use std::time::SystemTime;
 
 const CPP_RUST_LANGUAGES: &[&str] = &["cpp", "rust"];

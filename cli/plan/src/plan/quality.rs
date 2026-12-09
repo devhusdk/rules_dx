@@ -617,7 +617,6 @@ mod tests {
     use crate::resolve::{FakeQuery, resolve};
     use alloc::collections::BTreeSet;
     use dx_error::ErrorKind;
-    use dx_process::Scope;
     use dx_process::rc::BazelRcPolicy;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
     use std::fs;

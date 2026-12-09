@@ -714,16 +714,13 @@ mod update_check;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_adopt::dependency_sets::{DependencySet, Ecosystem, Registry};
+    use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
     use dx_error::DxError;
     use dx_plan::args::parse;
     use dx_plan::resolve::QueryResult;
-    use dx_plan::resolve::QueryRunner;
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
-    use std::io;
-    use std::path::Path;
 
     struct NoQuery;
 

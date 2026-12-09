@@ -1,7 +1,6 @@
 use super::*;
 use core::cell::Cell;
 use core::cell::RefCell;
-use dx_update::edit::UpdateRequest;
 
 fn tag_request() -> UpdateRequest {
     UpdateRequest::parse("github-actions:actions/checkout", "v5").expect("request")

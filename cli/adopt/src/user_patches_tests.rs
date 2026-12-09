@@ -1,7 +1,5 @@
 use super::*;
 use dx_test_scratch::{scratch, write};
-use dx_user_patches::Patch;
-use std::fs;
 
 const CONSUMER: &str =
     "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";

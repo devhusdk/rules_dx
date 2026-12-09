@@ -1289,9 +1289,6 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_update::discover::LookupError;
-    use dx_update::discover::Overridden;
-    use std::fs;
     use std::io::Read as _;
     use std::net::TcpListener;
     use std::thread;

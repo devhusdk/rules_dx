@@ -203,7 +203,6 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_sarif::sarif;
 
     const BASE: &str = "/ws/.dx/config/gitleaks/base.toml";
 

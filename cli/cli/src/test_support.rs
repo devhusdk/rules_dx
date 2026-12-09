@@ -34,8 +34,6 @@ fn settles_within(dir: &Path, count: usize, limit: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::time::Duration;
-    use dx_plan::slots;
     use std::sync::mpsc;
     use std::thread;
 

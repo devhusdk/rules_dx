@@ -144,7 +144,6 @@ mod tests {
     use super::*;
     use core::iter;
     use std::env;
-    use std::fs;
     use std::process;
 
     #[test]

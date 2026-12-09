@@ -171,12 +171,9 @@ mod tests {
     use crate::prune::fixtures::{
         digest, generation, record, setup_pair, two_record_workspace, workspace_of,
     };
-    use crate::prune::inventory::collect_inventory;
     use crate::prune::planning::{PruneInputs, plan_prune};
     use crate::prune::records::SetupRecordView;
-    use dx_path::state;
     use std::env;
-    use std::fs;
     use std::path::PathBuf;
     use std::process;
     use std::process::Command;

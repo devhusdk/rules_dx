@@ -148,8 +148,6 @@ fn stat(path: &Path) -> Option<(u64, u128)> {
 mod tests {
     use super::*;
     use core::time::Duration;
-    use dx_path::state;
-    use std::fs;
     use std::fs::File;
 
     fn workspace() -> tempfile::TempDir {

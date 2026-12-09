@@ -539,14 +539,11 @@ mod tests {
     use crate::adopt::test_support;
     use crate::adopt::test_support::{event, event_kinds, invocation, json_events, run};
     use dx_adopt::MODULE_VERSION;
-    use dx_adopt::Ownership;
     use dx_plan::args::Agent;
     use dx_worktree::setup;
     use dx_worktree::setup::CLAUDE;
     use dx_worktree::setup::CODEX;
-    use std::fs;
     use std::io::ErrorKind;
-    use std::path::Path;
 
     #[test]
     fn owned_list_covers_preset_paths_and_no_launchers() {

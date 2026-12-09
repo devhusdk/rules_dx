@@ -1,12 +1,9 @@
 use super::*;
 use crate::errno;
 use crate::fd;
-use core::mem;
-use core::ptr;
 use std::fs::File;
 use std::io::Read as _;
 use std::sync::Mutex;
-use std::thread;
 
 static STATICS: Mutex<()> = Mutex::new(());
 

@@ -195,8 +195,6 @@ mod tests {
     use crate::prune::fixtures::{
         digest, pair_env_gen, setup_pair, two_record_workspace, workspace_of,
     };
-    use dx_path::state;
-    use std::fs;
 
     #[cfg(windows)]
     fn symlink_dir(target: &Path, link: &Path) {

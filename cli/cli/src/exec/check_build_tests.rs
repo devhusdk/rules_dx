@@ -8,7 +8,6 @@ use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::plan;
 use dx_testing::cli;
-use dx_testing::cli::json_events;
 use serde_json::Value;
 use std::fs;
 

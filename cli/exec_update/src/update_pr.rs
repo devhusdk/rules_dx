@@ -828,10 +828,7 @@ mod tests {
     use crate::test_env::Released;
     use crate::test_env::TestEnv;
     use crate::update_outdated::DirFetch;
-    use dx_adopt::dependency_sets::Ecosystem;
     use dx_adopt::lock_hubs;
-    use dx_audit::advisory;
-    use dx_plan::args;
     use std::fs;
     use std::fs::OpenOptions;
     use std::fs::Permissions;

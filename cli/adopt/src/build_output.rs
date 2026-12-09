@@ -414,7 +414,6 @@ fn git_path(field: &[u8]) -> Result<&str, DxError> {
 #[cfg(test)]
 mod tests {
     use core::ops::Deref;
-    use std::fs;
     use std::path::PathBuf;
 
     use dx_process_core::capture::run_checked;

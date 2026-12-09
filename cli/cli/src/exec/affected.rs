@@ -3,7 +3,6 @@ mod tests {
     use super::super::test_support::Harness;
     use super::*;
     use core::cell::RefCell;
-    use dx_adopt::dependency_sets::Ecosystem;
     use dx_plan::args;
     use dx_plan::args::grammar;
     use dx_plan::plan::managed_aspects;
@@ -11,7 +10,6 @@ mod tests {
     use dx_test_scratch::write;
     use dx_testing::cli;
     use std::fs;
-    use std::io;
     use std::io::Error;
     use std::io::ErrorKind;
     use std::path::PathBuf;
@@ -1676,7 +1674,7 @@ mod tests {
     fn bumped_cargo_lock() -> (tempfile::TempDir, &'static str) {
         let dir = repo();
         let root = dir.path();
-        let lock = dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].as_str();
+        let lock = Ecosystem::Cargo.lockfiles()[0].as_str();
         write(
             root,
             "MODULE.bazel",

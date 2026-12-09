@@ -175,13 +175,11 @@ impl Drop for Session {
 }
 
 fn end_job(job: &JobObject) {
-    drop(job.terminate(1));
-    for _ in 0..100_u32 {
-        if job.active_processes().is_ok_and(|active| active > 0) {
-            std::thread::sleep(Duration::from_millis(100));
-        } else {
-            break;
-        }
+    let ended = job
+        .terminate(1)
+        .and_then(|()| job.wait_empty(Instant::now() + Duration::from_secs(10)));
+    if let Err(err) = ended {
+        eprintln!("appcontainer_run: cannot end the run's processes: {err}");
     }
 }
 
@@ -767,7 +765,7 @@ pub(crate) fn run(config: &Config) -> Result<i32, String> {
         }
     }
     session.job = Some(
-        JobObject::new(Limit::KillOnClose)
+        JobObject::with_completion_port(Limit::KillOnClose)
             .map_err(|err| format!("cannot create the job object: {err}"))?,
     );
     spawn(config, &session, &password)

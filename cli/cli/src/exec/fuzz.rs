@@ -25,7 +25,7 @@ fn runner_label(label: &str) -> String {
 fn out_dir(label: &str) -> String {
     let (package, name) =
         Label::parse(label).map_or(("", label), |parsed| (parsed.package, parsed.name));
-    if package.is_empty() || package == name {
+    if package.is_empty() {
         format!(".dx/local/fuzz/{name}/")
     } else {
         format!(".dx/local/fuzz/{package}/{name}/")
@@ -222,6 +222,8 @@ mod tests {
         assert_eq!(out_dir("//pkg:parser"), ".dx/local/fuzz/pkg/parser/");
         assert_eq!(out_dir("//a/b:c"), ".dx/local/fuzz/a/b/c/");
         assert_eq!(out_dir("//:x"), ".dx/local/fuzz/x/");
+        assert_eq!(out_dir("//parser:parser"), ".dx/local/fuzz/parser/parser/");
+        assert_ne!(out_dir("//parser:parser"), out_dir("//:parser"));
     }
 
     #[test]

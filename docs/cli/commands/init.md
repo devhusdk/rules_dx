@@ -120,12 +120,18 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.dx/bazelrc`, `/.dx/local/docs/`, `/.dx/local/results.json`, `/.dx/local/timings/`, `/.dx/local/fuzz/`, `/.dx/local/advisory/`, `/.dx/local/bench/`, `/.dx/local/` and `/.vscode/.rules_rust_analyzer/`. rules_rust's rust-analyzer discovery writes its warnings log under `.vscode/.rules_rust_analyzer/`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.dx/bazelrc`, `/.dx/local/` and `/.vscode/.rules_rust_analyzer/`.
 
-The `.bazelignore` lists each `.dx` scratch directory and `.dx/local`, and leaves `.dx/config` visible to Bazel. An existing `.bazelignore` is left alone. If it lists neither `.dx` nor `.dx/local`, `dx init --apply` prints this to stderr:
+The `.bazelignore` lists `.dx/local`. An existing `.bazelignore` is left alone. If it lists neither `.dx` nor `.dx/local`, `dx init --apply` prints this to stderr:
 
 ```text
 dx: .bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state
+```
+
+If the `.gitignore` ignores all of `.dx`, it prints:
+
+```text
+dx: .gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed
 ```
 
 The editor settings point at the managed interpreter and tools, with host-native names. For Rust, they point rust-analyzer at the `rules_rust` discover and flycheck launchers that `dx sync` copies to `.dx/local/ide/rust_analyzer/`. Discover and flycheck each use their own Bazel output base under `.dx/local/ide/`. An output base is the directory where Bazel keeps its build outputs. The file watcher and search exclude `bazel-*` and `.dx/local/ide/`. The settings configure language servers, not debuggers. See [Supported Surface](README.md#supported-surface).

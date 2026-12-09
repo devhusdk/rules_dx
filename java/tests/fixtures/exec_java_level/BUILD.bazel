@@ -21,7 +21,7 @@ java_binary(
 genrule(
     name = "run_probe",
     outs = ["probe.txt"],
-    cmd = "$(location :exec_probe) > $@",
+    cmd = "$(execpath :exec_probe) > $@",
     tools = [":exec_probe"],
 )
 

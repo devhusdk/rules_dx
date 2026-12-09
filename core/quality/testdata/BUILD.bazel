@@ -1067,7 +1067,7 @@ genrule(
     name = "alternate_ruff",
     srcs = ["@dx_tools//:ruff"],
     outs = ["alternate_ruff_bin"],
-    cmd = "cp $(location @dx_tools//:ruff) $@",
+    cmd = "cp $(execpath @dx_tools//:ruff) $@",
     executable = True,
 )
 
@@ -2037,7 +2037,7 @@ genrule(
 echo '\"\"\"Clippy flags of the shipped config, generated from core/quality/configs/clippy.\"\"\"'
 echo
 echo 'CLIPPY_FLAGS = ['
-tr -d '\\r' < $(location //core/quality/configs/clippy:config.txt) | sed 's/.*/    "&",/'
+tr -d '\\r' < $(execpath //core/quality/configs/clippy:config.txt) | sed 's/.*/    "&",/'
 echo ']'
 } > $@""",
 )

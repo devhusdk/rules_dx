@@ -4,7 +4,7 @@ genrule(
     name = "bundle_raw",
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_raw"],
     outs = ["raw.wasm"],
-    cmd = "cp $(location @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_raw) $@",
+    cmd = "cp $(execpath @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_raw) $@",
     testonly = True,
     visibility = ["//visibility:public"],
 )
@@ -14,7 +14,7 @@ genrule(
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web"],
     outs = ["web.js"],
     cmd = """
-        for f in $(locations @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web); do
+        for f in $(execpaths @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web); do
           case "$$f" in
             *_bg.js) ;;
             *.js) cp "$$f" $@ ;;
@@ -30,7 +30,7 @@ genrule(
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web"],
     outs = ["web_bg.wasm"],
     cmd = """
-        for f in $(locations @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web); do
+        for f in $(execpaths @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web); do
           case "$$f" in
             *_bg.wasm) cp "$$f" $@ ;;
           esac
@@ -45,7 +45,7 @@ genrule(
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare"],
     outs = ["bare.js"],
     cmd = """
-        for f in $(locations @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare); do
+        for f in $(execpaths @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare); do
           case "$$f" in
             *_bg.js) ;;
             *.js) cp "$$f" $@ ;;
@@ -61,7 +61,7 @@ genrule(
     srcs = ["@rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare"],
     outs = ["bare_no_ts.txt"],
     cmd = """
-        for f in $(locations @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare); do
+        for f in $(execpaths @rules_dx//rust/tests/fixtures/wasm_bindgen:wasm_hello_web_bare); do
           case "$$f" in
             *.d.ts) echo "unexpected typescript output: $$f" >&2; exit 1 ;;
           esac

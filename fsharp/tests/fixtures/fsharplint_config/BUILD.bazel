@@ -19,8 +19,8 @@ real_source_target(
         testonly = True,
         srcs = ["Short.fs"] + configs,
         outs = ["lint_" + name + ".jsonl"],
-        cmd = "$(location @rules_dx//dotnet/private/quality/tools/fsharplint:runner) %s --compile $$PWD/$(location Short.fs) $$PWD/$(location Short.fs) > $@ || test $$? -le 1" % (
-            "--config $$PWD/$(location %s)" % configs[0] if configs else ""
+        cmd = "$(execpath @rules_dx//dotnet/private/quality/tools/fsharplint:runner) %s --compile $$PWD/$(execpath Short.fs) $$PWD/$(execpath Short.fs) > $@ || test $$? -le 1" % (
+            "--config $$PWD/$(execpath %s)" % configs[0] if configs else ""
         ),
         tools = ["@rules_dx//dotnet/private/quality/tools/fsharplint:runner"],
     )

@@ -79,7 +79,7 @@ def bcr_check(name, module_name = "rules_dx", version = "0.0.0", inputs = [], bu
         name = name + "_source",
         outs = [name + ".source.json"],
         tools = ["//deploy/private/release:release_tool"],
-        cmd = "$(location //deploy/private/release:release_tool) bcr-source $(OUTS) " + genrule_arg(module_name) + " " + genrule_arg(version),
+        cmd = "$(execpath //deploy/private/release:release_tool) bcr-source $(OUTS) " + genrule_arg(module_name) + " " + genrule_arg(version),
     )
 
     config_target = name + "_config"

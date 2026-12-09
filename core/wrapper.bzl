@@ -446,7 +446,7 @@ def _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_a
 def dx_run_env_attrs():
     """Returns the env and env_inherit attributes of a test or executable forwarder."""
     return {
-        "env": attr.string_dict(doc = "Environment variables set when the target runs. Values expand $(location) over data and make variables over toolchains."),
+        "env": attr.string_dict(doc = "Environment variables set when the target runs. Values expand $(execpath) and the other location variables over data, and make variables over toolchains."),
         "env_inherit": attr.string_list(doc = "Environment variable names passed through from the caller."),
     }
 
@@ -830,7 +830,7 @@ _ARGS_LOCATION_FUNCTIONS = [
 ]
 
 def dx_args_label_references(args):
-    """Returns the labels that $(location)-style expansions in args name."""
+    """Returns the labels that $(rootpath)-style expansions in args name."""
     labels = []
     for arg in args or []:
         for part in arg.split("$(")[1:]:

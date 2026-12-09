@@ -219,7 +219,7 @@ _LUA_LIBRARY_ATTRS = _COMMON_ATTRS | {
 
 _LUA_EXECUTABLE_ATTRS = _LUA_LIBRARY_ATTRS | {
     "env": attr.string_dict(
-        doc = "Environment variables set when the target runs or is tested; $(location) is expanded.",
+        doc = "Environment variables set when the target runs or is tested; $(execpath) and the other location variables are expanded.",
     ),
     "main": attr.label(
         mandatory = True,

@@ -46,7 +46,7 @@ genrule(
     name = "native_bindings",
     srcs = ["native.h"],
     outs = ["bindings.rs"],
-    cmd = "$(location :make_bindings) $(location :native.h) $@ native_add native_div native_offset",
+    cmd = "$(execpath :make_bindings) $(execpath :native.h) $@ native_add native_div native_offset",
     tools = [":make_bindings"],
 )
 
@@ -54,7 +54,7 @@ rust_build_script(
     name = "native_call_build_script",
     srcs = ["build.rs"],
     build_script_env = {
-        "DX_NATIVE_BINDINGS_SRC": "$(location :native_bindings)",
+        "DX_NATIVE_BINDINGS_SRC": "$(execpath :native_bindings)",
     },
     crate_name = "native_call_build_script",
     crate_root = "build.rs",

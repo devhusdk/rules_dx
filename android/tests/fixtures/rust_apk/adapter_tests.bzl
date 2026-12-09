@@ -5,7 +5,7 @@ def adapter_case(name, mode, tool, apk = None, extra = [], adb_exit = None):
     files = [tool, ":fake_adb.sh"] + ([apk] if apk else [])
     return struct(
         name = name,
-        args = [mode] + ["$(location %s)" % f for f in files] + extra,
+        args = [mode] + ["$(rootpath %s)" % f for f in files] + extra,
         data = files,
         env = {"ADB_EXIT": adb_exit} if adb_exit else {},
     )

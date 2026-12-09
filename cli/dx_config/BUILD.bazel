@@ -99,7 +99,7 @@ rust_binary(
 genrule(
     name = "schema",
     outs = ["schema/dx.schema.json"],
-    cmd = "$(location :dx_schema) $(OUTS)",
+    cmd = "$(execpath :dx_schema) $(OUTS)",
     tools = [":dx_schema"],
     visibility = ["//visibility:public"],
 )

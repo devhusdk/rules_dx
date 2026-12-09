@@ -2240,14 +2240,14 @@ genrule(
         "oci_demo_root/hello.txt",
         "oci_demo_root/demo.conf",
     ],
-    cmd = "printf 'hello from the oci demo\\n' > $(location oci_demo_root/hello.txt) && printf 'demo=1\\n' > $(location oci_demo_root/demo.conf)",
+    cmd = "printf 'hello from the oci demo\\n' > $(execpath oci_demo_root/hello.txt) && printf 'demo=1\\n' > $(execpath oci_demo_root/demo.conf)",
 )
 
 genrule(
     name = "oci_demo_app_layer",
     srcs = ["oci_demo_root/hello.txt"],
     outs = ["oci_demo_app_layer.tar.gz"],
-    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ app/hello.txt=$(location oci_demo_root/hello.txt)",
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ app/hello.txt=$(execpath oci_demo_root/hello.txt)",
     tools = ["@dx_prebuilt//dx:archiver"],
 )
 
@@ -2255,7 +2255,7 @@ genrule(
     name = "oci_demo_etc_layer",
     srcs = ["oci_demo_root/demo.conf"],
     outs = ["oci_demo_etc_layer.tar.gz"],
-    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ etc/demo.conf=$(location oci_demo_root/demo.conf)",
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --members $@ etc/demo.conf=$(execpath oci_demo_root/demo.conf)",
     tools = ["@dx_prebuilt//dx:archiver"],
 )
 
@@ -2266,7 +2266,7 @@ genrule(
         ":oci_demo_etc_layer",
     ],
     outs = ["oci_demo.tar"],
-    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --image $@ linux/amd64 /app/hello $(location :oci_demo_app_layer) $(location :oci_demo_etc_layer)",
+    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --image $@ linux/amd64 /app/hello $(execpath :oci_demo_app_layer) $(execpath :oci_demo_etc_layer)",
     tools = ["@dx_prebuilt//dx:archiver"],
 )
 

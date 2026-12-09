@@ -111,7 +111,7 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
         srcs = [":" + stage_target],
         outs = [tarball],
         tools = [_ARCHIVER],
-        cmd = "$(location " + str(_ARCHIVER) + ") archiver $(location :" + stage_target + ") $(OUTS)",
+        cmd = "$(execpath " + str(_ARCHIVER) + ") archiver $(execpath :" + stage_target + ") $(OUTS)",
         **attrs
     )
 
@@ -120,7 +120,7 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
         srcs = [":" + archive_target],
         outs = [checksum],
         tools = [_HASHER],
-        cmd = "$(location " + str(_HASHER) + ") hasher $(location :" + archive_target + ") $(OUTS)",
+        cmd = "$(execpath " + str(_HASHER) + ") hasher $(execpath :" + archive_target + ") $(OUTS)",
         **attrs
     )
 
@@ -477,5 +477,5 @@ def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = []
         testonly = testonly,
         tools = [_HASHER],
         visibility = visibility,
-        cmd = "$(location " + str(_HASHER) + ") hasher $(location :" + archive_target + ") $(OUTS)",
+        cmd = "$(execpath " + str(_HASHER) + ") hasher $(execpath :" + archive_target + ") $(OUTS)",
     )

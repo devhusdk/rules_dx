@@ -44,8 +44,8 @@ run_binary(
     srcs = ["tips.txt"],
     outs = ["lib/src/tips.g.dart"],
     args = [
-        "$(location tips.txt)",
-        "$(location lib/src/tips.g.dart)",
+        "$(execpath tips.txt)",
+        "$(execpath lib/src/tips.g.dart)",
     ],
     target_compatible_with = FLUTTER_COMPATIBLE_WITH,
     tool = "//flutter/tests/fixtures/flutter_app/gen:gen_tips",

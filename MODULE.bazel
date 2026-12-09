@@ -3050,7 +3050,7 @@ register_toolchains("@rust_toolchains//:all")
 
 register_toolchains("@dx_rust_toolchains//:all")
 
-register_toolchains("@rules_rust_prost//:default_prost_toolchain")
+register_toolchains("//rust/private/toolchain:default_prost")
 
 register_toolchains("//rust/private/toolchain:default_wasm_bindgen")
 

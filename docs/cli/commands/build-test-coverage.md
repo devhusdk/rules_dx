@@ -75,7 +75,7 @@ dx run --release //app -- --port 8080
 - With no scope, dx runs the only executable target under `//...`. If there are several, it fails with `pass one of: ...` and lists up to 10.
 - Labels and patterns run in the order you give. A file or directory scope must match exactly one runnable target.
 - With several targets, dx first runs a `cquery` to find the ones incompatible with this platform. It skips each of them and prints `dx: skipped <label>: incompatible with this platform` (a `targets_skipped` notice in JSON). If every target is incompatible, `dx run` fails with `invalid_scope`. A single target is left to Bazel.
-- The first app that exits nonzero stops the rest.
+- The first app that exits nonzero stops the rest, and `dx run` exits with that app's code. JSON adds an `application_failed` error with the code in `status`.
 - `dx run` never publishes. Use `dx deploy` for that. An apply flag is a usage error. `dx run` works with `CI=true`.
 - Text output prints `dx: <label> exited <code>` for each app. `dx run` writes no reports.
 
@@ -315,4 +315,5 @@ Ctrl-C, `SIGTERM`, and `SIGHUP` stop the run. Child processes get the signal. `d
 | `1` | Operational failure, `no_tests`, incomplete test results, incomplete coverage, coverage below minimum, a failed report write, or an app that failed to launch. |
 | `2` | Usage, scope, or owner error. |
 | Bazel's code | Bazel failed. dx keeps Bazel's exit code. `3` means tests failed. |
+| The app's code | `dx run`: the first app that exited nonzero. |
 | `128`+N | The app or dx died by signal N. |

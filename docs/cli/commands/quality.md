@@ -17,9 +17,9 @@ dx format --apply //cli/...
 ## Usage
 
 ```text
-dx lint [flags] [scope...] [-- bazel-options ...]
-dx typecheck [flags] [scope...] [-- bazel-options ...]
-dx format [flags] [scope...] [-- bazel-options ...]
+dx lint [--apply] [--diff] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [--affected [--since <ref>|--base <ref>] [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]
+dx typecheck [--apply] [--diff] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
+dx format [--apply] [--diff] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -27,9 +27,9 @@ dx format [flags] [scope...] [-- bazel-options ...]
 | Flag | What it does |
 | --- | --- |
 | `--apply` | Write validated fixes. Text output prints `Applied: <path>` per file, then `Applied N file(s).` |
-| `--unsafe` | With `--apply` or `--diff`, also include the fixes a tool marks unsafe (ruff unsafe fixes, clippy `MaybeIncorrect`). Without either, exit `2`. JSON `command_started` carries `"unsafe_fixes": true`. A tool whose adapter does not map unsafe fixes yet still applies only its safe fixes. |
-| `--breaking-against[=REF]` | `lint` only. Also run `buf breaking` against the merge base of `HEAD` and `REF` (default `origin/HEAD`). `dx` builds the base image with the pinned `buf` and passes it to the lint action as the `@rules_dx//config:buf_breaking_against` label; the action stays sandboxed and cached. |
-| `--online` | `lint` only. Check external links too. After the build, `dx` runs the `lychee` stage of each lint request on the host with `http` and `https` links enabled; the build stays offline and cached. Needs network. |
+| `--unsafe` | With `--apply` or `--diff`, also include the fixes a tool marks unsafe (ruff unsafe fixes, clippy `MaybeIncorrect`). Without either, exit `2`. JSON `command_started` carries `"unsafe_fixes": true`. Other tools apply only their safe fixes. |
+| `--breaking-against[=REF]` | `lint` only. Also run `buf breaking` against the merge base of `HEAD` and `REF` (default `origin/HEAD`). |
+| `--online` | `lint` only. Check external links too. Needs network. |
 | `--platforms <host,...>` | `lint` only. Lint the selected targets for each listed host from this host: `linux_x86_64`, `linux_arm64`, `macos_x86_64`, `macos_arm64`, `windows_x86_64` or `windows_arm64`. Repeatable; comma separated. `dx` runs one build per host with `--platforms=@rules_dx//tools/platforms:<host>` and reports the findings of all hosts together, with the usual policy filtering. A finding that every host reports prints once. It covers Rust (clippy), Go (the `nogo` analyzers) and C and C++ (clang-tidy and compiler diagnostics). Check only: with `--apply` or `--diff`, exit `2`. A host whose build fails makes the result incomplete and exits with Bazel's code. |
 | `--diff` | Print a unified patch of the proposed fixes instead of findings. |
 | `--fail-on info\|warning\|error` | Severity that fails the run. Default `warning`. |
@@ -60,7 +60,7 @@ Args after `--` go to Bazel. dx adds `--keep_going` and `--remote_download_outpu
 
 These args exit `2`: `--aspects`, `--output_groups`, `--build_event_binary_file`, `--nokeep_going`, `--remote_download_minimal`, `--test_arg`, and the startup options `--bazelrc`, `--home_rc`, `--nohome_rc`, `--system_rc`, `--nosystem_rc`, `--output_base`, `--output_user_root`, `--host_jvm_args` and `--server_jvm_out`.
 
-In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_output_diagnostics=true` and `--@rules_dx//config:rustc_output_diagnostics=true`. Another value for either, or for the matching `@rules_rust//rust/settings` flag, exits `2`. Use the repo name your `MODULE.bazel` gives rules_dx. These are the settings `dx build` and `dx test` use, so switching between commands keeps Bazel's analysis cache. `dx lint` reports unused crate dependencies from its own clippy run, without changing the Bazel configuration.
+In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_output_diagnostics=true` and `--@rules_dx//config:rustc_output_diagnostics=true`. Another value for either, or for the matching `@rules_rust//rust/settings` flag, exits `2`. Use the repo name your `MODULE.bazel` gives rules_dx. `dx lint` reports unused crate dependencies from its own clippy run, without changing the Bazel configuration.
 
 `.dx/bazelrc` also sets these flags:
 

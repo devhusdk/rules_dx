@@ -24,6 +24,7 @@ _RECENT = 20
 _NOT_FOUND = 404
 _UNPROCESSABLE = 422
 _ROW_CELLS = 4
+_RELEASED_MIN_ARGC = 3
 
 Json = Any
 Ref = int | str
@@ -361,6 +362,9 @@ def main(argv: Sequence[str]) -> None:
     workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY", ".")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if list(argv[1:2]) == ["--released"]:
+        if len(argv) < _RELEASED_MIN_ARGC:
+            msg = "usage: upstream.py --released <out.json> [<patch>...]"
+            raise SystemExit(msg)
         found = released_tags(GitHub(token), workspace, argv[3:])
         with Path(argv[2]).open("w", encoding="utf-8", newline="\n") as handle:
             json.dump(found, handle, indent=2, sort_keys=True)

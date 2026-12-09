@@ -48,6 +48,11 @@ class HeaderTest(unittest.TestCase):
         with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("https://github.com/a/b/pull/1")
 
+    def test_released_without_an_output_path_prints_usage(self) -> None:
+        """Check --released without an output path exits with usage."""
+        with pytest.raises(SystemExit, match="usage: upstream.py --released"):
+            upstream.main(["upstream.py", "--released"])
+
     def test_owner_starting_with_none_is_a_ref(self) -> None:
         """Check an owner whose name starts with none parses as a ref."""
         assert upstream.refs("nonebot/nonebot2#7") == [("nonebot/nonebot2", 7)]

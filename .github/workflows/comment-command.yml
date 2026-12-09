@@ -44,6 +44,7 @@ jobs:
           line=$(printf '%s\n' "$DX_BODY" | head -n 1 | tr -d '\r')
           args=()
           key=
+          set -f
           for token in ${line#/evidence}; do
             case "$token" in
               platforms=* | task=* | scope=* | test_timeout=* | displays=* | android=* | qualify=* | relocate=* | release_cell=* | flags=* | accept_licenses=*)
@@ -59,6 +60,7 @@ jobs:
                 ;;
             esac
           done
+          set +f
           flags=()
           for arg in "${args[@]}"; do
             flags+=(-f "$arg")

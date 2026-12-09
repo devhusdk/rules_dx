@@ -106,6 +106,18 @@ mod tests {
     }
 
     #[test]
+    fn the_comment_dispatch_splits_tokens_without_globbing() {
+        let script = ci_workflow::scripts(".github/workflows/comment-command.yml", "evidence")
+            .expect("comment-command.yml has an evidence job");
+        let split = script
+            .find("for token in ${line#/evidence}; do")
+            .expect("the dispatch splits the comment line");
+        let noglob = script.find("set -f\n").expect("globbing is off");
+        let glob = script.find("set +f\n").expect("globbing is restored");
+        assert!(noglob < split && split < glob, "{script}");
+    }
+
+    #[test]
     fn only_the_evidence_job_receives_secrets() {
         let workflow = workflow();
         assert!(

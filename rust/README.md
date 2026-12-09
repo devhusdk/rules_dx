@@ -54,22 +54,22 @@ on the target, for example `edition = "2021"`.
 
 ### WebAssembly
 
-One `rust_binary` builds native, browser or WASI output. The `wasm` attribute
-picks it: leave it out for a native binary, set `"browser"` for a browser
-module, or `"wasi"` for a WASI module.
+`rust_binary` builds native or WASI output: leave `wasm` out for a native
+binary, or set `wasm = "wasi"` for a WASI module. `rust_wasm_bindgen_binary`
+builds a browser module.
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
 
 rust_binary(
     name = "tool",
     srcs = ["main.rs"],
 )
 
-rust_binary(
+rust_wasm_bindgen_binary(
     name = "tool_web",
     srcs = ["main.rs"],
-    wasm = "browser",
 )
 
 rust_binary(
@@ -112,7 +112,7 @@ set `linkstatic = True` on those `cc_library` targets.
 
 ### Browser
 
-`rust_binary(wasm = "browser")` builds for `wasm32-unknown-unknown` and emits
+`rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits
 the JavaScript bindings: `<name>.js`, `<name>_bg.wasm` and the type
 declarations. Guard browser-only code with
 `#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]`. The
@@ -123,10 +123,11 @@ To test browser code, write `#[wasm_bindgen_test]` cases in a file with a
 `fn main`:
 
 ```python
-rust_test(
+load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_test")
+
+rust_wasm_bindgen_test(
     name = "browser_test",
     srcs = ["browser_test.rs"],
-    wasm = "browser",
 )
 ```
 

@@ -128,6 +128,7 @@ _STARLARK_SRCS = [
     "//ruby:extensions.bzl",
     "//rust:defs.bzl",
     "//rust:extensions.bzl",
+    "//rust:wasm_bindgen.bzl",
     "//scala:defs.bzl",
     "//scala:extensions.bzl",
     "//sql:defs.bzl",

@@ -277,7 +277,7 @@
 //elixir:toolchain_type toolchain_type
 //erlang:exec_toolchain_type toolchain_type
 //erlang:toolchain_type toolchain_type
-//examples/shared-rust:shared_tasks runnable rust_binary
+//examples/shared-rust:shared_tasks runnable rust_wasm_bindgen_binary
 //examples/shared-rust:tasks runnable rust_binary
 //examples/shared-rust:tasks_wasi runnable rust_binary
 //flatbuffers:reflection_fbs_schema alias

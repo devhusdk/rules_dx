@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("@rules_dx//rust/private:defs.bzl", "rust_browser_crate")
+load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
+load("@rules_dx//rust/private:wasm_bindgen.bzl", "rust_browser_crate")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_browser_cell_tests")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen", "rust_wasm_bindgen_toolchain")
 load("//core:failure_test.bzl", "failure_test")
@@ -59,7 +60,7 @@ rust_wasm_bindgen(
 )
 
 # keep
-rust_binary(
+rust_wasm_bindgen_binary(
     name = "wasm_hello_web",
     srcs = [
         "src/browser_tests.rs",
@@ -69,7 +70,6 @@ rust_binary(
     crate_root = "src/web_main.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
-    wasm = "browser",
     deps = [":wasm_hello_lib"],
 )
 
@@ -79,13 +79,12 @@ rust_browser_binary_tests(
 )
 
 # keep
-rust_binary(
+rust_wasm_bindgen_binary(
     name = "wasm_implicit_web",
     srcs = ["src/implicit_web.rs"],
     crate_name = "wasm_implicit_web",
     crate_root = "src/implicit_web.rs",
     edition = "2021",
-    wasm = "browser",
 )
 
 # keep
@@ -168,11 +167,10 @@ typescript_library(
     tsconfig = "tsconfig.json",
 )
 
-rust_test(
+rust_wasm_bindgen_test(
     name = "wasm_hello_browser_test",
     crate = ":wasm_hello_web",
     warnings_as_errors = True,
-    wasm = "browser",
 )
 
 rust_browser_cell_tests(
@@ -217,7 +215,7 @@ rust_browser_crate(
 
 failure_test(
     name = "wasm_hello_raw_browser_rejected_test",
-    expected_failure_substring = "to be a rust_binary with wasm = \"browser\"",
+    expected_failure_substring = "to be a rust_wasm_bindgen_binary",
     target = ":wasm_hello_raw_browser_crate",
 )
 
@@ -291,14 +289,13 @@ rust_library(
 )
 
 # keep
-rust_binary(
+rust_wasm_bindgen_binary(
     name = "wasm_stale_bin",
     srcs = ["src/stale_main.rs"],
     crate_name = "wasm_stale_bin",
     crate_root = "src/stale_main.rs",
     edition = "2021",
     tags = ["manual"],
-    wasm = "browser",
     deps = [":wasm_stale_lib"],
 )
 

@@ -433,7 +433,7 @@ def _browser_binary_impl(ctx):
 _browser_binary_test = analysistest.make(_browser_binary_impl)
 
 def rust_browser_binary_tests(name, target):
-    """Asserts a wasm = "browser" rust_binary provides the bindgen bundle."""
+    """Asserts a rust_wasm_bindgen_binary provides the bindgen bundle."""
     _browser_binary_test(
         name = name,
         size = "small",

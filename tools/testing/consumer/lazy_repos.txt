@@ -7,4 +7,4 @@ rules_flutter+ flutter  # registered_toolchains_lazy.patch
 rules_kotlin+ android kotlin  # only the kotlin and android rules load it
 rules_rust+ *  # hub.bzl and @rust_toolchains//:all fetch it for every consumer
 rules_rust_prost+ rust  # only Rust protobuf codegen resolves the prost toolchain
-rules_rust_wasm_bindgen+ *  # //rust:defs.bzl loads it, and rules_dx tool packages load //rust:defs.bzl
+rules_rust_wasm_bindgen+ astro javascript mdx rust svelte typescript vue  # //rust:wasm_bindgen.bzl and the javascript rules load it

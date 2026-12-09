@@ -33,6 +33,7 @@ exports_files([
     "build_script_cc_env.bzl",
     "defs.bzl",
     "selene.BUILD.bazel",
+    "wasm_bindgen.bzl",
 ])
 
 exports_files(
@@ -57,6 +58,7 @@ real_source_target(
         "edition.bzl",
         "probe.bzl",
         "selene.BUILD.bazel",
+        "wasm_bindgen.bzl",
     ],
     tags = ["corpus"],
 )

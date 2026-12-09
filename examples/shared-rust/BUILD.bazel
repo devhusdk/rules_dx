@@ -6,6 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "archive_deploy")
 load("//javascript:defs.bzl", "javascript_web_app")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
+load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":release.bzl", "release_artifact")
 
@@ -77,13 +78,12 @@ config_setting(
     ],
 )
 
-rust_binary(
+rust_wasm_bindgen_binary(
     name = "shared_tasks",
     srcs = ["web/main.rs"],
     crate_name = "shared_tasks_web_bin",
     crate_root = "web/main.rs",
     visibility = ["//visibility:public"],
-    wasm = "browser",
     deps = [":tasks_web_lib"],
 )
 

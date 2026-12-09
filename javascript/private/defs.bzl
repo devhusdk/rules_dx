@@ -127,7 +127,7 @@ _javascript_wasm_bindgen_library = rule(
     provides = [_JsInfo, DefaultInfo, _RustWasmBindgenInfo],
     attrs = {
         "bindgen": attr.label(
-            doc = "rust_binary(wasm = \"browser\") target whose output is adapted.",
+            doc = "rust_wasm_bindgen_binary target whose output is adapted.",
             mandatory = True,
             allow_files = True,
         ),

@@ -80,7 +80,7 @@ pub fn with_source_labels(
         return Ok(scopes.to_vec());
     }
     let expression = format!(
-        "let scoped = deps(set({}), 1) in kind('source file', $scoped + deps(kind('^(alias|filegroup|genrule) rule$', $scoped), 1))",
+        "let scoped = deps(set({}), 1) in kind('source file', $scoped + deps(kind('^(alias|filegroup|genrule) rule$', filter('^//', $scoped)), 1))",
         quote_set(scopes)
     );
     let sources = run_partial_label_query_file(

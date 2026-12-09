@@ -102,7 +102,7 @@ _CLOSURE_DEPS = [":closure", ":gui_closure"]
 
 _MODULE_FILES = {"qtbase": "Core", "qtdeclarative": "Qml", "qttools": "Linguist"}
 
-_LINKED = ["bin", "lib", "metatypes", "plugins", "qml"]
+_MERGED = ["bin", "lib", "metatypes", "plugins", "qml"]
 
 _LIBRARIES = {
     "core": struct(define = "QT_CORE_LIB", deps = [":closure"], headers = ["QtCore"], module = "qtbase", name = "Core"),
@@ -852,9 +852,18 @@ def _normalize_frameworks(ctx):
         for link in ["Headers", "Resources", name, "Versions/Current"]:
             ctx.delete("lib/" + framework.basename + "/" + link)
 
-def _link_required(ctx, root):
-    own = str(ctx.path(".").realpath) + "/"
-    pending = list(_LINKED)
+def _drop_build_system_files(ctx):
+    """Deletes the CMake, pkg-config, qmake and static archive files under lib that no rule reads."""
+    if not ctx.path("lib").exists:
+        return
+    for entry in ctx.path("lib").readdir():
+        name = entry.basename
+        if name in ["cmake", "pkgconfig"] or name.startswith("objects-") or name.endswith((".a", ".la", ".prl")):
+            ctx.delete(entry)
+
+def _copy_required(ctx, root):
+    """Copies in the entries of a required module repository that this one lacks."""
+    pending = list(_MERGED)
     for _ in range(1000000):
         if len(pending) == 0:
             return
@@ -864,10 +873,10 @@ def _link_required(ctx, root):
             continue
         target = ctx.path(relative)
         if not target.exists:
-            ctx.symlink(source, relative)
-        elif source.is_dir and target.is_dir and str(target.realpath).startswith(own):
+            ctx.copy(source, relative, watch_src = "no")
+        elif source.is_dir and target.is_dir:
             pending.extend([relative + "/" + child.basename for child in source.readdir()])
-    fail("qt: '" + str(root) + "' holds too many entries to link")
+    fail("qt: '" + str(root) + "' holds too many entries to copy")
 
 def _check_module(ctx, name):
     path = ctx.path("modules/" + name + ".json")
@@ -952,10 +961,11 @@ def _qt_cell_repo_impl(ctx):
     if not ctx.path("sbom/" + module + "-" + QT_VERSION + ".spdx.json").exists:
         fail("qt: the pinned archives carry no sbom/" + module + "-" + QT_VERSION + ".spdx.json")
     ctx.delete(_EXTRACT)
+    _drop_build_system_files(ctx)
     if not base:
         ctx.file("bin/qt.conf", "[Paths]\nPrefix = ..\n")
     for root in required:
-        _link_required(ctx, root)
+        _copy_required(ctx, root)
     ctx.file("BUILD.bazel", cell_build(
         ctx.attr.cell,
         module,
@@ -998,7 +1008,7 @@ qt_cell_repo = repository_rule(
             mandatory = True,
         ),
         "requires": attr.label_list(
-            doc = "BUILD.bazel files of the module repositories whose bin, lib, metatypes, plugins and qml entries are linked in.",
+            doc = "BUILD.bazel files of the module repositories whose bin, lib, metatypes, plugins and qml entries are copied in.",
             default = [],
         ),
         "runtime_mirror": attr.string(

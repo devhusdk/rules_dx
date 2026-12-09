@@ -1,22 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
-
-rust_library(
-    name = "clippy_debt_table",
-    srcs = ["src/table.rs"],
-    crate_name = "clippy_debt_table",
-    crate_root = "src/table.rs",
-    deps = ["@crates//:serde_json"],
-)
-
-rust_test(
-    name = "clippy_debt_table_test",
-    size = "small",
-    crate = ":clippy_debt_table",
-)
 
 rust_binary(
     name = "clippy_findings",
@@ -24,7 +10,6 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//:__subpackages__"],
     deps = [
-        ":clippy_debt_table",
         "@crates//:serde_json",
         "@rules_rust//rust/runfiles",
     ],
@@ -34,7 +19,6 @@ rust_test(
     name = "clippy_findings_test",
     size = "small",
     crate = ":clippy_findings",
-    deps = [":clippy_debt_table"],
 )
 
 real_source_target(

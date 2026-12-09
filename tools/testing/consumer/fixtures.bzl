@@ -2,7 +2,6 @@
 
 load("//dx:generate.bzl", "GENERATE_EXCLUDES")
 load("//rust:defs.bzl", "rust_test")
-load("//rust/private/quality:target_lint.bzl", "rust_lint_update")
 
 CONSUMER_FIXTURES = [
     "ansible",
@@ -144,7 +143,6 @@ def consumer_fixture_tests(name, size):
             tags = ["consumer-row:" + lang] if lang in CONSUMER_ROWS else [],
             deps = ["//tools/testing:dx_testing"],
         )
-    rust_lint_update(name = name + "_lint_update", targets = tests)
     native.test_suite(
         name = name,
         tests = tests,

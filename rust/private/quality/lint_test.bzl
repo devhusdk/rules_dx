@@ -7,28 +7,7 @@ load(":host.bzl", "CLIPPY_HOSTS")
 load(":rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 
 _LINTED_ENV = "DX_CLIPPY_LINTED"
-_DEBT_FILE_ENV = "DX_CLIPPY_DEBT_FILE"
-_UPDATE_COMMAND_ENV = "DX_CLIPPY_UPDATE_COMMAND"
-_HOST_UPDATE_COMMAND_ENV = "DX_CLIPPY_HOST_UPDATE_COMMAND"
-_CANONICAL_HOST_ENV = "DX_CLIPPY_CANONICAL_HOST"
-_BATCH_ENV = "DX_CLIPPY_BATCH"
 _CROSS_LINT = str(Label("//rust/private/quality:cross_lint"))
-
-DxLintInfo = provider(
-    doc = "What a lint test checks, for lint_update to record its clippy debt.",
-    fields = {
-        "diagnostics": "list of File: the clippy diagnostics of the targets on every linted host",
-        "entries": "list of string: host/key=rlocation,... for each linted host",
-    },
-)
-
-def update_command(label, config = ""):
-    """Returns the dx command that records the clippy debt of the lint test or lint_update label, built under the .bazelrc config when one is given."""
-    option = "--bazel-option --config=%s " % config if config else ""
-    return "dx run %s%s -- --update" % (option, label)
-
-def _test_label(label):
-    return "//{}:{}".format(label.package, label.name)
 
 def _rlocations(ctx, files):
     return ",".join([rlocation_path(ctx, f) for f in files])
@@ -50,36 +29,29 @@ def _env_file(ctx, env):
     ctx.actions.write(output = env_file, content = json.encode(env))
     return env_file
 
-def _lint(ctx, hosts, host_test = ""):
+def _lint(ctx, hosts):
     diagnostics = []
     entries = []
     for host, targets in hosts.items():
         found = _diagnostics(ctx, host, targets)
         diagnostics.extend(found)
-        entries.append("%s/%s=%s" % (host, ctx.attr.debt_key, _rlocations(ctx, found)))
+        entries.append("%s=%s" % (host, _rlocations(ctx, found)))
     checker = ctx.executable._checker
     executable = ctx.actions.declare_file(dx_symlink_executable_name(ctx.label.name, checker))
     ctx.actions.symlink(output = executable, target_file = checker, is_executable = True)
-    runfiles = ctx.runfiles(files = [executable] + diagnostics + ctx.files.debt_file).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
-    env = {
-        _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
-        _DEBT_FILE_ENV: rlocation_path(ctx, ctx.file.debt_file) if ctx.file.debt_file else "",
-        _LINTED_ENV: " ".join(entries),
-        _HOST_UPDATE_COMMAND_ENV: update_command(host_test) if host_test else "",
-        _UPDATE_COMMAND_ENV: update_command(_test_label(ctx.label), ctx.attr.config),
-    }
+    runfiles = ctx.runfiles(files = [executable] + diagnostics).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
+    env = {_LINTED_ENV: " ".join(entries)}
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         RunEnvironmentInfo(env),
         OutputGroupInfo(clippy_diagnostics = depset(diagnostics), clippy_env = depset([_env_file(ctx, env)])),
-        DxLintInfo(diagnostics = diagnostics, entries = entries),
     ]
 
 def _host_lint_impl(ctx):
     return _lint(ctx, {ctx.attr.host: ctx.attr.targets})
 
 def _cross_lint_impl(ctx):
-    return _lint(ctx, {ctx.attr.lint_host: ctx.attr.targets}, ctx.attr.host_test)
+    return _lint(ctx, {ctx.attr.lint_host: ctx.attr.targets})
 
 def _lint_host_transition_impl(_settings, attr):
     return {
@@ -99,20 +71,6 @@ _ATTRS = {
         executable = True,
         cfg = "target",
     ),
-    "canonical_host": attr.string(
-        doc = "The platform key of the host whose counts the other hosts' extras are measured against.",
-        mandatory = True,
-    ),
-    "config": attr.string(
-        doc = "The .bazelrc config the test must be run under to record its debt.",
-    ),
-    "debt_file": attr.label(
-        doc = "The package's clippy_debt.json, which holds the findings the targets may keep.",
-        allow_single_file = [".json"],
-    ),
-    "debt_key": attr.string(
-        doc = "The pkg:name key of the targets in the clippy debt table.",
-    ),
     "host": attr.string(
         doc = "The platform key of the host the test runs on.",
     ),
@@ -126,9 +84,6 @@ _ATTRS = {
 }
 
 _CROSS_ATTRS = _ATTRS | {
-    "host_test": attr.string(
-        doc = "The label of the lint test that lints the targets on lint_host itself.",
-    ),
     "lint_host": attr.string(
         doc = "The platform key of the host in CLIPPY_HOSTS the targets are built and linted for.",
         mandatory = True,
@@ -146,7 +101,7 @@ _CROSS_ATTRS = _ATTRS | {
 
 lint_test = rule(
     implementation = _host_lint_impl,
-    doc = "Runs clippy with the build's clippy flags on targets and fails on any finding the debt does not allow.",
+    doc = "Runs clippy with the build's clippy flags on targets and fails on any finding.",
     test = True,
     attrs = _ATTRS,
 )
@@ -170,43 +125,4 @@ cross_lint_binary = rule(
     doc = "The cross_lint_test check as a non-test executable.",
     executable = True,
     attrs = _CROSS_ATTRS,
-)
-
-def _update_impl(ctx):
-    checker = ctx.executable._checker
-    executable = ctx.actions.declare_file(dx_symlink_executable_name(ctx.label.name, checker))
-    ctx.actions.symlink(output = executable, target_file = checker, is_executable = True)
-    diagnostics = []
-    entries = []
-    for test in ctx.attr.tests:
-        info = test[DxLintInfo]
-        diagnostics.extend(info.diagnostics)
-        entries.extend(info.entries)
-    runfiles = ctx.runfiles(files = [executable] + diagnostics).merge(ctx.attr._checker[DefaultInfo].default_runfiles)
-    env = {
-        _BATCH_ENV: " ".join(entries),
-        _CANONICAL_HOST_ENV: ctx.attr.canonical_host,
-        _UPDATE_COMMAND_ENV: update_command(_test_label(ctx.label), ctx.attr.config),
-    }
-    return [
-        DefaultInfo(executable = executable, runfiles = runfiles),
-        RunEnvironmentInfo(env),
-        OutputGroupInfo(clippy_env = depset([_env_file(ctx, env)])),
-    ]
-
-lint_update = rule(
-    implementation = _update_impl,
-    doc = "Records the clippy debt of many lint tests in one write of the table; run it with --update.",
-    executable = True,
-    attrs = {
-        "_checker": _ATTRS["_checker"],
-        "canonical_host": _ATTRS["canonical_host"],
-        "config": _ATTRS["config"],
-        "tests": attr.label_list(
-            doc = "The lint tests to record.",
-            allow_empty = False,
-            mandatory = True,
-            providers = [DxLintInfo],
-        ),
-    },
 )

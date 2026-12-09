@@ -1,50 +1,22 @@
 extern crate alloc;
 
-use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::Display;
+use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
-use std::io::{self, Seek as _, SeekFrom, Write as _};
-use std::path::{Path, PathBuf};
+use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 use serde_json::Value;
 
-use clippy_debt_table::{self as table, Counts, Table};
-
 const LINTED_ENV: &str = "DX_CLIPPY_LINTED";
-
-const DEBT_FILE_ENV: &str = "DX_CLIPPY_DEBT_FILE";
-
-const UPDATE_COMMAND_ENV: &str = "DX_CLIPPY_UPDATE_COMMAND";
-
-const HOST_UPDATE_COMMAND_ENV: &str = "DX_CLIPPY_HOST_UPDATE_COMMAND";
-
-const WORKSPACE_ENV: &str = "BUILD_WORKSPACE_DIRECTORY";
 
 const UNUSED_CRATE_DEPENDENCIES: &str = "unused_crate_dependencies";
 
-const DEBT_FILE: &str = "clippy_debt.json";
-
-const CANONICAL_HOST_ENV: &str = "DX_CLIPPY_CANONICAL_HOST";
-
-const BATCH_ENV: &str = "DX_CLIPPY_BATCH";
-
-const UPDATE: &str = "--update";
-
-const ORPHANS: &str = "--orphans";
-
-struct Lint {
-    canonical_host: String,
-    debt: Table,
-    host_update_command: String,
-    update_command: String,
-}
+type Counts = BTreeMap<String, u64>;
 
 struct Target {
     diagnostics: Vec<String>,
     host: String,
-    key: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -65,122 +37,38 @@ fn main() -> ExitCode {
 }
 
 fn outcome(args: &[String]) -> Result<(bool, String), String> {
-    let update = match *args {
-        [] => false,
-        [ref flag] if flag == UPDATE => true,
-        [ref flag, ref package, ref ledger, ref tests] if flag == ORPHANS => {
-            return orphans(package, ledger, tests);
-        }
-        _ => {
-            return Err(format!(
-                "usage: clippy_findings [{UPDATE} | {ORPHANS} <package> <ledger> <lint tests>]"
-            ));
-        }
-    };
-    let lint = Lint {
-        canonical_host: required(CANONICAL_HOST_ENV)?,
-        debt: debt()?,
-        host_update_command: env::var(HOST_UPDATE_COMMAND_ENV).unwrap_or_default(),
-        update_command: required(UPDATE_COMMAND_ENV)?,
-    };
-    if update {
-        let batch = env::var(BATCH_ENV)
-            .ok()
-            .filter(|batch| !batch.is_empty())
-            .unwrap_or_else(|| env::var(LINTED_ENV).unwrap_or_default());
-        return record_all(&lint, &batch).map(|message| (true, message));
+    if !args.is_empty() {
+        return Err("usage: clippy_findings, with no arguments".to_owned());
     }
     let linted = targets(&env::var(LINTED_ENV).unwrap_or_default())?;
+    if linted.is_empty() {
+        return Err(format!("{LINTED_ENV} names no host"));
+    }
     let mut passed = true;
     let mut messages = Vec::new();
     for target in &linted {
-        let (ok, message) = verdict(&lint, target, &measure(&target.diagnostics)?)?;
-        passed = passed && ok;
-        messages.push(format!("{}: {message}", target.host));
-    }
-    if messages.is_empty() {
-        messages.push("no host linted here".to_owned());
+        let counts = measure(&target.diagnostics)?;
+        if counts.is_empty() {
+            messages.push(format!("{}: no findings", target.host));
+        } else {
+            passed = false;
+            messages.extend(
+                counts
+                    .iter()
+                    .map(|(lint, count)| format!("{}: {lint}: {count} finding(s)", target.host)),
+            );
+        }
     }
     Ok((passed, messages.join("\nclippy_findings: ")))
-}
-
-fn required(name: &str) -> Result<String, String> {
-    env::var(name)
-        .ok()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("{name} is not set"))
-}
-
-fn runfile_text(key: &str) -> Result<String, String> {
-    let runfiles =
-        runfiles::Runfiles::create().map_err(|error| format!("cannot open runfiles: {error}"))?;
-    let path = runfiles
-        .rlocation(key)
-        .filter(|path| path.exists())
-        .ok_or_else(|| format!("{key} is not in the runfiles"))?;
-    fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
-}
-
-fn debt() -> Result<Table, String> {
-    let Some(key) = env::var(DEBT_FILE_ENV).ok().filter(|key| !key.is_empty()) else {
-        return Ok(Table::new());
-    };
-    table::parse(&runfile_text(&key)?).map_err(|error| format!("{key}: {error}"))
-}
-
-fn orphans(package: &str, ledger: &str, lint_tests: &str) -> Result<(bool, String), String> {
-    let text = runfile_text(ledger)?;
-    let table = table::parse(&text).map_err(|error| format!("{ledger}: {error}"))?;
-    let existing: BTreeSet<String> = lint_tests
-        .split(',')
-        .filter(|name| !name.is_empty())
-        .map(|name| format!("//{package}:{name}"))
-        .collect();
-    let mut problems = orphan_problems(package, &table, &existing);
-    if table::render(&table).as_deref() != Ok(text.as_str()) {
-        problems.push(format!(
-            "{package}/{DEBT_FILE} is not in the form `clippy_findings --update` writes; rewrite it with that"
-        ));
-    }
-    if problems.is_empty() {
-        Ok((
-            true,
-            format!("every target in {package}/{DEBT_FILE} has a lint test"),
-        ))
-    } else {
-        Ok((false, problems.join("\nclippy_findings: ")))
-    }
-}
-
-fn orphan_problems(package: &str, table: &Table, existing: &BTreeSet<String>) -> Vec<String> {
-    let names: BTreeSet<&String> = table.values().flat_map(BTreeMap::keys).collect();
-    names
-        .into_iter()
-        .filter_map(|name| {
-            let label = format!("//{package}:{name}_lint_test");
-            (!existing.contains(&label)).then(|| {
-                format!("{package}/{DEBT_FILE} names {name}, which has no lint test {label}")
-            })
-        })
-        .collect()
-}
-
-fn split_key(key: &str) -> Result<(&str, &str), String> {
-    key.rsplit_once(':')
-        .ok_or_else(|| format!("{key:?} is not pkg:name"))
 }
 
 fn targets(spec: &str) -> Result<Vec<Target>, String> {
     spec.split(' ')
         .filter(|entry| !entry.is_empty())
         .map(|entry| {
-            let (host, key, files) = entry
-                .split_once('/')
-                .and_then(|(host, rest)| {
-                    let (key, files) = rest.split_once('=')?;
-                    Some((host, key, files))
-                })
-                .ok_or_else(|| format!("{entry:?} is not host/key=files"))?;
+            let (host, files) = entry
+                .split_once('=')
+                .ok_or_else(|| format!("{entry:?} is not host=files"))?;
             if host.is_empty() {
                 return Err("the host is not one of the HOST_PLATFORMS".to_owned());
             }
@@ -191,169 +79,9 @@ fn targets(spec: &str) -> Result<Vec<Target>, String> {
                     .map(str::to_owned)
                     .collect(),
                 host: host.to_owned(),
-                key: key.to_owned(),
             })
         })
         .collect()
-}
-
-fn verdict(lint: &Lint, target: &Target, counts: &Counts) -> Result<(bool, String), String> {
-    let (package, name) = split_key(&target.key)?;
-    let ledger = format!("{package}/{DEBT_FILE}");
-    let host = target.host.as_str();
-    let empty = Counts::new();
-    let recorded = |on: &str| {
-        lint.debt
-            .get(on)
-            .and_then(|targets| targets.get(name))
-            .unwrap_or(&empty)
-    };
-    let canonical_host = host == lint.canonical_host;
-    let canonical = recorded(&lint.canonical_host);
-    let extra = if canonical_host {
-        &empty
-    } else {
-        recorded(host)
-    };
-    let allowed_for = |lint_name: &String| {
-        table::allowed(&lint.debt, &lint.canonical_host, &[host], name, lint_name)
-    };
-    let mut problems = Vec::new();
-    for (lint_name, &count) in counts {
-        let allowed = allowed_for(lint_name);
-        if count > allowed {
-            problems.push(format!(
-                "{lint_name}: {count} finding(s), {allowed} allowed by {ledger}; fix the new ones"
-            ));
-        }
-    }
-    if !problems.is_empty() && !canonical_host {
-        problems.push(if lint.host_update_command.is_empty() {
-            format!(
-                "findings only {host} sees can be recorded on {host} with `{}`",
-                lint.update_command
-            )
-        } else {
-            format!(
-                "findings only {host} sees can be recorded on {host} with `{}`, or from this host with `{}`",
-                lint.host_update_command, lint.update_command
-            )
-        });
-    }
-    let listed = if canonical_host { canonical } else { extra };
-    for lint_name in listed.keys() {
-        let count = counts.get(lint_name).copied().unwrap_or_default();
-        let allowed = allowed_for(lint_name);
-        if count < allowed {
-            problems.push(format!(
-                "{lint_name}: {count} finding(s), {allowed} listed in {ledger} for {host}; lower it with `{}`",
-                lint.update_command
-            ));
-        }
-    }
-    if !problems.is_empty() {
-        return Ok((false, problems.join("\nclippy_findings: ")));
-    }
-    let total: u64 = counts.values().sum();
-    if total == 0 {
-        Ok((true, "no findings".to_owned()))
-    } else {
-        Ok((true, format!("{total} finding(s), allowed by {ledger}")))
-    }
-}
-
-fn record_all(lint: &Lint, batch: &str) -> Result<String, String> {
-    let mut targets = targets(batch)?;
-    if targets.is_empty() {
-        let command = if lint.host_update_command.is_empty() {
-            &lint.update_command
-        } else {
-            &lint.host_update_command
-        };
-        return Err(format!(
-            "no host to record here; run `{command}` on a host that lints it"
-        ));
-    }
-    targets.sort_by_key(|target| target.host != lint.canonical_host);
-    let root = env::var(WORKSPACE_ENV)
-        .map_err(|error| format!("{WORKSPACE_ENV}: {error}; run `{}`", lint.update_command))?;
-    let mut packages = BTreeMap::<&str, Vec<(&Target, &str, Counts)>>::new();
-    for target in &targets {
-        let (package, name) = split_key(&target.key)?;
-        packages
-            .entry(package)
-            .or_default()
-            .push((target, name, measure(&target.diagnostics)?));
-    }
-    let mut hosts = BTreeMap::<&str, usize>::new();
-    for (package, measured) in &packages {
-        record_package(
-            lint,
-            &PathBuf::from(&root).join(package).join(DEBT_FILE),
-            measured,
-        )?;
-        for &(target, _, _) in measured {
-            let recorded = hosts.entry(target.host.as_str()).or_default();
-            *recorded = recorded.saturating_add(1);
-        }
-    }
-    let summary: Vec<String> = hosts
-        .iter()
-        .map(|(host, count)| format!("{count} on {host}"))
-        .collect();
-    Ok(format!(
-        "recorded {} lint target(s) in {DEBT_FILE}",
-        summary.join(", ")
-    ))
-}
-
-fn record_package(
-    lint: &Lint,
-    path: &Path,
-    measured: &[(&Target, &str, Counts)],
-) -> Result<(), String> {
-    let failed = |error: &dyn Display| format!("{}: {error}", path.display());
-    let mut file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
-        .map_err(|error| failed(&error))?;
-    file.lock().map_err(|error| failed(&error))?;
-    let text = io::read_to_string(&mut file).map_err(|error| failed(&error))?;
-    let mut table = table::parse(&text).map_err(|error| failed(&error))?;
-    for &(target, name, ref counts) in measured {
-        let entry = if target.host == lint.canonical_host {
-            counts.clone()
-        } else {
-            let empty = Counts::new();
-            let canonical = table
-                .get(&lint.canonical_host)
-                .and_then(|names| names.get(name))
-                .unwrap_or(&empty);
-            counts
-                .iter()
-                .filter_map(|(lint_name, &count)| {
-                    let extra =
-                        count.saturating_sub(canonical.get(lint_name).copied().unwrap_or_default());
-                    (extra > 0).then(|| (lint_name.clone(), extra))
-                })
-                .collect()
-        };
-        table::set(&mut table, &target.host, name, entry);
-    }
-    if table.is_empty() {
-        drop(file);
-        return fs::remove_file(path).map_err(|error| failed(&error));
-    }
-    let rendered = table::render(&table).map_err(|error| failed(&error))?;
-    let _start: u64 = file
-        .seek(SeekFrom::Start(0))
-        .map_err(|error| failed(&error))?;
-    file.set_len(0).map_err(|error| failed(&error))?;
-    file.write_all(rendered.as_bytes())
-        .map_err(|error| failed(&error))
 }
 
 fn measure(keys: &[String]) -> Result<Counts, String> {
@@ -434,9 +162,7 @@ fn number_field(value: &Value, name: &str) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Finding, Lint, findings, orphan_problems, record_all};
-    use alloc::collections::BTreeSet;
-    use clippy_debt_table::{Counts, Table};
+    use super::{Finding, findings, targets};
 
     const LEN_ZERO: &str = r#"{"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"pkg/other.rs","line_start":1,"column_start":1,"is_primary":false},{"file_name":"pkg/lib.rs","line_start":5,"column_start":5,"is_primary":true}],"children":[],"rendered":"warning: length comparison to zero\n"}"#;
 
@@ -466,59 +192,27 @@ mod tests {
         assert_eq!(findings(text), Ok(Vec::new()));
     }
 
-    fn lint(host_update_command: &str) -> Lint {
-        Lint {
-            canonical_host: "linux_x86_64".to_owned(),
-            debt: Table::new(),
-            host_update_command: host_update_command.to_owned(),
-            update_command: "dx test //pkg:a_windows_x86_64_lint_test -- --config=clippy_all_hosts --test_arg=--update".to_owned(),
-        }
-    }
-
     #[test]
-    fn with_no_host_to_record_names_the_host_update_command() {
-        assert_eq!(
-            record_all(&lint("dx test //pkg:a_lint_test -- --test_arg=--update"), ""),
-            Err("no host to record here; run `dx test //pkg:a_lint_test -- --test_arg=--update` on a host that lints it".to_owned())
-        );
-    }
-
-    #[test]
-    fn with_no_host_to_record_and_no_host_test_names_its_own_update_command() {
-        assert_eq!(
-            record_all(&lint(""), ""),
-            Err("no host to record here; run `dx test //pkg:a_windows_x86_64_lint_test -- --config=clippy_all_hosts --test_arg=--update` on a host that lints it".to_owned())
-        );
-    }
-
-    fn ledger(names: &[&str]) -> Table {
-        let counts = Counts::from([("clippy::panic".to_owned(), 1)]);
-        let targets = names
+    fn reads_each_host_and_its_diagnostics_files() {
+        let parsed = targets("linux_x86_64=a,b macos_arm64=c").expect("expected targets");
+        let read: Vec<(&str, Vec<&str>)> = parsed
             .iter()
-            .map(|name| ((*name).to_owned(), counts.clone()))
+            .map(|target| {
+                (
+                    target.host.as_str(),
+                    target.diagnostics.iter().map(String::as_str).collect(),
+                )
+            })
             .collect();
-        Table::from([("linux_x86_64".to_owned(), targets)])
-    }
-
-    #[test]
-    fn a_ledger_name_without_a_lint_test_is_an_orphan() {
-        let existing = BTreeSet::from(["//pkg:kept_lint_test".to_owned()]);
         assert_eq!(
-            orphan_problems("pkg", &ledger(&["kept", "gone"]), &existing),
-            vec![
-                "pkg/clippy_debt.json names gone, which has no lint test //pkg:gone_lint_test"
-                    .to_owned()
-            ]
+            read,
+            vec![("linux_x86_64", vec!["a", "b"]), ("macos_arm64", vec!["c"])]
         );
     }
 
     #[test]
-    fn a_ledger_whose_names_all_have_lint_tests_has_no_orphans() {
-        let existing = BTreeSet::from(["//pkg:kept_lint_test".to_owned()]);
-        assert_eq!(
-            orphan_problems("pkg", &ledger(&["kept"]), &existing),
-            Vec::<String>::new()
-        );
+    fn rejects_an_entry_without_a_host() {
+        assert!(targets("=a").is_err());
     }
 
     #[test]

@@ -6,7 +6,6 @@ mod generated_drift;
 mod link_check;
 mod quality_apply;
 mod quality_emit;
-mod quality_ledger;
 mod quality_patch;
 mod quality_reconcile;
 mod quality_reports;
@@ -50,8 +49,7 @@ use dx_output::{
 };
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::plan::{
-    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, host_platform_key,
-    plan_build_with, rules_dx_label,
+    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::{
@@ -605,15 +603,13 @@ fn run_rounds(
         host: Some(head.as_str()),
     };
     let (mut collected, mut run) = run_round(&hosted(head), raw, env, kind, round, first)?;
-    collected.tag_host(head);
     for key in tail {
         let slot = Slot {
             shared: None,
             announce: false,
             host: Some(key.as_str()),
         };
-        let (mut next, next_run) = run_round(&hosted(key), raw, env, kind, round, slot)?;
-        next.tag_host(key);
+        let (next, next_run) = run_round(&hosted(key), raw, env, kind, round, slot)?;
         collected.absorb(next);
         run = run.absorb(next_run);
     }
@@ -1118,13 +1114,6 @@ fn settle_changes(
         !collected.changes.is_empty(),
     );
     quality_security::drop_excepted_findings(workspace, audit_today, &mut status);
-    quality_ledger::settle(
-        request.command,
-        &quality_ledger::ledger_hosts(&request.platforms, host_platform_key()),
-        &collected.hosts,
-        workspace,
-        &mut status,
-    );
     if request.command == Command::Lint {
         status.extend(generated_drift::findings(
             workspace,

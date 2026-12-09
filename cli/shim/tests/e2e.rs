@@ -361,6 +361,24 @@ mod tests {
     }
 
     #[test]
+    fn ssl_cert_file_replaces_the_trust_store_for_the_download() {
+        let fixture = Fixture::new();
+        let missing = fixture.cache.path().join("missing.pem");
+        let output = fixture
+            .command(fixture.workspace.path(), &[])
+            .env("SSL_CERT_FILE", &missing)
+            .output()
+            .expect("run");
+        assert_eq!(output.status.code(), Some(1i32));
+        assert_eq!(stdout(&output), "");
+        let prefix = format!("dx: SSL_CERT_FILE={}: ", missing.display());
+        let message = stderr(&output);
+        assert!(message.starts_with(&prefix), "{message}");
+        assert!(message.contains("docs/proxy-and-ca.md"), "{message}");
+        assert_eq!(fixture.server.hits(), 0usize);
+    }
+
+    #[test]
     fn checksum_mismatch_exits_1_and_runs_nothing() {
         let fixture = Fixture::new();
         let (asset, file) = release_server::host_asset();

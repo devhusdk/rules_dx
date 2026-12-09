@@ -6,6 +6,7 @@
 #include <modsupport.h>
 #include <moduleobject.h>
 #include <object.h>
+#include <pyerrors.h>
 #include <pyport.h>
 #include <pytypedefs.h>
 #include <tupleobject.h>
@@ -23,11 +24,17 @@
 namespace {
 
 constexpr Py_ssize_t kBuildInfoFields = 4;
+constexpr Py_ssize_t kJoinArgs = 2;
 
 PyObject *Join(PyObject * /*self*/, PyObject *args) {
+  if (PyTuple_Size(args) != kJoinArgs) {
+    PyErr_SetString(PyExc_TypeError, "join() takes exactly 2 arguments");
+    return nullptr;
+  }
   PyObject *list = PyTuple_GetItem(args, 0);
   PyObject *sep_object = PyTuple_GetItem(args, 1);
-  if (list == nullptr || sep_object == nullptr) {
+  if (PyList_Check(list) == 0) {
+    PyErr_SetString(PyExc_TypeError, "join() argument 1 must be list");
     return nullptr;
   }
   Py_ssize_t sep_len = 0;

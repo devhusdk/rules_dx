@@ -6,8 +6,7 @@
 
 int luaopen_lfs(lua_State *state);
 
-/* LUA_GLIBK through LUA_UTF8LIBK: the low ten bits. */
-static const int kAllLibs = 0x3FF;
+static const int kAllLibs = (LUA_UTF8LIBK * 2) - 1;
 
 static void report(const char *message) {
   (void)fputs("ldoc_main: ", stderr);

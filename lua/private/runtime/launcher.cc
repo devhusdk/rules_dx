@@ -25,7 +25,7 @@ constexpr const char *kModulesKey = "dx.lua.modules";
 constexpr const char *kContextKey = "dx.lua.context";
 constexpr const char *kCoverageModule = "dx_coverage";
 constexpr size_t kExeSuffixLength = 4;
-constexpr int kAllLibs = 0x3FF;
+constexpr int kAllLibs = (LUA_UTF8LIBK * 2) - 1;
 
 struct Entry {
   std::string main;

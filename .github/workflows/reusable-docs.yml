@@ -208,7 +208,7 @@ jobs:
           if [ -n "$DX_DOCS_SMOKE_TEST" ]; then
             # shellcheck disable=SC2086
             set -- $BAZEL_CONFIG $BB_ARGS
-            bazel test "$@" --test_env=DX_PAGES_URL="$PAGES_URL" "$DX_DOCS_SMOKE_TEST"
+            bazel test "$@" --sandbox_default_allow_network --test_env=DX_PAGES_URL="$PAGES_URL" "$DX_DOCS_SMOKE_TEST"
           fi
       - name: Prove checkout left clean
         run: |

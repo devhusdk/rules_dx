@@ -30,18 +30,13 @@ const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-/// Pnpm settings.
 pub const PNPM_SETTINGS: &str = "packages:\n  - .\nallowBuilds: {}\n";
 
-/// Resolver locks.
 pub const RESOLVER_LOCKS: [&str; 5] = ["composer", "dub", "luarocks", "maven", "pub"];
 
-/// Lock hubs.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct LockHubs {
-    /// Edit.
     pub edit: Option<ModuleEdit>,
-    /// Notes.
     pub notes: Vec<String>,
 }
 
@@ -52,16 +47,11 @@ struct Planner<'plan> {
     text: String,
 }
 
-/// Resolver set.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolverSet {
-    /// Dir.
     pub dir: String,
-    /// Manifest.
     pub manifest: &'static str,
-    /// Name.
     pub name: String,
-    /// Resolver.
     pub resolver: &'static str,
 }
 
@@ -617,7 +607,6 @@ fn dir_label(dir: &str, file: &str) -> String {
     format!("//{dir}:{file}")
 }
 
-/// Gazelle excludes.
 #[inline]
 #[must_use]
 pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
@@ -646,11 +635,6 @@ fn hub_of(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
         .ok_or_else(|| refuse(format!("no setup.hubs entry for {ecosystem}")))
 }
 
-/// Lock of.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn lock_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
     registry(ecosystem)?
@@ -659,11 +643,6 @@ pub fn lock_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
         .ok_or_else(|| refuse(format!("setup.hubs entry {ecosystem} has no lock")))
 }
 
-/// Manifest of.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn manifest_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
     Ok(&registry(ecosystem)?.manifest)
@@ -678,11 +657,6 @@ pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> boo
     })
 }
 
-/// Plan lock hubs.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_lock_hubs(root: &Path) -> Result<LockHubs, AdoptError> {
     plan_with(root, |plan| {
@@ -700,11 +674,6 @@ pub fn plan_lock_hubs(root: &Path) -> Result<LockHubs, AdoptError> {
     })
 }
 
-/// Plan pnpm settings.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
     let mut paths = Vec::new();
@@ -715,11 +684,6 @@ pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
     Ok(paths)
 }
 
-/// Plan pnpm tool.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_pnpm_tool(root: &Path) -> Result<LockHubs, AdoptError> {
     plan_with(root, |plan| plan.pnpm())
@@ -774,11 +738,6 @@ fn registry(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
     hub_of(ecosystem)
 }
 
-/// Resolver sets.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolver_sets(root: &Path) -> Result<Vec<ResolverSet>, AdoptError> {
     let Some(registry) = dependency_sets::load(root).map_err(refuse)? else {
@@ -830,11 +789,6 @@ fn root_match(root: &Path, pattern: &str) -> Option<String> {
     names.into_iter().next()
 }
 
-/// State of.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn state_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
     registry(ecosystem)?
@@ -857,11 +811,6 @@ fn tag(name: &str, args: Vec<(&str, Arg)>) -> NewTag {
     }
 }
 
-/// Unlocked manifests.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
     let mut out = Vec::new();

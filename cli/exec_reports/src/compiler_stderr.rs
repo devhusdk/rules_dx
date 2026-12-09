@@ -1,6 +1,5 @@
 use crate::rustc_stderr::ActionDiagnostic;
 
-/// Parse.
 #[inline]
 #[must_use]
 pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {

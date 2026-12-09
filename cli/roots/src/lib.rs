@@ -1,26 +1,11 @@
-//! Resolves the single exact target label that scopes a command.
-
 use core::error::Error;
 use core::fmt::{self, Display, Formatter};
 
-/// Why a target list does not name one exact scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExactScopeError {
-    /// More than one target was given.
-    MultipleTargets {
-        /// How many targets were given.
-        count: usize,
-    },
-    /// The target is not a plain label.
-    NotTargetLabel {
-        /// The rejected target.
-        value: String,
-    },
-    /// The target is a pattern such as `//a/...` or `//a:*`.
-    TargetPattern {
-        /// The rejected target.
-        value: String,
-    },
+    MultipleTargets { count: usize },
+    NotTargetLabel { value: String },
+    TargetPattern { value: String },
 }
 
 impl Display for ExactScopeError {
@@ -57,11 +42,6 @@ impl Error for ExactScopeError {
     }
 }
 
-/// Returns the one exact target label, or `None` when no target is given.
-///
-/// # Errors
-///
-/// Fails when several targets are given or the target is a pattern or not a label.
 #[inline]
 pub fn resolve_exact_target(targets: &[String]) -> Result<Option<String>, ExactScopeError> {
     match *targets {

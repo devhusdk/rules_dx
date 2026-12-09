@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use runfiles::{Runfiles, RunfilesBuilder};
 
 #[derive(Debug)]
-/// Resolver.
 pub struct Resolver {
     directory: bool,
     inner: Runfiles,
@@ -14,11 +13,6 @@ pub struct Resolver {
 }
 
 impl Resolver {
-    /// For binary.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn for_binary(binary: &Path) -> io::Result<Self> {
         let beside = tree_beside(binary);
@@ -72,11 +66,6 @@ impl Resolver {
         ))
     }
 
-    /// For executable.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn for_executable(exe: &Path) -> io::Result<Self> {
         if exe.is_absolute() {
@@ -93,11 +82,6 @@ impl Resolver {
         Self::for_binary(&joined)
     }
 
-    /// For tree.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn for_tree(tree: &Path) -> io::Result<Self> {
         if !tree.is_dir() {
@@ -113,21 +97,11 @@ impl Resolver {
         )
     }
 
-    /// Lookup.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn lookup(&self, key: &str) -> io::Result<PathBuf> {
         self.lookup_from(key, "")
     }
 
-    /// Lookup from.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn lookup_from(&self, key: &str, source_repo: &str) -> io::Result<PathBuf> {
         let not_found = || {
@@ -161,7 +135,6 @@ impl Resolver {
     }
 
     #[must_use]
-    /// Source.
     #[inline]
     pub fn source(&self) -> &Path {
         &self.source
@@ -169,7 +142,6 @@ impl Resolver {
 }
 
 #[must_use]
-/// Manifest beside.
 #[inline]
 pub fn manifest_beside(binary: &Path) -> Option<PathBuf> {
     names_beside(binary)
@@ -187,14 +159,12 @@ fn names_beside(binary: &Path) -> Vec<PathBuf> {
 }
 
 #[must_use]
-/// Manifest for.
 #[inline]
 pub fn manifest_for(binary: &Path) -> PathBuf {
     manifest_beside(binary).unwrap_or_else(|| with_suffix(binary, ".runfiles_manifest"))
 }
 
 #[must_use]
-/// Runfiles dir beside.
 #[inline]
 pub fn runfiles_dir_beside(binary: &Path) -> Option<PathBuf> {
     tree_beside(binary)

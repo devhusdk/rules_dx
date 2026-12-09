@@ -4,11 +4,6 @@ use std::path::Path;
 
 use dx_atomic_fs::{PointerKind, replace_pointer};
 
-/// Link.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn link<N: AsRef<OsStr>>(dir: &Path, link_name: N, target: &Path) -> io::Result<()> {
     let name = link_name.as_ref();

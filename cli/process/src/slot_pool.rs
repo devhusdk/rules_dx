@@ -10,68 +10,51 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Max heap gib.
 pub const MAX_HEAP_GIB: u64 = 18;
 
-/// Min heap gib.
 pub const MIN_HEAP_GIB: u64 = 5;
 
-/// Unknown memory heap gib.
 pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
 
-/// Bytes per slot.
 pub const BYTES_PER_SLOT: u64 = 8 << 30i32;
 
-/// Bytes per nested bazel.
 pub const BYTES_PER_NESTED_BAZEL: u64 = 2 << 30i32;
 
-/// Max slots.
 pub const MAX_SLOTS: usize = 16;
 
 const MIN_OS_RESERVE: u64 = 2 << 30i32;
 
 const MAX_OS_RESERVE: u64 = 8 << 30i32;
 
-/// JVM flags that make a lane's Bazel server return unused heap soon after a build.
 pub const HEAP_RETURN_ARGS: [&str; 3] = [
     "--host_jvm_args=-XX:MinHeapFreeRatio=10",
     "--host_jvm_args=-XX:MaxHeapFreeRatio=15",
     "--host_jvm_args=-XX:G1PeriodicGCInterval=30000",
 ];
 
-/// Reserve.
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct Reserve {
-    /// Busy.
     pub busy: Vec<usize>,
-    /// Held.
     pub held: Vec<File>,
 }
 
-/// Budget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Budget {
-    /// Heap gib.
     pub heap_gib: u64,
-    /// Lanes.
     pub lanes: usize,
-    /// Usable bytes.
     pub usable: u64,
-    /// Persistent worker memory limit of each lane, in MiB.
     pub worker_mb: u64,
 }
 
 impl Budget {
-    /// Heap bytes.
     #[must_use]
     #[inline]
     pub const fn heap_bytes(&self) -> u64 {
         self.heap_gib.saturating_mul(1 << 30i32)
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub fn new(
@@ -111,7 +94,6 @@ impl Budget {
             worker_mb: fifths(1) >> 20i32,
         }
     }
-    /// Worker bytes.
     #[must_use]
     #[inline]
     pub const fn worker_bytes(&self) -> u64 {
@@ -119,18 +101,14 @@ impl Budget {
     }
 }
 
-/// Lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Lane {
-    /// Idle secs.
     pub idle_secs: u64,
-    /// Lane bytes.
     pub lane_bytes: u64,
 }
 
 impl Lane {
-    /// Heap args.
     #[must_use]
     #[inline]
     pub fn heap_args(&self, memory: Option<u64>) -> Vec<String> {
@@ -139,7 +117,6 @@ impl Lane {
         args
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub const fn new(idle_secs: u64, lane_bytes: u64) -> Self {
@@ -148,7 +125,6 @@ impl Lane {
             lane_bytes,
         }
     }
-    /// Persistent worker memory limit in MiB for a machine with `total` bytes.
     #[must_use]
     #[inline]
     pub fn worker_mb(&self, total: u64) -> u64 {
@@ -156,7 +132,6 @@ impl Lane {
     }
 }
 
-/// Usable memory.
 #[must_use]
 #[inline]
 pub fn usable_memory(total: u64, nested: u64) -> u64 {
@@ -167,54 +142,43 @@ pub fn usable_memory(total: u64, nested: u64) -> u64 {
     total.saturating_sub(reserve).saturating_sub(nested)
 }
 
-/// Slot budget, from the automatic lanes and no nested reserve.
 #[must_use]
 #[inline]
 pub fn slot_budget(memory: Option<u64>, lane_bytes: u64) -> Budget {
     Budget::new(memory, 0, lane_bytes, None)
 }
 
-/// Slot heap gib, from the automatic lanes and no nested reserve.
 #[must_use]
 #[inline]
 pub fn slot_heap_gib(memory: Option<u64>, lane_bytes: u64) -> u64 {
     slot_budget(memory, lane_bytes).heap_gib
 }
 
-/// Slot heap arg.
 #[must_use]
 #[inline]
 pub fn slot_heap_arg(memory: Option<u64>, lane_bytes: u64) -> String {
     format!("--host_jvm_args=-Xmx{}g", slot_heap_gib(memory, lane_bytes))
 }
 
-/// Slot count.
 #[must_use]
 #[inline]
 pub fn slot_count(memory: u64, nested: u64, lane_bytes: u64) -> usize {
     Budget::new(Some(memory), nested, lane_bytes, None).lanes
 }
 
-/// Slots dir.
 #[inline]
 pub fn slots_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let cache = crate::user_cache_dir(env_get)?;
     Some(cache.join("dx").join("slots"))
 }
 
-/// Slot path.
 #[must_use]
 #[inline]
 pub fn slot_path(dir: &Path, index: usize) -> PathBuf {
     dir.join(format!("slot-{index}.lock"))
 }
 
-/// Lock slot.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
     let first = if shared {
         lease::try_lock_file_shared(path, true)
@@ -251,7 +215,6 @@ fn tightest(total: Option<u64>, limit: Option<u64>) -> Option<u64> {
     }
 }
 
-/// Available memory.
 #[cfg(target_os = "linux")]
 #[must_use]
 #[inline]
@@ -262,25 +225,21 @@ pub fn available_memory() -> Option<u64> {
     tightest(total, cgroup_limit())
 }
 
-/// Available memory.
 #[cfg(target_os = "macos")]
 pub fn available_memory() -> Option<u64> {
     dx_os_sys::macos::memsize()
 }
 
-/// Available memory.
 #[cfg(windows)]
 pub fn available_memory() -> Option<u64> {
     dx_os_sys::win32::total_physical_memory().ok()
 }
 
-/// Available memory.
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn available_memory() -> Option<u64> {
     None
 }
 
-/// Parse meminfo.
 #[must_use]
 #[inline]
 pub fn parse_meminfo(text: &str) -> Option<u64> {
@@ -289,7 +248,6 @@ pub fn parse_meminfo(text: &str) -> Option<u64> {
     kib.checked_mul(1024)
 }
 
-/// Parse cgroup limit.
 #[must_use]
 #[inline]
 pub fn parse_cgroup_limit(text: &str) -> Option<u64> {
@@ -302,7 +260,6 @@ fn cgroup_limit() -> Option<u64> {
     cgroup_limit_in(&own, Path::new("/sys/fs/cgroup"))
 }
 
-/// Cgroup limit in.
 #[must_use]
 #[inline]
 pub fn cgroup_limit_in(own: &str, root: &Path) -> Option<u64> {
@@ -345,7 +302,6 @@ fn walk_limit(base: &Path, relative: &str, file: &str) -> Option<u64> {
     }
 }
 
-/// Hold reserve.
 #[must_use]
 #[inline]
 pub fn hold_reserve(dir: &Path, range: Range<usize>) -> Reserve {

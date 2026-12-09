@@ -22,7 +22,6 @@ const MARKER: &str = ".dx-complete";
 
 const RELEASES: &str = "https://github.com/git-for-windows/git/releases/download";
 
-/// The pins constant.
 pub const PINS: [Pin; 2] = [
     Pin {
         arch: "x86_64",
@@ -41,23 +40,16 @@ pub const PINS: [Pin; 2] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The pin type.
 pub struct Pin {
-    /// The arch field.
     pub arch: &'static str,
-    /// The asset field.
     pub asset: &'static str,
-    /// The sha256 field.
     pub sha256: &'static str,
-    /// The tag field.
     pub tag: &'static str,
-    /// The version field.
     pub version: &'static str,
 }
 
 impl Pin {
     #[must_use]
-    /// Url.
     #[inline]
     pub fn url(&self) -> String {
         format!("{RELEASES}/{}/{}", self.tag, self.asset)
@@ -65,25 +57,17 @@ impl Pin {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The portable git type.
 pub struct PortableGit {
-    /// The root field.
     pub root: PathBuf,
 }
 
 impl PortableGit {
     #[must_use]
-    /// Bash.
     #[inline]
     pub fn bash(&self) -> PathBuf {
         self.root.join("usr").join("bin").join("bash.exe")
     }
 
-    /// Bazel env.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn bazel_env(
         &self,
@@ -101,7 +85,6 @@ impl PortableGit {
     }
 
     #[must_use]
-    /// Git.
     #[inline]
     pub fn git(&self) -> PathBuf {
         self.root.join("cmd").join("git.exe")
@@ -109,17 +92,11 @@ impl PortableGit {
 }
 
 #[must_use]
-/// Pin for.
 #[inline]
 pub fn pin_for(arch: &str) -> Option<&'static Pin> {
     PINS.iter().find(|pin| pin.arch == arch)
 }
 
-/// Ensure.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn ensure(
     cache_root: &Path,
@@ -187,11 +164,6 @@ fn install(content: &Path, root: &Path) -> Result<(), String> {
     }
 }
 
-/// Extract sfx.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
     let bytes =
@@ -221,11 +193,6 @@ pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
     Err(last)
 }
 
-/// Provision.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn provision(env_get: EnvGet<'_>) -> Result<PortableGit, String> {
     let arch = ARCH;

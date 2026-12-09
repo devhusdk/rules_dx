@@ -17,11 +17,8 @@ use std::io;
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::thread;
 
-/// The `JOB_STOPS` constant.
 pub const JOB_STOPS: [i32; 3] = [libc::SIGTSTP, libc::SIGTTIN, libc::SIGTTOU];
-/// The `SETTLE` constant.
 pub const SETTLE: i32 = libc::SIGUSR1;
-/// The `SETTLED` constant.
 pub const SETTLED: u8 = 0;
 const WATCHED: [i32; 4] = {
     let [first, second, third] = STOP_SIGNALS;
@@ -33,10 +30,6 @@ static WATCHER_PARENT: AtomicI32 = AtomicI32::new(0);
 static WATCHER_REPORT: AtomicI32 = AtomicI32::new(-1);
 
 // LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104
-/// The `spawn_watcher` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
     let parent = process::getpid().as_raw_nonzero().get();

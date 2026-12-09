@@ -1,5 +1,4 @@
 #[must_use]
-/// Log tail.
 #[inline]
 pub fn log_tail(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<String> {
     let text = String::from_utf8_lossy(bytes);

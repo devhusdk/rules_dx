@@ -6198,7 +6198,6 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     assert_ne!(scan().inside(slot.path()), Some(true));
 }
 
-/// Scans `/proc` trusting the namespace this test process runs in, so a sandboxed test sees its own children.
 #[cfg(target_os = "linux")]
 pub(crate) fn scan_own_namespace(caller: u32) -> Processes {
     let proc_root = Path::new("/proc");

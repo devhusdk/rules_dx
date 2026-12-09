@@ -1,5 +1,3 @@
-//! Subcommand shim that runs the release tree builder.
-
 use std::env;
 use std::io::{self, Write as _};
 use std::process::ExitCode;

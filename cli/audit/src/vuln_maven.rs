@@ -52,7 +52,6 @@ pub(crate) fn maven_compare(left: &str, right: &str) -> Ordering {
 }
 
 #[must_use]
-/// Maven version eq.
 #[inline]
 pub fn maven_version_eq(left: &str, right: &str) -> bool {
     let left_trimmed = left.trim();
@@ -161,7 +160,6 @@ fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bo
 
 #[cfg(test)]
 #[must_use]
-/// Maven in scope.
 #[inline]
 pub fn maven_in_scope(scope: &str, version: &str) -> bool {
     maven_assess(scope, version) == VersionScope::Affected

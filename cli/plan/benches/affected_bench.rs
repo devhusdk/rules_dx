@@ -1,5 +1,3 @@
-//! Times affected-test selection cold, warm and after a BUILD edit.
-
 use core::cell::Cell;
 use core::hint::black_box;
 use core::time::Duration;

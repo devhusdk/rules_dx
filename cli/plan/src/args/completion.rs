@@ -22,10 +22,8 @@ use dx_update::edit::UpdateSet;
 use std::env;
 use std::fs;
 
-/// Completion shells.
 pub const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 
-/// Complete var.
 pub const COMPLETE_VAR: &str = "COMPLETE";
 
 const COMPLETION_BIN: &str = "dx";
@@ -129,12 +127,7 @@ impl ValueCompleter for ScopeCompleter {
     }
 }
 
-/// Try complete.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn try_complete() -> Result<bool, dx_error::DxError> {
     clap_complete::CompleteEnv::with_factory(super::grammar::cli_command)
         .try_complete(
@@ -144,7 +137,6 @@ pub fn try_complete() -> Result<bool, dx_error::DxError> {
         .map_err(|error| dx_error::DxError::infra(error.to_string()))
 }
 
-/// With scope completers.
 #[must_use]
 #[inline]
 pub fn with_scope_completers<I>(
@@ -191,12 +183,7 @@ fn with_request(mut command: clap::Command, request: Request) -> clap::Command {
     command
 }
 
-/// Render completion.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
     let unknown = || ArgsError::UnknownShell {
         shell: shell.to_owned(),
@@ -220,7 +207,6 @@ pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
     String::from_utf8(script).ok().ok_or_else(unknown)
 }
 
-/// Registers callback.
 #[must_use]
 #[inline]
 pub fn registers_callback(script: &str, shell: &str) -> bool {
@@ -1485,7 +1471,6 @@ mod tests {
             "--output_base=/tmp/a b/\u{fc}".to_owned(),
             "--output_user_root=/tmp/u".to_owned(),
         ];
-        // The global rc policy is set by the first test to select a workspace, so pin it.
         let spec = query_spec_with(
             BazelRcPolicy::hermetic().startup_opts(),
             start.path(),

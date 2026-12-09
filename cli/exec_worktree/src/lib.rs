@@ -1,5 +1,3 @@
-//! The `dx worktree` subcommand and its agent hooks.
-
 extern crate alloc;
 
 use alloc::borrow::Cow;
@@ -138,7 +136,6 @@ fn fail(
     )
 }
 
-/// Runs `dx worktree` and returns the exit code.
 #[inline]
 pub fn execute_worktree(requested: &Invocation, env: Env<'_>) -> i32 {
     let workspace = env.workspace;
@@ -824,7 +821,6 @@ fn read_stdin() -> String {
     io::read_to_string(io::stdin()).unwrap_or_default()
 }
 
-/// Parses `worktree hook <kind> [-- bazel args]` into a hook kind and its bazel arguments.
 #[must_use]
 #[inline]
 pub fn hook_kind<S>(args: &[S]) -> Option<(Kind, Vec<String>)>
@@ -852,7 +848,6 @@ where
     }
 }
 
-/// Runs one agent hook and returns the exit code.
 #[inline]
 pub fn run_worktree_hook(
     kind: Kind,

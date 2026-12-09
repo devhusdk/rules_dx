@@ -4,7 +4,6 @@ use dx_error::DxError;
 
 pub(crate) const DUB_SET: &str = "dub";
 
-/// Parse dub selections.
 #[inline]
 pub fn parse_dub_selections(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

@@ -16,7 +16,6 @@ enum Source {
     Pypi,
 }
 
-/// Parse uv lock.
 #[inline]
 pub fn parse_uv_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

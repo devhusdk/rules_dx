@@ -20,7 +20,6 @@ const STREAM_CLEANUP: CleanupBudget = CleanupBudget::new(
     Duration::from_secs(10),
 );
 
-/// Binary runner.
 #[derive(Clone, Copy, Debug)]
 pub struct BinaryLauncher {
     inherit_stdout: bool,
@@ -39,7 +38,6 @@ impl BinaryLauncher {
             None
         }
     }
-    /// New.
     #[inline]
     pub fn new(inherit_stdout: bool, on_stop: fn(i32)) -> Self {
         Self {
@@ -70,12 +68,7 @@ impl BinaryLauncher {
             .unwrap_or_else(|| ChildStatus::signalled(None)))
     }
 
-    /// Stream.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn stream(&self, spec: StreamSpec) -> io::Result<Option<ChildStatus>> {
         let outcome = lifecycle::run_streamed(spec, STREAM_CLEANUP, &self.stop)?;
         Ok(self.child_status(outcome))
@@ -176,7 +169,6 @@ impl Runner for BinaryLauncher {
     }
 }
 
-/// Holding.
 pub struct Holding<'runner> {
     held: Vec<&'runner File>,
     inner: &'runner dyn Runner,
@@ -192,7 +184,6 @@ impl fmt::Debug for Holding<'_> {
 }
 
 impl<'runner> Holding<'runner> {
-    /// New.
     #[inline]
     pub fn new(inner: &'runner dyn Runner, held: Vec<&'runner File>) -> Self {
         Self { held, inner }

@@ -1,4 +1,3 @@
-//! Crate root.
 mod http;
 mod model;
 mod scratch;
@@ -307,7 +306,6 @@ pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 use std::fs;
 use std::thread;
 
-/// Usage.
 pub const USAGE: &str = "\
 --dir <path>  the absolute directory of the dependency set
 --check       compare only; exit 1 when the lock is stale
@@ -315,12 +313,10 @@ pub const USAGE: &str = "\
 
 const FETCH_JOBS: usize = 8;
 
-/// Error.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Error(String);
 
 impl Error {
-    /// New.
     #[must_use]
     #[inline]
     pub fn new<M>(message: M) -> Self
@@ -345,19 +341,14 @@ impl error::Error for Error {
     }
 }
 
-/// Spec.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Spec {
-    /// Ecosystem.
     pub ecosystem: String,
-    /// Manifest.
     pub manifest: Vec<String>,
-    /// State.
     pub state: Vec<String>,
 }
 
 impl Spec {
-    /// Lock name.
     #[must_use]
     #[inline]
     pub fn lock_name(&self) -> String {
@@ -365,71 +356,39 @@ impl Spec {
     }
 }
 
-/// Resolver.
 pub trait Resolver {
-    /// Resolve.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error>;
 
-    /// Sources.
     #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
 }
 
-/// Download.
 pub trait Download {
-    /// Bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
-/// Fetch.
 pub trait Fetch: Sync {
-    /// Sha256.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn sha256(&self, url: &str) -> Result<String, Error>;
 }
 
-/// Outcome.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Outcome {
-    /// Fresh.
     Fresh,
-    /// Stale.
     Stale,
-    /// Written.
     Written,
 }
 
-/// Args.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Args {
-    /// Check.
     pub check: bool,
-    /// Dir.
     pub dir: PathBuf,
-    /// Upgrade.
     pub upgrade: Vec<String>,
 }
 
 impl Args {
-    /// Parse.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn parse<I>(args: I) -> Result<Self, Error>
     where
         I: IntoIterator<Item = String>,
@@ -701,12 +660,7 @@ fn fetched(fetch: &dyn Fetch, package: &Package, archive: &Archive) -> Result<St
     )))
 }
 
-/// Run.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn run(
     spec: &Spec,
     args: &Args,
@@ -789,7 +743,6 @@ pub fn run(
     Ok(Outcome::Written)
 }
 
-/// Missing hub.
 #[must_use]
 #[inline]
 pub fn missing_hub(ecosystem: &str) -> i32 {
@@ -797,7 +750,6 @@ pub fn missing_hub(ecosystem: &str) -> i32 {
     2
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32 {
@@ -820,12 +772,7 @@ pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32
     }
 }
 
-/// Tool paths.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn tool_paths(args: &[String], flags: &[&str]) -> Result<(Vec<PathBuf>, Vec<String>), Error> {
     let mut paths: Vec<Option<PathBuf>> = vec![None; flags.len()];
     let mut rest = Vec::new();

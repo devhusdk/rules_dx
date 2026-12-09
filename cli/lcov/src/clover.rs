@@ -5,11 +5,6 @@ use crate::LcovError;
 use crate::xml::{attribute, tags};
 use core::str::FromStr;
 
-/// Clover to lcov.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     let mut files: BTreeMap<String, BTreeMap<u32, u64>> = BTreeMap::new();

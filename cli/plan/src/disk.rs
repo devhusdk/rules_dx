@@ -4,12 +4,10 @@ use std::env;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
-/// The bazel local environment exit.
 pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
 pub(crate) const WARN_BELOW_BYTES: u64 = 20u64 << 30u32;
 
-/// The warn below env.
 pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
 
 fn configured_temp_dir() -> Option<PathBuf> {
@@ -22,7 +20,6 @@ fn configured_temp_dir() -> Option<PathBuf> {
 }
 
 #[must_use]
-/// Disk paths.
 #[inline]
 pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
     disk_paths_with(workspace, argv, configured_temp_dir())
@@ -63,7 +60,6 @@ fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> 
 }
 
 #[must_use]
-/// Full message.
 #[inline]
 pub fn full_message(code: i32, path: &Path, free: u64) -> String {
     format!(
@@ -73,7 +69,6 @@ pub fn full_message(code: i32, path: &Path, free: u64) -> String {
     )
 }
 
-/// Low.
 #[must_use]
 #[inline]
 pub fn low(
@@ -86,7 +81,6 @@ pub fn low(
 }
 
 #[must_use]
-/// Low message.
 #[inline]
 pub fn low_message(path: &Path, free: u64) -> String {
     format!(
@@ -96,7 +90,6 @@ pub fn low_message(path: &Path, free: u64) -> String {
     )
 }
 
-/// Shortage.
 #[must_use]
 #[inline]
 pub fn shortage(
@@ -119,7 +112,6 @@ fn tightest(
 }
 
 #[must_use]
-/// Warn below.
 #[inline]
 pub fn warn_below(configured: Option<&str>) -> u64 {
     configured

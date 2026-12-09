@@ -244,7 +244,6 @@ mod tests {
             generate_scope(dir.path(), &files(&["MODULE.bazel.lock", "svc/a.py"])),
             ["//:all", "//svc:all"]
         );
-        // The lock only needs the root package, for the root lock check, not a walk of its tree.
         assert_eq!(
             generate_scope(dir.path(), &files(&["MODULE.bazel.lock"])),
             ["//:all"]
@@ -272,7 +271,6 @@ mod tests {
                 "{file}: {scope:?}"
             );
         }
-        // An ordinary source file leaves the root alone.
         assert_eq!(
             generate_scope(dir.path(), &["svc/a.py".to_owned()]),
             ["//svc:all"]
@@ -2481,7 +2479,6 @@ fn runs_aspects(command: Command) -> bool {
     command == Command::Check || !registry::command_aspect_labels(command).is_empty()
 }
 
-/// Keeps the widened aspects `command` applies, plus aspects dx does not ship, which may run with any command.
 fn aspects_run_by(command: Command, widened: Vec<AspectWidening>) -> Vec<AspectWidening> {
     if !runs_aspects(command) {
         return Vec::new();
@@ -2640,11 +2637,6 @@ fn crate_input_files(workspace: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Whether a change to `file` can make the root `MODULE.bazel.lock` stale. A build under
-/// `--lockfile_mode=error` only evaluates the extensions it uses, so only the root lock check
-/// (`bazel mod deps --lockfile_mode=error`) catches a patch or a `.bzl` file that an extension
-/// loads changing its digest. Any `.bzl` file counts, as the files an extension loads
-/// transitively are not known without evaluating it.
 fn affects_root_lock(file: &str) -> bool {
     let name = file.rsplit('/').next().unwrap_or(file);
     let extension = Path::new(name).extension();

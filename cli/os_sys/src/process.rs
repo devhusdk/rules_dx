@@ -14,38 +14,23 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions};
 use std::fs;
 use std::io;
 
-/// The `SIGCONT` constant.
 pub const SIGCONT: i32 = libc::SIGCONT;
-/// The `SIGHUP` constant.
 pub const SIGHUP: i32 = libc::SIGHUP;
-/// The `SIGINT` constant.
 pub const SIGINT: i32 = libc::SIGINT;
-/// The `SIGKILL` constant.
 pub const SIGKILL: i32 = libc::SIGKILL;
-/// The `SIGSTOP` constant.
 pub const SIGSTOP: i32 = libc::SIGSTOP;
-/// The `SIGTERM` constant.
 pub const SIGTERM: i32 = libc::SIGTERM;
-/// The `SIGTSTP` constant.
 pub const SIGTSTP: i32 = libc::SIGTSTP;
-/// The `SIGTTIN` constant.
 pub const SIGTTIN: i32 = libc::SIGTTIN;
-/// The `SIGTTOU` constant.
 pub const SIGTTOU: i32 = libc::SIGTTOU;
-/// The `SIGUSR1` constant.
 pub const SIGUSR1: i32 = libc::SIGUSR1;
 
-/// The `Presence` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Presence {
-    /// The `Missing` variant.
     Missing,
-    /// The `NotPermitted` variant.
     NotPermitted,
-    /// The `Reachable` variant.
     Reachable,
-    /// The `Unknown` variant.
     Unknown,
 }
 
@@ -57,10 +42,6 @@ fn signal_of(signo: i32) -> io::Result<Signal> {
     Signal::from_named_raw(signo).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))
 }
 
-/// The `signal` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn signal(target: i32, signo: i32) -> io::Result<()> {
     let sig = signal_of(signo)?;
@@ -72,7 +53,6 @@ pub fn signal(target: i32, signo: i32) -> io::Result<()> {
     Ok(())
 }
 
-/// The `probe` function.
 #[must_use]
 #[inline]
 pub fn probe(target: i32) -> Presence {
@@ -97,7 +77,6 @@ fn id_result(id: libc::pid_t) -> io::Result<i32> {
     }
 }
 
-/// The `own_group` function.
 #[must_use]
 #[inline]
 pub fn own_group() -> i32 {
@@ -105,20 +84,12 @@ pub fn own_group() -> i32 {
     unsafe { libc::getpgrp() }
 }
 
-/// The `own_session` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn own_session() -> io::Result<i32> {
     // SAFETY: getsid takes a plain pid; 0 names the calling process.
     id_result(unsafe { libc::getsid(0) })
 }
 
-/// The `group_of` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn group_of(target: i32) -> io::Result<i32> {
     let raw = pid(target)?.as_raw_nonzero().get();
@@ -126,41 +97,30 @@ pub fn group_of(target: i32) -> io::Result<i32> {
     id_result(unsafe { libc::getpgid(raw) })
 }
 
-/// The `user_id` function.
 #[must_use]
 #[inline]
 pub fn user_id() -> u32 {
     process::getuid().as_raw()
 }
 
-/// The `effective_user_id` function.
 #[must_use]
 #[inline]
 pub fn effective_user_id() -> u32 {
     process::geteuid().as_raw()
 }
 
-/// Whether a process with these effective and real user ids acts for the user `own`, as a `sudo` that user started does.
 #[must_use]
 #[inline]
 pub fn acts_for(effective: u32, real: Option<u32>, own: u32) -> bool {
     effective == own || real == Some(own)
 }
 
-/// The `set_group` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn set_group(target: i32, group: i32) -> io::Result<()> {
     process::setpgid(Some(pid(target)?), Some(pid(group)?))?;
     Ok(())
 }
 
-/// The `stopped_by` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn stopped_by(child: i32) -> io::Result<Option<i32>> {
     let status = process::waitid(
@@ -170,20 +130,12 @@ pub fn stopped_by(child: i32) -> io::Result<Option<i32>> {
     Ok(status.and_then(|stopped| stopped.stopping_signal()))
 }
 
-/// The `await_stop` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn await_stop(child: i32) -> io::Result<Option<i32>> {
     let status = process::waitid(WaitId::Pid(pid(child)?), WaitIdOptions::STOPPED)?;
     Ok(status.and_then(|stopped| stopped.stopping_signal()))
 }
 
-/// The `await_exit_unreaped` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn await_exit_unreaped(child: i32) -> io::Result<()> {
     let _unused1 = process::waitid(
@@ -193,30 +145,18 @@ pub fn await_exit_unreaped(child: i32) -> io::Result<()> {
     Ok(())
 }
 
-/// The `reap` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn reap(child: i32) -> io::Result<()> {
     let _unused2 = process::waitpid(Some(pid(child)?), WaitOptions::empty())?;
     Ok(())
 }
 
-/// The `stop_self` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn stop_self() -> io::Result<()> {
     process::kill_process(process::getpid(), Signal::TSTP)?;
     Ok(())
 }
 
-/// The `queue_unattributed` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[cfg(target_os = "linux")]
 #[inline]
 pub fn queue_unattributed(target: i32, signo: i32) -> io::Result<()> {
@@ -234,10 +174,6 @@ pub fn queue_unattributed(target: i32, signo: i32) -> io::Result<()> {
     }
 }
 
-/// The `die_with_parent` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[inline]
 pub fn die_with_parent(signo: i32) -> io::Result<()> {
@@ -245,7 +181,6 @@ pub fn die_with_parent(signo: i32) -> io::Result<()> {
     Ok(())
 }
 
-/// The `stat_start` function.
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[must_use]
 #[inline]
@@ -257,7 +192,6 @@ pub fn stat_start(stat: &[u8]) -> Option<&[u8]> {
         .nth(19)
 }
 
-/// The `start_time` function.
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[must_use]
 #[inline]
@@ -268,7 +202,6 @@ pub fn start_time(pid: u32) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The `start_time` function.
 #[cfg(target_os = "macos")]
 #[must_use]
 #[inline]

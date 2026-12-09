@@ -28,7 +28,6 @@ pub(crate) fn strip_go_v(text: &str) -> String {
 
 #[cfg(test)]
 #[must_use]
-/// Go in scope.
 #[inline]
 pub(crate) fn go_in_scope(scope: &str, version: &str) -> bool {
     go_assess(scope, version) == VersionScope::Affected

@@ -5,12 +5,10 @@ use std::sync::OnceLock;
 use crate::{Body, Client, Error, Method, Response, Settings};
 use std::env;
 
-/// Default api.
 pub const DEFAULT_API: &str = "https://api.github.com";
 
 const REPLY_LIMIT: u64 = 16 << 20;
 
-/// Git hub.
 #[derive(Debug)]
 pub struct GitHub {
     api: String,
@@ -45,11 +43,6 @@ impl GitHub {
             .map_err(Clone::clone)
     }
 
-    /// Download.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn download(&self, url: &str, dest: &Path, limit: u64) -> Result<String, Error> {
         let bearer = self.authorization()?;
@@ -61,7 +54,6 @@ impl GitHub {
         self.client()?.download_to(url, &headers, dest, limit)
     }
 
-    /// From env.
     #[must_use]
     #[inline]
     pub fn from_env(token: Option<String>, root: &Path, git: &Path) -> Self {
@@ -81,14 +73,12 @@ impl GitHub {
         github
     }
 
-    /// Graphql endpoint.
     #[must_use]
     #[inline]
     pub fn graphql_endpoint(&self) -> &str {
         &self.graphql
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub fn new(api: &str, token: Option<String>, root: &Path, git: &Path) -> Self {
@@ -108,11 +98,6 @@ impl GitHub {
         clippy::disallowed_methods,
         reason = "reads the origin remote of a local checkout, and git exits on its own"
     )]
-    /// Repo.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn repo(&self) -> Result<&str, Error> {
         if let Some(repo) = self.repo.get() {
@@ -133,21 +118,11 @@ impl GitHub {
         Ok(self.repo.get_or_init(|| slug))
     }
 
-    /// Repo url.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn repo_url(&self, path: &str) -> Result<String, Error> {
         Ok(format!("{}/repos/{}{path}", self.api, self.repo()?))
     }
 
-    /// Send.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn send(&self, method: Method, url: &str, json: Option<&str>) -> Result<Response, Error> {
         let bearer = self.authorization()?;
@@ -162,7 +137,6 @@ impl GitHub {
             .send(method, url, &headers, body, REPLY_LIMIT)
     }
 
-    /// With repo.
     #[must_use]
     #[inline]
     pub fn with_repo(self, repo: &str) -> Self {
@@ -171,7 +145,6 @@ impl GitHub {
     }
 }
 
-/// Graphql url.
 #[must_use]
 #[inline]
 pub fn graphql_url(api: &str) -> String {
@@ -181,7 +154,6 @@ pub fn graphql_url(api: &str) -> String {
     }
 }
 
-/// Repo slug.
 #[must_use]
 #[inline]
 pub fn repo_slug(remote: &str) -> Option<String> {
@@ -193,7 +165,6 @@ pub fn repo_slug(remote: &str) -> Option<String> {
     Some(format!("{owner}/{name}"))
 }
 
-/// Encode.
 #[must_use]
 #[inline]
 pub fn encode(text: &str) -> String {
@@ -207,7 +178,6 @@ pub fn encode(text: &str) -> String {
         .collect()
 }
 
-/// Encode path.
 #[must_use]
 #[inline]
 pub fn encode_path(text: &str) -> String {

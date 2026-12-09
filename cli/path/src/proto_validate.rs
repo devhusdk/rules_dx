@@ -2,19 +2,11 @@ use alloc::collections::BTreeSet;
 use prost::Message;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Order violation.
 pub enum OrderViolation {
-    /// The duplicate case.
     Duplicate,
-    /// The unsorted case.
     Unsorted,
 }
 
-/// Check sorted next.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_sorted_next<T>(previous: Option<&T>, current: &T) -> Result<(), OrderViolation>
 where
@@ -27,11 +19,6 @@ where
     }
 }
 
-/// Check unique insert.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_unique_insert<T, E, D>(seen: &mut BTreeSet<T>, item: T, duplicate: D) -> Result<(), E>
 where
@@ -45,11 +32,6 @@ where
     Ok(())
 }
 
-/// Encode with validation.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn encode_with_validation<M, E, V>(msg: &M, validate: V) -> Result<Vec<u8>, E>
 where
@@ -60,11 +42,6 @@ where
     Ok(msg.encode_to_vec())
 }
 
-/// Decode with validation.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn decode_with_validation<M, E, V, D>(
     bytes: &[u8],

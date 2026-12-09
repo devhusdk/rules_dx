@@ -3,11 +3,9 @@ use std::fs;
 use std::fs::DirEntry;
 use std::path::Path;
 
-/// Package files.
 pub const PACKAGE_FILES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
 #[must_use]
-/// Is package marker.
 #[inline]
 pub fn is_package_marker(entry: &DirEntry) -> bool {
     let name = entry.file_name();
@@ -17,7 +15,6 @@ pub fn is_package_marker(entry: &DirEntry) -> bool {
         && fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file())
 }
 
-/// Is package dir.
 #[inline]
 pub fn is_package_dir(dir: &Path) -> bool {
     let Ok(entries) = fs::read_dir(dir) else {

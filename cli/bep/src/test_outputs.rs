@@ -16,89 +16,54 @@ use super::{
     prefix_names_repo, testlog_path, testlog_path_under,
 };
 
-/// No coverage collector tag.
 pub const NO_COVERAGE_COLLECTOR_TAG: &str = "dx-no-coverage-collector";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Test result file.
 pub struct TestResultFile {
-    /// The exec path.
     pub exec_path: PathBuf,
-    /// The name.
     pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Test result record.
 pub struct TestResultRecord {
-    /// The attempt.
     pub attempt: u32,
-    /// The cached locally.
     pub cached_locally: Option<bool>,
-    /// The configuration.
     pub configuration: Option<String>,
-    /// The duration millis.
     pub duration_millis: Option<u64>,
-    /// The files.
     pub files: Vec<TestResultFile>,
-    /// The label.
     pub label: String,
-    /// The run.
     pub run: u32,
-    /// The shard.
     pub shard: u32,
-    /// The status.
     pub status: Option<String>,
-    /// The strategy.
     pub strategy: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Test summary record.
 pub struct TestSummaryRecord {
-    /// The attempt count.
     pub attempt_count: Option<u64>,
-    /// The configuration.
     pub configuration: Option<String>,
-    /// The label.
     pub label: String,
-    /// The overall status.
     pub overall_status: Option<String>,
-    /// The run count.
     pub run_count: Option<u64>,
-    /// The total num cached.
     pub total_num_cached: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Unbuilt test.
 pub struct UnbuiltTest {
-    /// The configuration.
     pub configuration: Option<String>,
-    /// The label.
     pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-/// Test events.
 pub struct TestEvents {
-    /// The ended.
     pub ended: bool,
-    /// The filtered.
     pub filtered: Vec<UnbuiltTest>,
-    /// The gaps.
     pub gaps: Vec<EventGap>,
-    /// The no coverage collector.
     pub no_coverage_collector: BTreeMap<String, String>,
-    /// The problem.
     pub problem: Option<String>,
-    /// The results.
     pub results: Vec<TestResultRecord>,
-    /// The skipped.
     pub skipped: Vec<EventGap>,
-    /// The summaries.
     pub summaries: Vec<TestSummaryRecord>,
-    /// The unbuilt.
     pub unbuilt: Vec<UnbuiltTest>,
 }
 
@@ -169,7 +134,6 @@ fn configuration_of(configuration: Option<&ConfigurationId>) -> Option<String> {
         .filter(|id| !id.is_empty())
 }
 
-/// The label of the test target an event configures, if it configures one.
 #[must_use]
 #[inline]
 pub fn configured_test(event: &BuildEvent) -> Option<&str> {
@@ -183,7 +147,6 @@ pub fn configured_test(event: &BuildEvent) -> Option<&str> {
         .then_some(target.label.as_str())
 }
 
-/// The label of the test an event summarizes, and whether it passed; flaky counts as passed.
 #[must_use]
 #[inline]
 pub fn finished_test(event: &BuildEvent) -> Option<(&str, bool)> {
@@ -197,11 +160,6 @@ pub fn finished_test(event: &BuildEvent) -> Option<(&str, bool)> {
     Some((summary.label.as_str(), passed))
 }
 
-/// Collect test events.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_test_events<R, L>(reader: R, locations: L) -> Result<TestEvents, BepError>
 where
@@ -650,7 +608,6 @@ fn shard_maxima(pending: &[PendingResult]) -> HashMap<&str, u32> {
     maxima
 }
 
-/// A run, shard or attempt number; Bazel leaves it unset for the first.
 fn test_index(value: i32, field: &str, path: &str, event: u64) -> Result<u32, BepError> {
     match value {
         0 => Ok(1),

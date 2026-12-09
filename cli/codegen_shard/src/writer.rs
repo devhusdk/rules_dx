@@ -1,5 +1,3 @@
-//! The `--producer`/`--language`/`--entry` command line of the codegen shard writer.
-
 use crate::proto::{DxCodegenEntry, DxCodegenShard};
 use dx_shard_writer::{ShardKind, WriterError};
 use std::ffi::OsString;
@@ -30,11 +28,6 @@ impl ShardKind for CodegenKind {
     }
 }
 
-/// Converts process arguments to text.
-///
-/// # Errors
-///
-/// Returns a usage error naming the first argument that is not valid UTF-8.
 #[inline]
 pub fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
     args.iter()
@@ -51,14 +44,12 @@ pub fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 9370
-/// Runs the writer on text arguments and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<CodegenKind>(args)
 }
 
-/// Runs the writer on process arguments and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_os_process(args: &[OsString]) -> i32 {

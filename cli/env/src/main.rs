@@ -1,5 +1,3 @@
-//! Installs the staged environment tree into `.dx/local/bin`.
-
 use core::iter;
 use core::time::Duration;
 use std::env;

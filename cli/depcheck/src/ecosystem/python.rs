@@ -1,5 +1,3 @@
-//! Dependency parsing for the python ecosystem.
-
 use alloc::collections::BTreeMap;
 use core::str::FromStr as _;
 use regex::Regex;
@@ -21,7 +19,6 @@ struct Requirement {
     spec: String,
 }
 
-/// Normalises a Python package name the way PEP 503 does, with underscores.
 #[inline]
 #[must_use]
 pub fn normalize_py(name: &str) -> String {
@@ -68,7 +65,6 @@ fn parse_requirement(item: &str) -> Option<Requirement> {
     })
 }
 
-/// Whether `locked` satisfies the PEP 440 specifier `spec`; `None` when either does not parse.
 #[inline]
 #[must_use]
 pub fn satisfies_py(spec: &str, locked: &str) -> Option<bool> {
@@ -77,11 +73,6 @@ pub fn satisfies_py(spec: &str, locked: &str) -> Option<bool> {
     Some(specifiers.contains(&version))
 }
 
-/// Parses the python manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let data = parse_toml_file(path)?;
@@ -173,11 +164,6 @@ pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
     Ok(deps)
 }
 
-/// Parses the python lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_python_lock(path: &Path) -> Result<crate::LockVersions, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;

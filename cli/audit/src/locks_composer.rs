@@ -5,7 +5,6 @@ use dx_error::DxError;
 
 pub(crate) const COMPOSER_SET: &str = "packagist";
 
-/// Parse composer lock.
 #[inline]
 pub fn parse_composer_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

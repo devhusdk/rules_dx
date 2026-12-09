@@ -5,33 +5,24 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Leaves workspace.
 pub const LEAVES_WORKSPACE: &str = "path leaves the workspace";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-/// Workspace relative path.
 pub struct WorkspaceRelativePath(String);
 
 impl WorkspaceRelativePath {
     #[must_use]
-    /// As str.
     #[inline]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
     #[must_use]
-    /// Join to root.
     #[inline]
     pub fn join_to_root(&self, root: &Path) -> PathBuf {
         root.join(&self.0)
     }
 
-    /// New.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn new(path: &str) -> Result<Self, PathProblem> {
         match classify(path) {
@@ -58,11 +49,6 @@ fn leaves_workspace() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, LEAVES_WORKSPACE)
 }
 
-/// Resolve in workspace.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve_in_workspace(workspace: &Path, rel: &str) -> io::Result<PathBuf> {
     let root = fs::canonicalize(workspace)?;
@@ -74,11 +60,6 @@ pub fn resolve_in_workspace(workspace: &Path, rel: &str) -> io::Result<PathBuf> 
     }
 }
 
-/// Resolve target in workspace.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> io::Result<PathBuf> {
     let root = fs::canonicalize(workspace)?;

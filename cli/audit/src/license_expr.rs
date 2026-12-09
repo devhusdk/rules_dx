@@ -2,69 +2,38 @@ use spdx::expression;
 use spdx::expression::ExprNode;
 use spdx::expression::Operator;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The tier enum.
 pub enum Tier {
-    /// The distributed variant.
     Distributed,
-    /// The internal variant.
     Internal,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The id class enum.
 pub enum IdClass {
-    /// The allow variant.
     Allow,
-    /// The blocked variant.
     Blocked,
-    /// The deny variant.
     Deny,
-    /// The review variant.
     Review,
-    /// The unlisted variant.
     Unlisted,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
-/// The tier outcome enum.
 #[non_exhaustive]
 pub enum TierOutcome {
-    /// The allow variant.
     Allow = 0,
-    /// The deny variant.
     Deny = 2,
-    /// The review variant.
     Review = 1,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The license expr enum.
 #[non_exhaustive]
 pub enum LicenseExpr {
-    /// The and variant.
-    And(
-        /// The and value.
-        Vec<Self>,
-    ),
-    /// The ident variant.
-    Ident(
-        /// The ident value.
-        String,
-    ),
-    /// The or variant.
-    Or(
-        /// The or value.
-        Vec<Self>,
-    ),
-    /// The unknown variant.
+    And(Vec<Self>),
+    Ident(String),
+    Or(Vec<Self>),
     Unknown,
-    /// The with variant.
     With {
-        /// The base.
         base: Box<Self>,
-        /// The exception.
         exception: String,
-        /// The text.
         text: String,
     },
 }
@@ -181,7 +150,6 @@ fn merge_and(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
     LicenseExpr::And(conjuncts)
 }
 
-/// Evaluate license.
 #[must_use]
 #[inline]
 pub fn evaluate_license(
@@ -196,7 +164,6 @@ pub fn evaluate_license(
     evaluate(&parse_license(text), tier, lookup, approved)
 }
 
-/// Evaluate.
 #[must_use]
 #[inline]
 pub fn evaluate(
@@ -252,7 +219,6 @@ pub fn evaluate(
 }
 
 #[must_use]
-/// Fails in tier.
 #[inline]
 pub const fn fails_in_tier(outcome: TierOutcome, tier: Tier) -> bool {
     match (outcome, tier) {

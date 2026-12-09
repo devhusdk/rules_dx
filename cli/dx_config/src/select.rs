@@ -3,43 +3,27 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::config::{DxConfig, FamilyConfig};
 use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, TOOLS};
 
-/// A family with its curated tools for each capability.
 #[derive(Clone, Copy)]
 pub struct CuratedFamily {
-    /// Tools the audit phase runs.
     pub audit: &'static [&'static str],
-    /// Tools the format phase runs.
     pub format: &'static [&'static str],
-    /// The family id.
     pub id: &'static str,
-    /// Tools the lint phase runs.
     pub lint: &'static [&'static str],
-    /// Tools the typecheck phase runs.
     pub typecheck: &'static [&'static str],
 }
 
-/// Two tools in one family that must not both be selected.
 pub struct Overlap {
-    /// The capability class the tools share.
     pub class: &'static str,
-    /// The concern the two tools address.
     pub concern: &'static str,
-    /// The family the overlap applies to.
     pub family: &'static str,
-    /// The two tools and the capability each one belongs to.
     pub tools: [(&'static str, &'static str); 2],
 }
 
-/// The tools selected for one family, per capability.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FamilySelection {
-    /// Selected audit tools.
     pub audit: Vec<String>,
-    /// Selected format tools.
     pub format: Vec<String>,
-    /// Selected lint tools.
     pub lint: Vec<String>,
-    /// Selected typecheck tools.
     pub typecheck: Vec<String>,
 }
 
@@ -54,64 +38,40 @@ impl FamilySelection {
     }
 }
 
-/// The effective selection for a workspace.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Selection {
-    /// Ids of families that were turned off.
     pub disabled: BTreeSet<String>,
-    /// Label patterns dx leaves out.
     pub exclude: Vec<String>,
-    /// Selected tools for each enabled family, by id.
     pub families: BTreeMap<String, FamilySelection>,
 }
 
-/// Why the tool selection in dx.toml cannot be used.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum SelectionProblem {
     #[error(
         "family `{family}` mixes `+`/`-` entries with plain tool names in `{tool}`; \
          use either a full list or only `+tool` and `-tool` entries"
     )]
-    /// A family mixes edit entries with plain tool names.
-    MixedEdit {
-        /// Family concerned.
-        family: String,
-        /// Tool concerned.
-        tool: String,
-    },
+    MixedEdit { family: String, tool: String },
     #[error(
         "family `{family}` gives class `{class}` two owners for `{concern}`: `{first}` and `{second}`; \
          select one of them"
     )]
-    /// Two tools own the same concern of a class.
     OverlappingTools {
-        /// Class concerned.
         class: String,
-        /// Concern both tools own.
         concern: String,
-        /// Family concerned.
         family: String,
-        /// First tool that owns the concern.
         first: String,
-        /// Second tool that owns the concern.
         second: String,
     },
-    /// The family is not known.
     #[error("unknown family `{family}` in dx.toml{}", suggestion(.hint))]
     UnknownFamily {
-        /// Family concerned.
         family: String,
-        /// Closest known name, if any.
         hint: Option<String>,
     },
-    /// The tool is not known for the family.
     #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint))]
     UnknownTool {
-        /// Family concerned.
         family: String,
-        /// Closest known name, if any.
         hint: Option<String>,
-        /// Tool concerned.
         tool: String,
     },
 }
@@ -227,7 +187,6 @@ fn apply(
     })
 }
 
-/// Resolves the tool selection for `config`, or the curated defaults when there is none.
 pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProblem> {
     let skip = config
         .map(|loaded| loaded.skip_tools.as_slice())

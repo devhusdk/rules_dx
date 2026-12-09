@@ -1,26 +1,18 @@
-//! Run child processes and capture what they write.
-
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
-/// Run a command and capture what it writes.
 pub mod capture;
-/// Process groups.
 pub mod groups;
-/// Child process lifecycle.
 pub mod lifecycle;
-/// Process listing.
 #[cfg(unix)]
 pub mod procs;
-/// Process listing.
 #[cfg(windows)]
 #[path = "procs_windows.rs"]
 pub mod procs;
 #[cfg(test)]
 #[path = "procs_tests.rs"]
 mod procs_tests;
-/// Shell quoting.
 pub mod shell;
 
 use core::sync::atomic::{AtomicI32, Ordering};
@@ -31,29 +23,19 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
-/// The variable that marks a process started by dx.
 pub const BAZEL_CHILD_ENV: &str = "DX_BAZEL_CHILD";
 
-/// Changes dx decides at startup for every Bazel it starts, such as `BAZEL_SH`.
 static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
 
 static INTERRUPT: AtomicI32 = AtomicI32::new(0);
 
-/// One change dx makes to the environment of each Bazel it starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EnvChange {
-    /// Remove the variable.
     Remove,
-    /// Set the variable to this value.
     Set(OsString),
 }
 
-/// Gives `command` the Bazel environment when it runs the Bazel launcher.
-///
-/// That is `bazel_env_defaults` for this host plus the changes recorded by
-/// `init_bazel_env`. Other programs are left alone, and a variable the caller
-/// already set or removed on `command` keeps the caller's choice.
 #[inline]
 pub fn apply_bazel_env(command: &mut Command) {
     let mut changes: Vec<(&'static str, EnvChange)> =
@@ -84,7 +66,6 @@ fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)
     }
 }
 
-/// The environment variables dx adds to each Bazel it starts on this host.
 #[inline]
 pub fn bazel_env_defaults(
     get: &dyn Fn(&str) -> Option<OsString>,
@@ -99,15 +80,11 @@ pub fn bazel_env_defaults(
     defaults
 }
 
-/// Records the startup environment changes for every Bazel this process starts.
-///
-/// The first call wins; dx makes it once, after it parses the command line.
 #[inline]
 pub fn init_bazel_env(changes: Vec<(&'static str, EnvChange)>) {
     drop(BAZEL_ENV.set(changes));
 }
 
-/// The stop signal recorded so far, if any.
 #[inline]
 pub fn interrupted() -> Option<i32> {
     match INTERRUPT.load(Ordering::SeqCst) {
@@ -116,14 +93,12 @@ pub fn interrupted() -> Option<i32> {
     }
 }
 
-/// The program name of the Bazel launcher.
 #[inline]
 #[must_use]
 pub const fn launcher_argv0() -> &'static str {
     "bazel"
 }
 
-/// Gives the owner full access to `path` and everything under it, never following a symlink.
 #[inline]
 pub fn make_writable(path: &Path) {
     let Ok(metadata) = fs::symlink_metadata(path) else {
@@ -156,7 +131,6 @@ pub fn make_writable(path: &Path) {
     }
 }
 
-/// Records a stop signal; safe inside a signal handler.
 #[inline]
 pub fn record_interrupt(signo: i32) {
     INTERRUPT.store(signo, Ordering::SeqCst);

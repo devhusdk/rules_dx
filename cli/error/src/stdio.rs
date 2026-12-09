@@ -1,11 +1,6 @@
 use core::fmt;
 use std::io::{self, Write};
 
-/// Writes the formatted line to `out`, treating a closed pipe as success.
-///
-/// # Errors
-///
-/// Returns the write error of `out`, except for a broken pipe.
 #[inline]
 pub fn write_line(out: &mut dyn Write, args: fmt::Arguments<'_>) -> io::Result<()> {
     match out.write_fmt(args).and_then(|()| out.write_all(b"\n")) {
@@ -14,7 +9,6 @@ pub fn write_line(out: &mut dyn Write, args: fmt::Arguments<'_>) -> io::Result<(
     }
 }
 
-/// Writes the formatted line to stderr and ignores any failure.
 #[inline]
 pub fn eprint_line(args: fmt::Arguments<'_>) {
     match write_line(&mut io::stderr().lock(), args) {

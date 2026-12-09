@@ -17,25 +17,18 @@ use std::path::PathBuf;
 
 use std::path::Path;
 
-/// Module bazel.
 pub const MODULE_BAZEL: &str = "MODULE.bazel";
 
-/// Rebar config.
 pub const REBAR_CONFIG: &str = "rebar.config";
 
-/// Rebar lock.
 pub const REBAR_LOCK: &str = "rebar.lock";
 
-/// Stack lock.
 pub const STACK_LOCK: &str = "stack.yaml.lock";
 
-/// Yarn lock.
 pub const YARN_LOCK: &str = "yarn.lock";
 
-/// Npm lock.
 pub const NPM_LOCK: &str = "package-lock.json";
 
-/// Pnpm workspace.
 pub const PNPM_WORKSPACE: &str = "pnpm-workspace.yaml";
 
 const UV_PROJECT_KEYS: &[&str] = &[
@@ -73,46 +66,34 @@ const NPM_PACKAGE_CHARSET: &str =
 
 const MAVEN_SIGNATURES: [&str; 2] = ["__INPUT_ARTIFACTS_HASH", "__RESOLVED_ARTIFACTS_HASH"];
 
-/// Dependency set.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencySet {
-    /// Ecosystem.
     pub ecosystem: Ecosystem,
-    /// Locks.
     pub locks: Vec<String>,
-    /// Manifests.
     pub manifests: Vec<String>,
-    /// Name.
     pub name: String,
-    /// Repository.
     pub repository: Option<String>,
-    /// Scopes.
     pub scopes: Vec<String>,
 }
 
-/// Registry.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Registry {
-    /// Sets.
     pub sets: Vec<DependencySet>,
 }
 
 impl Registry {
-    /// Find.
     #[must_use]
     #[inline]
     pub fn find(&self, name: &str) -> Option<&DependencySet> {
         self.sets.iter().find(|set| set.name == name)
     }
 
-    /// Name list.
     #[must_use]
     #[inline]
     pub fn name_list(&self) -> String {
         self.names().join(", ")
     }
 
-    /// Names.
     #[must_use]
     #[inline]
     pub fn names(&self) -> Vec<&str> {
@@ -120,34 +101,23 @@ impl Registry {
     }
 }
 
-/// Selection.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Selection {
-    /// Full.
     Full,
-    /// Packages.
     Packages(Vec<String>),
 }
 
-/// Resolved set.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedSet {
-    /// Dir.
     pub dir: String,
-    /// Ecosystem.
     pub ecosystem: Ecosystem,
-    /// Locks.
     pub locks: Vec<String>,
-    /// Manifests.
     pub manifests: Vec<String>,
-    /// Name.
     pub name: String,
-    /// Repository.
     pub repository: Option<String>,
 }
 
 impl ResolvedSet {
-    /// Of.
     #[must_use]
     #[inline]
     pub fn of(set: &DependencySet) -> Self {
@@ -162,251 +132,126 @@ impl ResolvedSet {
     }
 }
 
-/// Errors from reading and validating dependency sets.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum DependencySetsError {
-    /// Conflicting ownership.
     #[error("invalid {MODULE_BAZEL}: {path:?} is owned by dependency sets {names}")]
-    ConflictingOwnership {
-        /// Known names.
-        names: String,
-        /// Path involved.
-        path: String,
-    },
-    /// Duplicate name.
+    ConflictingOwnership { names: String, path: String },
     #[error("invalid {MODULE_BAZEL}: duplicate dependency set name {name:?}")]
-    DuplicateName {
-        /// Dependency set name.
-        name: String,
-    },
-    /// Escaping path.
+    DuplicateName { name: String },
     #[error(
         "invalid {MODULE_BAZEL}: dependency set {name:?} owns path {path:?} which escapes the workspace"
     )]
-    EscapingPath {
-        /// Dependency set name.
-        name: String,
-        /// Path involved.
-        path: String,
-    },
-    /// Hubs.
+    EscapingPath { name: String, path: String },
     #[error("{detail}")]
-    Hubs {
-        /// Failure detail.
-        detail: String,
-    },
-    /// Invalid manifest.
+    Hubs { detail: String },
     #[error(
         "invalid {MODULE_BAZEL}: dependency set {name:?} manifest {path:?} must be named {want} for ecosystem {ecosystem}"
     )]
     InvalidManifest {
-        /// Ecosystem name.
         ecosystem: &'static str,
-        /// Dependency set name.
         name: String,
-        /// Path involved.
         path: String,
-        /// Expected file name.
         want: &'static str,
     },
-    /// Invalid name.
     #[error(
         "invalid {MODULE_BAZEL}: dependency set name {name:?} must start alphanumerically and use [A-Za-z0-9_.-] only"
     )]
-    InvalidName {
-        /// Dependency set name.
-        name: String,
-    },
-    /// Invalid package.
+    InvalidName { name: String },
     #[error("invalid package {package:?} for set {set}: {reason}")]
     InvalidPackage {
-        /// Package name.
         package: String,
-        /// Why it was rejected.
         reason: &'static str,
-        /// Set name.
         set: String,
     },
-    /// Invalid repository.
     #[error(
         "invalid {MODULE_BAZEL}: dependency set {name:?} repository {repository:?} must start with a letter and use [A-Za-z0-9_.-] only"
     )]
-    InvalidRepository {
-        /// Dependency set name.
-        name: String,
-        /// Repository name.
-        repository: String,
-    },
-    /// Invalid toml.
+    InvalidRepository { name: String, repository: String },
     #[error("invalid {rel}: {detail}")]
-    InvalidToml {
-        /// Failure detail.
-        detail: String,
-        /// Declaring file.
-        rel: String,
-    },
-    /// Missing file.
+    InvalidToml { detail: String, rel: String },
     #[error("dependency set {name:?} is missing {path} (declared in {rel})")]
     MissingFile {
-        /// Dependency set name.
         name: String,
-        /// Path involved.
         path: String,
-        /// Declaring file.
         rel: String,
     },
-    /// Missing pinned lock.
     #[error(
         "dependency set {name:?} must declare {path} in locks; dx reads the {ecosystem} lock beside its manifest"
     )]
     MissingPinnedLock {
-        /// Ecosystem name.
         ecosystem: &'static str,
-        /// Dependency set name.
         name: String,
-        /// Path involved.
         path: String,
     },
-    /// Module.
     #[error("cannot read dependency sets from {MODULE_BAZEL}: {detail}")]
-    Module {
-        /// Failure detail.
-        detail: String,
-    },
-    /// No owning set.
+    Module { detail: String },
     #[error(
         "no owning dependency set for {scope:?} (non-dependency paths are out of dependency-set scope; sets: {names})"
     )]
-    NoOwningSet {
-        /// Known names.
-        names: String,
-        /// Scope given.
-        scope: String,
-    },
-    /// Not utf8.
+    NoOwningSet { names: String, scope: String },
     #[error("could not read {rel}: not valid UTF-8 ({detail})")]
-    NotUtf8 {
-        /// Failure detail.
-        detail: String,
-        /// Declaring file.
-        rel: String,
-    },
-    /// Outside workspace.
+    NotUtf8 { detail: String, rel: String },
     #[error("dependency set {name:?} path {path} leaves the workspace (declared in {rel})")]
     OutsideWorkspace {
-        /// Dependency set name.
         name: String,
-        /// Path involved.
         path: String,
-        /// Declaring file.
         rel: String,
     },
-    /// Read.
     #[error("could not read {rel}: {detail}")]
-    Read {
-        /// Failure detail.
-        detail: String,
-        /// Declaring file.
-        rel: String,
-    },
-    /// Stale cabal lock.
+    Read { detail: String, rel: String },
     #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cabal lock step")]
     StaleCabalLock {
-        /// Failure detail.
         detail: String,
-        /// Lock file.
         lock: String,
-        /// Dependency set name.
         name: String,
     },
-    /// Stale cpan lock.
     #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cpan lock step")]
     StaleCpanLock {
-        /// Failure detail.
         detail: String,
-        /// Lock file.
         lock: String,
-        /// Dependency set name.
         name: String,
     },
-    /// Stale julia lock.
     #[error(
         "dependency set {name:?} has a stale {lock}: {detail}; regenerate the Julia state and lock together"
     )]
     StaleJuliaLock {
-        /// Failure detail.
         detail: String,
-        /// Lock file.
         lock: String,
-        /// Dependency set name.
         name: String,
     },
-    /// Unknown selector.
     #[error(
         "unknown dependency set or scope {selector:?}; expected {names}, set:package, or a workspace path"
     )]
-    UnknownSelector {
-        /// Known names.
-        names: String,
-        /// Selector given.
-        selector: String,
-    },
-    /// Unsupported cargo hub.
+    UnknownSelector { names: String, selector: String },
     #[error("dependency set {name:?} cannot resolve cargo hub {repository:?}: {detail}")]
     UnsupportedCargoHub {
-        /// Failure detail.
         detail: String,
-        /// Dependency set name.
         name: String,
-        /// Repository name.
         repository: String,
     },
-    /// Unsupported go layout.
     #[error("dependency set {name:?} cannot run go mod download: {detail}")]
-    UnsupportedGoLayout {
-        /// Failure detail.
-        detail: String,
-        /// Dependency set name.
-        name: String,
-    },
-    /// Unsupported maven hub.
+    UnsupportedGoLayout { detail: String, name: String },
     #[error("dependency set {name:?} cannot resolve maven hub {repository:?}: {detail}")]
     UnsupportedMavenHub {
-        /// Failure detail.
         detail: String,
-        /// Dependency set name.
         name: String,
-        /// Repository name.
         repository: String,
     },
-    /// Unsupported npm layout.
     #[error("dependency set {name:?} cannot run pnpm in {dir}: {detail}")]
     UnsupportedNpmLayout {
-        /// Failure detail.
         detail: String,
-        /// Directory.
         dir: String,
-        /// Dependency set name.
         name: String,
     },
-    /// Unsupported settings.
     #[error(
         "dependency set {name:?} relies on uv settings dx does not apply: {detail}; keep resolver settings out of uv.toml and [tool.uv]"
     )]
-    UnsupportedSettings {
-        /// Failure detail.
-        detail: String,
-        /// Dependency set name.
-        name: String,
-    },
+    UnsupportedSettings { detail: String, name: String },
 }
 
-/// Resolved target.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedTarget {
-    /// Request.
     pub request: Selection,
-    /// Set.
     pub set: ResolvedSet,
 }
 
@@ -422,23 +267,16 @@ struct MavenHub {
     policy: dx_module_bazel::RepinPolicy,
 }
 
-/// Npm backend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NpmBackend {
-    /// Npm.
     Npm,
-    /// Pnpm.
     Pnpm,
-    /// Yarn.
     Yarn,
 }
 
-/// Hex backend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HexBackend {
-    /// Mix.
     Mix,
-    /// Rebar3.
     Rebar3,
 }
 
@@ -451,61 +289,31 @@ impl From<AdoptError> for DependencySetsError {
     }
 }
 
-/// Cargo lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cargo_lock() -> Result<&'static str, AdoptError> {
     lock_of("cargo")
 }
 
-/// Cpanfile snapshot.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cpanfile_snapshot() -> Result<&'static str, AdoptError> {
     state_of("cpan")
 }
 
-/// Gemfile lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn gemfile_lock() -> Result<&'static str, AdoptError> {
     state_of("ruby")
 }
 
-/// Mix lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn mix_lock() -> Result<&'static str, AdoptError> {
     lock_of("hex")
 }
 
-/// Julia manifest.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn julia_manifest() -> Result<&'static str, AdoptError> {
     state_of("julia")
 }
 
-/// Dub selections.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn dub_selections() -> Result<&'static str, AdoptError> {
     state_of("dub")
@@ -516,61 +324,31 @@ fn dub_manifests() -> Result<impl Iterator<Item = &'static str>, AdoptError> {
         .chain(Ecosystem::Dub.alt_manifests().iter().map(String::as_str)))
 }
 
-/// Luarocks lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn luarocks_lock() -> Result<&'static str, AdoptError> {
     lock_of("luarocks")
 }
 
-/// Composer lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn composer_lock() -> Result<&'static str, AdoptError> {
     state_of("composer")
 }
 
-/// Package resolved.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn package_resolved() -> Result<&'static str, AdoptError> {
     state_of("swiftpm")
 }
 
-/// Cabal freeze.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cabal_freeze() -> Result<&'static str, AdoptError> {
     state_of("cabal")
 }
 
-/// Paket lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn paket_lock() -> Result<&'static str, AdoptError> {
     state_of("nuget")
 }
 
-/// Load.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
     let root = match fs::read_to_string(workspace.join(MODULE_BAZEL)) {
@@ -588,11 +366,6 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
     })
 }
 
-/// Discover.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn discover(
     root: &str,
@@ -1048,7 +821,6 @@ const fn has_drive_prefix(path: &str) -> bool {
     matches!(path.as_bytes(), &[first, b':', ..] if first.is_ascii_alphabetic())
 }
 
-/// Manifest dir.
 #[must_use]
 #[inline]
 pub fn manifest_dir(manifests: &[String]) -> String {
@@ -1223,11 +995,6 @@ fn charset_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static s
     Ok(())
 }
 
-/// Resolve.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve(
     registry: &Registry,
@@ -1405,7 +1172,6 @@ fn declared_file_path(target: &str) -> Option<String> {
     (!path.is_empty() && !path.contains(':')).then(|| path.to_owned())
 }
 
-/// Owning sets.
 #[must_use]
 #[inline]
 pub fn owning_sets<'src>(registry: &'src Registry, target: &str) -> Vec<&'src str> {
@@ -1475,11 +1241,6 @@ pub fn owning_sets<'src>(registry: &'src Registry, target: &str) -> Vec<&'src st
     ordered
 }
 
-/// Check files.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_files(
     workspace: &Path,
@@ -1585,11 +1346,6 @@ fn in_dir(dir: &str, file: &str) -> String {
     }
 }
 
-/// Check backend settings.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_backend_settings(
     workspace: &Path,
@@ -1693,14 +1449,12 @@ fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {
     })
 }
 
-/// Julia target label.
 #[must_use]
 #[inline]
 pub fn julia_target_label(workspace: &Path, set: &ResolvedSet, rule: &str) -> Option<String> {
     target_label_in(workspace, &set.dir, rule)
 }
 
-/// Target label in.
 #[must_use]
 #[inline]
 pub fn target_label_in(workspace: &Path, dir: &str, rule: &str) -> Option<String> {
@@ -1835,7 +1589,6 @@ fn check_composer_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
     check_pinned_lock(set, composer_lock()?)
 }
 
-/// Cargo fetch repository.
 #[must_use]
 #[inline]
 pub fn cargo_fetch_repository(workspace: &Path, set: &ResolvedSet) -> Option<String> {
@@ -1935,7 +1688,6 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
     Ok(visible.to_owned())
 }
 
-/// Maven resolver set.
 #[must_use]
 #[inline]
 pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
@@ -1951,7 +1703,6 @@ pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
         && !pinned_by_rules_jvm_external(workspace, &set.locks)
 }
 
-/// Flutter pub set.
 #[must_use]
 #[inline]
 pub fn flutter_pub_set(workspace: &Path, ecosystem: Ecosystem, manifests: &[String]) -> bool {
@@ -2034,11 +1785,6 @@ fn check_maven_hub(workspace: &Path, set: &ResolvedSet) -> Result<MavenHub, Depe
     Ok(MavenHub { lock, policy })
 }
 
-/// Check lock ready.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), DependencySetsError> {
     match set.ecosystem {
@@ -2185,11 +1931,6 @@ fn check_opam_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
     Ok(())
 }
 
-/// Npm backend.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn npm_backend(set: &ResolvedSet) -> Result<Option<NpmBackend>, AdoptError> {
     Ok([
@@ -2202,11 +1943,6 @@ pub fn npm_backend(set: &ResolvedSet) -> Result<Option<NpmBackend>, AdoptError> 
     .map(|(_, backend)| backend))
 }
 
-/// Hex backend.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn hex_backend(set: &ResolvedSet) -> Result<Option<HexBackend>, AdoptError> {
     Ok([
@@ -2257,11 +1993,6 @@ fn nearest_parent_pnpm_workspace(workspace: &Path, set: &ResolvedSet) -> Option<
     None
 }
 
-/// Npm ignore workspace.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn npm_ignore_workspace(workspace: &Path, set: &ResolvedSet) -> Result<bool, AdoptError> {
     Ok(set.ecosystem == Ecosystem::Npm

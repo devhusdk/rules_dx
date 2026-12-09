@@ -5,12 +5,10 @@ use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";
 
 const SKIPPED_OVERRIDES: [&str; 3] = ["local_path_override", "git_override", "archive_override"];
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,
@@ -67,11 +65,6 @@ pub fn outdated(
     found
 }
 
-/// Latest stable.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     newest(
@@ -80,11 +73,6 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
     )
 }
 
-/// Newest snapshot.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn newest_snapshot(
     module: &ModuleFile,

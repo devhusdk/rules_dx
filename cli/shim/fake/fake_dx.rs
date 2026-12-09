@@ -1,5 +1,3 @@
-//! Fake dx binary that echoes its shim name and arguments.
-
 use std::env;
 use std::ffi::OsStr;
 use std::io::{self, Read as _, Write as _};

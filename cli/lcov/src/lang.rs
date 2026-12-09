@@ -78,7 +78,6 @@ pub(crate) fn line_comment_syntax(path: &str) -> Option<LineComment> {
 }
 
 #[must_use]
-/// Is covered language.
 #[inline]
 pub fn is_covered_language(path: &str) -> bool {
     line_comment_syntax(path).is_some()

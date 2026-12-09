@@ -27,7 +27,6 @@ type OutcomeKey = (
 );
 
 #[derive(Debug, Default)]
-/// The streamed type.
 pub struct Streamed(BTreeSet<OutcomeKey>);
 
 impl Streamed {
@@ -37,7 +36,6 @@ impl Streamed {
 }
 
 #[derive(Debug)]
-/// The live tests type.
 pub struct LiveTests<'input> {
     bep: &'input Path,
     closed: bool,
@@ -84,7 +82,6 @@ impl<'input> LiveTests<'input> {
     }
 
     #[must_use]
-    /// New.
     #[inline]
     pub fn new(
         workspace: &'input Path,
@@ -112,7 +109,6 @@ impl<'input> LiveTests<'input> {
         }
     }
 
-    /// Poll.
     #[inline]
     pub fn poll(
         &mut self,
@@ -258,7 +254,6 @@ impl<'input> LiveTests<'input> {
     }
 
     #[must_use]
-    /// Streamed.
     #[inline]
     pub fn streamed(self) -> Streamed {
         self.streamed

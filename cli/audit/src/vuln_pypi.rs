@@ -56,7 +56,6 @@ pub(crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
 
 #[cfg(test)]
 #[must_use]
-/// Pypi in scope.
 #[inline]
 pub(crate) fn pypi_in_scope(scope: &str, version: &str) -> bool {
     pypi_assess(scope, version) == VersionScope::Affected

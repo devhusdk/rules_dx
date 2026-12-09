@@ -15,7 +15,6 @@ pub(crate) fn slot_settles_free(dir: &Path, count: usize) -> bool {
     settles_within(dir, count, SETTLE_LIMIT)
 }
 
-/// Whether the slot is taken; a launch told it runs under a slot is checked once, others may still be releasing.
 pub(crate) fn slot_busy(dir: &Path, count: usize, under_slot: bool) -> bool {
     let limit = if under_slot {
         Duration::ZERO

@@ -6,53 +6,34 @@ use std::os::unix::fs as unix_fs;
 use std::os::windows::fs as windows_fs;
 use std::path::Path;
 
-/// Entry kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
-    /// Directory.
     Directory,
-    /// File.
     File,
-    /// Link.
     Link,
-    /// Missing.
     Missing,
 }
 
-/// Link policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LinkPolicy {
-    /// Link or copy.
     LinkOrCopy,
-    /// Require link.
     RequireLink,
 }
 
-/// Mechanism.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mechanism {
-    /// Copied.
     Copied,
-    /// Linked.
     Linked,
 }
 
-/// Pointer kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PointerKind {
-    /// Directory.
     Directory,
-    /// File.
     File,
 }
 
-/// Classify.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn classify(path: &Path) -> io::Result<EntryKind> {
     match fs::symlink_metadata(path) {
@@ -64,11 +45,6 @@ pub fn classify(path: &Path) -> io::Result<EntryKind> {
     }
 }
 
-/// Materialize file.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn materialize_file(
     source: &Path,
@@ -78,11 +54,6 @@ pub fn materialize_file(
     materialize_file_with(source, destination, policy, &link_file)
 }
 
-/// Materialize file with.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn materialize_file_with(
     source: &Path,
@@ -136,11 +107,6 @@ pub fn materialize_file_with(
     Ok(Mechanism::Linked)
 }
 
-/// Remove managed.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn remove_managed(path: &Path) -> io::Result<()> {
     match classify(path)? {
@@ -186,11 +152,6 @@ fn link_file(target: &Path, link: &Path) -> io::Result<()> {
     }
 }
 
-/// Create pointer.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn create_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::Result<()> {
     #[cfg(windows)]
@@ -208,11 +169,6 @@ pub fn create_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::R
     }
 }
 
-/// Replace pointer.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn replace_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::Result<()> {
     let parent = pointer

@@ -14,7 +14,6 @@ use crate::git_changes::{
 };
 use crate::lock_hubs::{lock_of, manifest_of, state_of};
 
-/// Max file bytes.
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
 const LOCK_FILES: [&str; 10] = [
@@ -34,10 +33,8 @@ const REGISTRY_LOCKS: [&str; 6] = ["cargo", "uv", "npm", "go", "maven", "ruby"];
 
 const REGISTRY_STATES: [&str; 1] = ["composer"];
 
-/// Build output dirs.
 pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
 
-/// Ignore lines.
 pub const IGNORE_LINES: [&str; 10] = [
     "target/",
     "/bazel-*",
@@ -61,21 +58,15 @@ const SOURCE_MANIFESTS: [&str; 5] = [
 
 const REGISTRY_MANIFESTS: [&str; 4] = ["cargo", "npm", "go", "uv"];
 
-/// Build output finding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuildOutputFinding {
-    /// Path.
     pub path: String,
-    /// Reason.
     pub reason: String,
 }
 
-/// Scan report.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScanReport {
-    /// Committed skipped.
     pub committed_skipped: Option<String>,
-    /// Findings.
     pub findings: Vec<BuildOutputFinding>,
 }
 
@@ -271,11 +262,6 @@ fn classify_kinds(
     Ok(findings)
 }
 
-/// Classify.
-///
-/// # Errors
-///
-/// Returns an error when the config or manifests cannot be read.
 #[inline]
 pub fn classify(
     root: &Path,
@@ -328,11 +314,6 @@ fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxErro
         .collect())
 }
 
-/// Scan.
-///
-/// # Errors
-///
-/// Returns an error when git fails or a path is not UTF-8.
 #[inline]
 pub fn scan(root: &Path) -> Result<ScanReport, DxError> {
     scan_with(root, &|_| {})

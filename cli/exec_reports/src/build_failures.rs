@@ -94,13 +94,9 @@ impl fmt::Display for Described<'_> {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-/// The reported failures type.
 pub struct ReportedFailures {
-    /// The build stage field.
     pub build_stage: bool,
-    /// The compile only field.
     pub compile_only: bool,
-    /// The count field.
     pub count: usize,
 }
 
@@ -333,11 +329,6 @@ fn unavailable(
     }
 }
 
-/// Report build failures.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn report_build_failures(
     bep: &Path,
@@ -348,11 +339,6 @@ pub fn report_build_failures(
     report_own_build_failures(bep, &Foreign::default(), output, out, err)
 }
 
-/// Report own build failures.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn report_own_build_failures(
     bep: &Path,
@@ -364,14 +350,6 @@ pub fn report_own_build_failures(
     report_unseen(bep, foreign, output, (out, err), &mut BTreeSet::new())
 }
 
-/// Report the build failures that `printed` has not seen yet and record them there.
-///
-/// One command that builds several times, once per host, shares one `printed` set so a failure
-/// every build hits is reported once.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn report_unseen(
     bep: &Path,

@@ -7,27 +7,18 @@ use starlark_syntax::syntax::ast::{
 use crate::flow::names;
 use crate::parse_starlark;
 
-/// The `Kind` enum.
 enum Kind {
-    /// The `Bind` variant.
     Bind(Vec<(String, String)>),
-    /// The `Other` variant.
     Other,
-    /// The `Target` variant.
     Target(String),
 }
 
-/// The `Entry` struct.
 struct Entry {
-    /// The `key` field.
     key: String,
-    /// The `kind` field.
     kind: Kind,
-    /// The `reads` field.
     reads: BTreeSet<String>,
 }
 
-/// Names of the targets a BUILD edit touches, or `None` when it reaches the whole package.
 #[must_use]
 #[inline]
 pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
@@ -37,7 +28,6 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
         entries.iter().map(|entry| entry.key.clone()).collect()
     };
     let (old_keys, new_keys) = (keys(&old_entries), keys(&new_entries));
-    // Macros reading native.existing_rules() see every earlier target, so any change to the target list widens.
     if declared(&old_entries) != declared(&new_entries) {
         return None;
     }
@@ -89,7 +79,6 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
     }
 }
 
-/// The `declared` function.
 fn declared(entries: &[Entry]) -> Vec<&str> {
     entries
         .iter()
@@ -100,7 +89,6 @@ fn declared(entries: &[Entry]) -> Vec<&str> {
         .collect()
 }
 
-/// The `only_glob_and_select_calls` function.
 fn only_glob_and_select_calls(expr: &AstExpr) -> bool {
     if let ExprP::Call(ref callee, _) = expr.node {
         let known = matches!(
@@ -116,7 +104,6 @@ fn only_glob_and_select_calls(expr: &AstExpr) -> bool {
     clean
 }
 
-/// The `bindings` function.
 fn bindings(entries: &[Entry]) -> BTreeMap<&str, Vec<&str>> {
     let mut out: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for entry in entries {
@@ -130,7 +117,6 @@ fn bindings(entries: &[Entry]) -> BTreeMap<&str, Vec<&str>> {
     out
 }
 
-/// The `entries` function.
 fn entries(source: &str) -> Option<Vec<Entry>> {
     let module = parse_starlark(source).ok()?;
     let mut out = Vec::new();
@@ -138,7 +124,6 @@ fn entries(source: &str) -> Option<Vec<Entry>> {
     Some(out)
 }
 
-/// The `flatten` function.
 fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
     if let StmtP::Statements(ref statements) = statement.node {
         for inner in statements {
@@ -179,7 +164,6 @@ fn flatten(statement: &AstStmt, out: &mut Vec<Entry>) {
     });
 }
 
-/// The `target_name` function.
 fn target_name(expr: &AstExpr) -> Option<String> {
     let ExprP::Call(_, ref args) = expr.node else {
         return None;

@@ -4,13 +4,10 @@ use std::sync::LazyLock;
 use core::iter;
 use serde::{Deserialize, Serialize};
 
-/// BOM FORMAT.
 pub const BOM_FORMAT: &str = "CycloneDX";
 
-/// SPEC VERSION.
 pub const SPEC_VERSION: &str = "1.6";
 
-/// ROOT REF.
 pub const ROOT_REF: &str = "root";
 
 static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
@@ -19,112 +16,74 @@ static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
         .unwrap_or_default()
 });
 
-/// `CdxLicense`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxLicense {
-    /// Id.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
 }
 
-/// `CdxLicenseChoice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CdxLicenseChoice {
-    /// Expression.
-    Expression {
-        /// License expression.
-        expression: String,
-    },
-    /// License.
-    License {
-        /// License entry.
-        license: CdxLicense,
-    },
+    Expression { expression: String },
+    License { license: CdxLicense },
 }
 
-/// `CdxComponent`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxComponent {
-    /// Bom ref.
     #[serde(rename = "bom-ref")]
     pub bom_ref: String,
-    /// Kind.
     #[serde(rename = "type")]
     pub kind: String,
-    /// Licenses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub licenses: Vec<CdxLicenseChoice>,
-    /// Name.
     pub name: String,
-    /// Purl.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub purl: String,
-    /// Version.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
 }
 
-/// `CdxTool`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTool {
-    /// Kind.
     #[serde(rename = "type")]
     pub kind: String,
-    /// Name.
     pub name: String,
 }
 
-/// `CdxTools`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTools {
-    /// Components.
     pub components: Vec<CdxTool>,
 }
 
-/// `CdxMetadata`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxMetadata {
-    /// Component.
     pub component: CdxComponent,
-    /// Timestamp.
     pub timestamp: String,
-    /// Tools.
     pub tools: CdxTools,
 }
 
-/// `CdxDependency`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxDependency {
-    /// Depends on.
     #[serde(rename = "dependsOn", default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
-    /// Reference.
     #[serde(rename = "ref")]
     pub reference: String,
 }
 
-/// `CycloneDxDocument`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CycloneDxDocument {
-    /// Bom format.
     #[serde(rename = "bomFormat")]
     pub bom_format: String,
-    /// Components.
     pub components: Vec<CdxComponent>,
-    /// Dependencies.
     pub dependencies: Vec<CdxDependency>,
-    /// Metadata.
     pub metadata: CdxMetadata,
-    /// Spec version.
     #[serde(rename = "specVersion")]
     pub spec_version: String,
-    /// Version.
     pub version: u32,
 }
 
 impl CycloneDxDocument {
-    /// Add library.
     #[inline]
     pub fn add_library(&mut self, component: CdxComponent) {
         let root = &self.metadata.component.bom_ref;
@@ -155,7 +114,6 @@ impl CycloneDxDocument {
         self.components.push(component);
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub fn new(root_name: &str, timestamp: &str, tool: &str) -> Self {
@@ -189,7 +147,6 @@ struct SpdxEnum {
     ids: BTreeSet<String>,
 }
 
-/// License choices.
 #[must_use]
 #[inline]
 pub fn license_choices(expression: &str) -> Vec<CdxLicenseChoice> {
@@ -211,7 +168,6 @@ pub fn license_choices(expression: &str) -> Vec<CdxLicenseChoice> {
     }
 }
 
-/// Reference errors.
 #[must_use]
 #[inline]
 pub fn reference_errors(document: &CycloneDxDocument) -> Vec<String> {

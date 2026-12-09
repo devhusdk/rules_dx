@@ -1,61 +1,28 @@
-//! The semver crate.
-
 use core::cmp::Ordering;
 use core::iter;
 use core::str::FromStr;
 
 #[derive(Debug, thiserror::Error)]
-/// The version error.
 pub enum VersionError {
     #[error("invalid version {text:?}: it does not start with a number")]
-    /// The no number.
-    NoNumber {
-        /// Text concerned.
-        text: String,
-    },
+    NoNumber { text: String },
     #[error("invalid version {text:?}: {part:?} after a dot is not a number")]
-    /// The not number.
-    NotNumber {
-        /// Text concerned.
-        text: String,
-        /// Part of the version concerned.
-        part: String,
-    },
+    NotNumber { text: String, part: String },
     #[error("invalid version {text:?}: it ends in a separator")]
-    /// The separator.
-    Separator {
-        /// Text concerned.
-        text: String,
-    },
+    Separator { text: String },
     #[error("invalid version {text:?}: {source}")]
-    /// The suffix case.
     Suffix {
-        /// The text.
         text: String,
         #[source]
-        /// The source.
         source: semver::Error,
     },
     #[error("invalid version {text:?}: {part:?} is too large")]
-    /// The too large.
-    TooLarge {
-        /// Text concerned.
-        text: String,
-        /// Part of the version concerned.
-        part: String,
-    },
+    TooLarge { text: String, part: String },
     #[error("invalid version {text:?}: {part:?} is a wildcard, not a version")]
-    /// The wildcard.
-    Wildcard {
-        /// Text concerned.
-        text: String,
-        /// Part of the version concerned.
-        part: String,
-    },
+    Wildcard { text: String, part: String },
 }
 
 #[derive(Debug, Clone)]
-/// The version.
 pub struct Version {
     core: semver::Version,
     extra: Vec<u64>,
@@ -64,28 +31,24 @@ pub struct Version {
 
 impl Version {
     #[must_use]
-    /// Implements build.
     #[inline]
     pub fn build(&self) -> &str {
         self.core.build.as_str()
     }
 
     #[must_use]
-    /// Implements is prerelease.
     #[inline]
     pub fn is_prerelease(&self) -> bool {
         !self.core.pre.is_empty()
     }
 
     #[must_use]
-    /// Implements major.
     #[inline]
     pub const fn major(&self) -> u64 {
         self.core.major
     }
 
     #[must_use]
-    /// Implements minor.
     #[inline]
     pub const fn minor(&self) -> u64 {
         self.core.minor
@@ -98,11 +61,6 @@ impl Version {
             .chain(iter::repeat(0))
     }
 
-    /// Implements parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, VersionError> {
         let trimmed = text.trim();
@@ -176,28 +134,24 @@ impl Version {
     }
 
     #[must_use]
-    /// Implements parts.
     #[inline]
     pub const fn parts(&self) -> usize {
         self.parts
     }
 
     #[must_use]
-    /// Implements patch.
     #[inline]
     pub const fn patch(&self) -> u64 {
         self.core.patch
     }
 
     #[must_use]
-    /// Implements prerelease.
     #[inline]
     pub fn prerelease(&self) -> &str {
         self.core.pre.as_str()
     }
 
     #[must_use]
-    /// Implements same prefix.
     #[inline]
     pub fn same_prefix(&self, other: &Self, count: usize) -> bool {
         self.numbers()

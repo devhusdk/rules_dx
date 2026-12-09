@@ -1,4 +1,3 @@
-//! Builds the documentation of a workspace.
 mod docs_index;
 
 use docs_index::{CODE_INDEX_FAILED, build_index, built_shards, execution_root};
@@ -19,26 +18,13 @@ const DOCS_DEFAULT_PORT: u16 = 8000;
 
 const DOCS_DEFAULT_HOST: &str = "127.0.0.1";
 
-/// CODE SERVE FAILED.
 pub const CODE_SERVE_FAILED: &str = "serve_failed";
 
-/// `PreviewServer`.
 pub trait PreviewServer {
-    /// Bind.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>>;
 }
 
-/// `RunningPreview`.
 pub trait RunningPreview {
-    /// Run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn run(self: Box<Self>) -> io::Result<()>;
 }
 
@@ -128,14 +114,12 @@ fn serve_tree(
     Ok(dir.clone())
 }
 
-/// Execute docs.
 #[inline]
 #[must_use]
 pub fn execute_docs(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_docs_with(invocation, env, &StdPreview)
 }
 
-/// Execute docs with.
 #[inline]
 pub fn execute_docs_with(
     invocation: &Invocation,

@@ -6,10 +6,8 @@ use super::{
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://rubygems.org";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,
@@ -45,11 +43,6 @@ pub fn outdated(
     found
 }
 
-/// Latest stable.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/api/v1/versions/{name}.json"))?;

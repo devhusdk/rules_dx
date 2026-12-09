@@ -1,5 +1,3 @@
-//! Runs dx-bench tests and compares their results with a baseline.
-
 use core::iter;
 use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
@@ -399,7 +397,6 @@ fn write_last(workspace: &Path, document: &Value) -> io::Result<()> {
     dx_atomic_fs::write_atomic(&dir.join("last.json"), text.as_bytes())
 }
 
-/// Runs the bench workflow and returns the exit code.
 #[inline]
 #[must_use]
 pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {

@@ -1,5 +1,3 @@
-//! Ecosystems.
-
 extern crate alloc;
 
 use core::cmp::Ordering;
@@ -9,121 +7,68 @@ use std::sync::OnceLock;
 
 const LANGUAGES: &str = include_str!("../languages.json");
 
-/// Supported ecosystems.
 pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep";
 
 const TABLE: &str = include_str!("../ecosystems.json");
 
-/// Ecosystem.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ecosystem {
-    /// Ansible.
     Ansible,
-    /// Bazel.
     Bazel,
-    /// Bicep.
     Bicep,
-    /// Cabal.
     Cabal,
-    /// Cargo.
     Cargo,
-    /// Composer.
     Composer,
-    /// Cpan.
     Cpan,
-    /// Dub.
     Dub,
-    /// Fpm.
     Fpm,
-    /// Go.
     Go,
-    /// Hex.
     Hex,
-    /// Julia.
     Julia,
-    /// Lua rocks.
     LuaRocks,
-    /// Maven.
     Maven,
-    /// Npm.
     Npm,
-    /// Nuget.
     Nuget,
-    /// Opam.
     Opam,
-    /// Power shell.
     PowerShell,
-    /// Pub.
     Pub,
-    /// Ruby.
     Ruby,
-    /// Swift pm.
     SwiftPm,
-    /// Uv.
     Uv,
-    /// Zig.
     Zig,
 }
 
-/// Language.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
-    /// Ansible.
     Ansible,
-    /// Cc.
     Cc,
-    /// Csharp.
     Csharp,
-    /// Dart.
     Dart,
-    /// D.
     #[serde(rename = "d")]
     Dlang,
-    /// Elixir.
     Elixir,
-    /// Erlang.
     Erlang,
-    /// Fortran.
     Fortran,
-    /// Fsharp.
     Fsharp,
-    /// Go.
     Go,
-    /// Haskell.
     Haskell,
-    /// Java.
     Java,
-    /// Js.
     Js,
-    /// Julia.
     Julia,
-    /// Kotlin.
     Kotlin,
-    /// Lua.
     Lua,
-    /// Ocaml.
     Ocaml,
-    /// Perl.
     Perl,
-    /// Php.
     Php,
-    /// Powershell.
     Powershell,
-    /// Python.
     Python,
-    /// Ruby.
     Ruby,
-    /// Rust.
     Rust,
-    /// Scala.
     Scala,
-    /// Swift.
     Swift,
-    /// Ts.
     Ts,
-    /// Zig.
     Zig,
 }
 
@@ -177,7 +122,6 @@ struct Table {
 }
 
 impl Language {
-    /// All.
     pub const ALL: [Self; 27] = [
         Self::Rust,
         Self::Python,
@@ -208,28 +152,24 @@ impl Language {
         Self::Ansible,
     ];
 
-    /// Directory.
     #[must_use]
     #[inline]
     pub fn directory(self) -> &'static str {
         self.row().map_or("", |row| row.name.as_str())
     }
 
-    /// Ecosystems.
     #[must_use]
     #[inline]
     pub fn ecosystems(self) -> &'static [Ecosystem] {
         self.row().map_or(&[], |row| row.ecosystems.as_slice())
     }
 
-    /// Name.
     #[must_use]
     #[inline]
     pub fn name(self) -> &'static str {
         self.row().map_or("", |row| row.depcheck.as_str())
     }
 
-    /// Of ecosystem.
     #[must_use]
     #[inline]
     pub fn of_ecosystem(ecosystem: Ecosystem, prefer: Option<Self>) -> Option<Self> {
@@ -245,7 +185,6 @@ impl Language {
             .id
     }
 
-    /// Parse.
     #[must_use]
     #[inline]
     pub fn parse(text: &str) -> Option<Self> {
@@ -256,7 +195,6 @@ impl Language {
         language_rows().iter().find(|row| row.id == Some(self))
     }
 
-    /// Uses semver grammar.
     #[must_use]
     #[inline]
     pub fn uses_semver_grammar(self) -> bool {
@@ -328,7 +266,6 @@ impl PartialOrd for Ecosystem {
 }
 
 impl Ecosystem {
-    /// All.
     pub const ALL: [Self; 23] = [
         Self::Uv,
         Self::Npm,
@@ -355,21 +292,18 @@ impl Ecosystem {
         Self::Bicep,
     ];
 
-    /// Advisory family.
     #[must_use]
     #[inline]
     pub fn advisory_family(self) -> Option<&'static str> {
         self.row()?.advisory_family.as_deref()
     }
 
-    /// Alt manifests.
     #[must_use]
     #[inline]
     pub fn alt_manifests(self) -> &'static [String] {
         self.row().map_or(&[], |row| row.alt_manifests.as_slice())
     }
 
-    /// Check backend.
     #[must_use]
     #[inline]
     pub fn check_backend(self) -> &'static str {
@@ -377,49 +311,42 @@ impl Ecosystem {
             .map_or("pinned", |row| row.check_backend.as_str())
     }
 
-    /// Graph only.
     #[must_use]
     #[inline]
     pub fn graph_only(self) -> bool {
         self.row().is_some_and(|row| row.graph_only)
     }
 
-    /// License audit.
     #[must_use]
     #[inline]
     pub fn license_audit(self) -> bool {
         self.row().is_some_and(|row| row.license_audit)
     }
 
-    /// Lock required.
     #[must_use]
     #[inline]
     pub fn lock_required(self) -> bool {
         self.row().is_some_and(|row| row.lock_required)
     }
 
-    /// Lockfile.
     #[must_use]
     #[inline]
     pub fn lockfile(self) -> &'static str {
         self.lockfiles().first().map_or("", String::as_str)
     }
 
-    /// Lockfiles.
     #[must_use]
     #[inline]
     pub fn lockfiles(self) -> &'static [String] {
         self.row().map_or(&[], |row| row.locks.as_slice())
     }
 
-    /// Manifest name.
     #[must_use]
     #[inline]
     pub fn manifest_name(self) -> &'static str {
         self.row().map_or("", |row| row.manifest.as_str())
     }
 
-    /// Name.
     #[must_use]
     #[inline]
     pub fn name(self) -> &'static str {
@@ -433,28 +360,24 @@ impl Ecosystem {
         }
     }
 
-    /// Osv source.
     #[must_use]
     #[inline]
     pub fn osv_source(self) -> Option<&'static str> {
         self.row()?.osv_source.as_deref()
     }
 
-    /// Parse.
     #[must_use]
     #[inline]
     pub fn parse(text: &str) -> Option<Self> {
         rows().iter().find(|row| row.name == text)?.id
     }
 
-    /// Plan backend.
     #[must_use]
     #[inline]
     pub fn plan_backend(self) -> &'static str {
         self.row().map_or("pinned", |row| row.plan_backend.as_str())
     }
 
-    /// Position in `ALL`, which fixes the order users see.
     fn rank(self) -> usize {
         Self::ALL
             .iter()
@@ -462,7 +385,6 @@ impl Ecosystem {
             .unwrap_or(usize::MAX)
     }
 
-    /// Registry names.
     #[inline]
     pub fn registry_names(self) -> Vec<&'static str> {
         let hub = dx_families::hub(self.name());
@@ -482,28 +404,24 @@ impl Ecosystem {
         rows().iter().find(|row| row.id == Some(self))
     }
 
-    /// Shared manifest.
     #[must_use]
     #[inline]
     pub fn shared_manifest(self) -> bool {
         self.row().is_some_and(|row| row.shared_manifest)
     }
 
-    /// Supported audit.
     #[must_use]
     #[inline]
     pub fn supported_audit(self) -> &'static str {
         self.operation(|row| row.audit, "audit")
     }
 
-    /// Supported check.
     #[must_use]
     #[inline]
     pub fn supported_check(self) -> &'static str {
         self.operation(|row| row.check, "check")
     }
 
-    /// Supported operations.
     #[must_use]
     #[inline]
     pub fn supported_operations(self) -> String {
@@ -519,14 +437,12 @@ impl Ecosystem {
         }
     }
 
-    /// Supported update.
     #[must_use]
     #[inline]
     pub fn supported_update(self) -> &'static str {
         self.operation(|row| row.update, "update")
     }
 
-    /// Uses repository.
     #[must_use]
     #[inline]
     pub fn uses_repository(self) -> bool {
@@ -534,7 +450,6 @@ impl Ecosystem {
     }
 }
 
-/// Advisory family named.
 #[must_use]
 #[inline]
 pub fn advisory_family_named(family: &str) -> Option<&'static str> {
@@ -550,7 +465,6 @@ fn language_rows() -> &'static [LanguageRow] {
     LANGUAGES_TABLE.get_or_init(|| parse_language_rows(LANGUAGES).unwrap_or_default())
 }
 
-/// Osv source of family.
 #[must_use]
 #[inline]
 pub fn osv_source_of_family(family: &str) -> Option<&'static str> {
@@ -588,7 +502,6 @@ fn parse_rows(text: &str) -> Result<Vec<Row>, serde_json::Error> {
     Ok(rows)
 }
 
-/// Pep503 name.
 #[must_use]
 #[inline]
 pub fn pep503_name(raw: &str) -> String {

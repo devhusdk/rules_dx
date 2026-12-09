@@ -2,26 +2,19 @@ use std::path::PathBuf;
 
 use super::host::{Host, Server, same_path};
 
-/// The `BUDGET_SECS` constant.
 pub const BUDGET_SECS: u64 = 20;
 
-/// The `Keep` struct.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Keep {
-    /// The `roots` field.
     pub roots: Vec<PathBuf>,
-    /// The `workspaces` field.
     pub workspaces: Vec<PathBuf>,
 }
 
-/// The `Reaped` struct.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Reaped {
-    /// The `bytes` field.
     pub bytes: u64,
-    /// The `servers` field.
     pub servers: usize,
 }
 
@@ -41,7 +34,6 @@ impl Keep {
                 .any(|keep| same_path(workspace, keep))
     }
 
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(roots: Vec<PathBuf>, workspaces: Vec<PathBuf>) -> Self {
@@ -49,7 +41,6 @@ impl Keep {
     }
 }
 
-/// The `reap_idle` function.
 #[inline]
 pub fn idle(host: &dyn Host, keep: &Keep, target: u64, min_idle: u64) -> Reaped {
     let start = host.now();

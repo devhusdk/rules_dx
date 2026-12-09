@@ -23,20 +23,11 @@ const FD_SLACK: usize = 16;
 
 const PID_SLACK: usize = 64;
 
-/// Why the kernel did not report a process's paths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Unread {
-    /// The process belongs to another user, with this effective user and group id.
-    Foreign {
-        /// The effective group id.
-        gid: u32,
-        /// The effective user id.
-        uid: u32,
-    },
-    /// The process exited.
+    Foreign { gid: u32, uid: u32 },
     Gone,
-    /// Any other failure, so the caller cannot tell what the process holds.
     Unknown,
 }
 
@@ -68,7 +59,6 @@ fn sysctl_into(mib: &mut [libc::c_int], buffer: &mut [u8]) -> Option<usize> {
     (rc == 0).then_some(len)
 }
 
-/// The `start_timeval` function.
 #[must_use]
 #[inline]
 pub fn start_timeval(pid: libc::pid_t) -> Option<(i64, i64)> {
@@ -83,7 +73,6 @@ pub fn start_timeval(pid: libc::pid_t) -> Option<(i64, i64)> {
     (secs != 0 || micros != 0).then_some((secs, micros))
 }
 
-/// The `zombie` function.
 #[must_use]
 #[inline]
 pub fn zombie(pid: u32) -> bool {
@@ -98,7 +87,6 @@ pub fn zombie(pid: u32) -> bool {
             .is_some_and(|&stat| u32::from(stat) == libc::SZOMB)
 }
 
-/// Every process id, or `None` when the kernel will not list them.
 #[must_use]
 #[inline]
 pub fn all_pids() -> Option<Vec<i32>> {
@@ -117,7 +105,6 @@ pub fn all_pids() -> Option<Vec<i32>> {
     Some(pids)
 }
 
-/// The `procargs` function.
 #[must_use]
 #[inline]
 pub fn procargs(pid: i32) -> Option<Vec<u8>> {
@@ -148,14 +135,12 @@ fn sysctl_named<const N: usize>(name: &CStr) -> Option<[u8; N]> {
     (rc == 0 && len == N).then_some(value)
 }
 
-/// The `sysctl_i32` function.
 #[must_use]
 #[inline]
 pub fn sysctl_i32(name: &CStr) -> Option<i32> {
     sysctl_named(name).map(i32::from_ne_bytes)
 }
 
-/// The `memsize` function.
 #[must_use]
 #[inline]
 pub fn memsize() -> Option<u64> {
@@ -215,7 +200,6 @@ fn unread(pid: libc::pid_t, code: i32) -> Unread {
     }
 }
 
-/// The `parent_and_name` function.
 #[must_use]
 #[inline]
 pub fn parent_and_name(pid: libc::pid_t) -> Option<(u32, String)> {
@@ -328,11 +312,6 @@ fn fd_path(pid: libc::pid_t, fd: libc::c_int) -> Result<Option<PathBuf>, Unread>
     Ok(vnode_path(&record.pvip.vip_path))
 }
 
-/// The working directory and the open files of a process, or why the kernel did not report them.
-///
-/// # Errors
-///
-/// [`Unread`] when the process exited, belongs to another user, or could not be read.
 #[inline]
 pub fn open_paths(pid: libc::pid_t) -> Result<Vec<PathBuf>, Unread> {
     let vnode = u32::try_from(libc::PROX_FDTYPE_VNODE)

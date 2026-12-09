@@ -1,5 +1,3 @@
-//! Dependency parsing for the php ecosystem.
-
 use alloc::collections::BTreeMap;
 use serde_json::Value;
 use std::fs;
@@ -9,11 +7,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::{normalize_lower, put};
 
-/// Parses the php manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_php_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -52,11 +45,6 @@ pub fn parse_php_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
     Ok(deps)
 }
 
-/// Parses the php lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_php_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;

@@ -27,7 +27,6 @@ pub(crate) const DEVCONTAINER_JSON: &str = concat!(
     "}\n",
 );
 
-/// Manual GitHub settings printed after init.
 pub const GITHUB_SETTINGS_NOTES: [&str; 5] = [
     "next: in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
     "next: set the Actions variable DX_REMOTE_CACHE to your remote cache URL",
@@ -112,7 +111,6 @@ pub(crate) const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
 
 pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
 
-/// Commit the consumer workflow is pinned to.
 pub const CONSUMER_WORKFLOW_PIN: &str = "bc34dc821bd34f237c54ec29b4ef85b0e5c2f800";
 
 pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
@@ -149,75 +147,48 @@ const TOOL_SETTINGS: [&[&str]; 9] = [
 
 const ROOT_BUILD: &str = "BUILD.bazel";
 
-/// How a scaffold file is written and refreshed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileKind {
-    /// Lines merged into `.bazelignore`.
     Bazelignore,
-    /// CI file whose workflow pin is refreshed.
     CiPin(&'static str),
-    /// Devcontainer file whose image and feature pins are refreshed.
     DevcontainerPins,
-    /// File regenerated on every refresh.
     Generated,
-    /// GitLab CI file whose template pin is refreshed.
     GitlabPin,
-    /// VS Code settings merged key by key.
     VscodeKeys,
-    /// VS Code recommendations merged as a list.
     VscodeRecommendations,
-    /// File written once and then left to the user.
     WriteOnce,
 }
 
-/// One file the scaffold writes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScaffoldFile {
-    /// File text.
     pub content: String,
-    /// How the file is written and refreshed.
     pub kind: FileKind,
-    /// Path relative to the repo root.
     pub path: String,
 }
 
-/// The CI system a repo uses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CiProvider {
-    /// GitHub Actions.
     Github,
-    /// GitLab CI.
     Gitlab,
-    /// No CI file.
     None,
 }
 
-/// Editor tool config files found at the repo root.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorTools {
-    /// Biome config file name, or empty.
     pub(crate) biome_config: String,
-    /// `ESLint` config file name, or empty.
     pub(crate) eslint_config: String,
-    /// Ruff config file name, or empty.
     pub(crate) ruff_config: String,
-    /// Tool ids the repo selects, or all when unset.
     pub(crate) selected: Option<BTreeSet<String>>,
-    /// Stylelint config file name, or empty.
     pub(crate) stylelint_config: String,
 }
 
-/// Paths a scaffold run wrote or refused.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Applied {
-    /// Paths left alone because they already exist.
     pub refused: Vec<String>,
-    /// Paths written.
     pub wrote: Vec<String>,
 }
 
 impl CiProvider {
-    /// Picks the CI system from the files and git remote.
     #[must_use]
     #[inline]
     pub fn detect(root: &Path) -> Self {
@@ -241,10 +212,6 @@ impl CiProvider {
 }
 
 impl EditorTools {
-    /// Reads the tool config files and selected tools at the root.
-    ///
-    /// # Errors
-    /// Returns an error when the config cannot be loaded.
     #[inline]
     pub(crate) fn detect(root: &Path) -> Result<Self, AdoptError> {
         let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
@@ -325,7 +292,6 @@ fn render_editor_recommendations(extensions: &BTreeSet<String>, tools: &EditorTo
     format!("{}\n", json!({ "recommendations": ids }))
 }
 
-/// Renders the `bazel_dep` line for `rules_dx`.
 #[must_use]
 #[inline]
 pub fn render_consumer_module_setup() -> String {
@@ -405,7 +371,6 @@ fn is_plain_branch(name: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '/'))
 }
 
-/// Renders the consumer CI caller for the default branch.
 #[must_use]
 #[inline]
 pub fn render_consumer_caller() -> String {
@@ -421,7 +386,6 @@ pub(crate) fn render_consumer_caller_for(branch: &str) -> String {
     with_header(Ownership::Pin, ".github/workflows/ci.yml", &body)
 }
 
-/// Renders the GitLab CI file.
 #[must_use]
 #[inline]
 pub fn render_gitlab_caller() -> String {
@@ -747,7 +711,6 @@ fn feature_base(feature: &str) -> &str {
     }
 }
 
-/// Tells whether `.bazelignore` already lists the local state.
 #[inline]
 pub fn bazelignore_covers_dx(text: &str) -> bool {
     text.lines()
@@ -758,10 +721,6 @@ pub fn bazelignore_covers_dx(text: &str) -> bool {
         .any(|line| line == state::DX_DIR || line == state::LOCAL_DIR)
 }
 
-/// Plans the init files for a module.
-///
-/// # Errors
-/// Returns an error when a file cannot be planned.
 #[inline]
 pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptError> {
     plan_init_files_full(
@@ -773,10 +732,6 @@ pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptErro
     )
 }
 
-/// Plans the init files for a module and root.
-///
-/// # Errors
-/// Returns an error when a file cannot be planned.
 #[inline]
 pub fn plan_init_files_at(
     root: &Path,
@@ -926,10 +881,6 @@ fn ensure_physically_within(root: &Path, relative: &str) -> Result<(), AdoptErro
     }
 }
 
-/// Checks that scaffold paths stay inside the root.
-///
-/// # Errors
-/// Returns an error when a path leaves the root.
 #[inline]
 pub fn preflight_destinations(root: &Path, relatives: &[&str]) -> Result<(), AdoptError> {
     for relative in relatives {
@@ -954,10 +905,6 @@ pub fn preflight_destinations(root: &Path, relatives: &[&str]) -> Result<(), Ado
     Ok(())
 }
 
-/// Writes the scaffold files that do not exist yet.
-///
-/// # Errors
-/// Returns an error when a file cannot be written.
 #[inline]
 pub fn apply_scaffold(
     root: &Path,
@@ -967,10 +914,6 @@ pub fn apply_scaffold(
     apply_files(root, files, applied, true)
 }
 
-/// Rewrites the pins in existing scaffold files.
-///
-/// # Errors
-/// Returns an error when a file cannot be refreshed.
 #[inline]
 pub fn refresh_scaffold(
     root: &Path,
@@ -980,10 +923,6 @@ pub fn refresh_scaffold(
     apply_files(root, files, applied, false)
 }
 
-/// Tells whether an owned file differs from its generated text.
-///
-/// # Errors
-/// Returns an error when a file cannot be read.
 #[inline]
 pub fn owned_file_drift(root: &Path, file: &ScaffoldFile) -> Result<bool, DxError> {
     if file.kind == FileKind::WriteOnce {

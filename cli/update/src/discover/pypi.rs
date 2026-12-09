@@ -7,10 +7,8 @@ use pep440_rs::{Version, VersionSpecifiers};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item};
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,
@@ -94,11 +92,6 @@ pub fn outdated(
     found
 }
 
-/// Latest stable.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}/json"))?;
@@ -150,11 +143,6 @@ fn repo(body: &str) -> Option<String> {
         .find_map(super::github_repo)
 }
 
-/// Yanked releases.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
     let doc: Value =

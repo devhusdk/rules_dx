@@ -21,61 +21,35 @@ pub(crate) const FAILURE_WRITE_MISMATCH: &str = "write_mismatch";
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-/// The finalize error enum.
 pub enum FinalizeError {
     #[error("check run cannot be finalized: gazelle did not complete successfully")]
-    /// The incomplete check variant.
     IncompleteCheck,
     #[error("invalid generation manifest: {0}")]
-    /// The invalid variant.
-    Invalid(
-        /// The invalid value.
-        #[from]
-        generation_result::Error,
-    ),
+    Invalid(#[from] generation_result::Error),
     #[error("malformed intended manifest: {0}")]
-    /// The malformed variant.
-    Malformed(
-        /// The malformed value.
-        String,
-    ),
+    Malformed(String),
 }
 
-/// The finalize input type.
 #[derive(Debug)]
 pub struct FinalizeInput<'a> {
-    /// The bazel code.
     pub bazel_code: i32,
-    /// The check.
     pub check: bool,
-    /// The intended json.
     pub intended_json: &'a [u8],
-    /// The patch written.
     pub patch_written: bool,
-    /// The workspace.
     pub workspace: &'a Path,
 }
 
 #[derive(Debug)]
 #[non_exhaustive]
-/// The finalized type.
 pub struct Finalized {
-    /// The gazelle.
     pub gazelle: GazelleStatus,
-    /// The manifest.
     pub manifest: GenerationManifest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The gazelle status enum.
 pub enum GazelleStatus {
-    /// The completed variant.
     Completed,
-    /// The failed variant.
-    Failed(
-        /// The failed value.
-        i32,
-    ),
+    Failed(i32),
 }
 
 #[derive(Deserialize)]
@@ -174,7 +148,6 @@ struct IntendedScope {
     value: String,
 }
 
-/// Apply within.
 #[inline]
 pub fn apply_within(manifest: &mut GenerationManifest, workspace: &Path, writable: &[String]) {
     for file in &mut manifest.files {
@@ -241,7 +214,6 @@ fn default_outcome(workspace: &Path, path: &str, intended: &[u8]) -> (i32, Strin
     }
 }
 
-/// Finalize.
 #[inline]
 pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
     let payload: IntendedPayload = serde_json::from_slice(input.intended_json)

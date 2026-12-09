@@ -7,100 +7,66 @@ use serde_json::Value;
 
 use crate::Error;
 
-/// Schema.
 pub const SCHEMA: u32 = 1;
 
-/// Archive.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Archive {
-    /// Kind.
     #[serde(default, rename = "type", skip_serializing_if = "String::is_empty")]
     pub kind: String,
-    /// Platform.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub platform: String,
-    /// Sha256.
     #[serde(default)]
     pub sha256: String,
-    /// Strip prefix.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub strip_prefix: String,
-    /// Urls.
     pub urls: Vec<String>,
 }
 
-/// Lock.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lock {
-    /// Ecosystem.
     pub ecosystem: String,
-    /// Groups.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub groups: BTreeMap<String, Vec<Package>>,
-    /// Inputs.
     pub inputs: BTreeMap<String, String>,
-    /// Packages.
     pub packages: Vec<Package>,
-    /// Schema.
     pub schema: u32,
 }
 
-/// Package.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
-    /// Archives.
     pub archives: Vec<Archive>,
-    /// Deps.
     #[serde(default)]
     pub deps: Vec<String>,
-    /// Dev.
     #[serde(default, skip_serializing_if = "is_false")]
     pub dev: bool,
-    /// Extra.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, Value>,
-    /// Name.
     pub name: String,
-    /// Provides.
     #[serde(default)]
     pub provides: Vec<String>,
-    /// Version.
     pub version: String,
 }
 
-/// Resolution.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Resolution {
-    /// Groups.
     #[serde(default)]
     pub groups: BTreeMap<String, Vec<Package>>,
-    /// Packages.
     pub packages: Vec<Package>,
 }
 
 impl Resolution {
-    /// From json.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
         serde_json::from_slice(bytes).map_err(|error| Error::new(format!("resolution: {error}")))
     }
 }
 
 impl Lock {
-    /// From json.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn from_json(text: &str) -> Result<Self, Error> {
         let lock: Self =
             serde_json::from_str(text).map_err(|error| Error::new(error.to_string()))?;
@@ -112,7 +78,6 @@ impl Lock {
         }
     }
 
-    /// Normalize.
     #[inline]
     pub fn normalize(&mut self) {
         normalize(&mut self.packages);
@@ -121,7 +86,6 @@ impl Lock {
         }
     }
 
-    /// Problems.
     #[must_use]
     #[inline]
     pub fn problems(&self) -> Vec<String> {
@@ -151,7 +115,6 @@ impl Lock {
         problems
     }
 
-    /// Shape problems.
     #[must_use]
     #[inline]
     pub fn shape_problems(&self) -> Vec<String> {
@@ -174,7 +137,6 @@ impl Lock {
         problems
     }
 
-    /// To bytes.
     #[must_use]
     #[inline]
     pub fn to_bytes(&self) -> String {
@@ -193,7 +155,6 @@ const fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// Is sha256.
 #[must_use]
 #[inline]
 pub fn is_sha256(text: &str) -> bool {

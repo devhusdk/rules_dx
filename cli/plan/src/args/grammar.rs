@@ -130,24 +130,21 @@ macro_rules! command_args {
     }
 }
 
-/// Agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Agent {
-    /// Claude.
+    #[value(help = "Claude")]
     Claude,
-    /// Codex.
+    #[value(help = "Codex")]
     Codex,
-    /// Copilot.
+    #[value(help = "Copilot")]
     Copilot,
-    /// Gemini.
+    #[value(help = "Gemini")]
     Gemini,
 }
 
 impl Agent {
-    /// All.
     pub const ALL: [Self; 4] = [Self::Claude, Self::Codex, Self::Gemini, Self::Copilot];
 
-    /// Name.
     #[must_use]
     #[inline]
     pub const fn name(self) -> &'static str {
@@ -160,14 +157,13 @@ impl Agent {
     }
 }
 
-/// Ci.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Ci {
-    /// Github.
+    #[value(help = "Github")]
     Github,
-    /// Gitlab.
+    #[value(help = "Gitlab")]
     Gitlab,
-    /// None.
+    #[value(help = "None")]
     None,
 }
 
@@ -249,11 +245,14 @@ pub(crate) struct Flags {
 
 #[derive(Args)]
 pub(crate) struct BazelTail {
-    /// Scopes to run on.
-    #[arg(id = "targets", value_name = "TARGETS")]
+    #[arg(id = "targets", value_name = "TARGETS", help = "Scopes to run on")]
     pub scopes: Vec<OsString>,
-    /// Args after --.
-    #[arg(id = "passthrough", last = true, value_name = "BAZEL_OPTIONS")]
+    #[arg(
+        id = "passthrough",
+        last = true,
+        value_name = "BAZEL_OPTIONS",
+        help = "Args after --"
+    )]
     pub trailing: Vec<String>,
 }
 
@@ -265,11 +264,14 @@ impl BazelTail {
 
 #[derive(Args)]
 pub(crate) struct AppTail {
-    /// Targets to run.
-    #[arg(id = "targets", value_name = "TARGET")]
+    #[arg(id = "targets", value_name = "TARGET", help = "Targets to run")]
     pub scopes: Vec<OsString>,
-    /// Args after --.
-    #[arg(id = "passthrough", last = true, value_name = "APP_ARGS")]
+    #[arg(
+        id = "passthrough",
+        last = true,
+        value_name = "APP_ARGS",
+        help = "Args after --"
+    )]
     pub trailing: Vec<String>,
 }
 
@@ -281,11 +283,9 @@ impl AppTail {
 
 #[derive(Args)]
 pub(crate) struct NoPassthroughTail {
-    /// Scopes to run on.
-    #[arg(id = "targets", value_name = "TARGETS")]
+    #[arg(id = "targets", value_name = "TARGETS", help = "Scopes to run on")]
     pub scopes: Vec<OsString>,
-    /// Args after --.
-    #[arg(hide = true, id = "passthrough", last = true)]
+    #[arg(hide = true, id = "passthrough", last = true, help = "Args after --")]
     pub trailing: Vec<String>,
 }
 
@@ -297,11 +297,13 @@ impl NoPassthroughTail {
 
 #[derive(Args)]
 pub(crate) struct NoScopeTail {
-    /// Stray scopes, collected only so they can be rejected.
-    #[arg(hide = true, id = "targets")]
+    #[arg(
+        hide = true,
+        id = "targets",
+        help = "Stray scopes, collected only so they can be rejected"
+    )]
     pub scopes: Vec<OsString>,
-    /// Args after --.
-    #[arg(hide = true, id = "passthrough", last = true)]
+    #[arg(hide = true, id = "passthrough", last = true, help = "Args after --")]
     pub trailing: Vec<String>,
 }
 
@@ -320,7 +322,6 @@ impl NoScopeTail {
     disable_help_subcommand = true
 )]
 pub(crate) struct Cli {
-    /// Command to run.
     #[command(subcommand)]
     pub verb: Option<Verb>,
 }
@@ -333,135 +334,126 @@ pub(crate) struct OptionWord {
 }
 
 flag_group! {
-    /// Use this workspace dir.
     WorkspaceFlag, {
-        #[arg(long, allow_negative_numbers = true, overrides_with = "workspace")]
+        #[arg(long, allow_negative_numbers = true, overrides_with = "workspace", help = "Use this workspace dir")]
         workspace: Option<OsString>,
     }
 }
 
 flag_group! {
-    /// Hide summaries.
     QuietFlag, {
-        #[arg(long, short = 'q', action = clap::ArgAction::SetTrue, overrides_with = "quiet")]
+        #[arg(long, short = 'q', action = clap::ArgAction::SetTrue, overrides_with = "quiet", help = "Hide summaries")]
         quiet: bool,
     }
 }
 
 flag_group! {
-    /// Show more logs.
     VerboseFlag, {
-        #[arg(long, short = 'v', action = clap::ArgAction::SetTrue, overrides_with = "verbose")]
+        #[arg(long, short = 'v', action = clap::ArgAction::SetTrue, overrides_with = "verbose", help = "Show more logs")]
         verbose: bool,
     }
 }
 
 flag_group! {
-    /// Set color output.
     ColorFlag, {
         #[arg(
             long,
             allow_negative_numbers = true,
             overrides_with = "color",
-            value_parser = clap::builder::PossibleValuesParser::new(["auto", "always", "never"])
+            value_parser = clap::builder::PossibleValuesParser::new(["auto", "always", "never"]),
+            help = "Set color output"
         )]
         color: Option<String>,
     }
 }
 
 flag_group! {
-    /// Set output format.
     OutputFlag, {
         #[arg(
             long,
             short = 'o',
             overrides_with = "output",
-            value_parser = clap::builder::PossibleValuesParser::new(["text", "json"])
+            value_parser = clap::builder::PossibleValuesParser::new(["text", "json"]),
+            help = "Set output format"
         )]
         output: Option<String>,
     }
 }
 
 flag_group! {
-    /// Print the edits as a patch.
     DiffFlag, {
-        #[arg(long, overrides_with = "diff")]
+        #[arg(long, overrides_with = "diff", help = "Print the edits as a patch")]
         diff: bool,
     }
 }
 
 flag_group! {
-    /// Poll for changes instead of using the platform watcher.
     PollFlag, {
-        #[arg(long, overrides_with = "poll")]
+        #[arg(long, overrides_with = "poll", help = "Poll for changes instead of using the platform watcher")]
         poll: bool,
     }
 }
 
 flag_group! {
-    /// Print only the new worktree path.
     PathOnlyFlag, {
-        #[arg(long = "path-only", overrides_with = "path_only")]
+        #[arg(long = "path-only", overrides_with = "path_only", help = "Print only the new worktree path")]
         path_only: bool,
     }
 }
 
 flag_group! {
-    /// Pass one Bazel startup option (repeatable).
     BazelStartupOptionFlag, {
-        #[arg(long = "bazel-startup-option", value_name = "TOKEN", allow_hyphen_values = true)]
+        #[arg(long = "bazel-startup-option", value_name = "TOKEN", allow_hyphen_values = true, help = "Pass one Bazel startup option (repeatable)")]
         bazel_startup_options: Vec<String>,
     }
 }
 
 flag_group! {
-    /// Pass one Bazel option to the build and the run (repeatable).
     BazelOptionFlag, {
-        #[arg(long = "bazel-option", value_name = "TOKEN", allow_hyphen_values = true)]
+        #[arg(long = "bazel-option", value_name = "TOKEN", allow_hyphen_values = true, help = "Pass one Bazel option to the build and the run (repeatable)")]
         bazel_options: Vec<String>,
     }
 }
 
 flag_group! {
-    /// Set build slots: auto, a count, or off.
     BuildSlotsFlag, {
         #[arg(
             long = "build-slots",
             value_name = "auto|n|off",
             allow_negative_numbers = true,
-            overrides_with = "build_slots"
+            overrides_with = "build_slots",
+            help = "Set build slots: auto, a count, or off"
         )]
         build_slots: Option<String>,
     }
 }
 
 flag_group! {
-    /// Give up waiting for a build slot after this long; 0 fails at once.
     BuildSlotsWaitFlag, {
         #[arg(
             long = "build-slots-wait",
             value_name = "duration",
-            overrides_with = "build_slots_wait"
+            overrides_with = "build_slots_wait",
+            help = "Give up waiting for a build slot after this long; 0 fails at once"
         )]
         build_slots_wait: Option<String>,
     }
 }
 
 flag_group! {
-    /// Fail when a result is slower than the baseline by more than this percent.
     MaxRegressionFlag, {
-        #[arg(long = "max-regression", value_name = "PCT", overrides_with = "max_regression")]
+        #[arg(long = "max-regression", value_name = "PCT", overrides_with = "max_regression", help = "Fail when a result is slower than the baseline by more than this percent")]
         max_regression: Option<u32>,
     }
 }
 
 flag_group! {
-    /// Compare with a dx-bench/v1 file, or with the dx-bench artifact of the latest run on a ref.
     CompareFlag, {
         #[arg(
             long,
             value_name = "PATH|REF",
-            overrides_with = "compare"
+            overrides_with = "compare",
+            help = "Compare with a dx-bench/v1 file, or with the dx-bench artifact of the latest run on a ref"
         )]
         compare: Option<String>,
     }
@@ -480,81 +472,74 @@ composite_group! {
 }
 
 flag_group! {
-    /// Write a report file.
     ReportFlag, {
-        #[arg(long, allow_negative_numbers = true, value_parser = report_request)]
+        #[arg(long, allow_negative_numbers = true, value_parser = report_request, help = "Write a report file")]
         report: Vec<ReportRequest>,
     }
 }
 
 flag_group! {
-    /// Fail on this severity.
     FailOnFlag, {
         #[arg(
             long,
             allow_negative_numbers = true,
             overrides_with = "fail_on",
-            value_parser = clap::builder::PossibleValuesParser::new(["info", "warning", "error"])
+            value_parser = clap::builder::PossibleValuesParser::new(["info", "warning", "error"]),
+            help = "Fail on this severity"
         )]
         fail_on: Option<String>,
     }
 }
 
 flag_group! {
-    /// Include full edits in JSON change records (needs --output json).
     IncludeEditsFlag, {
-        #[arg(long = "include-edits", overrides_with = "include_edits")]
+        #[arg(long = "include-edits", overrides_with = "include_edits", help = "Include full edits in JSON change records (needs --output json)")]
         include_edits: bool,
     }
 }
 
 flag_group! {
-    /// Print at most this many findings per tool in JSON output (default 50, 0 for no limit).
     MaxFindingsFlag, {
-        #[arg(long = "max-findings", value_name = "n", overrides_with = "max_findings")]
+        #[arg(long = "max-findings", value_name = "n", overrides_with = "max_findings", help = "Print at most this many findings per tool in JSON output (default 50, 0 for no limit)")]
         max_findings: Option<u32>,
     }
 }
 
 flag_group! {
-    /// Apply the changes instead of only showing them.
     ApplyFlag, {
-        #[arg(long, overrides_with = "apply")]
+        #[arg(long, overrides_with = "apply", help = "Apply the changes instead of only showing them")]
         apply: bool,
     }
 }
 
 flag_group! {
-    /// With --apply or --diff, include fixes the tool marks unsafe.
     UnsafeFlag, {
-        #[arg(long = "unsafe", overrides_with = "unsafe_fixes")]
+        #[arg(long = "unsafe", overrides_with = "unsafe_fixes", help = "With --apply or --diff, include fixes the tool marks unsafe")]
         unsafe_fixes: bool,
     }
 }
 
 flag_group! {
-    /// Lint for each listed host from this host.
     PlatformsFlag, {
         #[arg(
             long,
             value_delimiter = ',',
             value_name = "LIST",
-            value_parser = host_key
+            value_parser = host_key,
+            help = "Lint for each listed host from this host"
         )]
         platforms: Vec<String>,
     }
 }
 
 flag_group! {
-    /// Check external links too (lychee, needs network).
     OnlineFlag, {
-        #[arg(long, overrides_with = "online")]
+        #[arg(long, overrides_with = "online", help = "Check external links too (lychee, needs network)")]
         online: bool,
     }
 }
 
 flag_group! {
-    /// Also run buf breaking against the merge base with this ref (default origin/HEAD).
     BreakingAgainstFlag, {
         #[arg(
             long,
@@ -562,108 +547,98 @@ flag_group! {
             num_args = 0..=1,
             require_equals = true,
             default_missing_value = "origin/HEAD",
-            overrides_with = "breaking_against"
+            overrides_with = "breaking_against",
+            help = "Also run buf breaking against the merge base with this ref (default origin/HEAD)"
         )]
         breaking_against: Option<String>,
     }
 }
 
 flag_group! {
-    /// Use debug build.
     DebugFlag, {
-        #[arg(long, overrides_with = "debug", conflicts_with = "release")]
+        #[arg(long, overrides_with = "debug", conflicts_with = "release", help = "Use debug build")]
         debug: bool,
     }
 }
 
 flag_group! {
-    /// Use release build (the deploy default).
     ReleaseFlag, {
-        #[arg(long, overrides_with = "release", conflicts_with = "debug")]
+        #[arg(long, overrides_with = "release", conflicts_with = "debug", help = "Use release build (the deploy default)")]
         release: bool,
     }
 }
 
 flag_group! {
-    /// Agent tools whose files init adds.
     AgentsFlag, {
-        #[arg(long, value_enum, value_delimiter = ',', value_name = "LIST")]
+        #[arg(long, value_enum, value_delimiter = ',', value_name = "LIST", help = "Agent tools whose files init adds")]
         agents: Vec<Agent>,
     }
 }
 
 flag_group! {
-    /// CI provider whose workflow init writes.
     CiFlag, {
-        #[arg(long, value_enum, value_name = "PROVIDER", overrides_with = "ci")]
+        #[arg(long, value_enum, value_name = "PROVIDER", overrides_with = "ci", help = "CI provider whose workflow init writes")]
         ci: Option<Ci>,
     }
 }
 
 flag_group! {
-    /// License ids `dx init` accepts in `MODULE.bazel`.
     AcceptLicenseFlag, {
-        #[arg(long = "accept-license", value_name = "ID", value_parser = non_empty)]
+        #[arg(long = "accept-license", value_name = "ID", value_parser = non_empty, help = "License ids `dx init` accepts in `MODULE.bazel`")]
         accept_license: Vec<String>,
     }
 }
 
 flag_group! {
-    /// Skips the generate that `dx init --apply` ends with.
     NoGenerateFlag, {
-        #[arg(long = "no-generate")]
+        #[arg(long = "no-generate", help = "Skips the generate that `dx init --apply` ends with")]
         no_generate: bool,
     }
 }
 
 flag_group! {
-    /// Version to pin; another version hands off to that version's dx.
     ToFlag, {
-        #[arg(long, allow_negative_numbers = true, overrides_with = "to", value_parser = non_empty)]
+        #[arg(long, allow_negative_numbers = true, overrides_with = "to", value_parser = non_empty, help = "Version to pin; another version hands off to that version's dx")]
         to: Option<String>,
     }
 }
 
 flag_group! {
-    /// Use the current dir tree.
     HereFlag, {
-        #[arg(long, overrides_with = "here")]
+        #[arg(long, overrides_with = "here", help = "Use the current dir tree")]
         here: bool,
     }
 }
 
 flag_group! {
-    /// Select targets affected by git changes.
     AffectedFlag, {
-        #[arg(long, overrides_with = "affected")]
+        #[arg(long, overrides_with = "affected", help = "Select targets affected by git changes")]
         affected: bool,
     }
 }
 
 flag_group! {
-    /// With --affected, compare against this ref instead of the default branch merge-base.
     SinceFlag, {
-        #[arg(long, allow_negative_numbers = true, overrides_with = "since", value_name = "REF", value_parser = non_empty)]
+        #[arg(long, allow_negative_numbers = true, overrides_with = "since", value_name = "REF", value_parser = non_empty, help = "With --affected, compare against this ref instead of the default branch merge-base")]
         since: Option<String>,
     }
 }
 
 flag_group! {
-    /// With --affected, take the merge-base with this branch instead of the default branch.
     BaseFlag, {
-        #[arg(long, allow_negative_numbers = true, overrides_with = "base", conflicts_with = "since", value_name = "REF", value_parser = non_empty)]
+        #[arg(long, allow_negative_numbers = true, overrides_with = "base", conflicts_with = "since", value_name = "REF", value_parser = non_empty, help = "With --affected, take the merge-base with this branch instead of the default branch")]
         base: Option<String>,
     }
 }
 
 flag_group! {
-    /// With --affected, lint the changed targets and their direct users (direct) or every reverse dependency (closure).
     LintScopeFlag, {
         #[arg(
             long,
             value_name = "SCOPE",
             overrides_with = "lint_scope",
-            value_parser = clap::builder::PossibleValuesParser::new(["direct", "closure"])
+            value_parser = clap::builder::PossibleValuesParser::new(["direct", "closure"]),
+            help = "With --affected, lint the changed targets and their direct users (direct) or every reverse dependency (closure)"
         )]
         lint_scope: Option<String>,
     }
@@ -671,68 +646,61 @@ flag_group! {
 
 flag_group! {
     const
-    /// With --affected, print the affected plan and exit without building.
     PlanOnlyFlag, {
-        #[arg(long = "plan-only", overrides_with = "plan_only")]
+        #[arg(long = "plan-only", overrides_with = "plan_only", help = "With --affected, print the affected plan and exit without building")]
         plan_only: bool,
     }
 }
 
 flag_group! {
-    /// Serve docs locally.
     ServeFlag, {
-        #[arg(long, overrides_with = "serve")]
+        #[arg(long, overrides_with = "serve", help = "Serve docs locally")]
         serve: bool,
     }
 }
 
 flag_group! {
-    /// Docs serve port (needs --serve).
     PortFlag, {
         #[arg(
             long,
             allow_negative_numbers = true,
             overrides_with = "port",
-            value_parser = clap::value_parser!(u16).range(1..)
+            value_parser = clap::value_parser!(u16).range(1..),
+            help = "Docs serve port (needs --serve)"
         )]
         port: Option<u16>,
     }
 }
 
 flag_group! {
-    /// Docs serve host (needs --serve).
     HostFlag, {
-        #[arg(long, allow_negative_numbers = true, overrides_with = "host", value_parser = non_empty)]
+        #[arg(long, allow_negative_numbers = true, overrides_with = "host", value_parser = non_empty, help = "Docs serve host (needs --serve)")]
         host: Option<String>,
     }
 }
 
 flag_group! {
-    /// Open docs in a browser (needs --serve).
     OpenFlag, {
-        #[arg(long, overrides_with = "open")]
+        #[arg(long, overrides_with = "open", help = "Open docs in a browser (needs --serve)")]
         open: bool,
     }
 }
 
 flag_group! {
-    /// Run without network; uses data already on disk or fails.
     OfflineFlag, {
-        #[arg(long, overrides_with = "offline")]
+        #[arg(long, overrides_with = "offline", help = "Run without network; uses data already on disk or fails")]
         offline: bool,
     }
 }
 
 flag_group! {
-    /// Never download; use only what dx fetch already fetched.
     BazelOfflineFlag, {
-        #[arg(long, overrides_with = "offline")]
+        #[arg(long, overrides_with = "offline", help = "Never download; use only what dx fetch already fetched")]
         offline: bool,
     }
 }
 
 flag_group! {
-    /// Run bazel vendor into DIR (default vendor_src) instead of bazel fetch.
     VendorFlag, {
         #[arg(
             long,
@@ -741,143 +709,132 @@ flag_group! {
             require_equals = true,
             default_missing_value = "vendor_src",
             overrides_with = "vendor",
-            value_parser = non_empty
+            value_parser = non_empty,
+            help = "Run bazel vendor into DIR (default vendor_src) instead of bazel fetch"
         )]
         vendor: Option<String>,
     }
 }
 
 flag_group! {
-    /// Keep manifest and lock resolution unchanged.
     FrozenFlag, {
-        #[arg(long, overrides_with = "frozen")]
+        #[arg(long, overrides_with = "frozen", help = "Keep manifest and lock resolution unchanged")]
         frozen: bool,
     }
 }
 
 flag_group! {
-    /// List packages whose newest stable version is outside the declared range.
     OutdatedFlag, {
-        #[arg(long, overrides_with = "outdated")]
+        #[arg(long, overrides_with = "outdated", help = "List packages whose newest stable version is outside the declared range")]
         outdated: bool,
     }
 }
 
 flag_group! {
-    /// Also run `bazel clean`.
     CleanBazelFlag, {
-        #[arg(long = "bazel", overrides_with = "clean_bazel")]
+        #[arg(long = "bazel", overrides_with = "clean_bazel", help = "Also run `bazel clean`")]
         clean_bazel: bool,
     }
 }
 
 flag_group! {
-    /// Only check: exit 1 if the lock is stale; never write.
     CheckFlag, {
-        #[arg(long, overrides_with = "check")]
+        #[arg(long, overrides_with = "check", help = "Only check: exit 1 if the lock is stale; never write")]
         check: bool,
     }
 }
 
 flag_group! {
-    /// Also run `bazel clean --expunge`.
     ExpungeFlag, {
-        #[arg(long, overrides_with = "expunge")]
+        #[arg(long, overrides_with = "expunge", help = "Also run `bazel clean --expunge`")]
         expunge: bool,
     }
 }
 
 flag_group! {
-    /// Remove unused dependencies from the manifests (needs --apply).
     PruneFlag, {
-        #[arg(long, overrides_with = "prune")]
+        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply)")]
         prune: bool,
     }
 }
 
 flag_group! {
-    /// Declare imported but undeclared dependencies at their latest version (needs --apply).
     AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing")]
+        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest version (needs --apply)")]
         add_missing: bool,
     }
 }
 
 flag_group! {
-    /// Open or refresh one pull request per group of updates.
     PrFlag, {
-        #[arg(long, overrides_with = "pr")]
+        #[arg(long, overrides_with = "pr", help = "Open or refresh one pull request per group of updates")]
         pr: bool,
     }
 }
 
 flag_group! {
-    /// Auto-merge level: none, patch, minor or all (needs --pr; default patch).
     AutomergeFlag, {
         #[arg(
             long,
             value_name = "LEVEL",
             overrides_with = "automerge",
-            value_parser = clap::builder::PossibleValuesParser::new(["none", "patch", "minor", "all"])
+            value_parser = clap::builder::PossibleValuesParser::new(["none", "patch", "minor", "all"]),
+            help = "Auto-merge level: none, patch, minor or all (needs --pr; default patch)"
         )]
         automerge: Option<String>,
     }
 }
 
 flag_group! {
-    /// Skip versions published fewer than this many days ago (needs --pr; default 7; max 36500).
     MinAgeFlag, {
         #[arg(
             long,
             value_name = "DAYS",
             overrides_with = "min_age",
-            value_parser = clap::value_parser!(u32).range(..=36_500)
+            value_parser = clap::value_parser!(u32).range(..=36_500),
+            help = "Skip versions published fewer than this many days ago (needs --pr; default 7; max 36500)"
         )]
         min_age: Option<u32>,
     }
 }
 
 flag_group! {
-    /// Include major version updates (needs --pr).
     AllowMajorFlag, {
-        #[arg(long, overrides_with = "allow_major")]
+        #[arg(long, overrides_with = "allow_major", help = "Include major version updates (needs --pr)")]
         allow_major: bool,
     }
 }
 
 flag_group! {
-    /// Open at most this many dx-update pull requests (needs --pr; default 5).
     MaxPrsFlag, {
         #[arg(
             long,
             value_name = "N",
             overrides_with = "max_prs",
-            value_parser = clap::value_parser!(u16).range(1..)
+            value_parser = clap::value_parser!(u16).range(1..),
+            help = "Open at most this many dx-update pull requests (needs --pr; default 5)"
         )]
         max_prs: Option<u16>,
     }
 }
 
 flag_group! {
-    /// Append an exception for a finding (needs --reason and --expires).
     AcceptFlag, {
-        #[arg(long, value_name = "FINDING", action = clap::ArgAction::Append, value_parser = non_empty)]
+        #[arg(long, value_name = "FINDING", action = clap::ArgAction::Append, value_parser = non_empty, help = "Append an exception for a finding (needs --reason and --expires)")]
         accept: Vec<String>,
     }
 }
 
 flag_group! {
-    /// Why the accepted finding is allowed (needs --accept).
     AcceptReasonFlag, {
-        #[arg(long, value_name = "TEXT", overrides_with = "reason", value_parser = non_empty)]
+        #[arg(long, value_name = "TEXT", overrides_with = "reason", value_parser = non_empty, help = "Why the accepted finding is allowed (needs --accept)")]
         reason: Option<String>,
     }
 }
 
 flag_group! {
-    /// The date the accepted finding must be reviewed again, YYYY-MM-DD (needs --accept).
     ExpiresFlag, {
-        #[arg(long, value_name = "YYYY-MM-DD", overrides_with = "expires", value_parser = non_empty)]
+        #[arg(long, value_name = "YYYY-MM-DD", overrides_with = "expires", value_parser = non_empty, help = "The date the accepted finding must be reviewed again, YYYY-MM-DD (needs --accept)")]
         expires: Option<String>,
     }
 }
@@ -891,25 +848,22 @@ composite_group! {
 }
 
 flag_group! {
-    /// Verify a downloaded asset against its Sigstore bundle and attestation (needs --repo).
     VerifyFlag, {
-        #[arg(long, value_name = "FILE", overrides_with = "verify", value_parser = non_empty)]
+        #[arg(long, value_name = "FILE", overrides_with = "verify", value_parser = non_empty, help = "Verify a downloaded asset against its Sigstore bundle and attestation (needs --repo)")]
         verify: Option<String>,
     }
 }
 
 flag_group! {
-    /// The GitHub repository that must have signed the asset, OWNER/NAME (needs --verify).
     RepoFlag, {
-        #[arg(long, value_name = "OWNER/NAME", overrides_with = "repo", value_parser = non_empty)]
+        #[arg(long, value_name = "OWNER/NAME", overrides_with = "repo", value_parser = non_empty, help = "The GitHub repository that must have signed the asset, OWNER/NAME (needs --verify)")]
         repo: Option<String>,
     }
 }
 
 flag_group! {
-    /// The Sigstore bundle, default <FILE>.sigstore.json (needs --verify).
     BundleFlag, {
-        #[arg(long, value_name = "FILE", overrides_with = "bundle", value_parser = non_empty)]
+        #[arg(long, value_name = "FILE", overrides_with = "bundle", value_parser = non_empty, help = "The Sigstore bundle, default <FILE>.sigstore.json (needs --verify)")]
         bundle: Option<String>,
     }
 }
@@ -923,63 +877,57 @@ composite_group! {
 }
 
 flag_group! {
-    /// Start a new branch from this ref (add only).
     CreateFlag, {
-        #[arg(long, value_name = "REF", value_parser = non_empty, overrides_with = "create")]
+        #[arg(long, value_name = "REF", value_parser = non_empty, overrides_with = "create", help = "Start a new branch from this ref (add only)")]
         create: Option<String>,
     }
 }
 
 flag_group! {
-    /// Override another holder or discard unpushed work (add and release).
     ForceFlag, {
-        #[arg(long, overrides_with = "force")]
+        #[arg(long, overrides_with = "force", help = "Override another holder or discard unpushed work (add and release)")]
         force: bool,
     }
 }
 
 flag_group! {
-    /// Measure disk use per slot and mark slots past `DX_WORKTREE_MAX_SLOTS` prunable (list only, slow).
     DiskFlag, {
-        #[arg(long, overrides_with = "disk")]
+        #[arg(long, overrides_with = "disk", help = "Measure disk use per slot and mark slots past `DX_WORKTREE_MAX_SLOTS` prunable (list only, slow)")]
         disk: bool,
     }
 }
 
 flag_group! {
     const
-    /// Trim repository cache downloads unused for this many days (prune only; default 30; max 36500).
     DownloadAgeFlag, {
         #[arg(
             long,
             value_name = "DAYS",
             overrides_with = "download_age",
-            value_parser = clap::value_parser!(u32).range(..=36_500)
+            value_parser = clap::value_parser!(u32).range(..=36_500),
+            help = "Trim repository cache downloads unused for this many days (prune only; default 30; max 36500)"
         )]
         download_age: Option<u32>,
     }
 }
 
 flag_group! {
-    /// List or delete every free slot's output base (prune only).
     BasesFlag, {
-        #[arg(long, overrides_with = "bases")]
+        #[arg(long, overrides_with = "bases", help = "List or delete every free slot's output base (prune only)")]
         bases: bool,
     }
 }
 
 flag_group! {
-    /// Add one record per file dx init writes (status only).
     FilesFlag, {
-        #[arg(long, overrides_with = "files")]
+        #[arg(long, overrides_with = "files", help = "Add one record per file dx init writes (status only)")]
         files: bool,
     }
 }
 
 flag_group! {
-    /// Add one capability record per command (status only).
     CapabilitiesFlag, {
-        #[arg(long, overrides_with = "capabilities")]
+        #[arg(long, overrides_with = "capabilities", help = "Add one capability record per command (status only)")]
         capabilities: bool,
     }
 }
@@ -1001,37 +949,34 @@ composite_group! {
 }
 
 flag_group! {
-    /// With --affected, run the tests that take coverage under coverage.
     CoverageFlag, {
-        #[arg(long, overrides_with = "coverage")]
+        #[arg(long, overrides_with = "coverage", help = "With --affected, run the tests that take coverage under coverage")]
         coverage: bool,
     }
 }
 
 flag_group! {
-    /// Print where build time went.
     TimingsFlag, {
-        #[arg(long = "timings", overrides_with = "timings")]
+        #[arg(long = "timings", overrides_with = "timings", help = "Print where build time went")]
         timings: bool,
     }
 }
 
 flag_group! {
-    /// Time budget per target, such as 90s, 5m or 1h (default 60s).
     BudgetFlag, {
-        #[arg(long, value_name = "DURATION", overrides_with = "budget", value_parser = fuzz_duration)]
+        #[arg(long, value_name = "DURATION", overrides_with = "budget", value_parser = fuzz_duration, help = "Time budget per target, such as 90s, 5m or 1h (default 60s)")]
         budget: Option<String>,
     }
 }
 
 flag_group! {
-    /// Jobs each fuzz runner may use.
     JobsFlag, {
         #[arg(
             long,
             value_name = "N",
             overrides_with = "jobs",
-            value_parser = clap::value_parser!(u16).range(1..)
+            value_parser = clap::value_parser!(u16).range(1..),
+            help = "Jobs each fuzz runner may use"
         )]
         jobs: Option<u16>,
     }
@@ -1309,7 +1254,6 @@ fn non_empty(raw: &str) -> Result<String, dx_error::DxError> {
     }
 }
 
-/// Fuzz seconds.
 #[must_use]
 #[inline]
 pub fn fuzz_seconds(raw: &str) -> Option<u64> {
@@ -1349,7 +1293,6 @@ fn after_help_of(command: super::command::Command) -> String {
     super::help::after_long_help(command)
 }
 
-/// Cli command.
 #[must_use]
 #[inline]
 pub fn cli_command() -> clap::Command {
@@ -1359,12 +1302,7 @@ pub fn cli_command() -> clap::Command {
     super::completion::with_scope_completers(Cli::command(), env::args_os().skip(1), &start, &cwd)
 }
 
-/// Man page.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn man_page() -> io::Result<Vec<u8>> {
     let mut buffer = Vec::new();
     clap_mangen::Man::new(cli_command())
@@ -1513,7 +1451,6 @@ fn collect_hyphen_options(
     }
 }
 
-/// Advertised flags.
 #[must_use]
 #[inline]
 pub fn advertised_flags(command: super::command::Command) -> Vec<String> {
@@ -1532,7 +1469,6 @@ pub fn advertised_flags(command: super::command::Command) -> Vec<String> {
     flags
 }
 
-/// Accepts long.
 #[must_use]
 #[inline]
 pub fn accepts_long(command: super::command::Command, long: &str) -> bool {
@@ -1541,7 +1477,6 @@ pub fn accepts_long(command: super::command::Command, long: &str) -> bool {
         .any(|arg| arg.get_long() == Some(long))
 }
 
-/// Advertises passthrough.
 #[must_use]
 #[inline]
 pub fn advertises_passthrough(command: super::command::Command) -> bool {

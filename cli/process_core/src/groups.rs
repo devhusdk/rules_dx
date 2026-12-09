@@ -25,7 +25,6 @@ use dx_atomic_fs::{discard_file, lease};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use dx_os_sys::spawn;
 
-/// The code of the message about a stopped leftover process group.
 pub const CODE_ORPHAN_PROCESS_GROUP_STOPPED: &str = "orphan_process_group_stopped";
 
 const GROUPS_DIR_NAME: &str = "process-groups";
@@ -36,13 +35,10 @@ const STALE_EMPTY: Duration = Duration::from_secs(60);
 static LEASE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static SEQUENCE: AtomicU32 = AtomicU32::new(0);
 
-/// A leftover process group that was stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Reaped {
-    /// The process group.
     pub pgid: i32,
-    /// The process that held the lease.
     pub pid: u32,
 }
 
@@ -137,7 +133,6 @@ enum Verdict {
     Stop,
 }
 
-/// Sets the directory that holds the process group leases under `root`.
 #[inline]
 pub fn set_lease_root(root: &Path) {
     drop(LEASE_DIR.set(root.join(lease::LEASES_DIR_NAME).join(GROUPS_DIR_NAME)));
@@ -159,7 +154,6 @@ fn group_alive(pgid: i32) -> bool {
     sys::group_alive(pgid)
 }
 
-/// Stops the process groups that earlier dx runs left behind.
 #[inline]
 #[must_use]
 pub fn reap_orphans() -> Vec<Reaped> {
@@ -331,7 +325,6 @@ fn stop_group(recorded: &Recorded) {
 #[cfg(not(unix))]
 fn stop_group(_recorded: &Recorded) {}
 
-/// The message for a stopped leftover process group.
 #[inline]
 #[must_use]
 pub fn reaped_message(group: &Reaped) -> String {

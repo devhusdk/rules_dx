@@ -1,7 +1,5 @@
-/// Executable suffixes.
 pub const EXECUTABLE_SUFFIXES: &[&str] = &[".exe", ".bat", ".cmd", ".com"];
 
-/// Reserved stems.
 pub const RESERVED_STEMS: &[&str] = &[
     "con",
     "prn",
@@ -34,7 +32,6 @@ pub const RESERVED_STEMS: &[&str] = &[
 ];
 
 #[must_use]
-/// Host filename for.
 #[inline]
 pub fn host_filename_for(name: &str, windows: bool) -> String {
     if windows {
@@ -45,7 +42,6 @@ pub fn host_filename_for(name: &str, windows: bool) -> String {
 }
 
 #[must_use]
-/// Executable suffix.
 #[inline]
 pub fn executable_suffix(name: &str) -> Option<&'static str> {
     let lower = name.to_ascii_lowercase();
@@ -56,7 +52,6 @@ pub fn executable_suffix(name: &str) -> Option<&'static str> {
 }
 
 #[must_use]
-/// Is reserved device.
 #[inline]
 pub fn is_reserved_device(name: &str) -> bool {
     let stem = name

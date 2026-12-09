@@ -1,5 +1,3 @@
-//! A fake resolver that reads a JSON registry and prints a lock resolution.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -13,10 +11,8 @@ use std::thread;
 
 use serde_json::{Value, json};
 
-/// Shared null for missing fields.
 static NULL: Value = Value::Null;
 
-/// Package names reachable from the roots.
 fn closure(index: &Value, roots: &[String]) -> Result<BTreeSet<String>, String> {
     let mut found = BTreeSet::new();
     let mut pending = roots.to_vec();
@@ -31,12 +27,10 @@ fn closure(index: &Value, roots: &[String]) -> Result<BTreeSet<String>, String> 
     Ok(found)
 }
 
-/// Field of an object, or null.
 fn field<'value>(value: &'value Value, key: &str) -> &'value Value {
     value.get(key).unwrap_or(&NULL)
 }
 
-/// Runs the fixture resolver.
 fn main() -> ExitCode {
     let index = env::args().nth(1).unwrap_or_default();
     if index == "--hang" {
@@ -54,7 +48,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// String entries of an array.
 fn names(value: &Value) -> Vec<String> {
     value
         .as_array()
@@ -64,14 +57,12 @@ fn names(value: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Blocks forever.
 fn park_forever() -> ! {
     loop {
         thread::park();
     }
 }
 
-/// Resolves the fixture lock from the index file.
 fn resolve(index_path: &str) -> Result<String, String> {
     let cwd = env::current_dir().map_err(|error| error.to_string())?;
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
@@ -116,7 +107,6 @@ fn resolve(index_path: &str) -> Result<String, String> {
     Ok(json!({ "packages": listed }).to_string())
 }
 
-/// Directory from an environment variable, which must sit next to the working directory.
 fn scratch_dir(variable: &str, cwd: &Path) -> Result<PathBuf, String> {
     let dir = PathBuf::from(env::var(variable).map_err(|error| format!("{variable}: {error}"))?);
     let canonical = |path: &Path| {

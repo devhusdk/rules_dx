@@ -5,7 +5,6 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 #[must_use]
-/// Find in.
 #[inline]
 pub fn find_in<S>(path: &OsStr, names: &[S]) -> Option<PathBuf>
 where
@@ -23,7 +22,6 @@ where
 }
 
 #[must_use]
-/// Find command in.
 #[inline]
 pub fn find_command_in(path: &OsStr, command: &str) -> Option<PathBuf> {
     let suffixes: &[&str] = if cfg!(windows) {

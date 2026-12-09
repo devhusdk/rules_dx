@@ -1,8 +1,5 @@
-//! Http.
-
 extern crate alloc;
 
-/// Github.
 pub mod github;
 mod proxy;
 mod rewrites;
@@ -32,29 +29,19 @@ pub use rewrites::Rewrites;
 
 pub use ureq::http::HeaderMap;
 
-/// Ca bundle env.
 pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
 
 const CHUNK: usize = 64 * 1024;
 
-/// Settings.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
-    /// Attempts.
     pub attempts: u32,
-    /// Connect timeout.
     pub connect_timeout: Duration,
-    /// First backoff.
     pub first_backoff: Duration,
-    /// Follow redirects.
     pub follow_redirects: bool,
-    /// Https only.
     pub https_only: bool,
-    /// Idle timeout.
     pub idle_timeout: Duration,
-    /// Max backoff.
     pub max_backoff: Duration,
-    /// User agent.
     pub user_agent: String,
 }
 
@@ -74,50 +61,22 @@ impl Default for Settings {
     }
 }
 
-/// Error.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum Error {
-    /// Blocked.
     #[error("{0}")]
     Blocked(String),
-    /// Config.
     #[error("{0}")]
     Config(String),
-    /// Status.
     #[error("HTTP {code} from {url}")]
-    Status {
-        /// URL concerned.
-        url: String,
-        /// HTTP status code.
-        code: u16,
-    },
-    /// Too large.
+    Status { url: String, code: u16 },
     #[error("{url}: the body is larger than {limit} bytes")]
-    TooLarge {
-        /// URL concerned.
-        url: String,
-        /// Largest size allowed in bytes.
-        limit: u64,
-    },
-    /// Transport.
+    TooLarge { url: String, limit: u64 },
     #[error("{url}: {message}")]
-    Transport {
-        /// URL concerned.
-        url: String,
-        /// Description of the failure.
-        message: String,
-    },
-    /// Write.
+    Transport { url: String, message: String },
     #[error("cannot store {url}: {message}")]
-    Write {
-        /// URL concerned.
-        url: String,
-        /// Description of the failure.
-        message: String,
-    },
+    Write { url: String, message: String },
 }
 
-/// Client.
 #[derive(Debug)]
 pub struct Client {
     agent: ureq::Agent,
@@ -127,11 +86,6 @@ pub struct Client {
 }
 
 impl Client {
-    /// Bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn bytes(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<Vec<u8>, Error> {
         let mut body = Vec::new();
@@ -161,11 +115,6 @@ impl Client {
         })
     }
 
-    /// Download into.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn download_into(
         &self,
@@ -182,11 +131,6 @@ impl Client {
         Ok(sink.hash.finish_hex())
     }
 
-    /// Download to.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn download_to(
         &self,
@@ -246,11 +190,6 @@ impl Client {
         })
     }
 
-    /// Head.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn head(&self, url: &str, headers: &[(&str, &str)]) -> Result<HeaderMap, Error> {
         self.each_url(url, |url| {
@@ -261,11 +200,6 @@ impl Client {
         })
     }
 
-    /// New.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn new(settings: Settings) -> Result<Self, Error> {
         Self::with_env(settings, |name| env::var(name).ok())
@@ -309,11 +243,6 @@ impl Client {
         }
     }
 
-    /// Send.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn send(
         &self,
@@ -344,11 +273,6 @@ impl Client {
         }
     }
 
-    /// Sha256.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn sha256(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
         let mut sink = Sha256Writer::new();
@@ -404,11 +328,6 @@ impl Client {
         })
     }
 
-    /// Text.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn text(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
         String::from_utf8(self.bytes(url, headers, limit)?).map_err(|error| Error::Transport {
@@ -417,11 +336,6 @@ impl Client {
         })
     }
 
-    /// With env.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn with_env(
         settings: Settings,
@@ -454,7 +368,6 @@ impl Client {
         })
     }
 
-    /// With rewrites.
     #[must_use]
     #[inline]
     pub fn with_rewrites(self, rewrites: Rewrites) -> Self {
@@ -462,31 +375,20 @@ impl Client {
     }
 }
 
-/// Method.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Method {
-    /// Delete.
     Delete,
-    /// Get.
     Get,
-    /// Head.
     Head,
-    /// Patch.
     Patch,
-    /// Post.
     Post,
-    /// Put.
     Put,
 }
 
-/// Body.
 #[derive(Debug)]
 pub enum Body<'a> {
-    /// Bytes.
     Bytes(&'a [u8]),
-    /// Empty.
     Empty,
-    /// File.
     File(Box<File>),
 }
 
@@ -503,19 +405,14 @@ impl Body<'_> {
     }
 }
 
-/// Response.
 #[derive(Debug)]
 pub struct Response {
-    /// Body.
     pub body: Vec<u8>,
-    /// Headers.
     pub headers: HeaderMap,
-    /// Status.
     pub status: u16,
 }
 
 impl Response {
-    /// Header.
     #[must_use]
     #[inline]
     pub fn header(&self, name: &str) -> Option<&str> {
@@ -523,7 +420,6 @@ impl Response {
         value.to_str().ok()
     }
 
-    /// Text.
     #[must_use]
     #[inline]
     pub fn text(&self) -> alloc::borrow::Cow<'_, str> {

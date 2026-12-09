@@ -9,7 +9,6 @@ const ROOT_KEYS: [&str; 2] = ["output_base", "execution_root"];
 
 type Roots = (Vec<String>, PathBuf, [String; 2]);
 
-/// Cached info.
 pub struct CachedInfo<'runner> {
     inner: &'runner dyn QueryRunner,
     roots: RefCell<Vec<Roots>>,
@@ -23,7 +22,6 @@ impl fmt::Debug for CachedInfo<'_> {
 }
 
 impl<'runner> CachedInfo<'runner> {
-    /// New.
     #[inline]
     pub fn new(inner: &'runner dyn QueryRunner) -> Self {
         CachedInfo {

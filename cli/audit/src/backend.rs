@@ -15,33 +15,22 @@ pub(crate) const WORKSPACE_SOURCE: &str = ".";
 pub(crate) const SECRETS_ERROR_EXIT: &str = "2";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The backend plan type.
 pub struct BackendPlan {
-    /// The argv.
     pub argv: Vec<String>,
-    /// The env.
     pub env: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// The backend error enum.
 #[non_exhaustive]
 pub enum BackendError {
     #[error("audit backend needs an explicit report destination")]
-    /// The missing report path variant.
     MissingReportPath,
     #[error("audit backend needs an explicit temp directory for the hermetic environment")]
-    /// The missing temp dir variant.
     MissingTempDir,
     #[error("audit backend needs an explicit hermetic gitleaks binary path")]
-    /// The missing tool variant.
     MissingTool,
     #[error("audit backend needs an absolute gitleaks binary path, got {tool:?}")]
-    /// The non absolute tool variant.
-    NonAbsoluteTool {
-        /// The tool.
-        tool: String,
-    },
+    NonAbsoluteTool { tool: String },
 }
 
 impl From<BackendError> for dx_error::DxError {
@@ -51,7 +40,6 @@ impl From<BackendError> for dx_error::DxError {
     }
 }
 
-/// Plan secrets.
 #[inline]
 pub fn plan_secrets(
     tool: &str,

@@ -1,4 +1,3 @@
-/// Set uses ref.
 #[must_use]
 #[inline]
 pub fn set_uses_ref(text: &str, action: &str, reference: &str) -> String {

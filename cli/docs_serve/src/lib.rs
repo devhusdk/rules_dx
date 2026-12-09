@@ -1,5 +1,3 @@
-//! The crate.
-
 use core::net::IpAddr;
 use core::net::Ipv4Addr;
 use core::net::Ipv6Addr;
@@ -17,7 +15,6 @@ const ACCEPT_POLL: Duration = Duration::from_millis(50);
 const MAX_LINE: u64 = 8192;
 const MAX_HEADERS: usize = 100;
 
-/// The `Site` struct.
 #[derive(Debug)]
 pub struct Site {
     listener: TcpListener,
@@ -25,7 +22,6 @@ pub struct Site {
     root: PathBuf,
 }
 
-/// The `Handle` struct.
 #[derive(Debug)]
 pub struct Handle {
     addr: SocketAddr,
@@ -34,10 +30,6 @@ pub struct Handle {
 }
 
 impl Site {
-    /// The `bind` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Self> {
         let listener = TcpListener::bind((host, port))?;
@@ -54,19 +46,11 @@ impl Site {
         })
     }
 
-    /// The `local_addr` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
 
-    /// The `serve_until` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn serve_until(self, stop: &dyn Fn() -> bool) -> io::Result<()> {
         let root: Arc<Path> = Arc::from(self.root);
@@ -84,10 +68,6 @@ impl Site {
         Ok(())
     }
 
-    /// The `spawn` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn spawn(self) -> io::Result<Handle> {
         let addr = self.listener.local_addr()?;
@@ -113,7 +93,6 @@ impl Site {
 }
 
 impl Handle {
-    /// The `local_addr` function.
     #[must_use]
     #[inline]
     pub const fn local_addr(&self) -> SocketAddr {

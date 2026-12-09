@@ -1,4 +1,3 @@
-/// Keep sources.
 #[inline]
 #[must_use]
 pub fn keep_sources(lcov: &str, sources: &[&str]) -> String {

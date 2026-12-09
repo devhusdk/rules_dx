@@ -21,36 +21,24 @@ const ROOT_LOCK: &str = "MODULE.bazel.lock";
 
 const SHOWN_REPOS: usize = 5;
 
-/// A scope that was widened and the repositories it covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidenedScope {
-    /// Why the scope was widened.
     pub reason: String,
-    /// Repositories the widened scope covers.
     pub repos: Vec<String>,
-    /// Scope that was widened.
     pub scope: String,
 }
 
-/// Aspects a change reaches, with the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AspectWidening {
-    /// Labels of the aspects the change reaches.
     pub aspects: BTreeSet<String>,
-    /// Why the aspects widen.
     pub reason: String,
 }
 
-/// The targets selected for a change, with what was widened.
 #[derive(Debug)]
 pub struct AffectedSelection {
-    /// Aspects widened through aspect edges.
     pub aspect_widened: Vec<AspectWidening>,
-    /// Rule graph the selection was built from, when loaded.
     pub graph: Option<RuleGraph>,
-    /// Labels selected for the change.
     pub targets: Vec<String>,
-    /// Scopes widened to their owners.
     pub widened: Vec<WidenedScope>,
 }
 
@@ -231,7 +219,6 @@ fn git_failure(what: &str, detail: &str) -> dx_error::DxError {
     dx_error::DxError::infra(format!("git {what} failed: {detail}"))
 }
 
-/// Describes a failed git command in one line, from its stderr and exit code.
 #[must_use]
 #[inline]
 pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {
@@ -250,7 +237,6 @@ pub fn git_exit_detail(stderr: &[u8], code: Option<i32>) -> String {
     }
 }
 
-/// The git directory every worktree of this repository shares.
 pub(crate) fn common_git_dir(workspace: &Path) -> Option<PathBuf> {
     use std::fs;
     let git_dir = git_dir_of(workspace)?;
@@ -275,7 +261,6 @@ fn git_dir_of(workspace: &Path) -> Option<PathBuf> {
     Some(workspace.join(gitdir_path))
 }
 
-/// The shallow clone.
 #[must_use]
 #[inline]
 pub fn shallow_clone(workspace: &Path) -> bool {
@@ -297,7 +282,6 @@ pub(crate) fn shallow_error() -> String {
     "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes".to_owned()
 }
 
-/// The missing base shallow error.
 #[must_use]
 #[inline]
 pub fn missing_base_shallow_error() -> String {
@@ -327,7 +311,6 @@ pub(crate) fn diff_name_status(
     dx_adopt::parse_name_status_nul(&result.stdout)
 }
 
-/// Returns the merge base of HEAD and the given base ref.
 #[inline]
 pub fn merge_base(
     git: &Path,
@@ -400,7 +383,6 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
     Ok(changes)
 }
 
-/// Collects changed files in the working tree.
 #[inline]
 pub fn collect_working_tree(
     git: &Path,
@@ -452,7 +434,6 @@ pub fn collect_working_tree(
     Ok(dx_adopt::dedupe_changes(changes))
 }
 
-/// Collects changed files across a commit range.
 #[inline]
 pub fn collect_range(
     git: &Path,
@@ -527,7 +508,6 @@ fn repo_relative(prefix: &str, path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// Collects changes from local module overrides.
 #[inline]
 pub fn local_override_changes(
     git: &Path,
@@ -1480,7 +1460,6 @@ fn widen_impact(
     }
 }
 
-/// Resolves the affected selection for a set of git changes.
 #[inline]
 pub fn resolve_affected(
     changes: &[dx_adopt::GitChange],

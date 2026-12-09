@@ -4,7 +4,6 @@ use dx_error::DxError;
 
 const SWIFT_SET: &str = "swifturl";
 
-/// Parse package resolved.
 #[inline]
 pub fn parse_package_resolved(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

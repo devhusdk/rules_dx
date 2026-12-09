@@ -1279,7 +1279,6 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
     run_targets(&launcher, out, err, &runnable, &skipped)
 }
 
-/// A probe that cannot start or exits nonzero skips nothing: the build that follows reports the real error.
 fn incompatible_targets(
     invocation: &Invocation,
     query: &dyn QueryRunner,

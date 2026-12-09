@@ -1,5 +1,3 @@
-//! Dependency parsing for the haskell ecosystem.
-
 use alloc::collections::BTreeMap;
 use core::mem;
 use regex::Regex;
@@ -10,11 +8,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
-/// Parses the haskell manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -118,11 +111,6 @@ fn haskell_spec(raw: &str) -> String {
     parts.join(", ")
 }
 
-/// Parses the haskell lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_haskell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
@@ -147,7 +135,6 @@ pub fn parse_haskell_lock(path: &Path) -> Result<BTreeMap<String, String>, Depch
     Ok(pkgs)
 }
 
-/// Lists the module prefixes a Haskell package exposes.
 #[inline]
 pub(crate) fn module_prefixes(package: &str) -> Vec<String> {
     let known: &[&str] = match package {

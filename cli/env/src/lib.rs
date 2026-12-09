@@ -5,7 +5,6 @@
         reason = "tests run local programs under the Bazel test timeout"
     )
 )]
-//! Installs the staged tool tree into the workspace `.dx/local/bin`.
 
 use core::iter;
 use core::time::Duration;
@@ -22,24 +21,18 @@ use marker_proto::dx::env::v1::{EnvIdentity, EnvMarker, ToolEntry};
 use prost::Message as _;
 use serde::Deserialize;
 
-/// Directory name of the installed tool tree.
 pub const BIN_DIR_NAME: &str = state::BIN;
 const IDENTITY_LEN: usize = 32;
-/// Default time to wait for the commit lock.
 pub const LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 const MARKER_FILE_NAME: &str = ".rules_dx_managed";
 const PREV_DIR_NAME: &str = state::BIN_PREV;
 const STAGE_DIR_NAME: &str = state::BIN_NEXT;
 
-/// One tool the staged tree provides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ToolPlan {
-    /// Logical binary name.
     pub bin_name: String,
-    /// File names the tool takes on this host.
     pub host_names: Vec<String>,
-    /// Owner that provides the tool.
     pub owner: String,
 }
 
@@ -57,70 +50,30 @@ struct StagedTool {
     owner: String,
 }
 
-/// Failure to install the staged tree.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum EnvError {
     #[error("{}", busy_message(path, holder.as_deref()))]
-    /// Another process holds the commit lock.
     Busy {
-        /// Holder of the lock, when known.
         holder: Option<String>,
-        /// Locked path.
         path: PathBuf,
     },
     #[error("installation failed: {reason}")]
-    /// Installing the tree failed.
-    Install {
-        /// What failed.
-        reason: String,
-    },
+    Install { reason: String },
     #[error("staged tool is invalid: {reason}")]
-    /// A staged tool entry is invalid.
-    InvalidTool {
-        /// What is invalid.
-        reason: String,
-    },
+    InvalidTool { reason: String },
     #[error("cannot lock {path}: {reason}", path = path.display())]
-    /// The commit lock could not be taken.
-    LockFailed {
-        /// Path of the lock.
-        path: PathBuf,
-        /// What failed.
-        reason: String,
-    },
+    LockFailed { path: PathBuf, reason: String },
     #[error("installed marker is invalid: {reason}")]
-    /// The installed marker is unreadable.
-    MarkerInvalid {
-        /// What is wrong with the marker.
-        reason: String,
-    },
+    MarkerInvalid { reason: String },
     #[error("staged tree is unusable: {reason}")]
-    /// The staged tree is unusable.
-    Staged {
-        /// What is wrong with the staged tree.
-        reason: String,
-    },
+    Staged { reason: String },
     #[error("symlinks are unusable on this host: {detail}")]
-    /// The host cannot create symlinks.
-    SymlinkUnsupported {
-        /// Guidance for the user.
-        detail: String,
-    },
+    SymlinkUnsupported { detail: String },
     #[error("refusing to touch unmanaged {path}: {detail}", path = path.display())]
-    /// The target holds state this tool did not create.
-    Unmanaged {
-        /// Why the path is unmanaged.
-        detail: String,
-        /// The unmanaged path.
-        path: PathBuf,
-    },
+    Unmanaged { detail: String, path: PathBuf },
     #[error("workspace root {path} is not a directory", path = path.display())]
-    /// The workspace root is not a directory.
-    WorkspaceRoot {
-        /// The workspace root.
-        path: PathBuf,
-    },
+    WorkspaceRoot { path: PathBuf },
 }
 
 impl From<LockError> for EnvError {
@@ -146,24 +99,17 @@ impl From<CommitError> for EnvError {
     }
 }
 
-/// Inputs for [`refresh`].
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct RefreshOptions {
-    /// How long to wait for the commit lock.
     pub lock_timeout: Duration,
-    /// Host operating system name.
     pub os: &'static str,
-    /// Directory holding the staged tool links.
     pub staged_bin: PathBuf,
-    /// Staged metadata JSON file.
     pub staged_metadata: PathBuf,
-    /// Workspace root to install into.
     pub workspace_root: PathBuf,
 }
 
 impl RefreshOptions {
-    /// Builds options for one refresh.
     #[inline]
     #[must_use]
     pub const fn new(
@@ -183,20 +129,15 @@ impl RefreshOptions {
     }
 }
 
-/// What [`refresh`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RefreshOutcome {
-    /// The installed tree already matched.
     AlreadyCurrent,
-    /// No tree existed; a new one was installed.
     InstalledFresh,
-    /// An existing managed tree was replaced.
     InstalledReplacement,
 }
 
 impl RefreshOutcome {
-    /// Renders the one-line report for this outcome.
     #[inline]
     #[must_use]
     pub fn message(self, count: usize, identity: &str) -> String {
@@ -244,7 +185,6 @@ fn identity_digest(canonical: &[u8]) -> [u8; 32] {
     dx_digest::blake3(canonical)
 }
 
-/// Hex digest of the tool set.
 #[inline]
 #[must_use]
 pub fn identity_hex(tools: &[ToolPlan]) -> String {
@@ -276,11 +216,6 @@ fn decode_marker(bytes: &[u8]) -> Result<[u8; 32], EnvError> {
     Ok(identity)
 }
 
-/// Parses and validates the staged metadata JSON.
-///
-/// # Errors
-///
-/// Returns an error when the JSON is malformed or any tool entry is invalid.
 #[inline]
 pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, EnvError> {
     let metadata: StagedMetadata =
@@ -393,11 +328,6 @@ fn validate_logical_name(bin_name: &str, name: &str) -> Result<(), EnvError> {
     Ok(())
 }
 
-/// Checks that the host can create symlinks in `dir`.
-///
-/// # Errors
-///
-/// Returns the I/O error when the probe link cannot be created.
 #[inline]
 pub fn probe_symlink(dir: &Path) -> io::Result<()> {
     let link = dir.join("symlink.probe");
@@ -430,12 +360,6 @@ fn symlink_guidance(os: &str) -> &'static str {
     "symlink creation failed: check the filesystem and permissions, then retry; no changes were made"
 }
 
-/// Installs the staged tree into the workspace when it differs.
-///
-/// # Errors
-///
-/// Returns an error when the staged tree is unusable, the lock is unavailable, or
-/// the installed tree is not managed by this tool.
 #[inline]
 pub fn refresh(
     options: &RefreshOptions,

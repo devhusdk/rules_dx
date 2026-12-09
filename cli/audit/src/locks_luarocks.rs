@@ -5,7 +5,6 @@ use dx_error::DxError;
 
 pub(crate) const LUAROCKS_SET: &str = "luarocks";
 
-/// Parse luarocks lock.
 #[inline]
 pub fn parse_luarocks_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

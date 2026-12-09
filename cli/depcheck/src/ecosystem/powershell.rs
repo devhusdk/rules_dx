@@ -1,5 +1,3 @@
-//! Dependency parsing for the powershell ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use std::fs;
@@ -9,11 +7,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
-/// Parses the powershell manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -99,11 +92,6 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
     Ok(deps)
 }
 
-/// Parses the powershell lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_powershell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     Ok(super::lock_packages(path)?

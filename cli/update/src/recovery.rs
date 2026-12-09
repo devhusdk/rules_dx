@@ -3,15 +3,11 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use super::outcome::{ReportedStatus, UpdateReport};
 use dx_process_core::shell;
 
-/// The recovery code constant.
 pub const RECOVERY_CODE: &str = "update_recovery";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The retry mode type.
 pub enum RetryMode {
-    /// The apply case.
     Apply,
-    /// The check case.
     Check,
 }
 
@@ -25,22 +21,15 @@ impl RetryMode {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The recovery plan type.
 pub struct RecoveryPlan {
-    /// The message field.
     pub message: String,
-    /// The restore command field.
     pub restore_command: Option<String>,
-    /// The restore paths field.
     pub restore_paths: Vec<String>,
-    /// The retry command field.
     pub retry_command: String,
-    /// The retry sets field.
     pub retry_sets: Vec<String>,
 }
 
 #[must_use]
-/// Retry sets.
 #[inline]
 pub fn retry_sets(report: &UpdateReport) -> Vec<String> {
     let sets: BTreeSet<String> = report
@@ -58,7 +47,6 @@ pub fn retry_sets(report: &UpdateReport) -> Vec<String> {
 }
 
 #[must_use]
-/// Restore paths.
 #[inline]
 pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     let mut paths = BTreeSet::new();
@@ -74,7 +62,6 @@ pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>
 }
 
 #[must_use]
-/// Retry command.
 #[inline]
 pub fn retry_command(retry: &[String], mode: RetryMode) -> String {
     let mut command = String::from(mode.prefix());
@@ -86,7 +73,6 @@ pub fn retry_command(retry: &[String], mode: RetryMode) -> String {
 }
 
 #[must_use]
-/// Restore command.
 #[inline]
 pub fn restore_command(paths: &[String]) -> Option<String> {
     if paths.is_empty() {
@@ -101,7 +87,6 @@ pub fn restore_command(paths: &[String]) -> Option<String> {
 }
 
 #[must_use]
-/// Recovery message.
 #[inline]
 pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) -> String {
     let mut message = format!(
@@ -125,7 +110,6 @@ pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) ->
 }
 
 #[must_use]
-/// Plan.
 #[inline]
 pub fn plan(
     report: &UpdateReport,

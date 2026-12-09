@@ -155,7 +155,6 @@ fn check_package_lock_version(
     }
 }
 
-/// Parse package lock.
 #[inline]
 pub fn parse_package_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

@@ -10,7 +10,6 @@ enum Source {
     Registry,
 }
 
-/// Parse gemfile lock.
 #[inline]
 pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

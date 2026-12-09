@@ -3,7 +3,6 @@ use dx_plan::plan::quality;
 
 pub use dx_plan::plan::shell_quote as quote;
 
-/// The evidence gap next.
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
 
@@ -31,7 +30,6 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
     (words, changed)
 }
 
-/// Implements command line.
 #[inline]
 #[must_use]
 pub fn command_line(request: &QualityRequest, apply: bool) -> String {
@@ -71,14 +69,12 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     words.join(" ")
 }
 
-/// Implements omitted options.
 #[inline]
 #[must_use]
 pub fn omitted_options(request: &QualityRequest) -> bool {
     echoed(&request.bazel_options).1 || echoed(&request.bazel_startup_options).1
 }
 
-/// Implements apply hint.
 #[inline]
 #[must_use]
 pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
@@ -92,7 +88,6 @@ pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
     line
 }
 
-/// Implements rerun hint.
 #[inline]
 #[must_use]
 pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
@@ -103,7 +98,6 @@ pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     line
 }
 
-/// Implements next action.
 #[inline]
 #[must_use]
 pub fn next_action(code: &str) -> Option<&'static str> {

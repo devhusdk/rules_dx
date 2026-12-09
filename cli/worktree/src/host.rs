@@ -38,7 +38,6 @@ use dx_process_core::lifecycle::{
 
 pub(crate) use dx_process::DiskSpace;
 
-/// The `MAX_SLOTS_ENV` constant.
 pub const MAX_SLOTS_ENV: &str = "DX_WORKTREE_MAX_SLOTS";
 const DEFAULT_MAX_SLOTS: usize = 24;
 
@@ -51,7 +50,6 @@ const EXIT_WAIT: Duration = Duration::from_secs(5);
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 const LINEAGE_LIMIT: usize = 4096;
 
-/// The host this process runs on.
 pub const SYSTEM: System = System;
 
 const DEFAULT_RAM_PERCENT: u64 = 25;
@@ -59,28 +57,19 @@ const DEFAULT_RAM_PERCENT: u64 = 25;
 #[cfg(target_os = "linux")]
 const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
 
-/// The `Server` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Server {
-    /// The `heap_ceiling` field.
     pub heap_ceiling: Option<Heap>,
-    /// The `install_base` field.
     pub install_base: Option<PathBuf>,
-    /// The `output_base` field.
     pub output_base: Option<PathBuf>,
-    /// The `output_user_root` field.
     pub output_user_root: Option<PathBuf>,
-    /// The `pid` field.
     pub pid: u32,
-    /// The `rss_bytes` field.
     pub rss_bytes: u64,
-    /// The `workspace` field.
     pub workspace: Option<PathBuf>,
 }
 
 impl Server {
-    /// A server without an install base.
     #[must_use]
     #[inline]
     pub const fn new(
@@ -102,20 +91,11 @@ impl Server {
     }
 }
 
-/// The `Heap` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Heap {
-    /// The `Bytes` variant.
-    Bytes(
-        /// The bytes.
-        u64,
-    ),
-    /// The `RamPercent` variant.
-    RamPercent(
-        /// The percent.
-        u64,
-    ),
+    Bytes(u64),
+    RamPercent(u64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,75 +104,47 @@ pub(crate) struct OutputBase {
     pub workspace: PathBuf,
 }
 
-/// The `Host` trait.
 pub trait Host: Sync {
-    /// The last time a command used the output base `dir`.
     fn base_last_used(&self, dir: &Path) -> Option<u64>;
-    /// The `bazel_shutdown` function.
     fn bazel_shutdown(&self, workspace: &Path) -> bool;
-    /// The `boot_id` function.
     fn boot_id(&self) -> Option<String>;
 
-    /// The `config_output_roots` function.
     fn config_output_roots(&self) -> Vec<PathBuf>;
 
-    /// The `disk_bytes` function.
     fn disk_bytes(&self, path: &Path) -> u64;
 
-    /// The `disk_cache` function.
     fn disk_cache(&self) -> Option<PathBuf>;
-    /// The `disk_space` function.
     fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
-    /// The `interrupted` function.
     fn interrupted(&self) -> Option<i32>;
-    /// The `max_slots` function.
     #[inline]
     fn max_slots(&self) -> usize {
         DEFAULT_MAX_SLOTS
     }
-    /// The `now` function.
     fn now(&self) -> u64;
-    /// The `output_roots` function.
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
-    /// The `process_alive` function.
     fn process_alive(&self, pid: u32) -> bool;
-    /// The `process_start` function.
     fn process_start(&self, pid: u32) -> Option<String>;
-    /// The directories and files other processes work in or hold, leaving out this process and its ancestors.
     fn processes(&self) -> Processes;
-    /// The `remove_tree` function.
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
-    /// The `server_footprint` function.
     fn server_footprint(&self, server: &Server) -> u64;
-    /// The `server_idle` function.
     fn server_idle(&self, server: &Server) -> Option<bool>;
-    /// The `server_last_used` function.
     fn server_last_used(&self, server: &Server) -> Option<u64>;
-    /// The `servers` function.
     fn servers(&self) -> Vec<Server>;
-    /// The `servers_known` function.
     fn servers_known(&self) -> bool;
-    /// The `shutdown_server` function.
     fn shutdown_server(&self, server: &Server) -> bool;
 }
 
-/// The `Download` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Download {
-    /// The `bytes` field.
     pub bytes: u64,
-    /// The `cache` field.
     pub cache: PathBuf,
-    /// The `dir` field.
     pub dir: PathBuf,
-    /// The `used` field.
     pub used: u64,
 }
 
 impl Download {
-    /// Builds a `Download` record.
     #[must_use]
     #[inline]
     pub const fn new(bytes: u64, cache: PathBuf, dir: PathBuf, used: u64) -> Self {
@@ -205,56 +157,39 @@ impl Download {
     }
 }
 
-/// The `System` struct.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct System;
 
-/// What the scan saw of one process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Seen {
-    /// A process of another user that the scan cannot read.
     Foreign(Foreign),
-    /// The working directories and open files of a readable process.
     Paths(Vec<PathBuf>),
-    /// A process the scan cannot read, so it may work in any directory.
     Unknown,
 }
 
-/// What the scan knows of a process of another user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Foreign {
-    /// The user and groups it runs as; `None` for root, which counts only through its mounts.
     pub ids: Option<(u32, Vec<u32>)>,
-    /// The host directories its own mounts show.
     pub mounts: Vec<Mounted>,
 }
 
-/// A host directory that a process in another mount namespace sees.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Mounted {
-    /// The host directory.
     pub path: PathBuf,
-    /// Whether the process may write through the mount.
     pub writable: bool,
 }
 
 impl Mounted {
-    /// The host directory `path`, mounted read-write when `writable`.
     #[must_use]
     #[inline]
     pub const fn new(path: PathBuf, writable: bool) -> Self {
         Self { path, writable }
     }
 
-    /// Whether the process can use `root` through this mount.
-    ///
-    /// A writable mount around `root` counts, except one that holds the whole `home`
-    /// directory: a service such as a snap with the home plug mounts `/home` and would
-    /// otherwise make every slot look in use.
     fn reaches(&self, root: &Path, home: Option<&Path>) -> bool {
         self.path.starts_with(root)
             || (self.writable
@@ -264,7 +199,6 @@ impl Mounted {
 }
 
 impl Foreign {
-    /// A process of user `uid` in `groups` with these mounts.
     #[must_use]
     #[inline]
     pub fn new(uid: u32, groups: Vec<u32>, mounts: Vec<Mounted>) -> Self {
@@ -283,7 +217,6 @@ enum Fault {
     Skip,
 }
 
-/// One scan of the processes on the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Processes {
     ancestors: Vec<Seen>,
@@ -291,21 +224,18 @@ pub struct Processes {
 }
 
 impl Processes {
-    /// Whether a process other than this one, its ancestors included, works in or holds a file below `dir`; `None` when the scan cannot tell.
     #[must_use]
     #[inline]
     pub fn inside(&self, dir: &Path) -> Option<bool> {
         verdict(self.seen.as_ref()?.iter().chain(&self.ancestors), dir)
     }
 
-    /// Like `inside`, but leaving out the ancestors of this process, such as the shell that runs it.
     #[must_use]
     #[inline]
     pub fn inside_besides_ancestors(&self, dir: &Path) -> Option<bool> {
         verdict(self.seen.as_ref()?.iter(), dir)
     }
 
-    /// A scan that saw these processes.
     #[must_use]
     #[inline]
     pub const fn known(seen: Vec<Seen>) -> Self {
@@ -315,7 +245,6 @@ impl Processes {
         }
     }
 
-    /// A host that cannot list its processes.
     #[must_use]
     #[inline]
     pub const fn unknown() -> Self {
@@ -325,7 +254,6 @@ impl Processes {
         }
     }
 
-    /// The same scan, which also saw these ancestors of this process.
     #[must_use]
     #[inline]
     pub fn with_ancestors(self, ancestors: Vec<Seen>) -> Self {
@@ -621,7 +549,6 @@ impl Host for System {
     }
 }
 
-/// The `hold` function.
 #[must_use]
 #[inline]
 pub fn hold(server: &Server, total: u64, idle: Option<bool>, footprint: u64) -> u64 {
@@ -636,12 +563,10 @@ pub fn hold(server: &Server, total: u64, idle: Option<bool>, footprint: u64) -> 
     total.saturating_mul(percent).checked_div(100).unwrap_or(0)
 }
 
-/// The `nested` function.
 #[must_use]
 #[inline]
 pub fn nested(server: &Server) -> bool {
     server.output_user_root.as_deref().is_some_and(|root| {
-        // The nested harness roots its servers at `$TEST_TMPDIR/nested/u`, or `<drive>:\n<hash>\u` on Windows.
         let text = root.to_string_lossy();
         let parts: Vec<&str> = text
             .split(['/', '\\'])
@@ -664,7 +589,6 @@ fn is_windows_home(part: &str) -> bool {
         .is_some_and(|hash| hash.len() == 6 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
-/// The `same_path` function.
 #[must_use]
 #[inline]
 pub fn same_path(left: &Path, right: &Path) -> bool {
@@ -874,7 +798,6 @@ pub(crate) fn scan_output_bases(roots: &[PathBuf]) -> Vec<OutputBase> {
     bases
 }
 
-/// The `scan_install_bases` function.
 pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut installs: Vec<PathBuf> = Vec::new();
     for root in roots {
@@ -899,7 +822,6 @@ pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
     installs
 }
 
-/// The `has_output_base` function.
 #[must_use]
 #[inline]
 pub fn has_output_base(roots: &[PathBuf], workspace: &Path) -> bool {
@@ -1049,7 +971,6 @@ fn status_bytes(status: &str, field: &str) -> Option<u64> {
     Some(kib.saturating_mul(1024))
 }
 
-/// Resident and swapped bytes of every process below `pid`, such as a server's persistent workers.
 #[cfg(target_os = "linux")]
 pub(crate) fn descendant_bytes(proc_root: &Path, pid: u32) -> u64 {
     let mut seen = HashSet::new();
@@ -1228,7 +1149,6 @@ fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
         .unwrap_or_default()
 }
 
-/// The `default_output_roots` function.
 #[inline]
 pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let user = user_name(env_get);
@@ -1245,7 +1165,6 @@ pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>) -> Vec<Pat
     roots
 }
 
-/// The `rc_output_roots` function.
 #[inline]
 pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
     let mut pending = files;
@@ -1318,7 +1237,6 @@ fn scan() -> Processes {
     )
 }
 
-/// Scans `proc_root` as `caller`, answering only when this process sits in the `whole` PID namespace and `proc_root` shows every process in it.
 #[cfg(target_os = "linux")]
 pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Processes {
     let own_dir = proc_root.join("self");
@@ -1366,7 +1284,6 @@ pub(crate) fn linux_scan(proc_root: &Path, caller: u32, whole: &OsStr) -> Proces
     by_lineage(found, &ancestors)
 }
 
-/// Whether the last proc mount at `proc_root` in `mountinfo` shows the processes of every user, which `hidepid` turns off.
 #[cfg(target_os = "linux")]
 fn lists_every_process(mountinfo: &str, proc_root: &Path) -> bool {
     mountinfo
@@ -1788,7 +1705,6 @@ mod tests {
         }
     }
 
-    /// An absolute path below the filesystem root in the form `resolved` returns, so Windows drive prefixes compare equal.
     fn rooted(path: &str) -> PathBuf {
         resolved(Path::new("/")).join(path.trim_start_matches('/'))
     }

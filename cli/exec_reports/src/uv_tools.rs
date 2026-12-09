@@ -5,7 +5,6 @@ use std::path::Path;
 
 type Resolved = (Option<String>, Option<String>);
 
-/// The uv tools type.
 pub struct UvTools<'input> {
     bazel: &'input dyn dx_tool_resolve::Bazel,
     offline: bool,
@@ -25,7 +24,6 @@ impl fmt::Debug for UvTools<'_> {
 }
 
 impl<'input> UvTools<'input> {
-    /// Closure.
     #[inline]
     pub fn closure(&mut self) -> UvClosure {
         use dx_update::backend as be;
@@ -68,7 +66,6 @@ impl<'input> UvTools<'input> {
         }
     }
 
-    /// New.
     #[inline]
     pub fn new(
         runner: &'input dyn dx_process::Runner,
@@ -94,7 +91,6 @@ impl<'input> UvTools<'input> {
     }
 }
 
-/// Configured uv closure.
 #[inline]
 pub fn configured_uv_closure(
     runner: &dyn dx_process::Runner,

@@ -2,37 +2,19 @@ use alloc::collections::{BTreeMap, BTreeSet};
 
 use super::envelope::{Envelope, FileOperation};
 
-/// Consensus error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConsensusError {
-    /// Content mismatch.
     #[error("envelope content differs: {path}")]
-    ContentMismatch {
-        /// Path concerned.
-        path: String,
-    },
-    /// Duplicate path.
+    ContentMismatch { path: String },
     #[error("envelope repeats path: {path}")]
-    DuplicatePath {
-        /// Path concerned.
-        path: String,
-    },
-    /// Path set mismatch.
+    DuplicatePath { path: String },
     #[error("envelope path sets differ")]
     PathSetMismatch {
-        /// Only left.
         only_left: Vec<String>,
-        /// Only right.
         only_right: Vec<String>,
     },
-    /// Version mismatch.
     #[error("envelope versions differ: {left} and {right}")]
-    VersionMismatch {
-        /// Version on the left side.
-        left: u32,
-        /// Version on the right side.
-        right: u32,
-    },
+    VersionMismatch { left: u32, right: u32 },
 }
 
 fn unique_paths(operations: &[FileOperation]) -> Result<BTreeSet<&str>, ConsensusError> {
@@ -47,11 +29,6 @@ fn unique_paths(operations: &[FileOperation]) -> Result<BTreeSet<&str>, Consensu
     Ok(paths)
 }
 
-/// Merge.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn merge(left: &Envelope, right: &Envelope) -> Result<Envelope, ConsensusError> {
     if left.version != right.version {

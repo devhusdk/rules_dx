@@ -1,17 +1,9 @@
-//! The fingerprint crate.
-
-/// The finding module.
 pub mod finding;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-/// The fingerprint error.
 pub enum FingerprintError {
     #[error("fingerprint JSON serializes: {detail}")]
-    /// The json.
-    Json {
-        /// Details of the failure.
-        detail: String,
-    },
+    Json { detail: String },
 }
 
 impl From<serde_json::Error> for FingerprintError {
@@ -23,11 +15,6 @@ impl From<serde_json::Error> for FingerprintError {
     }
 }
 
-/// Implements to json.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn to_json<T>(view: &T) -> Result<String, FingerprintError>
 where
@@ -37,7 +24,6 @@ where
 }
 
 #[must_use]
-/// Implements ensure ascii.
 #[inline]
 pub fn ensure_ascii(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -57,11 +43,6 @@ pub fn ensure_ascii(text: &str) -> String {
     out
 }
 
-/// Implements to json ascii pretty.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn to_json_ascii_pretty(value: &serde_json::Value) -> Result<String, FingerprintError> {
     let pretty = serde_json::to_string_pretty(value).map_err(FingerprintError::from)?;

@@ -35,7 +35,6 @@ pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionSc
 }
 
 #[must_use]
-/// Exact scope.
 #[inline]
 pub fn exact_scope(set: &str, version: &str) -> String {
     let version_trimmed = version.trim();
@@ -57,7 +56,6 @@ pub(crate) fn version_affected(set: &str, scope: &str, version: &str) -> bool {
 }
 
 #[must_use]
-/// Fixes advisory.
 #[inline]
 pub fn fixes_advisory(advisories: &[Advisory], package: &str, current: &str, latest: &str) -> bool {
     advisories.iter().any(|advisory| {
@@ -69,7 +67,6 @@ pub fn fixes_advisory(advisories: &[Advisory], package: &str, current: &str, lat
 }
 
 #[must_use]
-/// Package identity.
 #[inline]
 pub fn package_identity(set: &str, name: &str) -> String {
     if is_nuget_set(set) {
@@ -94,7 +91,6 @@ pub(crate) fn same_package(set: &str, left: &str, right: &str) -> bool {
 }
 
 #[must_use]
-/// Match packages.
 #[inline]
 pub fn match_packages(
     packages: &[LockedPackage],
@@ -178,7 +174,6 @@ pub fn match_packages(
 }
 
 #[must_use]
-/// Apply exceptions.
 #[inline]
 pub fn apply_exceptions(
     findings: &[VulnFinding],

@@ -5,11 +5,6 @@ use core::str::FromStr;
 use crate::LcovError;
 use crate::xml::{attribute, tags, unescape};
 
-/// Cobertura to lcov.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     let mut files: BTreeMap<String, BTreeMap<u32, u64>> = BTreeMap::new();

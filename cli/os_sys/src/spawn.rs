@@ -17,7 +17,6 @@ use std::os::unix::process::CommandExt as _;
 use std::process;
 use std::process::Command;
 
-/// The `die_with_parent` function.
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[inline]
 pub fn die_with_parent(command: &mut Command, signo: i32) {
@@ -36,7 +35,6 @@ pub fn die_with_parent(command: &mut Command, signo: i32) {
     };
 }
 
-/// The `die_with_parent` function.
 #[cfg(target_os = "macos")]
 #[inline]
 pub fn die_with_parent(command: &mut Command, signo: i32) {
@@ -180,7 +178,6 @@ fn signal_and_exit(child: libc::pid_t, signo: i32) -> ! {
     exit_now(0i32)
 }
 
-/// The `inherit` function.
 #[inline]
 pub fn inherit(command: &mut Command, fds: Vec<OwnedFd>) {
     if fds.is_empty() {
@@ -197,7 +194,6 @@ pub fn inherit(command: &mut Command, fds: Vec<OwnedFd>) {
     };
 }
 
-/// The `in_terminal` function.
 #[inline]
 pub fn in_terminal(command: &mut Command, tty: CString) {
     use rustix::process::{ioctl_tiocsctty, setsid};
@@ -213,14 +209,12 @@ pub fn in_terminal(command: &mut Command, tty: CString) {
     };
 }
 
-/// The `ignore_signal` function.
 #[inline]
 pub fn ignore_signal(command: &mut Command, signo: i32) {
     // SAFETY: the hook calls only signal, which is async-signal-safe.
     let _unused5 = unsafe { command.pre_exec(move || signals::ignore(signo)) };
 }
 
-/// The `record_start` function.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[inline]
 pub fn record_start(command: &mut Command, file: File, namespace: String, boot: String) {

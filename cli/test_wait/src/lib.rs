@@ -1,5 +1,3 @@
-//! Bounded waits for tests on files, locks and processes.
-
 use std::fs::File;
 use std::path::Path;
 use std::process::{Child, ExitStatus};
@@ -8,17 +6,12 @@ use std::time::{Duration, Instant};
 
 const RECHECK_EVERY: Duration = Duration::from_millis(50);
 
-/// How a child process ended in `exit_within`.
 #[derive(Debug, Clone, Copy)]
 pub enum Exit {
-    /// The child exited within the limit.
     Exited(ExitStatus),
-    /// The child was still running at the limit and was killed.
     Killed(ExitStatus),
 }
 
-/// Runs `work` on its own thread and waits at most `limit` for the result.
-/// The error names `what` when the work does not finish in time.
 #[inline]
 pub fn within<T>(
     what: &str,
@@ -37,18 +30,12 @@ where
     })
 }
 
-/// Waits at most `limit` for `path` to exist, watching its parent directory.
 #[inline]
 pub fn path_appears(path: &Path, limit: Duration) -> Result<(), String> {
     let what = format!("{} appearing", path.display());
     watch_until(path, &what, limit, || path.exists())
 }
 
-/// Waits at most `limit` for `done` to return true.
-///
-/// Filesystem events under the nearest existing ancestor of `path` wake the
-/// check; it also rechecks periodically, so a condition no event announces
-/// still gets seen.
 #[inline]
 pub fn watch_until(
     path: &Path,
@@ -106,19 +93,16 @@ fn lock_within(
         .map_err(|error| format!("lock {}: {error}", path.display()))
 }
 
-/// Takes an exclusive lock on `path`, waiting at most `limit` for it to come free.
 #[inline]
 pub fn locked(path: &Path, limit: Duration) -> Result<File, String> {
     lock_within(path, limit, File::lock)
 }
 
-/// Takes a shared lock on `path`, waiting at most `limit` for it to come free.
 #[inline]
 pub fn locked_shared(path: &Path, limit: Duration) -> Result<File, String> {
     lock_within(path, limit, File::lock_shared)
 }
 
-/// Waits at most `limit` for the lock on `path` to come free, then releases it.
 #[inline]
 pub fn lock_free(path: &Path, limit: Duration) -> Result<(), String> {
     locked(path, limit)?
@@ -126,7 +110,6 @@ pub fn lock_free(path: &Path, limit: Duration) -> Result<(), String> {
         .map_err(|error| format!("unlock {}: {error}", path.display()))
 }
 
-/// Waits at most `limit` for process `pid` to exit.
 #[inline]
 pub fn pid_gone(pid: u32, limit: Duration) -> Result<(), String> {
     use dx_os_sys::exit;
@@ -137,7 +120,6 @@ pub fn pid_gone(pid: u32, limit: Duration) -> Result<(), String> {
     }
 }
 
-/// Waits at most `limit` for `child` to exit, then reaps it and returns its status.
 #[inline]
 pub fn child_exits(child: &mut Child, limit: Duration) -> Result<ExitStatus, String> {
     pid_gone(child.id(), limit)?;
@@ -146,8 +128,6 @@ pub fn child_exits(child: &mut Child, limit: Duration) -> Result<ExitStatus, Str
         .map_err(|error| format!("reap process {}: {error}", child.id()))
 }
 
-/// Waits at most `limit` for `child` to exit on its own. A child still running
-/// after that is killed and reaped.
 #[inline]
 pub fn exit_within(mut child: Child, limit: Duration) -> std::io::Result<Exit> {
     use dx_os_sys::exit;

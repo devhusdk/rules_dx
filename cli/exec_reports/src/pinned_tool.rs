@@ -5,13 +5,9 @@ use dx_tool_resolve::ResolveError;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// The query bazel type.
 pub struct QueryBazel<'input> {
-    /// The query runner field.
     pub query_runner: &'input dyn QueryRunner,
-    /// The startup field.
     pub startup: &'input [String],
-    /// The workspace field.
     pub workspace: &'input Path,
 }
 
@@ -94,32 +90,18 @@ impl QueryBazel<'_> {
     }
 }
 
-/// The pinned tool type.
 #[derive(Debug)]
 pub struct PinnedTool<'input> {
-    /// The label field.
     pub label: &'input str,
-    /// The var field.
     pub var: &'input str,
 }
 
 #[derive(Debug, Eq, PartialEq)]
-/// The pinned tool error type.
 pub enum PinnedToolError {
-    /// The invalid case.
     Invalid,
-    /// The unresolved case.
-    Unresolved {
-        /// Details of the failure.
-        detail: String,
-    },
+    Unresolved { detail: String },
 }
 
-/// Resolve pinned.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve_pinned(
     runner: &dyn dx_process::Runner,

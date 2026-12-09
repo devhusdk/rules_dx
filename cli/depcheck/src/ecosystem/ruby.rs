@@ -1,5 +1,3 @@
-//! Dependency parsing for the ruby ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use std::fs;
@@ -9,11 +7,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::normalize_lower;
 
-/// Parses the ruby manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;

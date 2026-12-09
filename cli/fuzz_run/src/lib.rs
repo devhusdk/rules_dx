@@ -1,4 +1,3 @@
-//! The fuzz runner behind the generated `<name>_run` targets.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -11,7 +10,6 @@ mod run_tests;
 use std::env;
 use std::process;
 
-/// Runs the fuzz runner on the process arguments and exits with its code.
 #[inline]
 #[must_use]
 pub fn main() -> process::ExitCode {

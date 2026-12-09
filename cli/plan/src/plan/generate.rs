@@ -6,19 +6,13 @@ use super::{BuildPlan, bazel_argv, rules_dx_label, workflow_scope_labels};
 use crate::resolve::ResolvedScope;
 use dx_config::conventions;
 
-/// Generate env intended.
 pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
-/// Generate env scope.
 pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
-/// Generate env mode.
 pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
 
-/// Generate scope element.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerateScopeElement {
-    /// Dirs.
     pub dirs: Vec<String>,
-    /// Element.
     pub element: String,
 }
 
@@ -55,7 +49,6 @@ impl Traversal {
     }
 }
 
-/// Generate target.
 #[must_use]
 #[inline]
 pub fn generate_target(check: bool) -> String {
@@ -111,7 +104,6 @@ fn collapse(mut traversals: Vec<Traversal>) -> Vec<Traversal> {
     kept
 }
 
-/// Generate package scope.
 #[inline]
 pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
     collapse(
@@ -125,7 +117,6 @@ pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
     .collect()
 }
 
-/// Generate package scope within.
 #[inline]
 pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> Vec<String> {
     let scope_second: Vec<Traversal> = scope
@@ -148,7 +139,6 @@ pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> V
     collapse(kept).iter().map(Traversal::pattern).collect()
 }
 
-/// Generate scope elements.
 #[must_use]
 #[inline]
 pub fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeElement> {
@@ -162,7 +152,6 @@ pub fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeEle
         .collect()
 }
 
-/// Generate scope json.
 #[must_use]
 #[inline]
 pub fn generate_scope_json(resolved: &ResolvedScope) -> String {
@@ -185,7 +174,6 @@ fn generate_traversals(resolved: &ResolvedScope) -> Vec<Traversal> {
     )
 }
 
-/// Generate scope visits.
 #[must_use]
 #[inline]
 pub fn generate_scope_visits(resolved: &ResolvedScope, dir: &str) -> bool {
@@ -202,7 +190,6 @@ pub fn generate_scope_visits(resolved: &ResolvedScope, dir: &str) -> bool {
         .any(|walk| walk.covers(&package))
 }
 
-/// Generate traversal dirs.
 #[must_use]
 #[inline]
 pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
@@ -212,7 +199,6 @@ pub fn generate_traversal_dirs(resolved: &ResolvedScope) -> Vec<String> {
         .collect()
 }
 
-/// Generate exclude dirs.
 #[inline]
 pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
     let mut dirs: Vec<String> = resolved
@@ -226,12 +212,7 @@ pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
     dirs
 }
 
-/// Plan generate.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_generate(
     resolved: &ResolvedScope,
     bazel_options: &[String],

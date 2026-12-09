@@ -1,46 +1,26 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-/// Update set.
 pub enum UpdateSet {
-    /// Bazel.
     Bazel,
-    /// Cabal.
     Cabal,
-    /// Cargo.
     Cargo,
-    /// Composer.
     Composer,
-    /// Containers.
     Containers,
-    /// Cpan.
     Cpan,
-    /// Github actions.
     GithubActions,
-    /// Go.
     Go,
-    /// Hex.
     Hex,
-    /// Julia.
     Julia,
-    /// Maven.
     Maven,
-    /// Npm.
     Npm,
-    /// Nu get.
     NuGet,
-    /// Opam.
     Opam,
-    /// Pins.
     Pins,
-    /// Pub.
     Pub,
-    /// Ruby.
     Ruby,
-    /// Swift pm.
     SwiftPm,
 }
 
 impl UpdateSet {
-    /// All.
     pub const ALL: [Self; 18] = [
         Self::Bazel,
         Self::Cabal,
@@ -62,7 +42,6 @@ impl UpdateSet {
         Self::SwiftPm,
     ];
 
-    /// Builtin.
     pub const BUILTIN: [Self; 4] = [
         Self::Bazel,
         Self::Containers,
@@ -71,14 +50,12 @@ impl UpdateSet {
     ];
 
     #[must_use]
-    /// Builtin names.
     #[inline]
     pub fn builtin_names() -> Vec<&'static str> {
         Self::BUILTIN.iter().map(|set| set.name()).collect()
     }
 
     #[must_use]
-    /// Name.
     #[inline]
     pub const fn name(self) -> &'static str {
         match self {
@@ -104,14 +81,12 @@ impl UpdateSet {
     }
 
     #[must_use]
-    /// Names.
     #[inline]
     pub fn names() -> Vec<&'static str> {
         Self::ALL.iter().map(|set| set.name()).collect()
     }
 
     #[must_use]
-    /// Needs update refresh.
     #[inline]
     pub const fn needs_update_refresh(self) -> bool {
         !matches!(
@@ -121,7 +96,6 @@ impl UpdateSet {
     }
 
     #[must_use]
-    /// Parse.
     #[inline]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
@@ -148,14 +122,12 @@ impl UpdateSet {
     }
 
     #[must_use]
-    /// Pipe list.
     #[inline]
     pub fn pipe_list() -> String {
         Self::names().join("|")
     }
 
     #[must_use]
-    /// Spans manifests.
     #[inline]
     pub const fn spans_manifests(self) -> bool {
         matches!(self, Self::Cargo | Self::GithubActions)

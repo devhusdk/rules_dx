@@ -1,145 +1,50 @@
-/// Errors from adopt planning and apply steps.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AdoptError {
-    /// Create parent.
     #[error("create parent {parent}: {detail}")]
-    CreateParent {
-        /// Underlying failure detail.
-        detail: String,
-        /// Parent directory.
-        parent: String,
-    },
-    /// Dx config.
+    CreateParent { detail: String, parent: String },
     #[error("dx.toml: {detail}")]
-    DxConfig {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Empty version.
+    DxConfig { detail: String },
     #[error("refuses empty version")]
     EmptyVersion,
-    /// Generate.
     #[error("generate .dx: {detail}")]
-    Generate {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Init invalid dir.
+    Generate { detail: String },
     #[error("invalid directory for dx init: {dir:?}: {reason}")]
-    InitInvalidDir {
-        /// Directory given.
-        dir: String,
-        /// Why it was rejected.
-        reason: String,
-    },
-    /// Init invalid module.
+    InitInvalidDir { dir: String, reason: String },
     #[error("invalid module name for dx init: {module:?}: {reason}")]
-    InitInvalidModule {
-        /// Module name given.
-        module: String,
-        /// Why it was rejected.
-        reason: String,
-    },
-    /// Invalid defaults.
+    InitInvalidModule { module: String, reason: String },
     #[error("invalid invocation defaults: {detail}")]
-    InvalidDefaults {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Invalid version pin.
+    InvalidDefaults { detail: String },
     #[error("MODULE.bazel pins rules_dx {version:?}, which is not semver")]
-    InvalidVersionPin {
-        /// Rejected version.
-        version: String,
-    },
-    /// Load module file.
+    InvalidVersionPin { version: String },
     #[error("MODULE.bazel or its includes: {detail}")]
-    LoadModuleFile {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Missing version pin.
+    LoadModuleFile { detail: String },
     #[error("MODULE.bazel pins no rules_dx version; run `{command}`")]
-    MissingVersionPin {
-        /// Command to run.
-        command: String,
-    },
-    /// Module pin.
+    MissingVersionPin { command: String },
     #[error("{path}: {detail}")]
-    ModulePin {
-        /// Underlying failure detail.
-        detail: String,
-        /// Path involved.
-        path: String,
-    },
-    /// Not adirectory.
+    ModulePin { detail: String, path: String },
     #[error("{path} is not a directory")]
-    NotADirectory {
-        /// Path involved.
-        path: String,
-    },
-    /// Not watchable.
+    NotADirectory { path: String },
     #[error("not watchable: {command}")]
-    NotWatchable {
-        /// Command to run.
-        command: String,
-    },
-    /// Read file.
+    NotWatchable { command: String },
     #[error("read {path}: {detail}")]
-    ReadFile {
-        /// Underlying failure detail.
-        detail: String,
-        /// Path involved.
-        path: String,
-    },
-    /// Read module file.
+    ReadFile { detail: String, path: String },
     #[error("read MODULE.bazel: {detail}")]
-    ReadModuleFile {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Scaffold escapes root.
+    ReadModuleFile { detail: String },
     #[error("scaffold path escapes the workspace root: {path}")]
-    ScaffoldEscapesRoot {
-        /// Path involved.
-        path: String,
-    },
-    /// Unknown shell.
+    ScaffoldEscapesRoot { path: String },
     #[error("unknown shell {shell:?}: want bash|zsh|fish|powershell")]
-    UnknownShell {
-        /// Shell name given.
-        shell: String,
-    },
-    /// Watch failed.
+    UnknownShell { shell: String },
     #[error("watch failed: {detail}")]
-    WatchFailed {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Watch refuses ci.
+    WatchFailed { detail: String },
     #[error("dx watch refuses CI (local-only)")]
     WatchRefusesCi,
-    /// Watch spawn.
     #[error("watch spawn failed: {detail}")]
-    WatchSpawn {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Workspace scan.
+    WatchSpawn { detail: String },
     #[error("scan workspace for CUDA sources: {detail}")]
-    WorkspaceScan {
-        /// Underlying failure detail.
-        detail: String,
-    },
-    /// Write file.
+    WorkspaceScan { detail: String },
     #[error("write {path}: {detail}")]
-    WriteFile {
-        /// Underlying failure detail.
-        detail: String,
-        /// Path involved.
-        path: String,
-    },
+    WriteFile { detail: String, path: String },
 }
 
 #[cfg(test)]

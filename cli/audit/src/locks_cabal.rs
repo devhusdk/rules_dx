@@ -2,7 +2,6 @@ use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
-/// Parse cabal freeze.
 #[inline]
 pub fn parse_cabal_freeze(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);
@@ -44,7 +43,6 @@ pub fn parse_cabal_freeze(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-/// Parse stack lock.
 #[inline]
 pub fn parse_stack_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

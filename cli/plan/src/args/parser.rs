@@ -15,10 +15,8 @@ use dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV;
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_worktree::hook::Kind;
 
-/// Breaking against option.
 pub const BREAKING_AGAINST_OPTION: &str = "--//config:buf_breaking_against";
 
-/// Offline option.
 pub const OFFLINE_OPTION: &str = "--repository_disable_download";
 
 fn decode_scope(value: &OsStr) -> Result<String, ArgsError> {
@@ -66,12 +64,7 @@ fn extra_positional(command: Command, token: &str) -> ArgsError {
     unsupported(command, token)
 }
 
-/// Parse.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn parse<S>(args: &[S]) -> Result<Invocation, ArgsError>
 where
     S: AsRef<OsStr>,
@@ -79,7 +72,6 @@ where
     parse_with(args, &|_| None)
 }
 
-/// Early output flag.
 #[must_use]
 #[inline]
 pub fn early_output_flag<S>(args: &[S]) -> Option<String>
@@ -137,7 +129,6 @@ fn resolve_output_name(
     }
 }
 
-/// Json output intent.
 #[must_use]
 #[inline]
 pub fn json_output_intent<S>(
@@ -161,7 +152,6 @@ where
     resolve_output_name(command, None, env.as_deref(), agent) == "json"
 }
 
-/// Is discovery exempt.
 #[must_use]
 #[inline]
 pub const fn is_discovery_exempt(command: Command) -> bool {
@@ -219,12 +209,7 @@ where
     }))
 }
 
-/// Parse with.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn parse_with<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -284,12 +269,7 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     Ok(())
 }
 
-/// Parse with ci.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn parse_with_ci<S>(
     args: &[S],
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -311,7 +291,6 @@ where
     parse_inner(args, env_get)
 }
 
-/// Ci ignores env.
 #[must_use]
 #[inline]
 pub fn ci_ignores_env(name: &str, is_ci: bool) -> bool {

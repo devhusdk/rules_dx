@@ -1,5 +1,3 @@
-//! Crate root.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -15,7 +13,6 @@ use std::ffi::OsString;
 use std::process;
 use std::process::ExitCode;
 
-/// Main.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

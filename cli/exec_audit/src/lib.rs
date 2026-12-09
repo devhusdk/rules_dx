@@ -1,4 +1,3 @@
-//! Crate root.
 extern crate alloc;
 
 mod advisory_live;
@@ -88,112 +87,52 @@ use std::io::Error;
 use std::io::ErrorKind;
 use std::path;
 
-/// Audit error.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum AuditError {
-    /// Advisory fetch.
     #[error("advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}")]
     AdvisoryFetch {
-        /// Set.
         set: String,
-        /// Family.
         family: String,
-        /// Detail.
         detail: String,
     },
-    /// Advisory parse.
     #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
-    AdvisoryParse {
-        /// Set.
-        set: String,
-        /// Detail.
-        detail: String,
-    },
+    AdvisoryParse { set: String, detail: String },
     #[error(
         "advisory_refresh_failed: could not obtain current advisory data for {set}: unsupported set"
     )]
-    /// Advisory unsupported.
-    AdvisoryUnsupported {
-        /// Set.
-        set: String,
-    },
+    AdvisoryUnsupported { set: String },
     #[error(
         "advisory_refresh_failed: could not obtain current advisory data for {set}: {rel} is not valid UTF-8"
     )]
-    /// Advisory utf8.
-    AdvisoryUtf8 {
-        /// Set.
-        set: String,
-        /// Rel.
-        rel: String,
-    },
-    /// Hub.
+    AdvisoryUtf8 { set: String, rel: String },
     #[error(transparent)]
     Hub(#[from] dx_adopt::AdoptError),
-    /// License invalid.
     #[error("invalid license.toml: {error}")]
     LicenseInvalid {
-        /// Error.
         #[source]
         error: PolicyProblem,
     },
-    /// Lock missing.
     #[error("could not read {rel}: no such file")]
-    LockMissing {
-        /// Rel.
-        rel: String,
-    },
-    /// Lock parse.
+    LockMissing { rel: String },
     #[error("could not parse {rel}: {detail}")]
-    LockParse {
-        /// Rel.
-        rel: String,
-        /// Detail.
-        detail: String,
-    },
-    /// Str.
+    LockParse { rel: String, detail: String },
     #[error("dependency set {set} has no lock dx can read; expected {expected}")]
-    LockUnsupported {
-        /// Set.
-        set: String,
-        /// Expected.
-        expected: &'static str,
-    },
-    /// No owning set.
+    LockUnsupported { set: String, expected: &'static str },
     #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
-    NoOwningSet {
-        /// Scope.
-        scope: String,
-        /// Sets.
-        sets: String,
-    },
-    /// Not utf8.
+    NoOwningSet { scope: String, sets: String },
     #[error("could not read {rel}: not valid UTF-8")]
-    NotUtf8 {
-        /// Rel.
-        rel: String,
-    },
+    NotUtf8 { rel: String },
     #[error(
         "offline_required: no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
     )]
-    /// Offline required.
-    OfflineRequired {
-        /// Set.
-        set: String,
-        /// Detail.
-        detail: String,
-    },
-    /// Read.
+    OfflineRequired { set: String, detail: String },
     #[error("could not read {rel}: {error}")]
     Read {
-        /// Rel.
         rel: String,
-        /// Error.
         #[source]
         error: Error,
     },
-    /// Security invalid.
     #[error(transparent)]
     SecurityInvalid(SecurityProblem),
 }
@@ -210,7 +149,6 @@ impl From<PolicyError> for AuditError {
 }
 
 impl AuditError {
-    /// Code.
     #[inline]
     #[must_use]
     pub const fn code(&self) -> &'static str {
@@ -523,12 +461,7 @@ fn set_package(set: &DependencySet) -> String {
     }
 }
 
-/// Resolve configured audit sets.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn resolve_configured_audit_sets(
     registry: &Registry,
     scopes: &[String],
@@ -881,19 +814,13 @@ fn package_ref(
     })
 }
 
-/// Load license policy.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn load_license_policy(workspace: &Path) -> Result<LicensePolicy, AuditError> {
     let text = read_policy_text(workspace, "license.toml")?;
     license_policy::load_licenses(text.as_deref())
         .map_err(|error| AuditError::LicenseInvalid { error })
 }
 
-/// Tier for roots.
 #[inline]
 #[must_use]
 pub fn tier_for_roots(policy: &LicensePolicy, roots: &[String]) -> Tier {
@@ -949,7 +876,6 @@ fn gitleaks_path(
     })
 }
 
-/// Excluded dirs.
 #[inline]
 #[must_use]
 pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
@@ -1010,7 +936,6 @@ fn scoped_secrets_config(
     clippy::too_many_arguments,
     reason = "each argument is a distinct input"
 )]
-/// Run secrets.
 #[inline]
 pub fn run_secrets(
     workspace: &Path,
@@ -2056,7 +1981,6 @@ fn run_families(
     run
 }
 
-/// Execute audit.
 #[inline]
 pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(

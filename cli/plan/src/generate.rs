@@ -16,57 +16,37 @@ pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-/// The projected error type.
 pub struct ProjectedError {
-    /// The fix.
     pub fix: Option<(String, String)>,
-    /// The import.
     pub import: Option<String>,
-    /// The kind.
     pub kind: Option<String>,
-    /// The language.
     pub language: String,
-    /// The message.
     pub message: String,
-    /// The package.
     pub package: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-/// The projected file type.
 pub struct ProjectedFile {
-    /// The candidate.
     pub candidate: String,
-    /// The change.
     pub change: ChangeEvent,
-    /// The failure code.
     pub failure_code: Option<String>,
-    /// The original.
     pub original: String,
-    /// The outcome.
     pub outcome: Option<ChangeEffect>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The projected manifest type.
 #[non_exhaustive]
 pub struct ProjectedManifest {
-    /// The errors.
     pub errors: Vec<ProjectedError>,
-    /// The files.
     pub files: Vec<ProjectedFile>,
-    /// The is check.
     pub is_check: bool,
-    /// The notices.
     pub notices: Vec<NoticeEvent>,
-    /// The results complete.
     pub results_complete: bool,
 }
 
 impl ProjectedManifest {
     #[must_use]
-    /// Applied.
     #[inline]
     pub fn applied(&self) -> u64 {
         count_u64(
@@ -78,7 +58,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// A complete check that proposes nothing.
     #[inline]
     pub const fn clean() -> Self {
         Self {
@@ -91,7 +70,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// Creates.
     #[inline]
     pub fn creates(&self) -> u64 {
         count_u64(
@@ -103,7 +81,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// Effect of.
     #[inline]
     pub fn effect_of(file: &ProjectedFile) -> (ChangeEffect, Option<&str>) {
         match file.outcome {
@@ -114,7 +91,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// Exit code.
     #[inline]
     pub fn exit_code(&self, bazel_code: i32) -> i32 {
         if bazel_code != 0i32 {
@@ -131,7 +107,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// Finished counts.
     #[inline]
     pub fn finished_counts(&self) -> FinishedCounts {
         FinishedCounts {
@@ -153,7 +128,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// Whether the check is complete and proposes nothing.
     #[inline]
     pub const fn is_clean(&self) -> bool {
         self.is_check
@@ -174,7 +148,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// Not applied.
     #[inline]
     pub fn not_applied(&self) -> u64 {
         count_u64(
@@ -186,7 +159,6 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    /// Sorted files.
     #[inline]
     pub fn sorted_files(&self) -> Vec<&ProjectedFile> {
         let mut ordered: Vec<&ProjectedFile> = self.files.iter().collect();
@@ -226,7 +198,6 @@ fn map_outcome(
     }
 }
 
-/// Project.
 #[inline]
 pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error> {
     let is_check = manifest_is_check(manifest);
@@ -337,7 +308,6 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
 }
 
 #[must_use]
-/// Refused lines.
 #[inline]
 pub fn refused_lines(projected: &ProjectedManifest) -> Vec<String> {
     projected
@@ -354,7 +324,6 @@ pub fn refused_lines(projected: &ProjectedManifest) -> Vec<String> {
         .collect()
 }
 
-/// Render diff.
 #[inline]
 pub fn render_diff(projected: &ProjectedManifest) -> Result<String, DiffError> {
     let sorted = projected.sorted_files();
@@ -374,7 +343,6 @@ pub fn render_diff(projected: &ProjectedManifest) -> Result<String, DiffError> {
 }
 
 #[must_use]
-/// Text lines.
 #[inline]
 pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
     let mut lines = Vec::with_capacity(

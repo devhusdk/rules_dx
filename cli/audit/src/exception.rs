@@ -19,29 +19,20 @@ const STANDARD_FAIL_ON: [AdvisoryKind; 2] = [AdvisoryKind::Vulnerability, Adviso
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-/// The risk exception type.
 #[non_exhaustive]
 pub struct RiskException {
-    /// The advisory.
     pub advisory: String,
-    /// The expires.
     pub expires: String,
     #[serde(skip)]
-    /// The line.
     pub line: usize,
-    /// The package.
     pub package: String,
-    /// The reason.
     pub reason: String,
-    /// The set.
     pub set: String,
-    /// The versions.
     pub versions: String,
 }
 
 impl RiskException {
     #[must_use]
-    /// Entry label.
     #[inline]
     pub fn entry_label(&self) -> String {
         format!(
@@ -54,23 +45,17 @@ impl RiskException {
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-/// The uncovered acceptance type.
 #[non_exhaustive]
 pub struct UncoveredAcceptance {
-    /// The expires.
     pub expires: String,
     #[serde(skip)]
-    /// The line.
     pub line: usize,
-    /// The reason.
     pub reason: String,
-    /// The set.
     pub set: String,
 }
 
 impl UncoveredAcceptance {
     #[must_use]
-    /// Entry label.
     #[inline]
     pub fn entry_label(&self) -> String {
         or_unknown(&self.set).to_owned()
@@ -78,14 +63,10 @@ impl UncoveredAcceptance {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The security policy type.
 #[non_exhaustive]
 pub struct SecurityPolicy {
-    /// The exceptions.
     pub exceptions: Vec<RiskException>,
-    /// The fail on.
     pub fail_on: Vec<AdvisoryKind>,
-    /// The uncovered.
     pub uncovered: Vec<UncoveredAcceptance>,
 }
 
@@ -102,7 +83,6 @@ impl Default for SecurityPolicy {
 
 impl SecurityPolicy {
     #[must_use]
-    /// Fails on.
     #[inline]
     pub fn fails_on(&self, kind: AdvisoryKind) -> bool {
         self.fail_on.contains(&kind)
@@ -110,84 +90,41 @@ impl SecurityPolicy {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// The security problem enum.
 pub enum SecurityProblem {
     #[error("security.toml is invalid: {message}")]
-    /// The invalid toml variant.
-    InvalidToml {
-        /// The message.
-        message: String,
-    },
+    InvalidToml { message: String },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The finding ref type.
 #[non_exhaustive]
 pub struct FindingRef {
-    /// The advisory.
     pub advisory: String,
-    /// The package.
     pub package: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// The exception problem enum.
 #[non_exhaustive]
 pub enum ExceptionProblem {
     #[error("risk exception expired {expires} (audit date {today}); renewal needs review")]
-    /// The expired variant.
-    Expired {
-        /// The expires.
-        expires: String,
-        /// The today.
-        today: String,
-    },
+    Expired { expires: String, today: String },
     #[error("risk exception has invalid expiration {value:?}; want YYYY-MM-DD")]
-    /// The invalid date variant.
-    InvalidDate {
-        /// The value.
-        value: String,
-    },
+    InvalidDate { value: String },
     #[error("risk exception missing {field}")]
-    /// The missing field variant.
-    MissingField {
-        /// The field.
-        field: &'static str,
-    },
+    MissingField { field: &'static str },
     #[error("uncovered acceptance missing {field}")]
-    /// The missing uncovered field variant.
-    MissingUncoveredField {
-        /// The field.
-        field: &'static str,
-    },
+    MissingUncoveredField { field: &'static str },
     #[error("risk exception for {advisory} on {package} matches no finding; remove it explicitly")]
-    /// The obsolete variant.
-    Obsolete {
-        /// The advisory.
-        advisory: String,
-        /// The package.
-        package: String,
-    },
+    Obsolete { advisory: String, package: String },
     #[error(
         "uncovered acceptance for {set} expired {expires} (audit date {today}); renewal needs review"
     )]
-    /// The uncovered expired variant.
     UncoveredExpired {
-        /// The expires.
         expires: String,
-        /// The set.
         set: String,
-        /// The today.
         today: String,
     },
     #[error("uncovered acceptance for {set} has invalid expiration {value:?}; want YYYY-MM-DD")]
-    /// The uncovered invalid date variant.
-    UncoveredInvalidDate {
-        /// The set.
-        set: String,
-        /// The value.
-        value: String,
-    },
+    UncoveredInvalidDate { set: String, value: String },
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -259,7 +196,6 @@ pub(crate) fn or_unknown(value: &str) -> &str {
 }
 
 #[must_use]
-/// Line of.
 #[inline]
 pub fn line_of(text: &str, offset: usize) -> usize {
     let end = offset.min(text.len());
@@ -271,7 +207,6 @@ pub fn line_of(text: &str, offset: usize) -> usize {
         .count()
 }
 
-/// Validate exception.
 #[inline]
 pub fn validate_exception(exception: &RiskException, today: &str) -> Result<(), ExceptionProblem> {
     for (field, value) in [
@@ -289,7 +224,6 @@ pub fn validate_exception(exception: &RiskException, today: &str) -> Result<(), 
 }
 
 #[must_use]
-/// Live exceptions for set.
 #[inline]
 pub fn live_exceptions_for_set<'a>(
     policy: &'a SecurityPolicy,
@@ -303,7 +237,6 @@ pub fn live_exceptions_for_set<'a>(
         .collect()
 }
 
-/// Validate uncovered.
 #[inline]
 pub fn validate_uncovered(
     acceptance: &UncoveredAcceptance,
@@ -352,7 +285,6 @@ pub fn validate_uncovered(
     })
 }
 
-/// Check expiry.
 #[inline]
 pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> {
     use dx_config::conventions::{self, ConventionProblem};
@@ -408,7 +340,6 @@ pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
 
 #[cfg(test)]
 #[must_use]
-/// Version in scope.
 #[inline]
 pub fn version_in_scope(scope: &str, version: &str) -> bool {
     cargo_assess(scope, version) == VersionScope::Affected
@@ -435,7 +366,6 @@ pub(crate) fn toml_message(text: &str, error: &de::Error, message: String) -> St
     }
 }
 
-/// Load security.
 #[inline]
 pub fn load_security(text: Option<&str>) -> Result<SecurityPolicy, SecurityProblem> {
     let base_body = base_text("security").ok_or_else(|| SecurityProblem::InvalidToml {

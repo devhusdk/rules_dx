@@ -6,7 +6,6 @@ use dx_module_bazel::{Call, ModuleFile, Value};
 
 use crate::vuln::LockedPackage;
 
-/// The bazel set.
 pub const BAZEL_SET: &str = "bazel";
 
 const HTTP_BZL_SUFFIX: &str = "repo:http.bzl";
@@ -20,27 +19,18 @@ const OVERRIDES: &[&str] = &[
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The bazel source enum.
 pub enum BazelSource {
-    /// The archive override variant.
     ArchiveOverride,
-    /// The extension variant.
     Extension,
-    /// The git override variant.
     GitOverride,
-    /// The http archive variant.
     HttpArchive,
-    /// The local override variant.
     LocalOverride,
-    /// The registry variant.
     Registry,
-    /// The repo rule variant.
     RepoRule,
 }
 
 impl BazelSource {
     #[must_use]
-    /// Views as str.
     #[inline]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -56,26 +46,18 @@ impl BazelSource {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The bazel input type.
 #[non_exhaustive]
 pub struct BazelInput {
-    /// The digest.
     pub digest: Option<String>,
-    /// The name.
     pub name: String,
-    /// The origin.
     pub origin: String,
-    /// The patched.
     pub patched: bool,
-    /// The source.
     pub source: BazelSource,
-    /// The version.
     pub version: String,
 }
 
 impl BazelInput {
     #[must_use]
-    /// Locked.
     #[inline]
     pub fn locked(&self) -> LockedPackage {
         LockedPackage {
@@ -87,7 +69,6 @@ impl BazelInput {
     }
 
     #[must_use]
-    /// Provenance.
     #[inline]
     pub fn provenance(&self) -> String {
         let mut text = format!("{} {}", self.source.as_str(), self.origin);
@@ -110,12 +91,9 @@ struct Selected {
 }
 
 #[derive(Debug)]
-/// The bazel inventory type.
 #[non_exhaustive]
 pub struct BazelInventory {
-    /// The inputs.
     pub inputs: Vec<BazelInput>,
-    /// The unrecorded extensions.
     pub unrecorded_extensions: Vec<String>,
 }
 
@@ -127,11 +105,6 @@ struct Override {
     version: Option<String>,
 }
 
-/// Parse bazel inputs.
-///
-/// # Errors
-///
-/// Returns an error when the module or lock text is invalid.
 #[inline]
 pub fn parse_bazel_inputs(
     module_text: &str,

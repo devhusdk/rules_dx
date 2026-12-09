@@ -15,7 +15,6 @@ const OWNER_LOCK: &str = "owner.lock";
 
 static STOP_CLEANUP: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Run temp dir.
 #[derive(Debug)]
 pub struct RunTempDir {
     dir: tempfile::TempDir,
@@ -23,12 +22,7 @@ pub struct RunTempDir {
 }
 
 impl RunTempDir {
-    /// Close.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn close(self) -> io::Result<()> {
         drop(self.owner);
         match self.dir.close() {
@@ -36,7 +30,6 @@ impl RunTempDir {
             other => other,
         }
     }
-    /// Path.
     #[must_use]
     #[inline]
     pub fn path(&self) -> &Path {
@@ -44,21 +37,18 @@ impl RunTempDir {
     }
 }
 
-/// Bep path.
 #[must_use]
 #[inline]
 pub fn bep_path(temp_dir: &Path, pid: u32, nonce: u64) -> PathBuf {
     temp_dir.join(format!("dx-bep-{pid}-{nonce}.bin"))
 }
 
-/// Results path.
 #[must_use]
 #[inline]
 pub fn results_path(workspace: &Path) -> PathBuf {
     state::local_dir(workspace).join(RESULTS)
 }
 
-/// Run id.
 #[must_use]
 #[inline]
 pub fn run_id(pid: u32, nonce: u64, temp_dir: &Path) -> String {
@@ -76,32 +66,24 @@ pub fn run_id(pid: u32, nonce: u64, temp_dir: &Path) -> String {
     )
 }
 
-/// Intended path.
 #[must_use]
 #[inline]
 pub fn intended_path(temp_dir: &Path, pid: u32, nonce: u64) -> PathBuf {
     temp_dir.join(format!("dx-generate-{pid}-{nonce}.json"))
 }
 
-/// Patch path.
 #[must_use]
 #[inline]
 pub fn patch_path(temp_dir: &Path, pid: u32, nonce: u64) -> PathBuf {
     temp_dir.join(format!("dx-generate-{pid}-{nonce}.patch"))
 }
 
-/// Run nonce.
 #[inline]
 pub fn run_nonce() -> u64 {
     RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Create run temp dir.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn create_run_temp_dir(base: &Path, pid: u32) -> io::Result<(RunTempDir, u64)> {
     let dir = tempfile::Builder::new()
         .prefix(&format!("dx-run-{pid}-"))
@@ -122,7 +104,6 @@ fn run_dir_pid(name: &str) -> Option<u32> {
     pid.parse().ok()
 }
 
-/// Remove stale run dirs.
 #[inline]
 pub fn remove_stale_run_dirs(base: &Path) {
     let Ok(entries) = fs::read_dir(base) else {
@@ -144,13 +125,11 @@ pub fn remove_stale_run_dirs(base: &Path) {
     }
 }
 
-/// Remove on stop.
 #[inline]
 pub fn remove_on_stop(path: &Path) {
     *STOP_CLEANUP.lock().unwrap_or_else(PoisonError::into_inner) = Some(path.to_path_buf());
 }
 
-/// Clean for stop.
 #[must_use]
 #[inline]
 pub fn clean_for_stop() -> MutexGuard<'static, Option<PathBuf>> {

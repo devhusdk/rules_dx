@@ -1,5 +1,3 @@
-//! Tests for the lock step against a fixture registry.
-
 extern crate alloc;
 
 #[cfg(test)]

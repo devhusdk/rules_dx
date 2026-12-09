@@ -161,7 +161,6 @@ fn split_pnpm_documents(text: &str) -> Vec<String> {
     documents
 }
 
-/// Parse pnpm lock.
 #[inline]
 pub fn parse_pnpm_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);
@@ -346,7 +345,6 @@ fn yarn_alias_target(range: &str) -> Option<String> {
     super::locks_npm::valid_package_name(real).then(|| real.to_owned())
 }
 
-/// Parse yarn lock.
 #[inline]
 pub fn parse_yarn_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

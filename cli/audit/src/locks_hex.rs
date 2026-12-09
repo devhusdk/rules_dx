@@ -2,7 +2,6 @@ use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
-/// Parse hex lock.
 #[inline]
 pub fn parse_hex_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

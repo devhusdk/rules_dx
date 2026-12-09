@@ -4,10 +4,8 @@ use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
 use core::cmp::Ordering;
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

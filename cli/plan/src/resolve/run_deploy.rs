@@ -508,32 +508,21 @@ use std::io::Write;
 
 const CHOOSE_RUNNABLE_CAP: usize = 10;
 
-/// Deployments query.
 pub const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
 
-/// Release deployments query.
 pub const RELEASE_DEPLOYMENTS_QUERY: &str =
     r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
 
-/// Deploy info.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DeployInfo {
-    /// App raw.
     pub app_raw: String,
-    /// Build mode raw.
     pub build_mode_raw: String,
-    /// Executable.
     pub executable: bool,
-    /// Has provider.
     pub has_provider: bool,
-    /// Label.
     pub label: String,
-    /// Sbom.
     pub sbom: String,
-    /// Size budget.
     pub size_budget: String,
-    /// Size stamp.
     pub size_stamp: String,
 }
 
@@ -613,12 +602,7 @@ fn is_run_pattern(label: &str) -> bool {
     label.contains("...") || label.contains('*')
 }
 
-/// Resolve run.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn resolve_run(
     scopes: &[String],
     workspace: &Path,
@@ -728,7 +712,6 @@ fn resolve_only_runnable(
     }
 }
 
-/// Deploy label hint.
 #[inline]
 pub fn deploy_label_hint(
     workspace: &Path,
@@ -748,7 +731,6 @@ pub fn deploy_label_hint(
     format_deploy_labels(&all, &release)
 }
 
-/// Format deploy labels.
 #[must_use]
 #[inline]
 pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
@@ -766,12 +748,7 @@ pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
     text
 }
 
-/// Resolve deploy.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
     let [ref scope] = *scopes else {
         return Err(ResolveError::DeployCount {
@@ -821,12 +798,7 @@ fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<Stri
         })
 }
 
-/// Check deployable.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn check_deployable(
     label: &str,
     workspace: &Path,

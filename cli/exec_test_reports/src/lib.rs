@@ -1,5 +1,3 @@
-//! Exec test reports crate.
-
 extern crate alloc;
 
 mod account;
@@ -126,7 +124,6 @@ struct CoverageInputs<'input> {
     workspace: &'input Path,
 }
 
-/// Execute test reports.
 #[inline]
 #[must_use]
 pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {

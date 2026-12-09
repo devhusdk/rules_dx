@@ -29,7 +29,6 @@ fn junit_duration(time: f64) -> core::time::Duration {
     }
 }
 
-/// Setters return the builder for chaining; these call sites need no chain.
 const fn done<T>(_builder: &mut T) {}
 
 fn junit_status(case: &JunitCase) -> quick_junit::TestCaseStatus {
@@ -67,11 +66,6 @@ fn junit_status(case: &JunitCase) -> quick_junit::TestCaseStatus {
     }
 }
 
-/// Render junit.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super::ReportError> {
     let mut ordered: Vec<(String, Vec<JunitCase>)> = suites.to_vec();
@@ -131,7 +125,6 @@ pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super
         })
 }
 
-/// Junit infrastructure case.
 #[must_use]
 #[inline]
 pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {

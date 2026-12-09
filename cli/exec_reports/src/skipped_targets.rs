@@ -13,24 +13,17 @@ use std::path::Path;
 const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The skip group type.
 pub struct SkipGroup {
-    /// The count field.
     pub count: usize,
-    /// The language field.
     pub language: Option<SkipLanguage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The skip language type.
 pub struct SkipLanguage {
-    /// The reason field.
     pub reason: String,
-    /// The title field.
     pub title: String,
 }
 
-/// Read skipped.
 #[must_use]
 #[inline]
 pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
@@ -80,7 +73,6 @@ fn known_languages(json: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// Language in message.
 #[inline]
 #[must_use]
 pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
@@ -96,7 +88,6 @@ pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
         .map(|(_, title, reason)| SkipLanguage { reason, title })
 }
 
-/// Group skipped.
 #[inline]
 pub fn group_skipped(
     skipped: &[EventGap],
@@ -266,11 +257,6 @@ fn groups_for(
     groups
 }
 
-/// Skipped notice.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn skipped_notice(
     output: OutputMode,

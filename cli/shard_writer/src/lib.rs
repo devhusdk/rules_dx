@@ -1,51 +1,31 @@
-//! The crate.
-
 use core::fmt::Display;
 use core::iter;
 use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, Command, error::ErrorKind};
 
-/// The `ShardKind` trait.
 pub trait ShardKind: 'static {
-    /// The `PROGRAM` constant.
     const ENTRY_SHAPE: &'static str;
-    /// The `GROUP_FLAG` constant.
     const GROUP_FLAG: &'static str;
-    /// The `PROGRAM` constant.
     const PROGRAM: &'static str;
-    /// The `USAGE` constant.
     const USAGE: &'static str;
 
-    /// The `Entry` type.
     type Entry: Clone + Send + Sync + 'static;
-    /// The `Error` type.
     type Error: Display;
-    /// The `Shard` type.
     type Shard;
 
-    /// The `encode` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error>;
-    /// The `parse_entry` function.
     fn parse_entry(raw: &str) -> Option<Self::Entry>;
-    /// The `shard` function.
     fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard;
 }
 
-/// The `WriterError` enum.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum WriterError {
-    /// The `Codec` variant.
     #[error("{0}")]
     Codec(String),
-    /// The `Io` variant.
     #[error("{0}")]
     Io(String),
-    /// The `Usage` variant.
     #[error("{0}")]
     Usage(String),
 }
@@ -119,10 +99,6 @@ where
     }
 }
 
-/// The `run` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run<K>(args: &[String]) -> Result<(), WriterError>
 where
@@ -150,7 +126,6 @@ where
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 1055
-/// The `run_process` function.
 #[inline]
 pub fn run_process<K>(args: &[String]) -> i32
 where

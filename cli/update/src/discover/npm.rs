@@ -4,7 +4,6 @@ use dx_error::DxError;
 use nodejs_semver::{Range, Version};
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://registry.npmjs.org";
 
 const DEP_KEYS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
@@ -23,7 +22,6 @@ const SKIPPED_PREFIXES: [&str; 9] = [
 
 type Latest = Option<(Version, Option<String>)>;
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,
@@ -101,11 +99,6 @@ pub fn outdated(
     found
 }
 
-/// Latest stable.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}"))?;

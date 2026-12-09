@@ -4,7 +4,6 @@ use crate::vuln;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
-/// Parse paket lock.
 #[inline]
 pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

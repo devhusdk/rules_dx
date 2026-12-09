@@ -4,14 +4,8 @@ use serde_json::Value;
 
 use crate::Error;
 
-/// UTF-8 byte order mark.
 const BOM: &str = "\u{feff}";
 
-/// Append missing.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn append_missing(text: &str, path: &[&str], value: &Value) -> Result<String, Error> {
     edit(text, true, |root| {
@@ -35,7 +29,6 @@ pub fn append_missing(text: &str, path: &[&str], value: &Value) -> Result<String
     })
 }
 
-/// Applies an edit to the root object and returns the new text.
 fn edit(
     text: &str,
     create: bool,
@@ -71,7 +64,6 @@ fn edit(
     Ok(format!("{bom}{root}"))
 }
 
-/// Converts a JSON value to a CST input value.
 fn input(value: Value) -> CstInputValue {
     match value {
         Value::Null => CstInputValue::Null,
@@ -87,23 +79,16 @@ fn input(value: Value) -> CstInputValue {
     }
 }
 
-/// Last property with the given name.
 fn last_prop(object: &CstObject, name: &str) -> Option<CstObjectProp> {
     named_props(object, name).pop()
 }
 
-/// Properties with the given name.
 fn named_props(object: &CstObject, name: &str) -> Vec<CstObjectProp> {
     let mut props = object.properties();
     props.retain(|prop| prop.decoded_name().as_deref() == Some(name));
     props
 }
 
-/// Parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(text: &str) -> Result<Value, Error> {
     let body = text.strip_prefix(BOM).unwrap_or(text);
@@ -115,11 +100,6 @@ pub fn parse(text: &str) -> Result<Value, Error> {
         .unwrap_or(Value::Null))
 }
 
-/// Remove array values.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn remove_array_values(text: &str, path: &[&str], values: &[Value]) -> Result<String, Error> {
     edit(text, false, |root| {
@@ -142,11 +122,6 @@ pub fn remove_array_values(text: &str, path: &[&str], values: &[Value]) -> Resul
     })
 }
 
-/// Remove keys.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn remove_keys(text: &str, paths: &[&[&str]]) -> Result<String, Error> {
     edit(text, false, |root| {
@@ -164,11 +139,6 @@ pub fn remove_keys(text: &str, paths: &[&[&str]]) -> Result<String, Error> {
     })
 }
 
-/// Rename key.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn rename_key(
     text: &str,
@@ -199,11 +169,6 @@ pub fn rename_key(
     })
 }
 
-/// Set keys.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn set_keys(text: &str, edits: &[(&[&str], Value)]) -> Result<String, Error> {
     edit(text, true, |root| {
@@ -227,7 +192,6 @@ pub fn set_keys(text: &str, edits: &[(&[&str], Value)]) -> Result<String, Error>
     })
 }
 
-/// Walks the object path, creating missing objects.
 fn walk(mut object: CstObject, parents: &[&str]) -> Result<CstObject, Error> {
     for (depth, name) in parents.iter().enumerate() {
         object = match last_prop(&object, name) {
@@ -241,7 +205,6 @@ fn walk(mut object: CstObject, parents: &[&str]) -> Result<CstObject, Error> {
     Ok(object)
 }
 
-/// Walks the object path without creating anything.
 fn walk_existing(mut object: CstObject, parents: &[&str]) -> Option<CstObject> {
     for name in parents {
         object = last_prop(&object, name)?.value()?.as_object()?;
@@ -249,7 +212,6 @@ fn walk_existing(mut object: CstObject, parents: &[&str]) -> Option<CstObject> {
     Some(object)
 }
 
-/// Builds a wrong-type error for a path.
 fn wrong_type(path: &[&str]) -> Error {
     Error::WrongType(if path.is_empty() {
         "(root)".to_owned()

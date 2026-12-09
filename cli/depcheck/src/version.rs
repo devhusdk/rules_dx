@@ -44,7 +44,6 @@ fn normalize(spec: &str) -> String {
     strip_v_prefix(&text)
 }
 
-/// Satisfies for.
 #[must_use]
 #[inline]
 pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {

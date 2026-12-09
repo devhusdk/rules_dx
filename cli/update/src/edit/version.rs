@@ -2,29 +2,19 @@ use super::sets::UpdateSet;
 use core::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Widen version.
 pub enum WidenVersion {
-    /// The Cpan variant.
     Cpan(String),
-    /// The Digest variant.
     Digest(String),
-    /// The Gem variant.
     Gem(String),
-    /// The `GitCommit` variant.
     GitCommit(String),
-    /// The `GitTag` variant.
     GitTag(String),
-    /// The Opam variant.
     Opam(String),
-    /// The Release variant.
     Release(String),
-    /// The Semver variant.
     Semver(semver::Version),
 }
 
 impl WidenVersion {
     #[must_use]
-    /// Display.
     #[inline]
     pub fn display(&self) -> String {
         match *self {
@@ -41,76 +31,39 @@ impl WidenVersion {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// Version error.
 pub enum VersionError {
     #[error("empty version")]
-    /// The Empty variant.
     Empty,
     #[error("invalid digest {version:?} for set {set}: expected sha256: followed by 64 hex digits")]
-    /// The `InvalidDigest` variant.
-    InvalidDigest {
-        /// The set field.
-        set: &'static str,
-        /// The version field.
-        version: String,
-    },
+    InvalidDigest { set: &'static str, version: String },
     #[error(
         "invalid version {version:?} for set {set}: expected a Git tag (e.g. v4) or a 40/64-char commit SHA"
     )]
-    /// The `InvalidGit` variant.
-    InvalidGit {
-        /// The set field.
-        set: &'static str,
-        /// The version field.
-        version: String,
-    },
+    InvalidGit { set: &'static str, version: String },
     #[error(
         "invalid release version {version:?} for set {set}: expected digits, letters, '.', '-', '_' or '+' starting with a digit"
     )]
-    /// The `InvalidRelease` variant.
-    InvalidRelease {
-        /// The set field.
-        set: &'static str,
-        /// The version field.
-        version: String,
-    },
+    InvalidRelease { set: &'static str, version: String },
     #[error("invalid version {version:?} for set {set}: expected exact stable semver (e.g. 1.2.3)")]
-    /// The `InvalidSemver` variant.
-    InvalidSemver {
-        /// The set field.
-        set: &'static str,
-        /// The version field.
-        version: String,
-    },
+    InvalidSemver { set: &'static str, version: String },
     #[error(
         "prerelease version {version:?} follows upstream resolver and project config, never a private dx policy"
     )]
-    /// The Prerelease variant.
-    Prerelease {
-        /// The version field.
-        version: String,
-    },
+    Prerelease { version: String },
 }
 
 #[must_use]
-/// Is stable.
 #[inline]
 pub fn is_stable(version: &semver::Version) -> bool {
     version.pre.is_empty()
 }
 
 #[must_use]
-/// Compare.
 #[inline]
 pub fn compare(left: &semver::Version, right: &semver::Version) -> Ordering {
     left.cmp(right)
 }
 
-/// Parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(set: UpdateSet, text: &str) -> Result<WidenVersion, VersionError> {
     let trimmed = text.trim();

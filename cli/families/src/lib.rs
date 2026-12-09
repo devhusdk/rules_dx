@@ -1,15 +1,10 @@
-//! The language and family tables shipped with the CLI: quality and docs aspect files, setup hubs,
-//! licenses, flags and the tool commands each language contributes.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use std::sync::OnceLock;
 
-/// Label of the `codegen` command target.
 pub const CODEGEN: &str = "@rules_dx//dx:codegen";
-/// Every command target that is not contributed by a language.
 pub const COMMAND_TARGETS: &[&str] = &[
     GENERATE,
     GENERATE_CHECK,
@@ -21,22 +16,14 @@ pub const COMMAND_TARGETS: &[&str] = &[
     CODEGEN,
     DOCS_SCOPE_TOOLS,
 ];
-/// Label of the release signing tool.
 pub const COSIGN: &str = "@rules_dx//deploy/private/release:cosign";
-/// Label of the docs scope tools target.
 pub const DOCS_SCOPE_TOOLS: &str = "@rules_dx//tools/docs/site:scope_tools";
-/// Label of the `dx` launcher.
 pub const DX: &str = "@rules_dx//dx/launch:dx";
-/// Label of the environment printer.
 pub const ENV: &str = "@rules_dx//dx:env";
-/// Label of the `generate` command target.
 pub const GENERATE: &str = "@rules_dx//dx:generate";
-/// Label of the `generate_check` command target.
 pub const GENERATE_CHECK: &str = "@rules_dx//dx:generate_check";
-/// Label of the secret scanner.
 pub const GITLEAKS: &str = "@rules_dx//core/quality/artifacts:gitleaks";
 const LANGUAGES: &str = include_str!("../languages.json");
-/// Label of the vulnerability scanner.
 pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
 
 #[derive(Default)]
@@ -96,21 +83,16 @@ struct CoreTable {
     quality: Vec<ManifestQuality>,
 }
 
-/// The files a docs aspect file applies to.
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct DocsFiles {
-    /// Names of the aspects the file defines.
     pub aspects: Vec<String>,
-    /// Label of the `.bzl` file defining the aspects.
     pub bzl: String,
-    /// File extensions the aspects document.
     pub file_extensions: Vec<String>,
 }
 
 impl DocsFiles {
-    /// Labels of every aspect of this file, as `bzl%aspect`.
     #[inline]
     #[must_use]
     pub fn labels(&self) -> Vec<String> {
@@ -121,62 +103,41 @@ impl DocsFiles {
     }
 }
 
-/// The marks one core family contributes.
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct FamilyMarks {
-    /// Family name.
     pub family: String,
-    /// File extensions and file names of the family.
     pub marks: Vec<String>,
 }
 
-/// A dependency hub a language sets up.
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Hub {
-    /// Package ecosystem the hub belongs to.
     pub ecosystem: String,
-    /// Module extension that creates the hub.
     pub extension: String,
-    /// Name of the hub repository.
     pub hub: String,
-    /// Label of the imports file.
     pub imports: String,
-    /// Lock file name, when the ecosystem has one.
     pub lock: Option<String>,
-    /// Manifest file name.
     pub manifest: String,
-    /// Label of the lock resolver, when the ecosystem has one.
     pub resolver: Option<String>,
-    /// State file name, when the hub keeps one.
     pub state: Option<String>,
-    /// Module extension tag that declares the hub.
     pub tag: Option<String>,
 }
 
-/// The licenses one language needs accepted.
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct LanguageLicenses {
-    /// Language name.
     pub language: String,
-    /// Licenses the language lists.
     pub licenses: Vec<License>,
-    /// File extensions and file names of the language.
     pub marks: Vec<String>,
 }
 
-/// The marks one language contributes.
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct LanguageMarks {
-    /// Family the language belongs to.
     pub family: String,
-    /// Language name.
     pub language: String,
-    /// File extensions and file names of the language.
     pub marks: Vec<String>,
 }
 
@@ -187,14 +148,11 @@ struct Languages {
     languages: Vec<Manifest>,
 }
 
-/// A license a language needs accepted before its tools run.
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct License {
-    /// License id.
     pub id: String,
-    /// Platforms the license applies to.
     pub platforms: Vec<String>,
 }
 
@@ -227,30 +185,21 @@ struct ManifestQuality {
     files: QualityFiles,
 }
 
-/// The files a quality aspect file applies to.
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct QualityFiles {
-    /// Aspect names by command.
     pub aspects: BTreeMap<String, Vec<String>>,
-    /// Label of the `.bzl` file defining the aspects.
     pub bzl: String,
-    /// File extensions the aspects check.
     pub file_extensions: Vec<String>,
-    /// File names the aspects check.
     pub file_names: Vec<String>,
-    /// Licenses that also select the aspects.
     pub licenses: Vec<String>,
-    /// Platforms the aspects run on, any when empty.
     #[serde(skip)]
     pub platforms: Vec<String>,
-    /// Tools of which one must be selected, any when empty.
     pub tools: Vec<String>,
 }
 
 impl QualityFiles {
-    /// Labels of the aspects for `command`, as `bzl%aspect`.
     #[inline]
     #[must_use]
     pub fn labels(&self, command: &str) -> Vec<String> {
@@ -262,7 +211,6 @@ impl QualityFiles {
             .collect()
     }
 
-    /// The mark sets that each need one mark present to select these aspects.
     #[inline]
     #[must_use]
     pub fn requirements(&self) -> Vec<Vec<String>> {
@@ -280,14 +228,12 @@ impl QualityFiles {
         all
     }
 
-    /// Whether the aspects run on `platform`.
     #[inline]
     #[must_use]
     pub fn runs_on(&self, platform: &str) -> bool {
         self.platforms.is_empty() || self.platforms.iter().any(|supported| supported == platform)
     }
 
-    /// Whether any of `marks` selects these aspects.
     #[inline]
     #[must_use]
     pub fn wanted(&self, marks: &BTreeSet<String>) -> bool {
@@ -306,7 +252,6 @@ struct Setup {
     licenses: Vec<License>,
 }
 
-/// Whether the named languages need no C++ toolchains.
 #[inline]
 #[must_use]
 pub fn cc_toolchains_off<'names, I>(names: I) -> bool
@@ -327,7 +272,6 @@ where
         })
 }
 
-/// The command label of `tool` for `lang`.
 #[inline]
 #[must_use]
 pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
@@ -337,7 +281,6 @@ pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
         .map(String::as_str)
 }
 
-/// Every command label, the fixed targets first.
 #[inline]
 pub fn command_labels() -> impl Iterator<Item = &'static str> {
     COMMAND_TARGETS.iter().copied().chain(
@@ -358,55 +301,47 @@ fn commands() -> &'static BTreeMap<String, BTreeMap<String, String>> {
     })
 }
 
-/// The docs aspect files of the core families.
 #[inline]
 #[must_use]
 pub fn core_docs() -> &'static [DocsFiles] {
     &shipped_core().docs
 }
 
-/// The marks of the core families.
 #[inline]
 #[must_use]
 pub fn core_families() -> &'static [FamilyMarks] {
     &shipped_core().families
 }
 
-/// The quality aspect files of the core families.
 #[inline]
 #[must_use]
 pub fn core_quality() -> &'static [QualityFiles] {
     &shipped_core().quality
 }
 
-/// The core quality aspect files scoped to the files they check.
 #[inline]
 #[must_use]
 pub fn core_scoped_quality() -> &'static [QualityFiles] {
     &shipped_core().scoped
 }
 
-/// The mark that records a disabled tool.
 #[inline]
 #[must_use]
 pub fn disabled_mark(id: &str) -> String {
     format!("disabled:{id}")
 }
 
-/// The docs aspect files of every language, merged by file.
 #[inline]
 pub fn docs_languages() -> &'static [DocsFiles] {
     static ALL: OnceLock<Vec<DocsFiles>> = OnceLock::new();
     ALL.get_or_init(|| merge_docs(shipped()))
 }
 
-/// Sort and deduplicate `values`.
 fn dedupe(values: &mut Vec<String>) {
     let unique: BTreeSet<String> = values.drain(..).collect();
     *values = unique.into_iter().collect();
 }
 
-/// The hub of `ecosystem`.
 #[inline]
 #[must_use]
 pub fn hub(ecosystem: &str) -> Option<&'static Hub> {
@@ -415,7 +350,6 @@ pub fn hub(ecosystem: &str) -> Option<&'static Hub> {
         .find(|candidate| candidate.ecosystem == ecosystem)
 }
 
-/// Every hub, ordered by ecosystem.
 #[inline]
 pub fn hubs() -> &'static [Hub] {
     static ALL: OnceLock<Vec<Hub>> = OnceLock::new();
@@ -430,7 +364,6 @@ pub fn hubs() -> &'static [Hub] {
     })
 }
 
-/// The ids of the families and tools whose aspect `labels` are installed.
 #[inline]
 pub fn installed<'labels, I>(labels: I) -> Vec<String>
 where
@@ -479,7 +412,6 @@ where
     ids.into_iter().collect()
 }
 
-/// Every command label of `lang`.
 #[inline]
 #[must_use]
 pub fn language_commands(lang: &str) -> Vec<&'static str> {
@@ -490,7 +422,6 @@ pub fn language_commands(lang: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// The sorted names of every language.
 #[inline]
 #[must_use]
 pub fn language_names() -> Vec<String> {
@@ -502,14 +433,12 @@ pub fn language_names() -> Vec<String> {
     names
 }
 
-/// The mark that records an accepted license.
 #[inline]
 #[must_use]
 pub fn license_mark(id: &str) -> String {
     format!("license:{id}")
 }
 
-/// The licenses each language lists, ordered by language.
 #[inline]
 pub fn licenses() -> &'static [LanguageLicenses] {
     static ALL: OnceLock<Vec<LanguageLicenses>> = OnceLock::new();
@@ -586,11 +515,6 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
         .collect()
 }
 
-/// Merge the docs aspect files of the manifests in `texts`.
-///
-/// # Errors
-///
-/// Returns the first manifest that is not valid JSON.
 #[inline]
 pub fn parse_docs(texts: &[&str]) -> Result<Vec<DocsFiles>, serde_json::Error> {
     Ok(merge_docs(parse_manifests(texts)?))
@@ -603,25 +527,17 @@ fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
         .collect()
 }
 
-/// Merge the quality aspect files of the manifests in `texts`.
-///
-/// # Errors
-///
-/// Returns the first manifest that is not valid JSON.
 #[inline]
 pub fn parse_quality(texts: &[&str]) -> Result<Vec<QualityFiles>, serde_json::Error> {
     Ok(merge_quality(parse_manifests(texts)?))
 }
 
-/// The quality aspect files of every language, merged by file.
 #[inline]
 pub fn quality_languages() -> &'static [QualityFiles] {
     static ALL: OnceLock<Vec<QualityFiles>> = OnceLock::new();
     ALL.get_or_init(|| merge_quality(shipped()))
 }
 
-/// The extensions, without the dot, of files that only hold code or prose: every language
-/// extension and Markdown, minus any extension a manifest, lockfile or pin also uses.
 #[inline]
 pub fn source_extensions() -> &'static BTreeSet<String> {
     static ALL: OnceLock<BTreeSet<String>> = OnceLock::new();
@@ -649,7 +565,6 @@ pub fn source_extensions() -> &'static BTreeSet<String> {
     })
 }
 
-/// The marks of every language with quality checks, ordered by language.
 #[inline]
 pub fn quality_marks() -> &'static [LanguageMarks] {
     static ALL: OnceLock<Vec<LanguageMarks>> = OnceLock::new();
@@ -670,14 +585,12 @@ pub fn quality_marks() -> &'static [LanguageMarks] {
     })
 }
 
-/// `label` without its `@rules_dx//` repository prefix.
 #[inline]
 #[must_use]
 pub fn repo_relative(label: &str) -> &str {
     label.strip_prefix("@rules_dx//").unwrap_or(label)
 }
 
-/// The sorted lock resolver labels of `language`.
 #[inline]
 #[must_use]
 pub fn resolvers(language: &str) -> Vec<String> {
@@ -692,7 +605,6 @@ pub fn resolvers(language: &str) -> Vec<String> {
     labels
 }
 
-/// The setup flags of the named languages, by language.
 #[inline]
 pub fn setup_flags<'names, I>(names: I) -> Vec<(String, Vec<String>)>
 where
@@ -728,7 +640,6 @@ fn shipped_table() -> Option<Languages> {
     serde_json::from_str::<Languages>(LANGUAGES).ok()
 }
 
-/// The mark that records a selected tool.
 #[inline]
 #[must_use]
 pub fn tool_mark(id: &str) -> String {

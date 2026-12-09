@@ -7,16 +7,12 @@ use dx_error::DxError;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
 
-/// Actions set.
 pub const ACTIONS_SET: &str = "github-actions";
 
-/// Bazelversion set.
 pub const BAZELVERSION_SET: &str = "bazel";
 
-/// Bazelversion package.
 pub const BAZELVERSION_PACKAGE: &str = ".bazelversion";
 
 const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
@@ -32,7 +28,6 @@ struct Release {
     tag: String,
 }
 
-/// Actions.
 #[inline]
 pub fn actions(
     workflows: &[(String, String)],
@@ -96,7 +91,6 @@ pub fn actions(
     found
 }
 
-/// Bazelversion.
 #[inline]
 pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
     let mut found = Findings::default();
@@ -187,11 +181,6 @@ fn judge(
     }
 }
 
-/// Commit sha.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn commit_sha(
     package: &str,
@@ -204,11 +193,6 @@ pub fn commit_sha(
     resolve_sha_from_commit_response(&body).map_err(|error| DxError::failure(error.to_string()))
 }
 
-/// Latest tag.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_tag(
     package: &str,

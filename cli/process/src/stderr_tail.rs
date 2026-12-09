@@ -64,7 +64,6 @@ pub(crate) fn clear() {
     TAIL.lock().unwrap_or_else(PoisonError::into_inner).clear();
 }
 
-/// Last bazel stderr.
 #[inline]
 pub fn last_bazel_stderr() -> String {
     let tail = TAIL.lock().unwrap_or_else(PoisonError::into_inner);

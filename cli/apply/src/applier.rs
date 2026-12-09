@@ -8,32 +8,15 @@ use dx_digest::sha256_hex;
 use super::envelope::Envelope;
 use super::validators::{ValidationError, validate, validate_path};
 
-/// File system.
 pub trait FileSystem {
-    /// Read.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>>;
-    /// Resolve.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     fn resolve(&self, root: &Path, relative: &str) -> io::Result<PathBuf> {
         Ok(root.join(relative))
     }
-    /// Write atomic.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn write_atomic(&self, path: &Path, content: &[u8]) -> io::Result<()>;
 }
 
-/// Real file system.
 #[derive(Debug, Clone, Copy)]
 pub struct RealFileSystem;
 
@@ -58,7 +41,6 @@ impl FileSystem for RealFileSystem {
     }
 }
 
-/// Hook error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct HookError {
@@ -66,14 +48,12 @@ pub struct HookError {
 }
 
 impl HookError {
-    /// Message.
     #[must_use]
     #[inline]
     pub fn message(&self) -> &str {
         &self.message
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub const fn new(message: String) -> Self {
@@ -88,17 +68,10 @@ impl From<String> for HookError {
     }
 }
 
-/// Hook runner.
 pub trait HookRunner {
-    /// Run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn run(&self, path: &Path) -> Result<(), HookError>;
 }
 
-/// No hooks.
 #[derive(Debug, Clone, Copy)]
 pub struct NoHooks;
 
@@ -109,62 +82,32 @@ impl HookRunner for NoHooks {
     }
 }
 
-/// Applied file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppliedFile {
-    /// Path.
     pub path: String,
-    /// Sha256.
     pub sha256: String,
 }
 
-/// Apply report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyReport {
-    /// Applied.
     pub applied: Vec<AppliedFile>,
 }
 
-/// Apply error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ApplyError {
-    /// Duplicate path.
     #[error("envelope repeats path: {path}")]
-    DuplicatePath {
-        /// Path concerned.
-        path: String,
-    },
-    /// Hook.
+    DuplicatePath { path: String },
     #[error("hook failed for {path}: {message}")]
-    Hook {
-        /// Path concerned.
-        path: String,
-        /// Description of the failure.
-        message: String,
-    },
-    /// Io.
+    Hook { path: String, message: String },
     #[error("I/O failed for {path}: {message}")]
-    Io {
-        /// Path concerned.
-        path: String,
-        /// Description of the failure.
-        message: String,
-    },
-    /// Validation.
+    Io { path: String, message: String },
     #[error("validation failed for {path}: {cause}")]
     Validation {
-        /// Cause.
         cause: ValidationError,
-        /// Path.
         path: String,
     },
 }
 
-/// Apply envelope.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn apply_envelope(
     envelope: &Envelope,

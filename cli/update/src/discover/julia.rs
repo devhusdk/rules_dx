@@ -4,10 +4,8 @@ use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
 use core::cmp::Ordering;
 use toml_edit::Item;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://raw.githubusercontent.com/JuliaRegistries/General/master";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

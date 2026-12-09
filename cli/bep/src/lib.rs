@@ -1,17 +1,9 @@
-//! Bep crate.
-
 extern crate alloc;
-/// Failures helpers.
 pub mod failures;
-/// Ledger helpers.
 pub mod ledger;
-/// Log tail helpers.
 pub mod log_tail;
-/// Metrics helpers.
 pub mod metrics;
-/// Outputs helpers.
 pub mod outputs;
-/// Test outputs helpers.
 pub mod test_outputs;
 use std::fs::File;
 use std::io;
@@ -46,38 +38,26 @@ use dx_path::label::{Label, Repo};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
-/// The most bytes a varint frame length takes.
 const MAX_VARINT_BYTES: usize = 10;
 
-/// Artifact reader.
 pub trait ArtifactReader {
-    /// Read artifact.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Collector config.
 pub struct CollectorConfig {
     foreign: Foreign,
     output_group: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// Foreign.
 pub struct Foreign {
-    /// The aspects.
     pub aspects: BTreeSet<String>,
-    /// The labels.
     pub labels: BTreeSet<String>,
 }
 
 impl Foreign {
     #[must_use]
-    /// Covers.
     #[inline]
     pub fn covers(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
         aspect.is_some_and(|name| self.aspects.contains(aspect_key(name)))
@@ -89,17 +69,11 @@ impl Foreign {
 
 impl CollectorConfig {
     #[must_use]
-    /// Is foreign.
     #[inline]
     pub fn is_foreign(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
         self.foreign.covers(label, aspect)
     }
 
-    /// New.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn new(output_group: &str) -> Result<Self, BepError> {
         if output_group.is_empty() {
@@ -112,14 +86,12 @@ impl CollectorConfig {
     }
 
     #[must_use]
-    /// Output group.
     #[inline]
     pub fn output_group(&self) -> &str {
         &self.output_group
     }
 
     #[must_use]
-    /// Without.
     #[inline]
     pub fn without(mut self, foreign: Foreign) -> Self {
         self.foreign = foreign;
@@ -128,111 +100,58 @@ impl CollectorConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Collected artifact.
 pub struct CollectedArtifact {
-    /// The bytes.
     pub bytes: Vec<u8>,
-    /// The exec path.
     pub exec_path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Target output.
 pub struct TargetOutput {
-    /// The artifacts.
     pub artifacts: Vec<CollectedArtifact>,
-    /// The aspect.
     pub aspect: Option<String>,
-    /// The configuration.
     pub configuration: Option<String>,
-    /// The declared.
     pub declared: bool,
-    /// The incomplete.
     pub incomplete: bool,
-    /// The label.
     pub label: String,
-    /// The success.
     pub success: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-/// Bep error.
 pub enum BepError {
     #[error("unsupported artifact URI: {0}")]
-    /// The bad file uri case.
     BadFileUri(dx_path::UriError),
     #[error("frame length at byte {offset} is not a varint")]
-    /// The bad frame length case.
-    BadFrameLength {
-        /// Where the length starts in the stream.
-        offset: usize,
-    },
+    BadFrameLength { offset: usize },
     #[error("empty output group: want a non-empty output group name")]
-    /// The empty output group case.
     EmptyOutputGroup,
     #[error("malformed event {event}: {reason}")]
-    /// The malformed event case.
-    MalformedEvent {
-        /// The event number, counting from 1.
-        event: u64,
-        /// The reason.
-        reason: String,
-    },
+    MalformedEvent { event: u64, reason: String },
     #[error("missing named set {id:?} referenced by event {event}")]
-    /// The missing named set case.
-    MissingNamedSet {
-        /// The event number, counting from 1.
-        event: u64,
-        /// The id.
-        id: String,
-    },
+    MissingNamedSet { event: u64, id: String },
     #[error(
         "missing test output {name:?} for {label} (run {run}, shard {shard}, attempt {attempt}): {reason}"
     )]
-    /// The missing test output case.
     MissingTestOutput {
-        /// The attempt.
         attempt: u32,
-        /// The label.
         label: String,
-        /// The name.
         name: String,
-        /// The reason.
         reason: String,
-        /// The run.
         run: u32,
-        /// The shard.
         shard: u32,
     },
     #[error("non-UTF-8 artifact path {path:?}: want a UTF-8 exec path")]
-    /// The non utf8 artifact path case.
-    NonUtf8ArtifactPath {
-        /// The path.
-        path: String,
-    },
+    NonUtf8ArtifactPath { path: String },
     #[error("unreadable artifact {path:?}: {message}")]
-    /// The unreadable artifact case.
-    UnreadableArtifact {
-        /// The message.
-        message: String,
-        /// The path.
-        path: String,
-    },
+    UnreadableArtifact { message: String, path: String },
     #[error("unsupported artifact URI {uri:?}: want a local file:// URI")]
-    /// The unsupported uri case.
-    UnsupportedUri {
-        /// The uri.
-        uri: String,
-    },
+    UnsupportedUri { uri: String },
 }
 
-/// Reads Bazel's binary stream of varint length-delimited `BuildEvent` frames, numbering them from 1.
 pub(crate) struct Events<R: BufRead> {
     frame: Vec<u8>,
     number: u64,
     reader: R,
     stopped: bool,
-    /// The first frame that was cut off or did not decode, with why.
     pub(crate) tail: Option<(u64, String)>,
 }
 
@@ -256,7 +175,6 @@ impl<R: BufRead> Events<R> {
         }
     }
 
-    /// Decodes the next event, noting and skipping a whole frame that does not decode.
     pub(crate) fn next_event(&mut self) -> Result<Option<(u64, BuildEvent)>, BepError> {
         while let Some(number) = self.next_frame()? {
             match BuildEvent::decode(self.frame.as_slice()) {
@@ -267,7 +185,6 @@ impl<R: BufRead> Events<R> {
         Ok(None)
     }
 
-    /// Reads the next whole frame into `frame` and returns its number; `None` ends the stream.
     pub(crate) fn next_frame(&mut self) -> Result<Option<u64>, BepError> {
         if self.stopped {
             return Ok(None);
@@ -316,7 +233,6 @@ enum Length {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Output locations.
 pub struct OutputLocations {
     execution_root: Option<PathBuf>,
     output_path: Option<PathBuf>,
@@ -325,7 +241,6 @@ pub struct OutputLocations {
 }
 
 impl OutputLocations {
-    /// Apply bazel info.
     #[inline]
     pub fn apply_bazel_info(&mut self, output: &[u8]) {
         let text = String::from_utf8_lossy(output);
@@ -354,7 +269,6 @@ impl OutputLocations {
     }
 
     #[must_use]
-    /// New.
     #[inline]
     pub fn new(workspace: &Path) -> Self {
         Self {
@@ -383,19 +297,12 @@ impl OutputLocations {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Test output identity.
 pub struct TestOutputIdentity {
-    /// The attempt.
     pub attempt: u32,
-    /// The attempt total.
     pub attempt_total: u32,
-    /// The run.
     pub run: u32,
-    /// The run total.
     pub run_total: u32,
-    /// The shard.
     pub shard: u32,
-    /// The shard total.
     pub shard_total: u32,
 }
 
@@ -428,7 +335,6 @@ where
     Ok(Length::Cut("frame length is not a varint"))
 }
 
-/// The field number of the event id kind in an encoded `BuildEvent`, without decoding the rest.
 pub(crate) fn id_tag(mut frame: &[u8]) -> Option<u32> {
     while !frame.is_empty() {
         let (field, wire) = decode_key(&mut frame).ok()?;
@@ -452,21 +358,12 @@ pub(crate) fn id_tag(mut frame: &[u8]) -> Option<u32> {
     None
 }
 
-/// The field number `kind` has in the `BuildEventId` oneof.
 pub(crate) fn kind_tag(kind: &build_event_id::Id) -> Option<u32> {
     let mut encoded = Vec::new();
     kind.encode(&mut encoded);
     decode_key(&mut encoded.as_slice()).ok().map(|(tag, _)| tag)
 }
 
-/// Decodes the complete frames of `stream` from byte `from` on, as Bazel may still be writing the rest.
-///
-/// Returns the events and where the last complete frame ends; a complete frame that does not
-/// decode is skipped.
-///
-/// # Errors
-///
-/// Returns an error when a frame length can never complete, as no later write can fix it.
 #[inline]
 pub fn complete_events(stream: &[u8], from: usize) -> Result<(Vec<BuildEvent>, usize), BepError> {
     let mut events = Vec::new();
@@ -475,7 +372,6 @@ pub fn complete_events(stream: &[u8], from: usize) -> Result<(Vec<BuildEvent>, u
         let start = stream.get(end..).unwrap_or_default();
         let mut rest = start;
         let Ok(length) = decode_varint(&mut rest) else {
-            // prost rejects both a length still being written and one that runs past 10 bytes.
             if start.len() >= MAX_VARINT_BYTES {
                 return Err(BepError::BadFrameLength { offset: end });
             }
@@ -497,7 +393,6 @@ pub fn complete_events(stream: &[u8], from: usize) -> Result<(Vec<BuildEvent>, u
     Ok((events, end))
 }
 
-/// The JSON name of an event id kind, as `describe` reports it.
 #[must_use]
 #[inline]
 pub const fn kind_name(kind: &build_event_id::Id) -> &'static str {
@@ -534,11 +429,6 @@ pub const fn kind_name(kind: &build_event_id::Id) -> &'static str {
     }
 }
 
-/// Visits each decodable event of a stream in order.
-///
-/// # Errors
-///
-/// Returns an error when the stream cannot be read.
 #[inline]
 pub fn for_each_event<R, V>(reader: R, mut visit: V) -> Result<(), BepError>
 where
@@ -552,7 +442,6 @@ where
     Ok(())
 }
 
-/// Reads the events of the given id kinds, skipping the others undecoded, until `visit` says stop.
 pub(crate) fn visit_kinds<R, V>(
     reader: R,
     kinds: &[build_event_id::Id],
@@ -578,7 +467,6 @@ where
 }
 
 #[must_use]
-/// Target key.
 #[inline]
 pub fn target_key(label: &str) -> Option<String> {
     let parsed = Label::parse(label).filter(|parsed| !parsed.relative)?;
@@ -593,7 +481,6 @@ pub fn target_key(label: &str) -> Option<String> {
 }
 
 #[must_use]
-/// Aspect key.
 #[inline]
 pub fn aspect_key(aspect: &str) -> &str {
     let named = aspect.split_once("//").map_or(aspect, |(_, rest)| rest);
@@ -611,7 +498,6 @@ pub(crate) fn duration_ms(value: Option<&Duration>) -> u64 {
     })
 }
 
-/// A count Bazel reports as a signed integer; negative means none.
 pub(crate) fn count(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
@@ -640,22 +526,12 @@ fn started_event(path: &Path) -> io::Result<Option<BuildEvent>> {
     Ok(found)
 }
 
-/// Stream started.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn stream_started(path: &Path) -> io::Result<bool> {
     Ok(started_event(path)?
         .is_some_and(|event| matches!(event.payload, Some(build_event::Payload::Started(_)))))
 }
 
-/// Stream build tool version.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn stream_build_tool_version(path: &Path) -> io::Result<Option<String>> {
     Ok(started_event(path)?.and_then(|event| match event.payload {
@@ -678,14 +554,12 @@ pub(crate) fn file_uri_to_path(uri: &str) -> Result<PathBuf, BepError> {
 }
 
 #[must_use]
-/// Is bytestream uri.
 #[inline]
 pub fn is_bytestream_uri(uri: &str) -> bool {
     uri.starts_with("bytestream://")
 }
 
 #[must_use]
-/// Local path for bep file.
 #[inline]
 pub fn local_path_for_bep_file(workspace: &Path, path_prefix: &[String], name: &str) -> PathBuf {
     let mut path = dx_path::without_verbatim(workspace);
@@ -741,11 +615,6 @@ fn is_path_segment(value: &str) -> bool {
     !value.is_empty() && value != "." && value != ".." && !value.contains(['/', '\\', '\0'])
 }
 
-/// Testlog path.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn testlog_path(
     locations: &OutputLocations,
@@ -838,7 +707,6 @@ pub(crate) fn testlog_path_under(
 }
 
 #[must_use]
-/// Is shard artifact.
 #[inline]
 pub fn is_shard_artifact(path: &Path, suffix: &str) -> bool {
     path.as_os_str()
@@ -847,7 +715,6 @@ pub fn is_shard_artifact(path: &Path, suffix: &str) -> bool {
 }
 
 #[must_use]
-/// Exec matches.
 #[inline]
 pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
     if exec_path.is_empty() {
@@ -860,7 +727,6 @@ pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
 }
 
 #[must_use]
-/// Suffix matches.
 #[inline]
 pub fn suffix_matches(artifact: &str, exec_path: &str) -> bool {
     bytes_suffix_matches(artifact.as_bytes(), exec_path.as_bytes())
@@ -875,11 +741,6 @@ fn bytes_suffix_matches(artifact: &[u8], exec_path: &[u8]) -> bool {
         .is_some_and(|head| head.ends_with(b"/"))
 }
 
-/// Non shard artifact paths.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn non_shard_artifact_paths(
     outputs: &[TargetOutput],
@@ -914,14 +775,12 @@ pub(crate) mod fixture {
 
     use super::proto::BuildEvent;
 
-    /// The event a JSON fixture describes.
     pub(crate) fn event(json: &str) -> BuildEvent {
         let frame = dx_bep_testing::encode_event(&serde_json::from_str(json).expect("json"))
             .expect("encode");
         BuildEvent::decode_length_delimited(frame.as_slice()).expect("decode")
     }
 
-    /// The binary stream of JSON fixture lines.
     pub(crate) fn stream(json: &str) -> Cursor<Vec<u8>> {
         Cursor::new(dx_bep_testing::encode_stream(json).expect("encode"))
     }

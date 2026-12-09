@@ -233,7 +233,6 @@ pub(crate) fn encode_prefix(path: &Path) -> String {
         .replace(':', "%.")
 }
 
-// The compiler rewrites the scratch and exec roots in every path it records, so outputs do not vary with them.
 pub(crate) fn path_prefix_map(root: &Path, scratch: &Path) -> String {
     format!(
         "/dx/scratch={}:/dx/root={}",
@@ -242,7 +241,6 @@ pub(crate) fn path_prefix_map(root: &Path, scratch: &Path) -> String {
     )
 }
 
-// The same remap for C objects, whose debug info records the build directory.
 pub(crate) fn c_prefix_flags(root: &Path, scratch: &Path) -> String {
     format!(
         " -ffile-prefix-map={}=/dx/scratch -ffile-prefix-map={}=/dx/root",
@@ -251,11 +249,8 @@ pub(crate) fn c_prefix_flags(root: &Path, scratch: &Path) -> String {
     )
 }
 
-// Never an rpath: a relative one resolves against the cwd, an absolute one names the sandbox.
 pub(crate) fn mkexe_command(mkexe: &str, lib: &Path, static_dir: Option<&Path>) -> String {
     match static_dir {
-        // Only the static dir is on the search path, so -lzstd cannot resolve to the shared library.
-        // macOS ld otherwise prefers a dylib found in an earlier directory.
         Some(dir) if cfg!(target_os = "macos") => {
             format!("{mkexe} -Wl,-search_paths_first -L{}", dir.display())
         }
@@ -296,8 +291,6 @@ fn step_env(
     let lib = fs::canonicalize(&lib_dir).unwrap_or(lib_dir);
     let mkexe = env.get("CONDA_OCAML_MKEXE").cloned().unwrap_or_default();
     let mut static_dir = None;
-    // The zstd-static package puts libzstd.a next to the shared library. Link it in, so the
-    // outputs need no libzstd.so on the host and carry no rpath to find one.
     let zstd = lib.join("libzstd.a");
     if zstd.is_file() {
         let dir = scratch.join("static");
@@ -308,7 +301,6 @@ fn step_env(
         static_dir = Some(dir);
     }
     if !cfg!(target_os = "macos") {
-        // Bytecode run inside the action finds libzstd here; the outputs carry no rpath.
         let search = match env.get("LD_LIBRARY_PATH") {
             Some(old) if !old.is_empty() => format!("{}:{old}", lib.display()),
             _ => lib.display().to_string(),

@@ -164,11 +164,6 @@ fn check_pnpm(
     js::pnpm_failures(deps, importer, &lock)
 }
 
-/// Cmd consistency.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cmd_consistency(
     eco: Language,
@@ -180,11 +175,6 @@ pub fn cmd_consistency(
     check_pair(lock_pair(eco, manifest, lock), stdout, stderr)
 }
 
-/// Cmd locks.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cmd_locks(
     locks: &WorkspaceLocks<'_>,

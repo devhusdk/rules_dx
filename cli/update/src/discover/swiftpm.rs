@@ -2,10 +2,8 @@ use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

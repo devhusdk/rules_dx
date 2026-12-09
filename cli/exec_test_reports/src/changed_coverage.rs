@@ -31,11 +31,6 @@ struct Verdict {
     lines: Vec<String>,
 }
 
-/// Changed lines.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn changed_lines(
     workspace: &Path,

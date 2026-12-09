@@ -6,10 +6,6 @@ use rustix::pipe;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 
-/// The `pipe_nonblocking` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -31,10 +27,6 @@ pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
     }
 }
 
-/// The `set_inheritable` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn set_inheritable<Fd>(fd: Fd) -> io::Result<()>
 where
@@ -46,10 +38,6 @@ where
     Ok(())
 }
 
-/// The `wait_readable` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn wait_readable<Fd>(fd: Fd, wait: Duration) -> io::Result<bool>
 where

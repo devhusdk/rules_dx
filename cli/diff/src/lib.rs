@@ -1,74 +1,37 @@
-//! Renders unified diffs for file changes.
-
 use core::fmt::Write as _;
 
 const CONTEXT: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// How a file changes.
 pub enum PatchKind {
-    /// The file is created.
     Create,
-    /// The file already exists and is modified.
     Modify,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// One file change to render.
 pub struct FilePatch<'src> {
-    /// New file content.
     pub candidate: &'src str,
-    /// Whether the file is created or modified.
     pub kind: PatchKind,
-    /// Current file content.
     pub original: &'src str,
-    /// Workspace-relative path.
     pub path: &'src str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-/// Why a patch cannot be rendered.
 pub enum DiffError {
-    /// A create names original bytes.
     #[error("create {path:?} carries original bytes")]
-    CreateWithOriginal {
-        /// The offending path.
-        path: String,
-    },
-    /// Two changes name the same path.
+    CreateWithOriginal { path: String },
     #[error("duplicate path {path:?}")]
-    DuplicatePath {
-        /// The offending path.
-        path: String,
-    },
-    /// A create has no content.
+    DuplicatePath { path: String },
     #[error("cannot create empty {path:?}: a unified diff has no hunk for a file with no content")]
-    EmptyCreate {
-        /// The offending path.
-        path: String,
-    },
-    /// The path is not a workspace-relative path.
+    EmptyCreate { path: String },
     #[error("invalid path {path:?}: {reason}")]
-    InvalidPath {
-        /// The offending path.
-        path: String,
-        /// Why the path is rejected.
-        reason: &'static str,
-    },
-    /// A modify leaves the content unchanged.
+    InvalidPath { path: String, reason: &'static str },
     #[error("no change for {path:?}: candidate is identical to original")]
-    NoopPatch {
-        /// The offending path.
-        path: String,
-    },
-    /// The path holds a tab, carriage return, or line feed.
+    NoopPatch { path: String },
     #[error(
         "unrepresentable path {path:?}: paths with tab, carriage return, or line feed cannot be rendered"
     )]
-    UnrepresentablePath {
-        /// The offending path.
-        path: String,
-    },
+    UnrepresentablePath { path: String },
 }
 
 fn check_path(path: &str) -> Result<(), DiffError> {
@@ -86,10 +49,6 @@ fn check_path(path: &str) -> Result<(), DiffError> {
     Ok(())
 }
 
-/// Renders the changes as one unified diff ordered by path.
-///
-/// # Errors
-/// Returns the first change with an invalid, duplicate, empty or unchanged path.
 #[inline]
 pub fn render_patch(files: &[FilePatch<'_>]) -> Result<String, DiffError> {
     let mut ordered: Vec<&FilePatch<'_>> = files.iter().collect();

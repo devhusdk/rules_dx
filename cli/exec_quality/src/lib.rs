@@ -1,9 +1,6 @@
-//! The crate.
-
 extern crate alloc;
 
 mod breaking_base;
-/// The `check_build` module.
 pub mod check_build;
 mod generated_drift;
 mod link_check;
@@ -164,7 +161,6 @@ fn add_actions(before: Option<ActionCounts>, now: Option<ActionCounts>) -> Optio
     }
 }
 
-/// The `execute_quality` function.
 #[inline]
 #[must_use]
 pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
@@ -178,7 +174,6 @@ pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_quality_request(&request, env)
 }
 
-/// The `execute_quality_request` function.
 #[inline]
 pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     run_quality(
@@ -191,7 +186,6 @@ pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     )
 }
 
-/// The `execute_quality_phase` function.
 #[inline]
 #[must_use]
 pub fn execute_quality_phase(
@@ -202,7 +196,6 @@ pub fn execute_quality_phase(
     execute_quality_phase_with_fs(request, env, &RealFileSystem, shared)
 }
 
-/// The `execute_quality_phase_with_fs` function.
 #[inline]
 pub fn execute_quality_phase_with_fs(
     request: &QualityRequest,
@@ -285,7 +278,6 @@ pub(crate) fn operational_build_output(
     )
 }
 
-/// The `guard_build_output` function.
 #[inline]
 pub fn guard_build_output(
     workspace: &Path,

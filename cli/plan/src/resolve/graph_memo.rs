@@ -9,20 +9,17 @@ use super::{QueryResult, QueryRunner};
 
 const QUERY_FILE: &str = "--query_file=";
 
-/// Memoizes query results from an inner runner.
 pub struct MemoizedGraphQuery<'a> {
     cache: RefCell<Vec<(Vec<String>, PathBuf, QueryResult)>>,
     inner: &'a dyn QueryRunner,
 }
 
 impl<'a> MemoizedGraphQuery<'a> {
-    /// Drops all memoized query results.
     #[inline]
     pub fn invalidate(&self) {
         self.cache.borrow_mut().clear();
     }
 
-    /// Wraps `inner` with an empty cache.
     #[inline]
     pub fn new(inner: &'a dyn QueryRunner) -> Self {
         MemoizedGraphQuery {
@@ -78,7 +75,6 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     }
 }
 
-/// Keys a query-file query by its expression, since the file path is fresh on every call.
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {
     if is_graph_query(argv) {
         return Some(argv.to_vec());

@@ -1,20 +1,15 @@
-//! Validates SPDX and `CycloneDX` documents against their vendored schemas.
-
 use dx_sbom::cyclonedx::{self, CycloneDxDocument};
 use jsonschema::{Registry, RegistryBuilder, draft7};
 use serde_json::Value;
 
-/// The vendored `CycloneDX` 1.6 schema text.
 pub const CYCLONEDX_1_6_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_1_6_SCHEMA"));
 
 const CYCLONEDX_JSF_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_JSF_SCHEMA"));
 
 const CYCLONEDX_SPDX_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_SPDX_SCHEMA"));
 
-/// The vendored SPDX 2.3 schema text.
 pub const SPDX_2_3_SCHEMA: &str = include_str!(env!("DX_SPDX_2_3_SCHEMA"));
 
-/// Lists the SPDX 2.3 schema violations of a parsed document.
 #[inline]
 #[must_use]
 pub fn schema_errors(instance: &Value) -> Vec<String> {
@@ -32,7 +27,6 @@ pub fn schema_errors(instance: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Lists schema and reference errors of SPDX JSON text.
 #[inline]
 #[must_use]
 pub fn spdx_errors(text: &str) -> Vec<String> {
@@ -48,7 +42,6 @@ pub fn spdx_errors(text: &str) -> Vec<String> {
     errors
 }
 
-/// Lists the `CycloneDX` 1.6 schema violations of a parsed document.
 #[inline]
 #[must_use]
 pub fn cyclonedx_schema_errors(instance: &Value) -> Vec<String> {
@@ -85,7 +78,6 @@ pub fn cyclonedx_schema_errors(instance: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Lists schema and reference errors of `CycloneDX` JSON text.
 #[inline]
 #[must_use]
 pub fn cyclonedx_errors(text: &str) -> Vec<String> {

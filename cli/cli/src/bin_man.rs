@@ -1,4 +1,3 @@
-//! Cli crate.
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;

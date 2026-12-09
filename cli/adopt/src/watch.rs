@@ -18,7 +18,6 @@ const POLLED_FILESYSTEMS: &[&str] = &["9p", "drvfs", "fuse.drvfs", "nfs", "nfs4"
 
 const REPLAYS_EARLIER_CHANGES: bool = cfg!(target_os = "macos");
 
-/// Watchable commands.
 pub const WATCHABLE_COMMANDS: &[&str] = &[
     "build",
     "test",
@@ -29,7 +28,6 @@ pub const WATCHABLE_COMMANDS: &[&str] = &[
     "check",
 ];
 
-/// Watch debounce ms.
 pub const WATCH_DEBOUNCE_MS: u64 = 200;
 
 const WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -48,11 +46,9 @@ enum Backend {
     Poll(PollWatcher),
 }
 
-/// Change watcher.
 #[derive(Debug)]
 pub struct ChangeWatcher(Backend);
 
-/// Watch session.
 pub struct WatchSession {
     bazelignore: Vec<PathBuf>,
     canonical_root: PathBuf,
@@ -169,11 +165,6 @@ impl WatchSession {
         kept
     }
 
-    /// Drain.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn drain(&self) -> Result<Vec<PathBuf>, AdoptError> {
         let mut paths = Vec::new();
@@ -198,7 +189,6 @@ impl WatchSession {
                 .any(|report| rel == report || dx_atomic_fs::is_staging_sibling(report, rel))
     }
 
-    /// Polling.
     #[must_use]
     #[inline]
     pub const fn polling(&self) -> bool {
@@ -234,11 +224,6 @@ impl WatchSession {
         Ok(paths)
     }
 
-    /// Start.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn start(
         watch_root: &Path,
@@ -311,11 +296,6 @@ impl WatchSession {
         })
     }
 
-    /// Wait.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn wait(&self, timeout: Duration) -> Result<Vec<PathBuf>, AdoptError> {
         let deadline = from_now(timeout);
@@ -386,7 +366,6 @@ fn batch_paths(
         })
 }
 
-/// Coalesce watch paths.
 #[must_use]
 #[inline]
 pub fn coalesce_watch_paths(roots: &[&Path], mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -400,7 +379,6 @@ pub fn coalesce_watch_paths(roots: &[&Path], mut paths: Vec<PathBuf>) -> Vec<Pat
     paths
 }
 
-/// Is change.
 #[must_use]
 #[inline]
 pub const fn is_change(kind: &notify::EventKind) -> bool {
@@ -416,7 +394,6 @@ pub const fn is_change(kind: &notify::EventKind) -> bool {
     }
 }
 
-/// Is directory touch.
 #[must_use]
 #[inline]
 pub fn is_directory_touch(event: &notify::Event) -> bool {
@@ -442,7 +419,6 @@ fn is_start_marker(event: &notify::Event) -> bool {
     })
 }
 
-/// Mountinfo needs polling.
 #[must_use]
 #[inline]
 pub fn mountinfo_needs_polling(mountinfo: &str, root: &Path) -> bool {
@@ -459,11 +435,6 @@ pub fn mountinfo_needs_polling(mountinfo: &str, root: &Path) -> bool {
         .is_some_and(|(_, fs_type)| POLLED_FILESYSTEMS.contains(&fs_type))
 }
 
-/// Plan watch.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_watch(command: &str, ci: bool) -> Result<String, AdoptError> {
     if ci {
@@ -533,7 +504,6 @@ fn should_poll(root: &Path) -> bool {
         .is_ok_and(|mountinfo| mountinfo_needs_polling(&mountinfo, &canonical))
 }
 
-/// Should watch path.
 #[must_use]
 #[inline]
 pub fn should_watch_path(relative: &Path) -> bool {

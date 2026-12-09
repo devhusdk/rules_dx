@@ -58,17 +58,13 @@ const READ_METHODS: &[&str] = &[
     "which",
 ];
 
-/// The `Reads` struct.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Reads {
-    /// The `globals` field.
     pub globals: BTreeSet<String>,
-    /// The `params` field.
     pub params: BTreeSet<String>,
 }
 
 impl Reads {
-    /// The `extend` function.
     #[inline]
     pub fn extend(&mut self, other: &Self) {
         self.globals.extend(other.globals.iter().cloned());
@@ -76,117 +72,73 @@ impl Reads {
     }
 }
 
-/// The `Value` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Value {
-    /// The `Attr` variant.
     Attr(Box<Self>, String),
-    /// The `Global` variant.
     Global(String),
-    /// The `Param` variant.
     Param(String),
-    /// The `Str` variant.
     Str(BTreeSet<String>),
-    /// The `Tag` variant.
     Tag(String),
-    /// The `Unknown` variant.
     Unknown,
 }
 
-/// The `Arg` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Arg {
-    /// The `reads` field.
     pub reads: Reads,
-    /// The `value` field.
     pub value: Value,
 }
 
-/// The `ParamKind` enum.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ParamKind {
-    /// The `Args` variant.
     Args,
-    /// The `KwArgs` variant.
     KwArgs,
-    /// The `Normal` variant.
     Normal,
 }
 
-/// The `Param` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Param {
-    /// The `default` field.
     pub default: Option<Arg>,
-    /// The `kind` field.
     pub kind: ParamKind,
-    /// The `name` field.
     pub name: String,
 }
 
-/// The `Callee` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Callee {
-    /// The `Global` variant.
     Global(String),
-    /// The `Member` variant.
     Member(String, String),
-    /// The `Value` variant.
     Value,
 }
 
-/// The `FlowCall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FlowCall {
-    /// The `callee` field.
     pub callee: Callee,
-    /// The `control` field.
     pub control: Reads,
-    /// The `named` field.
     pub named: Vec<(String, Arg)>,
-    /// The `positional` field.
     pub positional: Vec<Arg>,
-    /// The `unpacked` field.
     pub unpacked: Option<Reads>,
 }
 
-/// The `Function` struct.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Function {
-    /// The `calls` field.
     pub calls: Vec<FlowCall>,
-    /// The `opaque` field.
     pub opaque: bool,
-    /// The `params` field.
     pub params: Vec<Param>,
-    /// The `writes` field.
     pub writes: BTreeMap<String, Reads>,
 }
 
-/// The `Binding` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Binding {
-    /// The `Alias` variant.
     Alias(String),
-    /// The `Call` variant.
     Call {
-        /// The `callee` field.
         callee: String,
-        /// The `implementation` field.
         implementation: Option<String>,
     },
-    /// The `Def` variant.
     Def,
-    /// The `Load` variant.
     Load {
-        /// The `module` field.
         module: String,
-        /// The `symbol` field.
         symbol: String,
     },
-    /// The `Other` variant.
     Other,
-    /// The `Str` variant.
     Str(String),
 }
 
@@ -605,10 +557,6 @@ impl Walk {
     }
 }
 
-/// The `bindings` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn bindings(source: &str) -> Result<BTreeMap<String, Binding>, ModuleError> {
     let ast = parse_starlark(source)?;
@@ -704,10 +652,6 @@ fn top_statements(statement: &AstStmt) -> Vec<&AstStmt> {
     }
 }
 
-/// The `function` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn function(source: &str, name: &str) -> Result<Option<Function>, ModuleError> {
     let ast = parse_starlark(source)?;

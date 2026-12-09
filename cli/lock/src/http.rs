@@ -6,20 +6,13 @@ use std::path::Path;
 
 const BODY_LIMIT: u64 = 1 << 30u32;
 
-/// Downloader config env.
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
-/// Http fetch.
 #[derive(Debug)]
 pub struct HttpFetch(Result<Client, Error>);
 
 impl HttpFetch {
-    /// Accepting.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn accepting(&self, url: &str, accept: &str) -> Result<Vec<u8>, Error> {
         self.client()?
             .bytes(url, &[("Accept", accept)], BODY_LIMIT)
@@ -30,7 +23,6 @@ impl HttpFetch {
         self.0.as_ref().map_err(Clone::clone)
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub fn new() -> Self {

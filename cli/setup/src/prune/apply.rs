@@ -12,14 +12,10 @@ use crate::prune::inventory::collect_inventory;
 use crate::prune::planning::{GenerationView, PrunePlan};
 use dx_path::state;
 
-/// `PruneOutcome`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PruneOutcome {
-    /// Removed generations.
     pub removed_generations: Vec<GenerationView>,
-    /// Removed setup records.
     pub removed_setup_records: Vec<String>,
-    /// Skipped leased generations.
     pub skipped_leased_generations: Vec<GenerationView>,
 }
 
@@ -30,21 +26,11 @@ pub(crate) fn map_lock_error(error: LockError) -> Failure {
     }
 }
 
-/// Apply plan.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn apply_plan(workspace_root: &Path, plan: &PrunePlan) -> Result<PruneOutcome, Failure> {
     apply_plan_with_timeout(workspace_root, plan, crate::COMMIT_LOCK_TIMEOUT)
 }
 
-/// Apply plan with timeout.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn apply_plan_with_timeout(
     workspace_root: &Path,

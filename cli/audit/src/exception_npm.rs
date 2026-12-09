@@ -3,7 +3,6 @@ use nodejs_semver::{Range, Version};
 
 #[cfg(test)]
 #[must_use]
-/// Npm in scope.
 #[inline]
 pub(crate) fn npm_in_scope(scope: &str, version: &str) -> bool {
     npm_assess(scope, version) == VersionScope::Affected

@@ -7,7 +7,6 @@ use osv::schema::RangeType;
 
 const OPAM_SET: &str = "opam";
 
-/// Parse snapshot.
 #[inline]
 pub fn parse_snapshot(text: &str) -> Result<Vec<Advisory>, DxError> {
     if let Ok(vulns) = serde_json::from_str::<Vec<schema::Vulnerability>>(text) {

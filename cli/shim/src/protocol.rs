@@ -1,5 +1,3 @@
-//! Resolves which `dx` release a workspace pins and where it is cached.
-
 use core::fmt::{self, Display, Formatter};
 use core::time::Duration;
 use std::env;
@@ -16,15 +14,12 @@ pub(crate) const DEFAULT_RELEASE_BASE: &str =
     "https://github.com/devhusdk/rules_dx/releases/download";
 pub(crate) const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 pub(crate) const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
-/// The version of this shim.
 pub const SHIM_VERSION: &str = "0.0.3";
 pub(crate) const SUPPORTED: &str = "linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64";
 const SYSCTL_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Looks up an environment variable by name.
 pub type EnvGet<'env> = &'env dyn Fn(&str) -> Option<OsString>;
 
-/// Where the release version came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VersionSource {
     Bazel,
@@ -32,7 +27,6 @@ pub(crate) enum VersionSource {
     ModuleBazel,
 }
 
-/// The route a launch takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Route {
     Bazel { own: bool },
@@ -40,23 +34,17 @@ pub(crate) enum Route {
     Module { version: String },
 }
 
-/// A launch failure with the process exit code to report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LaunchError {
-    /// Process exit code to report.
     pub code: i32,
-    /// Failure message.
     pub message: String,
 }
 
-/// A supported host operating system and architecture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Platform {
-    /// Architecture name.
     pub arch: &'static str,
-    /// Operating system name.
     pub os: &'static str,
 }
 
@@ -118,7 +106,6 @@ fn read_optional(path: &Path) -> Result<Option<String>, LaunchError> {
     }
 }
 
-/// The arguments of each `call` in `body`, up to its first closing parenthesis, without spaces.
 fn call_args<'src>(body: &'src str, call: &'src str) -> impl Iterator<Item = String> + 'src {
     body.split(call).skip(1).map(|rest| {
         rest.split(')')
@@ -129,7 +116,6 @@ fn call_args<'src>(body: &'src str, call: &'src str) -> impl Iterator<Item = Str
     })
 }
 
-/// Whether the `module(...)` call names the `rules_dx` repository itself.
 fn is_rules_dx_module(body: &str) -> bool {
     body.lines().any(|line| line.starts_with("module("))
         && call_args(body, "module(").any(|args| {
@@ -143,10 +129,6 @@ fn overrides_rules_dx(body: &str) -> bool {
         .any(|call| call_args(body, call).any(|args| args.contains("module_name=\"rules_dx\"")))
 }
 
-/// Whether `dx` must be built from source for a `MODULE.bazel`.
-///
-/// `Some(true)` is the `rules_dx` repository itself, `Some(false)` a workspace that overrides
-/// the `rules_dx` source with a local path, git or archive override.
 #[inline]
 #[must_use]
 pub fn module_source(text: &str) -> Option<bool> {
@@ -158,7 +140,6 @@ pub fn module_source(text: &str) -> Option<bool> {
     }
 }
 
-/// The `rules_dx` version a `MODULE.bazel` depends on, when it is a plain release.
 #[inline]
 #[must_use]
 pub fn module_version(text: &str) -> Option<String> {
@@ -219,7 +200,6 @@ pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// The platform for `os` and `arch` names, when dx ships a binary for it.
 #[inline]
 #[must_use]
 pub fn platform(os: &str, arch: &str) -> Option<Platform> {
@@ -246,7 +226,6 @@ pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> Launc
     ))
 }
 
-/// The architecture to fetch for, preferring arm64 under Rosetta.
 #[inline]
 #[must_use]
 pub fn effective_arch(
@@ -275,7 +254,6 @@ fn read_sysctl(key: &str) -> Option<String> {
     String::from_utf8(output.stdout).ok()
 }
 
-/// The host operating system and architecture names.
 #[inline]
 #[must_use]
 pub fn host_platform() -> (&'static str, &'static str) {
@@ -283,14 +261,12 @@ pub fn host_platform() -> (&'static str, &'static str) {
     (os, effective_arch(os, arch, &read_sysctl))
 }
 
-/// The release asset name for `platform`.
 #[inline]
 #[must_use]
 pub fn asset_name(platform: Platform) -> String {
     format!("dx-{}-{}", platform.os, platform.arch)
 }
 
-/// The cached file name for `platform`.
 #[inline]
 #[must_use]
 pub fn cache_file_name(platform: Platform) -> String {
@@ -298,11 +274,6 @@ pub fn cache_file_name(platform: Platform) -> String {
     format!("{}{exe}", asset_name(platform))
 }
 
-/// The dx cache directory, or `None` when no home directory is known.
-///
-/// # Errors
-///
-/// Fails when `DX_CACHE_DIR` or the home variable is not an absolute path.
 #[inline]
 pub fn cache_root(env_get: EnvGet<'_>, windows: bool) -> Result<Option<PathBuf>, LaunchError> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
@@ -334,14 +305,12 @@ pub fn cache_root(env_get: EnvGet<'_>, windows: bool) -> Result<Option<PathBuf>,
     Ok(Some(home.join(".cache").join("dx")))
 }
 
-/// The directory holding the binaries of `version`.
 #[inline]
 #[must_use]
 pub fn bin_dir(root: &Path, version: &str) -> PathBuf {
     root.join("bin").join(version)
 }
 
-/// The cached binary path of `version` for `platform`.
 #[inline]
 #[must_use]
 pub fn bin_path(root: &Path, version: &str, platform: Platform) -> PathBuf {

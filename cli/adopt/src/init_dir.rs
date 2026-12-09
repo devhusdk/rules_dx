@@ -9,10 +9,8 @@ use super::{AdoptError, DX_VERSION};
 use crate::Ownership;
 use crate::scaffold::{FileKind, ScaffoldFile, with_header};
 
-/// Default init module.
 pub const DEFAULT_INIT_MODULE: &str = "my_project";
 
-/// Fresh bazel version.
 pub const FRESH_BAZEL_VERSION: &str = dx_preset::PRESET_BAZEL_PIN;
 
 fn segment_reason(segment: &str) -> Option<String> {
@@ -39,11 +37,6 @@ fn segment_reason(segment: &str) -> Option<String> {
     None
 }
 
-/// Validate init dir.
-///
-/// # Errors
-///
-/// Returns an error when the directory is not a safe relative path.
 #[inline]
 pub fn validate_init_dir(dir: &str) -> Result<String, AdoptError> {
     if dir.is_empty() || dir == "." {
@@ -77,7 +70,6 @@ pub fn validate_init_dir(dir: &str) -> Result<String, AdoptError> {
     Ok(trimmed.to_owned())
 }
 
-/// Init dir module.
 #[must_use]
 #[inline]
 pub fn init_dir_module(dir: &str) -> String {
@@ -106,14 +98,12 @@ pub fn init_dir_module(dir: &str) -> String {
         .to_owned()
 }
 
-/// Is fresh dir.
 #[must_use]
 #[inline]
 pub fn is_fresh_dir(root: &Path) -> bool {
     fresh_blocker(root).is_none()
 }
 
-/// Fresh blocker.
 #[must_use]
 #[inline]
 pub fn fresh_blocker(root: &Path) -> Option<String> {
@@ -169,7 +159,6 @@ fn is_fresh_module(path: &Path) -> bool {
         .is_some_and(|file| file.content == text)
 }
 
-/// Plan fresh files.
 #[must_use]
 #[inline]
 pub fn plan_fresh_files(module: &str) -> Vec<ScaffoldFile> {

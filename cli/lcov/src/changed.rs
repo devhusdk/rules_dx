@@ -5,49 +5,33 @@ use crate::{
     CellAccount, Disposition, FileHits, Ignores, LcovError, find_ignores, merge_lcov_reports,
 };
 
-/// The added lines type.
 pub type AddedLines = BTreeMap<String, BTreeSet<u32>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The changed line type.
 pub struct ChangedLine {
-    /// The line field.
     pub line: u32,
-    /// The path field.
     pub path: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The changed account type.
 pub struct ChangedAccount {
-    /// The covered lines field.
     pub covered_lines: u64,
-    /// The eligible lines field.
     pub eligible_lines: u64,
-    /// The errors field.
     pub errors: Vec<String>,
-    /// The uncovered field.
     pub uncovered: Vec<ChangedLine>,
-    /// The uninstrumented field.
     pub uninstrumented: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The changed result type.
 pub enum ChangedResult {
-    /// The fail case.
     Fail,
-    /// The incomplete case.
     Incomplete,
-    /// The not applicable case.
     NotApplicable,
-    /// The pass case.
     Pass,
 }
 
 impl ChangedResult {
     #[must_use]
-    /// Name.
     #[inline]
     pub const fn name(self) -> &'static str {
         match self {
@@ -59,7 +43,6 @@ impl ChangedResult {
     }
 
     #[must_use]
-    /// Ok.
     #[inline]
     pub const fn ok(self) -> bool {
         matches!(self, Self::Pass | Self::NotApplicable)
@@ -68,7 +51,6 @@ impl ChangedResult {
 
 impl ChangedAccount {
     #[must_use]
-    /// Result.
     #[inline]
     pub fn result(&self, minimum: u32) -> ChangedResult {
         if !self.uninstrumented.is_empty() {
@@ -142,7 +124,6 @@ fn hunk_range(spec: &str) -> Option<(u32, u32)> {
 }
 
 #[must_use]
-/// Parse added lines.
 #[inline]
 pub fn parse_added_lines(diff: &str) -> AddedLines {
     let mut added = AddedLines::new();
@@ -189,7 +170,6 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
 }
 
 #[must_use]
-/// All lines.
 #[inline]
 pub fn all_lines(text: &str) -> BTreeSet<u32> {
     text.lines().zip(1u32..).map(|(_, number)| number).collect()
@@ -210,7 +190,6 @@ fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'
 }
 
 #[must_use]
-/// Changed account.
 #[inline]
 pub fn changed_account(
     account: &CellAccount,

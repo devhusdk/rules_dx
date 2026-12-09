@@ -5,52 +5,35 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// Workflow dir.
 pub const WORKFLOW_DIR: &str = ".github/workflows";
 
-/// Commit json env.
 pub const COMMIT_JSON_ENV: &str = "DX_BUMP_GITHUB_COMMIT_JSON";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Uses kind.
 pub enum UsesKind {
-    /// The Job variant.
     Job,
-    /// The Step variant.
     Step,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Uses pin.
 pub struct UsesPin {
-    /// The comment field.
     pub comment: Option<String>,
-    /// The kind field.
     pub kind: UsesKind,
-    /// The span field.
     pub span: Range<usize>,
-    /// The style field.
     pub style: ScalarStyle,
-    /// The value field.
     pub value: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Workflow pins.
 pub struct WorkflowPins {
-    /// The indirect field.
     pub indirect: bool,
-    /// The loose field.
     pub loose: Vec<String>,
-    /// The pins field.
     pub pins: Vec<UsesPin>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// Workflow yaml error.
 pub enum WorkflowYamlError {
     #[error("workflow is not valid YAML: {0}")]
-    /// The Parse variant.
     Parse(String),
 }
 
@@ -75,39 +58,26 @@ struct Frame {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// Gha resolve error.
 pub enum GhaResolveError {
     #[error("empty GitHub commit response (nothing widened; never invent a SHA)")]
-    /// The Empty variant.
     Empty,
     #[error(
         "invalid GitHub commit response: not a JSON object (nothing widened; never invent a SHA)"
     )]
-    /// The `InvalidJson` variant.
     InvalidJson,
     #[error(
         "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
     )]
-    /// The `InvalidSha` variant.
-    InvalidSha {
-        /// The sha field.
-        sha: String,
-    },
+    InvalidSha { sha: String },
     #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
-    /// The `MissingSha` variant.
     MissingSha,
     #[error(
         "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
     )]
-    /// The Upstream variant.
-    Upstream {
-        /// The message field.
-        message: String,
-    },
+    Upstream { message: String },
 }
 
 #[must_use]
-/// Workflow file.
 #[inline]
 pub fn workflow_file(name: &str) -> bool {
     Path::new(name)
@@ -154,11 +124,6 @@ fn advance(stack: &mut [Frame]) {
     }
 }
 
-/// Parse workflow pins.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlError> {
     let mut offsets: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
@@ -263,7 +228,6 @@ fn trailing_comment(content: &str, end: usize) -> Option<String> {
 }
 
 #[must_use]
-/// Version numbers.
 #[inline]
 pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     let parts: Vec<u64> = version
@@ -276,7 +240,6 @@ pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
 }
 
 #[must_use]
-/// Replace version comment.
 #[inline]
 pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Option<String> {
     let rest = content.get(pin.span.end..)?;
@@ -301,11 +264,6 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
     Some(out)
 }
 
-/// List workflows.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
     let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
@@ -345,7 +303,6 @@ fn scalar_span(content: &str, start: usize, end: usize, style: ScalarStyle) -> R
 }
 
 #[must_use]
-/// Split pin.
 #[inline]
 pub fn split_pin(value: &str) -> Option<(&str, &str)> {
     let (action, reference) = value.split_once('@')?;
@@ -356,7 +313,6 @@ pub fn split_pin(value: &str) -> Option<(&str, &str)> {
 }
 
 #[must_use]
-/// Pin targets package.
 #[inline]
 pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
     let Some((action, _)) = split_pin(value) else {
@@ -384,7 +340,6 @@ pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
 }
 
 #[must_use]
-/// Replace pin reference.
 #[inline]
 pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<String> {
     let (_, reference) = split_pin(&pin.value)?;
@@ -415,11 +370,6 @@ pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<
     Some(out)
 }
 
-/// Resolve sha from commit response.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolveError> {
     if text.trim().is_empty() {

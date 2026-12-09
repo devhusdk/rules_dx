@@ -17,41 +17,23 @@ pub(super) const LOG_TAIL_BYTES: usize = 8192;
 
 pub(super) const FILTERED_LABELS_SHOWN: usize = 3;
 
-/// The test reports request type.
 pub struct TestReportsRequest<'input> {
-    /// The actions field.
     pub actions: Option<ActionCounts>,
-    /// The bazel code field.
     pub bazel_code: i32,
-    /// The bep field.
     pub bep: &'input Path,
-    /// The err field.
     pub err: &'input mut dyn Write,
-    /// The failure reports field.
     pub failure_reports: &'input [PlannedReport],
-    /// The invocation field.
     pub invocation: &'input Invocation,
-    /// The out field.
     pub out: &'input mut dyn Write,
-    /// The planned reports field.
     pub planned_reports: &'input [PlannedReport],
-    /// The query runner field.
     pub query_runner: &'input dyn QueryRunner,
-    /// The results complete field.
     pub results_complete: &'input mut bool,
-    /// The results reports field.
     pub results_reports: &'input [PlannedReport],
-    /// The run id field.
     pub run_id: &'input str,
-    /// The stdout report field.
     pub stdout_report: bool,
-    /// The streamed field.
     pub streamed: &'input super::Streamed,
-    /// The verb field.
     pub verb: WorkflowVerb,
-    /// The whole repo field.
     pub whole_repo: bool,
-    /// The workspace field.
     pub workspace: &'input Path,
 }
 
@@ -190,7 +172,6 @@ pub(super) fn mark_superseded_attempts(reported: &mut [TestOutcome]) {
 }
 
 #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
-/// Output locations.
 #[inline]
 pub fn output_locations(
     invocation: &Invocation,

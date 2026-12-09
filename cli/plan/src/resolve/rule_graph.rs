@@ -45,7 +45,6 @@ const QUERY_FLAGS: [&str; 8] = [
     "--",
 ];
 
-/// The build graph of the workspace, loaded from one query of the BUILD rules.
 #[derive(Debug)]
 pub struct RuleGraph {
     filter_tags: HashMap<String, Vec<String>>,
@@ -91,7 +90,6 @@ struct Record {
 }
 
 impl RuleGraph {
-    /// Whether any of the tests passes the tag filter; a test without recorded tags passes.
     #[must_use]
     #[inline]
     pub fn admits_any(&self, tests: &[String], filter: &TagFilter) -> bool {
@@ -102,14 +100,12 @@ impl RuleGraph {
         })
     }
 
-    /// Returns the rules that depend on the scopes, directly or transitively, leaving out manual rules.
     #[must_use]
     #[inline]
     pub fn affected(&self, scopes: &[String]) -> Vec<String> {
         self.keep(self.reach(scopes), |label| !self.manual.contains(label))
     }
 
-    /// Returns the tests of the rules that depend on the seeds.
     #[must_use]
     #[inline]
     pub fn affected_tests(&self, seeds: &[String], rules: &[String]) -> Vec<String> {
@@ -117,7 +113,6 @@ impl RuleGraph {
         self.collect_tests(rules, Some(&Reached { reached, seeds }))
     }
 
-    /// Returns the rules without those of kinds that dx does not check, such as filegroups and genrules.
     #[must_use]
     #[inline]
     pub fn checked(&self, mut rules: Vec<String>) -> Vec<String> {
@@ -136,7 +131,6 @@ impl RuleGraph {
         tests
     }
 
-    /// Splits the tests into those that take coverage and those that do not.
     #[must_use]
     #[inline]
     pub fn coverage_split(&self, tests: &[String]) -> (Vec<String>, Vec<String>) {
@@ -147,7 +141,6 @@ impl RuleGraph {
         })
     }
 
-    /// Labels in `package` declared by the BUILD calls named `names`.
     #[must_use]
     #[inline]
     pub fn declared_by(&self, package: &str, names: &BTreeSet<String>) -> Vec<String> {
@@ -181,7 +174,6 @@ impl RuleGraph {
         })
     }
 
-    /// Returns the release deployments that the scopes reach.
     #[must_use]
     #[inline]
     pub fn deployments(&self, scopes: &[String]) -> Vec<String> {
@@ -261,7 +253,6 @@ impl RuleGraph {
         rules
     }
 
-    /// Kinds of the main-repo rules with a main-repo source whose file name `reads` accepts.
     #[must_use]
     #[inline]
     pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {
@@ -288,7 +279,6 @@ impl RuleGraph {
         }
     }
 
-    /// Loads the graph by querying Bazel in the workspace.
     #[inline]
     pub fn load(
         workspace: &Path,
@@ -411,7 +401,6 @@ impl RuleGraph {
         Ok(graph)
     }
 
-    /// Returns the workspace paths of the files that rules read as inputs.
     #[must_use]
     #[inline]
     pub fn main_repo_input_paths(&self) -> HashSet<String> {
@@ -423,14 +412,12 @@ impl RuleGraph {
             .collect()
     }
 
-    /// Returns the rules that the scopes own, leaving out manual rules.
     #[must_use]
     #[inline]
     pub fn own_sources(&self, scopes: &[String]) -> Vec<String> {
         self.keep(self.owned(scopes), |rule| !self.manual.contains(rule))
     }
 
-    /// Returns the rules that the scopes own and the rules that use them directly, leaving out manual rules.
     #[must_use]
     #[inline]
     pub fn own_sources_and_direct_users(&self, scopes: &[String]) -> Vec<String> {
@@ -574,7 +561,6 @@ impl RuleGraph {
         Ok(())
     }
 
-    /// Main-repo rules of `kinds`.
     #[must_use]
     #[inline]
     pub fn rules_of_kinds(&self, kinds: &BTreeSet<String>) -> Vec<String> {
@@ -635,14 +621,12 @@ impl RuleGraph {
         })
     }
 
-    /// Returns the tests of the rules, without narrowing to what changed.
     #[must_use]
     #[inline]
     pub fn tests_of(&self, rules: &[String]) -> Vec<String> {
         self.collect_tests(rules, None)
     }
 
-    /// Returns the selected rules that no other selected rule covers, sorted.
     #[inline]
     pub fn top_level(&self, scopes: &[String]) -> Vec<String> {
         let selected: HashSet<&str> = self
@@ -678,7 +662,6 @@ impl RuleGraph {
         top
     }
 
-    /// Returns the packages that failed to load, as labels.
     #[must_use]
     #[inline]
     pub fn unloaded_packages(&self) -> Vec<String> {
@@ -858,7 +841,6 @@ fn record_of(value: &Value) -> Option<Record> {
     })
 }
 
-/// Parses the NDJSON lines on all cores, keeping the records in line order.
 fn parse_records(
     text: &str,
     expression: &'static str,

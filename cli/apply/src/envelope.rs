@@ -2,71 +2,41 @@ use alloc::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-/// Envelope version.
 pub const ENVELOPE_VERSION: u32 = 1;
 
-/// File operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileOperation {
-    /// Content.
     pub content: String,
-    /// Original sha256.
     pub original_sha256: Option<String>,
-    /// Path.
     pub path: String,
 }
 
-/// Envelope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Envelope {
-    /// Operations.
     pub operations: Vec<FileOperation>,
-    /// Version.
     pub version: u32,
 }
 
-/// Envelope error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EnvelopeError {
-    /// Duplicate path.
     #[error("envelope repeats path: {path}")]
-    DuplicatePath {
-        /// Path concerned.
-        path: String,
-    },
-    /// Empty operations.
+    DuplicatePath { path: String },
     #[error("envelope has no operations")]
     EmptyOperations,
-    /// Empty path.
     #[error("envelope operation has empty path")]
     EmptyPath,
-    /// Invalid digest.
     #[error("invalid digest: {path}")]
-    InvalidDigest {
-        /// Path concerned.
-        path: String,
-    },
-    /// Invalid json.
+    InvalidDigest { path: String },
     #[error("invalid envelope JSON: {0}")]
     InvalidJson(String),
-    /// Unserializable.
     #[error("envelope is not serializable: {0}")]
     Unserializable(String),
-    /// Unsupported version.
     #[error("unsupported envelope version: {got}")]
-    UnsupportedVersion {
-        /// Version that was found.
-        got: u32,
-    },
+    UnsupportedVersion { got: u32 },
 }
 
-/// Parse envelope.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_envelope(json: &str) -> Result<Envelope, EnvelopeError> {
     let envelope: Envelope =
@@ -100,11 +70,6 @@ pub fn parse_envelope(json: &str) -> Result<Envelope, EnvelopeError> {
     Ok(envelope)
 }
 
-/// Emit envelope.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_envelope(envelope: &Envelope) -> Result<String, EnvelopeError> {
     // LCOV_EXCL_START - reason: unreachable serialize, issue: 1055

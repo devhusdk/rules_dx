@@ -1,104 +1,54 @@
-//! Validates and encodes codegen shards, the files that list what a generator produced.
-
 extern crate alloc;
 
-/// Command-line writer that turns `--entry` arguments into a shard file.
 pub mod writer;
 
 use alloc::collections::BTreeSet;
 use dx_path::{PathProblem, WorkspaceRelativePath, proto_validate};
 use proto::{DxCodegenEntry, DxCodegenShard};
 
-/// The generated protobuf types of a codegen shard.
 pub use codegen_proto::dx::codegen::v1 as proto;
 
-/// Shape of an `--entry` argument, for usage messages.
 pub const ENTRY_SHAPE: &str = "LOGICAL_PATH|IMPORT_ROOT|NAMESPACE[|EXEC_PATH[|REPLACES]]";
 
-/// Why a codegen shard is rejected.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// An exec path is not a clean workspace-relative path.
     #[error("invalid exec path for {producer} {path:?}: {reason}")]
     BadExecPath {
-        /// Label of the producer.
         producer: String,
-        /// The offending path.
         path: String,
-        /// What is wrong with the path.
         reason: &'static str,
     },
-    /// The language holds whitespace or a control character.
     #[error(
         "invalid language {value:?} for {producer}: must not contain whitespace or a control character"
     )]
-    BadLanguage {
-        /// Label of the producer.
-        producer: String,
-        /// The offending language.
-        value: String,
-    },
-    /// A logical path or import root is not a clean workspace-relative path.
+    BadLanguage { producer: String, value: String },
     #[error("invalid path for {producer} {path:?}: {reason}")]
     BadPath {
-        /// Label of the producer.
         producer: String,
-        /// The offending path.
         path: String,
-        /// What is wrong with the path.
         reason: &'static str,
     },
-    /// The producer is not a label.
     #[error("invalid producer {value:?}: want a // or @ label")]
-    BadProducer {
-        /// The offending producer.
-        value: String,
-    },
-    /// A replacement names a bad path or lacks its exec path.
+    BadProducer { value: String },
     #[error("invalid replaces for {producer} {path:?}: {reason}")]
     BadReplaces {
-        /// Label of the producer.
         producer: String,
-        /// The offending path.
         path: String,
-        /// What is wrong with the replacement.
         reason: &'static str,
     },
-    /// The bytes do not decode as a shard.
     #[error("cannot decode codegen shard: {0}")]
     Decode(String),
-    /// Two entries share a logical path, ignoring case.
     #[error("duplicate logical path for {producer} {path:?}")]
-    DuplicateLogicalPath {
-        /// Label of the producer.
-        producer: String,
-        /// The repeated logical path.
-        path: String,
-    },
-    /// The shard lists no entries.
+    DuplicateLogicalPath { producer: String, path: String },
     #[error("empty entries for {producer}: want at least one entry")]
-    EmptyEntries {
-        /// Label of the producer.
-        producer: String,
-    },
-    /// The language is empty.
+    EmptyEntries { producer: String },
     #[error("empty language for {producer}: want a non-empty language")]
-    EmptyLanguage {
-        /// Label of the producer.
-        producer: String,
-    },
-    /// The producer is empty.
+    EmptyLanguage { producer: String },
     #[error("empty producer: want a non-empty label")]
     EmptyProducer,
-    /// An entry is writable, but projections are read-only.
     #[error("entry not read-only for {producer} {path:?}: projections are always read-only")]
-    NotReadOnly {
-        /// Label of the producer.
-        producer: String,
-        /// The logical path of the writable entry.
-        path: String,
-    },
+    NotReadOnly { producer: String, path: String },
 }
 
 fn has_blank_or_control(value: &str) -> bool {
@@ -181,11 +131,6 @@ fn check_replaces(
     Ok(())
 }
 
-/// Checks that `shard` names a producer and language and lists clean, unique, read-only entries.
-///
-/// # Errors
-///
-/// Returns the first problem found.
 #[inline]
 pub fn validate(shard: &DxCodegenShard) -> Result<(), Error> {
     if shard.producer.is_empty() {
@@ -243,27 +188,16 @@ pub fn validate(shard: &DxCodegenShard) -> Result<(), Error> {
     Ok(())
 }
 
-/// Validates `shard` and encodes it to bytes.
-///
-/// # Errors
-///
-/// Returns the validation error of `shard`.
 #[inline]
 pub fn encode_validated(shard: &DxCodegenShard) -> Result<Vec<u8>, Error> {
     proto_validate::encode_with_validation(shard, validate)
 }
 
-/// Decodes `bytes` and validates the shard.
-///
-/// # Errors
-///
-/// Returns [`Error::Decode`] for bytes that are not a shard, else the validation error.
 #[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<DxCodegenShard, Error> {
     proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
 
-/// Parses a `LOGICAL|ROOT|NAMESPACE[|EXEC[|REPLACES]]` entry argument.
 #[inline]
 #[must_use]
 pub fn parse_entry(raw: &str) -> Option<DxCodegenEntry> {
@@ -288,7 +222,6 @@ pub fn parse_entry(raw: &str) -> Option<DxCodegenEntry> {
     })
 }
 
-/// Builds a shard from its parts.
 #[inline]
 #[must_use]
 pub const fn shard(

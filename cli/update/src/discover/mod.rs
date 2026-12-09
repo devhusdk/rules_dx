@@ -1,42 +1,22 @@
-/// Bcr.
 pub mod bcr;
-/// Cabal.
 pub mod cabal;
-/// Cargo.
 pub mod cargo;
-/// Composer.
 pub mod composer;
-/// Containers.
 pub mod containers;
-/// Cpan.
 pub mod cpan;
-/// Dub.
 pub mod dub;
-/// Github.
 pub mod github;
-/// Go.
 pub mod go;
-/// Hex.
 pub mod hex;
-/// Julia.
 pub mod julia;
-/// Luarocks.
 pub mod luarocks;
-/// Maven.
 pub mod maven;
-/// Npm.
 pub mod npm;
-/// Nuget.
 pub mod nuget;
-/// Opam.
 pub mod opam;
-/// Pub dev.
 pub mod pub_dev;
-/// Pypi.
 pub mod pypi;
-/// Ruby.
 pub mod ruby;
-/// Swiftpm.
 pub mod swiftpm;
 
 use alloc::collections::BTreeMap;
@@ -44,32 +24,16 @@ use core::cmp::Ordering;
 use dx_error::DxError;
 use dx_semver::Version;
 
-/// Fetch.
 pub trait Fetch {
-    /// Digest.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     fn digest(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot read image digests"))
     }
 
-    /// Download sha256.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot download files"))
     }
-    /// Get.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn get(&self, url: &str) -> Result<String, DxError>;
 }
 
@@ -91,60 +55,37 @@ impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Candidate.
 pub struct Candidate {
-    /// The current field.
     pub current: String,
-    /// The latest field.
     pub latest: String,
-    /// The package field.
     pub package: String,
-    /// The prerelease field.
     pub prerelease: bool,
-    /// The published field.
     pub published: Option<String>,
-    /// The repo field.
     pub repo: Option<String>,
-    /// The set field.
     pub set: String,
-    /// The tags field.
     pub tags: Option<(String, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Lookup error.
 pub struct LookupError {
-    /// The package field.
     pub package: String,
-    /// The reason field.
     pub reason: String,
-    /// The set field.
     pub set: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Overridden.
 pub struct Overridden {
-    /// The package field.
     pub package: String,
-    /// The requested field.
     pub requested: String,
-    /// The resolved field.
     pub resolved: String,
-    /// The set field.
     pub set: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-/// Findings.
 pub struct Findings {
-    /// The candidates field.
     pub candidates: Vec<Candidate>,
-    /// The errors field.
     pub errors: Vec<LookupError>,
-    /// The overridden field.
     pub overridden: Vec<Overridden>,
-    /// The unknown field.
     pub unknown: Vec<LookupError>,
 }
 
@@ -156,53 +97,31 @@ pub(crate) struct Latest {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Registry.
 pub enum Registry {
-    /// The `BazelReleases` variant.
     BazelReleases,
-    /// The Bcr variant.
     Bcr,
-    /// The `CodeDlang` variant.
     CodeDlang,
-    /// The Crates variant.
     Crates,
-    /// The `GitHub` variant.
     GitHub,
-    /// The Go variant.
     Go,
-    /// The Hackage variant.
     Hackage,
-    /// The Hex variant.
     Hex,
-    /// The `JuliaGeneral` variant.
     JuliaGeneral,
-    /// The `LuaRocksOrg` variant.
     LuaRocksOrg,
-    /// The Maven variant.
     Maven,
-    /// The Metacpan variant.
     Metacpan,
-    /// The Npm variant.
     Npm,
-    /// The Nuget variant.
     Nuget,
-    /// The Opam variant.
     Opam,
-    /// The Packagist variant.
     Packagist,
-    /// The `PubDev` variant.
     PubDev,
-    /// The Pypi variant.
     Pypi,
-    /// The Rubygems variant.
     Rubygems,
-    /// The `SwiftUrl` variant.
     SwiftUrl,
 }
 
 impl Registry {
     #[must_use]
-    /// Url.
     #[inline]
     pub fn url(self, package: &str) -> String {
         match self {
@@ -242,7 +161,6 @@ enum SuffixRun {
 }
 
 #[must_use]
-/// Github repo.
 #[inline]
 pub fn github_repo(url: &str) -> Option<String> {
     let trimmed_url = url.trim();
@@ -261,7 +179,6 @@ pub fn github_repo(url: &str) -> Option<String> {
 }
 
 #[must_use]
-/// Wanted.
 #[inline]
 pub fn wanted(only: &[String], package: &str) -> bool {
     only.is_empty() || only.iter().any(|name| name == package)

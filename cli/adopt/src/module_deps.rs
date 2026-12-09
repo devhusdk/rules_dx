@@ -4,7 +4,6 @@ use std::path::Path;
 
 use dx_module_bazel::include_rel;
 
-/// Names declared by `bazel_dep` and `module` calls in the root `MODULE.bazel`.
 #[inline]
 #[must_use]
 pub fn module_deps(root: &Path) -> BTreeSet<String> {
@@ -13,7 +12,6 @@ pub fn module_deps(root: &Path) -> BTreeSet<String> {
     deps
 }
 
-/// True when the root module is `rules_dx` itself.
 #[inline]
 #[must_use]
 pub fn is_rules_dx_root(root: &Path) -> bool {

@@ -5,53 +5,21 @@ use url::Url;
 use crate::verbatim::without_verbatim;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-/// Uri error.
 pub enum UriError {
     #[error("{uri:?} is not a URI: {reason}")]
-    /// The malformed case.
-    Malformed {
-        /// The reason.
-        reason: String,
-        /// The uri.
-        uri: String,
-    },
+    Malformed { reason: String, uri: String },
     #[error("{uri:?} is not a file URI")]
-    /// The not afile uri case.
-    NotAFileUri {
-        /// The uri.
-        uri: String,
-    },
+    NotAFileUri { uri: String },
     #[error("path {path:?} is not absolute: a file URI names an absolute path")]
-    /// The not absolute case.
-    NotAbsolute {
-        /// The path.
-        path: String,
-    },
+    NotAbsolute { path: String },
     #[error("path {path:?} has no file URI that reads back as the same path")]
-    /// The not encodable case.
-    NotEncodable {
-        /// The path.
-        path: String,
-    },
+    NotEncodable { path: String },
     #[error("file URI {uri:?} does not name a local path")]
-    /// The not local path case.
-    NotLocalPath {
-        /// The uri.
-        uri: String,
-    },
+    NotLocalPath { uri: String },
     #[error("file URI {uri:?} carries a query or fragment: it does not name one path")]
-    /// The not one path case.
-    NotOnePath {
-        /// The uri.
-        uri: String,
-    },
+    NotOnePath { uri: String },
 }
 
-/// Uri.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn uri(path: &Path) -> Result<String, UriError> {
     if !path.is_absolute() {
@@ -69,11 +37,6 @@ pub fn uri(path: &Path) -> Result<String, UriError> {
     }
 }
 
-/// Uri to path.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
     let parsed = Url::parse(uri).map_err(|error| UriError::Malformed {

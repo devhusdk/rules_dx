@@ -5,7 +5,6 @@ use dx_error::DxError;
 
 pub(crate) const FPM_SET: &str = "fpm";
 
-/// Parse fpm lock.
 #[inline]
 pub fn parse_fpm_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

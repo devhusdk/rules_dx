@@ -1,51 +1,31 @@
-/// The base module.
 pub mod base;
-/// The changed module.
 pub mod changed;
-/// The classify module.
 pub mod classify;
-/// The codegen expand module.
 pub mod codegen_expand;
-/// The config scope module.
 pub mod config_scope;
 pub(crate) mod consumer_fixtures;
-/// The entry module.
 pub mod entry;
-/// The exclude module.
 pub mod exclude;
 pub(crate) mod extension_scope;
 #[cfg(test)]
 pub(crate) mod fake_query;
-/// The graph cache module.
 pub mod graph_cache;
-/// The graph memo module.
 pub mod graph_memo;
-/// The info cache module.
 pub mod info_cache;
 pub(crate) mod lock_inputs;
 pub(crate) mod module_diff;
 pub(crate) mod module_inputs;
-/// The module scan module.
 pub mod module_scan;
-/// The packages module.
 pub mod packages;
-/// The query module.
 pub mod query;
 pub(crate) mod rc_diff;
-/// The repository query module.
 pub mod repository_query;
-/// The rule graph module.
 pub mod rule_graph;
-/// The run deploy module.
 pub mod run_deploy;
 pub(crate) mod rust_facts;
-/// The selection module.
 pub mod selection;
-/// The source stamp module.
 pub mod source_stamp;
-/// The test map module.
 pub mod test_map;
-/// The types module.
 pub mod types;
 
 pub use changed::{

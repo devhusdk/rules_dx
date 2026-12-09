@@ -2,154 +2,59 @@ use crate::lifecycle::SCHEMA_MAJOR;
 use std::io::Error;
 use std::io::ErrorKind;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-/// The output error.
 pub enum OutputError {
     #[error("invalid capability availability {value:?}: want available|unavailable|unknown")]
-    /// The bad availability case.
-    BadAvailability {
-        /// Value that was given.
-        value: String,
-    },
+    BadAvailability { value: String },
     #[error("invalid color {value:?}: want auto|always|never")]
-    /// The bad color case.
-    BadColor {
-        /// Value that was given.
-        value: String,
-    },
+    BadColor { value: String },
     #[error("invalid command mode {value:?}: want default or check")]
-    /// The bad command mode case.
-    BadCommandMode {
-        /// Value that was given.
-        value: String,
-    },
+    BadCommandMode { value: String },
     #[error("invalid correlation {value:?}: want 1-128 chars of [A-Za-z0-9/_:.-]")]
-    /// The bad correlation case.
-    BadCorrelation {
-        /// Value that was given.
-        value: String,
-    },
+    BadCorrelation { value: String },
     #[error("invalid digest for {field} {value:?}")]
-    /// The bad digest case.
-    BadDigest {
-        /// Name of the field.
-        field: &'static str,
-        /// Value that was given.
-        value: String,
-    },
+    BadDigest { field: &'static str, value: String },
     #[error("invalid edit at index {index}: {reason}")]
-    /// The bad edit case.
-    BadEdit {
-        /// Position of the edit.
-        index: usize,
-        /// Why the value is bad.
-        reason: &'static str,
-    },
+    BadEdit { index: usize, reason: &'static str },
     #[error("invalid path {path:?}: {reason}")]
-    /// The bad path case.
-    BadPath {
-        /// Path concerned.
-        path: String,
-        /// Why the value is bad.
-        reason: &'static str,
-    },
+    BadPath { path: String, reason: &'static str },
     #[error("invalid severity {value:?}")]
-    /// The bad severity case.
-    BadSeverity {
-        /// Value that was given.
-        value: String,
-    },
+    BadSeverity { value: String },
     #[error("invalid capability source {value:?}: want cli-grammar|workspace-record|unobserved")]
-    /// The bad source case.
-    BadSource {
-        /// Value that was given.
-        value: String,
-    },
+    BadSource { value: String },
     #[error("invalid threshold {value:?}")]
-    /// The bad threshold case.
-    BadThreshold {
-        /// Value that was given.
-        value: String,
-    },
+    BadThreshold { value: String },
     #[error("invalid {field} {value:?}")]
-    /// The bad value case.
-    BadValue {
-        /// Name of the field.
-        field: &'static str,
-        /// Value that was given.
-        value: String,
-    },
+    BadValue { field: &'static str, value: String },
     #[error("conflicting stdout report with {mode} mode: reports must target files")]
-    /// The conflicting stdout report case.
-    ConflictingStdoutReport {
-        /// Output mode concerned.
-        mode: &'static str,
-    },
+    ConflictingStdoutReport { mode: &'static str },
     #[error("empty {field}: want a non-empty value")]
-    /// The empty field case.
-    EmptyField {
-        /// Name of the field.
-        field: &'static str,
-    },
+    EmptyField { field: &'static str },
     #[error("inverted range: start must not exceed end")]
-    /// The inverted range case.
     InvertedRange,
     #[error("I/O error: {message}")]
-    /// The io case.
-    Io {
-        /// The kind.
-        kind: ErrorKind,
-        /// The message.
-        message: String,
-    },
+    Io { kind: ErrorKind, message: String },
     #[error("missing failure reason for {path:?}")]
-    /// The missing reason case.
-    MissingReason {
-        /// Path concerned.
-        path: String,
-    },
+    MissingReason { path: String },
     #[error("not an event: value is not an NDJSON event object")]
-    /// The not an event case.
     NotAnEvent,
     #[error("range without path: ranges require a file path")]
-    /// The range without path case.
     RangeWithoutPath,
     #[error("second stdout report: at most one report may target stdout")]
-    /// The second stdout report case.
     SecondStdoutReport,
     #[error("unexpected failure reason for {path:?}: only refused changes carry a reason")]
-    /// The unexpected reason case.
-    UnexpectedReason {
-        /// Path concerned.
-        path: String,
-    },
+    UnexpectedReason { path: String },
     #[error("unexpected resolution: check-mode diagnostics carry no resolution")]
-    /// The unexpected resolution case.
     UnexpectedResolution,
     #[error("unknown output mode {value:?}")]
-    /// The unknown output mode case.
-    UnknownOutputMode {
-        /// Value that was given.
-        value: String,
-    },
+    UnknownOutputMode { value: String },
     #[error("unregistered event {event:?}")]
-    /// The unregistered event case.
-    UnregisteredEvent {
-        /// Event name that is not registered.
-        event: String,
-    },
+    UnregisteredEvent { event: String },
     #[error("unsupported schema {major}.{minor}: want major {want}", want = SCHEMA_MAJOR)]
-    /// The unsupported schema case.
-    UnsupportedSchema {
-        /// Major version.
-        major: u64,
-        /// Minor version.
-        minor: u64,
-    },
+    UnsupportedSchema { major: u64, minor: u64 },
 }
 
 impl OutputError {
     #[must_use]
-    /// Implements is broken pipe.
     #[inline]
     pub fn is_broken_pipe(&self) -> bool {
         match *self {
@@ -192,21 +97,12 @@ impl From<Error> for OutputError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The edit.
 pub struct Edit {
-    /// The end.
     pub end: u64,
-    /// The replacement.
     pub replacement: String,
-    /// The start.
     pub start: u64,
 }
 
-/// Implements check path.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_path(path: &str) -> Result<(), OutputError> {
     match dx_path::reject_reason(path) {
@@ -218,11 +114,6 @@ pub fn check_path(path: &str) -> Result<(), OutputError> {
     }
 }
 
-/// Implements parse digest.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_digest(field: &'static str, text: &str) -> Result<[u8; 32], OutputError> {
     dx_digest::parse_hex(text)
@@ -233,11 +124,6 @@ pub fn parse_digest(field: &'static str, text: &str) -> Result<[u8; 32], OutputE
         })
 }
 
-/// Implements check correlation.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_correlation(value: &str) -> Result<(), OutputError> {
     if value.is_empty() || value.len() > 128 {
@@ -261,11 +147,6 @@ pub fn check_correlation(value: &str) -> Result<(), OutputError> {
     Ok(())
 }
 
-/// Implements check edits.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_edits(edits: &[Edit]) -> Result<(), OutputError> {
     if edits.is_empty() {

@@ -13,45 +13,28 @@ const REMOTE_RUNNER: &str = "remote cache hit";
 const TOTAL_RUNNER: &str = "total";
 const INTERNAL_RUNNER: &str = "internal";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// Action summary.
 pub struct ActionSummary {
-    /// The created.
     pub created: u64,
-    /// The disk cache hits.
     pub disk_cache_hits: u64,
-    /// The executed.
     pub executed: u64,
-    /// The local cache hits.
     pub local_cache_hits: u64,
-    /// The process count by kind, as in Bazel's process summary line.
     pub process_kinds: BTreeMap<String, u64>,
-    /// The total process count of Bazel's process summary line.
     pub process_total: u64,
-    /// The remote cache hits.
     pub remote_cache_hits: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Mnemonic time.
 pub struct MnemonicTime {
-    /// The cpu ms.
     pub cpu_ms: u64,
-    /// The executed.
     pub executed: u64,
-    /// The mnemonic.
     pub mnemonic: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// Build totals.
 pub struct BuildTotals {
-    /// The critical path ms.
     pub critical_path_ms: Option<u64>,
-    /// The mnemonics.
     pub mnemonics: Vec<MnemonicTime>,
-    /// The peak heap bytes.
     pub peak_heap_bytes: Option<u64>,
-    /// The wall ms.
     pub wall_ms: Option<u64>,
 }
 
@@ -69,7 +52,6 @@ where
     found
 }
 
-/// Collect action summary.
 #[must_use]
 #[inline]
 pub fn collect_action_summary<R>(reader: R) -> Option<ActionSummary>
@@ -82,10 +64,6 @@ where
         .map(parse_summary)
 }
 
-/// The BES results URL of the build, such as `https://app.example.com/invocation/<uuid>`.
-///
-/// Built from the `--bes_results_url` flag and the invocation id, and only when a
-/// `--bes_backend` is set. Header flags are never read.
 #[must_use]
 #[inline]
 pub fn collect_bes_url<R>(reader: R) -> Option<String>
@@ -113,7 +91,6 @@ where
                         results_url = Some(value.to_owned());
                     }
                 }
-                // `started` and `optionsParsed` open the stream, so the rest is not read.
                 return uuid.is_some();
             }
             _ => {}
@@ -130,7 +107,6 @@ fn is_plain_url(url: &str) -> bool {
         && !url.contains(char::is_whitespace)
 }
 
-/// Collect bytes received.
 #[must_use]
 #[inline]
 pub fn collect_bytes_received<R>(reader: R) -> Option<u64>
@@ -143,7 +119,6 @@ where
     Some(stats.bytes_recv)
 }
 
-/// Collect build totals.
 #[must_use]
 #[inline]
 pub fn collect_build_totals<R>(reader: R) -> Option<BuildTotals>

@@ -28,10 +28,6 @@ fn refuse(detail: impl Display) -> AdoptError {
     }
 }
 
-/// Plans `bazel_dep` and `use_repo` lines for rule sets that BUILD files load.
-///
-/// # Errors
-/// Returns [`AdoptError`] when `MODULE.bazel` cannot be parsed or edited.
 #[inline]
 pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
     let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {

@@ -1,5 +1,3 @@
-//! Writes the dx config JSON schema to the path given as the first argument.
-
 use core::error::Error;
 use std::env;
 use std::fs;

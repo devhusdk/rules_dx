@@ -9,14 +9,10 @@ use dx_ecosystems::{Ecosystem, Language};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Missing dep.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingDep {
-    /// File.
     pub file: String,
-    /// Line.
     pub line: usize,
-    /// Name.
     pub name: String,
 }
 
@@ -27,11 +23,6 @@ fn covers(module: &str, import: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// Find missing.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn find_missing(
     eco: Language,
@@ -101,11 +92,6 @@ pub fn find_missing(
         .collect())
 }
 
-/// Find missing go.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn find_missing_go(
     manifest: &Path,

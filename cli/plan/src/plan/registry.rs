@@ -4,19 +4,14 @@ use crate::reports::StandardFormat;
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-/// Command spec.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandSpec {
-    /// Str.
     pub aspects: &'static [&'static str],
-    /// Command.
     pub command: Command,
-    /// Reports.
     pub reports: &'static [StandardFormat],
 }
 
 impl CommandSpec {
-    /// Accepts report.
     #[must_use]
     #[inline]
     pub fn accepts_report(&self, format: &str) -> bool {
@@ -24,10 +19,8 @@ impl CommandSpec {
     }
 }
 
-/// Consumer.
 #[derive(Debug, Clone, Copy)]
 pub struct Consumer<'ext> {
-    /// Extensions.
     pub extensions: &'ext BTreeSet<String>,
 }
 
@@ -74,7 +67,6 @@ fn with_languages(command: &'static str) -> &'static [&'static str] {
     clippy::match_same_arms,
     reason = "one arm per command keeps each command spec independent"
 )]
-/// Spec.
 #[inline]
 pub fn spec(command: Command) -> CommandSpec {
     match command {
@@ -193,7 +185,6 @@ pub fn spec(command: Command) -> CommandSpec {
     }
 }
 
-/// Aspects for.
 #[must_use]
 #[inline]
 pub fn aspects_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str> {
@@ -211,7 +202,6 @@ fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
         .all(|any| any.iter().any(|mark| consumer.extensions.contains(mark)))
 }
 
-/// The mark sets of which a consumer needs one mark each for the aspect `label` to run; none when it always runs.
 #[must_use]
 #[inline]
 pub fn aspect_requirements(label: &str) -> Vec<Vec<String>> {
@@ -232,7 +222,6 @@ pub fn aspect_requirements(label: &str) -> Vec<Vec<String>> {
         .unwrap_or_default()
 }
 
-/// Runs on.
 #[must_use]
 #[inline]
 pub fn runs_on(label: &str, platform: &str) -> bool {
@@ -246,7 +235,6 @@ fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
         .find(|language| language.bzl == file && !language.aspects.is_empty())
 }
 
-/// The file extensions and names the aspect `label` checks, or `None` when it is not scoped to source files.
 #[must_use]
 #[inline]
 pub fn aspect_marks(label: &str) -> Option<Vec<String>> {
@@ -273,7 +261,6 @@ pub fn aspect_marks(label: &str) -> Option<Vec<String>> {
     (!marks.is_empty()).then_some(marks)
 }
 
-/// All aspect labels.
 #[must_use]
 #[inline]
 pub fn all_aspect_labels() -> Vec<String> {
@@ -296,7 +283,6 @@ fn extra_aspect_labels(command: Command) -> Vec<String> {
     labels
 }
 
-/// Labels of the dx aspects `command` applies, where check runs the format, lint and typecheck aspects.
 #[must_use]
 #[inline]
 pub fn command_aspect_labels(command: Command) -> BTreeSet<String> {

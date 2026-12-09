@@ -13,7 +13,6 @@ const PREFIXES: [(&str, &str); 4] = [
 ];
 
 #[must_use]
-/// Without verbatim.
 #[inline]
 pub fn without_verbatim(path: &Path) -> PathBuf {
     path.to_str().map_or_else(
@@ -23,7 +22,6 @@ pub fn without_verbatim(path: &Path) -> PathBuf {
 }
 
 #[must_use]
-/// Without verbatim str.
 #[inline]
 pub fn without_verbatim_str(text: &str) -> Cow<'_, str> {
     match strip_prefix(text) {
@@ -42,7 +40,6 @@ fn strip_prefix(text: &str) -> Option<(&'static str, &str)> {
 }
 
 #[must_use]
-/// Without verbatim in.
 #[inline]
 pub fn without_verbatim_in(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -74,7 +71,6 @@ pub fn without_verbatim_in(text: &str) -> String {
 }
 
 #[must_use]
-/// Verbatim.
 #[inline]
 pub fn verbatim(absolute: &Path) -> PathBuf {
     let bytes = absolute.as_os_str().as_encoded_bytes();

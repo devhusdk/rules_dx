@@ -2,19 +2,14 @@ use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
 
-/// The upstream script constant.
 pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";
 
-/// The upstream target constant.
 pub const UPSTREAM_TARGET: &str = "//patches:upstream";
 
-/// The readme constant.
 pub const README: &str = "patches/README.md";
 
-/// The readme target constant.
 pub const README_TARGET: &str = "//patches:update_readme";
 
-/// The users constant.
 pub const USERS: &str = "patches/users.bzl";
 
 const MODULE_LIST: &str = "USER_MODULES";
@@ -22,19 +17,14 @@ const MODULE_LIST: &str = "USER_MODULES";
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The patch type.
 pub struct Patch {
-    /// The label field.
     pub label: String,
-    /// The module field.
     pub module: String,
-    /// The path field.
     pub path: String,
 }
 
 impl Patch {
     #[must_use]
-    /// File.
     #[inline]
     pub fn file(&self) -> &str {
         self.path
@@ -42,7 +32,6 @@ impl Patch {
             .map_or(&self.path, |(_, file)| file)
     }
     #[must_use]
-    /// Package.
     #[inline]
     pub fn package(&self) -> &str {
         self.path
@@ -70,11 +59,6 @@ fn patches(module: &ModuleFile) -> Vec<Patch> {
         .collect()
 }
 
-/// Parse released.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_released(text: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
     serde_json::from_str::<serde_json::Value>(text)
@@ -97,7 +81,6 @@ pub fn parse_released(text: &str) -> Result<BTreeMap<String, Vec<String>>, Strin
 }
 
 #[must_use]
-/// Fixed in.
 #[inline]
 pub fn fixed_in(tags: &[String], version: &str) -> bool {
     !tags.is_empty()
@@ -113,28 +96,17 @@ pub fn fixed_in(tags: &[String], version: &str) -> bool {
         })
 }
 
-/// Drop patch.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn drop_patch(module: &str, patch: &Patch) -> Result<String, ModuleError> {
     ModuleFile::parse(module)?.without_override_patch(&patch.module, &patch.label)
 }
 
-/// Drop export.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn drop_export(build: &str, patch: &Patch) -> Result<String, ModuleError> {
     ModuleFile::parse_build(build)?.without_exported_file(patch.file())
 }
 
 #[must_use]
-/// Drop readme row.
 #[inline]
 pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
     let module = format!("| `{}` |", patch.module);
@@ -146,7 +118,6 @@ pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
 }
 
 #[must_use]
-/// Drop users module.
 #[inline]
 pub fn drop_users_module(users: &str, module: &str) -> String {
     without_entry(users, &[MODULE_LIST], module)
@@ -199,7 +170,6 @@ fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
 }
 
 #[must_use]
-/// Overrides with patches.
 #[inline]
 pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch>> {
     let mut found: BTreeMap<String, Vec<Patch>> = BTreeMap::new();
@@ -210,7 +180,6 @@ pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch
 }
 
 #[must_use]
-/// Override versions.
 #[inline]
 pub fn override_versions(module: &ModuleFile) -> BTreeMap<String, String> {
     module

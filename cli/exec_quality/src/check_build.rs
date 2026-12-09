@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 
 use std::rc::Rc;
 
-/// The `SharedChecks` struct.
 #[derive(Debug)]
 pub struct SharedChecks {
     build: Option<SharedBuild>,
@@ -120,7 +119,6 @@ impl SharedChecks {
         &mut self.memo
     }
 
-    /// The `new` function.
     #[inline]
     #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {

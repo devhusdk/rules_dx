@@ -10,10 +10,8 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::DxError;
 
 use dx_path::state::DX_DIR;
-/// The sources aspect constant.
 pub const SOURCES_ASPECT: &str = "core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
 
-/// The sources output group constant.
 pub const SOURCES_OUTPUT_GROUP: &str = "dx_coverage_sources";
 const MANIFEST_VERSION: &str = "v2";
 
@@ -26,74 +24,46 @@ const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
 const HEADER_SUFFIXES: &[&str] = &[".h", ".hh", ".hpp", ".hxx"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The source row type.
 pub struct SourceRow {
-    /// The generated field.
     pub generated: bool,
-    /// The path field.
     pub path: String,
-    /// The test field.
     pub test: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The source manifest type.
 pub struct SourceManifest {
-    /// The cell field.
     pub cell: String,
-    /// The rows field.
     pub rows: Vec<SourceRow>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The disposition type.
 pub enum Disposition {
-    /// The eligible case.
     Eligible,
-    /// The excluded case.
     Excluded,
-    /// The support case.
     Support,
-    /// The unsupported case.
     Unsupported,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-/// The cell account type.
 pub struct CellAccount {
-    /// The absent field.
     pub absent: Vec<String>,
-    /// The cell field.
     pub cell: String,
-    /// The covered lines field.
     pub covered_lines: u64,
-    /// The eligible files field.
     pub eligible_files: u64,
-    /// The eligible lines field.
     pub eligible_lines: u64,
-    /// The errors field.
     pub errors: Vec<String>,
-    /// The excluded files field.
     pub excluded_files: u64,
-    /// The excluded lines field.
     pub excluded_lines: u64,
-    /// The file lines field.
     pub file_lines: BTreeMap<String, (u64, u64)>,
-    /// The files field.
     pub files: BTreeMap<String, Disposition>,
-    /// The orphans field.
     pub orphans: Vec<String>,
-    /// The raw lines field.
     pub raw_lines: u64,
-    /// The support files field.
     pub support_files: u64,
-    /// The unsupported files field.
     pub unsupported_files: u64,
 }
 
 impl CellAccount {
     #[must_use]
-    /// Meets.
     #[inline]
     pub fn meets(&self, minimum: u32) -> bool {
         self.errors.is_empty()
@@ -101,7 +71,6 @@ impl CellAccount {
             && self.covered_lines * 100 >= u64::from(minimum) * self.eligible_lines
     }
 
-    /// Record orphans.
     #[inline]
     pub fn record_orphans(&mut self, paths: impl IntoIterator<Item = String>) {
         let found: BTreeSet<String> = paths.into_iter().collect();
@@ -114,7 +83,6 @@ impl CellAccount {
     }
 
     #[must_use]
-    /// Summary.
     #[inline]
     pub fn summary(&self) -> String {
         format!(
@@ -166,7 +134,6 @@ pub(crate) fn count_lines(hits: &FileHits, ignores: &Ignores) -> LineCount {
 }
 
 #[must_use]
-/// Orphan candidates.
 #[inline]
 pub fn orphan_candidates(tracked: &[String], ignored_prefixes: &[String]) -> Vec<String> {
     let mut out: Vec<String> = tracked
@@ -244,11 +211,6 @@ fn resolve_dart_uri(uri: &str, owned: &BTreeSet<String>) -> Resolved {
         _ => Resolved::Dependency,
     }
 }
-/// Parse source manifest.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
     let mut lines = text.lines();
@@ -398,7 +360,6 @@ fn ignore_hygiene_errors(path: &str, hits: &FileHits, ignores: &Ignores) -> Vec<
 }
 
 #[must_use]
-/// Account.
 #[inline]
 pub fn account(
     manifests: &[SourceManifest],

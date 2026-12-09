@@ -6,26 +6,14 @@ use std::path::Path;
 const UNIT_DEPTH: usize = 3;
 const REFRESH: &str = "dx check --apply";
 
-/// `LockError`.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LockError {
-    /// Collision.
-    /// Collision.
     #[error("both sides changed {path}")]
-    Collision {
-        /// Path concerned.
-        path: String,
-    },
-    /// Invalid.
+    Collision { path: String },
     #[error("the merge is not valid JSON: {0}")]
     Invalid(String),
-    /// Str.
-    /// Str.
     #[error("{side} is not a JSON object")]
-    NotObject {
-        /// Side of the merge concerned.
-        side: &'static str,
-    },
+    NotObject { side: &'static str },
 }
 
 type Members<'a> = Vec<(&'a str, &'a str)>;
@@ -220,11 +208,6 @@ fn render(members: &[(&str, String)], depth: usize) -> String {
     out
 }
 
-/// Merge lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn merge_lock(base_text: &str, ours: &str, theirs: &str) -> Result<(String, usize), LockError> {
     let base = if base_text.trim().is_empty() {
@@ -294,7 +277,6 @@ fn merge_files(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

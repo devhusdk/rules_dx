@@ -24,7 +24,6 @@ mod docs_tests;
 #[cfg(test)]
 mod failure_reports_tests;
 
-/// The first run module.
 pub mod first_run;
 mod fuzz;
 mod generate;
@@ -40,7 +39,6 @@ mod managed_codegen;
 mod managed_env;
 mod managed_prepare;
 mod managed_staging;
-/// The preset sync module.
 pub mod preset_sync;
 mod profile_report;
 #[cfg(test)]
@@ -163,7 +161,6 @@ fn lease_refusal_for(command: Command, workspace: &Path, who: &Who) -> Option<St
 }
 
 #[must_use]
-/// Execute.
 #[inline]
 pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {

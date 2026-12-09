@@ -2,21 +2,17 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The code advisory refresh failed.
 pub const CODE_ADVISORY_REFRESH_FAILED: &str = "advisory_refresh_failed";
 
-/// The cache rel.
 pub const CACHE_REL: &str = ".dx/local/advisory";
 
 pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 
 pub(crate) const TRIVY_DIR: &str = "trivy";
 
-/// The pypi family.
 pub const PYPI_FAMILY: &str = "pypi";
 
 #[must_use]
-/// Advisory family.
 #[inline]
 pub fn advisory_family(set: &str) -> Option<&'static str> {
     match set {
@@ -28,7 +24,6 @@ pub fn advisory_family(set: &str) -> Option<&'static str> {
 }
 
 #[must_use]
-/// Yanked family.
 #[inline]
 pub fn yanked_family(set: &str) -> Option<&'static str> {
     match set {
@@ -39,7 +34,6 @@ pub fn yanked_family(set: &str) -> Option<&'static str> {
 }
 
 #[must_use]
-/// Advisory source.
 #[inline]
 pub fn advisory_source(family: &str) -> Option<&'static str> {
     match family {
@@ -49,7 +43,6 @@ pub fn advisory_source(family: &str) -> Option<&'static str> {
 }
 
 #[must_use]
-/// Source base.
 #[inline]
 pub fn source_base() -> Option<String> {
     env::var(SOURCE_BASE_ENV)
@@ -58,7 +51,6 @@ pub fn source_base() -> Option<String> {
 }
 
 #[must_use]
-/// Source url.
 #[inline]
 pub fn source_url(url: &str, base: Option<&str>) -> String {
     match (base, url.strip_prefix("https://")) {
@@ -73,27 +65,23 @@ pub(crate) fn is_accepted_url(url: &str) -> bool {
 }
 
 #[must_use]
-/// File url path.
 #[inline]
 pub fn file_url_path(url: &str) -> Option<PathBuf> {
     url::Url::parse(url).ok()?.to_file_path().ok()
 }
 
-/// File url.
 #[inline]
 pub fn file_url(path: &Path) -> Option<String> {
     url::Url::from_file_path(path).ok().map(String::from)
 }
 
 #[must_use]
-/// Day dir.
 #[inline]
 pub fn day_dir(workspace: &Path, date: &str) -> PathBuf {
     workspace.join(CACHE_REL).join(date)
 }
 
 #[must_use]
-/// Newest day with.
 #[inline]
 pub fn newest_day_with(workspace: &Path, rel: &str) -> Option<PathBuf> {
     let root = workspace.join(CACHE_REL);
@@ -110,7 +98,6 @@ pub fn newest_day_with(workspace: &Path, rel: &str) -> Option<PathBuf> {
         .find(|day| day.join(rel).exists())
 }
 
-/// Prune other days.
 #[inline]
 pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
     let root = workspace.join(CACHE_REL);

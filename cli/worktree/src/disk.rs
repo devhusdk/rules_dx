@@ -9,7 +9,6 @@ pub(crate) fn is_low(free: u64, total: u64) -> bool {
                 < u128::from(total).saturating_mul(u128::from(LOW_DISK_PERCENT)))
 }
 
-/// The `is_full` function.
 #[must_use]
 #[inline]
 pub const fn is_full(free: u64) -> bool {

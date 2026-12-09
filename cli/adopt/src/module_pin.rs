@@ -11,14 +11,10 @@ use crate::AdoptError;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-/// A planned rewrite of one module file.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleEdit {
-    /// New file content.
     pub new: String,
-    /// Content the plan was made from.
     pub old: String,
-    /// Path relative to the workspace root.
     pub path: String,
 }
 
@@ -36,10 +32,6 @@ fn is_one_line_dep(line: &str) -> bool {
         .is_some_and(|version| !version.contains('"'))
 }
 
-/// Plans a change of the `rules_dx` `bazel_dep` version in `MODULE.bazel`.
-///
-/// # Errors
-/// Returns [`AdoptError`] when the version is empty or the dep is missing, repeated, or not on one line.
 #[inline]
 pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, AdoptError> {
     if version.is_empty() {
@@ -118,10 +110,6 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
     }
 }
 
-/// Writes a planned edit when the file still matches the plan.
-///
-/// # Errors
-/// Returns [`AdoptError`] when the file cannot be read or written, or changed since planning.
 #[inline]
 pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     let full = root.join(&edit.path);
@@ -138,10 +126,6 @@ pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptErro
     })
 }
 
-/// Writes a planned edit, creating the file when the plan starts from nothing.
-///
-/// # Errors
-/// Returns [`AdoptError`] when the file cannot be read or written, or changed since planning.
 #[inline]
 pub fn write_edit_or_create(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     let full = root.join(&edit.path);

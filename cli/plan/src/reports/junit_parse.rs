@@ -11,11 +11,6 @@ fn junit_error(detail: impl Into<String>) -> ReportError {
     }
 }
 
-/// Parse test xml.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_test_xml(
     bytes: &[u8],

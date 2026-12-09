@@ -12,104 +12,63 @@ use std::env;
 use std::fs;
 use std::process;
 
-/// Commit lock file name.
 pub const COMMIT_LOCK_FILE_NAME: &str = state::COMMIT_LOCK;
 
-/// Commit holder file name.
 pub const COMMIT_HOLDER_FILE_NAME: &str = state::COMMIT_LOCK_HOLDER;
 
-/// Default commit lock timeout.
 pub const DEFAULT_COMMIT_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Lock error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LockError {
-    /// Busy.
     #[error("{}", busy_message(path, holder.as_deref()))]
     Busy {
-        /// Holder.
         holder: Option<String>,
-        /// Path.
         path: PathBuf,
     },
-    /// Lock failed.
     #[error("cannot lock {path:?}: {reason}", path = path.display())]
-    LockFailed {
-        /// Path concerned.
-        path: PathBuf,
-        /// Why it failed.
-        reason: String,
-    },
+    LockFailed { path: PathBuf, reason: String },
 }
 
-/// Commit error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CommitError {
-    /// Foreign.
     #[error("refusing foreign state at {path:?}: {reason}", path = path.display())]
-    Foreign {
-        /// Path concerned.
-        path: PathBuf,
-        /// Why it failed.
-        reason: String,
-    },
-    /// Install.
+    Foreign { path: PathBuf, reason: String },
     #[error("commit failed: {reason}")]
-    Install {
-        /// Why it failed.
-        reason: String,
-    },
+    Install { reason: String },
 }
 
-/// Managed root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManagedRoot {
     dir: PathBuf,
 }
 
-/// Commit lock.
 #[derive(Debug)]
 pub struct CommitLock {
     file: File,
 }
 
-/// Pointer swap.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PointerSwap {
-    /// Current.
     pub current: PathBuf,
-    /// Kind.
     pub kind: PointerKind,
-    /// Stage.
     pub stage: PathBuf,
-    /// Target.
     pub target: PathBuf,
 }
 
-/// Tree swap.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeSwap {
-    /// Current.
     pub current: PathBuf,
-    /// Retired.
     pub retired: PathBuf,
-    /// Stage.
     pub stage: PathBuf,
 }
 
 impl ManagedRoot {
-    /// Dir.
     #[must_use]
     #[inline]
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
-    /// Ensure dir.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn ensure_dir(&self) -> Result<(), CommitError> {
         fs::create_dir_all(&self.dir).map_err(|error| CommitError::Install {
@@ -117,14 +76,12 @@ impl ManagedRoot {
         })
     }
 
-    /// Lock path.
     #[must_use]
     #[inline]
     pub fn lock_path(&self) -> PathBuf {
         self.dir.join(COMMIT_LOCK_FILE_NAME)
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub const fn new(dir: PathBuf) -> Self {
@@ -133,7 +90,6 @@ impl ManagedRoot {
 }
 
 impl CommitLock {
-    /// Into file.
     #[must_use]
     #[inline]
     pub fn into_file(self) -> File {
@@ -141,7 +97,6 @@ impl CommitLock {
     }
 }
 
-/// Busy message.
 #[must_use]
 #[inline]
 pub fn busy_message(path: &Path, holder: Option<&str>) -> String {
@@ -152,11 +107,6 @@ pub fn busy_message(path: &Path, holder: Option<&str>) -> String {
     )
 }
 
-/// Acquire commit lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn acquire_commit_lock(root: &ManagedRoot, timeout: Duration) -> Result<CommitLock, LockError> {
     let path = root.lock_path();
@@ -209,11 +159,6 @@ fn read_holder(root: &ManagedRoot) -> Option<String> {
     (!line.is_empty()).then(|| line.to_owned())
 }
 
-/// Clear stale stage.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn clear_stale_stage(stage: &Path) -> Result<(), CommitError> {
     match fs::symlink_metadata(stage) {
@@ -242,11 +187,6 @@ fn under_a_file(path: &Path) -> bool {
     path.ancestors().skip(1).any(Path::is_file)
 }
 
-/// Publish pointer swap.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn publish_pointer_swap(swap: &PointerSwap) -> Result<(), CommitError> {
     clear_stale_stage(&swap.stage)?;
@@ -264,11 +204,6 @@ pub fn publish_pointer_swap(swap: &PointerSwap) -> Result<(), CommitError> {
     })
 }
 
-/// Recover tree swap.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn recover_tree_swap(swap: &TreeSwap) -> Result<(), CommitError> {
     let present = |path: &Path| classify(path).is_ok_and(|kind| kind != EntryKind::Missing);
@@ -280,11 +215,6 @@ pub fn recover_tree_swap(swap: &TreeSwap) -> Result<(), CommitError> {
     })
 }
 
-/// Publish tree swap.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn publish_tree_swap(swap: &TreeSwap) -> Result<(), CommitError> {
     publish_tree_swap_with(swap, &|from, to| fs::rename(from, to))?;

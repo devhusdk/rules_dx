@@ -51,22 +51,15 @@ struct PendingTarget {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-/// Output account.
 pub struct OutputAccount {
-    /// The ended.
     pub ended: bool,
-    /// The gaps.
     pub gaps: Vec<EventGap>,
-    /// The no work.
     pub no_work: Vec<TargetOutput>,
-    /// The problem.
     pub problem: Option<String>,
-    /// The targets.
     pub targets: Vec<TargetOutput>,
 }
 
 #[derive(Debug, Default)]
-/// Output events.
 pub struct OutputEvents {
     completions: Vec<RawCompletion>,
     ended: bool,
@@ -77,11 +70,6 @@ pub struct OutputEvents {
 }
 
 impl OutputEvents {
-    /// Account.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn account(
         &self,
@@ -158,11 +146,6 @@ impl OutputEvents {
     }
 }
 
-/// Collect account.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_account<R>(
     reader: R,
@@ -177,7 +160,6 @@ where
 }
 
 #[must_use]
-/// Read output events.
 #[inline]
 pub fn read_output_events<R>(reader: R) -> OutputEvents
 where

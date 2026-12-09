@@ -12,27 +12,18 @@ pub(crate) const HEADROOM: u64 = 2 << 30;
 
 pub(crate) const YOUNG: Duration = Duration::from_secs(180);
 
-/// How long to wait for a slot before giving up.
 pub const WAIT: Duration = Duration::from_secs(60);
 
 const POLL: Duration = Duration::from_secs(2);
 
-/// Slot sizing for one workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// Memory that must stay available after a new server grows.
     pub free: u64,
-    /// The heap of a new server.
     pub heap: u64,
-    /// Whether nested Bazel servers are already in the reserve.
     pub nested: bool,
-    /// Busy servers allowed.
     pub servers: usize,
-    /// Memory of the host.
     pub total: u64,
-    /// Memory the servers and actions share.
     pub usable: u64,
-    /// Persistent worker memory of each server.
     pub workers: u64,
 }
 
@@ -41,8 +32,6 @@ impl Limits {
         self.heap.saturating_add(self.workers)
     }
 
-    /// Sizes the slots from the setting and the memory of the host, or None when the setting leaves no room.
-    /// `user_workers` is the worker memory limit the user sets, in bytes.
     #[must_use]
     #[inline]
     pub fn new(
@@ -67,25 +56,15 @@ impl Limits {
     }
 }
 
-/// Host view used to decide slot admission.
 pub trait Machine {
-    /// Returns how long ago the server started, if known.
     fn age(&self, server: &Server) -> Option<Duration>;
-    /// Returns the memory the server and its child processes hold.
     fn footprint(&self, server: &Server) -> u64;
-    /// Returns whether the server is idle, if known.
     fn idle(&self, server: &Server) -> Option<bool>;
-    /// Returns the memory available on the host, if known.
     fn mem_available(&self) -> Option<u64>;
-    /// Returns the current time.
     fn now(&self) -> SystemTime;
-    /// Waits a moment and returns the signal number if the process was interrupted.
     fn pause(&self) -> Option<i32>;
-    /// Returns whether the server works in a `dx worktree` slot, where dx sets its worker limit.
     fn pooled(&self, server: &Server) -> bool;
-    /// Returns the Bazel servers that run on the host.
     fn servers(&self) -> Vec<Server>;
-    /// Tries to take the lock file without blocking, returning None when another process holds it.
     fn try_lock(&self, path: &Path) -> io::Result<Option<File>>;
 }
 
@@ -146,11 +125,8 @@ impl Machine for SystemMachine {
     }
 }
 
-/// How a wait for a slot behaves.
 pub struct Wait<'a> {
-    /// Longest time to wait for a slot.
     pub limit: Duration,
-    /// Reaps stale slots and returns how many were freed.
     pub reap: &'a mut dyn FnMut() -> usize,
 }
 
@@ -251,7 +227,6 @@ fn free_after_growth(
         .map(|bytes| bytes.saturating_sub(growth).saturating_sub(pending))
 }
 
-/// Admits a build slot, waiting up to the configured limit.
 #[inline]
 pub fn admit(
     machine: &dyn Machine,
@@ -357,7 +332,6 @@ pub fn admit(
     }
 }
 
-/// Reads the slot setting from the environment, or None in CI or when it is unset or invalid.
 #[must_use]
 #[inline]
 pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Option<BuildSlots> {
@@ -368,7 +342,6 @@ pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Opt
     BuildSlots::parse(&value)
 }
 
-/// Admits a slot for the given workspace.
 #[inline]
 pub fn admit_here(
     workspace: &Path,

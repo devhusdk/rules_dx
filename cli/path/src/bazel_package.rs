@@ -28,7 +28,6 @@ pub fn is_package_dir(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 

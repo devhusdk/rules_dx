@@ -367,7 +367,6 @@ fn mentions_group(output_groups: &[OutputGroup], group: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ArtifactReader, CollectorConfig};
     use core::cell::Cell;
     use std::collections::HashMap;
     use std::fs;
@@ -379,7 +378,7 @@ mod tests {
 
     use std::io::ErrorKind;
     use std::io::Read;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     struct FakeArtifacts {
         files: HashMap<PathBuf, Vec<u8>>,

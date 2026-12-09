@@ -285,6 +285,7 @@ fn reply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::fmt::Write as _;
     use dx_test_scratch::{scratch, write};
 
     struct Response {
@@ -476,7 +477,7 @@ mod tests {
         let server = start(&dir, "");
         let mut request = String::from("GET / HTTP/1.1\r\n");
         for i in 0i32..5_000i32 {
-            request.push_str(&format!("X-{i}: y\r\n"));
+            write!(request, "X-{i}: y\r\n").unwrap();
         }
         request.push_str("\r\n");
         assert!(raw(&server, request.as_bytes()).starts_with("HTTP/1.1 400 "));

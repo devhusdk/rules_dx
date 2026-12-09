@@ -2,6 +2,7 @@ use super::*;
 
 use std::collections::HashMap;
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::process::Command;
 
 const URL: &str = "grpcs://remote.buildbuddy.io";

@@ -466,10 +466,6 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-    use std::io::Error;
-    use std::io::Result;
-    use std::io::Write;
 
     struct Broken;
 

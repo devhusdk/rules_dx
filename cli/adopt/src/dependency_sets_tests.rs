@@ -82,7 +82,6 @@ mod link_confinement {
     }
 }
 use super::*;
-use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs as unix_fs;
 #[cfg(unix)]

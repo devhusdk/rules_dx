@@ -11,3 +11,14 @@ def _multiplex_sandboxing_impl(ctx):
     return analysistest.end(env)
 
 java_multiplex_sandboxing_test = analysistest.make(_multiplex_sandboxing_impl)
+
+def _coverage_sandboxing_impl(ctx):
+    env = analysistest.begin(ctx)
+    toolchain = analysistest.target_under_test(env)[java_common.JavaToolchainInfo]
+    asserts.false(env, toolchain._javac_supports_worker_multiplex_sandboxing, "an instrumented Javac runs in a multiplex sandbox")
+    return analysistest.end(env)
+
+java_coverage_sandboxing_test = analysistest.make(
+    _coverage_sandboxing_impl,
+    config_settings = {"//command_line_option:collect_code_coverage": True},
+)

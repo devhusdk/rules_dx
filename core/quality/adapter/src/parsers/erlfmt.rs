@@ -98,7 +98,6 @@ fn located_error(line: &str, files: &[&str]) -> Option<FileFinding> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
 
     const DIRTY: &str = "Checking formatting...\n[warn] src/dirty.erl\n[warn] Code style issues found in the above file(s). Forgot to run erlfmt?\n";
     const CLEAN: &str = "Checking formatting...\nAll matched files use erlfmt code style!\n";

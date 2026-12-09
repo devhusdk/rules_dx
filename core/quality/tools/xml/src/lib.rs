@@ -623,16 +623,16 @@ mod tests {
     #[test]
     fn encodings_decode_or_fail_closed() {
         assert_eq!(check(b"\xEF\xBB\xBF<a/>"), None);
-        let utf16le: Vec<u8> = [0xFF, 0xFE]
+        let little_endian: Vec<u8> = [0xFF, 0xFE]
             .into_iter()
             .chain("<a>\u{e9}</a>".encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
-        assert_eq!(check(&utf16le), None);
-        let utf16be: Vec<u8> = [0xFE, 0xFF]
+        assert_eq!(check(&little_endian), None);
+        let big_endian: Vec<u8> = [0xFE, 0xFF]
             .into_iter()
             .chain("<a/>".encode_utf16().flat_map(u16::to_be_bytes))
             .collect();
-        assert_eq!(check(&utf16be), None);
+        assert_eq!(check(&big_endian), None);
         assert_eq!(
             check(b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>\xE9</a>"),
             None

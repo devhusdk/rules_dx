@@ -153,7 +153,7 @@ fn lint_finding(
     lines: &[&str],
     index: &mut usize,
     lint: &Lint<'_>,
-    line: &str,
+    header: &str,
     files: &[&str],
 ) -> Result<FileFinding, ParseError> {
     let file = known(TOOL, files, lint.path)?;
@@ -181,7 +181,7 @@ fn lint_finding(
         scan += 1;
     }
     if lint.line == 0 || lint.column == 0 || lint.rule.is_empty() {
-        return Err(ParseError::shape(TOOL, format!("malformed lint: {line}")));
+        return Err(ParseError::shape(TOOL, format!("malformed lint: {header}")));
     }
     Ok(FileFinding {
         file: file.to_owned(),

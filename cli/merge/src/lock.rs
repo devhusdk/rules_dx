@@ -293,7 +293,6 @@ pub fn run_process(args: &[String]) -> i32 {
 mod tests {
     use super::*;
     use std::env;
-    use std::fs;
     use std::path::PathBuf;
 
     const BASE_HASHES: [(&str, &str); 2] = [("a/MODULE.bazel", "h1"), ("c/MODULE.bazel", "h3")];

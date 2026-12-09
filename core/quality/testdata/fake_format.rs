@@ -369,7 +369,6 @@ fn warn_rel(cwd: &Path, file: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
 
     /// `Mode::Relpath` prints paths the runner matches against its own
     /// absolute names, so they must spell separators the way the checked-in paths do.

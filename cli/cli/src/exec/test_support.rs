@@ -430,7 +430,6 @@ impl Harness {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
-        // Settled, so a clean stamp of the workspace is recorded.
         dx_test_scratch::write_settled(
             &workspace,
             BASE_CONFIG_PATH,

@@ -3,7 +3,7 @@
 use std::fmt;
 
 /// The `LedgerError` enum.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LedgerError {
     /// The `NotPositive` variant.
     NotPositive(i32),

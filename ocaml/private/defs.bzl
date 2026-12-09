@@ -291,7 +291,7 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     forward_rule(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 
 def ocaml_module(name, struct, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
-    """Thin wrapper over the rules_ocaml ocaml_module rule; modules are instrumented for bisect_ppx coverage unless instrument_coverage is False, and coverage_ppx marks a module whose own ppx already links bisect_ppx."""
+    """Thin wrapper over the rules_ocaml ocaml_module rule with bisect_ppx coverage unless instrument_coverage is False."""
     if sig != None:
         kwargs["sig"] = sig
     if kwargs.get("module_name") == None:
@@ -334,7 +334,7 @@ def _test_shape(name, forward_rule, visibility, kwargs):
     forward_rule(name = name, testonly = True, upstream = ":" + name + "_upstream", srcs = [], visibility = visibility, **dx_test_forward_kwargs(kwargs))
 
 def ocaml_fuzz_test(name, *, main = None, deps = None, visibility = None, tags = None, **kwargs):
-    """A Crowbar test in quickcheck mode: `deps` must hold the crowbar package, and the test takes Crowbar's flags such as `-r` in `args`. It is tagged `dx-fuzz`, and `<name>_run` drives it for `dx fuzz`."""
+    """A Crowbar quickcheck test tagged `dx-fuzz`, plus a `<name>_run` runner for `dx fuzz`; `deps` must hold crowbar."""
     main = dx_infer_main("ocaml_fuzz_test", name, main, None, dx_main_candidates(name, ".ml"))
     build, run = split_test_kwargs(kwargs)
     ocaml_module(

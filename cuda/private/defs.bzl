@@ -318,7 +318,7 @@ _cuda_gpu_main = dx_private_dep_rule(
 )
 
 def cuda_test(name, *, srcs, gpu_archs, deps = None, hdrs = None, visibility = None, tags = None, target_compatible_with = None, rdc = False, min_compute_capability = None, min_driver = None, env = None, data = None, cuda_copts = None, **kwargs):
-    """Compiles .cu sources into a cc_test; min_compute_capability."""
+    """Compiles .cu sources into a cc_test; min_compute_capability and min_driver make it a GPU test."""
     if (min_compute_capability == None) != (min_driver == None):
         fail("cuda_test //{}:{}: set both min_compute_capability and min_driver for a GPU test".format(native.package_name(), name))
     if min_compute_capability == None:

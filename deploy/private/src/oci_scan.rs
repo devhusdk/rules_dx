@@ -241,7 +241,7 @@ pub(crate) fn scan_and_report(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process;
+    use crate::test_support::scratch_dir;
 
     const REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
         {"VulnerabilityID":"CVE-2024-0001","PkgName":"openssl","InstalledVersion":"1.0","FixedVersion":"1.1","Severity":"HIGH"},
@@ -351,12 +351,12 @@ mod tests {
     }
 
     fn scan_recorded(security: Option<&str>) -> Vec<ImageFinding> {
-        let dir = env::temp_dir().join(format!("dx-oci-scan-{}", process::id()));
-        fs::create_dir_all(&dir).expect("dir");
+        let scratch = scratch_dir();
+        let dir = scratch.path();
         if let Some(text) = security {
             fs::write(dir.join("security.toml"), text).expect("security.toml");
         }
-        let found = scan_layout(Path::new("layout"), "HIGH", "", Some(&dir), |args| {
+        let found = scan_layout(Path::new("layout"), "HIGH", "", Some(dir), |args| {
             let text: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
             if text.contains(&"--download-db-only".into()) {
                 let cache = Path::new(args.last().expect("cache dir"));
@@ -368,7 +368,6 @@ mod tests {
             assert!(text.contains(&"--cache-dir".into()));
             Ok(DEBIAN_REPORT.to_owned())
         });
-        fs::remove_dir_all(&dir).expect("cleanup");
         found.expect("scan")
     }
 
@@ -387,7 +386,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn trivy_runs_without_the_registry_credentials() {
-        use crate::test_support::{env_test_in_child, scratch_dir, with_env};
+        use crate::test_support::{env_test_in_child, with_env};
         if env_test_in_child("oci_scan::tests::trivy_runs_without_the_registry_credentials") {
             return;
         }

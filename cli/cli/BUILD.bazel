@@ -260,6 +260,7 @@ genrule(
 rust_test(
     name = "dx_man_test",
     crate = ":dx_man",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 rust_test(

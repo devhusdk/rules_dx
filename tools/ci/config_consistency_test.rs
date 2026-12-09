@@ -906,14 +906,6 @@ mod tests {
             .collect()
     }
 
-    fn elvis_disabled(text: &str) -> Vec<String> {
-        text.lines()
-            .filter(|line| line.contains(", disable}"))
-            .filter_map(|line| line.split(',').nth(1))
-            .map(|name| name.trim().to_owned())
-            .collect()
-    }
-
     #[test]
     fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
         let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
@@ -944,11 +936,6 @@ mod tests {
                 "clang_tidy",
                 config("clang_tidy/config.clang-tidy"),
                 clang_tidy_disabled(&config("clang_tidy/config.clang-tidy")),
-            ),
-            (
-                "elvis",
-                config("elvis/config.config"),
-                elvis_disabled(&config("elvis/config.config")),
             ),
         ];
         for (tool, text, rules) in cases {

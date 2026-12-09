@@ -101,6 +101,8 @@ use std::fs;
 use std::fs::File;
 use std::process::Stdio;
 
+pub const AGENT_BYPASS_ENV: &str = "DX_AGENT_BYPASS";
+
 pub const AGENT_ENVS: [&str; 13] = [
     "CLAUDECODE",
     "CODEX_THREAD_ID",
@@ -724,6 +726,12 @@ pub fn is_agent(get: &dyn Fn(&str) -> Option<String>) -> bool {
     AGENT_ENVS
         .iter()
         .any(|name| get(name).is_some_and(|value| !value.is_empty()))
+}
+
+#[must_use]
+#[inline]
+pub fn is_agent_bypass(get: &dyn Fn(&str) -> Option<String>) -> bool {
+    get(AGENT_BYPASS_ENV).as_deref() == Some("1")
 }
 
 #[must_use]

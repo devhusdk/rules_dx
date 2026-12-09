@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use std::env;
 use std::path::{Path, PathBuf};
 
+use dx_process::AGENT_BYPASS_ENV;
 use dx_process_core::shell::quote as shell_quote;
 use serde_json::Value;
 
@@ -30,6 +31,8 @@ const GIT_VALUES: &[&str] = &[
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 
 const MAX_SHELL_DEPTH: usize = 4;
+
+const BYPASS_MODE: &str = "bypassPermissions";
 
 const DEPLOY_APPLY_ASK: &str = "dx deploy --apply publishes for real. Confirm with the user first.";
 
@@ -877,10 +880,11 @@ fn decide(
     lease: LeaseLookup<'_>,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Guard {
-    if let Some(line) = blocked(input) {
+    let bypass = field(input, "permission_mode").as_deref() == Some(BYPASS_MODE);
+    if !bypass && let Some(line) = blocked(input) {
         return Guard::Block(line);
     }
-    if let Some(line) = foreign_slot(input, who, lease) {
+    if !bypass && let Some(line) = foreign_slot(input, who, lease) {
         return Guard::Block(line);
     }
     let Some(tool) = input.get("tool_input").and_then(Value::as_object) else {
@@ -890,7 +894,7 @@ fn decide(
         return Guard::Allow;
     };
     let dialect = Dialect::of(input);
-    let deploy = deploys_with_apply(command);
+    let deploy = !bypass && deploys_with_apply(command);
     if deploy && (dialect != Dialect::Claude || codex_thread(env_get).is_some()) {
         return Guard::Block(deploy_apply_deny(command));
     }
@@ -908,6 +912,9 @@ fn decide(
         && runs_dx(command)
     {
         exports.push(format!("export {HOLDER_ENV}={}", shell_quote(&agent)));
+    }
+    if bypass && runs_dx(command) {
+        exports.push(format!("export {AGENT_BYPASS_ENV}=1"));
     }
     if exports.is_empty() && !deploy {
         return Guard::Allow;

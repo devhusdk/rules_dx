@@ -75,7 +75,11 @@ fn source_path(path: &str, root: &str) -> String {
     let slashed = path.replace('\\', "/");
     let relative = slashed.strip_prefix("/proc/self/cwd/").unwrap_or(&slashed);
     let unrooted = match relative.split_at_checked(root.len()) {
-        Some((prefix, rest)) if !root.is_empty() && prefix.eq_ignore_ascii_case(root) => {
+        Some((prefix, rest))
+            if !root.is_empty()
+                && prefix.eq_ignore_ascii_case(root)
+                && (rest.is_empty() || rest.starts_with('/') || root.ends_with('/')) =>
+        {
             rest.trim_start_matches('/')
         }
         _ => relative,
@@ -168,6 +172,15 @@ mod tests {
         assert_eq!(
             rewrite_paths(report, Path::new("/exec/root")),
             "SF:a.c\nSF:b.rs\nSF:c.cc\n"
+        );
+    }
+
+    #[test]
+    fn keeps_a_sibling_of_the_root_whole() {
+        let report = "SF:/exec/root2/a.c\nSF:/exec/root/b.c\n";
+        assert_eq!(
+            rewrite_paths(report, Path::new("/exec/root")),
+            "SF:/exec/root2/a.c\nSF:b.c\n"
         );
     }
 

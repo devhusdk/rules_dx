@@ -14,7 +14,6 @@ use serde_json::json;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process;
 
 const TYPOS: Tool = Tool {
     class: "text",
@@ -2504,8 +2503,8 @@ fn dialyzer_plans_the_beams_inside_an_owned_directory() {
 
 #[test]
 fn only_tools_that_read_staged_names_have_directories_expanded() {
-    let root = env::temp_dir().join(format!("split_named_files_{}", process::id()));
-    let hie = root.join("hie");
+    let root = dx_test_scratch::scratch("split_named_files").unwrap();
+    let hie = root.path().join("hie");
     fs::create_dir_all(&hie).unwrap();
     fs::write(hie.join("a.hie"), "").unwrap();
     let tool = RequestTool {
@@ -2532,5 +2531,4 @@ fn only_tools_that_read_staged_names_have_directories_expanded() {
     };
     assert_eq!(names("weeder"), ["weeder.hie/0/a.hie"]);
     assert_eq!(names("scalafix"), ["weeder.hie/0"]);
-    fs::remove_dir_all(&root).unwrap();
 }

@@ -2426,7 +2426,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "binds_base": true,
         "comment": "",
         "config_dir": "",
-        "config_source": "redocly spec and all rulesets",
+        "config_source": "redocly spec and an explicit rule list",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],

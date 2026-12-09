@@ -348,7 +348,7 @@ TOOLS = [
     tool(
         id = "redocly",
         adapters = {"lint": ["api_spec"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and all rulesets"),
+        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and an explicit rule list"),
         severity = severity(default = "warning"),
         support = [
             row(

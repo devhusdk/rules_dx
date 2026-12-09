@@ -53,7 +53,7 @@ pub fn path_filter(scopes: &[String], workspace: &Path) -> Option<Vec<String>> {
             return None;
         }
         let rel = normalize_rel(raw).ok()?;
-        fs::symlink_metadata(workspace.join(&rel)).ok()?;
+        let _unused = fs::symlink_metadata(workspace.join(&rel)).ok()?;
         let is_clippy_config = rel.rsplit('/').next() == Some("clippy.toml");
         match cache.enclosing(workspace, &rel) {
             Some((package, _)) if is_clippy_config => paths.push(package),
@@ -402,8 +402,12 @@ mod tests {
         let query = NeverQuery;
         let err = resolve(&strings(&["//empty/..."]), &workspace, &query, &[]).unwrap_err();
         assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
-        let err = resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
+        let missing_err =
+            resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
+        assert!(
+            matches!(missing_err, ResolveError::NoTargets { .. }),
+            "{missing_err:?}"
+        );
         let ok = resolve(&strings(&["//pkg/..."]), &workspace, &query, &[]).expect("resolve");
         assert_eq!(ok.targets, strings(&["//pkg/..."]));
     }
@@ -421,8 +425,9 @@ mod tests {
             err.to_string().ends_with("; did you mean //cli/worktree?"),
             "{err}"
         );
-        let err = resolve(&strings(&["//cli/zzzzzz/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(!err.to_string().contains("did you mean"), "{err}");
+        let far_err =
+            resolve(&strings(&["//cli/zzzzzz/..."]), &workspace, &query, &[]).unwrap_err();
+        assert!(!far_err.to_string().contains("did you mean"), "{far_err}");
     }
 
     #[test]
@@ -449,8 +454,8 @@ mod tests {
                 scope: "@repo//c/...".to_owned(),
             }
         );
-        let input = strings(&["//b/...", "//a:one"]);
-        let got = resolve(&input, &workspace, &query, &[]).expect("resolve");
+        let plain_input = strings(&["//b/...", "//a:one"]);
+        let got = resolve(&plain_input, &workspace, &query, &[]).expect("resolve");
         assert_eq!(got.scope, Scope::Labels(strings(&["//b/...", "//a:one"])));
         assert_eq!(got.targets, strings(&["//b/...", "//a:one"]));
     }
@@ -890,15 +895,18 @@ mod tests {
             strings(&["//pkg:lib"]),
             "unicode and spaces stay inside the label"
         );
-        let query = NeverQuery;
-        let got = resolve(
+        let never_query = NeverQuery;
+        let dir_got = resolve(
             &strings(&["src/\u{fc}n\u{ef}code dir"]),
             &workspace,
-            &query,
+            &never_query,
             &[],
         )
         .expect("resolve");
-        assert_eq!(got.targets, strings(&["//src/\u{fc}n\u{ef}code dir/..."]));
+        assert_eq!(
+            dir_got.targets,
+            strings(&["//src/\u{fc}n\u{ef}code dir/..."])
+        );
     }
 
     #[test]
@@ -1012,8 +1020,8 @@ mod tests {
         write(workspace, "crate/src/lib.rs", "").unwrap();
         let filter = path_filter(&strings(&["crate/clippy.toml"]), workspace).expect("paths");
         assert_eq!(filter, strings(&["crate"]));
-        let filter = path_filter(&strings(&["crate/src/lib.rs"]), workspace).expect("paths");
-        assert_eq!(filter, strings(&["crate/src/lib.rs"]));
+        let lib_filter = path_filter(&strings(&["crate/src/lib.rs"]), workspace).expect("paths");
+        assert_eq!(lib_filter, strings(&["crate/src/lib.rs"]));
     }
 
     #[test]

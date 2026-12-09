@@ -1,38 +1,12 @@
 {
   "linux_x86_64": {
     "dx_plan": {
-      "clippy::double_must_use": 1,
-      "clippy::needless_pass_by_value": 1,
       "clippy::option_option": 3,
-      "clippy::partial_pub_fields": 1,
-      "clippy::shadow_unrelated": 7,
-      "clippy::single_match_else": 1,
-      "clippy::struct_field_names": 1,
-      "clippy::unused_trait_names": 1,
-      "missing_debug_implementations": 5,
-      "unused_qualifications": 14,
-      "unused_results": 16
+      "clippy::struct_field_names": 1
     },
     "dx_plan_test": {
-      "clippy::assertions_on_result_states": 13,
-      "clippy::clone_on_ref_ptr": 7,
-      "clippy::double_must_use": 1,
-      "clippy::needless_pass_by_value": 2,
       "clippy::option_option": 3,
-      "clippy::partial_pub_fields": 1,
-      "clippy::redundant_field_names": 1,
-      "clippy::renamed_function_params": 1,
-      "clippy::shadow_unrelated": 63,
-      "clippy::single_match_else": 1,
-      "clippy::struct_field_names": 1,
-      "clippy::unneeded_field_pattern": 6,
-      "clippy::unused_trait_names": 1,
-      "missing_copy_implementations": 1,
-      "missing_debug_implementations": 6,
-      "trivial_casts": 25,
-      "unfulfilled_lint_expectations": 1,
-      "unused_qualifications": 19,
-      "unused_results": 50
+      "clippy::struct_field_names": 1
     }
   }
 }

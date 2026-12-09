@@ -212,7 +212,7 @@ impl RuleGraph {
                 }
             }
         }
-        stack.pop();
+        let _unused = stack.pop();
         tests
     }
 
@@ -288,18 +288,17 @@ impl RuleGraph {
         let expression = expression(workspace);
         let argv = query_argv(workspace, startup_options);
         let result = ResolveError::run_partial(runner, &argv, workspace, expression)?;
-        let unloaded = match result.code {
-            Some(0i32) => None,
-            _ => {
-                let failure = super::QueryFailure::exited(&result);
-                let packages = broken_packages(workspace, &result.stderr)
-                    .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
-                Some(Unloaded {
-                    expression,
-                    failure,
-                    packages,
-                })
-            }
+        let unloaded = if result.code == Some(0i32) {
+            None
+        } else {
+            let failure = super::QueryFailure::exited(&result);
+            let packages = broken_packages(workspace, &result.stderr)
+                .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
+            Some(Unloaded {
+                expression,
+                failure,
+                packages,
+            })
         };
         let text = String::from_utf8(result.stdout).ok().ok_or_else(|| {
             ResolveError::query(
@@ -355,13 +354,13 @@ impl RuleGraph {
                     .push(name.clone());
             }
             if let Some(parent) = generator {
-                graph.generators.insert(name.clone(), parent);
+                let _unused = graph.generators.insert(name.clone(), parent);
             }
             if manual {
-                graph.manual.insert(name.clone());
+                let _unused = graph.manual.insert(name.clone());
             }
             if release {
-                graph.release.insert(name.clone());
+                let _unused = graph.release.insert(name.clone());
             }
             if let Some(Kind {
                 class,
@@ -371,16 +370,16 @@ impl RuleGraph {
             }) = kind
             {
                 if let Some(weight) = size {
-                    graph.test_tags.insert(name.clone(), tags.clone());
+                    let _unused = graph.test_tags.insert(name.clone(), tags.clone());
                     let mut with_size = tags;
                     with_size.push(weight);
-                    graph.filter_tags.insert(name.clone(), with_size);
+                    drop(graph.filter_tags.insert(name.clone(), with_size));
                 } else if suite {
-                    graph.filter_tags.insert(name.clone(), tags);
+                    let _unused = graph.filter_tags.insert(name.clone(), tags);
                 }
-                graph.kinds.insert(name.clone(), class);
+                let _unused = graph.kinds.insert(name.clone(), class);
             }
-            graph.inputs.insert(name, inputs);
+            let _unused = graph.inputs.insert(name, inputs);
         }
         for (name, produced) in outputs {
             let consumers: Vec<String> = produced
@@ -648,7 +647,7 @@ impl RuleGraph {
             }
             for input in self.inputs.get(label).into_iter().flatten() {
                 if input != label && selected.contains(input.as_str()) {
-                    covered.insert(input);
+                    let _unused = covered.insert(input);
                 }
                 pending.push(input);
             }
@@ -730,7 +729,7 @@ fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> 
         };
         found = true;
         if let Some(package) = package {
-            packages.insert(package);
+            let _unused = packages.insert(package);
         }
     }
     found.then_some(packages)
@@ -1084,11 +1083,11 @@ mod tests {
         );
         assert_eq!(
             graph.declared_by("", &names(&["gone"])),
-            [] as [alloc::string::String; 0]
+            Vec::<String>::new()
         );
         assert_eq!(
             graph.declared_by("sub", &names(&["absent"])),
-            [] as [alloc::string::String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -1375,7 +1374,7 @@ mod tests {
             ["//app:deploy"]
         );
         assert_eq!(graph.deployments(&strings(&["//..."])), ["//app:deploy"]);
-        assert_eq!(graph.deployments(&[]), [] as [String; 0]);
+        assert_eq!(graph.deployments(&[]), Vec::<String>::new());
     }
 
     #[test]
@@ -1539,7 +1538,8 @@ mod tests {
             stdout: String::new(),
             argv: RefCell::new(Vec::new()),
         };
-        RuleGraph::load(Path::new("/w"), &answer, &strings(&["--output_base=/o"])).expect("graph");
+        let _unused = RuleGraph::load(Path::new("/w"), &answer, &strings(&["--output_base=/o"]))
+            .expect("graph");
         let argv = answer.argv.borrow()[0].clone();
         assert!(argv.contains(&"--keep_going".to_owned()), "{argv:?}");
         for flag in ["--noimplicit_deps", "--notool_deps"] {
@@ -1746,7 +1746,7 @@ mod tests {
         );
     }
 
-    fn rule_reading(name: &str, inputs: &[&str], attribute: Value) -> String {
+    fn rule_reading(name: &str, inputs: &[&str], attribute: &Value) -> String {
         serde_json::json!({
             "type": "RULE",
             "rule": {"name": name, "ruleInput": inputs, "attribute": [attribute]},
@@ -1761,19 +1761,19 @@ mod tests {
             rule_reading(
                 "//a:unit",
                 &["//a:lib"],
-                serde_json::json!({"name": "crate", "stringValue": "//a:lib"}),
+                &serde_json::json!({"name": "crate", "stringValue": "//a:lib"}),
             ),
             rule("//a:bin_upstream", &["//a:lib"], &["manual"]),
             rule_reading(
                 "//a:bin",
                 &["//a:bin_upstream"],
-                serde_json::json!({"name": "upstream", "stringValue": "//a:bin_upstream"}),
+                &serde_json::json!({"name": "upstream", "stringValue": "//a:bin_upstream"}),
             ),
             rule("//a:hint", &["//a:schema.json"], &[]),
             rule_reading(
                 "//a:corpus",
                 &["//a:hint"],
-                serde_json::json!({
+                &serde_json::json!({
                     "name": "aspect_hints",
                     "selectorList": {"elements": [{"entries": [
                         {"label": "//conditions:default", "stringListValue": ["//a:hint"]},
@@ -1783,7 +1783,7 @@ mod tests {
             rule_reading(
                 "//a:user",
                 &["//a:lib"],
-                serde_json::json!({"name": "deps", "stringListValue": ["//a:lib"]}),
+                &serde_json::json!({"name": "deps", "stringListValue": ["//a:lib"]}),
             ),
         ]);
         assert_eq!(
@@ -1831,7 +1831,7 @@ mod tests {
             rule_reading(
                 "//a:unit",
                 &["//a:lib_alias"],
-                serde_json::json!({"name": "crate", "stringValue": "//a:lib_alias"}),
+                &serde_json::json!({"name": "crate", "stringValue": "//a:lib_alias"}),
             ),
             graph_rule_of_kind("//a:bin", "rust_binary", &["//a:lib_alias"], &[]),
             graph_rule_of_kind("//a:py_files", "filegroup", &["//a:x.py"], &[]),
@@ -1858,7 +1858,7 @@ mod tests {
             rule_reading(
                 "//a:unit",
                 &["//a:lib"],
-                serde_json::json!({"name": "crate", "stringValue": "//a:lib"}),
+                &serde_json::json!({"name": "crate", "stringValue": "//a:lib"}),
             ),
             rule("//b:bin", &["//a:lib"], &[]),
             rule("//b:app", &["//b:bin"], &[]),
@@ -1895,7 +1895,7 @@ mod tests {
         assert!(!candidates.contains(&"//c:m".to_owned()), "{candidates:?}");
         assert_eq!(
             graph.test_candidates(&strings(&["//x:gone"])),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -1903,7 +1903,7 @@ mod tests {
     fn package_scopes_seed_every_rule_they_hold() {
         let graph = sample();
         assert_eq!(graph.affected(&strings(&["//d/..."])), ["//d:lone"]);
-        assert_eq!(graph.affected(&strings(&["//e/..."])), [] as [String; 0]);
+        assert_eq!(graph.affected(&strings(&["//e/..."])), Vec::<String>::new());
         assert_eq!(graph.affected(&strings(&["//d:all"])), ["//d:lone"]);
         assert_eq!(graph.affected(&strings(&["//c/..."])), ["//c:t"]);
         assert_eq!(graph.affected(&strings(&["//b:*"])), ["//b:t"]);
@@ -1915,7 +1915,7 @@ mod tests {
         assert_eq!(graph.owners_of(&strings(&["//a:a.txt"])), ["//a:lib"]);
         assert_eq!(
             graph.owners_of(&strings(&["//a:nobody.txt"])),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
         let owners = strings(&["//a:lib"]);
         assert!(graph.inputs_of(&owners).contains("//a:a.txt"));

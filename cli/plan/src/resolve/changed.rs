@@ -1108,7 +1108,7 @@ fn module_change(
             || imported.get(repo).is_some_and(|scope| {
                 scopes
                     .iter()
-                    .any(|changed| module_diff::covers(changed, scope))
+                    .any(|edited| module_diff::covers(edited, scope))
             })
     };
     for file in &head_files {
@@ -2105,7 +2105,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         assert_eq!(selection.widened.len(), 1);
         assert_eq!(selection.widened[0].scope, "//pkg:all");
         assert_eq!(selection.widened[0].reason, "deleted pkg/gone.py");
-        assert_ne!(selection.widened, [] as [WidenedScope; 0]);
+        assert_ne!(selection.widened, Vec::<WidenedScope>::new());
         assert!(selection.graph.is_some());
         assert_eq!(query.calls().len(), 1);
     }
@@ -2157,7 +2157,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
                 Some(target) => {
                     let selection = result.expect("unrelated broken package is dropped");
                     assert_eq!(selection.targets, strings(&[target]), "{path} {stderr}");
-                    assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+                    assert_eq!(selection.widened, Vec::<WidenedScope>::new());
                     let graph = selection.graph.as_ref().expect("graph is loaded");
                     assert_eq!(graph.unloaded_packages(), strings(&["//broken"]));
                 }
@@ -2165,11 +2165,11 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
                     matches!(
                         result,
                         Err(ResolveError::QueryFailed {
-                            label: _,
                             failure: QueryFailure::Exit {
                                 status: Some(3i32),
                                 excerpt: Some(_),
                             },
+                            ..
                         })
                     ),
                     "{path} {stderr}: {result:?}"
@@ -2194,7 +2194,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         )
         .expect("deleted resolves");
         assert_eq!(selection.targets, strings(&["//pkg:lib"]));
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]
@@ -2311,7 +2311,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
                 repos: Vec::new(),
             }]
         );
-        assert_ne!(selection.widened, [] as [WidenedScope; 0]);
+        assert_ne!(selection.widened, Vec::<WidenedScope>::new());
         assert_eq!(query.calls().len(), 1, "one graph query");
         assert!(selection.graph.is_some());
     }
@@ -2499,7 +2499,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn root_build_target_edit_selects_that_target_and_its_users() {
         let head = ROOT_BUILD.replace("\"a.txt\"", "\"a.txt\", \"a2.txt\"");
         let selection = root_build_edit("dx-changed-build-target-", &head);
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
         assert_eq!(selection.targets, strings(&["//:a", "//:corpus_starlark"]));
         let graph = selection.graph.as_ref().expect("graph");
         assert_eq!(
@@ -2532,7 +2532,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn root_build_comment_edit_selects_only_build_file_owners() {
         let head = format!("# note\n{ROOT_BUILD}");
         let selection = root_build_edit("dx-changed-build-comment-", &head);
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
         assert_eq!(selection.targets, strings(&["//:corpus_starlark"]));
     }
 
@@ -2694,7 +2694,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             "# tuned\nbuild --config=strict\nbuild --jobs 16 --disk_cache=~/.cache/d\n",
         );
         assert_eq!(selection.targets, strings(&["//:rc_test"]));
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
         assert_eq!(calls, 2);
     }
 
@@ -2764,7 +2764,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         )
         .expect("owned");
         assert_eq!(selection.targets, strings(&["//consumers/x:t"]));
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]
@@ -3181,10 +3181,9 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         base_hashes.extend([(url(leaf, "1.0", "source.json"), "s10".into())]);
         hashes.extend([(url(leaf, "1.1", "MODULE.bazel"), leaf_new.into())]);
         hashes.extend([(url(leaf, "1.1", "source.json"), "s11".into())]);
-        let lock = |hashes: serde_json::Map<String, serde_json::Value>,
+        let lock = |registry_hashes: serde_json::Map<String, serde_json::Value>,
                     extra: &serde_json::Value| {
-            let mut root =
-                serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": hashes});
+            let mut root = serde_json::json!({"lockFileVersion": 24i32, "registryFileHashes": registry_hashes});
             if let (Some(root), Some(extra)) = (root.as_object_mut(), extra.as_object()) {
                 root.extend(extra.clone());
             }
@@ -3661,19 +3660,19 @@ go_sdk.download(version = \"1.25.0\")\n"
             selection.widened[0].reason,
             "module rules_go registers toolchains from @@rules_go++go_sdk+*"
         );
-        let base = format!("{GO_MODULE}bazel_dep(name = \"rules_go\", version = \"1.0\")\n");
-        let head = format!(
-            "{base}go_deps.module(path = \"github.com/x/y\", sum = \"h1:a\", version = \"v1.1.0\")\n"
+        let deps_base = format!("{GO_MODULE}bazel_dep(name = \"rules_go\", version = \"1.0\")\n");
+        let deps_head = format!(
+            "{deps_base}go_deps.module(path = \"github.com/x/y\", sum = \"h1:a\", version = \"v1.1.0\")\n"
         );
-        let (selection, _) = registry_edit(
+        let (deps_selection, _) = registry_edit(
             "dx-changed-go-deps-rules-go-",
-            &base,
-            &head,
+            &deps_base,
+            &deps_head,
             &[GAZELLE, RULES_GO],
         );
-        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(deps_selection.targets, strings(&["//..."]));
         assert_eq!(
-            selection.widened[0].reason,
+            deps_selection.widened[0].reason,
             "module rules_go also uses @@gazelle++go_deps+*"
         );
     }
@@ -3713,28 +3712,28 @@ crate.annotation(crate = \"prost-build\", build_script_data = [\"@protoc_bin//fi
                 "PROTOC = \"@protoc_bin//file\"\ncrate.annotation(",
             )
         };
-        let (selection, _) = registry_edit(
+        let (var_selection, _) = registry_edit(
             "dx-changed-passed-var-",
             &through_variable(&base),
             &through_variable(&head),
             &[GAZELLE, RULES_RUST],
         );
-        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(var_selection.targets, strings(&["//..."]));
         assert_eq!(
-            selection.widened[0].reason,
+            var_selection.widened[0].reason,
             "MODULE.bazel call names @protoc_bin"
         );
-        let head = base.replace(
+        let plain_head = base.replace(
             "name = \"plain_bin\", sha256 = \"a\"",
             "name = \"plain_bin\", sha256 = \"b\"",
         );
-        let (selection, _) = registry_edit(
+        let (plain_selection, _) = registry_edit(
             "dx-changed-plain-repo-",
             &base,
-            &head,
+            &plain_head,
             &[GAZELLE, RULES_RUST],
         );
-        assert_eq!(selection.targets, Vec::<String>::new());
+        assert_eq!(plain_selection.targets, Vec::<String>::new());
     }
 
     #[test]
@@ -3768,15 +3767,26 @@ use_repo(pip, \"pypi\")\n"
             selection.widened[0].reason,
             "module rules_python registers toolchains from @@rules_python++python+*"
         );
-        let head = base.replace(
+        let pip_head = base.replace(
             "pip.parse(hub_name = \"pypi\", python_version = \"3.13\")",
             "pip.parse(hub_name = \"pypi\", python_version = \"3.14\")",
         );
-        let (selection, _) =
-            registry_edit("dx-changed-pip-", &base, &head, &[GAZELLE, rules_python]);
-        assert!(selection.targets.is_empty(), "{:?}", selection.targets);
+        let (pip_selection, _) = registry_edit(
+            "dx-changed-pip-",
+            &base,
+            &pip_head,
+            &[GAZELLE, rules_python],
+        );
+        assert!(
+            pip_selection.targets.is_empty(),
+            "{:?}",
+            pip_selection.targets
+        );
         assert_eq!(
-            selection.widened.last().map(|entry| entry.scope.clone()),
+            pip_selection
+                .widened
+                .last()
+                .map(|entry| entry.scope.clone()),
             Some("rdeps(//..., @@rules_python++pip+*)".to_owned())
         );
     }
@@ -4205,7 +4215,7 @@ use_repo(pip, \"pypi\")\n"
         .expect("unknown lock widens");
         assert_eq!(selection.targets, strings(&["//..."]));
         assert_eq!(selection.widened[0].reason, "workspace input x.lock");
-        assert_eq!(selection.widened[0].repos, [] as [String; 0]);
+        assert_eq!(selection.widened[0].repos, Vec::<String>::new());
     }
 
     #[test]
@@ -4221,47 +4231,50 @@ use_repo(pip, \"pypi\")\n"
             "fatal: path '{}' exists on disk, but not in 'base'\n",
             Ecosystem::Cargo.lockfile()
         ))]);
-        let selection = resolve_affected(&modified, workspace, &added, &[], &[], Some(base()))
-            .expect("added widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
+        let added_selection =
+            resolve_affected(&modified, workspace, &added, &[], &[], Some(base()))
+                .expect("added widens");
+        assert_eq!(added_selection.targets, strings(&["//..."]));
         assert_eq!(
-            selection.widened[0].reason,
+            added_selection.widened[0].reason,
             format!("workspace input {}", Ecosystem::Cargo.lockfile())
         );
 
         let unparsable = FakeQuery::new(vec![FakeQuery::ok("not toml [[[")]);
-        let selection = resolve_affected(&modified, workspace, &unparsable, &[], &[], Some(base()))
-            .expect("unparsable widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
+        let unparsable_selection =
+            resolve_affected(&modified, workspace, &unparsable, &[], &[], Some(base()))
+                .expect("unparsable widens");
+        assert_eq!(unparsable_selection.targets, strings(&["//..."]));
         assert!(
-            selection.widened[0].reason.starts_with(&format!(
+            unparsable_selection.widened[0].reason.starts_with(&format!(
                 "cannot read {}: invalid lock",
                 Ecosystem::Cargo.lockfile()
             )),
             "{:?}",
-            selection.widened
+            unparsable_selection.widened
         );
 
         let broken = FakeQuery::new(vec![FakeQuery::failed("fatal: bad object base\n")]);
-        let selection = resolve_affected(&modified, workspace, &broken, &[], &[], Some(base()))
-            .expect("git widens");
+        let broken_selection =
+            resolve_affected(&modified, workspace, &broken, &[], &[], Some(base()))
+                .expect("git widens");
         assert_eq!(
-            selection.widened[0].reason,
+            broken_selection.widened[0].reason,
             format!(
                 "cannot read {}: git show failed: fatal: bad object base (exit 2)",
                 Ecosystem::Cargo.lockfile()
             )
         );
 
-        let selection = resolve_affected(&modified, workspace, &NeverQuery, &[], &[], None)
+        let no_base_selection = resolve_affected(&modified, workspace, &NeverQuery, &[], &[], None)
             .expect("no base widens");
         assert_eq!(
-            selection.widened[0].reason,
+            no_base_selection.widened[0].reason,
             format!("workspace input {}", Ecosystem::Cargo.lockfile())
         );
 
         fs::remove_file(workspace.join(Ecosystem::Cargo.lockfile())).expect("remove");
-        let selection = resolve_affected(
+        let deleted_selection = resolve_affected(
             &[change(
                 Ecosystem::Cargo.lockfile(),
                 dx_adopt::ChangeKind::Deleted,
@@ -4273,9 +4286,9 @@ use_repo(pip, \"pypi\")\n"
             Some(base()),
         )
         .expect("deleted widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(deleted_selection.targets, strings(&["//..."]));
         assert_eq!(
-            selection.widened[0].reason,
+            deleted_selection.widened[0].reason,
             format!("workspace input {}", Ecosystem::Cargo.lockfile())
         );
     }
@@ -4344,7 +4357,7 @@ use_repo(pip, \"pypi\")\n"
                 None,
             )
             .expect("affected");
-            assert_eq!(affected.widened, [] as [WidenedScope; 0]);
+            assert_eq!(affected.widened, Vec::<WidenedScope>::new());
             assert_eq!(affected_query.calls().len(), 1);
             assert!(affected.graph.is_some());
             affected_targets.push(affected.targets);
@@ -4602,7 +4615,7 @@ use_repo(pip, \"pypi\")\n"
             &[],
         );
         assert!(selection.targets.is_empty(), "{:?}", selection.targets);
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]
@@ -4618,7 +4631,7 @@ use_repo(pip, \"pypi\")\n"
             &[],
         );
         assert_eq!(selection.targets, strings(&["//tools:defs"]));
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]
@@ -5221,8 +5234,8 @@ use_repo(pip, \"pypi\")\n"
             &[],
         );
         assert!(selection.targets.is_empty(), "{:?}", selection.targets);
-        assert_eq!(selection.widened, [] as [WidenedScope; 0]);
-        assert_eq!(query.calls(), [] as [(Vec<String>, PathBuf); 0]);
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
+        assert_eq!(query.calls(), Vec::<(Vec<String>, PathBuf)>::new());
     }
 
     #[test]
@@ -5649,7 +5662,7 @@ use_repo(pip, \"pypi\")\n"
         let changes =
             local_override_changes(Path::new("/hermetic/git"), &workspace, &NeverQuery, "base")
                 .expect("no overrides");
-        assert_eq!(changes, [] as [String; 0]);
+        assert_eq!(changes, Vec::<String>::new());
     }
 
     #[test]
@@ -5779,7 +5792,7 @@ use_repo(pip, \"pypi\")\n"
         let changes =
             local_override_changes(Path::new("/hermetic/git"), &workspace, &query, "base")
                 .expect("outside repo");
-        assert_eq!(changes, [] as [String; 0]);
+        assert_eq!(changes, Vec::<String>::new());
         assert_eq!(query.calls().len(), 1);
     }
 }

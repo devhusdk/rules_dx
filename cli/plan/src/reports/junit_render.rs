@@ -242,7 +242,7 @@ mod tests {
         .expect("render junit");
         assert!(doc.contains("&amp;"), "{doc}");
         assert!(doc.contains("&lt;"), "{doc}");
-        let doc = render_junit(&[(
+        let both_doc = render_junit(&[(
             "s".to_owned(),
             vec![JunitCase {
                 error: Some(JunitMessage {
@@ -257,7 +257,7 @@ mod tests {
             }],
         )])
         .expect("render junit");
-        assert!(doc.contains("<failure"), "{doc}");
+        assert!(both_doc.contains("<failure"), "{both_doc}");
         let (_label, cases) = junit_infrastructure_case("detail");
         assert_eq!(cases[0].name, "incomplete_results");
     }

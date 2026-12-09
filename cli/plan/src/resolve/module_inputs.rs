@@ -125,7 +125,7 @@ mod tests {
         ] {
             assert_eq!(lock_changes(&base, &head), Err(lock_changed(key)));
         }
-        lock_changes("{", &base).unwrap_err();
+        let _unused = lock_changes("{", &base).unwrap_err();
     }
 
     #[test]

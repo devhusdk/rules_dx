@@ -130,6 +130,14 @@ pub struct Wait<'a> {
     pub reap: &'a mut dyn FnMut() -> usize,
 }
 
+impl core::fmt::Debug for Wait<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Wait")
+            .field("limit", &self.limit)
+            .finish_non_exhaustive()
+    }
+}
+
 #[must_use]
 pub(crate) fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
     format!(
@@ -233,7 +241,7 @@ pub fn admit(
     dir: &Path,
     workspace: &Path,
     limits: Limits,
-    wait: Wait<'_>,
+    wait: &mut Wait<'_>,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
     if has_server(&machine.servers(), workspace) || std::fs::create_dir_all(dir).is_err() {
@@ -448,11 +456,11 @@ mod tests {
             }
             let mut free = self.free.borrow_mut();
             if free.len() > 1 {
-                free.pop();
+                let _unused = free.pop();
             }
             let mut servers = self.servers.borrow_mut();
             if servers.len() > 1 {
-                servers.pop();
+                let _unused = servers.pop();
             }
             None
         }
@@ -503,8 +511,8 @@ mod tests {
         reap: &mut dyn FnMut() -> usize,
     ) -> (Result<(), i32>, String) {
         let mut err = Vec::new();
-        let wait = Wait { limit, reap };
-        let result = admit(fake, dir, Path::new(workspace), limits, wait, &mut err);
+        let mut wait = Wait { limit, reap };
+        let result = admit(fake, dir, Path::new(workspace), limits, &mut wait, &mut err);
         (result, String::from_utf8(err).unwrap())
     }
 
@@ -779,11 +787,11 @@ mod tests {
         fake.locked.set(true);
         fake.stop_after = Some(2);
         assert_eq!(run(&fake, &dir, "/w/a"), (Err(15i32), String::new()));
-        let fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
-        fake.locked.set(true);
-        let (result, err) = run_for(&fake, &dir, "/w/a", 3 * POLL, &mut || 0);
+        let relocked_fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
+        relocked_fake.locked.set(true);
+        let (result, err) = run_for(&relocked_fake, &dir, "/w/a", 3 * POLL, &mut || 0);
         assert_eq!((result, err.as_str()), (Ok(()), ""));
-        assert_eq!(fake.pauses.get(), 3);
+        assert_eq!(relocked_fake.pauses.get(), 3);
         assert!(!record_path(&dir).exists(), "admitted without the lock");
     }
 
@@ -816,21 +824,22 @@ mod tests {
         assert_eq!((result, err.as_str()), (Ok(()), ""));
         assert_eq!((reaps, fake.pauses.get()), (1i32, 0));
 
-        let mut fake = Fake::new(tight());
-        fake.idle.borrow_mut().push(2);
-        let mut reaps = 0i32;
-        let mut reap = || {
-            reaps += 1i32;
+        let mut full_fake = Fake::new(tight());
+        full_fake.idle.borrow_mut().push(2);
+        let mut full_reaps = 0i32;
+        let mut full_reap = || {
+            full_reaps += 1i32;
             0
         };
-        fake.stop_after = Some(3);
-        let (result, err) = run_for(&fake, &dir("full"), "/w/a", WAIT, &mut reap);
-        assert_eq!(result, Err(15i32));
+        full_fake.stop_after = Some(3);
+        let (full_result, full_err) =
+            run_for(&full_fake, &dir("full"), "/w/a", WAIT, &mut full_reap);
+        assert_eq!(full_result, Err(15i32));
         assert_eq!(
-            err,
+            full_err,
             "dx: waiting for memory to start a Bazel server: 4.0 GiB free, 1/3 servers\n"
         );
-        assert_eq!(reaps, 3i32, "one reap per poll");
+        assert_eq!(full_reaps, 3i32, "one reap per poll");
     }
 
     #[test]
@@ -874,14 +883,15 @@ mod tests {
         let record = std::fs::read_to_string(record_path(&dir("short"))).unwrap();
         assert!(record.contains("/w/a"), "{record}");
 
-        let fake = low();
-        let (result, err) = run_for(&fake, &dir("zero"), "/w/a", Duration::ZERO, &mut || 0);
-        assert_eq!(result, Ok(()));
+        let zero_fake = low();
+        let (zero_result, zero_err) =
+            run_for(&zero_fake, &dir("zero"), "/w/a", Duration::ZERO, &mut || 0);
+        assert_eq!(zero_result, Ok(()));
         assert_eq!(
-            err,
+            zero_err,
             "dx: starting a Bazel server without waiting longer for memory: 1.0 GiB free, 1/3 servers\n"
         );
-        assert_eq!(fake.pauses.get(), 0);
+        assert_eq!(zero_fake.pauses.get(), 0);
     }
 
     #[test]

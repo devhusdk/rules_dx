@@ -14,6 +14,12 @@ pub struct MemoizedGraphQuery<'a> {
     inner: &'a dyn QueryRunner,
 }
 
+impl core::fmt::Debug for MemoizedGraphQuery<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("MemoizedGraphQuery").finish_non_exhaustive()
+    }
+}
+
 impl<'a> MemoizedGraphQuery<'a> {
     #[inline]
     pub fn invalidate(&self) {
@@ -171,10 +177,12 @@ mod tests {
             FakeQuery::ok("c"),
         ]);
         let memo = MemoizedGraphQuery::new(&fake);
-        memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap();
-        memo.run_query(&graph_argv(&["--x"]), Path::new("/w"))
-            .unwrap();
-        memo.run_query(&graph_argv(&[]), Path::new("/v")).unwrap();
+        let _unused = memo.run_query(&graph_argv(&[]), Path::new("/w")).unwrap();
+        drop(
+            memo.run_query(&graph_argv(&["--x"]), Path::new("/w"))
+                .unwrap(),
+        );
+        drop(memo.run_query(&graph_argv(&[]), Path::new("/v")).unwrap());
         assert_eq!(fake.calls().len(), 3);
     }
 
@@ -208,8 +216,8 @@ mod tests {
     fn other_queries_pass_through() {
         let fake = FakeQuery::new(vec![FakeQuery::ok("a"), FakeQuery::ok("b")]);
         let memo = MemoizedGraphQuery::new(&fake);
-        memo.run_query(&other_argv(), Path::new("/w")).unwrap();
-        memo.run_query(&other_argv(), Path::new("/w")).unwrap();
+        let _unused = memo.run_query(&other_argv(), Path::new("/w")).unwrap();
+        drop(memo.run_query(&other_argv(), Path::new("/w")).unwrap());
         assert_eq!(fake.calls().len(), 2);
     }
 
@@ -228,7 +236,7 @@ mod tests {
                 memo.run_query(&argv, Path::new("/w")).unwrap().code,
                 Some(code)
             );
-            memo.run_query(&argv, Path::new("/w")).unwrap();
+            let _unused = memo.run_query(&argv, Path::new("/w")).unwrap();
             assert_eq!(fake.calls().len(), calls, "exit {code}");
         }
     }
@@ -236,10 +244,13 @@ mod tests {
     #[test]
     fn launch_errors_pass_through_and_delegation_is_exact() {
         let memo = MemoizedGraphQuery::new(&Failing);
-        memo.run_query(&graph_argv(&[]), Path::new("/w"))
+        let _unused = memo
+            .run_query(&graph_argv(&[]), Path::new("/w"))
             .unwrap_err();
-        memo.run_query(&graph_argv(&[]), Path::new("/w"))
-            .unwrap_err();
+        drop(
+            memo.run_query(&graph_argv(&[]), Path::new("/w"))
+                .unwrap_err(),
+        );
         assert_eq!(memo.free_disk_bytes(Path::new("/w")), Some(7));
         let info = memo.run_info(&other_argv(), Path::new("/w")).unwrap();
         assert_eq!(info.stdout, b"info");
@@ -250,7 +261,7 @@ mod tests {
         let fake = FakeQuery::new(vec![FakeQuery::ok("a"), FakeQuery::ok("b")]);
         let memo = MemoizedGraphQuery::new(&fake);
         let argv = graph_argv(&[]);
-        memo.run_query(&argv, Path::new("/w")).unwrap();
+        let _unused = memo.run_query(&argv, Path::new("/w")).unwrap();
         memo.invalidate();
         let again = memo.run_query(&argv, Path::new("/w")).unwrap();
         assert_eq!(again.stdout, b"b");

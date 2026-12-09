@@ -1,3 +1,4 @@
+use core::fmt::Write as _;
 use std::path::Path;
 
 pub const PATH_TOOLS_DIR: &str = "dx-path-tools";
@@ -9,12 +10,12 @@ fn quote(text: &str) -> String {
 fn unix_wrapper(binary: &str, args: &[String], env: &[(String, String)]) -> String {
     let mut out = String::from("#!/bin/sh\n");
     for (key, value) in env {
-        out.push_str(&format!("{key}={}\nexport {key}\n", quote(value)));
+        writeln!(out, "{key}={}\nexport {key}", quote(value)).unwrap_or_default();
     }
     out.push_str("unset PATH\n");
-    out.push_str(&format!("exec {}", quote(binary)));
+    write!(out, "exec {}", quote(binary)).unwrap_or_default();
     for arg in args {
-        out.push_str(&format!(" {}", quote(arg)));
+        write!(out, " {}", quote(arg)).unwrap_or_default();
     }
     out.push_str(" \"$@\"\n");
     out
@@ -34,18 +35,18 @@ fn windows_wrapper(
         if bad(key) || bad(value) {
             return Err(format!("unsafe character in {key} value"));
         }
-        out.push_str(&format!("set \"{key}={value}\"\r\n"));
+        writeln!(out, "set \"{key}={value}\"\r").unwrap_or_default();
     }
     if bad(binary) {
         return Err("unsafe character in launcher path".to_owned());
     }
     out.push_str("set \"PATH=\"\r\n");
-    out.push_str(&format!("\"{binary}\""));
+    write!(out, "\"{binary}\"").unwrap_or_default();
     for arg in args {
         if bad(arg) || arg.is_empty() || arg.contains([' ', '\t']) {
             return Err(format!("unsafe wrapper argument {arg:?}"));
         }
-        out.push_str(&format!(" {arg}"));
+        write!(out, " {arg}").unwrap_or_default();
     }
     out.push_str(" %*\r\n");
     Ok(out)

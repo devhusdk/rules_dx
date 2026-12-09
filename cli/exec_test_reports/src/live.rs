@@ -3,6 +3,7 @@ use super::{
     collect_lcov, collect_test_xml, emit_outcome, mark_superseded_attempts, summary_statuses,
 };
 use alloc::collections::BTreeSet;
+use core::fmt::Write as _;
 use core::mem;
 use core::time::Duration;
 use dx_bep::{
@@ -70,7 +71,7 @@ impl<'input> LiveTests<'input> {
                 .collect::<Vec<_>>()
                 .join(", ");
             if running.len() > LISTED_TESTS {
-                line.push_str(&format!(" and {} more", running.len() - LISTED_TESTS));
+                write!(line, " and {} more", running.len() - LISTED_TESTS).unwrap_or_default();
             }
             dx_output::write_stderr(
                 err,

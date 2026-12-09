@@ -6,6 +6,7 @@ use super::{
     notice_event, output_locations, render_junit, report_event, report_failed_with_next,
     test_outcome_event, write_report_document,
 };
+use core::fmt::Write as _;
 use core::iter;
 use dx_error::DxError;
 use dx_exec_core::common::check_stdout_write;
@@ -159,11 +160,11 @@ pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
                 .join(", "),
         );
         if failing.len() > TEXT_CASE_LIMIT {
-            line.push_str(&format!(" and {} more", failing.len() - TEXT_CASE_LIMIT));
+            write!(line, " and {} more", failing.len() - TEXT_CASE_LIMIT).unwrap_or_default();
         }
     }
     if let Some(log) = outcome.log_path.as_ref() {
-        line.push_str(&format!(" (log: {log})"));
+        write!(line, " (log: {log})").unwrap_or_default();
     }
     dx_output::write_stderr(err, format_args!("{line}\n"));
 }

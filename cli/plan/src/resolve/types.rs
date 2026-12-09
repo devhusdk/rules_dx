@@ -149,6 +149,7 @@ mod tests {
         ));
     }
 }
+use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -488,10 +489,12 @@ fn did_you_mean(suggestions: &[String]) -> String {
 fn list_with_more(candidates: &[String], total: usize) -> String {
     let mut text = candidates.join(", ");
     if total > candidates.len() {
-        text.push_str(&format!(
+        write!(
+            text,
             ", and {} more",
             total.saturating_sub(candidates.len())
-        ));
+        )
+        .unwrap_or_default();
     }
     text
 }

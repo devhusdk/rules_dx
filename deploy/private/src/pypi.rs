@@ -14,6 +14,7 @@ use alloc::fmt;
 use alloc::string::FromUtf8Error;
 use base64::engine::general_purpose;
 use core::error::Error;
+use core::fmt::Write as _;
 use core::iter;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::RunError;
@@ -594,9 +595,11 @@ pub(crate) fn pypi_build_wheelhouse(
     let mut body = String::from("<!DOCTYPE html>\n<html><body>\n");
     for base_row in &entries {
         let (ref base, ref digest) = *base_row;
-        body.push_str(&format!(
-            "<a href=\"../../{base}#sha256={digest}\">{base}</a><br/>\n"
-        ));
+        writeln!(
+            body,
+            "<a href=\"../../{base}#sha256={digest}\">{base}</a><br/>"
+        )
+        .unwrap_or_default();
     }
     body.push_str("</body></html>\n");
     path_io::write_scratch(&index_dir.join("index.html"), body.as_bytes())
@@ -1288,7 +1291,7 @@ mod tests {
     fn wheel_bytes_with(files: &[&str], wheel_file: Option<&str>) -> Vec<u8> {
         let mut record = String::from("pkg-1.0.dist-info/RECORD,,\n");
         for file in files {
-            record.push_str(&format!("{file},sha256=x,1\n"));
+            writeln!(record, "{file},sha256=x,1").unwrap_or_default();
         }
         let mut members = vec![("pkg-1.0.dist-info/RECORD", record.as_bytes(), 0o644)];
         if let Some(wheel_file_next) = wheel_file {
@@ -1300,7 +1303,7 @@ mod tests {
     fn wheel_file(tags: &[&str], purelib: bool) -> String {
         let mut text = format!("Wheel-Version: 1.0\nRoot-Is-Purelib: {purelib}\n");
         for tag in tags {
-            text.push_str(&format!("Tag: {tag}\n"));
+            writeln!(text, "Tag: {tag}").unwrap_or_default();
         }
         text
     }

@@ -10,6 +10,7 @@ use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_asset
 use crate::stage::copy_verified;
 use alloc::fmt;
 use core::error;
+use core::fmt::Write as _;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_conventional as conventional;
@@ -241,9 +242,11 @@ fn attested_names(
 pub(crate) fn attestation_section(repo: &str, names: &[String]) -> String {
     let mut text = String::from("## Attestations\n\n```sh\n");
     for name in names {
-        text.push_str(&format!(
-            "gh attestation verify {name} -R {repo} --signer-workflow {SIGNER_WORKFLOW}\n"
-        ));
+        writeln!(
+            text,
+            "gh attestation verify {name} -R {repo} --signer-workflow {SIGNER_WORKFLOW}"
+        )
+        .unwrap_or_default();
     }
     text.push_str("```\n");
     text
@@ -354,17 +357,19 @@ fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String 
     let mut section = format!("\n## Changes in {names}\n\n");
     if diff.trim().is_empty() {
         let since = previous.unwrap_or("the start");
-        section.push_str(&format!("No changes since {since}.\n"));
+        writeln!(section, "No changes since {since}.").unwrap_or_default();
         return section;
     }
     match previous {
-        Some(previous_owned) => section.push_str(&format!("Diff since {previous_owned}:\n\n")),
+        Some(previous_owned) => {
+            writeln!(section, "Diff since {previous_owned}:\n").unwrap_or_default();
+        }
         None => section.push_str("First release: the full content.\n\n"),
     }
     let longest = diff.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
-    section.push_str(&format!("{fence}diff\n{}", diff.trim_end()));
-    section.push_str(&format!("\n{fence}\n"));
+    write!(section, "{fence}diff\n{}", diff.trim_end()).unwrap_or_default();
+    writeln!(section, "\n{fence}").unwrap_or_default();
     section
 }
 

@@ -374,8 +374,6 @@ fn main() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
-    use std::fs;
 
     const FIRST: &[u8] = include_bytes!("exec_log/fixtures/first.log.zst");
     const SECOND: &[u8] = include_bytes!("exec_log/fixtures/second.log.zst");

@@ -1660,6 +1660,8 @@ mod tests {
     use std::fs::File;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    use std::process;
     use std::process::Command;
     #[cfg(target_os = "linux")]
     use std::process::Stdio;
@@ -2828,7 +2830,7 @@ mod tests {
     #[test]
     fn this_process_is_alive_and_a_reaped_child_is_not() {
         let host = SYSTEM;
-        assert!(host.process_alive(std::process::id()));
+        assert!(host.process_alive(process::id()));
         let mut child = if cfg!(windows) {
             Command::new("cmd").args(["/C", "exit 0"]).spawn()
         } else {

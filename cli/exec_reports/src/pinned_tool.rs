@@ -139,10 +139,10 @@ mod tests {
         label: "@dx_tools//:tool",
     };
 
-    struct EnvRunner(dx_process::PinnedVar);
+    struct EnvRunner(PinnedVar);
 
     impl dx_process::Runner for EnvRunner {
-        fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
+        fn pinned_tool(&self, _var: &str) -> PinnedVar {
             self.0.clone()
         }
 
@@ -165,11 +165,7 @@ mod tests {
     }
 
     impl dx_tool_resolve::Bazel for FakeBazel {
-        fn cquery_files(
-            &self,
-            label: &str,
-            args: &[String],
-        ) -> Result<String, dx_tool_resolve::ResolveError> {
+        fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
             self.calls
                 .borrow_mut()
                 .push((label.to_owned(), args.to_vec()));
@@ -187,11 +183,11 @@ mod tests {
             Ok(format!("{path}\n"))
         }
 
-        fn execution_root(&self) -> Result<String, dx_tool_resolve::ResolveError> {
+        fn execution_root(&self) -> Result<String, ResolveError> {
             Ok(self.base.clone())
         }
 
-        fn output_base(&self) -> Result<String, dx_tool_resolve::ResolveError> {
+        fn output_base(&self) -> Result<String, ResolveError> {
             Ok(self.base.clone())
         }
     }

@@ -15,6 +15,14 @@ package(
     default_visibility = ["//android:__subpackages__"],
 )
 
+exports_files(
+    [
+        "device_x86_64.json",
+        "dummy.apk",
+    ],
+    visibility = ["//android/tests:__pkg__"],
+)
+
 rust_static_library(
     name = "app_rust",
     srcs = ["src/lib.rs"],

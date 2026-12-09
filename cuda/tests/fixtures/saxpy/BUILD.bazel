@@ -15,6 +15,15 @@ cuda_library(
     ],
 )
 
+exports_files(
+    [
+        "saxpy.cu",
+        "saxpy.cuh",
+        "saxpy.h",
+    ],
+    visibility = ["//cuda/tests:__pkg__"],
+)
+
 cuda_binary(
     name = "saxpy_app",
     srcs = ["main.cc"],

@@ -6,8 +6,9 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 exports_files(
     [
         "defs.bzl",
-        "repos.bzl",
         "extensions.bzl",
+        "pins.json",
+        "repos.bzl",
     ],
     visibility = VIS_TOOLS,
 )

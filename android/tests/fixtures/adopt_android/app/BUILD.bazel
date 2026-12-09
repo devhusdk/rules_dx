@@ -16,6 +16,20 @@ java_library(
     srcs = ["src/main/java/org/example/adoptandroid/Report.java"],
 )
 
+exports_files(
+    [
+        "inspect_apk.sh",
+        "src/main/AndroidManifest.xml",
+        "src/main/assets/greeting.txt",
+        "src/main/java/org/example/adoptandroid/MainActivity.java",
+        "src/main/java/org/example/adoptandroid/NativeBridge.java",
+        "src/main/java/org/example/adoptandroid/Report.java",
+        "src/main/res/values/strings.xml",
+        "src/test/java/org/example/adoptandroid/ReportCheck.java",
+    ],
+    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
+)
+
 java_test(
     name = "report_test",
     srcs = ["src/test/java/org/example/adoptandroid/ReportCheck.java"],

@@ -253,6 +253,12 @@ build:linux --experimental_worker_multiplex_sandboxing
 # On macOS, run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.
 build:macos --experimental_worker_multiplex_sandboxing
 
+# Under coverage on Linux, run Javac in singleplex sandboxed workers, since a multiplex JavaBuilder reads the paths-for-coverage file from the execroot, where a mapped output path does not exist.
+coverage:linux --noexperimental_worker_multiplex_sandboxing
+
+# Under coverage on macOS, run Javac in singleplex sandboxed workers too.
+coverage:macos --noexperimental_worker_multiplex_sandboxing
+
 # Run at most two javac check workers, since each holds its own JVM.
 build --worker_max_instances=JavacCheck=2
 

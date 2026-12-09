@@ -50,7 +50,7 @@ fn fresh(workspace: &Path, record: &dyn Fn() -> Result<(), String>) -> Result<()
         Ok(())
     } else {
         Err(format!(
-            "{LOCK} recorded from scratch on this host differs from the checked-in one"
+            "{LOCK} recorded from scratch on this host differs from the checked-in one; refresh it with `{REFRESH}` and commit it"
         ))
     }
 }
@@ -69,10 +69,6 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             drop(writeln!(io::stderr(), "locks: {error}"));
-            drop(writeln!(
-                io::stderr(),
-                "locks: refresh the lock with `{REFRESH}` and commit it"
-            ));
             ExitCode::FAILURE
         }
     }
@@ -128,9 +124,11 @@ mod tests {
         };
         fs::write(&lock, "old").expect("lock");
         fresh(&dir, &record("old")).expect("same bytes");
-        assert!(fresh(&dir, &record("new")).is_err());
+        let differs = fresh(&dir, &record("new")).expect_err("other bytes");
+        assert!(differs.contains(REFRESH), "{differs}");
         assert_eq!(fs::read_to_string(&lock).expect("lock"), "old");
-        assert!(fresh(&dir, &|| Err("bazel failed".to_owned())).is_err());
+        let failed = fresh(&dir, &|| Err("bazel failed".to_owned())).expect_err("bazel failed");
+        assert_eq!(failed, "bazel failed");
         assert_eq!(fs::read_to_string(&lock).expect("lock"), "old");
     }
 }

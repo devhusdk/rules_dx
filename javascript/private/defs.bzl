@@ -9,6 +9,7 @@ load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_test")
+load("//core/private/testing:providers.bzl", "display_label")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 
@@ -79,19 +80,20 @@ def javascript_library(name, srcs, visibility = None, **kwargs):
 def _javascript_wasm_bindgen_library_impl(ctx):
     """Adapts one browser rust_binary to JsInfo without rerunning bindgen."""
     bindgen = ctx.attr.bindgen
+    what = "javascript_wasm_bindgen_library " + str(ctx.label) + ": "
     if _RustWasmBindgenInfo not in bindgen:
-        fail("javascript_wasm_bindgen_library requires bindgen to provide RustWasmBindgenInfo")
+        fail(what + "requires bindgen to provide RustWasmBindgenInfo")
     info = bindgen[_RustWasmBindgenInfo]
     js = info.js.to_list()
     if len(js) == 0:
-        fail("javascript_wasm_bindgen_library bindgen produces no JavaScript output")
+        fail(what + display_label(bindgen.label) + " produces no JavaScript output")
     if info.wasm == None:
-        fail("javascript_wasm_bindgen_library bindgen produces no Wasm output")
+        fail(what + display_label(bindgen.label) + " produces no Wasm output")
     ts = info.ts.to_list()
     if len(ts) == 0:
-        fail("javascript_wasm_bindgen_library bindgen produces no TypeScript declarations")
+        fail(what + display_label(bindgen.label) + " produces no TypeScript declarations")
     if info.snippets == None:
-        fail("javascript_wasm_bindgen_library bindgen produces no snippets directory")
+        fail(what + display_label(bindgen.label) + " produces no snippets directory")
     dep_sources = [dep[_JsInfo].transitive_sources for dep in ctx.attr.deps]
     dep_types = [dep[_JsInfo].transitive_types for dep in ctx.attr.deps]
     dep_npm = [dep[_JsInfo].npm_sources for dep in ctx.attr.deps]

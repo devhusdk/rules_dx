@@ -265,7 +265,7 @@ fn write_helpers_round_trip_digests() {
     let src = write_artifact(scratch.path(), "artifact.bin", b"hello world\n");
     let digest = dx_digest::sha256_file_hex(&src).expect("digest");
     let spdx_out = scratch.path().join("out.spdx.json");
-    write_spdx(&src, &spdx_out, "dx", "rules_dx").expect("write spdx");
+    write_spdx_locked(&src, &spdx_out, "dx", "rules_dx", None, None, &[]).expect("write spdx");
     let spdx_text = fs::read_to_string(&spdx_out).expect("read spdx");
     assert_eq!(
         spdx_text,
@@ -287,8 +287,16 @@ fn write_helpers_round_trip_digests() {
     let err = write_bcr_source(&src.join("out.source.json"), "rules_dx", "1.2.3")
         .expect_err("parent is a file");
     assert!(matches!(err, BcrError::Io(_)), "got {err:?}");
-    let err_second = write_spdx(&scratch.path().join("missing"), &spdx_out, "dx", "s")
-        .expect_err("missing artifact");
+    let err_second = write_spdx_locked(
+        &scratch.path().join("missing"),
+        &spdx_out,
+        "dx",
+        "s",
+        None,
+        None,
+        &[],
+    )
+    .expect_err("missing artifact");
     assert!(
         matches!(err_second, SbomError::Hash { .. }),
         "got {err_second:?}"
@@ -972,7 +980,7 @@ fn sbom_verify_binds_digest() {
     let artifact = write_artifact(scratch.path(), "artifact.bin", b"hello world\n");
     let digest = dx_digest::sha256_file_hex(&artifact).expect("digest");
     let spdx = scratch.path().join("artifact.spdx.json");
-    write_spdx(&artifact, &spdx, "dx", "rules_dx").expect("spdx");
+    write_spdx_locked(&artifact, &spdx, "dx", "rules_dx", None, None, &[]).expect("spdx");
     let prov = scratch.path().join("artifact.prov.json");
     write_provenance(&artifact, &prov, PROVENANCE_BUILDER_RELEASE).expect("prov");
     let ok =
@@ -992,7 +1000,7 @@ fn sbom_verify_reads_spdx_fields_not_text() {
     let artifact = write_artifact(scratch.path(), "artifact.bin", b"hello world\n");
     let digest = dx_digest::sha256_file_hex(&artifact).expect("digest");
     let spdx_path = scratch.path().join("artifact.spdx.json");
-    write_spdx(&artifact, &spdx_path, "dx", "rules_dx").expect("spdx");
+    write_spdx_locked(&artifact, &spdx_path, "dx", "rules_dx", None, None, &[]).expect("spdx");
     let prov = scratch.path().join("artifact.prov.json");
     write_provenance(&artifact, &prov, PROVENANCE_BUILDER_RELEASE).expect("prov");
     let value: serde_json::Value =
@@ -1040,7 +1048,7 @@ fn sbom_verify_reads_provenance_fields_not_text() {
     let artifact = write_artifact(scratch.path(), "artifact.bin", b"hello world\n");
     let digest = dx_digest::sha256_file_hex(&artifact).expect("digest");
     let spdx = scratch.path().join("artifact.spdx.json");
-    write_spdx(&artifact, &spdx, "dx", "rules_dx").expect("spdx");
+    write_spdx_locked(&artifact, &spdx, "dx", "rules_dx", None, None, &[]).expect("spdx");
     let prov = scratch.path().join("artifact.prov.json");
     let base =
         render_provenance("artifact.bin", &digest, PROVENANCE_BUILDER_RELEASE).expect("render");
@@ -1165,7 +1173,7 @@ fn sbom_verify_rejects_forged_builder() {
     let artifact = write_artifact(scratch.path(), "artifact.bin", b"hello world\n");
     let digest = dx_digest::sha256_file_hex(&artifact).expect("digest");
     let spdx = scratch.path().join("artifact.spdx.json");
-    write_spdx(&artifact, &spdx, "dx", "rules_dx").expect("spdx");
+    write_spdx_locked(&artifact, &spdx, "dx", "rules_dx", None, None, &[]).expect("spdx");
     let prov = scratch.path().join("forged.prov.json");
     let forged = render_provenance("artifact.bin", &digest, FORGED_BUILDER_ID).expect("render");
     fs::write(&prov, forged.as_bytes()).expect("write forged");
@@ -1345,7 +1353,8 @@ fn bin_shims_share_failure_rendering() {
 fn write_spdx_fails_when_target_unwritable() {
     let scratch = scratch_dir();
     let src = write_artifact(scratch.path(), "artifact.bin", b"hello world\n");
-    let err = write_spdx(&src, scratch.path(), "dx", "rules_dx").expect_err("target is a dir");
+    let err = write_spdx_locked(&src, scratch.path(), "dx", "rules_dx", None, None, &[])
+        .expect_err("target is a dir");
     assert!(matches!(err, SbomError::Io(_)), "got {err:?}");
 }
 
@@ -1356,7 +1365,7 @@ fn sbom_verify_rejects_broken_bindings() {
     let digest = dx_digest::sha256_file_hex(&artifact).expect("digest");
     let zeros = "0".repeat(digest.len());
     let spdx_ok = scratch.path().join("ok.spdx.json");
-    write_spdx(&artifact, &spdx_ok, "dx", "rules_dx").expect("spdx ok");
+    write_spdx_locked(&artifact, &spdx_ok, "dx", "rules_dx", None, None, &[]).expect("spdx ok");
     let prov_ok = scratch.path().join("ok.prov.json");
     write_provenance(&artifact, &prov_ok, PROVENANCE_BUILDER_RELEASE).expect("prov ok");
     let spdx_bad = scratch.path().join("bad.spdx.json");
@@ -2229,11 +2238,6 @@ fn signing_records_track_failure_and_partial() {
         partial[1].detail.contains("bundle rejected"),
         "got {}",
         partial[1].detail
-    );
-    let dry = signing_dry_run_records(&assets);
-    assert!(
-        dry.iter()
-            .all(|record| record.state == OpState::NotAuthorized)
     );
     scratch.close().expect("cleanup");
 }

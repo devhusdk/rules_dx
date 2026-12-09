@@ -1,8 +1,3 @@
-#![expect(
-    unsafe_code,
-    reason = "sysctl, proc_listallpids, proc_pidinfo and proc_pidfdinfo have no safe std or rustix API"
-)]
-
 use core::ffi::CStr;
 use core::mem::MaybeUninit;
 use core::ptr;

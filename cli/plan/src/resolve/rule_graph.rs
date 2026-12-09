@@ -728,35 +728,41 @@ fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> 
             continue;
         };
         found = true;
-        if let Some(package) = package {
+        if let ErrorPackage::Main(package) = package {
             let _unused = packages.insert(package);
         }
     }
     found.then_some(packages)
 }
 
-fn error_package(line: &str, roots: &[String]) -> Option<Option<String>> {
+enum ErrorPackage {
+    Main(String),
+    External,
+}
+
+fn error_package(line: &str, roots: &[String]) -> Option<ErrorPackage> {
     build_file_package(line, roots).or_else(|| named_package(line))
 }
 
-fn build_file_package(line: &str, roots: &[String]) -> Option<Option<String>> {
+fn build_file_package(line: &str, roots: &[String]) -> Option<ErrorPackage> {
     let line = line.replace('\\', "/");
     let path = line.split(": ").next()?;
     let dir = ["/BUILD.bazel:", "/BUILD:"]
         .into_iter()
         .find_map(|marker| path.find(marker))
         .and_then(|end| path.get(..end))?;
-    Some(roots.iter().find_map(|root| {
+    let package = roots.iter().find_map(|root| {
         if dir == root {
             return Some(String::new());
         }
         dir.strip_prefix(root.as_str())?
             .strip_prefix('/')
             .map(str::to_owned)
-    }))
+    });
+    Some(package.map_or(ErrorPackage::External, ErrorPackage::Main))
 }
 
-fn named_package(line: &str) -> Option<Option<String>> {
+fn named_package(line: &str) -> Option<ErrorPackage> {
     let quoted = ["error loading package '", "no such package '"]
         .into_iter()
         .find_map(|marker| line.split_once(marker))
@@ -769,11 +775,11 @@ fn named_package(line: &str) -> Option<Option<String>> {
     Some(main_package(package))
 }
 
-fn main_package(package: &str) -> Option<String> {
+fn main_package(package: &str) -> ErrorPackage {
     if package.starts_with('@') {
-        return None;
+        return ErrorPackage::External;
     }
-    Some(package.strip_prefix("//").unwrap_or(package).to_owned())
+    ErrorPackage::Main(package.strip_prefix("//").unwrap_or(package).to_owned())
 }
 
 fn is_test_kind(kind: &str) -> bool {

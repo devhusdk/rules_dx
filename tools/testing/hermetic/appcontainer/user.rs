@@ -76,7 +76,6 @@ const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 
 #[link(name = "advapi32", kind = "raw-dylib")]
-// SAFETY: the declarations match the advapi32 signatures of these functions.
 unsafe extern "system" {
     fn OpenSCManagerW(machine: *const u16, database: *const u16, access: u32) -> HANDLE;
     fn OpenServiceW(manager: HANDLE, name: *const u16, access: u32) -> HANDLE;

@@ -176,18 +176,10 @@ mod tests {
         dir
     }
 
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "fill_pins::fill takes a fallible verifier"
-    )]
     const fn ok(_: &Path, _: &Path) -> Result<(), String> {
         Ok(())
     }
 
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "fill_pins::check takes a fallible fetch"
-    )]
     const fn nothing() -> Result<(), String> {
         Ok(())
     }
@@ -501,12 +493,14 @@ mod tests {
         let fetch = || Err("fetched".to_owned());
         let verify = |_: &Path, _: &Path| Err("verified".to_owned());
         fill_pins::check(
-            "v1.2.3",
-            dir.path(),
-            &empty(),
-            &inputs(),
-            REPO,
-            false,
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &empty(),
+                inputs: &inputs(),
+                repo: REPO,
+                filled: false,
+            },
             fetch,
             verify,
         )
@@ -517,12 +511,14 @@ mod tests {
     fn check_filled_fails_on_empty_pins() {
         let dir = release_dir("", false);
         let error = fill_pins::check(
-            "v1.2.3",
-            dir.path(),
-            &empty(),
-            &inputs(),
-            REPO,
-            true,
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &empty(),
+                inputs: &inputs(),
+                repo: REPO,
+                filled: true,
+            },
             nothing,
             ok,
         )
@@ -534,12 +530,14 @@ mod tests {
     fn check_passes_when_the_pins_equal_the_manifests() {
         let dir = release_dir(&manifest(), true);
         fill_pins::check(
-            "v1.2.3",
-            dir.path(),
-            &pinned(),
-            &inputs(),
-            REPO,
-            true,
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &pinned(),
+                inputs: &inputs(),
+                repo: REPO,
+                filled: true,
+            },
             nothing,
             ok,
         )
@@ -552,12 +550,14 @@ mod tests {
         let mut pins = pinned();
         pins.pins_bzl = pins.pins_bzl.replace(&pin(0), &hash(0));
         let error = fill_pins::check(
-            "v1.2.3",
-            dir.path(),
-            &pins,
-            &inputs(),
-            REPO,
-            false,
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &pins,
+                inputs: &inputs(),
+                repo: REPO,
+                filled: false,
+            },
             nothing,
             ok,
         )
@@ -569,12 +569,14 @@ mod tests {
         let mut runtime_pins = pinned();
         runtime_pins.runtimes = "{}\n".to_owned();
         let runtimes_error = fill_pins::check(
-            "v1.2.3",
-            dir.path(),
-            &runtime_pins,
-            &inputs(),
-            REPO,
-            false,
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &runtime_pins,
+                inputs: &inputs(),
+                repo: REPO,
+                filled: false,
+            },
             nothing,
             ok,
         )
@@ -589,12 +591,14 @@ mod tests {
     fn check_fails_when_verification_fails() {
         let dir = release_dir(&manifest(), true);
         let error = fill_pins::check(
-            "v1.2.3",
-            dir.path(),
-            &pinned(),
-            &inputs(),
-            REPO,
-            false,
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &pinned(),
+                inputs: &inputs(),
+                repo: REPO,
+                filled: false,
+            },
             nothing,
             |_, _| Err("not attested".to_owned()),
         )
@@ -606,12 +610,14 @@ mod tests {
     fn check_uses_the_repo_in_the_expected_pins() {
         let dir = release_dir(&manifest(), true);
         let error = fill_pins::check(
-            "v1.2.3",
-            dir.path(),
-            &pinned(),
-            &inputs(),
-            "someone/fork",
-            false,
+            fill_pins::Check {
+                tag: "v1.2.3",
+                dir: dir.path(),
+                current: &pinned(),
+                inputs: &inputs(),
+                repo: "someone/fork",
+                filled: false,
+            },
             nothing,
             ok,
         )

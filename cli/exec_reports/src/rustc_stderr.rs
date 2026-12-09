@@ -27,10 +27,6 @@ pub struct ActionRelated {
 }
 
 #[derive(Deserialize)]
-#[expect(
-    clippy::struct_field_names,
-    reason = "field names mirror the rustc JSON diagnostic"
-)]
 struct Message {
     #[serde(default)]
     children: Vec<Value>,

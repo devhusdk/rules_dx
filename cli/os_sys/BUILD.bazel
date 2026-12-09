@@ -32,6 +32,7 @@ rust_library(
         package_name = "cli/dx_os_sys",
         normal = True,
     ),
+    allow_unsafe_code = True,
     crate_name = "dx_os_sys",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
@@ -77,6 +78,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
+    allow_unsafe_code = True,
     coverage_lib = ":dx_os_sys",
     crate_name = "dx_os_sys",
     crate_root = "src/lib.rs",

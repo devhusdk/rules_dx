@@ -53,14 +53,16 @@ fn config(path: &str) -> String {
 }
 
 fn jar_entry(jar: &std::path::Path, name: &str) -> String {
-    let file = std::fs::File::open(jar).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
-    let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
+    let file =
+        std::fs::File::open(jar).unwrap_or_else(|error| panic!("\"{}\": {error}", jar.display()));
+    let mut archive =
+        zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("\"{}\": {error}", jar.display()));
     let mut text = String::new();
     let _read = archive
         .by_name(name)
-        .unwrap_or_else(|error| panic!("{jar:?} lacks {name}: {error}"))
+        .unwrap_or_else(|error| panic!("\"{}\" lacks {name}: {error}", jar.display()))
         .read_to_string(&mut text)
-        .unwrap_or_else(|error| panic!("{jar:?}: {name}: {error}"));
+        .unwrap_or_else(|error| panic!("\"{}\": {name}: {error}", jar.display()));
     text
 }
 
@@ -276,15 +278,17 @@ fn lines(file: &str) -> Vec<String> {
 }
 
 fn jar_names(jar: &std::path::Path) -> Vec<String> {
-    let file = std::fs::File::open(jar).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
-    let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
+    let file =
+        std::fs::File::open(jar).unwrap_or_else(|error| panic!("\"{}\": {error}", jar.display()));
+    let mut archive =
+        zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("\"{}\": {error}", jar.display()));
     (0..archive.len())
         .map(|index| {
             archive
                 .by_index_raw(index)
-                .unwrap_or_else(|error| panic!("{jar:?}: {error}"))
+                .unwrap_or_else(|error| panic!("\"{}\": {error}", jar.display()))
                 .name()
-                .unwrap_or_else(|error| panic!("{jar:?}: {error}"))
+                .unwrap_or_else(|error| panic!("\"{}\": {error}", jar.display()))
                 .into_owned()
         })
         .collect()
@@ -340,9 +344,10 @@ fn class_parents(class: &[u8]) -> Vec<String> {
 
 fn wart_names(jar_env: &str) -> Set {
     let path = env_file(jar_env);
-    let file = std::fs::File::open(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));
-    let mut archive =
-        zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{path:?}: {error}"));
+    let file = std::fs::File::open(&path)
+        .unwrap_or_else(|error| panic!("\"{}\": {error}", path.display()));
+    let mut archive = zip::ZipArchive::new(file)
+        .unwrap_or_else(|error| panic!("\"{}\": {error}", path.display()));
     let mut read = |entry: &str| -> Option<Vec<u8>> {
         let mut member = archive.by_name(entry).ok()?;
         let mut bytes = Vec::new();

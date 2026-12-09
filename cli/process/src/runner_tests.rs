@@ -185,9 +185,9 @@ fn bazel_probe(dir: &Path) -> String {
     let link = {
         let mut copy = dir.join("bazel-probe");
         if let Some(extension) = probe.extension() {
-            copy.set_extension(extension);
+            let _renamed = copy.set_extension(extension);
         }
-        fs::copy(&probe, &copy).expect("copy probe");
+        let _: u64 = fs::copy(&probe, &copy).expect("copy probe");
         copy
     };
     link.to_string_lossy().into_owned()

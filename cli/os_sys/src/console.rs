@@ -1,8 +1,3 @@
-#![cfg_attr(
-    windows,
-    expect(unsafe_code, reason = "console control has no safe std API")
-)]
-
 #[cfg(windows)]
 use std::io;
 #[cfg(windows)]

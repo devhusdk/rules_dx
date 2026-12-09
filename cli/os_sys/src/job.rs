@@ -1,8 +1,3 @@
-#![expect(
-    unsafe_code,
-    reason = "fork, sigaction and signal handler bodies have no safe API"
-)]
-
 use crate::STOP_SIGNALS;
 use crate::errno::Guard;
 use crate::signals;

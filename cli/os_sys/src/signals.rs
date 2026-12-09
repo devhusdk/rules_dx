@@ -1,5 +1,3 @@
-#![expect(unsafe_code, reason = "signal masks have no safe std or rustix API")]
-
 use alloc::ffi::CString;
 use core::ffi::c_char;
 use core::fmt;

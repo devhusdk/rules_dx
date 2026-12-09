@@ -604,7 +604,7 @@ fn without_unix_groups_only_start_times_are_known_and_a_lease_is_dropped() {
     assert_eq!(sys::cmdline(4000), "");
     assert!(sys::start_time(-1).is_none());
     assert!(sys::start_time(process::id().cast_signed()).is_some());
-    assert!(sys::own_groups().is_empty());
+    assert_eq!(sys::own_groups(), Vec::<i32>::new());
     assert_eq!(sys::leader(4000), Leader::Unknown);
     assert!(lease_line(-1).is_none());
     let scratch = dx_test_scratch::scratch("dx-groups-portable-").unwrap();
@@ -612,7 +612,7 @@ fn without_unix_groups_only_start_times_are_known_and_a_lease_is_dropped() {
     fs::create_dir_all(&dir).expect("dir");
     let path = dir.join("424260-0.lock");
     fs::write(&path, "4000 - 77 -\n").expect("lease");
-    assert!(reap_in(&dir).is_empty());
+    assert_eq!(reap_in(&dir), Vec::<Reaped>::new());
     assert!(!path.exists());
 }
 

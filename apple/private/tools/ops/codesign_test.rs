@@ -3,6 +3,7 @@ mod fake;
 use std::path::{Path, PathBuf};
 
 use dx_apple_ops::codesign::run;
+use dx_apple_ops::signing::Identity;
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools};
 use dx_test_scratch::{scratch, write};
@@ -323,4 +324,17 @@ fn bad_flags_are_refused_before_any_tool_runs() {
     let unknown = call(&set, &fake, &["--nope"]).unwrap_err();
     assert!(unknown.message.starts_with("unexpected argument"));
     assert!(fake.calls.borrow().is_empty());
+}
+
+#[test]
+fn identity_debug_redacts_the_password() {
+    let identity = Identity {
+        p12: PathBuf::from("ledger.p12"),
+        password: "hunter2".to_owned(),
+        sha1: "ABC123".to_owned(),
+    };
+    assert_eq!(
+        format!("{identity:?}"),
+        r#"Identity { p12: "ledger.p12", password: "<redacted>", sha1: "ABC123" }"#
+    );
 }

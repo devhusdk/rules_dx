@@ -46,11 +46,21 @@ impl Flags {
     }
 }
 
-#[derive(Debug)]
 pub struct Identity {
     pub p12: PathBuf,
     pub password: String,
     pub sha1: String,
+}
+
+impl core::fmt::Debug for Identity {
+    #[inline]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Identity")
+            .field("p12", &self.p12)
+            .field("password", &"<redacted>")
+            .field("sha1", &self.sha1)
+            .finish()
+    }
 }
 
 #[derive(Debug)]

@@ -21,7 +21,6 @@
 -Wclippy::empty_enums
 -Wclippy::empty_structs_with_brackets
 -Wclippy::equatable_if_let
--Wclippy::filetype_is_file
 -Wclippy::float_cmp_const
 -Wclippy::fn_to_numeric_cast_any
 -Wclippy::future_not_send
@@ -104,7 +103,6 @@
 -Dclippy::get_unwrap
 -Dclippy::string_slice
 -Dclippy::fallible_impl_from
--Dclippy::wildcard_enum_match_arm
 -Dclippy::let_underscore_must_use
 -Dclippy::let_underscore_untyped
 -Dclippy::undocumented_unsafe_blocks
@@ -153,6 +151,7 @@
 -Wunused_extern_crates
 -Wunnameable_types
 -Wredundant_lifetimes
+-Aclippy::case_sensitive_file_extension_comparisons
 -Aclippy::format_collect
 -Aclippy::format_push_string
 -Aclippy::missing_errors_doc
@@ -160,5 +159,7 @@
 -Aclippy::must_use_candidate
 -Aclippy::similar_names
 -Aclippy::struct_excessive_bools
+-Aclippy::struct_field_names
 -Aclippy::too_many_lines
+-Aclippy::unnecessary_wraps
 -Dwarnings

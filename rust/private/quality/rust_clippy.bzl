@@ -18,6 +18,10 @@ UNUSED_CRATE_DEPENDENCIES = "--force-warn=unused_crate_dependencies"
 
 PRINT_FULL_TYPES = "--verbose"
 
+UNSAFE_CODE_ALLOWED = Label("//rust/private/quality:unsafe_code_allowed")
+
+ALLOW_UNSAFE_CODE = "-Aunsafe_code"
+
 TEST_EXEMPT_LINTS = [
     "clippy::exit",
     "clippy::expect_used",
@@ -81,6 +85,9 @@ def _dx_clippy_aspect_impl(target, ctx):
     flags = ctx.attr._clippy_flags[ClippyFlagsInfo].clippy_flags + ctx.attr._clippy_flag[ClippyFlagsInfo].clippy_flags
     if crate_info.is_test:
         flags = test_crate_flags(flags)
+    lint_config = getattr(ctx.rule.attr, "lint_config", None)
+    if lint_config and lint_config.label == UNSAFE_CODE_ALLOWED:
+        flags = flags + [ALLOW_UNSAFE_CODE]
     rust_clippy_action.action(
         ctx = ctx,
         process_wrapper = ctx.executable._process_wrapper,

@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "lua_lock_lib": {
-      "clippy::case_sensitive_file_extension_comparisons": 1
-    }
-  }
-}

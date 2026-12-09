@@ -15,6 +15,7 @@ load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
 load("//core:resources.bzl", "dx_test_resource_tags")
 load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_test_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_symlink_executable", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST")
+load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":edition.bzl", "RUST_EDITION")
@@ -248,6 +249,14 @@ _rust_forward_test = dx_executable_forward_rule(
     ),
 )
 
+def _allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
+    """Returns kwargs with lint_config set to the unsafe_code allowance when allow_unsafe_code is True."""
+    if not allow_unsafe_code:
+        return kwargs
+    if kwargs.get("lint_config") != None:
+        fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
+    return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
+
 def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_toolchain = None, **kwargs):
     """`rust_build_script`, a `cargo_build_script` whose build script gets `HOST_*` and `TARGET_*` cc tools and flags from rules_dx."""
     env = dict(build_script_env or {})
@@ -278,9 +287,10 @@ def rust_library(
         crate_name = None,
         edition = RUST_EDITION,
         visibility = None,
+        allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_library."""
-    kwargs = cross_lint_compile_only(kwargs)
+    """Minimal wrapper over rust_library. allow_unsafe_code = True lets the crate use unsafe code."""
+    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_library", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -302,13 +312,14 @@ def rust_binary(
         visibility = None,
         wasm = None,
         runtime_dlls = None,
+        allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required."""
+    """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
     if srcs == None:
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
     if wasm not in (None, "wasi", "browser"):
         fail("rust_binary: wasm must be \"wasi\" or \"browser\", got " + repr(wasm))
-    kwargs = cross_lint_compile_only(kwargs)
+    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_binary", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     if wasm == "browser":
         _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs)
@@ -380,8 +391,10 @@ def rust_test(
         runtime = None,
         coverage_lib = None,
         runtime_dlls = None,
+        allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_test. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards."""
+    """Minimal wrapper over rust_test. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
+    kwargs = _allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code)
     if wasm not in (None, "wasi", "browser"):
         fail("rust_test: wasm must be \"wasi\" or \"browser\", got " + repr(wasm))
     if wasm != "wasi" and (preopens != None or runtime != None):
@@ -503,9 +516,10 @@ def rust_shared_library(
         crate_name = None,
         edition = RUST_EDITION,
         visibility = None,
+        allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_shared_library."""
-    kwargs = cross_lint_compile_only(kwargs)
+    """Minimal wrapper over rust_shared_library. allow_unsafe_code = True lets the crate use unsafe code."""
+    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_shared_library", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -524,9 +538,10 @@ def rust_static_library(
         crate_name = None,
         edition = RUST_EDITION,
         visibility = None,
+        allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_static_library."""
-    kwargs = cross_lint_compile_only(kwargs)
+    """Minimal wrapper over rust_static_library. allow_unsafe_code = True lets the crate use unsafe code."""
+    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_static_library", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,

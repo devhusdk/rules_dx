@@ -1,8 +1,3 @@
-#![expect(
-    unsafe_code,
-    reason = "tcgetpgrp may return 0, which rustix's non-zero Pid cannot hold"
-)]
-
 use crate::signals::Blocked;
 use alloc::ffi::CString;
 use rustix::io::FdFlags;

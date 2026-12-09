@@ -278,7 +278,6 @@ fn renders_no_dx_toml_rc() {
     common --@rules_dx//config:clippy_flag=-Wclippy::empty_enums
     common --@rules_dx//config:clippy_flag=-Wclippy::empty_structs_with_brackets
     common --@rules_dx//config:clippy_flag=-Wclippy::equatable_if_let
-    common --@rules_dx//config:clippy_flag=-Wclippy::filetype_is_file
     common --@rules_dx//config:clippy_flag=-Wclippy::float_cmp_const
     common --@rules_dx//config:clippy_flag=-Wclippy::fn_to_numeric_cast_any
     common --@rules_dx//config:clippy_flag=-Wclippy::future_not_send
@@ -361,7 +360,6 @@ fn renders_no_dx_toml_rc() {
     common --@rules_dx//config:clippy_flag=-Dclippy::get_unwrap
     common --@rules_dx//config:clippy_flag=-Dclippy::string_slice
     common --@rules_dx//config:clippy_flag=-Dclippy::fallible_impl_from
-    common --@rules_dx//config:clippy_flag=-Dclippy::wildcard_enum_match_arm
     common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_must_use
     common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_untyped
     common --@rules_dx//config:clippy_flag=-Dclippy::undocumented_unsafe_blocks
@@ -410,6 +408,7 @@ fn renders_no_dx_toml_rc() {
     common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
     common --@rules_dx//config:clippy_flag=-Wunnameable_types
     common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
+    common --@rules_dx//config:clippy_flag=-Aclippy::case_sensitive_file_extension_comparisons
     common --@rules_dx//config:clippy_flag=-Aclippy::format_collect
     common --@rules_dx//config:clippy_flag=-Aclippy::format_push_string
     common --@rules_dx//config:clippy_flag=-Aclippy::missing_errors_doc
@@ -417,7 +416,9 @@ fn renders_no_dx_toml_rc() {
     common --@rules_dx//config:clippy_flag=-Aclippy::must_use_candidate
     common --@rules_dx//config:clippy_flag=-Aclippy::similar_names
     common --@rules_dx//config:clippy_flag=-Aclippy::struct_excessive_bools
+    common --@rules_dx//config:clippy_flag=-Aclippy::struct_field_names
     common --@rules_dx//config:clippy_flag=-Aclippy::too_many_lines
+    common --@rules_dx//config:clippy_flag=-Aclippy::unnecessary_wraps
     common --@rules_dx//config:clippy_flag=-Dwarnings
     ");
 }

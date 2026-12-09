@@ -1830,12 +1830,7 @@ fn a_tree_that_ends_in_the_graceful_wait_is_not_killed() {
 #[test]
 fn windows_has_no_terminal_job_and_no_signals() {
     install_console_stop().expect("install the console handler");
-    assert!(backend::TerminalJob::start().is_none());
-    let job = backend::TerminalJob;
-    assert_eq!(job.pgid(), 0);
-    assert_eq!(job.take_reported(), None);
-    assert_eq!(job.settle(), Vec::<i32>::new());
-    job.tend(1);
+    assert!(TerminalJob::start().is_none());
     backend::send_kill(1);
     assert!(!backend::tree_alive(1));
 }

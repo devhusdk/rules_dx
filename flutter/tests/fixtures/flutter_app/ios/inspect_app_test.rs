@@ -25,7 +25,7 @@ fn bundle(app: &str, scratch: &Path) -> PathBuf {
     if Path::new(app).extension().is_some_and(|end| end == "app") {
         return PathBuf::from(app);
     }
-    dx_archive::extract(
+    let _extracted = dx_archive::extract(
         Path::new(app),
         dx_archive::Format::Zip,
         scratch,

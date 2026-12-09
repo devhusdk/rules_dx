@@ -1138,7 +1138,6 @@ command_args! {
         coverage: CoverageFlag,
         lint_scope: LintScopeFlag,
     };
-    #[expect(clippy::struct_field_names, reason = "the fields are the clap argument ids")]
     Clean => 13, NoScopeTail, {
         output: OutputFlag,
         clean_bazel: CleanBazelFlag,

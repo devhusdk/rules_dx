@@ -362,16 +362,29 @@ fn rewrite_repo(pins_bzl: &str, repo: &str) -> Result<String, String> {
     Ok(out)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Check<'a> {
+    pub tag: &'a str,
+    pub dir: &'a Path,
+    pub current: &'a Pinned,
+    pub inputs: &'a str,
+    pub repo: &'a str,
+    pub filled: bool,
+}
+
 pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<(), String>>(
-    tag: &str,
-    dir: &Path,
-    current: &Pinned,
-    inputs: &str,
-    repo: &str,
-    filled: bool,
+    check: Check<'_>,
     fetch: F,
     verify: V,
 ) -> Result<(), String> {
+    let Check {
+        tag,
+        dir,
+        current,
+        inputs,
+        repo,
+        filled,
+    } = check;
     if current.pins_bzl.lines().any(|line| line == "PINS = {}") {
         if filled {
             return Err("pins.bzl has empty pins".to_owned());

@@ -18262,6 +18262,11 @@
             "name": "runtime_dlls"
           },
           {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
+          },
+          {
             "default": "",
             "mandatory": false,
             "name": "kwargs"
@@ -18440,6 +18445,11 @@
             "name": "visibility"
           },
           {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
+          },
+          {
             "default": "",
             "mandatory": false,
             "name": "kwargs"
@@ -18512,6 +18522,11 @@
             "name": "visibility"
           },
           {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
+          },
+          {
             "default": "",
             "mandatory": false,
             "name": "kwargs"
@@ -18546,6 +18561,11 @@
             "default": "None",
             "mandatory": false,
             "name": "visibility"
+          },
+          {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
           },
           {
             "default": "",
@@ -18637,6 +18657,11 @@
             "default": "None",
             "mandatory": false,
             "name": "runtime_dlls"
+          },
+          {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
           },
           {
             "default": "",

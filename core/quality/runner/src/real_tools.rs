@@ -1,8 +1,3 @@
-#![expect(
-    clippy::unnecessary_wraps,
-    reason = "fakes implement the spawn function-pointer signature"
-)]
-
 #[path = "real/tests/common.rs"]
 mod common;
 #[path = "real/tests/js.rs"]

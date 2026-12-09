@@ -9,9 +9,10 @@ fn link(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
     return symlink(target, link);
     #[cfg(windows)]
-    return match target.is_dir() {
-        true => symlink_dir(target, link),
-        false => symlink_file(target, link),
+    return if target.is_dir() {
+        symlink_dir(target, link)
+    } else {
+        symlink_file(target, link)
     };
 }
 
@@ -120,7 +121,7 @@ fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
     #[cfg(windows)]
     {
         use crate::lifecycle::windows_backend::RecordStop;
-        use dx_os_sys::console::{CtrlEvent, CtrlHandler};
+        use dx_os_sys::console::{CtrlEvent, CtrlHandler as _};
         assert!(!RecordStop::handle(CtrlEvent::Close));
         assert_eq!(interrupted(), None);
         assert!(RecordStop::handle(CtrlEvent::Interrupt));

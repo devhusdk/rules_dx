@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "ops": {
-      "clippy::filetype_is_file": 1
-    }
-  }
-}

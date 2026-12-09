@@ -1,5 +1,3 @@
-#![expect(unsafe_code, reason = "these Win32 process calls have no safe std API")]
-
 use core::time::Duration;
 use std::ffi::OsString;
 use std::io;

@@ -126,8 +126,9 @@ pub fn collect_inventory(
             if GenerationId::new(&hex).is_err() {
                 return Err(Failure::CurrentInvalid {
                     reason: format!(
-                        "{} points at {target:?}, want a setup digest beside it; refusing foreign or digest-spoofed state",
-                        current_link.display()
+                        "{} points at \"{}\", want a setup digest beside it; refusing foreign or digest-spoofed state",
+                        current_link.display(),
+                        target.display()
                     ),
                 });
             }

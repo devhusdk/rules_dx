@@ -1,6 +1,7 @@
 """Ruby documentation shard aspect."""
 
 load("@rules_ruby//ruby/private:providers.bzl", _RubyFilesInfo = "RubyFilesInfo")
+load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/ruby:defs.bzl", "ruby_shard_action")
 
@@ -49,3 +50,5 @@ real_ruby_docs_aspect = aspect(
         config_common.toolchain_type(_RUBY_TOOLCHAIN, mandatory = False),
     ],
 )
+
+ruby_docs_shard_files = docs_shard_files_rule(real_ruby_docs_aspect)

@@ -20,7 +20,7 @@ load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key
 load(":config_subject.bzl", "config_subject")
 load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "windows_failure_test")
-load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_shard_files", "real_docs_subject")
+load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
 load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
@@ -1515,6 +1515,7 @@ real_source_target(
         "runner_matrix_structured.bzl",
         "runner_matrix_tests.bzl",
         "runner_matrix_ts.bzl",
+        "subject_rule.bzl",
         "test_configs.bzl",
         "test_configs_test.bzl",
         "tool_override_tests.bzl",
@@ -1915,12 +1916,6 @@ real_docs_tests(
         ":docs_typescript_library_subject",
         ":docs_vue_library_subject",
     ],
-)
-
-real_docs_shard_files(
-    name = "docs_fixture_aspect_shard",
-    target = "//tools/docs/rust/fixture:docs_fixture",
-    visibility = ["//tools/docs/rust:__pkg__"],
 )
 
 test_suite(

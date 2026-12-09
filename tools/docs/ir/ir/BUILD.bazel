@@ -1,7 +1,7 @@
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality/testdata:real_aspect_subject.bzl", "real_docs_shard_files")
 load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/docs/rust:aspect.bzl", "rust_docs_shard_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -66,13 +66,13 @@ rust_test(
     ],
 )
 
-real_docs_shard_files(
+rust_docs_shard_files(
     name = "docs_fixture_shard",
     testonly = True,
     target = "//tools/docs/rust/fixture:docs_fixture",
 )
 
-real_docs_shard_files(
+rust_docs_shard_files(
     name = "docs_fixture_changed_shard",
     testonly = True,
     target = "//tools/docs/rust/fixture:docs_fixture_changed",

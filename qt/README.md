@@ -230,8 +230,8 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:cxx_qt` | `qtbase` | CXX-Qt 0.10.0 C++ runtime for `qt_rust_library` |
 
 A target fetches the repository of the module that owns it, and of the
-modules that module requires. Each Qt library exists once, in the
-repository of its module. The other module repositories link to it.
+modules that module requires. A module repository holds a copy of the
+libraries, plugins and QML imports of the modules it requires.
 
 ### Gui, Widgets and Quick
 

@@ -330,6 +330,17 @@ nested_bazel_test(
     ],
 )
 
+nested_bazel_test(
+    name = "scoped_sources_test",
+    srcs = ["scoped_sources_test.rs"],
+    crate_name = "scoped_sources_test",
+    crate_root = "scoped_sources_test.rs",
+    deps = [
+        "//cli/plan:dx_plan",
+        "//tools/testing/nested:dx_nested",
+    ],
+)
+
 # keep
 rust_binary(
     name = "determinism_check",

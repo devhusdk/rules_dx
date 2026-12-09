@@ -229,7 +229,6 @@ fn integer(value: &Value) -> Result<i64, String> {
         .ok_or_else(|| format!("want an integer, got {value}"))
 }
 
-/// Two's-complement varint payload, as protobuf writes negative `int32` and `int64` values.
 fn unsigned(value: &Value) -> Result<u64, String> {
     if let Some(number) = value.as_u64().or_else(|| value.as_str()?.parse().ok()) {
         return Ok(number);
@@ -253,7 +252,6 @@ fn camel(name: &str) -> String {
     text
 }
 
-/// `Duration` and `Timestamp` in their JSON string forms.
 fn well_known(type_name: &str, value: &Value) -> Result<Option<Vec<u8>>, String> {
     let Some(text) = value.as_str() else {
         return Ok(None);

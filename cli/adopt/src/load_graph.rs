@@ -569,11 +569,6 @@ fn aspect_file(aspect: &str) -> &str {
     aspect.split('%').next().unwrap_or(aspect)
 }
 
-/// Bazelrc flag targets.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 fn assigns_name(segment: &[Tok<'_>], name: &str) -> bool {
     if matches!(segment, [Tok::Word(word, true), Tok::Op("="), Tok::Str] if *word == name) {
         return false;
@@ -697,11 +692,6 @@ fn binding_arg(call: &Call, index: usize, key: &str) -> Option<String> {
     }
 }
 
-/// Build file labels.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 fn binds_after(
     toks: &[Tok<'_>],
     keyword: &str,

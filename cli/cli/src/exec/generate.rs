@@ -142,7 +142,6 @@ mod tests {
         harness
     }
 
-    /// Writes `text` old enough for a clean stamp to record it.
     fn write_settled(harness: &Harness, path: &str, text: &str) {
         dx_test_scratch::write_settled(&harness.workspace, path, text).expect("write");
     }
@@ -1785,7 +1784,6 @@ use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The first line of a clean check's record.
 const CLEAN: &[u8] = b"clean\n";
 
 #[derive(Default)]
@@ -1867,7 +1865,6 @@ fn finish_incomplete_generate(
     code
 }
 
-/// The module wiring, and the manifests without a lock unless they could not be read.
 fn wire_module(
     request: &GenerateRequest,
     env: &mut Env<'_>,
@@ -2051,8 +2048,6 @@ fn root_lock(
     }
 }
 
-/// Text that may name `--override_module` directories: the module command line and the
-/// user-level `bazelrc` files.
 fn module_flags(head: &dx_process::BazelHead) -> Vec<String> {
     let mut flags = head.argv("mod");
     flags.extend(
@@ -2070,13 +2065,11 @@ fn user_rcs() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Remembers that `bazel mod deps` found the module graph current for these exact inputs.
 fn module_fresh(scan: &ModuleScan, head: &dx_process::BazelHead, variant: &str) -> GraphCache {
     let key = [variant.to_owned(), head.argv("mod").join("\0")];
     GraphCache::for_module_scan(scan, &format!("{MODULE_FRESH}/{variant}"), &key)
 }
 
-/// Runs `check` unless the inputs of the last passing check are all unchanged.
 fn fresh_unless_cached(
     cache: &GraphCache,
     check: impl FnOnce() -> Result<Freshness, RefreshError>,
@@ -2654,8 +2647,6 @@ fn run_generate_request(
     code
 }
 
-/// A clean check's record: the wiring notes before and after the lock checks, which a later
-/// skipped check repeats around the lock checks it still runs.
 fn clean_body(wiring: &Wiring, locks: Range<usize>) -> Vec<u8> {
     let messages = |notices: &[dx_output::NoticeEvent]| -> Vec<String> {
         notices
@@ -2670,7 +2661,6 @@ fn clean_body(wiring: &Wiring, locks: Range<usize>) -> Vec<u8> {
     body
 }
 
-/// The notes of a clean check's record; None for a record in another format.
 fn recorded_notes(body: &[u8]) -> Option<(Vec<String>, Vec<String>)> {
     serde_json::from_slice(body.strip_prefix(CLEAN)?).ok()
 }
@@ -2683,7 +2673,6 @@ fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
     wiring
 }
 
-/// Records that a check proposed nothing, keyed on every input the check reads.
 fn clean_stamp(
     request: &GenerateRequest,
     workspace: &Path,

@@ -13,35 +13,21 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    /// The subject executable plus everything needed to run it.
     struct Case {
-        /// Environment variables for the subject, in the order they are applied.
         envs: Vec<(String, String)>,
-        /// Whether the subject was built with a native coverage collector script.
         native: bool,
-        /// The coverage report the collector writes.
         out: PathBuf,
-        /// Directory the raw coverage files land in.
         raw: PathBuf,
-        /// The runfiles root.
         runfiles: String,
-        /// The native coverage collector script, empty when there is none.
         script: String,
-        /// The staged subject.
         subject: PathBuf,
-        /// The test's temporary directory.
         tmp: PathBuf,
     }
 
-    /// What the subject key lists once its runfiles are resolved.
     struct Listing {
-        /// Resolved `.coverage_manifest`, empty when absent.
         coverage_manifest: String,
-        /// Runfiles key of the subject executable.
         key: String,
-        /// Resolved path of the subject executable.
         path: PathBuf,
-        /// `NAME=value` lines from the subject's `.env` files.
         vars: Vec<(String, String)>,
     }
 
@@ -233,13 +219,10 @@ mod tests {
         assert_eq!(collector_rlocation("/abs/llvm-cov"), None);
     }
 
-    /// Keeps the `{case}` placeholder out of a plain string literal, which
-    /// clippy mistakes for a format string.
     fn case_placeholder() -> String {
         format!("{{{}}}", "case")
     }
 
-    /// Every `DA:` line of `source` in the report, as the line number and its hit count.
     fn da_lines<'report>(report: &'report str, source: &str) -> Vec<(&'report str, u64)> {
         let mut inside = false;
         let mut found = Vec::new();
@@ -281,7 +264,6 @@ mod tests {
         );
     }
 
-    /// Whether the final `.`-separated part of `name` is `extension`.
     fn has_extension(name: &str, extension: &str) -> bool {
         name.rsplit_once('.')
             .is_some_and(|split| split.1 == extension)

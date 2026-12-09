@@ -149,7 +149,10 @@ fn tables(module: &ModuleFile, files: &BTreeMap<String, Value>) -> Result<Tables
             pins.clone()
         };
         if table.insert(name.clone(), value).is_some() {
-            return Err(format!("line {}: dx_pins.{kind} {name} is declared twice", call.line));
+            return Err(format!(
+                "line {}: dx_pins.{kind} {name} is declared twice",
+                call.line
+            ));
         }
         if kind == "pin"
             && call.arg("build").is_some()
@@ -404,13 +407,15 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
 
     #[test]
     fn a_repeated_tag_names_its_line() {
-        let source = format!(
-            "{MODULE}dx_pins.data(name = \"dx_data\", pins = \"//a:pins.json\")\n"
-        );
+        let source =
+            format!("{MODULE}dx_pins.data(name = \"dx_data\", pins = \"//a:pins.json\")\n");
         let module = ModuleFile::parse(&source).expect("parse");
         let line = module.calls().last().expect("repeated call").line;
         let error = tables(&module, &files()).err().expect("error");
-        assert_eq!(error, format!("line {line}: dx_pins.data dx_data is declared twice"));
+        assert_eq!(
+            error,
+            format!("line {line}: dx_pins.data dx_data is declared twice")
+        );
     }
 
     #[test]

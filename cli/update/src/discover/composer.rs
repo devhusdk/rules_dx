@@ -4,12 +4,10 @@ use core::cmp::Ordering;
 use dx_error::DxError;
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
 type Release = (String, Option<String>, bool, Option<String>);
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

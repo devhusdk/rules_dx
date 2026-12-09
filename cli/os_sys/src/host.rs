@@ -9,14 +9,12 @@ use std::path::Path;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 use std::process::Command;
 
-/// The `watch_parent` function.
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 #[inline]
 pub fn watch_parent(command: &mut Command) {
     spawn::die_with_parent(command, process::SIGTERM);
 }
 
-/// The `server_idle` function.
 #[cfg(unix)]
 #[must_use]
 #[inline]
@@ -30,7 +28,6 @@ pub fn server_idle(lock: &Path) -> Option<bool> {
     fs::write_locked(&file).ok().map(|busy| !busy)
 }
 
-/// The `server_idle` function.
 #[cfg(windows)]
 #[must_use]
 #[inline]

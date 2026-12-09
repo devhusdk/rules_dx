@@ -8,7 +8,6 @@ use serde_json::Value;
 use crate::families::file_extensions;
 use crate::status::host_name;
 
-/// License extension line.
 pub const LICENSE_EXTENSION_LINE: &str =
     "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
 
@@ -17,12 +16,9 @@ const LICENSE_TERMS: &str = include_str!("../../../core/licenses/pins.json");
 static TERMS: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(LICENSE_TERMS).unwrap_or_default());
 
-/// Needed license.
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
 pub struct NeededLicense {
-    /// Id.
     pub id: String,
-    /// Language.
     pub language: String,
 }
 
@@ -46,7 +42,6 @@ impl Strings {
     }
 }
 
-/// Terms sha256.
 #[must_use]
 #[inline]
 pub fn terms_sha256(id: &str) -> Option<&'static str> {
@@ -57,7 +52,6 @@ fn is_sha256(word: &str) -> bool {
     word.len() == 64 && word.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-/// Known license ids.
 #[must_use]
 #[inline]
 pub fn known_license_ids() -> BTreeSet<String> {
@@ -67,14 +61,12 @@ pub fn known_license_ids() -> BTreeSet<String> {
         .collect()
 }
 
-/// Host platform.
 #[must_use]
 #[inline]
 pub fn host_platform() -> Option<&'static str> {
     host_name(OS, ARCH)
 }
 
-/// Needed licenses.
 #[must_use]
 #[inline]
 pub fn needed_licenses(root: &Path, platform: &str) -> BTreeSet<NeededLicense> {
@@ -165,7 +157,6 @@ fn extension_names(text: &str) -> Vec<String> {
     names
 }
 
-/// Accepted license ids.
 #[inline]
 pub fn accepted_license_ids(module: &str) -> BTreeSet<String> {
     let text: String = module
@@ -195,7 +186,6 @@ pub fn accepted_license_ids(module: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Render license accept.
 #[inline]
 pub fn render_license_accept(module: &str, ids: &BTreeSet<String>) -> String {
     if ids.is_empty() {

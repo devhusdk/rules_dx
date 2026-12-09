@@ -1,4 +1,3 @@
-/// Sections.
 #[path = "rc_sections.rs"]
 pub mod sections;
 
@@ -23,16 +22,12 @@ use std::time::UNIX_EPOCH;
 
 pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
 
-/// Preset local resources.
 pub const PRESET_LOCAL_RESOURCES: [&str; 2] = ["cpu=HOST_CPUS*.75", "memory=HOST_RAM*.25"];
 
-/// Disk cache gc max size.
 pub const DISK_CACHE_GC_MAX_SIZE: &str = "20G";
 
-/// Disk cache gc max age.
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 
-/// Contents cache gc max age.
 pub const CONTENTS_CACHE_GC_MAX_AGE: &str = "14d";
 
 const CONTENTS_MAX_AGE_FLAG: &str = "--repo_contents_cache_gc_max_age";
@@ -91,24 +86,19 @@ static SHARE: RwLock<Option<ShareSource>> = RwLock::new(None);
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
 const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
-/// JVM options dx sets on a slot server. A user value for any option in a group drops the whole group.
 const USER_HEAP_OPTIONS: [&[&str]; 3] = [
     &["-Xmx"],
     &["-XX:MinHeapFreeRatio=", "-XX:MaxHeapFreeRatio="],
     &["-XX:G1PeriodicGCInterval="],
 ];
 
-/// Verb mask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VerbMask(u8);
 
 impl VerbMask {
-    /// All.
     pub const ALL: Self = Self(0b1111);
-    /// None.
     pub const NONE: Self = Self(0);
 
-    /// Contains.
     #[must_use]
     #[inline]
     pub fn contains(self, verb: &str) -> bool {
@@ -139,7 +129,6 @@ impl VerbMask {
             .fold(Self::NONE, |mask, verb| mask.with(verb))
     }
 
-    /// With.
     #[must_use]
     #[inline]
     pub fn with(self, verb: &str) -> Self {
@@ -150,24 +139,19 @@ impl VerbMask {
     }
 }
 
-/// Rc color.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BazelRcColor {
-    /// Configs.
     pub configs: Vec<(String, VerbMask)>,
-    /// Plain.
     pub plain: VerbMask,
 }
 
 impl BazelRcColor {
-    /// None.
     pub const NONE: Self = Self {
         configs: Vec::new(),
         plain: VerbMask::NONE,
     };
 
-    /// Chosen.
     #[must_use]
     #[inline]
     pub fn chosen(&self, argv: &[String]) -> bool {
@@ -232,49 +216,30 @@ impl BazelRcColor {
     }
 }
 
-/// Cache gc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CacheGc {
-    /// Contents.
     pub contents: bool,
-    /// Disk.
     pub disk: bool,
 }
 
-/// Rc policy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BazelRcPolicy {
-    /// Bazel disk cache.
     pub bazel_disk_cache: Option<PathBuf>,
-    /// Disk cache.
     pub disk_cache: Option<String>,
-    /// Gc.
     pub gc: CacheGc,
-    /// Gc idle delay secs.
     pub gc_idle_delay_secs: Option<u64>,
-    /// Local cpu.
     pub local_cpu: VerbMask,
-    /// Local memory.
     pub local_memory: VerbMask,
-    /// Profile dir.
     pub profile_dir: Option<PathBuf>,
-    /// Rc color.
     pub rc_color: BazelRcColor,
-    /// Lines of the bazelrc files dx reads.
     pub rc_lines: Vec<sections::Line>,
-    /// Read user rc.
     pub read_user_rc: bool,
-    /// Remote cache read only.
     pub remote_cache_read_only: bool,
-    /// Sandbox base dx adds, when no rc file sets one and `/dev/shm` has room.
     pub sandbox_base: Option<String>,
-    /// Slot heap args.
     pub slot_heap_args: Vec<String>,
-    /// Slot idle secs.
     pub slot_idle_secs: Option<u64>,
-    /// Persistent worker memory limit of the slot, in MiB.
     pub slot_worker_mb: Option<u64>,
 }
 
@@ -286,29 +251,23 @@ enum ShareSource {
     Live(u64, ShareFn),
 }
 
-/// Share token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShareToken(u64);
 
-/// Local share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LocalShare {
-    /// Cpus.
     pub cpus: u64,
-    /// Memory mb.
     pub memory_mb: u64,
 }
 
 impl LocalShare {
-    /// New.
     #[must_use]
     #[inline]
     pub const fn new(cpus: u64, memory_mb: u64) -> Self {
         Self { cpus, memory_mb }
     }
 
-    /// Parse.
     #[must_use]
     #[inline]
     pub fn parse(text: &str) -> Option<Self> {
@@ -317,7 +276,6 @@ impl LocalShare {
         let memory_mb = memory.strip_prefix("memory=")?.parse().ok()?;
         (cpus > 0 && memory_mb > 0).then_some(Self { cpus, memory_mb })
     }
-    /// To env.
     #[must_use]
     #[inline]
     pub fn to_env(&self) -> String {
@@ -326,12 +284,7 @@ impl LocalShare {
 }
 
 impl BazelRcPolicy {
-    /// Ensure profile dir.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn ensure_profile_dir(&self) -> Result<(), String> {
         let Some(dir) = self.profile_dir.as_ref() else {
             return Ok(());
@@ -344,7 +297,6 @@ impl BazelRcPolicy {
         })
     }
 
-    /// From env.
     #[must_use]
     #[inline]
     pub fn from_env(
@@ -355,7 +307,6 @@ impl BazelRcPolicy {
         Self::from_env_in(env_get, workspace, read_file, None)
     }
 
-    /// From env in.
     #[must_use]
     #[inline]
     pub fn from_env_in(
@@ -452,14 +403,12 @@ impl BazelRcPolicy {
             rc_lines: lines,
         }
     }
-    /// Hermetic.
     #[must_use]
     #[inline]
     pub fn hermetic() -> Self {
         HERMETIC.clone()
     }
 
-    /// Startup opts.
     #[must_use]
     #[inline]
     pub const fn startup_opts(&self) -> &'static [&'static str] {
@@ -470,7 +419,6 @@ impl BazelRcPolicy {
         }
     }
 
-    /// Verb options.
     #[must_use]
     #[inline]
     pub fn verb_options(
@@ -569,7 +517,6 @@ impl BazelRcPolicy {
     }
 }
 
-// Any rc line counts, config sections included: a flag on the command line would beat it.
 fn choose_sandbox_base(
     lines: &[sections::Line],
     linux: bool,
@@ -594,7 +541,6 @@ fn rc_resource_in_effect(options: &[String], resource: &str) -> bool {
     in_effect
 }
 
-/// Set share.
 #[inline]
 pub fn set_share(share: Option<LocalShare>) {
     if let Ok(mut current) = SHARE.write() {
@@ -602,7 +548,6 @@ pub fn set_share(share: Option<LocalShare>) {
     }
 }
 
-/// Clear share.
 #[inline]
 pub fn clear_share(share: &LocalShare) {
     if let Ok(mut current) = SHARE.write()
@@ -612,7 +557,6 @@ pub fn clear_share(share: &LocalShare) {
     }
 }
 
-/// Set share source.
 #[must_use]
 #[inline]
 pub fn set_share_source<Source>(source: Source) -> ShareToken
@@ -626,7 +570,6 @@ where
     ShareToken(token)
 }
 
-/// Clear share source.
 #[inline]
 pub fn clear_share_source(token: ShareToken) {
     if let Ok(mut current) = SHARE.write()
@@ -636,7 +579,6 @@ pub fn clear_share_source(token: ShareToken) {
     }
 }
 
-/// Share.
 #[must_use]
 #[inline]
 pub fn share() -> Option<LocalShare> {
@@ -683,19 +625,16 @@ fn sets_local_resource(token: &str, next: Option<&str>, resource: &str) -> bool 
         .is_some_and(|rest| rest.starts_with('='))
 }
 
-/// Configure.
 #[inline]
 pub fn configure(policy: BazelRcPolicy) {
     drop(CURRENT.set(policy));
 }
 
-/// Configure real.
 #[inline]
 pub fn configure_real(workspace: &Path) {
     configure_real_in(workspace, None);
 }
 
-/// Configure real in.
 #[inline]
 pub fn configure_real_in(workspace: &Path, lane: Option<slot_pool::Lane>) {
     configure(BazelRcPolicy::from_env_in(
@@ -706,7 +645,6 @@ pub fn configure_real_in(workspace: &Path, lane: Option<slot_pool::Lane>) {
     ));
 }
 
-/// Read file.
 #[must_use]
 #[inline]
 pub fn read_file(path: &Path) -> Option<String> {
@@ -736,21 +674,18 @@ fn report_unreadable(path: &Path, error: &Error) {
     }
 }
 
-/// Current.
 #[must_use]
 #[inline]
 pub fn current() -> &'static BazelRcPolicy {
     CURRENT.get().unwrap_or(&HERMETIC)
 }
 
-/// Build verb options.
 #[must_use]
 #[inline]
 pub fn build_verb_options(bazel_command: &str, user_options: &[String]) -> Vec<String> {
     current().verb_options(bazel_command, share().as_ref(), user_options)
 }
 
-/// User cache dir.
 #[must_use]
 #[inline]
 pub fn user_cache_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
@@ -767,7 +702,6 @@ pub fn user_cache_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBu
     )
 }
 
-/// Default disk cache.
 #[must_use]
 #[inline]
 pub fn default_disk_cache(cache: &Path) -> PathBuf {
@@ -791,7 +725,6 @@ pub(crate) fn system_rc(
     }
 }
 
-/// Repository caches.
 #[must_use]
 #[inline]
 pub fn repository_caches(
@@ -866,7 +799,6 @@ pub fn repository_caches(
     candidates
 }
 
-/// Downloader config.
 #[must_use]
 #[inline]
 pub fn downloader_config(
@@ -903,7 +835,6 @@ fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace:
     import_path(&expanded.to_string_lossy(), workspace)
 }
 
-/// The worker memory limit in MiB that the user sets for `command`, through rc sections that apply to it or `options`.
 fn worker_limit_mb(lines: &[sections::Line], command: &str, options: &[String]) -> Option<u64> {
     let effective = sections::effective_options(lines, command, options);
     let mut last = None;
@@ -917,7 +848,6 @@ fn worker_limit_mb(lines: &[sections::Line], command: &str, options: &[String]) 
     value.parse().ok()
 }
 
-/// The largest worker memory limit in MiB that the user sets for any build verb.
 #[must_use]
 #[inline]
 pub fn user_worker_limit_mb(
@@ -991,7 +921,6 @@ fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {
     least
 }
 
-/// Tokenize.
 #[must_use]
 #[inline]
 pub fn tokenize(line: &str) -> Vec<String> {

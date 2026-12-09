@@ -11,15 +11,11 @@ use crate::args;
 use crate::args::BuildMode;
 pub use crate::args::WorkflowVerb;
 
-/// Coverage combined report flag.
 pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
 
-/// Coverage sources group flag.
 pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
-/// Coverage all targets flag.
 pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
-/// Bench flags.
 pub const BENCH_FLAGS: [&str; 5] = [
     "--runs_per_test=1",
     "--nocache_test_results",
@@ -28,7 +24,6 @@ pub const BENCH_FLAGS: [&str; 5] = [
     "--test_env=DX_BENCH=1",
 ];
 
-/// Coverage sources aspect flag.
 #[must_use]
 #[inline]
 pub fn coverage_sources_aspect_flag() -> String {
@@ -50,7 +45,6 @@ const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     }
 }
 
-/// Workflow options.
 #[inline]
 pub fn workflow_options(
     verb: WorkflowVerb,
@@ -76,7 +70,6 @@ pub fn workflow_options(
     required
 }
 
-/// Workflow protected.
 #[must_use]
 #[inline]
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
@@ -118,12 +111,7 @@ pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     protected
 }
 
-/// Plan workflow.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_workflow(
     verb: WorkflowVerb,
     resolved: &ResolvedScope,

@@ -55,14 +55,10 @@ const GO_SDK_TAGS: [&str; 4] = ["download", "from_file", "host", "wrap"];
 
 const GO_SHADOW_TAG: &str = "ignore_shadowed_dependency_sdks";
 
-/// User patches.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct UserPatches {
-    /// Edits.
     pub edits: Vec<ModuleEdit>,
-    /// Notes.
     pub notes: Vec<String>,
-    /// Removals.
     pub removals: Vec<String>,
 }
 
@@ -79,17 +75,11 @@ fn refuse(detail: impl Display) -> AdoptError {
     }
 }
 
-/// Plan user patches.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_user_patches(root: &Path) -> Result<UserPatches, AdoptError> {
     plan_with(root, MODULES)
 }
 
-/// Without include.
 #[inline]
 #[must_use]
 pub fn without_include(text: &str) -> String {
@@ -103,11 +93,6 @@ pub fn without_include(text: &str) -> String {
     out
 }
 
-/// Apply.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError> {
     let mut wrote = Vec::new();
@@ -138,11 +123,6 @@ fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// Plan with.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_with<'src>(
     root: &Path,
@@ -307,7 +287,6 @@ pub fn plan_with<'src>(
     Ok(plan)
 }
 
-/// Consumer text.
 #[inline]
 #[must_use]
 pub fn consumer_text(text: &str) -> String {

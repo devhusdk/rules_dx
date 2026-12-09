@@ -24,17 +24,11 @@ use dx_plan::args::{Command, Invocation};
 
 pub(crate) use dx_exec_core::common::{operational, pre_exec};
 
-/// The adopt env type.
 pub struct AdoptEnv<'input> {
-    /// The err field.
     pub err: &'input mut dyn Write,
-    /// The out field.
     pub out: &'input mut dyn Write,
-    /// The query runner field.
     pub query_runner: Option<&'input dyn QueryRunner>,
-    /// The runner field.
     pub runner: &'input dyn dx_process::Runner,
-    /// The workspace field.
     pub workspace: &'input Path,
 }
 
@@ -67,7 +61,6 @@ const fn summaries_suppressed(invocation: &Invocation) -> bool {
 }
 
 #[must_use]
-/// Execute adoption.
 #[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     let AdoptEnv {

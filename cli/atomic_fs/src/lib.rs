@@ -1,4 +1,3 @@
-//! Atomic file writes, locks, leases and managed links.
 #![cfg_attr(
     test,
     expect(
@@ -7,13 +6,9 @@
     )
 )]
 
-/// Commit.
 pub mod commit;
-/// Lease.
 pub mod lease;
-/// Managed.
 pub mod managed;
-/// Path io.
 pub mod path_io;
 
 use core::time::Duration;
@@ -42,7 +37,6 @@ const STAGING_NAME_MAX: usize = 200;
 
 const STALE_STAGING_AGE: Duration = Duration::from_hours(1);
 
-/// Lock poll.
 pub const LOCK_POLL: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
@@ -51,7 +45,6 @@ pub(crate) enum Durability {
     Unsynced,
 }
 
-/// Staged file.
 #[derive(Debug)]
 pub struct StagedFile {
     dest: PathBuf,
@@ -59,31 +52,16 @@ pub struct StagedFile {
 }
 
 impl StagedFile {
-    /// Commit.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn commit(self) -> io::Result<()> {
         persist(self.staging, &self.dest, Durability::Synced)
     }
 
-    /// Commit as.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn commit_as(self, dest: &Path) -> io::Result<()> {
         persist(self.staging, dest, Durability::Synced)
     }
 
-    /// Create.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn create(dest: &Path) -> io::Result<Self> {
         let staging = staging_for(dest)?;
@@ -100,13 +78,11 @@ impl StagedFile {
         })
     }
 
-    /// File mut.
     #[inline]
     pub fn file_mut(&mut self) -> &mut File {
         self.staging.as_file_mut()
     }
 
-    /// Path.
     #[inline]
     #[must_use]
     pub fn path(&self) -> &Path {
@@ -154,7 +130,6 @@ fn sibling_dir(path: &Path) -> PathBuf {
     }
 }
 
-/// Is staging sibling.
 #[inline]
 #[must_use]
 pub fn is_staging_sibling(target: &Path, candidate: &Path) -> bool {
@@ -170,7 +145,6 @@ pub fn is_staging_sibling(target: &Path, candidate: &Path) -> bool {
         && name.ends_with(STAGING_SUFFIX)
 }
 
-/// Discard file.
 #[inline]
 pub fn discard_file<Target>(target: Target)
 where
@@ -180,7 +154,6 @@ where
     log_discard_error(path, fs::remove_file(path));
 }
 
-/// Discard dir.
 #[inline]
 pub fn discard_dir<Target>(target: Target)
 where
@@ -190,7 +163,6 @@ where
     log_discard_error(path, fs::remove_dir_all(path));
 }
 
-/// Write hint.
 #[inline]
 pub fn write_hint<Target, Content>(target: Target, content: Content)
 where
@@ -211,7 +183,6 @@ fn log_discard_error(path: &Path, result: io::Result<()>) {
     }
 }
 
-/// Remove stale staging.
 #[inline]
 pub fn remove_stale_staging(target: &Path) {
     let parent = sibling_dir(target);
@@ -234,21 +205,11 @@ pub fn remove_stale_staging(target: &Path) {
     }
 }
 
-/// Write atomic.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Synced)
 }
 
-/// Write scratch.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn write_scratch(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Unsynced)
@@ -364,22 +325,12 @@ pub(crate) fn persist_copy(
     persist(staging, dest, durability)
 }
 
-/// Copy atomic.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn copy_atomic(src: &Path, dest: &Path) -> io::Result<()> {
     let source = open_source(src)?;
     persist_copy(source, staging_for(dest)?, dest, Durability::Synced)
 }
 
-/// Copy scratch.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn copy_scratch(src: &Path, dest: &Path) -> io::Result<()> {
     let source = open_source(src)?;
@@ -397,11 +348,6 @@ fn long_path(path: &Path) -> io::Result<PathBuf> {
     Ok(path.to_owned())
 }
 
-/// Lock exclusive.
-///
-/// # Errors
-///
-/// Returns an error when the lock stays busy past the timeout.
 #[inline]
 pub fn lock_exclusive(file: &File, timeout: Duration) -> Result<(), fs::TryLockError> {
     lock_exclusive_waiting(file, timeout, &mut || {})

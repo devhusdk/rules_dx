@@ -3,12 +3,9 @@ use dx_adopt::DEFAULT_BRANCH_CANDIDATES;
 use dx_process_core::capture;
 use std::path::Path;
 
-/// Plan error.
 #[derive(Debug)]
 pub enum PlanError {
-    /// Git.
     Git(String),
-    /// Resolve.
     Resolve(ResolveError),
 }
 
@@ -59,12 +56,7 @@ fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
     Ok(affected_config(workspace)?.base)
 }
 
-/// Whole repo tests.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn whole_repo_tests(workspace: &Path) -> Result<Option<String>, PlanError> {
     Ok(affected_config(workspace)?.whole_repo_tests)
 }
@@ -131,12 +123,7 @@ fn default_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, 
     )))
 }
 
-/// Since base.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn since_base(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -152,12 +139,7 @@ pub fn since_base(
     .ok_or_else(|| PlanError::Git(format!("--since {rev:?} does not name a commit")))
 }
 
-/// Affected base.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn affected_base(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -167,12 +149,7 @@ pub fn affected_base(
     named_base(workspace, runner, requested).map(|(_, base)| base)
 }
 
-/// Named base.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn named_base(
     workspace: &Path,
     runner: &dyn QueryRunner,

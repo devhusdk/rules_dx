@@ -1,5 +1,3 @@
-//! The exec deploy crate.
-
 use dx_exec_core::common::{
     AppExit, CODE_DEPLOY_NEEDS_HUMAN, Env, Failure, app_signalled_line, pre_exec, report_failure,
     resolve_failed, run_bazel, run_bazel_app,
@@ -116,7 +114,6 @@ fn run_deploy_app(
     }
 }
 
-/// Implements execute deploy.
 #[inline]
 #[must_use]
 pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {

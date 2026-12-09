@@ -5,12 +5,7 @@ use dx_config::conventions::pattern_covers;
 use super::{ResolveError, ResolvedScope, quote_set, rule_graph::is_pattern};
 use core::mem;
 
-/// Load.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn load(workspace: &Path) -> Result<Vec<String>, ResolveError> {
     match dx_config::load(workspace) {
         Ok(config) => Ok(config
@@ -22,14 +17,12 @@ pub fn load(workspace: &Path) -> Result<Vec<String>, ResolveError> {
     }
 }
 
-/// Covered.
 #[must_use]
 #[inline]
 pub fn covered(exclude: &[String], label: &str) -> bool {
     exclude.iter().any(|pattern| pattern_covers(pattern, label))
 }
 
-/// Within.
 #[must_use]
 #[inline]
 pub fn within(labels: &[String], scope: &[String]) -> Vec<String> {
@@ -52,12 +45,7 @@ pub fn within(labels: &[String], scope: &[String]) -> Vec<String> {
     kept
 }
 
-/// Apply.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn apply(
     mut resolved: ResolvedScope,
     exclude: &[String],
@@ -103,7 +91,6 @@ pub fn apply(
     Ok(resolved)
 }
 
-/// Bazel labels.
 #[must_use]
 #[inline]
 pub fn bazel_labels(resolved: &ResolvedScope) -> Vec<String> {
@@ -123,7 +110,6 @@ pub fn bazel_labels(resolved: &ResolvedScope) -> Vec<String> {
     labels
 }
 
-/// Query set.
 #[must_use]
 #[inline]
 pub fn query_set(resolved: &ResolvedScope) -> String {
@@ -146,7 +132,6 @@ pub fn query_set(resolved: &ResolvedScope) -> String {
     expression
 }
 
-/// Query sets for the wildcard targets (minus exclusions) and for the named labels.
 #[must_use]
 #[inline]
 pub fn query_wildcards_and_named(resolved: &ResolvedScope) -> (Option<String>, Option<String>) {
@@ -172,7 +157,6 @@ pub fn query_wildcards_and_named(resolved: &ResolvedScope) -> (Option<String>, O
     (wildcards, named_set)
 }
 
-/// Test support query.
 #[must_use]
 #[inline]
 pub fn test_support_query(resolved: &ResolvedScope) -> Option<String> {

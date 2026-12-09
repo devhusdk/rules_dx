@@ -14,7 +14,6 @@ static UNLINK_ON_STOP: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
 
 pub(crate) type InfoHandler = extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void);
 
-/// The `Blocked` struct.
 pub struct Blocked {
     previous: libc::sigset_t,
 }
@@ -27,7 +26,6 @@ impl fmt::Debug for Blocked {
 }
 
 impl Blocked {
-    /// The `new` function.
     #[must_use = "the signals are unblocked again when the guard drops"]
     #[inline]
     pub fn new(signals: &[i32]) -> Self {
@@ -56,7 +54,6 @@ pub(crate) enum Handler {
     Plain(extern "C" fn(libc::c_int)),
 }
 
-/// The `allow_background_tty_writes` function.
 #[inline]
 pub fn allow_background_tty_writes() {
     let set = set_of(&[libc::SIGTTOU]);
@@ -65,7 +62,6 @@ pub fn allow_background_tty_writes() {
         unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, ptr::null_mut()) };
 }
 
-/// The `blocked` function.
 #[must_use]
 #[inline]
 pub fn blocked(signo: i32) -> bool {
@@ -75,7 +71,6 @@ pub fn blocked(signo: i32) -> bool {
     member(current, signo)
 }
 
-/// The `pending` function.
 #[inline]
 pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
     let mut set = empty_set();
@@ -91,9 +86,6 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
 /// # Safety
 ///
 /// `handler` must only call async-signal-safe functions.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     // SAFETY: sigaction is plain C data for which all-zero is valid.
@@ -115,10 +107,6 @@ pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
 }
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
-/// The `raise_default` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn raise_default(signo: i32) -> io::Result<()> {
     // SAFETY: SIG_DFL installs no handler code.
@@ -129,10 +117,6 @@ pub fn raise_default(signo: i32) -> io::Result<()> {
     check(unsafe { libc::raise(signo) })
 }
 
-/// The `ignore` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn ignore(signo: i32) -> io::Result<()> {
     // SAFETY: SIG_IGN installs no handler code.
@@ -152,10 +136,6 @@ extern "C" fn unlink_and_exit(signo: i32) {
     unsafe { libc::_exit(128i32.saturating_add(signo)) }
 }
 
-/// The `unlink_on_stop` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
     let c_path = CString::new(path.as_os_str().as_bytes()).map_err(|error| {
@@ -180,14 +160,12 @@ pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The `hold_stop` function.
 #[must_use = "the stop signals are released again when the guard drops"]
 #[inline]
 pub fn hold_stop() -> Blocked {
     Blocked::new(&[libc::SIGINT, libc::SIGTERM])
 }
 
-/// The `keep_on_stop` function.
 #[inline]
 pub fn keep_on_stop() {
     UNLINK_ON_STOP.store(ptr::null_mut(), Ordering::SeqCst);

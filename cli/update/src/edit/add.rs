@@ -10,49 +10,27 @@ use dx_module_bazel::ModuleFile;
 const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pin it with `dx update github-actions:<owner/repo> <tag-or-sha>`";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Add request.
 pub struct AddRequest {
-    /// The `raw_version` field.
     pub raw_version: String,
-    /// The selector field.
     pub selector: String,
-    /// The target field.
     pub target: DepTarget,
-    /// The version field.
     pub version: WidenVersion,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// Add error.
 pub enum AddError {
     #[error(
         "{selector} is already declared in {manifest}; use `dx update {selector} <version>` to change its version (nothing added)"
     )]
-    /// The Declared variant.
-    Declared {
-        /// The manifest field.
-        manifest: String,
-        /// The selector field.
-        selector: String,
-    },
+    Declared { manifest: String, selector: String },
     #[error("unsupported manifest shape in {manifest}: {reason} (nothing added)")]
-    /// The `UnsupportedManifest` variant.
-    UnsupportedManifest {
-        /// The manifest field.
-        manifest: String,
-        /// The reason field.
-        reason: String,
-    },
+    UnsupportedManifest { manifest: String, reason: String },
     #[error("add does not support {selector:?}: {hint}")]
-    /// The `UnsupportedSet` variant.
     UnsupportedSet {
-        /// The hint field.
         hint: &'static str,
-        /// The selector field.
         selector: String,
     },
     #[error(transparent)]
-    /// The Update variant.
     Update(EditError),
 }
 
@@ -80,7 +58,6 @@ impl From<EditError> for AddError {
 
 impl AddRequest {
     #[must_use]
-    /// As request.
     #[inline]
     pub fn as_request(&self) -> UpdateRequest {
         UpdateRequest::for_target(
@@ -105,7 +82,6 @@ impl AddRequest {
     }
 
     #[must_use]
-    /// From request.
     #[inline]
     pub fn from_request(request: &UpdateRequest) -> Self {
         Self {
@@ -200,24 +176,17 @@ impl AddRequest {
     }
 
     #[must_use]
-    /// Needs update refresh.
     #[inline]
     pub fn needs_update_refresh(&self) -> bool {
         self.target.needs_update_refresh()
     }
 
     #[must_use]
-    /// Package.
     #[inline]
     pub fn package(&self) -> &str {
         &self.target.package
     }
 
-    /// Plan insert.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn plan_insert(&self, content: &str) -> Result<String, AddError> {
         match self.as_request().plan_edit(content) {
@@ -244,21 +213,18 @@ impl AddRequest {
     }
 
     #[must_use]
-    /// Refresh selector.
     #[inline]
     pub fn refresh_selector(&self) -> String {
         self.target.refresh_selector()
     }
 
     #[must_use]
-    /// Set.
     #[inline]
     pub const fn set(&self) -> UpdateSet {
         self.target.set
     }
 
     #[must_use]
-    /// Target manifest.
     #[inline]
     pub fn target_manifest(&self) -> &str {
         self.target.target_manifest()

@@ -17,12 +17,7 @@ use std::fs;
 #[path = "advisory_live_tests.rs"]
 mod tests;
 
-/// Load advisories.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn load_advisories(
     workspace: &Path,
     key: &str,
@@ -82,7 +77,6 @@ fn yanked_urls(missing: &[&String], pypi: bool, base: Option<&str>) -> Result<Ve
         .collect()
 }
 
-/// Loads yanked releases for the locked packages.
 pub(super) fn load_yanked(
     workspace: &Path,
     key: &str,

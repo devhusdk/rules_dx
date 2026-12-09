@@ -5,40 +5,24 @@ use serde_json::Value;
 const MAX_RELATED: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The action diagnostic type.
 pub struct ActionDiagnostic {
-    /// The code field.
     pub code: Option<String>,
-    /// The column field.
     pub column: Option<u64>,
-    /// The file field.
     pub file: Option<String>,
-    /// The line field.
     pub line: Option<u64>,
-    /// The message field.
     pub message: String,
-    /// The related field.
     pub related: Vec<ActionRelated>,
-    /// The severity field.
     pub severity: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The action related type.
 pub struct ActionRelated {
-    /// The applicability field.
     pub applicability: Option<String>,
-    /// The column field.
     pub column: Option<u64>,
-    /// The file field.
     pub file: Option<String>,
-    /// The line field.
     pub line: Option<u64>,
-    /// The message field.
     pub message: String,
-    /// The replacement field.
     pub replacement: Option<String>,
-    /// The role field.
     pub role: &'static str,
 }
 
@@ -165,7 +149,6 @@ fn collect_related(diagnostic: &Message) -> Vec<ActionRelated> {
     out
 }
 
-/// Parse.
 #[inline]
 pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
     let text = String::from_utf8_lossy(stderr);

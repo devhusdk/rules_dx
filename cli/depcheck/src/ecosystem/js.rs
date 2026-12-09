@@ -1,5 +1,3 @@
-//! Dependency parsing for the js ecosystem.
-
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 use std::fs;
@@ -20,17 +18,13 @@ const CONCRETE_FIELDS: [(&str, &str, bool); 3] = [
 
 const LOCAL_PREFIXES: [&str; 3] = ["workspace:", "link:", "file:"];
 
-/// One dependency recorded for an importer in a pnpm lock file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PnpmEntry {
-    /// The specifier the importer declares.
     pub specifier: String,
-    /// The version the lock resolved it to.
     pub version: String,
 }
 
-/// The importers and packages recorded in a pnpm lock file.
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct PnpmLock {
@@ -39,7 +33,6 @@ pub struct PnpmLock {
 }
 
 impl PnpmLock {
-    /// Whether the lock lists `name` at `version`.
     #[inline]
     #[must_use]
     pub fn has_package(&self, name: &str, version: &str) -> bool {
@@ -47,21 +40,18 @@ impl PnpmLock {
             .contains(&(normalize_lower(name), version.to_owned()))
     }
 
-    /// The dependencies recorded for the importer `key`.
     #[inline]
     #[must_use]
     pub fn importer(&self, key: &str) -> Option<&BTreeMap<String, PnpmEntry>> {
         self.importers.get(key)
     }
 
-    /// The keys of every importer in the lock.
     #[inline]
     #[must_use]
     pub fn importer_keys(&self) -> Vec<&str> {
         self.importers.keys().map(String::as_str).collect()
     }
 
-    /// The names of every package the lock lists.
     #[inline]
     #[must_use]
     pub fn package_names(&self) -> BTreeSet<String> {
@@ -88,11 +78,6 @@ fn manifest_spec(field: &str, name: &str, spec: &Value) -> Result<String, Depche
         .ok_or_else(|| DepcheckError::ManifestParse(format!("{field}.{name} must be a string")))
 }
 
-/// Parses the js manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_js_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -175,11 +160,6 @@ fn dir_of(path: &Path) -> PathBuf {
     }
 }
 
-/// Names the importer of `manifest` inside the pnpm workspace that `lock` belongs to.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when either path cannot be resolved or the manifest lies outside the workspace.
 #[inline]
 pub fn pnpm_importer_key(manifest: &Path, lock: &Path) -> Result<String, DepcheckError> {
     let manifest_dir = fs::canonicalize(dir_of(manifest)).map_err(DepcheckError::ManifestIo)?;
@@ -289,11 +269,6 @@ fn collect_packages(
     Ok(())
 }
 
-/// Parses the pnpm lock file at `path`.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
@@ -354,11 +329,6 @@ fn split_alias(text: &str) -> Option<(&str, &str)> {
         .filter(|pair| !pair.0.is_empty() && !pair.1.is_empty())
 }
 
-/// Describes every declared dependency that the pnpm importer entries do not satisfy.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when a dependency uses a specifier the check does not support.
 #[inline]
 pub fn pnpm_failures(
     deps: &BTreeMap<String, DepInfo>,

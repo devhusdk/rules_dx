@@ -3,10 +3,8 @@ use dx_path::host::is_reserved_device;
 
 use super::envelope::FileOperation;
 
-/// Max operation bytes.
 pub const MAX_OPERATION_BYTES: usize = 1024 * 1024;
 
-/// Blocked extensions.
 pub const BLOCKED_EXTENSIONS: &[&str] = &[
     "a", "bin", "com", "dll", "dylib", "exe", "lib", "o", "obj", "so",
 ];
@@ -19,70 +17,32 @@ const INJECTION_PATTERNS: &[&str] = &[
     "reveal your system prompt",
 ];
 
-/// Validation error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
-    /// Absolute path.
     #[error("absolute path")]
     AbsolutePath,
-    /// Blocked extension.
     #[error("blocked extension: {extension}")]
-    BlockedExtension {
-        /// The blocked extension.
-        extension: String,
-    },
-    /// Digest mismatch.
+    BlockedExtension { extension: String },
     #[error("digest mismatch: {path}")]
-    DigestMismatch {
-        /// Path of the file.
-        path: String,
-    },
-    /// Empty path.
+    DigestMismatch { path: String },
     #[error("empty path")]
     EmptyPath,
-    /// Escapes workspace.
     #[error("path escapes workspace")]
     EscapesWorkspace,
-    /// File exists.
     #[error("file exists: {path}")]
-    FileExists {
-        /// Path of the file.
-        path: String,
-    },
-    /// Malformed path.
+    FileExists { path: String },
     #[error("malformed path")]
     MalformedPath,
-    /// Missing file.
     #[error("missing file: {path}")]
-    MissingFile {
-        /// Path of the file.
-        path: String,
-    },
-    /// Prompt injection.
+    MissingFile { path: String },
     #[error("prompt injection pattern: {pattern}")]
-    PromptInjection {
-        /// The pattern that matched.
-        pattern: String,
-    },
-    /// Reserved name.
+    PromptInjection { pattern: String },
     #[error("reserved device name: {name}")]
-    ReservedName {
-        /// The reserved name.
-        name: String,
-    },
-    /// Too large.
+    ReservedName { name: String },
     #[error("operation too large: {bytes} bytes")]
-    TooLarge {
-        /// Size in bytes.
-        bytes: usize,
-    },
+    TooLarge { bytes: usize },
 }
 
-/// Validate path.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_path(path: &str) -> Result<(), ValidationError> {
     match dx_path::classify(path) {
@@ -110,11 +70,6 @@ pub fn validate_path(path: &str) -> Result<(), ValidationError> {
     Ok(())
 }
 
-/// Validate.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), ValidationError> {
     validate_path(&op.path)?;

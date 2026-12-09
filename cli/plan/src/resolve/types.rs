@@ -161,50 +161,32 @@ const EXCERPT_BYTES: usize = 4096;
 
 pub(crate) const KEEP_GOING_PARTIAL: i32 = 3;
 
-/// Query result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryResult {
-    /// Code.
     pub code: Option<i32>,
-    /// Stderr.
     pub stderr: Vec<u8>,
-    /// Stdout.
     pub stdout: Vec<u8>,
 }
 
-/// Query runner.
 pub trait QueryRunner {
-    /// Fetch registry file.
     #[inline]
     fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
         None
     }
 
-    /// Free disk bytes.
     #[inline]
     fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
         None
     }
 
-    /// Run info.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.run_query(argv, cwd)
     }
-    /// Run query.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 }
 
 // LCOV_EXCL_START - reason: test guard, issue: 1055
-/// Never query.
 #[cfg(test)]
 pub struct NeverQuery;
 
@@ -221,180 +203,101 @@ impl QueryRunner for NeverQuery {
 }
 // LCOV_EXCL_STOP - reason: end test guard, issue: 1055
 
-/// Resolved scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedScope {
-    /// Excluded.
     pub excluded: Vec<String>,
-    /// Kept.
     pub kept: Vec<String>,
-    /// Scope.
     pub scope: Scope,
-    /// Targets.
     pub targets: Vec<String>,
 }
 
-/// Resolve error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
     #[error(
         "every target in {scopes} is excluded by dx.toml [scope] exclude: name a label explicitly to run it anyway",
         scopes = scopes.join(" ")
     )]
-    /// All excluded.
-    AllExcluded {
-        /// Scopes.
-        scopes: Vec<String>,
-    },
+    AllExcluded { scopes: Vec<String> },
     #[error(
         "multiple executable targets own the scope ({candidates}): pass one explicit runnable label",
         candidates = candidates.join(" ")
     )]
-    /// Ambiguous runnable.
-    AmbiguousRunnable {
-        /// Candidates.
-        candidates: Vec<String>,
-    },
-    /// Choose runnable.
+    AmbiguousRunnable { candidates: Vec<String> },
     #[error("pass one of: {list}", list = list_with_more(candidates, *total))]
     ChooseRunnable {
-        /// Candidates.
         candidates: Vec<String>,
-        /// Total.
         total: usize,
     },
-    /// Config.
     #[error("invalid dx.toml: {message}")]
-    Config {
-        /// Message.
-        message: String,
-    },
+    Config { message: String },
     #[error(
         "dx deploy needs exactly one label, got {count}: pass a deploy label such as //deploy:production"
     )]
-    /// Deploy count.
-    DeployCount {
-        /// Count.
-        count: usize,
-    },
+    DeployCount { count: usize },
     #[error(
         "unsupported deploy scope {scope:?}: pass exactly one deploy label such as //deploy:production (patterns like //..., files, and directories are not deployable)"
     )]
-    /// Deploy scope.
-    DeployScope {
-        /// Scope.
-        scope: String,
-    },
-    /// Empty scope.
+    DeployScope { scope: String },
     #[error("empty scope: pass a label, pattern, file, or directory")]
     EmptyScope,
     #[error(
         "unsupported scope {scope:?}: workflow commands accept main-workspace labels, patterns, files, and directories only"
     )]
-    /// External scope.
-    ExternalScope {
-        /// Scope.
-        scope: String,
-    },
+    ExternalScope { scope: String },
     #[error(
         "no Bazel target owns {files}: add the files to a target srcs list or pass explicit target labels (queried as {labels})",
         files = files.join(" "),
         labels = labels.join(" ")
     )]
-    /// No owner.
     NoOwner {
-        /// Files.
         files: Vec<String>,
-        /// Labels.
         labels: Vec<String>,
     },
     #[error(
         "no executable target owns {scopes}: add an executable rule owning the file or pass an explicit runnable label",
         scopes = scopes.join(" ")
     )]
-    /// No runnable.
-    NoRunnable {
-        /// Scopes.
-        scopes: Vec<String>,
-    },
+    NoRunnable { scopes: Vec<String> },
     #[error(
         "no targets found for {scope:?}: no BUILD file exists under that package path{hint}",
         hint = did_you_mean(suggestions),
     )]
-    /// No targets.
     NoTargets {
-        /// Scope.
         scope: String,
-        /// Suggestions.
         suggestions: Vec<String>,
     },
     #[error(
         "no test depends on {owners}: pass an explicit test label or pattern such as //pkg/...",
         owners = owners.join(" ")
     )]
-    /// No tests.
-    NoTests {
-        /// Owners.
-        owners: Vec<String>,
-    },
+    NoTests { owners: Vec<String> },
     #[error(
         "not a package {scope:?}: no enclosing Bazel package holds the file; add a BUILD file for its directory or pass an explicit target label"
     )]
-    /// Not apackage.
-    NotAPackage {
-        /// Scope.
-        scope: String,
-    },
+    NotAPackage { scope: String },
     #[error(
         "not_deployable {label}: target provides no DeployInfo and is not executable; pass a deployment target or an executable"
     )]
-    /// Not deployable.
-    NotDeployable {
-        /// Label.
-        label: String,
-    },
-    /// Not file or dir.
+    NotDeployable { label: String },
     #[error("unsupported path {scope:?}: scope paths must be regular files or directories")]
-    NotFileOrDir {
-        /// Scope.
-        scope: String,
-    },
-    /// Outside workspace.
+    NotFileOrDir { scope: String },
     #[error("unsupported scope {scope:?}: pass a workspace-relative path without .. escapes")]
-    OutsideWorkspace {
-        /// Scope.
-        scope: String,
-    },
-    /// Path not found.
+    OutsideWorkspace { scope: String },
     #[error("unknown path {scope:?}: no such file or directory under the workspace")]
-    PathNotFound {
-        /// Scope.
-        scope: String,
-    },
-    /// Query failed.
+    PathNotFound { scope: String },
     #[error("query {label} failed: {failure}")]
     QueryFailed {
-        /// Label.
         label: String,
-        /// Failure.
         failure: QueryFailure,
     },
     #[error(
         "unsupported scope {scope:?}: package-relative labels resolve against the current directory; spell the workspace label starting with //"
     )]
-    /// Relative label.
-    RelativeLabel {
-        /// Scope.
-        scope: String,
-    },
+    RelativeLabel { scope: String },
     #[error(
         "unsupported path {scope:?}: filenames with control characters cannot resolve through Bazel query"
     )]
-    /// Unsupported name.
-    UnsupportedName {
-        /// Scope.
-        scope: String,
-    },
+    UnsupportedName { scope: String },
 }
 
 impl From<ResolveError> for dx_error::DxError {
@@ -430,47 +333,26 @@ impl From<ResolveError> for dx_error::DxError {
     }
 }
 
-/// Query failure.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QueryFailure {
-    /// Disk full.
     #[error("{}", disk::full_message(*.status, .path, *.free))]
     DiskFull {
-        /// Status.
         status: i32,
-        /// Path.
         path: PathBuf,
-        /// Free.
         free: u64,
-        /// Excerpt.
         excerpt: Option<dx_output::Excerpt>,
     },
-    /// Exit.
     #[error("{}", exit_text(*.status, .excerpt.as_ref()))]
     Exit {
-        /// Status.
         status: Option<i32>,
-        /// Excerpt.
         excerpt: Option<dx_output::Excerpt>,
     },
-    /// Launch.
     #[error("could not launch Bazel: {detail}")]
-    Launch {
-        /// Detail.
-        detail: String,
-    },
-    /// Output.
+    Launch { detail: String },
     #[error("{detail}")]
-    Output {
-        /// Detail.
-        detail: String,
-    },
-    /// Prepare.
+    Output { detail: String },
     #[error("{detail}")]
-    Prepare {
-        /// Detail.
-        detail: String,
-    },
+    Prepare { detail: String },
 }
 
 impl QueryFailure {
@@ -481,7 +363,6 @@ impl QueryFailure {
         }
     }
 
-    /// Launch.
     #[must_use]
     #[inline]
     pub fn launch(error: &io::Error) -> Self {
@@ -537,7 +418,6 @@ impl ResolveError {
             None => failure,
         }
     }
-    /// Query.
     #[must_use]
     #[inline]
     pub fn query(label: &str, failure: QueryFailure) -> Self {
@@ -547,12 +427,7 @@ impl ResolveError {
         }
     }
 
-    /// Run.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn run(
         runner: &dyn QueryRunner,
         argv: &[String],

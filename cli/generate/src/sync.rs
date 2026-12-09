@@ -23,46 +23,28 @@ const KEPT: [&str; 1] = ["local"];
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// The `Mode` enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// The `Fast` variant.
     Fast,
-    /// The `Full` variant.
     Full,
 }
 
-/// The `SyncReport` struct.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SyncReport {
-    /// The `deleted` field.
     pub deleted: Vec<String>,
-    /// The `detected` field.
     pub detected: bool,
-    /// The `warnings` field.
     pub warnings: Vec<String>,
-    /// The `written` field.
     pub written: Vec<String>,
 }
 
-/// The `SyncError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
-    /// The `Generate` variant.
     #[error(transparent)]
     Generate(#[from] GenerateError),
-    /// The `Io` variant.
     #[error("{}: {source}", path.display())]
-    Io {
-        /// Path concerned.
-        path: PathBuf,
-        /// Underlying error.
-        source: io::Error,
-    },
-    /// The `Load` variant.
+    Io { path: PathBuf, source: io::Error },
     #[error("dx.toml: {0}")]
     Load(#[from] LoadProblem),
-    /// The `Unchanged` variant.
     #[error("{0}")]
     Unchanged(String),
 }
@@ -174,10 +156,6 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
     move |source| SyncError::Io { path, source }
 }
 
-/// The `sync` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn sync(
     root: &Path,
@@ -248,10 +226,6 @@ fn record(root: &Path, text: &str) -> Result<(), SyncError> {
     dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(io_error(&path))
 }
 
-/// The `plan` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan(
     root: &Path,

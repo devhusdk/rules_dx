@@ -1,6 +1,3 @@
-//! The crate.
-
-/// The `cli` module.
 pub mod cli;
 
 #[cfg(test)]
@@ -16,72 +13,34 @@ use std::path::{Path, PathBuf};
 
 use std::process::Command;
 
-/// The `RESOLVE_CODE` constant.
 pub const RESOLVE_CODE: &str = "tool_resolve_failed";
 
 const MAX_DETAIL_CHARS: usize = 400;
 
 const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
-/// The `ResolveError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum ResolveError {
-    /// The `CqueryFailed` variant.
     #[error("{RESOLVE_CODE}: cquery for {label} failed: {detail}")]
-    CqueryFailed {
-        /// Bazel label concerned.
-        label: String,
-        /// Details of the failure.
-        detail: String,
-    },
-    /// The `EnvWrite` variant.
+    CqueryFailed { label: String, detail: String },
     #[error("{RESOLVE_CODE}: could not append {var} to {path}: {detail}")]
     EnvWrite {
-        /// The `var` field.
         var: String,
-        /// The `path` field.
         path: String,
-        /// The `detail` field.
         detail: String,
     },
-    /// The `InfoFailed` variant.
     #[error("{RESOLVE_CODE}: bazel info {key} failed: {detail}")]
-    InfoFailed {
-        /// Name of the key.
-        key: String,
-        /// Details of the failure.
-        detail: String,
-    },
-    /// The `MissingArtifact` variant.
+    InfoFailed { key: String, detail: String },
     #[error("{RESOLVE_CODE}: resolved {path} for {label}, but no file is there")]
-    MissingArtifact {
-        /// Bazel label concerned.
-        label: String,
-        /// Path concerned.
-        path: String,
-    },
-    /// The `MissingOutput` variant.
+    MissingArtifact { label: String, path: String },
     #[error(
         "{RESOLVE_CODE}: resolved {path} for {label}, but no file is there; build {label} first"
     )]
-    MissingOutput {
-        /// Bazel label concerned.
-        label: String,
-        /// Path concerned.
-        path: String,
-    },
-    /// The `NoArtifact` variant.
+    MissingOutput { label: String, path: String },
     #[error("{RESOLVE_CODE}: cquery for {label} produced no artifact path")]
-    NoArtifact {
-        /// Bazel label concerned.
-        label: String,
-    },
-    /// The `Usage` variant.
+    NoArtifact { label: String },
     #[error("{RESOLVE_CODE}: {detail}")]
-    Usage {
-        /// Details of the failure.
-        detail: String,
-    },
+    Usage { detail: String },
 }
 
 impl From<ResolveError> for dx_error::DxError {
@@ -100,31 +59,15 @@ impl From<ResolveError> for dx_error::DxError {
     }
 }
 
-/// The `Bazel` trait.
 pub trait Bazel {
-    /// The `cquery_files` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError>;
-    /// The `execution_root` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<String, ResolveError>;
-    /// The `output_base` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     fn output_base(&self) -> Result<String, ResolveError>;
 }
 
-/// The `CommandBazel` struct.
 #[derive(Debug)]
 pub struct CommandBazel {
-    /// The `bin` field.
     pub bin: PathBuf,
-    /// The `dir` field.
     pub dir: PathBuf,
 }
 
@@ -208,7 +151,6 @@ fn run_detail(bin: &Path, error: &RunError) -> String {
     }
 }
 
-/// The `context_dir` function.
 #[inline]
 pub fn context_dir(
     explicit: Option<&Path>,
@@ -224,7 +166,6 @@ pub fn context_dir(
     }
 }
 
-/// The `first_line` function.
 #[inline]
 pub fn first_line(stderr: &[u8]) -> Option<String> {
     String::from_utf8_lossy(stderr)
@@ -234,7 +175,6 @@ pub fn first_line(stderr: &[u8]) -> Option<String> {
         .map(|line| line.chars().take(MAX_DETAIL_CHARS).collect())
 }
 
-/// The `exit_detail` function.
 #[must_use]
 #[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
@@ -245,7 +185,6 @@ pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     }
 }
 
-/// The `is_var_name` function.
 #[must_use]
 #[inline]
 pub fn is_var_name(name: &str) -> bool {
@@ -257,10 +196,6 @@ pub fn is_var_name(name: &str) -> bool {
     chars.all(|char| char == '_' || char.is_ascii_alphanumeric())
 }
 
-/// The `validate_var` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_var(var: &str) -> Result<(), ResolveError> {
     if is_var_name(var) {
@@ -272,10 +207,6 @@ pub fn validate_var(var: &str) -> Result<(), ResolveError> {
     }
 }
 
-/// The `validate_label` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_label(label: &str) -> Result<(), ResolveError> {
     if label.is_empty()
@@ -291,10 +222,6 @@ pub fn validate_label(label: &str) -> Result<(), ResolveError> {
     Ok(())
 }
 
-/// The `select_artifact` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn select_artifact(cquery_stdout: &str, label: &str) -> Result<String, ResolveError> {
     cquery_stdout
@@ -307,7 +234,6 @@ pub fn select_artifact(cquery_stdout: &str, label: &str) -> Result<String, Resol
         })
 }
 
-/// The `join_under` function.
 #[must_use]
 #[inline]
 pub fn join_under(root: &str, rel: &str) -> PathBuf {
@@ -321,10 +247,6 @@ fn stays_under_root(rel: &str) -> bool {
         && rel.split(['/', '\\']).all(|part| part != "..")
 }
 
-/// The `env_line` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     validate_var(var)?;
@@ -341,10 +263,6 @@ pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     Ok(format!("{var}={rendered}\n"))
 }
 
-/// The `append_env_file` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     use std::fs::OpenOptions;
@@ -374,10 +292,6 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     handle.write_all(entry.as_bytes())
 }
 
-/// The `resolve` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve(
     bazel: &dyn Bazel,

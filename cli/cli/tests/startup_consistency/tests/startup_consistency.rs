@@ -1,5 +1,3 @@
-//! Every plan builder shares the same startup prefix.
-
 #[cfg(test)]
 mod tests {
     use dx_plan::args::{BuildMode, Command, WorkflowVerb};

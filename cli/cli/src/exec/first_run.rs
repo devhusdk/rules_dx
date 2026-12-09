@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use dx_plan::args::{Command, Invocation};
 use std::fs;
 
-/// Notice printed on the first Bazel-backed command in a workspace.
 pub const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
 
 const ROOT_FLAGS: [&str; 2] = ["--output_user_root", "--output_base"];
@@ -72,7 +71,6 @@ fn rc_moves_output_root(workspace: &Path, env_get: &dyn Fn(&str) -> Option<Strin
     false
 }
 
-/// Whether this is the first run in `workspace`; `None` when unknown.
 #[inline]
 pub fn first_run(
     workspace: &Path,
@@ -102,7 +100,6 @@ pub fn first_run(
     Some(!dx_worktree::host::has_output_base(&roots_2, workspace))
 }
 
-/// The first-run notice for `invocation`, if it should print.
 #[inline]
 pub fn first_run_notice(
     invocation: &Invocation,

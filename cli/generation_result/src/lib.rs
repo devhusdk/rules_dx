@@ -1,5 +1,3 @@
-//! Validates and decodes dx generation results into checked, borrowed file text.
-
 extern crate alloc;
 
 use proto::{
@@ -10,311 +8,121 @@ pub use result_proto::dx::generation::v1 as proto;
 
 pub use dx_digest::DIGEST_LEN;
 
-/// Reasons a generation result fails validation or decoding.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     #[error("unordered ancestor_owned at index {index}")]
-    /// Rejects the result: unordered `ancestor_owned` at index.
-    AncestorOrder {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    AncestorOrder { index: usize },
     #[error("unexpected failure code for applied {path:?}: applied files carry no failure code")]
-    /// Rejects the result: unexpected failure code for applied: applied files carry no failure code.
-    AppliedFailureCode {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    AppliedFailureCode { path: String },
     #[error("invalid build basename for {path:?}: want a BUILD.bazel path")]
-    /// Rejects the result: invalid build basename for: want a BUILD.bazel path.
-    BadBuildBasename {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    BadBuildBasename { path: String },
     #[error("invalid digest length for {path:?}: found {found} bytes, want {len}", len = DIGEST_LEN)]
-    /// Rejects the result: invalid digest length for: found bytes, want.
-    BadDigestLen {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-        /// The offending value that was found.
-        found: usize,
-    },
+    BadDigestLen { path: String, found: usize },
     #[error("invalid path at {at} {path:?}: {reason}")]
-    /// Rejects the result: invalid path at.
     BadPath {
-        /// Location in the result where the failure was found.
         at: String,
-        /// Repository-relative path of the file the failure concerns.
         path: String,
-        /// Why the value was rejected.
         reason: &'static str,
     },
     #[error("unexpected check outcome for {path:?}: check runs carry no write outcome")]
-    /// Rejects the result: unexpected check outcome for: check runs carry no write outcome.
-    CheckOutcome {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    CheckOutcome { path: String },
     #[error("complete scope at scope[{index}] with errors: failed runs have incomplete scopes")]
-    /// Rejects the result: complete scope at scope with errors: failed runs have incomplete scopes.
-    CompleteScopeWithErrors {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    CompleteScopeWithErrors { index: usize },
     #[error("cannot decode generation result: {0}")]
-    /// Rejects the result: cannot decode generation result.
     Decode(String),
     #[error("digest mismatch for {path:?}: original digest does not match content")]
-    /// Rejects the result: digest mismatch for: original digest does not match content.
-    DigestMismatch {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    DigestMismatch { path: String },
     #[error("duplicate ancestor_owned at index {index}")]
-    /// Rejects the result: duplicate `ancestor_owned` at index.
-    DuplicateAncestor {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    DuplicateAncestor { index: usize },
     #[error("duplicate error at index {index}")]
-    /// Rejects the result: duplicate error at index.
-    DuplicateError {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    DuplicateError { index: usize },
     #[error("duplicate file {path:?}")]
-    /// Rejects the result: duplicate file.
-    DuplicateFile {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    DuplicateFile { path: String },
     #[error("duplicate ignored import at index {index}")]
-    /// Rejects the result: duplicate ignored import at index.
-    DuplicateIgnoredImport {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    DuplicateIgnoredImport { index: usize },
     #[error("duplicate scope {value:?}")]
-    /// Rejects the result: duplicate scope.
-    DuplicateScope {
-        /// The offending value.
-        value: String,
-    },
+    DuplicateScope { value: String },
     #[error("edit not on UTF-8 boundary at {path:?}[{index}]")]
-    /// Rejects the result: edit not on UTF-8 boundary at.
-    EditNotUtf8Boundary {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EditNotUtf8Boundary { path: String, index: usize },
     #[error("unordered edit at {path:?}[{index}]: edits must be ordered and non-overlapping")]
-    /// Rejects the result: unordered edit at: edits must be ordered and non-overlapping.
-    EditOrder {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EditOrder { path: String, index: usize },
     #[error("edit out of bounds at {path:?}[{index}]")]
-    /// Rejects the result: edit out of bounds at.
-    EditOutOfBounds {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EditOutOfBounds { path: String, index: usize },
     #[error("empty package at ancestor_owned[{index}]: want a non-empty package")]
-    /// Rejects the result: empty package at `ancestor_owned`: want a non-empty package.
-    EmptyAncestorPackage {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EmptyAncestorPackage { index: usize },
     #[error("empty rule at ancestor_owned[{index}]: want a non-empty rule")]
-    /// Rejects the result: empty rule at `ancestor_owned`: want a non-empty rule.
-    EmptyAncestorRule {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EmptyAncestorRule { index: usize },
     #[error("empty edits for {path:?}: want at least one edit")]
-    /// Rejects the result: empty edits for: want at least one edit.
-    EmptyEdits {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    EmptyEdits { path: String },
     #[error("empty language at error[{index}]: want a non-empty language")]
-    /// Rejects the result: empty language at error: want a non-empty language.
-    EmptyErrorLanguage {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EmptyErrorLanguage { index: usize },
     #[error("empty message at error[{index}]: want a non-empty message")]
-    /// Rejects the result: empty message at error: want a non-empty message.
-    EmptyErrorMessage {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EmptyErrorMessage { index: usize },
     #[error("empty import at ignored_import[{index}]: want a non-empty import")]
-    /// Rejects the result: empty import at `ignored_import`: want a non-empty import.
-    EmptyIgnoredImport {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EmptyIgnoredImport { index: usize },
     #[error("empty language at ignored_import[{index}]: want a non-empty language")]
-    /// Rejects the result: empty language at `ignored_import`: want a non-empty language.
-    EmptyIgnoredLanguage {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EmptyIgnoredLanguage { index: usize },
     #[error("empty scope at scope[{index}]: want a non-empty scope")]
-    /// Rejects the result: empty scope at scope: want a non-empty scope.
-    EmptyScope {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    EmptyScope { index: usize },
     #[error("empty scopes: want at least one scope")]
-    /// Rejects the result: empty scopes: want at least one scope.
     EmptyScopes,
     #[error("unordered error at index {index}")]
-    /// Rejects the result: unordered error at index.
-    ErrorOrder {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    ErrorOrder { index: usize },
     #[error("files with errors: failed runs carry no files")]
-    /// Rejects the result: files with errors: failed runs carry no files.
     ErrorsWithFiles,
     #[error("unordered ignored import at index {index}")]
-    /// Rejects the result: unordered ignored import at index.
-    IgnoredOrder {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    IgnoredOrder { index: usize },
     #[error("invalid mode {found}: want default or check")]
-    /// Rejects the result: invalid mode: want default or check.
-    InvalidMode {
-        /// The offending value that was found.
-        found: i32,
-    },
+    InvalidMode { found: i32 },
     #[error("invalid write outcome {found} for {path:?}")]
-    /// Rejects the result: invalid write outcome for.
-    InvalidOutcome {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-        /// The offending value that was found.
-        found: i32,
-    },
+    InvalidOutcome { path: String, found: i32 },
     #[error("invalid UTF-8 at {at}: {reason}")]
-    /// Rejects the result: invalid UTF-8 at.
-    InvalidUtf8 {
-        /// Location in the result where the failure was found.
-        at: String,
-        /// Why the value was rejected.
-        reason: String,
-    },
+    InvalidUtf8 { at: String, reason: String },
     #[error("invalid UTF-8 replacement at {path:?}[{index}]: {reason}")]
-    /// Rejects the result: invalid UTF-8 replacement at.
     InvalidUtf8Replacement {
-        /// Repository-relative path of the file the failure concerns.
         path: String,
-        /// Zero-based position of the offending entry.
         index: usize,
-        /// Why the value was rejected.
         reason: String,
     },
     #[error("inverted edit at {path:?}[{index}]: start must not exceed end")]
-    /// Rejects the result: inverted edit at: start must not exceed end.
-    InvertedEdit {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    InvertedEdit { path: String, index: usize },
     #[error("missing change for {path:?}")]
-    /// Rejects the result: missing change for.
-    MissingChange {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    MissingChange { path: String },
     #[error("missing failure code for not-applied {path:?}")]
-    /// Rejects the result: missing failure code for not-applied.
-    MissingFailureCode {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    MissingFailureCode { path: String },
     #[error("missing write outcome for {path:?}")]
-    /// Rejects the result: missing write outcome for.
-    MissingOutcome {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    MissingOutcome { path: String },
     #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
-    /// Rejects the result: no-op edit at: replacement is identical.
-    NoopEdit {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    NoopEdit { path: String, index: usize },
     #[error("incomplete scope at scope[{index}]: check runs require completed scopes")]
-    /// Rejects the result: incomplete scope at scope: check runs require completed scopes.
-    ScopeCompletion {
-        /// Zero-based position of the offending entry.
-        index: usize,
-    },
+    ScopeCompletion { index: usize },
     #[error("invalid scope index at {at}: found {found}")]
-    /// Rejects the result: invalid scope index at: found.
-    ScopeIndex {
-        /// Location in the result where the failure was found.
-        at: String,
-        /// The offending value that was found.
-        found: u32,
-    },
+    ScopeIndex { at: String, found: u32 },
     #[error("unchanged candidate for {path:?}: candidate is identical to original")]
-    /// Rejects the result: unchanged candidate for: candidate is identical to original.
-    UnchangedCandidate {
-        /// Repository-relative path of the file the failure concerns.
-        path: String,
-    },
+    UnchangedCandidate { path: String },
 }
 
-/// A byte-range edit replacing part of the original file with new text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Replacement<'a> {
-    /// Exclusive end offset of the replaced range, in bytes.
     pub end_byte: u64,
-    /// Inclusive start offset of the replaced range, in bytes.
     pub start_byte: u64,
-    /// Text written in place of the range.
     pub text: &'a str,
 }
 
-/// A modified file: the original text, its edits and the resulting candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModificationText<'a> {
-    /// File content after the edits.
     pub candidate: String,
-    /// Ordered, non-overlapping edits applied to the original.
     pub edits: Vec<Replacement<'a>>,
-    /// File content before the edits.
     pub original: &'a str,
-    /// Digest the result recorded for the original content.
     pub original_digest: &'a [u8],
 }
 
-/// The text a result carries for one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileText<'a> {
-    /// A newly created file.
-    Created {
-        /// Full content of the new file.
-        content: &'a str,
-    },
-    /// An existing file changed by edits.
+    Created { content: &'a str },
     Modified(ModificationText<'a>),
 }
 
-/// Computes the content digest that results use to bind edits to their original file.
 #[must_use]
 #[inline]
 pub fn digest(bytes: &[u8]) -> [u8; DIGEST_LEN] {
@@ -472,7 +280,6 @@ fn modification_text<'a>(
     })
 }
 
-/// Returns the UTF-8 text of a file result.
 #[inline]
 pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     let change = file.change.as_ref().ok_or_else(|| Error::MissingChange {
@@ -491,7 +298,6 @@ pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
     }
 }
 
-/// Returns the candidate bytes of a file result.
 #[inline]
 pub fn candidate(file: &FileResult) -> Result<Vec<u8>, Error> {
     Ok(match file_text(file)? {
@@ -640,7 +446,6 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
     Ok(())
 }
 
-/// Checks a generation manifest for internal consistency.
 #[inline]
 pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     use alloc::collections;
@@ -677,14 +482,12 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     validate_ancestor_owned(&manifest.ancestor_owned)
 }
 
-/// Validates a generation manifest and encodes it.
 #[inline]
 pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
     use dx_path::proto_validate;
     proto_validate::encode_with_validation(manifest, validate)
 }
 
-/// Decodes a generation manifest and validates it.
 #[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
     use dx_path::proto_validate;

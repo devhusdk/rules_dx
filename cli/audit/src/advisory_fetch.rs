@@ -31,82 +31,40 @@ const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Timeouts and retry counts for a fetch.
 pub struct FetchLimits {
-    /// Connect timeout in seconds.
     pub connect_timeout_seconds: u32,
-    /// Retries after the first attempt.
     pub retries: u32,
-    /// Delay between attempts in seconds.
     pub retry_delay_seconds: u32,
-    /// Idle timeout in seconds.
     pub stall_timeout_seconds: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// The fetch error enum.
 #[non_exhaustive]
 pub enum FetchError {
     #[error("the {family} archive is unreadable: {detail}")]
-    /// The archive variant.
-    Archive {
-        /// The detail.
-        detail: String,
-        /// The family.
-        family: String,
-    },
+    Archive { detail: String, family: String },
     #[error("{family} entry {name:?} is not an advisory object or array: {detail}")]
-    /// The bad entry variant.
     BadEntry {
-        /// The detail.
         detail: String,
-        /// The family.
         family: String,
-        /// The name.
         name: String,
     },
     #[error("{family} entry {name:?} is not valid JSON: {detail}")]
-    /// The bad entry json variant.
     BadEntryJson {
-        /// The detail.
         detail: String,
-        /// The family.
         family: String,
-        /// The name.
         name: String,
     },
     #[error("fetch limits {limits:?} leave no room for one transfer")]
-    /// The bad limits variant.
-    BadLimits {
-        /// The limits.
-        limits: FetchLimits,
-    },
+    BadLimits { limits: FetchLimits },
     #[error("{url:?} is not an https or file URL")]
-    /// The bad url variant.
-    BadUrl {
-        /// The url.
-        url: String,
-    },
+    BadUrl { url: String },
     #[error("could not fetch {url}: {detail}")]
-    /// The fetch variant.
-    Fetch {
-        /// The detail.
-        detail: String,
-        /// The url.
-        url: String,
-    },
+    Fetch { detail: String, url: String },
     #[error("the {family} data holds no advisory")]
-    /// The no advisories variant.
-    NoAdvisories {
-        /// The family.
-        family: String,
-    },
+    NoAdvisories { family: String },
     #[error("the {family} archive holds no JSON entry")]
-    /// The no json entries variant.
-    NoJsonEntries {
-        /// The family.
-        family: String,
-    },
+    NoJsonEntries { family: String },
 }
 
 #[derive(Deserialize)]
@@ -166,7 +124,6 @@ fn client(limits: FetchLimits) -> Result<dx_http::Client, FetchError> {
     })
 }
 
-/// Fetch many.
 #[inline]
 pub fn fetch_many(downloads: &[(String, PathBuf)]) -> Result<(), FetchError> {
     fetch_many_with(downloads, DEFAULT_LIMITS, PARALLEL_MAX)
@@ -303,7 +260,6 @@ pub(crate) fn merge_entries(
     })
 }
 
-/// Records.
 #[inline]
 pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
     if family != "cpan" {
@@ -317,7 +273,6 @@ pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
     cpan_records(text)
 }
 
-/// Cpan records.
 #[inline]
 pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
     let bad = |detail: String| FetchError::BadEntryJson {
@@ -360,7 +315,6 @@ pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
 }
 
 #[must_use]
-/// Yanked advisories.
 #[inline]
 pub fn yanked_advisories(set: &str, yanked: &[(String, String)]) -> Vec<Advisory> {
     let mut sorted: Vec<&(String, String)> = yanked.iter().collect();

@@ -8,29 +8,19 @@ use crate::proto::build_event::Payload;
 use crate::proto::build_event_id::{ConfigurationId, Id};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Event gap.
 pub struct EventGap {
-    /// The aborted.
     pub aborted: Option<String>,
-    /// The aspect.
     pub aspect: Option<String>,
-    /// The attempt.
     pub attempt: Option<u32>,
-    /// The configuration.
     pub configuration: Option<String>,
-    /// The kind.
     pub kind: String,
-    /// The label.
     pub label: Option<String>,
-    /// The run.
     pub run: Option<u32>,
-    /// The shard.
     pub shard: Option<u32>,
 }
 
 impl EventGap {
     #[must_use]
-    /// Describe.
     #[inline]
     pub fn describe(&self) -> String {
         let mut text = self.kind.clone();
@@ -59,14 +49,12 @@ impl EventGap {
     }
 
     #[must_use]
-    /// Is skipped.
     #[inline]
     pub fn is_skipped(&self) -> bool {
         self.aborted.as_deref() == Some("SKIPPED")
     }
 
     #[must_use]
-    /// Outcome.
     #[inline]
     pub fn outcome(&self) -> &'static str {
         match self.aborted.as_deref() {
@@ -81,7 +69,6 @@ impl EventGap {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-/// Event ledger.
 pub struct EventLedger {
     aborted: BTreeMap<Vec<u8>, (Id, String)>,
     announced: BTreeMap<Vec<u8>, Id>,
@@ -92,14 +79,12 @@ pub struct EventLedger {
 
 impl EventLedger {
     #[must_use]
-    /// Ended.
     #[inline]
     pub const fn ended(&self) -> bool {
         self.ended
     }
 
     #[must_use]
-    /// Gaps.
     #[inline]
     pub fn gaps(&self, kinds: &[&str]) -> Vec<EventGap> {
         let mut gaps = Vec::new();
@@ -137,7 +122,6 @@ impl EventLedger {
         gaps
     }
 
-    /// Observe.
     #[inline]
     pub fn observe(&mut self, event: &BuildEvent) {
         let kinds = self.kinds;
@@ -175,7 +159,6 @@ impl EventLedger {
     }
 
     #[must_use]
-    /// Tracks only events of `kinds`, which is all `gaps` can report for them.
     #[inline]
     pub fn tracking(kinds: &'static [&'static str]) -> Self {
         Self {
@@ -185,7 +168,6 @@ impl EventLedger {
     }
 }
 
-/// The encoded id, which identifies one event of the stream.
 fn key(id: &Id) -> Vec<u8> {
     let mut encoded = Vec::with_capacity(id.encoded_len());
     id.encode(&mut encoded);
@@ -206,7 +188,6 @@ fn non_empty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// A test result index; Bazel counts from 1.
 fn index(value: i32) -> Option<u32> {
     u32::try_from(value).ok().filter(|index| *index > 0)
 }

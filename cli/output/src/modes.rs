@@ -1,22 +1,14 @@
 use super::OutputError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The output mode.
 pub enum OutputMode {
-    /// The diff case.
     Diff,
-    /// The json case.
     Json,
-    /// The text case.
-    Text {
-        /// Whether the output is quiet.
-        quiet: bool,
-    },
+    Text { quiet: bool },
 }
 
 impl OutputMode {
     #[must_use]
-    /// Implements name.
     #[inline]
     pub const fn name(self) -> &'static str {
         match self {
@@ -26,11 +18,6 @@ impl OutputMode {
         }
     }
 
-    /// Implements parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str, quiet: bool) -> Result<Self, OutputError> {
         Ok(OutputModeName::parse(text)?.resolve(quiet))
@@ -38,20 +25,14 @@ impl OutputMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-/// The output mode name.
 pub enum OutputModeName {
-    /// The json case.
+    #[value(help = "The json case")]
     Json,
-    /// The text case.
+    #[value(help = "The text case")]
     Text,
 }
 
 impl OutputModeName {
-    /// Implements parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         use clap::ValueEnum as _;
@@ -63,7 +44,6 @@ impl OutputModeName {
     }
 
     #[must_use]
-    /// Implements resolve.
     #[inline]
     pub const fn resolve(self, quiet: bool) -> OutputMode {
         match self {
@@ -74,20 +54,14 @@ impl OutputModeName {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The stdout owner.
 pub enum StdoutOwner {
-    /// The dx text case.
     DxText,
-    /// The ndjson case.
     Ndjson,
-    /// The patch case.
     Patch,
-    /// The report case.
     Report,
 }
 
 #[must_use]
-/// Implements stdout owner.
 #[inline]
 pub const fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
     if stdout_report {
@@ -101,17 +75,11 @@ pub const fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner
 }
 
 #[must_use]
-/// Implements dx text visible.
 #[inline]
 pub const fn dx_text_visible(mode: &OutputMode) -> bool {
     matches!(*mode, OutputMode::Text { quiet: false })
 }
 
-/// Implements check output conflict.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub const fn check_output_conflict(
     mode: &OutputMode,

@@ -5,7 +5,6 @@ use core::cmp::Ordering;
 use std::fs;
 use std::path::Path;
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

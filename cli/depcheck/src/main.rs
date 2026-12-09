@@ -1,5 +1,3 @@
-//! Depcheck.
-
 use clap::{Parser, Subcommand};
 use dx_ecosystems::Language;
 use dx_error::DxError;

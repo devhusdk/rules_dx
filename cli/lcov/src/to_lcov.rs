@@ -79,7 +79,6 @@ fn run(args: &[OsString]) -> Result<(), DxError> {
 }
 
 // LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
-/// Main.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

@@ -10,7 +10,6 @@ enum Token {
     Word(String),
 }
 
-/// Parse opam locked.
 #[inline]
 pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

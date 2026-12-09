@@ -7,7 +7,6 @@ use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner};
 
 const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
 
-/// Repository options query.
 pub struct RepositoryOptionsQuery<'runner> {
     inner: &'runner dyn QueryRunner,
     options: Vec<String>,
@@ -22,13 +21,11 @@ impl fmt::Debug for RepositoryOptionsQuery<'_> {
 }
 
 impl<'runner> RepositoryOptionsQuery<'runner> {
-    /// Argv.
     #[must_use]
     #[inline]
     pub fn argv(&self, argv: &[String]) -> Vec<String> {
         with_repository_options(argv, &self.options)
     }
-    /// New.
     #[must_use]
     #[inline]
     pub fn new(inner: &'runner dyn QueryRunner, bazel_options: &[String]) -> Self {
@@ -60,7 +57,6 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
     }
 }
 
-/// With repository options.
 #[must_use]
 #[inline]
 pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<String> {
@@ -91,7 +87,6 @@ pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<Strin
         .collect()
 }
 
-/// Runs `f` with the dx query stack over `base`; the options layer sits above the graph cache so its key sees them.
 #[inline]
 pub fn with_analysis_query<R, Body>(
     base: &dyn QueryRunner,

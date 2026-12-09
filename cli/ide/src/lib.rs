@@ -1,4 +1,3 @@
-//! Refreshes the IDE project files of a workspace.
 extern crate alloc;
 
 mod cc;
@@ -17,11 +16,8 @@ use std::path::{Path, PathBuf};
 
 pub use link::link;
 
-/// IDE DIR.
 pub const IDE_DIR: &str = ".dx/local/ide";
-/// STATE FILE.
 pub const STATE_FILE: &str = ".dx/local/ide/state.json";
-/// OUTPUTS.
 pub const OUTPUTS: [&str; 9] = [
     "cc",
     "cc/clangd",
@@ -44,15 +40,10 @@ const PLUGINS: &[&Plugin] = &[
     &rust_analyzer::PLUGIN,
 ];
 
-/// Ctx.
 pub struct Ctx<'a> {
-    /// Dir.
     pub dir: &'a Path,
-    /// Outputs.
     pub outputs: &'a [PathBuf],
-    /// Runner.
     pub runner: &'a dyn Runner,
-    /// Workspace.
     pub workspace: &'a Path,
 }
 
@@ -66,27 +57,16 @@ impl fmt::Debug for Ctx<'_> {
     }
 }
 
-/// Plugin.
 #[derive(Clone, Copy, Debug)]
 pub struct Plugin {
-    /// Str.
     pub commands: &'static [(&'static str, &'static str)],
-    /// Str.
     pub extensions: &'static [&'static str],
-    /// Str.
     pub name: &'static str,
-    /// Str.
     pub outputs: &'static [&'static str],
-    /// Write.
     pub write: fn(&Ctx<'_>) -> Result<(), DxError>,
 }
 
 impl Plugin {
-    /// Labels.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn labels(&self) -> Result<Vec<&'static str>, DxError> {
         self.commands
@@ -102,45 +82,20 @@ impl Plugin {
     }
 }
 
-/// Runner.
 pub trait Runner {
-    /// Aquery.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn aquery(&self, expr: &str) -> Result<String, DxError>;
-    /// Build.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
-    /// Build group.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
-    /// Execution root.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<PathBuf, DxError>;
 }
 
-/// Report.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Report {
-    /// Failed.
     pub failed: Vec<(String, String)>,
-    /// Ran.
     pub ran: bool,
 }
 
 impl Report {
-    /// Warning.
     #[must_use]
     #[inline]
     pub fn warning(&self) -> Option<String> {
@@ -162,11 +117,6 @@ struct State {
     ok: Vec<String>,
 }
 
-/// Refresh.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn refresh(workspace: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
     refresh_with(workspace, runner, PLUGINS)
@@ -353,7 +303,6 @@ fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     }
 }
 
-/// Failed plugins.
 #[must_use]
 #[inline]
 pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
@@ -378,7 +327,6 @@ fn missing_outputs_of(workspace: &Path, plugin: &Plugin) -> Vec<String> {
         .collect()
 }
 
-/// Missing outputs.
 #[must_use]
 #[inline]
 pub fn missing_outputs(workspace: &Path) -> Vec<String> {

@@ -5,7 +5,6 @@ use super::{QueryFailure, QueryRunner, ResolveError, parse_owners};
 use dx_path::state::SCOPED_SOURCES;
 use std::io::Write;
 
-/// Quote set.
 #[must_use]
 #[inline]
 pub fn quote_set(items: &[String]) -> String {
@@ -42,11 +41,6 @@ pub(crate) fn run_label_query(
     parse_owners(&result.stdout, expression)
 }
 
-/// Run label query file.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
 #[inline]
 pub fn run_label_query_file(

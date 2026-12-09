@@ -350,7 +350,6 @@ pub(super) fn current_branch(checkout: &Path) -> Option<String> {
     }
 }
 
-/// Reads `HEAD` from the checkout's git directory without starting git; `None` for any other layout.
 fn head_ref(checkout: &Path) -> Option<HeadRef> {
     let dot_git = checkout.join(".git");
     let gitdir = if dot_git.is_dir() {

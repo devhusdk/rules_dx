@@ -1,5 +1,3 @@
-//! Download, verification and caching behaviour of the release fetcher.
-
 #[cfg(test)]
 #[path = "support/server.rs"]
 mod release_server;

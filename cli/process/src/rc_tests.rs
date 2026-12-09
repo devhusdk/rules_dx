@@ -32,7 +32,6 @@ struct Machine {
 }
 
 impl Machine {
-    /// The host's `/dev/shm` must not leak into the expected options.
     fn contents_policy(&self) -> BazelRcPolicy {
         let mut policy = BazelRcPolicy::from_env(
             &|name| self.env.get(name).cloned(),
@@ -63,7 +62,6 @@ impl Machine {
         }
     }
 
-    /// The policy with the contents cache flags off, so disk cache tests see only their own flags.
     fn policy(&self) -> BazelRcPolicy {
         let mut policy = self.contents_policy();
         policy.gc.contents = false;

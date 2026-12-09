@@ -2,37 +2,27 @@ use core::fmt;
 use core::num::NonZeroUsize;
 use core::time::Duration;
 
-/// Dx output env.
 pub const DX_OUTPUT_ENV: &str = "DX_OUTPUT";
-/// Dx build slots env.
 pub const DX_BUILD_SLOTS_ENV: &str = "DX_BUILD_SLOTS";
-/// Dx build slots wait env.
 pub const DX_BUILD_SLOTS_WAIT_ENV: &str = "DX_BUILD_SLOTS_WAIT";
 
-/// Env defaults.
 pub const ENV_DEFAULTS: [(&str, &str, &str); 3] = [
     (DX_OUTPUT_ENV, "--output", "mode"),
     (DX_BUILD_SLOTS_ENV, "--build-slots", "auto|n|off"),
     (DX_BUILD_SLOTS_WAIT_ENV, "--build-slots-wait", "duration"),
 ];
 
-/// Max build slots.
 pub const MAX_BUILD_SLOTS: usize = 1024;
 
-/// Build slots.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum BuildSlots {
-    /// Auto.
     #[default]
     Auto,
-    /// Count.
     Count(NonZeroUsize),
-    /// Off.
     Off,
 }
 
 impl BuildSlots {
-    /// Parse.
     #[inline]
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
@@ -64,7 +54,6 @@ impl fmt::Display for BuildSlots {
     }
 }
 
-/// Parse wait.
 #[inline]
 #[must_use]
 pub fn parse_wait(value: &str) -> Option<Duration> {
@@ -82,7 +71,6 @@ pub fn parse_wait(value: &str) -> Option<Duration> {
     seconds.checked_mul(unit).map(Duration::from_secs)
 }
 
-/// Env string.
 #[inline]
 #[must_use]
 pub fn env_string(get: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {

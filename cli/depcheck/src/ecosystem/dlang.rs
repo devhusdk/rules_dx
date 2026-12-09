@@ -1,5 +1,3 @@
-//! Dependency parsing for the dlang ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use serde_json::Value;
@@ -10,11 +8,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::{normalize_lower, put};
 
-/// Parses the d manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_d_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -94,11 +87,6 @@ fn d_spec(raw: &str) -> String {
     spec
 }
 
-/// Parses the d lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_d_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;

@@ -180,8 +180,6 @@ impl Collected {
 }
 
 fn fold_diagnostics(held: &mut Vec<DiagnosticEvent>, more: Vec<DiagnosticEvent>) {
-    // Each held finding absorbs at most one incoming twin, so two equal findings on one host
-    // stay two findings while the same finding on two hosts becomes one with both origins.
     let before = held.len();
     let mut matched = BTreeSet::new();
     for diagnostic in more {
@@ -721,7 +719,6 @@ pub(crate) fn collect_results_in(
             merge_originals(&mut originals, &staged.originals);
             build_dep_keys.extend(staged.build_deps);
             fold_diagnostics(&mut target_initial, staged.initial);
-            // One producer per artifact so observers never conflict with editors.
             producers.push(Producer {
                 label: target.label.clone(),
                 tools: staged.tools,

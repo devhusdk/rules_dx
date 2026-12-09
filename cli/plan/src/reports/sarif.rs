@@ -11,11 +11,6 @@ use serde_sarif::sarif::{
     Result as SarifResult, ResultLevel, Run, Sarif, Tool, ToolComponent,
 };
 
-/// Byte to line.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn byte_to_line(path: &str, text: &str, offset: u64) -> Result<(u64, u64), ReportError> {
     let bad = || ReportError::BadOffset {
@@ -271,11 +266,6 @@ fn result(
     Ok(built)
 }
 
-/// Render sarif.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn render_sarif(
     tools: &[String],
@@ -286,11 +276,6 @@ pub fn render_sarif(
     render_sarif_with_failures(tools, findings, snapshots, complete, &BTreeMap::new())
 }
 
-/// Render sarif with failures.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn render_sarif_with_failures(
     tools: &[String],

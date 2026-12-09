@@ -9,16 +9,12 @@ use dx_process_core::shell::word as shell_word;
 use crate::ownership::split_override_header;
 use crate::rule_keys::{rule_report, rule_settings};
 
-/// Upgrade intent.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UpgradeIntent {
-    /// Apply.
     pub apply: bool,
-    /// Workspace.
     pub workspace: Option<String>,
 }
 
-/// Upgrade retry command.
 #[must_use]
 #[inline]
 pub fn upgrade_retry_command(to: &str, intent: &UpgradeIntent) -> String {
@@ -33,7 +29,6 @@ pub fn upgrade_retry_command(to: &str, intent: &UpgradeIntent) -> String {
     command
 }
 
-/// Upgrade recovery message.
 #[must_use]
 #[inline]
 pub fn upgrade_recovery_message(to: &str, intent: &UpgradeIntent) -> String {
@@ -43,7 +38,6 @@ pub fn upgrade_recovery_message(to: &str, intent: &UpgradeIntent) -> String {
     )
 }
 
-/// Base changes.
 #[must_use]
 #[inline]
 pub fn base_changes(
@@ -89,7 +83,6 @@ fn rule_report_for(config: &ToolConfig, old: &[u8], new: &[u8]) -> Option<Vec<St
     (!report.is_empty()).then_some(report)
 }
 
-/// Merge override.
 #[must_use]
 #[inline]
 pub fn merge_override(
@@ -120,14 +113,12 @@ pub fn merge_override(
     }
 }
 
-/// Override conflict message.
 #[must_use]
 #[inline]
 pub fn override_conflict_message(file: &str) -> String {
     format!("{file}: merge conflict, resolve the markers")
 }
 
-/// Override missing base message.
 #[must_use]
 #[inline]
 pub fn override_missing_base_message(file: &str, sha: &str, tool: &str) -> String {

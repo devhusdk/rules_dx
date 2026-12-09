@@ -39,7 +39,6 @@ impl<'src> PackageScope<'src> {
     }
 }
 
-/// One non-directory entry of a workspace walk.
 #[derive(Debug)]
 pub(crate) struct Listed {
     pub dir: String,
@@ -54,14 +53,12 @@ struct Snapshot {
     walks: Vec<(PathBuf, Vec<String>, Rc<[Listed]>)>,
 }
 
-/// Until dropped, takes each walk and git's file list once per root on this thread.
 #[derive(Debug)]
 pub struct FileSnapshot {
     previous: Option<Snapshot>,
 }
 
 impl FileSnapshot {
-    /// Begin.
     #[must_use]
     #[inline]
     pub fn begin() -> Self {
@@ -88,7 +85,6 @@ impl Snapshot {
     }
 }
 
-/// The walk of `root`, listed by `list` unless the current snapshot already holds it.
 pub(crate) fn snapshot_walk<E>(
     root: &Path,
     skip: &[&str],
@@ -149,7 +145,6 @@ fn language_marks() -> Vec<(&'static str, Vec<&'static str>)> {
         .collect()
 }
 
-/// Detected families.
 #[must_use]
 #[inline]
 pub fn detected_families(root: &Path) -> BTreeSet<String> {
@@ -190,7 +185,6 @@ fn is_named_file(name: &str) -> bool {
         .any(|language| language.file_names.iter().any(|file| file == name))
 }
 
-/// File extensions.
 #[must_use]
 #[inline]
 pub fn file_extensions(root: &Path) -> BTreeSet<String> {
@@ -216,7 +210,6 @@ fn extensions_of(paths: &[String]) -> BTreeSet<String> {
         .collect()
 }
 
-/// Quality marks.
 #[must_use]
 #[inline]
 pub fn quality_marks(root: &Path) -> BTreeSet<String> {
@@ -235,11 +228,6 @@ fn license_marks(module: &str) -> impl Iterator<Item = String> {
         .map(|id| dx_families::license_mark(&id))
 }
 
-/// Consumer quality marks.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn consumer_quality_marks(
     root: &Path,
@@ -303,11 +291,6 @@ fn under_tree(dir: &str, path: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// Project quality marks.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn project_quality_marks(
     paths: &[String],
@@ -349,7 +332,6 @@ fn selected_tools(selection: &dx_config::Selection) -> BTreeSet<String> {
         .collect()
 }
 
-/// Consumer file extensions.
 #[must_use]
 #[inline]
 pub fn consumer_file_extensions(root: &Path) -> Option<BTreeSet<String>> {

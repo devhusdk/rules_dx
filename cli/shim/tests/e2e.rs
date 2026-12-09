@@ -1,5 +1,3 @@
-//! End-to-end behaviour of the launcher binary against a local release server.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

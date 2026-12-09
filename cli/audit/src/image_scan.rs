@@ -16,25 +16,17 @@ use dx_config::conventions;
 
 const FETCH_TIMEOUT: Duration = Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
-/// The severities.
 pub const SEVERITIES: [&str; 4] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
-/// The image set.
 pub const IMAGE_SET: &str = "oci";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The image finding type.
 #[non_exhaustive]
 pub struct ImageFinding {
-    /// The fixed.
     pub fixed: String,
-    /// The id.
     pub id: String,
-    /// The installed.
     pub installed: String,
-    /// The package.
     pub package: String,
-    /// The severity.
     pub severity: String,
 }
 
@@ -76,7 +68,6 @@ where
     Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-/// Severity list.
 #[inline]
 pub fn severity_list(floor: &str) -> Result<String, DxError> {
     let at = SEVERITIES
@@ -96,7 +87,6 @@ pub fn severity_list(floor: &str) -> Result<String, DxError> {
 }
 
 #[must_use]
-/// Trivy args.
 #[inline]
 pub fn trivy_args(
     image: &Path,
@@ -137,7 +127,6 @@ pub fn trivy_args(
     args
 }
 
-/// Parse report.
 #[inline]
 pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
     let report: Report = serde_json::from_str(json)
@@ -157,7 +146,6 @@ pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
 }
 
 #[must_use]
-/// Covers.
 #[inline]
 pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFinding) -> bool {
     let set_matches = exception.set == IMAGE_SET
@@ -170,7 +158,6 @@ pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFindi
 }
 
 #[must_use]
-/// Trivy download args.
 #[inline]
 pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
@@ -189,7 +176,6 @@ pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {
     args
 }
 
-/// Trivy cache.
 #[inline]
 pub fn trivy_cache(
     workspace: Option<&Path>,

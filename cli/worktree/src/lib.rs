@@ -1,30 +1,20 @@
-//! The crate.
-
 #[cfg(test)]
 extern crate alloc;
 
-/// The `bazel` module.
 pub mod bazel;
 mod cache;
-/// The `disk` module.
 pub mod disk;
 mod git;
-/// The `hook` module.
 pub mod hook;
 #[cfg(test)]
 mod hooks_tests;
-/// The `host` module.
 pub mod host;
 mod keep;
-/// The `ops` module.
 pub mod ops;
-/// The `pool` module.
 pub mod pool;
-/// The `reap` module.
 pub mod reap;
 #[cfg(test)]
 mod reaping_tests;
-/// The `setup` module.
 pub mod setup;
 #[cfg(test)]
 mod tests;
@@ -35,22 +25,16 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
 
-/// The `WorktreeError` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct WorktreeError {
-    /// The `code` field.
     pub code: &'static str,
-    /// The `message` field.
     pub message: String,
-    /// The `signal` field.
     pub signal: Option<i32>,
-    /// The `usage` field.
     pub usage: bool,
 }
 
 impl WorktreeError {
-    /// The `exit` function.
     #[must_use]
     #[inline]
     pub const fn exit(&self) -> i32 {
@@ -80,7 +64,6 @@ impl WorktreeError {
         }
     }
 
-    /// The `stopped` function.
     #[must_use]
     #[inline]
     pub fn stopped(signo: i32) -> Self {
@@ -92,7 +75,6 @@ impl WorktreeError {
         }
     }
 
-    /// The `usage` function.
     #[must_use]
     #[inline]
     pub fn usage(code: &'static str, message: &str) -> Self {
@@ -119,7 +101,6 @@ impl Display for WorktreeError {
     }
 }
 
-/// The `reclaim_for_build` function.
 #[must_use]
 #[inline]
 pub fn reclaim_for_build(workspace: &Path) -> Option<String> {

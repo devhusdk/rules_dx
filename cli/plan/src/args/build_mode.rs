@@ -1,20 +1,14 @@
 use super::Command;
-/// Dx build mode env.
 pub const DX_BUILD_MODE_ENV: &str = "DX_BUILD_MODE";
 
-/// Build mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildMode {
-    /// Debug.
     Debug,
-    /// Dev.
     Dev,
-    /// Release.
     Release,
 }
 
 impl BuildMode {
-    /// Config.
     #[must_use]
     #[inline]
     pub const fn config(self) -> &'static str {
@@ -25,14 +19,12 @@ impl BuildMode {
         }
     }
 
-    /// Config flag.
     #[must_use]
     #[inline]
     pub fn config_flag(self) -> String {
         format!("--config={}", self.config())
     }
 
-    /// Default for.
     #[must_use]
     #[inline]
     pub fn default_for(command: Command) -> Self {
@@ -42,7 +34,6 @@ impl BuildMode {
             Self::Dev
         }
     }
-    /// Name.
     #[must_use]
     #[inline]
     pub const fn name(self) -> &'static str {
@@ -53,7 +44,6 @@ impl BuildMode {
         }
     }
 
-    /// Parse attr.
     #[must_use]
     #[inline]
     pub fn parse_attr(value: &str) -> Option<Self> {
@@ -66,7 +56,6 @@ impl BuildMode {
     }
 }
 
-/// Resolve build mode.
 #[must_use]
 #[inline]
 pub fn resolve_build_mode(

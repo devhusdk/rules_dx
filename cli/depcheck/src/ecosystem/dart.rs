@@ -1,5 +1,3 @@
-//! Dependency parsing for the dart ecosystem.
-
 use alloc::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -25,21 +23,11 @@ fn constraint(value: &Yaml) -> String {
     }
 }
 
-/// Parses the pubspec at `path`, counting SDK dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_dart_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     manifest_deps(path, true)
 }
 
-/// Parses the pubspec at `path`, leaving out SDK dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_dart_manifest_packages(
     path: &Path,
@@ -116,11 +104,6 @@ fn lock_entries(path: &Path) -> Result<Vec<(String, String, String)>, DepcheckEr
     Ok(out)
 }
 
-/// Parses the pubspec lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_dart_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     let mut pkgs = LockVersions::new();
@@ -130,11 +113,6 @@ pub fn parse_dart_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     Ok(pkgs)
 }
 
-/// Lists the hosted and git packages recorded in the pubspec lock file at `path`.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn lock_candidates(path: &Path) -> Result<Vec<String>, DepcheckError> {
     Ok(lock_entries(path)?

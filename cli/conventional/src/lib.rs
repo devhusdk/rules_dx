@@ -1,9 +1,5 @@
-//! Conventional-commit parsing and release-note rendering.
-
-/// The log args constant.
 pub const LOG_ARGS: [&str; 3] = ["log", "--no-merges", "--format=%H%x00%s%x00%b%x1e"];
 
-/// The default groups constant.
 pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
     (Kind::Feat, "Features"),
     (Kind::Fix, "Fixes"),
@@ -19,31 +15,18 @@ pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
 
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-/// The kind type.
 pub enum Kind {
-    /// The build case.
     Build,
-    /// The chore case.
     Chore,
-    /// The ci case.
     Ci,
-    /// The docs case.
     Docs,
-    /// The feat case.
     Feat,
-    /// The fix case.
     Fix,
-    /// The other case.
     Other,
-    /// The perf case.
     Perf,
-    /// The refactor case.
     Refactor,
-    /// The revert case.
     Revert,
-    /// The style case.
     Style,
-    /// The test case.
     Test,
 }
 
@@ -68,22 +51,15 @@ impl Kind {
 
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
-/// The commit type.
 pub struct Commit {
-    /// The breaking field.
     pub breaking: bool,
-    /// The hash field.
     pub hash: String,
-    /// The kind field.
     pub kind: Kind,
-    /// The scope field.
     pub scope: Option<String>,
-    /// The subject field.
     pub subject: String,
 }
 
 #[must_use]
-/// Parse.
 #[inline]
 pub fn parse(log: &str) -> Vec<Commit> {
     log.split('\x1e')
@@ -148,7 +124,6 @@ fn parse_subject(subject: &str) -> Option<(Kind, Option<String>, bool, &str)> {
 }
 
 #[must_use]
-/// Lint.
 #[inline]
 pub fn lint(log: &str) -> Vec<(String, String)> {
     parse(log)
@@ -159,7 +134,6 @@ pub fn lint(log: &str) -> Vec<(String, String)> {
 }
 
 #[must_use]
-/// Notes.
 #[inline]
 pub fn notes(commits: &[Commit], groups: &[(Kind, &str)]) -> String {
     let mut out = String::new();

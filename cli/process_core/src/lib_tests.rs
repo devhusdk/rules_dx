@@ -5,7 +5,6 @@ use std::os::unix::fs::symlink;
 #[cfg(windows)]
 use std::os::windows::fs::{symlink_dir, symlink_file};
 
-/// Links `link` to `target`, a directory link on Windows when the target is a directory.
 fn link(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
     return symlink(target, link);

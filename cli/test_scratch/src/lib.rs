@@ -1,4 +1,3 @@
-//! Scratch directories and sandboxed git for tests.
 #![cfg_attr(
     test,
     expect(
@@ -22,7 +21,6 @@ pub use tempfile::TempDir;
 const GIT_DEADLINE: Duration = Duration::from_secs(120);
 const PREFIX_KEEP: usize = 24;
 
-/// A writer whose every call fails with the given error kind.
 #[derive(Clone, Copy, Debug)]
 pub struct FailingWriter(pub ErrorKind);
 
@@ -71,11 +69,6 @@ fn scratch_base(lookup: impl Fn(&str) -> Option<OsString>) -> PathBuf {
         .map_or_else(env::temp_dir, PathBuf::from)
 }
 
-/// Creates a unique scratch directory under `TEST_TMPDIR` or the system temp dir.
-///
-/// # Errors
-///
-/// Fails when the base directory cannot be created or resolved.
 #[inline]
 pub fn scratch(prefix: &str) -> Result<TempDir, String> {
     scratch_in(&scratch_base(|name| env::var_os(name)), prefix)
@@ -97,11 +90,6 @@ fn scratch_in(base: &Path, prefix: &str) -> Result<TempDir, String> {
         })
 }
 
-/// Writes `text` to `rel` under `root`, creating parents.
-///
-/// # Errors
-///
-/// Fails when `rel` leaves `root` or the write fails.
 #[inline]
 pub fn write(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     let stays_inside = Path::new(rel)
@@ -121,11 +109,6 @@ pub fn write(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     fs::write(&full, text).map_err(|err| format!("test scratch writes {}: {err}", full.display()))
 }
 
-/// Writes like [`write`], with an mtime an hour old, so a stamp of the file is not racy.
-///
-/// # Errors
-///
-/// Fails like [`write`], or when the mtime cannot be set.
 #[inline]
 pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     write(root, rel, text)?;
@@ -140,7 +123,6 @@ pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
         .map_err(|err| format!("test scratch ages {}: {err}", full.display()))
 }
 
-/// Points a git command at a sandbox so it ignores the ambient repository and config.
 #[inline]
 pub fn isolate_git<'cmd>(cmd: &'cmd mut Command, sandbox: &Path) -> &'cmd mut Command {
     let home = sandbox.join(".home");
@@ -178,7 +160,6 @@ fn git_beside_bash(bash: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBu
     exists(&git).then_some(git)
 }
 
-/// The git program to run, the Git for Windows one beside bash on Windows.
 #[must_use]
 #[inline]
 pub fn git_program() -> PathBuf {
@@ -188,11 +169,6 @@ pub fn git_program() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("git"))
 }
 
-/// Runs git in `root` under a sandbox and returns its trimmed stdout.
-///
-/// # Errors
-///
-/// Fails when git cannot run or exits non-zero.
 #[inline]
 pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
     let mut cmd = Command::new(git_program());
@@ -228,11 +204,6 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
     Ok(output.stdout_text().trim().to_owned())
 }
 
-/// Removes a directory link without touching its target.
-///
-/// # Errors
-///
-/// Fails when the link cannot be removed.
 #[inline]
 pub fn remove_directory_link(path: &Path) -> io::Result<()> {
     #[cfg(windows)]
@@ -242,7 +213,6 @@ pub fn remove_directory_link(path: &Path) -> io::Result<()> {
     removed
 }
 
-/// Whether the process runs as the superuser.
 #[must_use]
 #[inline]
 pub fn running_as_root() -> bool {

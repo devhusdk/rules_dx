@@ -56,11 +56,6 @@ impl DepPatterns {
     }
 }
 
-/// Cmd usage.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cmd_usage(
     eco: Language,
@@ -473,11 +468,6 @@ pub(crate) fn find_first_imports(
     Ok(out)
 }
 
-/// Find usages.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn find_usages(
     eco: Language,
@@ -557,7 +547,6 @@ pub(crate) fn holds(dir: &Path, manifest: &str) -> bool {
     })
 }
 
-/// Is test file.
 #[must_use]
 #[inline]
 pub fn is_test_file(eco: Language, path: &Path) -> bool {

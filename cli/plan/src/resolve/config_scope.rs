@@ -10,7 +10,6 @@ const EVERYTHING: &str = "//...";
 
 const SOURCES_LABEL: &str = "scoped sources";
 
-/// Explicit file scopes that a workspace setting is bound to.
 #[must_use]
 #[inline]
 pub fn bound_config_files(
@@ -70,12 +69,7 @@ pub fn bound_config_files(
     bound
 }
 
-/// With source labels.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn with_source_labels(
     scopes: &[String],
     workspace: &Path,

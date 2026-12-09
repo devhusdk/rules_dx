@@ -134,7 +134,6 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
         .all(|entry| copied.contains(entry) && unchanged_copy(main, checkout, entry.as_str()))
 }
 
-/// Whether an ignored `.dx` dir holds nothing but the preset and rebuilt local state, which git reports as one entry.
 fn holds_dx_state_only(dx: &Path, local: &Path) -> bool {
     let Ok(children) = fs::read_dir(dx) else {
         return false;

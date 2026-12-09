@@ -13,97 +13,50 @@ use dx_config::conventions::pattern_covers;
 use toml::de;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-/// The policy tables type.
 #[non_exhaustive]
 pub struct PolicyTables {
-    /// The allow.
     pub allow: BTreeSet<String>,
-    /// The blocked.
     pub blocked: BTreeSet<String>,
-    /// The deny.
     pub deny: BTreeSet<String>,
-    /// The review.
     pub review: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The set adjustment type.
 #[non_exhaustive]
 pub struct SetAdjustment {
-    /// The review.
     pub review: BTreeSet<String>,
-    /// The set.
     pub set: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-/// The distribution type.
 #[non_exhaustive]
 pub struct Distribution {
     #[serde(default)]
-    /// The internal.
     pub internal: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// The policy problem enum.
 pub enum PolicyProblem {
     #[error("license exception invalid: {0}")]
-    /// The exception variant.
-    Exception(
-        /// The exception value.
-        #[from]
-        ExceptionProblem,
-    ),
+    Exception(#[from] ExceptionProblem),
     #[error("license exception missing {field}")]
-    /// The exception missing field variant.
-    ExceptionMissingField {
-        /// The field.
-        field: &'static str,
-    },
+    ExceptionMissingField { field: &'static str },
     #[error(
         "license exception for {license} on {package} matches no finding; remove it explicitly"
     )]
-    /// The exception obsolete variant.
-    ExceptionObsolete {
-        /// The license.
-        license: String,
-        /// The package.
-        package: String,
-    },
+    ExceptionObsolete { license: String, package: String },
     #[error("invalid license.toml: {message}")]
-    /// The invalid licenses toml variant.
-    InvalidLicensesToml {
-        /// The message.
-        message: String,
-    },
+    InvalidLicensesToml { message: String },
     #[error("inventory text for package {package:?} is invalid: {message}")]
-    /// The inventory text variant.
-    InventoryText {
-        /// The message.
-        message: String,
-        /// The package.
-        package: String,
-    },
+    InventoryText { message: String, package: String },
     #[error("license {identity:?} is listed in more than one policy list")]
-    /// The multi listed variant.
-    MultiListed {
-        /// The identity.
-        identity: String,
-    },
+    MultiListed { identity: String },
     #[error("license {identity:?} for set {set:?} conflicts with the global policy table")]
-    /// The set conflict variant.
-    SetConflict {
-        /// The identity.
-        identity: String,
-        /// The set.
-        set: String,
-    },
+    SetConflict { identity: String, set: String },
 }
 
 impl PolicyTables {
-    /// Validate.
     #[inline]
     pub fn validate(&self) -> Result<(), PolicyProblem> {
         let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -123,7 +76,6 @@ impl PolicyTables {
         Ok(())
     }
 
-    /// Validate set.
     #[inline]
     pub fn validate_set(&self, adjustment: &SetAdjustment) -> Result<(), PolicyProblem> {
         for identity in &adjustment.review {
@@ -144,7 +96,6 @@ impl PolicyTables {
 
 impl Distribution {
     #[must_use]
-    /// Tier of.
     #[inline]
     pub fn tier_of(&self, label: &str) -> Tier {
         if self
@@ -161,29 +112,20 @@ impl Distribution {
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-/// The license exception type.
 #[non_exhaustive]
 pub struct LicenseException {
-    /// The expires.
     pub expires: String,
-    /// The license.
     pub license: String,
     #[serde(skip)]
-    /// The line.
     pub line: usize,
-    /// The package.
     pub package: String,
-    /// The reason.
     pub reason: String,
-    /// The set.
     pub set: String,
-    /// The versions.
     pub versions: String,
 }
 
 impl LicenseException {
     #[must_use]
-    /// Entry label.
     #[inline]
     pub fn entry_label(&self) -> String {
         use crate::exception::or_unknown;
@@ -197,54 +139,37 @@ impl LicenseException {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The license finding type.
 pub struct LicenseFinding {
-    /// The license.
     pub license: String,
-    /// The package.
     pub package: String,
-    /// The set.
     pub set: String,
-    /// The version.
     pub version: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-/// The license inventory type.
 pub struct LicenseInventory {
     #[serde(default)]
-    /// The copyright.
     pub copyright: Vec<String>,
-    /// The license.
     pub license: String,
-    /// The package.
     pub package: String,
-    /// The set.
     pub set: String,
     #[serde(default)]
-    /// The text present.
     pub text_present: bool,
     #[serde(default)]
-    /// The texts.
     pub texts: Vec<InventoryText>,
-    /// The versions.
     pub versions: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-/// The inventory text type.
 pub struct InventoryText {
-    /// The sha256.
     pub sha256: String,
-    /// The url.
     pub url: String,
 }
 
 impl InventoryText {
     #[must_use]
-    /// File name.
     #[inline]
     pub fn file_name(&self) -> &str {
         self.url.rsplit('/').next().unwrap_or_default()
@@ -252,17 +177,11 @@ impl InventoryText {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The license policy type.
 pub struct LicensePolicy {
-    /// The distribution.
     pub distribution: Distribution,
-    /// The exceptions.
     pub exceptions: Vec<LicenseException>,
-    /// The inventory.
     pub inventory: Vec<LicenseInventory>,
-    /// The sets.
     pub sets: Vec<SetAdjustment>,
-    /// The tables.
     pub tables: PolicyTables,
 }
 
@@ -396,7 +315,6 @@ impl SetReview {
     }
 }
 
-/// Validate license exception.
 #[inline]
 pub fn validate_license_exception(
     exception: &LicenseException,
@@ -418,7 +336,6 @@ pub fn validate_license_exception(
 }
 
 #[must_use]
-/// License exception covers.
 #[inline]
 pub fn license_exception_covers(exception: &LicenseException, finding: &LicenseFinding) -> bool {
     if exception.set != finding.set
@@ -439,7 +356,6 @@ pub(crate) fn is_obsolete(exception: &LicenseException, findings: &[LicenseFindi
     })
 }
 
-/// Check applies.
 #[inline]
 pub fn check_applies(
     exception: &LicenseException,
@@ -454,7 +370,6 @@ pub fn check_applies(
     Ok(())
 }
 
-/// Validate license inventory.
 #[inline]
 pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), PolicyProblem> {
     if entry.package.trim().is_empty() {
@@ -518,7 +433,6 @@ fn parse_file(text: &str) -> Result<LicensesFile, PolicyProblem> {
         .map_err(|error: de::Error| invalid(toml_message(text, &error, error.message().to_owned())))
 }
 
-/// Load licenses.
 #[inline]
 pub fn load_licenses(text: Option<&str>) -> Result<LicensePolicy, PolicyProblem> {
     let base_text = base_text("licenses").ok_or_else(|| PolicyProblem::InvalidLicensesToml {

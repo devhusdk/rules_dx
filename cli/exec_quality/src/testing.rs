@@ -1,4 +1,3 @@
-//! The crate.
 use dx_digest::blake3 as digest;
 use dx_testing::http::{Reply, serve};
 use dx_testing::must;
@@ -9,17 +8,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The `LAST_EVENT` constant.
 pub const LAST_EVENT: &str = r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#;
 
-/// The `FailingWrites` struct.
 #[derive(Debug)]
 pub struct FailingWrites {
     failing: Vec<PathBuf>,
 }
 
 impl FailingWrites {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub fn new(failing: &[PathBuf]) -> Self {
@@ -47,19 +43,15 @@ impl dx_apply::FileSystem for FailingWrites {
     }
 }
 
-/// The `QualityWorkspace` struct.
 #[derive(Debug)]
 pub struct QualityWorkspace {
     _temp_guard: dx_test_scratch::TempDir,
     _workspace_guard: dx_test_scratch::TempDir,
-    /// The `temp` field.
     temp: PathBuf,
-    /// The `workspace` field.
     workspace: PathBuf,
 }
 
 impl QualityWorkspace {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub fn new(name: &str) -> Self {
@@ -73,35 +65,30 @@ impl QualityWorkspace {
         }
     }
 
-    /// The `temp` function.
     #[must_use]
     #[inline]
     pub fn temp(&self) -> &Path {
         &self.temp
     }
 
-    /// The `workspace` function.
     #[must_use]
     #[inline]
     pub fn workspace(&self) -> &Path {
         &self.workspace
     }
 
-    /// The `replacement` function.
     #[must_use]
     #[inline]
     pub fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
         replacement_in(&self.workspace, "src/a.py", replacement)
     }
 
-    /// The `replacement_in` function.
     #[must_use]
     #[inline]
     pub fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
         replacement_in(&self.workspace, path, replacement)
     }
 
-    /// The `valid_result` function.
     #[must_use]
     #[inline]
     pub fn valid_result(
@@ -112,14 +99,12 @@ impl QualityWorkspace {
         valid_result(&self.workspace, initial, replacements)
     }
 
-    /// The `write_source` function.
     #[inline]
     pub fn write_source(&self, path: &str, text: &str) {
         write_source(&self.workspace, path, text);
     }
 }
 
-/// The `temp_dir` function.
 #[must_use]
 #[inline]
 pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
@@ -129,13 +114,11 @@ pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
     )
 }
 
-/// The `write_source` function.
 #[inline]
 pub fn write_source(workspace: &Path, path: &str, text: &str) {
     dx_testing::write_text(&workspace.join(path), text);
 }
 
-/// The `valid_result` function.
 #[must_use]
 #[inline]
 pub fn valid_result(
@@ -155,7 +138,6 @@ pub fn valid_result(
     )
 }
 
-/// The `paths_result` function.
 #[must_use]
 #[inline]
 pub fn paths_result(workspace: &Path, paths: &[&str], changes: Vec<proto::FileEdits>) -> Vec<u8> {
@@ -181,7 +163,6 @@ pub fn paths_result(workspace: &Path, paths: &[&str], changes: Vec<proto::FileEd
     result_full(initial, vec![], changes, snapshots)
 }
 
-/// The `result_full` function.
 #[must_use]
 #[inline]
 pub fn result_full(
@@ -209,7 +190,6 @@ pub fn result_full(
     must(encode_validated(&result), "encode")
 }
 
-/// The `diagnostic` function.
 #[must_use]
 #[inline]
 pub fn diagnostic(message: &str, fixable: bool) -> proto::Diagnostic {
@@ -222,7 +202,6 @@ pub fn diagnostic(message: &str, fixable: bool) -> proto::Diagnostic {
     )
 }
 
-/// The `diagnostic_with` function.
 #[must_use]
 #[inline]
 pub fn diagnostic_with(
@@ -247,7 +226,6 @@ pub fn diagnostic_with(
     }
 }
 
-/// The `replacement_in` function.
 #[must_use]
 #[inline]
 pub fn replacement_in(workspace: &Path, path: &str, replacement: &[u8]) -> proto::FileEdits {
@@ -263,7 +241,6 @@ pub fn replacement_in(workspace: &Path, path: &str, replacement: &[u8]) -> proto
     )
 }
 
-/// The `replacement_at` function.
 #[must_use]
 #[inline]
 pub fn replacement_at(
@@ -278,7 +255,6 @@ pub fn replacement_at(
     }
 }
 
-/// The `serve_links` function.
 #[must_use]
 #[inline]
 pub fn serve_links() -> String {
@@ -294,7 +270,6 @@ pub fn serve_links() -> String {
     base
 }
 
-/// The `online_link_request` function.
 #[must_use]
 #[inline]
 pub fn online_link_request(lychee: &Path) -> Vec<u8> {

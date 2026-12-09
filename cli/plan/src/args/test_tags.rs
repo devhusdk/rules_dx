@@ -1,4 +1,3 @@
-/// Coverage excluded tags.
 pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
     "no-coverage",
     "dx-no-coverage-collector",
@@ -8,7 +7,6 @@ pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
 
 const TAG_FILTERS: &str = "--test_tag_filters";
 
-/// Tag filter.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TagFilter {
     excluded: Vec<String>,
@@ -16,7 +14,6 @@ pub struct TagFilter {
 }
 
 impl TagFilter {
-    /// Admits.
     #[must_use]
     #[inline]
     pub fn admits(&self, tags: &[String]) -> bool {
@@ -24,7 +21,6 @@ impl TagFilter {
         (self.included.is_empty() || self.included.iter().any(has))
             && !self.excluded.iter().any(has)
     }
-    /// From options.
     #[must_use]
     #[inline]
     pub fn from_options(options: &[String]) -> Self {
@@ -69,7 +65,6 @@ impl TagFilter {
     }
 }
 
-/// Takes coverage.
 #[must_use]
 #[inline]
 pub fn takes_coverage(tags: &[String]) -> bool {
@@ -78,7 +73,6 @@ pub fn takes_coverage(tags: &[String]) -> bool {
         .any(|tag| COVERAGE_EXCLUDED_TAGS.contains(&tag.as_str()))
 }
 
-/// Exclude tags.
 #[must_use]
 #[inline]
 pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
@@ -91,7 +85,6 @@ pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
     with_filter(options, &filter)
 }
 
-/// Require tags.
 #[must_use]
 #[inline]
 pub fn require_tags(options: &[String], included: &[&str]) -> Option<Vec<String>> {

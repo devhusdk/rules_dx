@@ -1,5 +1,3 @@
-//! Dispatches to the runtime helper named by `DX_RUNTIME_TOOL`.
-
 use std::env;
 use std::ffi::OsStr;
 use std::io::{self, Write as _};

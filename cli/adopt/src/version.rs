@@ -6,26 +6,18 @@ use dx_module_bazel::{ModuleFile, include_rel, load_with_includes};
 
 use super::AdoptError;
 
-/// Dx version.
 pub const DX_VERSION: &str = "0.0.3";
-/// Module version.
 pub const MODULE_VERSION: &str = "0.0.3";
 
-/// Module dependency.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleDependency {
-    /// Declared.
     pub declared: Option<String>,
-    /// Override kind.
     pub override_kind: Option<String>,
-    /// Override source.
     pub override_source: Option<String>,
-    /// Workspace module.
     pub workspace_module: Option<(String, Option<String>)>,
 }
 
 impl ModuleDependency {
-    /// Resolved version.
     #[must_use]
     #[inline]
     pub fn resolved_version(&self) -> Option<&str> {
@@ -41,21 +33,18 @@ impl ModuleDependency {
     }
 }
 
-/// Pin is valid.
 #[must_use]
 #[inline]
 pub fn pin_is_valid(pin: &str) -> bool {
     !pin.is_empty() && semver::Version::parse(pin).is_ok()
 }
 
-/// Pin rewrite hint.
 #[must_use]
 #[inline]
 pub fn pin_rewrite_hint() -> String {
     "dx init --apply".to_owned()
 }
 
-/// Version move hint.
 #[must_use]
 #[inline]
 pub fn version_move_hint(from: &str, to: &str) -> String {
@@ -66,7 +55,6 @@ pub fn version_move_hint(from: &str, to: &str) -> String {
     }
 }
 
-/// Version pin matches module.
 #[must_use]
 #[inline]
 pub fn version_pin_matches_module(dx_version: &str, module_version: &str) -> bool {
@@ -82,14 +70,8 @@ pub fn version_pin_matches_module(dx_version: &str, module_version: &str) -> boo
     dx == module
 }
 
-/// The `rules_dx` version `MODULE.bazel` depends on, which is the dx version this workspace runs.
-///
-/// # Errors
-///
-/// Returns an error when `MODULE.bazel` does not declare a `rules_dx` version.
 #[inline]
 pub fn read_version_pin(root: &Path) -> Result<String, AdoptError> {
-    // Unlike `module_rules_dx_version`, an invalid version is returned so callers can name it.
     let declared = read_module_dependency(root)
         .ok()
         .and_then(|dependency| dependency.resolved_version().map(str::to_owned));
@@ -98,11 +80,6 @@ pub fn read_version_pin(root: &Path) -> Result<String, AdoptError> {
     })
 }
 
-/// Parse module dependency.
-///
-/// # Errors
-///
-/// Returns an error when the module file or its includes cannot be loaded.
 #[inline]
 pub fn parse_module_dependency(
     text: &str,
@@ -155,7 +132,6 @@ pub fn parse_module_dependency(
     Ok(dependency)
 }
 
-/// Local path overrides.
 #[must_use]
 #[inline]
 pub fn local_path_overrides(text: &str) -> Vec<String> {
@@ -168,11 +144,6 @@ pub fn local_path_overrides(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Read module dependency.
-///
-/// # Errors
-///
-/// Returns an error when MODULE.bazel or its includes cannot be read.
 #[inline]
 pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptError> {
     let text = fs::read_to_string(root.join("MODULE.bazel")).map_err(|err| {
@@ -190,7 +161,6 @@ pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptErro
     })
 }
 
-/// Module rules dx version.
 #[inline]
 pub fn module_rules_dx_version(root: &Path) -> Option<String> {
     let dependency = read_module_dependency(root).ok()?;
@@ -204,7 +174,6 @@ pub fn module_rules_dx_version(root: &Path) -> Option<String> {
     resolved.or(declared).map(str::to_owned)
 }
 
-/// Module dependency status.
 #[must_use]
 #[inline]
 pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
@@ -220,7 +189,6 @@ pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
     }
 }
 
-/// Render module dependency.
 #[must_use]
 #[inline]
 pub fn render_module_dependency(dependency: &ModuleDependency) -> String {

@@ -5,15 +5,9 @@ use crate::args;
 use crate::args::BuildMode;
 pub use dx_process_core::shell::{join as shell_join, word as shell_quote};
 
-/// The cquery `--output=starlark` expression that prints each label, then `incompatible` when it is incompatible with the target platform, or else its files.
 pub const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {}) else ' '.join([f.path for f in target.files.to_list()]))";
 
-/// Plan run targets.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_run_targets(
     targets: &[String],
     bazel_options: &[String],
@@ -40,12 +34,7 @@ pub fn plan_run_targets(
     Ok(BuildPlan { argv, summary })
 }
 
-/// Plan run build.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_run_build(
     targets: &[String],
     bazel_options: &[String],
@@ -67,12 +56,7 @@ pub fn plan_run_build(
     Ok(BuildPlan { argv, summary })
 }
 
-/// Plan the cquery that tells which run targets are incompatible, under the same options as their build.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn run_probe(
     targets: &[String],
     bazel_options: &[String],
@@ -98,12 +82,7 @@ pub fn run_probe(
     Ok(BuildPlan { argv, summary })
 }
 
-/// Plan run.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_run(
     target: &str,
     bazel_options: &[String],
@@ -120,12 +99,7 @@ pub fn plan_run(
     )
 }
 
-/// Plan deploy build.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_deploy_build(
     label: &str,
     build_mode: BuildMode,
@@ -139,12 +113,7 @@ pub fn plan_deploy_build(
     })
 }
 
-/// Plan deploy run.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_deploy_run(
     label: &str,
     app_args: &[String],

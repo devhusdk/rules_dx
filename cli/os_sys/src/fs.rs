@@ -14,20 +14,13 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::Path;
 
-/// The `Space` struct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Space {
-    /// The `free` field.
     pub free: u64,
-    /// The `total` field.
     pub total: u64,
 }
 
-/// The `space` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[cfg(unix)]
 #[inline]
 pub fn space(dir: &Path) -> io::Result<Space> {
@@ -45,10 +38,6 @@ pub fn space(dir: &Path) -> io::Result<Space> {
     })
 }
 
-/// The `space` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[cfg(windows)]
 #[inline]
 pub fn space(dir: &Path) -> io::Result<Space> {
@@ -77,10 +66,6 @@ pub fn space(dir: &Path) -> io::Result<Space> {
     Ok(Space { free, total })
 }
 
-/// The `write_locked` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[cfg(unix)]
 #[expect(
     unsafe_code,

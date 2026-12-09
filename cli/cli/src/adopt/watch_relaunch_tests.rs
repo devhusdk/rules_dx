@@ -76,7 +76,6 @@ impl Watch {
         {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            // Any BAZEL_SH stops dx downloading PortableGit; the fake bazel never runs it.
             command.env("BAZEL_SH", bin.join("bash.exe"));
             command.creation_flags(CREATE_NO_WINDOW);
         }

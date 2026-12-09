@@ -1,4 +1,3 @@
-//! Audit library.
 use core::error;
 use dx_audit::config_schema;
 use std::env;

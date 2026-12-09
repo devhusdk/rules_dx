@@ -1,36 +1,25 @@
 use super::AuditFamily;
 
-/// The exit success.
 pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
 
-/// The exit failure.
 pub const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The family status enum.
 pub enum FamilyStatus {
-    /// The clean variant.
     Clean,
-    /// The findings variant.
     Findings,
-    /// The incomplete variant.
     Incomplete,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The family outcome type.
 pub struct FamilyOutcome {
-    /// The family.
     pub family: AuditFamily,
-    /// The status.
     pub status: FamilyStatus,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The audit report type.
 #[non_exhaustive]
 pub struct AuditReport {
-    /// The outcomes.
     pub outcomes: Vec<FamilyOutcome>,
 }
 
@@ -45,7 +34,6 @@ impl AuditFamily {
 
 impl AuditReport {
     #[must_use]
-    /// Aggregate.
     #[inline]
     pub fn aggregate(outcomes: Vec<FamilyOutcome>) -> Self {
         let mut sorted = outcomes;
@@ -54,7 +42,6 @@ impl AuditReport {
     }
 
     #[must_use]
-    /// Incomplete.
     #[inline]
     pub fn incomplete(&self) -> Vec<AuditFamily> {
         self.outcomes
@@ -75,7 +62,6 @@ impl AuditReport {
 }
 
 #[must_use]
-/// Exit code.
 #[inline]
 pub fn exit_code(report: &AuditReport) -> i32 {
     if report.outcomes.is_empty() || report.is_clean() {

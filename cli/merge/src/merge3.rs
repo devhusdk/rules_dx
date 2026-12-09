@@ -1,13 +1,9 @@
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 
-/// Labels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Labels<'a> {
-    /// Base.
     pub base: &'a str,
-    /// Ours.
     pub ours: &'a str,
-    /// Theirs.
     pub theirs: &'a str,
 }
 
@@ -22,21 +18,12 @@ impl Default for Labels<'_> {
     }
 }
 
-/// Merge3.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge3 {
-    /// Conflicts.
-    Conflicts {
-        /// Number of conflicting hunks.
-        hunks: usize,
-        /// Text concerned.
-        text: String,
-    },
-    /// Merged.
+    Conflicts { hunks: usize, text: String },
     Merged(String),
 }
 
-/// Merge3.
 #[must_use]
 #[inline]
 pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> Merge3 {
@@ -96,7 +83,6 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
     }
 }
 
-/// Writes a conflict marker line.
 fn marker(out: &mut String, sign: &str, label: &str, eol: &str) {
     out.push_str(sign);
     if !label.is_empty() {
@@ -106,7 +92,6 @@ fn marker(out: &mut String, sign: &str, label: &str, eol: &str) {
     out.push_str(eol);
 }
 
-/// Maps each old line to its matching new line.
 fn matches(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
     let mut map = vec![None; old.len()];
     for op in capture_diff_slices(Algorithm::Myers, old, new) {
@@ -126,12 +111,10 @@ fn matches(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
     map
 }
 
-/// Lines from `from` to `to`, or empty.
 fn lines<'s, 'a>(all: &'s [&'a str], from: usize, to: usize) -> &'s [&'a str] {
     all.get(from..to).unwrap_or(&[])
 }
 
-/// Writes one side of a conflict, ending the last line.
 fn side(out: &mut String, lines: &[&str], eol: &str) {
     for item in lines {
         out.push_str(item);

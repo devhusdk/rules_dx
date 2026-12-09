@@ -1,5 +1,3 @@
-//! Dependency parsing for the cc ecosystem.
-
 use alloc::collections::BTreeMap;
 use serde_json::Value;
 use std::fs;
@@ -10,11 +8,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::normalize_snake;
 
-/// Parses the cc manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -75,11 +68,6 @@ pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
     Ok(deps)
 }
 
-/// Parses the cc lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_cc_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
@@ -98,9 +86,6 @@ pub fn parse_cc_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckEr
     Ok(pkgs)
 }
 
-/// Reads the `sha256` recorded for each package in the cc lock file at `path`.
-///
-/// The map is empty when the file cannot be read or decoded.
 #[inline]
 #[must_use]
 pub fn parse_cc_lock_sha(path: &Path) -> BTreeMap<String, String> {

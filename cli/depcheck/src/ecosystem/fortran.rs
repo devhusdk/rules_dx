@@ -1,5 +1,3 @@
-//! Dependency parsing for the fortran ecosystem.
-
 use alloc::collections::BTreeMap;
 use std::path::Path;
 
@@ -9,11 +7,6 @@ use crate::toml_util::parse_toml_file;
 
 use super::{normalize_lower, put};
 
-/// Parses the fortran manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_fortran_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let data = parse_toml_file(path)?;
@@ -47,11 +40,6 @@ pub fn parse_fortran_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
     Ok(deps)
 }
 
-/// Parses the fortran lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_fortran_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     Ok(super::lock_packages(path)?

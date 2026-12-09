@@ -1,11 +1,6 @@
 use super::{Ignores, comment_text, nearby_reason, take_word};
 use crate::LcovError;
 
-/// Find ignores.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn find_ignores(path: &str, source: &str) -> Result<Ignores, LcovError> {
     let lines: Vec<&str> = source.lines().collect();

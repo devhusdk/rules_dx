@@ -8,7 +8,6 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 
-/// Resolver timeout.
 pub const RESOLVER_TIMEOUT: Duration = Duration::from_mins(30);
 
 const DIRS: [(&str, &[&str]); 4] = [
@@ -18,7 +17,6 @@ const DIRS: [(&str, &[&str]); 4] = [
     ("tmp", &["TMPDIR", "TEMP", "TMP"]),
 ];
 
-/// Scratch.
 #[derive(Debug)]
 pub struct Scratch {
     root: tempfile::TempDir,
@@ -26,7 +24,6 @@ pub struct Scratch {
 }
 
 impl Scratch {
-    /// Command.
     #[must_use]
     #[inline]
     pub fn command<P>(&self, program: P) -> Command
@@ -43,18 +40,12 @@ impl Scratch {
         command
     }
 
-    /// Home.
     #[must_use]
     #[inline]
     pub fn home(&self) -> PathBuf {
         self.root.path().join("home")
     }
-    /// New.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn new() -> Result<Self, Error> {
         let failed = |error: io::Error| Error::new(format!("scratch directory: {error}"));
         let root = tempfile::Builder::new()
@@ -69,12 +60,7 @@ impl Scratch {
         Ok(Self { root, set })
     }
 
-    /// Run.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn run(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, Error> {
         let captured = capture::run_captured(command, timeout)
             .map_err(|error| Error::new(error.to_string()))?;
@@ -92,14 +78,12 @@ impl Scratch {
         )))
     }
 
-    /// Set.
     #[must_use]
     #[inline]
     pub fn set(&self) -> &Path {
         &self.set
     }
 
-    /// Tmp.
     #[must_use]
     #[inline]
     pub fn tmp(&self) -> PathBuf {

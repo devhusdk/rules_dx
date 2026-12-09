@@ -1,14 +1,10 @@
-//! The crate.
 #![expect(
     clippy::wildcard_enum_match_arm,
     reason = "the Starlark syntax tree has dozens of variants and each match names the few it reads"
 )]
 
-/// The `build_edit` module.
 pub mod build_edit;
-/// The `flow` module.
 pub mod flow;
-/// The `identity` module.
 pub mod identity;
 
 extern crate alloc;
@@ -36,7 +32,6 @@ use std::path::Path;
 
 use starlark_syntax::syntax::{AstModule, Dialect};
 
-/// The `FLOOR_MARKER` constant.
 pub const FLOOR_MARKER: &str = "# floor: ";
 
 const MAVEN_MODULE: &str = "rules_jvm_external";
@@ -78,35 +73,22 @@ const RULES_DX: &str = "rules_dx";
 
 type Dicts = HashMap<String, Vec<(String, String)>>;
 
-/// The `Str` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Str {
-    /// The `span` field.
     pub span: Range<usize>,
-    /// The `value` field.
     pub value: String,
 }
 
-/// The `Value` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Value {
-    /// The `Computed` variant.
-    Computed {
-        /// One-based line number in the file.
-        line: usize,
-    },
-    /// The `Dict` variant.
+    Computed { line: usize },
     Dict(Vec<(Self, Self)>),
-    /// The `Ident` variant.
     Ident(String),
-    /// The `List` variant.
     List(Vec<Self>),
-    /// The `Str` variant.
     Str(Str),
 }
 
 impl Value {
-    /// The entries, when the value is a dict.
     #[must_use]
     #[inline]
     pub fn as_dict(&self) -> Option<&[(Self, Self)]> {
@@ -116,7 +98,6 @@ impl Value {
         }
     }
 
-    /// The word, when the value is an identifier.
     #[must_use]
     #[inline]
     pub fn as_ident(&self) -> Option<&str> {
@@ -126,7 +107,6 @@ impl Value {
         }
     }
 
-    /// The items, when the value is a list.
     #[must_use]
     #[inline]
     pub fn as_list(&self) -> Option<&[Self]> {
@@ -136,7 +116,6 @@ impl Value {
         }
     }
 
-    /// The literal, when the value is a string.
     #[must_use]
     #[inline]
     pub const fn as_str_literal(&self) -> Option<&Str> {
@@ -147,29 +126,19 @@ impl Value {
     }
 }
 
-/// The `Call` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Call {
-    /// The `binding` field.
     pub binding: Option<String>,
-    /// The `line` field.
     pub line: usize,
-    /// The `name` field.
     pub name: String,
-    /// The `named` field.
     pub named: Vec<(String, Value)>,
-    /// The `named_spans` field.
     pub named_spans: Vec<Range<usize>>,
-    /// The `positional` field.
     pub positional: Vec<Value>,
-    /// The `span` field.
     pub span: Range<usize>,
-    /// The `unpacked` field.
     pub unpacked: bool,
 }
 
 impl Call {
-    /// The `arg` function.
     #[must_use]
     #[inline]
     pub fn arg(&self, key: &str) -> Option<&Value> {
@@ -179,9 +148,6 @@ impl Call {
             .map(|entry| &entry.1)
     }
 
-    /// The repo a `bazel_dep` call binds: its `name` when `repo_name` is
-    /// absent, the `repo_name` literal when it is a string, and `None` when
-    /// `repo_name` is `None` or not a literal.
     #[must_use]
     #[inline]
     pub fn dep_repo_name(&self) -> Option<&str> {
@@ -191,7 +157,6 @@ impl Call {
         )
     }
 
-    /// The `str` function.
     #[must_use]
     #[inline]
     pub fn str(&self, key: &str) -> Option<&str> {
@@ -200,7 +165,6 @@ impl Call {
             .map(|literal| literal.value.as_str())
     }
 
-    /// The `str_list` function.
     #[must_use]
     #[inline]
     pub fn str_list(&self, key: &str) -> Vec<&str> {
@@ -217,168 +181,60 @@ impl Call {
     }
 }
 
-/// The `ModuleError` enum.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ModuleError {
-    /// The `AlreadyDeclared` variant.
     #[error("{name:?} is already declared in MODULE.bazel")]
-    AlreadyDeclared {
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `Ambiguous` variant.
+    AlreadyDeclared { name: String },
     #[error("{count} bazel_dep calls declare {name:?} in MODULE.bazel")]
-    Ambiguous {
-        /// Number of matching entries.
-        count: usize,
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `ComputedArtifacts` variant.
+    Ambiguous { count: usize, name: String },
     #[error("maven artifacts at line {line} are not a list of string literals")]
-    ComputedArtifacts {
-        /// One-based line number in the file.
-        line: usize,
-    },
-    /// The `ComputedCargoHub` variant.
+    ComputedArtifacts { line: usize },
     #[error("crate.from_cargo at line {line} needs literal name, cargo_lockfile and manifests")]
-    ComputedCargoHub {
-        /// One-based line number in the file.
-        line: usize,
-    },
-    /// The `ComputedHub` variant.
+    ComputedCargoHub { line: usize },
     #[error("{tag} at line {line} needs literal arguments")]
-    ComputedHub {
-        /// One-based line number in the file.
-        line: usize,
-        /// Name of the hub tag.
-        tag: &'static str,
-    },
-    /// The `ComputedMavenHub` variant.
+    ComputedHub { line: usize, tag: &'static str },
     #[error("maven.install at line {line} needs a literal name and lock_file")]
-    ComputedMavenHub {
-        /// One-based line number in the file.
-        line: usize,
-    },
-    /// The `ComputedName` variant.
+    ComputedMavenHub { line: usize },
     #[error("bazel_dep at line {line} has no literal name")]
-    ComputedName {
-        /// One-based line number in the file.
-        line: usize,
-    },
-    /// The `ComputedVersion` variant.
+    ComputedName { line: usize },
     #[error("bazel_dep {name:?} at line {line} has a computed version")]
-    ComputedVersion {
-        /// One-based line number in the file.
-        line: usize,
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `ItemNotListed` variant.
+    ComputedVersion { line: usize, name: String },
     #[error("{call} does not list {item:?}")]
-    ItemNotListed {
-        /// Name of the call.
-        call: String,
-        /// Item that was not listed.
-        item: String,
-    },
-    /// The `MissingVersion` variant.
+    ItemNotListed { call: String, item: String },
     #[error("bazel_dep {name:?} at line {line} has no version")]
-    MissingVersion {
-        /// One-based line number in the file.
-        line: usize,
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `NoInsertPoint` variant.
+    MissingVersion { line: usize, name: String },
     #[error("cannot insert into MODULE.bazel: {reason}")]
-    NoInsertPoint {
-        /// Why the edit has no insert point.
-        reason: String,
-    },
-    /// The `NotFound` variant.
+    NoInsertPoint { reason: String },
     #[error("no bazel_dep {name:?} in MODULE.bazel")]
-    NotFound {
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `OverrideAmbiguous` variant.
+    NotFound { name: String },
     #[error("{count} single_version_override calls name {name:?} in MODULE.bazel")]
-    OverrideAmbiguous {
-        /// Number of matching entries.
-        count: usize,
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `OverrideComputedName` variant.
+    OverrideAmbiguous { count: usize, name: String },
     #[error("single_version_override at line {line} has no literal module_name")]
-    OverrideComputedName {
-        /// One-based line number in the file.
-        line: usize,
-    },
-    /// The `OverrideComputedVersion` variant.
+    OverrideComputedName { line: usize },
     #[error("single_version_override {name:?} at line {line} has a computed version")]
-    OverrideComputedVersion {
-        /// One-based line number in the file.
-        line: usize,
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `OverrideMissingVersion` variant.
+    OverrideComputedVersion { line: usize, name: String },
     #[error("single_version_override {name:?} at line {line} has no version")]
-    OverrideMissingVersion {
-        /// One-based line number in the file.
-        line: usize,
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `OverrideNotFound` variant.
+    OverrideMissingVersion { line: usize, name: String },
     #[error("no single_version_override for {name:?} in MODULE.bazel")]
-    OverrideNotFound {
-        /// Name of the module or repo.
-        name: String,
-    },
-    /// The `StarlarkSyntax` variant.
+    OverrideNotFound { name: String },
     #[error("Starlark file does not parse at line {line}: {message}")]
-    StarlarkSyntax {
-        /// One-based line number in the file.
-        line: usize,
-        /// Message of the parser.
-        message: String,
-    },
-    /// The `Syntax` variant.
+    StarlarkSyntax { line: usize, message: String },
     #[error("MODULE.bazel does not parse at line {line}: {message}")]
-    Syntax {
-        /// One-based line number in the file.
-        line: usize,
-        /// Message of the parser.
-        message: String,
-    },
-    /// The `UnsafeString` variant.
+    Syntax { line: usize, message: String },
     #[error("{value:?} cannot be written into a Starlark string literal")]
-    UnsafeString {
-        /// Offending value.
-        value: String,
-    },
+    UnsafeString { value: String },
 }
 
-/// The `Arg` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Arg {
-    /// The `Dict` variant.
     Dict(Vec<(String, String)>),
-    /// The `List` variant.
     List(Vec<String>),
-    /// The `Str` variant.
     Str(String),
 }
 
-/// The `NewTag` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NewTag {
-    /// The `args` field.
     pub args: Vec<(String, Arg)>,
-    /// The `name` field.
     pub name: String,
 }
 
@@ -448,248 +304,155 @@ impl NewTag {
     }
 }
 
-/// The `CargoHub` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CargoHub<'life_a> {
-    /// The `cargo_lockfile` field.
     pub cargo_lockfile: Option<&'life_a str>,
-    /// The `line` field.
     pub line: usize,
-    /// The `lockfile` field.
     pub lockfile: Option<&'life_a str>,
-    /// The `manifests` field.
     pub manifests: Vec<&'life_a Str>,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `RepinPolicy` enum.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RepinPolicy {
-    /// The `Computed` variant.
     Computed,
-    /// The `False` variant.
     False,
-    /// The `True` variant.
     True,
-    /// The `Unset` variant.
     Unset,
 }
 
-/// The `MavenInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MavenInstall<'life_a> {
-    /// The `fail_if_repin_required` field.
     pub fail_if_repin_required: RepinPolicy,
-    /// The `line` field.
     pub line: usize,
-    /// The `lock_file` field.
     pub lock_file: Option<&'life_a str>,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `NpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NpmLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `name` field.
     pub name: &'life_a str,
-    /// The `pnpm_lock` field.
     pub pnpm_lock: Option<&'life_a str>,
 }
 
-/// The `UvProject` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UvProject<'life_a> {
-    /// The `hub_name` field.
     pub hub_name: &'life_a str,
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `pyproject` field.
     pub pyproject: &'life_a str,
 }
 
-/// The `GoModFile` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoModFile<'life_a> {
-    /// The `go_mod` field.
     pub go_mod: &'life_a str,
-    /// The `line` field.
     pub line: usize,
 }
 
-/// The `RubyLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RubyLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `CpanInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CpanInstall<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `JuliaManifest` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct JuliaManifest<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lockfile` field.
     pub lockfile: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `ComposerLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ComposerLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `LuaRocksLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LuaRocksLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `FpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FpmLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `ZigLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ZigLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `DubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DubLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `NugetLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NugetLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `AnsibleCollections` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnsibleCollections<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `BicepLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BicepLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `OpamPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpamPackages<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
-/// The `SwiftPmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SwiftPmLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `HaskellPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HaskellPackages<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `PubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PubLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `MixLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MixLock<'life_a> {
-    /// The `line` field.
     pub line: usize,
-    /// The `lock` field.
     pub lock: &'life_a str,
-    /// The `name` field.
     pub name: &'life_a str,
 }
 
-/// The `ModuleFile` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleFile {
     calls: Vec<Call>,
@@ -697,10 +460,6 @@ pub struct ModuleFile {
 }
 
 impl ModuleFile {
-    /// The `ansible_collections` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn ansible_collections(&self) -> Result<Vec<AnsibleCollections<'_>>, ModuleError> {
         const TAG: &str = "ansible.lock";
@@ -722,10 +481,6 @@ impl ModuleFile {
         .collect()
     }
 
-    /// The `bazel_dep` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn bazel_dep(&self, name: &str) -> Result<&Call, ModuleError> {
         let mut found = Vec::new();
@@ -751,10 +506,6 @@ impl ModuleFile {
         }
     }
 
-    /// The `bazel_dep_version` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn bazel_dep_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.bazel_dep(name)?;
@@ -775,10 +526,6 @@ impl ModuleFile {
         }
     }
 
-    /// The `bicep_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn bicep_locks(&self) -> Result<Vec<BicepLock<'_>>, ModuleError> {
         const TAG: &str = "bicep.lock";
@@ -795,14 +542,12 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `calls` function.
     #[must_use]
     #[inline]
     pub fn calls(&self) -> &[Call] {
         &self.calls
     }
 
-    /// The `calls_named` function.
     #[inline]
     #[must_use]
     pub fn calls_named<'life_a>(
@@ -812,7 +557,6 @@ impl ModuleFile {
         self.calls.iter().filter(move |call| call.name == name)
     }
 
-    /// The `cargo_apparent` function.
     #[must_use]
     #[inline]
     pub fn cargo_apparent(&self, hub: &CargoHub<'_>) -> Option<&str> {
@@ -846,10 +590,6 @@ impl ModuleFile {
         None
     }
 
-    /// The `cargo_hubs` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn cargo_hubs(&self) -> Result<Vec<CargoHub<'_>>, ModuleError> {
         let proxies = self.crate_proxies();
@@ -902,10 +642,6 @@ impl ModuleFile {
         Ok(hubs)
     }
 
-    /// The `composer_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
         const TAG: &str = "php:extensions.bzl composer lock";
@@ -920,10 +656,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `cpan_installs` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn cpan_installs(&self) -> Result<Vec<CpanInstall<'_>>, ModuleError> {
         const TAG: &str = "cpan.lock";
@@ -991,10 +723,6 @@ impl ModuleFile {
         Ok(text)
     }
 
-    /// The `dub_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn dub_locks(&self) -> Result<Vec<DubLock<'_>>, ModuleError> {
         const TAG: &str = "dub.lock";
@@ -1042,7 +770,6 @@ impl ModuleFile {
         Ok(start..span.end)
     }
 
-    /// The `extension_bindings` function.
     #[must_use]
     #[inline]
     pub fn extension_bindings(&self, bzl: &str, name: &str) -> Vec<(&str, usize)> {
@@ -1058,7 +785,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `extensions` function.
     #[must_use]
     #[inline]
     pub fn extensions(&self) -> Vec<(&str, &str)> {
@@ -1072,10 +798,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `floor_comment` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn floor_comment(&self, name: &str) -> Result<Option<String>, ModuleError> {
         let call = self.bazel_dep(name)?;
@@ -1128,10 +850,6 @@ impl ModuleFile {
         Ok((start, lines))
     }
 
-    /// The `fpm_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn fpm_locks(&self) -> Result<Vec<FpmLock<'_>>, ModuleError> {
         const TAG: &str = "fpm.lock";
@@ -1148,10 +866,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `go_deps_files` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn go_deps_files(&self) -> Result<Vec<GoModFile<'_>>, ModuleError> {
         const TAG: &str = "go_deps.from_file";
@@ -1170,10 +884,6 @@ impl ModuleFile {
         Ok(out)
     }
 
-    /// The `haskell_packages` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn haskell_packages(&self) -> Result<Vec<HaskellPackages<'_>>, ModuleError> {
         const TAG: &str = "cabal.lock";
@@ -1190,7 +900,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `hub_bindings` function.
     #[must_use]
     #[inline]
     pub fn hub_bindings(&self, extension: &str, name: &str) -> Vec<(&str, usize)> {
@@ -1221,10 +930,6 @@ impl ModuleFile {
         found
     }
 
-    /// The `insert_bazel_dep` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_bazel_dep(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         for value in [name, version] {
@@ -1287,10 +992,6 @@ impl ModuleFile {
         Ok(out)
     }
 
-    /// The `insert_extension_block` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_extension_block(
         &self,
@@ -1364,19 +1065,11 @@ impl ModuleFile {
         Ok(out)
     }
 
-    /// The `insert_maven_artifact` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_maven_artifact(&self, coordinate: &str) -> Result<String, ModuleError> {
         self.insert_maven_artifact_in("maven", coordinate)
     }
 
-    /// The `insert_maven_artifact_in` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_maven_artifact_in(
         &self,
@@ -1456,10 +1149,6 @@ impl ModuleFile {
         Ok(out)
     }
 
-    /// The `julia_manifests` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn julia_manifests(&self) -> Result<Vec<JuliaManifest<'_>>, ModuleError> {
         const TAG: &str = "julia_pkg.from_manifest";
@@ -1480,10 +1169,6 @@ impl ModuleFile {
         .collect()
     }
 
-    /// The `luarocks_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn luarocks_locks(&self) -> Result<Vec<LuaRocksLock<'_>>, ModuleError> {
         const TAG: &str = "luarocks.lock";
@@ -1498,10 +1183,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `maven_artifacts` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn maven_artifacts(&self) -> Result<Vec<&Str>, ModuleError> {
         self.maven_artifacts_matching(None)
@@ -1549,16 +1230,11 @@ impl ModuleFile {
         Ok(artifacts)
     }
 
-    /// The `maven_artifacts_of` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn maven_artifacts_of(&self, install: &str) -> Result<Vec<&Str>, ModuleError> {
         self.maven_artifacts_matching(Some(install))
     }
 
-    /// The `maven_from_tomls` function.
     #[must_use]
     #[inline]
     pub fn maven_from_tomls(&self) -> Vec<(&str, &str)> {
@@ -1622,10 +1298,6 @@ impl ModuleFile {
         }
     }
 
-    /// The `maven_installs` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn maven_installs(&self) -> Result<Vec<MavenInstall<'_>>, ModuleError> {
         let proxies = self.maven_proxies();
@@ -1668,7 +1340,6 @@ impl ModuleFile {
         Ok(installs)
     }
 
-    /// The `maven_proxies` function.
     #[must_use]
     #[inline]
     pub fn maven_proxies(&self) -> Vec<&str> {
@@ -1684,10 +1355,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `mix_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn mix_locks(&self) -> Result<Vec<MixLock<'_>>, ModuleError> {
         const TAG: &str = "hex.lock";
@@ -1705,10 +1372,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `npm_translate_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn npm_translate_locks(&self) -> Result<Vec<NpmLock<'_>>, ModuleError> {
         const TAG: &str = "npm.npm_translate_lock";
@@ -1724,10 +1387,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `nuget_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn nuget_locks(&self) -> Result<Vec<NugetLock<'_>>, ModuleError> {
         const TAG: &str = "nuget.lock";
@@ -1744,10 +1403,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `opam_packages` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn opam_packages(&self) -> Result<Vec<OpamPackages<'_>>, ModuleError> {
         const TAG: &str = "opam.lock";
@@ -1764,10 +1419,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `override_version` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn override_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.single_version_override(name)?;
@@ -1788,30 +1439,16 @@ impl ModuleFile {
         }
     }
 
-    /// The `parse` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(source: &str) -> Result<Self, ModuleError> {
         Self::parse_with(source, &dialect(), &Dicts::new())
     }
 
-    /// The `parse_build` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_build(source: &str) -> Result<Self, ModuleError> {
         Self::parse_build_resolving(source, &|_| None)
     }
 
-    /// Like `parse_build`, but `NAME["key"]` reads as the string it holds when `NAME` is loaded from a `.bzl` whose top level assigns a dict literal of string keys and values.
-    ///
-    /// `read_bzl` returns the text of the file a load label names.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_build_resolving(
         source: &str,
@@ -1856,10 +1493,6 @@ impl ModuleFile {
         })
     }
 
-    /// The `pub_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn pub_locks(&self) -> Result<Vec<PubLock<'_>>, ModuleError> {
         let dart = self
@@ -1889,10 +1522,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `replace` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn replace(&self, literal: &Str, value: &str) -> Result<String, ModuleError> {
         if literal.value == value {
@@ -1923,7 +1552,6 @@ impl ModuleFile {
         Ok(out)
     }
 
-    /// The `repo_name` function.
     #[must_use]
     #[inline]
     pub fn repo_name(&self, name: &str) -> Option<&str> {
@@ -1932,10 +1560,6 @@ impl ModuleFile {
             .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
     }
 
-    /// The `ruby_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn ruby_locks(&self) -> Result<Vec<RubyLock<'_>>, ModuleError> {
         const TAG: &str = "ruby.lock";
@@ -1950,30 +1574,18 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `set_bazel_dep_version` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn set_bazel_dep_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.bazel_dep_version(name)?;
         self.replace(literal, version)
     }
 
-    /// The `set_override_version` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn set_override_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.override_version(name)?;
         self.replace(literal, version)
     }
 
-    /// The `single_version_override` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn single_version_override(&self, name: &str) -> Result<&Call, ModuleError> {
         let mut found = Vec::new();
@@ -1999,17 +1611,12 @@ impl ModuleFile {
         }
     }
 
-    /// The `source` function.
     #[must_use]
     #[inline]
     pub fn source(&self) -> &str {
         &self.source
     }
 
-    /// The `swiftpm_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn swiftpm_locks(&self) -> Result<Vec<SwiftPmLock<'_>>, ModuleError> {
         const TAG: &str = "swiftpm.lock";
@@ -2054,7 +1661,6 @@ impl ModuleFile {
         })
     }
 
-    /// The `use_repos` function.
     #[must_use]
     #[inline]
     pub fn use_repos(&self, binding: &str) -> Vec<(&str, usize)> {
@@ -2072,10 +1678,6 @@ impl ModuleFile {
         out
     }
 
-    /// The `uv_projects` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn uv_projects(&self) -> Result<Vec<UvProject<'_>>, ModuleError> {
         const TAG: &str = "uv.project";
@@ -2096,10 +1698,6 @@ impl ModuleFile {
             .collect()
     }
 
-    /// The `without_exported_file` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
         let found = self.calls_named("exports_files").find_map(|call| {
@@ -2116,10 +1714,6 @@ impl ModuleFile {
         }
     }
 
-    /// The `without_override_patch` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn without_override_patch(&self, name: &str, label: &str) -> Result<String, ModuleError> {
         let call = self.single_version_override(name)?;
@@ -2144,10 +1738,6 @@ impl ModuleFile {
         self.cut(&spans)
     }
 
-    /// The `zig_locks` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn zig_locks(&self) -> Result<Vec<ZigLock<'_>>, ModuleError> {
         const TAG: &str = "zig.lock";
@@ -2165,17 +1755,13 @@ impl ModuleFile {
     }
 }
 
-/// The `Globals` struct.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Globals {
-    /// The `loads` field.
     pub loads: BTreeMap<String, (String, String)>,
-    /// The `reads` field.
     pub reads: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Globals {
-    /// The `needs` function.
     #[inline]
     #[must_use]
     pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
@@ -2216,17 +1802,13 @@ struct Calls {
     other: bool,
 }
 
-/// The `LoadError` enum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError<E> {
-    /// The `Parse` variant.
     Parse(String),
-    /// The `Read` variant.
     Read(E),
 }
 
 impl<E> LoadError<E> {
-    /// The `into_error` function.
     #[inline]
     #[must_use]
     pub fn into_error<F: FnOnce(String) -> E>(self, parse: F) -> E {
@@ -2263,7 +1845,6 @@ const fn dialect() -> Dialect {
     }
 }
 
-/// The `compare_module_versions` function.
 #[must_use]
 #[inline]
 pub fn compare_module_versions(left_value: &str, second: &str) -> Ordering {
@@ -2390,10 +1971,6 @@ fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
     })
 }
 
-/// The `loaded_calls` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> {
     fn walk(expr: &AstExpr, bound: &HashMap<&str, (&str, &str)>, out: &mut Vec<(String, String)>) {
@@ -2421,10 +1998,6 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
     Ok(out)
 }
 
-/// The `globals` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn globals(source: &str) -> Result<Globals, ModuleError> {
     let ast = parse_starlark(source)?;
@@ -2585,10 +2158,6 @@ fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
     expr.visit_expr(|child| expr_names(child, names, calls));
 }
 
-/// The `string_literals` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
     fn walk(expr: &AstExpr, out: &mut Vec<String>) {
@@ -2603,10 +2172,6 @@ pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
     Ok(out)
 }
 
-/// The `load_labels` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
     let ast = parse_starlark(source)?;
@@ -2858,10 +2423,6 @@ fn line_of(ast: &AstModule, span: Span) -> usize {
     ast.file_span(span).resolve_span().begin.line + 1
 }
 
-/// The `load_with_includes` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn load_with_includes<E>(
     root_text: &str,
@@ -2873,10 +2434,6 @@ pub fn load_with_includes<E>(
         .collect())
 }
 
-/// The `load_with_includes_labeled` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn load_with_includes_labeled<E>(
     root_text: &str,
@@ -2899,10 +2456,6 @@ fn workspace_label_parts(label: &str) -> Option<Result<(&str, &str), ()>> {
     Some(Ok((package, file)))
 }
 
-/// The `label_path` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn label_path(label: &str) -> Result<String, String> {
     if label.starts_with('@') {
@@ -2936,10 +2489,6 @@ fn include_parts(label: &str) -> Result<(&str, &str), String> {
     Ok((package, file))
 }
 
-/// The `include_rel` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     let (package, file) = include_parts(label)?;
@@ -3004,7 +2553,6 @@ fn collect_module<E>(
     Ok(())
 }
 
-/// The `rules_dx_repo` function.
 #[must_use]
 #[inline]
 pub fn rules_dx_repo(workspace: &Path) -> String {
@@ -3021,7 +2569,6 @@ pub fn rules_dx_repo(workspace: &Path) -> String {
     )
 }
 
-/// The `rules_dx_repo_of` function.
 #[must_use]
 #[inline]
 pub fn rules_dx_repo_of(module_text: &str) -> String {

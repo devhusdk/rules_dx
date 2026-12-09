@@ -55,29 +55,22 @@ const UV_HOST_ENV: [&str; 11] = [
 
 const UV_HOST_ENV_REASON: &str = "unset UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_DEFAULT_INDEX, UV_INDEX, UV_FIND_LINKS, UV_NO_INDEX, UV_INDEX_STRATEGY, UV_CONFIG_FILE, UV_EXCLUDE_NEWER, UV_INSECURE_HOST and UV_NO_BUILD_ISOLATION: uv reads them from the environment even with --no-config, and they change which packages resolve";
 
-/// The uv bin var constant.
 pub const UV_BIN_VAR: &str = "DX_UV_BIN";
 
-/// The uv python var constant.
 pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
 
-/// The uv label constant.
 pub const UV_LABEL: &str = "@dx_tools//:uv";
 
-/// The uv version line constant.
 pub const UV_VERSION_LINE: &str = "uv 0.13.7";
 
 const UV_BIN_WHAT: &str = "the pinned uv 0.13.7 from @dx_tools//:uv";
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
 
-/// The yarn bin var constant.
 pub const YARN_BIN_VAR: &str = "DX_YARN_BIN";
 
-/// The npm bin var constant.
 pub const NPM_BIN_VAR: &str = "DX_NPM_BIN";
 
-/// The npm config env constant.
 pub const NPM_CONFIG_ENV: [&str; 2] = ["npm_config_globalconfig", "npm_config_userconfig"];
 
 const MAVEN_REPIN_ENV: [&str; 2] = ["REPIN", "RULES_JVM_EXTERNAL_REPIN"];
@@ -103,70 +96,44 @@ const CARGO_ONE_PACKAGE: &str = "crate_universe repins one crate per run; select
 const CARGO_RESERVED: &str =
     "crate_universe reads this crate name as a repin mode; select the set without a package";
 
-/// The downloader config env constant.
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
 const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The backend plan type.
 pub enum BackendPlan {
-    /// The noop case.
     Noop,
-    /// The run case.
     Run {
-        /// The argv field.
         argv: Vec<String>,
-        /// The env field.
         env: Vec<(String, String)>,
     },
-    /// The sequence case.
     Sequence(Vec<Run>),
-    /// The staged case.
     Staged(StagedRun),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The run type.
 pub struct Run {
-    /// The argv field.
     pub argv: Vec<String>,
-    /// The env field.
     pub env: Vec<(String, String)>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The staged tool type.
 pub enum StagedTool {
-    /// The go mod download case.
     GoModDownload,
-    /// The mix deps case.
     MixDeps,
-    /// The rebar3 case.
     Rebar3,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The staged run type.
 pub struct StagedRun {
-    /// The argv head field.
     pub argv_head: Vec<String>,
-    /// The env field.
     pub env: Vec<(String, String)>,
-    /// The inputs field.
     pub inputs: Vec<String>,
-    /// The outputs field.
     pub outputs: Vec<String>,
-    /// The tool field.
     pub tool: StagedTool,
 }
 
 impl StagedRun {
-    /// Argv.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn argv(&self, scratch: &Path) -> Result<Vec<String>, BackendError> {
         let mut argv = self.argv_head.clone();
@@ -190,7 +157,6 @@ impl StagedRun {
     }
 
     #[must_use]
-    /// Env.
     #[inline]
     pub fn env(&self, scratch: &Path) -> Vec<(String, String)> {
         let mut env = self.env.clone();
@@ -228,14 +194,12 @@ impl StagedRun {
     }
 
     #[must_use]
-    /// Inputs dir.
     #[inline]
     pub fn inputs_dir(&self, scratch: &Path) -> PathBuf {
         scratch.join("out")
     }
 
     #[must_use]
-    /// Tool name.
     #[inline]
     pub const fn tool_name(&self) -> &'static str {
         match self.tool {
@@ -247,75 +211,37 @@ impl StagedRun {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-/// The backend error type.
 pub enum BackendError {
     #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail.as_ref()))]
-    /// The backend unavailable case.
     BackendUnavailable {
-        /// The set field.
         set: String,
-        /// The tool field.
         tool: &'static str,
-        /// The var field.
         var: &'static str,
-        /// The what field.
         what: &'static str,
-        /// The detail field.
         detail: Option<String>,
     },
     #[error(
         "frozen_locked: cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
     )]
-    /// The frozen locked case.
-    FrozenLocked {
-        /// The set field.
-        set: String,
-    },
+    FrozenLocked { set: String },
     #[error("{detail}")]
-    /// The hubs case.
-    Hubs {
-        /// The detail field.
-        detail: String,
-    },
+    Hubs { detail: String },
     #[error(
         "no_cache_dir: cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
     )]
-    /// The no cache dir case.
-    NoCacheDir {
-        /// The set field.
-        set: String,
-        /// The tool field.
-        tool: &'static str,
-    },
+    NoCacheDir { set: String, tool: &'static str },
     #[error("invalid_path: cannot update {set}: {path} is not valid UTF-8")]
-    /// The non utf8 path case.
-    NonUtf8Path {
-        /// The set field.
-        set: String,
-        /// The path field.
-        path: String,
-    },
+    NonUtf8Path { set: String, path: String },
     #[error(
         "offline_required: cannot update {set} without network (re-run without --offline once connected)"
     )]
-    /// The offline required case.
-    OfflineRequired {
-        /// The set field.
-        set: String,
-    },
+    OfflineRequired { set: String },
     #[error("unsupported selective update for {set}: {reason}")]
-    /// The unsupported case.
-    Unsupported {
-        /// The set field.
-        set: String,
-        /// The reason field.
-        reason: &'static str,
-    },
+    Unsupported { set: String, reason: &'static str },
 }
 
 impl BackendError {
     #[must_use]
-    /// Code.
     #[inline]
     pub const fn code(&self) -> &'static str {
         match *self {
@@ -347,50 +273,31 @@ impl From<BackendError> for DxError {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-/// The uv closure type.
 pub struct UvClosure {
-    /// The npm field.
     pub npm: Option<String>,
-    /// The python field.
     pub python: Option<String>,
-    /// The python detail field.
     pub python_detail: Option<String>,
-    /// The uv field.
     pub uv: Option<String>,
-    /// The uv detail field.
     pub uv_detail: Option<String>,
-    /// The yarn field.
     pub yarn: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The check plan type.
 pub enum CheckPlan {
-    /// The pinned case.
     Pinned,
-    /// The run case.
     Run {
-        /// The argv field.
         argv: Vec<String>,
-        /// The env field.
         env: Vec<(String, String)>,
     },
-    /// The sequence case.
     Sequence(Vec<Run>),
-    /// The staged case.
     Staged(StagedRun),
-    /// The unavailable case.
     Unavailable,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The dir run type.
 pub struct DirRun {
-    /// The argv field.
     pub argv: Vec<String>,
-    /// The dir field.
     pub dir: String,
-    /// The env field.
     pub env: Vec<(String, String)>,
 }
 
@@ -410,7 +317,6 @@ fn resolution_suffix(detail: Option<&String>) -> String {
 }
 
 #[must_use]
-/// Uv python label.
 #[inline]
 pub fn uv_python_label() -> Option<&'static str> {
     dx_families::command("python", "python_interpreter")
@@ -501,7 +407,6 @@ fn configured_node_argv(
 }
 
 #[must_use]
-/// Null device.
 #[inline]
 pub const fn null_device() -> &'static str {
     if cfg!(windows) { "NUL" } else { "/dev/null" }
@@ -515,7 +420,6 @@ fn npm_env() -> Vec<(String, String)> {
 }
 
 #[must_use]
-/// Cargo env.
 #[inline]
 pub fn cargo_env(repin: &str, repository: &str) -> Vec<(String, String)> {
     let isolated = ("CARGO_BAZEL_ISOLATED".to_owned(), "true".to_owned());
@@ -534,7 +438,6 @@ pub fn cargo_env(repin: &str, repository: &str) -> Vec<(String, String)> {
 }
 
 #[must_use]
-/// Maven env.
 #[inline]
 pub fn maven_env(apply: bool) -> Vec<(String, String)> {
     if apply {
@@ -545,14 +448,12 @@ pub fn maven_env(apply: bool) -> Vec<(String, String)> {
 }
 
 #[must_use]
-/// Maven pin argv.
 #[inline]
 pub fn maven_pin_argv(head: &dx_process::BazelHead, repository: &str) -> Vec<String> {
     let pin_head = head.clone().with_settings(Vec::new());
     bazel(&pin_head, "run", &[&format!("@{repository}//:pin")])
 }
 
-/// Host env refusal.
 #[inline]
 pub fn host_env_refusal(
     set: &ResolvedSet,
@@ -587,7 +488,6 @@ pub fn host_env_refusal(
 }
 
 #[must_use]
-/// Configured fetch argv.
 #[inline]
 pub fn configured_fetch_argv(
     head: &dx_process::BazelHead,
@@ -630,7 +530,6 @@ fn maven_repository(set: &ResolvedSet) -> Result<&str, BackendError> {
 }
 
 #[must_use]
-/// Cargo reserved repin.
 #[inline]
 pub fn cargo_reserved_repin(name: &str) -> bool {
     const WORDS: [&str; 13] = [
@@ -664,7 +563,6 @@ fn configured_pnpm_argv(
 }
 
 #[must_use]
-/// Pnpm label.
 #[inline]
 pub fn pnpm_label() -> String {
     let hub = dx_families::hub("pnpm").map_or("", |hub| hub.hub.as_str());
@@ -672,7 +570,6 @@ pub fn pnpm_label() -> String {
 }
 
 #[must_use]
-/// Pnpm run argv.
 #[inline]
 pub fn pnpm_run_argv(
     head: &dx_process::BazelHead,
@@ -702,24 +599,17 @@ pub fn pnpm_run_argv(
 }
 
 #[must_use]
-/// Resolver build argv.
 #[inline]
 pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> Vec<String> {
     bazel(head, "build", resolvers)
 }
 
 #[must_use]
-/// Resolver run argv.
 #[inline]
 pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str) -> Vec<String> {
     bazel(head, "run", &[resolver, "--", "--dir", dir])
 }
 
-/// Plan configured bazel lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_configured_bazel_lock(
     set: &ResolvedSet,
@@ -769,11 +659,6 @@ pub fn plan_configured_bazel_lock(
     })
 }
 
-/// Plan ruby lock.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_ruby_lock(
     workspace: &Path,
@@ -810,7 +695,6 @@ pub fn plan_ruby_lock(
 }
 
 #[must_use]
-/// Resolver env.
 #[inline]
 pub fn resolver_env(workspace: &Path, head: &dx_process::BazelHead) -> Vec<(String, String)> {
     use std::env;
@@ -859,11 +743,6 @@ fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan 
     plan
 }
 
-/// Plan configured.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_configured(
     workspace: &Path,
@@ -908,11 +787,6 @@ fn plan_backend(
     }
 }
 
-/// Check configured.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_configured(
     workspace: &Path,
@@ -1162,11 +1036,6 @@ fn configured_uv_argv(
     uv_lock_argv(&set.name, &set.dir, closure, check, offline)
 }
 
-/// Uv lock argv.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn uv_lock_argv(
     name: &str,
@@ -1209,7 +1078,6 @@ pub fn uv_lock_argv(
 }
 
 #[must_use]
-/// Runs bazel.
 #[inline]
 pub fn runs_bazel(argv: &[String]) -> bool {
     argv.first()

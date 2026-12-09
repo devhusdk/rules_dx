@@ -10,29 +10,19 @@ use std::fs::OpenOptions;
 use std::io;
 use std::process;
 
-/// Standard format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StandardFormat {
-    /// Cyclonedx.
     Cyclonedx = 7,
-    /// Failures.
     Failures = 4,
-    /// Junit.
     Junit = 1,
-    /// Lcov.
     Lcov = 2,
-    /// Results.
     Results = 5,
-    /// Sarif.
     Sarif = 0,
-    /// Sources.
     Sources = 3,
-    /// Spdx.
     Spdx = 6,
 }
 
 impl StandardFormat {
-    /// Name.
     #[must_use]
     #[inline]
     pub const fn name(self) -> &'static str {
@@ -48,7 +38,6 @@ impl StandardFormat {
         }
     }
 
-    /// Parse.
     #[must_use]
     #[inline]
     pub fn parse(text: &str) -> Option<Self> {
@@ -66,18 +55,14 @@ impl StandardFormat {
     }
 }
 
-/// Destination.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Destination {
-    /// File.
     File(String) = 1,
-    /// Stdout.
     Stdout = 0,
 }
 
 impl Destination {
-    /// Display.
     #[must_use]
     #[inline]
     pub fn display(&self) -> &str {
@@ -88,25 +73,19 @@ impl Destination {
     }
 }
 
-/// Planned report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedReport {
-    /// Destination.
     pub destination: Destination,
-    /// Format.
     pub format: StandardFormat,
-    /// Path.
     pub path: Option<PathBuf>,
 }
 
-/// Format names.
 #[must_use]
 #[inline]
 pub fn format_names(formats: &[StandardFormat]) -> Vec<&'static str> {
     formats.iter().map(|format| format.name()).collect()
 }
 
-/// Resolve destination.
 #[must_use]
 #[inline]
 pub fn resolve_destination(workspace: &Path, raw: &str) -> PathBuf {
@@ -227,11 +206,6 @@ fn stdout_conflict(error: OutputError) -> ReportError {
     }
 }
 
-/// Plan reports.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_reports(
     workspace: &Path,

@@ -6,13 +6,10 @@ use std::fs;
 use std::path::Component;
 use std::path::Path;
 
-/// The set constant.
 pub const SET: &str = "pins";
 
-/// The data target constant.
 pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 
-/// The data file constant.
 pub const DATA_FILE: &str = "core/private/pins_data.bzl";
 
 struct FollowedArchive<'input> {
@@ -21,7 +18,6 @@ struct FollowedArchive<'input> {
     version: &'input str,
 }
 
-/// Listed.
 #[inline]
 pub fn listed(workspace: &Path) -> Vec<String> {
     let mut found = Vec::new();
@@ -59,7 +55,6 @@ pub fn listed(workspace: &Path) -> Vec<String> {
     found
 }
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     path: &str,
@@ -151,7 +146,6 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
     })
 }
 
-/// Split.
 #[inline]
 #[must_use]
 pub fn split(package: &str) -> (&str, Option<&str>) {
@@ -161,11 +155,6 @@ pub fn split(package: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// Newest version.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn newest_version(
     pins: &Value,
@@ -186,11 +175,6 @@ pub fn newest_version(
     Ok(tag.strip_prefix('v').unwrap_or(&tag).to_owned())
 }
 
-/// Rewrite.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn rewrite(
     text: &str,
@@ -286,11 +270,6 @@ fn move_entry(
     Ok(())
 }
 
-/// Render.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn render(pins: &Value) -> Result<String, DxError> {
     let mut out = serde_json::to_string_pretty(&sorted(pins))

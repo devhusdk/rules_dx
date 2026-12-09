@@ -15,27 +15,18 @@ use super::{Events, file_uri_to_path};
 const MESSAGE_LIMIT: usize = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Failure stage.
 pub enum FailureStage {
-    /// The analysis case.
     Analysis,
-    /// The compilation case.
     Compilation,
-    /// The linking case.
     Linking,
-    /// The other case.
     Other,
-    /// The test execution case.
     TestExecution,
-    /// The tool acquisition case.
     ToolAcquisition,
-    /// The unknown case.
     Unknown,
 }
 
 impl FailureStage {
     #[must_use]
-    /// Name.
     #[inline]
     pub const fn name(self) -> &'static str {
         match self {
@@ -51,19 +42,14 @@ impl FailureStage {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Failed target kind.
 pub enum FailedTargetKind {
-    /// The other case.
     Other,
-    /// The test case.
     Test,
-    /// The unknown case.
     Unknown,
 }
 
 impl FailedTargetKind {
     #[must_use]
-    /// Name.
     #[inline]
     pub const fn name(self) -> &'static str {
         match self {
@@ -75,47 +61,29 @@ impl FailedTargetKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Stderr ref.
 pub enum StderrRef {
-    /// The absent case.
     Absent,
-    /// The local case.
     Local(PathBuf),
-    /// The remote case.
     Remote,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Build failure.
 pub struct BuildFailure {
-    /// The category.
     pub category: &'static str,
-    /// The configuration.
     pub configuration: Option<String>,
-    /// The exit code.
     pub exit_code: Option<i64>,
-    /// The message.
     pub message: Option<String>,
-    /// The mnemonic.
     pub mnemonic: Option<String>,
-    /// The primary output.
     pub primary_output: Option<String>,
-    /// The stage.
     pub stage: FailureStage,
-    /// The stderr.
     pub stderr: StderrRef,
-    /// The target.
     pub target: Option<String>,
-    /// The target kind.
     pub target_kind: FailedTargetKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-/// Build failures.
 pub struct BuildFailures {
-    /// The failures.
     pub failures: Vec<BuildFailure>,
-    /// The problem.
     pub problem: Option<String>,
 }
 
@@ -221,7 +189,6 @@ const fn aborted_class(reason: AbortReason) -> Option<(FailureStage, &'static st
     }
 }
 
-/// The label and configuration of the target an event id names.
 fn target_of(id: &Id) -> Option<(&str, Option<String>)> {
     if let Id::TargetCompleted(ref target) = *id {
         return Some((
@@ -389,7 +356,6 @@ fn assemble(
     failures
 }
 
-/// Collect build failures.
 #[must_use]
 #[inline]
 pub fn collect_build_failures<R>(reader: R) -> BuildFailures

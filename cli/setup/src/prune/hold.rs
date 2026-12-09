@@ -11,41 +11,22 @@ use crate::prune::Failure;
 use crate::prune::apply::map_lock_error;
 use dx_path::state;
 
-/// `HoldError`.
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {
-    /// A selected generation is not a usable directory.
     #[error("selected generation {path:?} is not usable: {reason}", path = path.display())]
-    Generation {
-        /// The refused generation path.
-        path: PathBuf,
-        /// Why the path was refused.
-        reason: String,
-    },
-    /// A generation lease could not be taken.
+    Generation { path: PathBuf, reason: String },
     #[error("cannot lease .dx/local/{kind}/{hex}: {reason}")]
     Lease {
-        /// Hex digest of the generation.
         hex: String,
-        /// Generation kind directory.
         kind: &'static str,
-        /// Why the lease failed.
         reason: String,
     },
-    /// A shared prune failure.
     #[error(transparent)]
     Prune(#[from] Failure),
-    /// A generation is being removed by cleanup.
     #[error("generation .dx/local/{kind}/{hex} is being removed; retry after cleanup finishes")]
-    Removing {
-        /// Hex digest of the generation.
-        hex: String,
-        /// Generation kind directory.
-        kind: &'static str,
-    },
+    Removing { hex: String, kind: &'static str },
 }
 
-/// `HeldSelection`.
 #[derive(Debug)]
 pub struct HeldSelection {
     leases: Vec<SharedLease>,
@@ -53,7 +34,6 @@ pub struct HeldSelection {
 }
 
 impl HeldSelection {
-    /// Moves the lease files out so they outlive the selection.
     #[must_use]
     #[inline]
     pub fn into_files(self) -> Vec<File> {
@@ -63,7 +43,6 @@ impl HeldSelection {
             .collect()
     }
 
-    /// Pair.
     #[must_use]
     #[inline]
     pub const fn pair(&self) -> &SetupPair {
@@ -71,11 +50,6 @@ impl HeldSelection {
     }
 }
 
-/// Hold current.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn hold_current(
     workspace_root: &Path,

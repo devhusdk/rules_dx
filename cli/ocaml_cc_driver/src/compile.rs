@@ -10,7 +10,6 @@ pub(crate) fn is_compile(argv0: &OsStr) -> bool {
     Path::new(argv0).file_stem() == Some(OsStr::new(NAME))
 }
 
-// Maps the sandbox directory to a fixed name so outputs do not vary per run.
 pub(crate) fn prefix_map(existing: Option<String>, cwd: &Path) -> String {
     let entry = format!("/dx/root={}", encode_prefix(cwd));
     match existing.filter(|map| !map.is_empty()) {

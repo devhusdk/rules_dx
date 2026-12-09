@@ -1,5 +1,3 @@
-//! Dependency parsing for the beam ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use serde_json::Value;
@@ -41,11 +39,6 @@ fn mix_deps_block(text: &str) -> Option<String> {
     Some(block)
 }
 
-/// Parses the elixir manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_elixir_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -81,11 +74,6 @@ pub fn parse_elixir_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
     Ok(deps)
 }
 
-/// Parses the hex lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_hex_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
@@ -154,11 +142,6 @@ fn split_elements(body: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Parses the erlang manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_erlang_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;

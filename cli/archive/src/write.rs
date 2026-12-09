@@ -9,7 +9,6 @@ const RECORDSIZE: usize = 20 * 512;
 const RECORD_BYTES: u64 = 20 * 512;
 const MAX_USTAR_SIZE: u64 = 0o77_777_777_777;
 
-/// Tar writer.
 pub struct TarWriter {
     builder: tar::Builder<Vec<u8>>,
     seen: HashSet<String>,
@@ -32,12 +31,7 @@ impl Default for TarWriter {
 }
 
 impl TarWriter {
-    /// Add dir.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_dir(&mut self, name: &str, mode: u32) -> io::Result<()> {
         let header = self.header(
             name,
@@ -49,12 +43,7 @@ impl TarWriter {
         self.append(header, &[])
     }
 
-    /// Add file.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_file(&mut self, name: &str, data: &[u8], mode: u32) -> io::Result<()> {
         let header = self.header(
             name,
@@ -66,12 +55,7 @@ impl TarWriter {
         self.append(header, data)
     }
 
-    /// Add symlink.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_symlink(&mut self, name: &str, target: &str) -> io::Result<()> {
         check_link(name, target)?;
         let mut header = self.header(name, name, tar::EntryType::Symlink, 0, 0o777)?;
@@ -84,22 +68,12 @@ impl TarWriter {
         self.builder.append(&header, data)
     }
 
-    /// Finish.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn finish(self) -> io::Result<Vec<u8>> {
         gzip(&self.finish_tar()?)
     }
 
-    /// Finish tar.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn finish_tar(self) -> io::Result<Vec<u8>> {
         let mut image = self.builder.into_inner()?;
         image.resize(
@@ -119,7 +93,6 @@ impl TarWriter {
     ) -> io::Result<tar::Header> {
         ustar_header(&mut self.seen, name, path, kind, size, mode)
     }
-    /// New.
     #[must_use]
     #[inline]
     pub fn new() -> Self {
@@ -130,7 +103,6 @@ impl TarWriter {
     }
 }
 
-/// Tar stream.
 pub struct TarStream<W: Write> {
     seen: HashSet<String>,
     sink: W,
@@ -147,12 +119,7 @@ impl<W: Write> fmt::Debug for TarStream<W> {
 }
 
 impl<W: Write> TarStream<W> {
-    /// Add file from.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_file_from<R>(
         &mut self,
         name: &str,
@@ -186,12 +153,7 @@ impl<W: Write> TarStream<W> {
         Ok(())
     }
 
-    /// Finish.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn finish(mut self) -> io::Result<W> {
         let end = self.written.saturating_add(1024);
         let total = end.div_ceil(RECORD_BYTES).saturating_mul(RECORD_BYTES);
@@ -199,7 +161,6 @@ impl<W: Write> TarStream<W> {
         self.sink.flush()?;
         Ok(self.sink)
     }
-    /// New.
     #[inline]
     pub fn new(sink: W) -> Self {
         Self {
@@ -218,7 +179,6 @@ impl<W: Write> TarStream<W> {
     }
 }
 
-/// Zip writer.
 pub struct ZipWriter {
     seen: HashSet<String>,
     writer: zip::ZipWriter<io::Cursor<Vec<u8>>>,
@@ -241,12 +201,7 @@ impl Default for ZipWriter {
 }
 
 impl ZipWriter {
-    /// Add dir.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_dir(&mut self, name: &str, mode: u32) -> io::Result<()> {
         check_new(&mut self.seen, name)?;
         self.writer
@@ -254,12 +209,7 @@ impl ZipWriter {
             .map_err(io::Error::other)
     }
 
-    /// Add file.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_file(&mut self, name: &str, data: &[u8], mode: u32) -> io::Result<()> {
         check_new(&mut self.seen, name)?;
         self.writer
@@ -268,12 +218,7 @@ impl ZipWriter {
         self.writer.write_all(data)
     }
 
-    /// Add symlink.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_symlink(&mut self, name: &str, target: &str) -> io::Result<()> {
         check_link(name, target)?;
         check_new(&mut self.seen, name)?;
@@ -282,16 +227,10 @@ impl ZipWriter {
             .map_err(io::Error::other)
     }
 
-    /// Finish.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn finish(self) -> io::Result<Vec<u8>> {
         Ok(self.writer.finish().map_err(io::Error::other)?.into_inner())
     }
-    /// New.
     #[must_use]
     #[inline]
     pub fn new() -> Self {
@@ -302,7 +241,6 @@ impl ZipWriter {
     }
 }
 
-/// Fits ustar.
 #[must_use]
 #[inline]
 pub fn fits_ustar(name: &str) -> bool {
@@ -314,12 +252,7 @@ pub fn fits_ustar(name: &str) -> bool {
         })
 }
 
-/// Gzip.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn gzip(data: &[u8]) -> io::Result<Vec<u8>> {
     let mut encoder = flate2::GzBuilder::new()
         .mtime(0)

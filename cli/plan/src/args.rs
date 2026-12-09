@@ -1,22 +1,12 @@
-/// The build mode module.
 pub mod build_mode;
-/// The command module.
 pub mod command;
-/// The completion module.
 pub mod completion;
-/// The grammar module.
 pub mod grammar;
-/// The help module.
 pub mod help;
-/// The invocation module.
 pub mod invocation;
-/// The pages module.
 pub mod pages;
-/// The parser module.
 pub mod parser;
-/// The test tags module.
 pub mod test_tags;
-/// The tokenizer module.
 pub mod tokenizer;
 
 pub(crate) use build_mode::filter_build_mode_configs;
@@ -45,161 +35,80 @@ pub use test_tags::{
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-/// The args error enum.
 pub enum ArgsError {
     #[error("option \"--affected\" cannot be combined with \"--here\"")]
-    /// The affected with here variant.
     AffectedWithHere,
     #[error("unknown --build-slots {value:?} from {origin}: want auto|<n>|off (n from 1 to 1024)")]
-    /// The bad build slots variant.
-    BadBuildSlots {
-        /// The origin.
-        origin: &'static str,
-        /// The value.
-        value: String,
-    },
+    BadBuildSlots { origin: &'static str, value: String },
     #[error(
         "unknown --build-slots-wait {value:?} from {origin}: want seconds, or a number ending in s, m or h"
     )]
-    /// The bad build slots wait variant.
-    BadBuildSlotsWait {
-        /// The origin.
-        origin: &'static str,
-        /// The value.
-        value: String,
-    },
+    BadBuildSlotsWait { origin: &'static str, value: String },
     #[error("unknown --color {value:?}: want auto|always|never")]
-    /// The bad color variant.
-    BadColor {
-        /// The value.
-        value: String,
-    },
+    BadColor { value: String },
     #[error("unknown --fail-on {value:?}: want info|warning|error")]
-    /// The bad fail on variant.
-    BadFailOn {
-        /// The value.
-        value: String,
-    },
+    BadFailOn { value: String },
     #[error("unknown --output {value:?}: want text|json")]
-    /// The bad output variant.
-    BadOutput {
-        /// The value.
-        value: String,
-    },
+    BadOutput { value: String },
     #[error(
         "unknown --bazel-startup-option {value:?}: want --output_base=<path>|--output_user_root=<path>"
     )]
-    /// The bad startup option variant.
-    BadStartupOption {
-        /// The value.
-        value: String,
-    },
+    BadStartupOption { value: String },
     #[error("option \"--base\" requires \"--affected\"")]
-    /// The base needs affected variant.
     BaseNeedsAffected,
     #[error("option \"--affected\" cannot be combined with explicit scopes")]
-    /// The conflicting affected variant.
     ConflictingAffected,
     #[error("option \"--here\" cannot be combined with explicit scopes")]
-    /// The conflicting here variant.
     ConflictingHere,
     #[error("option \"--coverage\" requires \"--affected\" or the whole-repository scope")]
-    /// The coverage needs affected variant.
     CoverageNeedsAffected,
     #[error("option \"--coverage\" cannot be combined with \"--apply\"")]
-    /// The coverage with apply variant.
     CoverageWithApply,
     #[error(
         "empty scope: pass no scope for repository-wide //... or a //, @, file, or directory scope"
     )]
-    /// The empty scope variant.
     EmptyScope,
     #[error("{text}")]
-    /// The help variant.
-    Help {
-        /// The text.
-        text: String,
-    },
+    Help { text: String },
     #[error(
         "unsupported scope {scope:?}: want // or @ labels, or workspace-relative file and directory paths"
     )]
-    /// The invalid scope variant.
-    InvalidScope {
-        /// The scope.
-        scope: String,
-    },
+    InvalidScope { scope: String },
     #[error("option \"--lint-scope\" requires \"--affected\"")]
-    /// The lint scope needs affected variant.
     LintScopeNeedsAffected,
     #[error(
         "missing command: want security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock"
     )]
-    /// The missing command variant.
     MissingCommand,
     #[error("missing value for {option:?}")]
-    /// The missing value variant.
-    MissingValue {
-        /// The option.
-        option: String,
-    },
+    MissingValue { option: String },
     #[error("option {option:?} requires --output=json")]
-    /// The needs json variant.
-    NeedsJson {
-        /// The option.
-        option: &'static str,
-    },
+    NeedsJson { option: &'static str },
     #[error("option \"--plan-only\" requires \"--affected\"")]
-    /// The plan only needs affected variant.
     PlanOnlyNeedsAffected,
     #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
-    /// The platforms need check variant.
     PlatformsNeedCheck,
     #[error(
         "unsupported scope {scope:?}: package-relative labels resolve against the current directory; spell the workspace label starting with //"
     )]
-    /// The relative label variant.
-    RelativeLabel {
-        /// The scope.
-        scope: String,
-    },
+    RelativeLabel { scope: String },
     #[error("option \"--report={format}\" requires \"--coverage\"")]
-    /// The report needs coverage variant.
-    ReportNeedsCoverage {
-        /// The format.
-        format: String,
-    },
+    ReportNeedsCoverage { format: String },
     #[error("option \"--since\" requires \"--affected\"")]
-    /// The since needs affected variant.
     SinceNeedsAffected,
     #[error("unknown option {option:?}")]
-    /// The unknown option variant.
-    UnknownOption {
-        /// The option.
-        option: String,
-    },
+    UnknownOption { option: String },
     #[error("unknown shell {shell:?}: want {}", COMPLETION_SHELLS.join("|"))]
-    /// The unknown shell variant.
-    UnknownShell {
-        /// The shell.
-        shell: String,
-    },
+    UnknownShell { shell: String },
     #[error("option \"--unsafe\" requires --apply or --diff")]
-    /// The unsafe needs fixes variant.
     UnsafeNeedsFixes,
     #[error("option {option:?} is not supported by dx {command}: {}", unsupported_hint(.command, .option))]
-    /// The unsupported option variant.
     UnsupportedOption {
-        /// The command.
         command: &'static str,
-        /// The option.
         option: String,
     },
     #[error("{text}")]
-    /// The usage variant.
-    Usage {
-        /// The text.
-        text: String,
-    },
+    Usage { text: String },
 }
 
 #[cfg(test)]
@@ -223,7 +132,6 @@ where
 }
 
 #[must_use]
-/// Scope error.
 #[inline]
 pub fn scope_error(scope: &str) -> ArgsError {
     if scope.is_empty() {

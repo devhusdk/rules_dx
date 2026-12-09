@@ -18,84 +18,48 @@ use std::panic::PanicHookInfo;
 use std::sync::OnceLock;
 use std::thread;
 
-/// The code invalid arguments.
 pub const CODE_INVALID_ARGUMENTS: &str = "invalid_arguments";
-/// The code invalid scope.
 pub const CODE_INVALID_SCOPE: &str = "invalid_scope";
-/// The code no owner.
 pub const CODE_NO_OWNER: &str = "no_owner";
-/// The code no tests.
 pub const CODE_NO_TESTS: &str = "no_tests";
-/// The code not deployable.
 pub const CODE_NOT_DEPLOYABLE: &str = "not_deployable";
-/// The code query launch failed.
 pub const CODE_QUERY_LAUNCH_FAILED: &str = "query_launch_failed";
-/// The code query failed.
 pub const CODE_QUERY_FAILED: &str = "query_failed";
-/// The code bazel failed.
 pub const CODE_BAZEL_FAILED: &str = "bazel_failed";
-/// The code tests failed.
 pub const CODE_TESTS_FAILED: &str = "tests_failed";
-/// The code application failed.
 pub const CODE_APPLICATION_FAILED: &str = "application_failed";
-/// The code analysis failed.
 pub const CODE_ANALYSIS_FAILED: &str = "analysis_failed";
-/// The code disk full.
 pub const CODE_DISK_FULL: &str = "disk_full";
-/// The code server crashed.
 pub const CODE_SERVER_CRASHED: &str = "server_crashed";
-/// The code server out of memory.
 pub const CODE_SERVER_OUT_OF_MEMORY: &str = "server_out_of_memory";
-/// The code lockfile drift.
 pub const CODE_LOCKFILE_DRIFT: &str = "lockfile_drift";
-/// The code stale generated.
 pub const CODE_STALE_GENERATED: &str = "stale_generated";
-/// The code fetch failed.
 pub const CODE_FETCH_FAILED: &str = "fetch_failed";
-/// The code no toolchain.
 pub const CODE_NO_TOOLCHAIN: &str = "no_toolchain";
-/// The code module not found.
 pub const CODE_MODULE_NOT_FOUND: &str = "module_not_found";
-/// The code path too long.
 pub const CODE_PATH_TOO_LONG: &str = "path_too_long";
 
 static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The cause.
 pub enum Cause {
-    /// The analysis case.
     Analysis,
-    /// The application case.
     Application,
-    /// The bazel case.
     Bazel,
-    /// The collection case.
     Collection,
-    /// The defaults case.
     Defaults,
-    /// The host case.
     Host,
-    /// The input case.
     Input,
-    /// The operational case.
     Operational,
-    /// The query case.
     Query,
-    /// The query launch case.
     QueryLaunch,
-    /// The report case.
     Report,
-    /// The test case.
     Test,
-    /// The tool unavailable case.
     ToolUnavailable,
-    /// The unknown case.
     Unknown,
 }
 
 impl Cause {
-    /// Implements name.
     #[inline]
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -117,7 +81,6 @@ impl Cause {
         }
     }
 
-    /// Implements of.
     #[inline]
     #[must_use]
     pub fn of(code: &str) -> Self {
@@ -154,33 +117,23 @@ impl Cause {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The failure.
 pub struct Failure {
-    /// The code.
     pub code: String,
-    /// The excerpt.
     pub excerpt: Option<Excerpt>,
-    /// The exit.
     pub exit: i32,
-    /// The message.
     pub message: String,
-    /// The phase.
     pub phase: Option<&'static str>,
-    /// The status.
     pub status: Option<i32>,
-    /// The usage.
     pub usage: bool,
 }
 
 impl Failure {
-    /// Implements cause.
     #[inline]
     #[must_use]
     pub fn cause(&self) -> Cause {
         Cause::of(&self.code)
     }
 
-    /// Implements new.
     #[inline]
     #[must_use]
     pub fn new(code: &str, message: &str, exit: i32) -> Self {
@@ -195,7 +148,6 @@ impl Failure {
         }
     }
 
-    /// Implements resolve.
     #[inline]
     #[must_use]
     pub fn resolve(error: &ResolveError) -> Self {
@@ -286,7 +238,6 @@ impl Failure {
             && self.exit == pre_exec_code()
     }
 
-    /// Implements without usage.
     #[inline]
     #[must_use]
     pub const fn without_usage(mut self) -> Self {
@@ -310,11 +261,6 @@ fn next_step(failure: &Failure) -> Option<String> {
     Some(hint.strip_prefix("next: ").unwrap_or(&hint).to_owned())
 }
 
-/// Implements error event of.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
     let cause = failure.cause();
@@ -342,11 +288,6 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
         .map_err(|error| stdout_output_code(&error))
 }
 
-/// Implements emit failure events.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(), i32> {
     emit_event(out, &error_event_of(failure)?)?;
@@ -363,7 +304,6 @@ pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(),
     flush_out(out)
 }
 
-/// Implements set usage command.
 #[inline]
 pub fn set_usage_command(command: Command) {
     USAGE_COMMAND.set(command).unwrap_or(());
@@ -376,7 +316,6 @@ fn usage_text() -> String {
     }
 }
 
-/// Implements cancel.
 #[inline]
 pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, signo: i32) -> i32 {
     dx_output::write_stderr(
@@ -394,7 +333,6 @@ pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, sign
     exit
 }
 
-/// Implements slot stop.
 #[inline]
 pub fn slot_stop(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, stop: Stop) -> i32 {
     match stop {
@@ -425,7 +363,6 @@ fn write_panic_events(out: &mut dyn Write, message: &str) {
     emit_failure_events(out, &failure).unwrap_or(());
 }
 
-/// Implements install panic events.
 #[inline]
 pub fn install_panic_events() {
     let previous = panic::take_hook();
@@ -441,7 +378,6 @@ fn write_panic_hint(err: &mut dyn Write) {
     dx_output::write_stderr(err, format_args!("dx: {}\n", dx_process::BUG_REPORT_HINT));
 }
 
-/// Implements install panic hint.
 #[inline]
 pub fn install_panic_hint() {
     let previous = panic::take_hook();
@@ -451,7 +387,6 @@ pub fn install_panic_hint() {
     }));
 }
 
-/// Implements report failure.
 #[inline]
 pub fn report_failure(
     output: OutputMode,

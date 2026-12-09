@@ -48,130 +48,76 @@ const OFFLINE_MARKER: &str = " (offline, cache-only)";
 
 const FROZEN_MARKER: &str = " (frozen, no resolution changes)";
 
-/// The reason stale source.
 pub const REASON_STALE_SOURCE: &str = "stale_source";
 
-/// The reason unreadable source.
 pub const REASON_UNREADABLE_SOURCE: &str = "unreadable_source";
 
-/// The reason invalid edits.
 pub const REASON_INVALID_EDITS: &str = "invalid_edits";
 
-/// The reason write failed.
 pub const REASON_WRITE_FAILED: &str = "write_failed";
 
-/// The reason incomplete collection.
 pub const REASON_INCOMPLETE_COLLECTION: &str = "incomplete_collection";
 
-/// The reason conflicting digests.
 pub const REASON_CONFLICTING_DIGESTS: &str = "conflicting_digests";
 
-/// The reason conflicting candidates.
 pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
 
-/// The reason outside scope.
 pub const REASON_OUTSIDE_SCOPE: &str = "outside_scope";
 
-/// The reason outside workspace.
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
-/// The code launch failed.
 pub const CODE_LAUNCH_FAILED: &str = "launch_failed";
 
-/// The code bazel signalled.
 pub const CODE_BAZEL_SIGNALLED: &str = "bazel_signalled";
 
-/// The code disk low.
 pub const CODE_DISK_LOW: &str = "disk_low";
 
-/// The code scope excluded.
 pub const CODE_SCOPE_EXCLUDED: &str = "scope_excluded";
-/// The code unreadable bep.
 pub const CODE_UNREADABLE_BEP: &str = "unreadable_bep";
-/// The code invalid bep.
 pub const CODE_INVALID_BEP: &str = "invalid_bep";
-/// The code diff failed.
 pub const CODE_DIFF_FAILED: &str = "diff_failed";
-/// The code report failed.
 pub const CODE_REPORT_FAILED: &str = "report_failed";
-/// The code collection failed.
 pub const CODE_COLLECTION_FAILED: &str = "collection_failed";
-/// The code verification failed.
 pub const CODE_VERIFICATION_FAILED: &str = "verification_failed";
-/// The code not converged.
 pub const CODE_NOT_CONVERGED: &str = "not_converged";
-/// The code coverage below minimum.
 pub const CODE_COVERAGE_BELOW_MINIMUM: &str = "coverage_below_minimum";
 
-/// The code no coverage collector.
 pub const CODE_NO_COVERAGE_COLLECTOR: &str = "no_coverage_collector";
 
-/// The code coverage empty.
 pub const CODE_COVERAGE_EMPTY: &str = "coverage_empty";
 
-/// The code coverage sources incomplete.
 pub const CODE_COVERAGE_SOURCES_INCOMPLETE: &str = "coverage_sources_incomplete";
-/// The code coverage sources.
 pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
-/// The code changed line below minimum.
 pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = "changed_line_coverage_below_minimum";
-/// The code changed line incomplete.
 pub const CODE_CHANGED_LINE_INCOMPLETE: &str = "changed_line_coverage_incomplete";
-/// The code changed line unavailable.
 pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = "changed_line_coverage_unavailable";
-/// The code clean failed.
 pub const CODE_CLEAN_FAILED: &str = "clean_failed";
-/// The code clean removed.
 pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
-/// The code lock current.
 pub const CODE_LOCK_CURRENT: &str = "lock_current";
-/// The code lock updated.
 pub const CODE_LOCK_UPDATED: &str = "lock_updated";
-/// The code lock stale.
 pub const CODE_LOCK_STALE: &str = "lock_stale";
-/// The code lock missing.
 pub const CODE_LOCK_MISSING: &str = "lock_missing";
-/// The code lock failed.
 pub const CODE_LOCK_FAILED: &str = "lock_failed";
-/// The code invalid result.
 pub const CODE_INVALID_RESULT: &str = "invalid_result";
-/// The code generation failed.
 pub const CODE_GENERATION_FAILED: &str = "generation_failed";
-/// The code managed commit failed.
 pub const CODE_MANAGED_COMMIT_FAILED: &str = "managed_commit_failed";
-/// The code managed no capability.
 pub const CODE_MANAGED_NO_CAPABILITY: &str = "no_capability";
-/// The code audit failed.
 pub const CODE_AUDIT_FAILED: &str = "audit_failed";
-/// The code update failed.
 pub const CODE_UPDATE_FAILED: &str = "update_failed";
-/// The code update widen failed.
 pub const CODE_UPDATE_WIDEN_FAILED: &str = "update_widen_failed";
-/// The code offline required.
 pub const CODE_OFFLINE_REQUIRED: &str = "offline_required";
-/// The code frozen locked.
 pub const CODE_FROZEN_LOCKED: &str = "frozen_locked";
-/// The code deploy needs human.
 pub const CODE_DEPLOY_NEEDS_HUMAN: &str = "deploy_needs_human";
-/// The code backend unavailable.
 pub const CODE_BACKEND_UNAVAILABLE: &str = "backend_unavailable";
-/// The bazel build failed.
 pub const BAZEL_BUILD_FAILED: i32 = 1;
-/// The bazel usage.
 pub const BAZEL_USAGE: i32 = 2;
-/// The bazel tests failed.
 pub const BAZEL_TESTS_FAILED: i32 = 3;
-/// The bazel no tests.
 pub const BAZEL_NO_TESTS: i32 = 4;
-/// The bazel interrupted.
 pub const BAZEL_INTERRUPTED: i32 = 8;
-/// The bazel out of memory.
 pub const BAZEL_OUT_OF_MEMORY: i32 = 33;
-/// The bazel internal error.
 pub const BAZEL_INTERNAL_ERROR: i32 = 37;
 const UNREADABLE_BEP_PREFIX: &str = "failed to read build events: ";
 static PRESET_REWRITTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// The latched out.
 pub struct LatchedOut<'a> {
     failed: Option<(io::ErrorKind, String)>,
     inner: &'a mut dyn Write,
@@ -184,7 +130,6 @@ impl fmt::Debug for LatchedOut<'_> {
     }
 }
 impl<'a> LatchedOut<'a> {
-    /// Implements exit code.
     #[inline]
     pub fn exit_code(&mut self, code: i32) -> i32 {
         self.flush().unwrap_or(());
@@ -202,7 +147,6 @@ impl<'a> LatchedOut<'a> {
         result
     }
 
-    /// Implements new.
     #[inline]
     pub fn new(inner: &'a mut dyn Write) -> Self {
         LatchedOut {
@@ -238,62 +182,34 @@ impl Write for LatchedOut<'_> {
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-/// The exec error.
 pub enum ExecError {
     #[error("generated logical path {path:?} is absolute")]
-    /// The absolute logical path.
-    AbsoluteLogicalPath {
-        /// Path concerned.
-        path: String,
-    },
+    AbsoluteLogicalPath { path: String },
     #[error("env identity key {key:?} is not a single filename")]
-    /// The bad env key.
-    BadEnvKey {
-        /// Name of the key.
-        key: String,
-    },
+    BadEnvKey { key: String },
     #[error("env identity key is empty")]
-    /// The empty env key case.
     EmptyEnvKey,
     #[error("generated logical path is empty")]
-    /// The empty logical path case.
     EmptyLogicalPath,
     #[error("generated logical path {path:?} escapes its generation")]
-    /// The escaping logical path.
-    EscapingLogicalPath {
-        /// Path concerned.
-        path: String,
-    },
+    EscapingLogicalPath { path: String },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The phase kind.
 pub enum PhaseKind {
-    /// The cancelled case.
     Cancelled,
-    /// The clean case.
     Clean,
-    /// The compile case.
     Compile,
-    /// The findings case.
     Findings,
-    /// The generate failed case.
     GenerateFailed,
-    /// The host case.
     Host,
-    /// The incomplete case.
     Incomplete,
-    /// The non convergence case.
     NonConvergence,
-    /// The report case.
     Report,
-    /// The selection case.
     Selection,
-    /// The tool case.
     Tool,
 }
 
 impl PhaseKind {
-    /// Implements continues.
     #[inline]
     #[must_use]
     pub const fn continues(self, apply: bool) -> bool {
@@ -309,7 +225,6 @@ impl PhaseKind {
         }
     }
 
-    /// Implements from bazel exit.
     #[inline]
     #[must_use]
     pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
@@ -324,7 +239,6 @@ impl PhaseKind {
         }
     }
 
-    /// Implements stop reason.
     #[inline]
     #[must_use]
     pub const fn stop_reason(self) -> &'static str {
@@ -344,18 +258,13 @@ impl PhaseKind {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-/// The phase effects.
 pub struct PhaseEffects {
-    /// The applied.
     pub applied: u64,
-    /// The changes.
     pub changes: u64,
-    /// The not applied.
     pub not_applied: u64,
 }
 
 impl PhaseEffects {
-    /// Implements touched.
     #[inline]
     #[must_use]
     pub const fn touched(&self) -> bool {
@@ -363,44 +272,25 @@ impl PhaseEffects {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The phase run.
 pub struct PhaseRun {
-    /// The code.
     pub code: i32,
-    /// The effects.
     pub effects: PhaseEffects,
-    /// The kind.
     pub kind: PhaseKind,
 }
-/// The dispatch.
 pub type Dispatch<'a> = &'a dyn Fn(&Invocation, Env<'_>) -> i32;
-/// The env.
 pub struct Env<'a> {
-    /// The actions.
     pub actions: &'a ActionTally,
-    /// The audit today.
     pub audit_today: Option<&'a str>,
-    /// The ci.
     pub ci: bool,
-    /// The edit commit json.
     pub edit_commit_json: Option<&'a str>,
-    /// The err.
     pub err: &'a mut dyn Write,
-    /// The nonce.
     pub nonce: u64,
-    /// The out.
     pub out: &'a mut dyn Write,
-    /// The pid.
     pub pid: u32,
-    /// The proc root.
     pub proc_root: &'a Path,
-    /// The query runner.
     pub query_runner: &'a dyn QueryRunner,
-    /// The runner.
     pub runner: &'a dyn Runner,
-    /// The temp dir.
     pub temp_dir: &'a Path,
-    /// The workspace.
     pub workspace: &'a Path,
 }
 impl fmt::Debug for Env<'_> {
@@ -419,7 +309,6 @@ impl fmt::Debug for Env<'_> {
     }
 }
 #[derive(Debug, Default)]
-/// The action tally.
 pub struct ActionTally {
     bes_shown: Cell<bool>,
     bes_url: RefCell<Option<String>>,
@@ -427,13 +316,11 @@ pub struct ActionTally {
     total: RefCell<Option<ActionCounts>>,
 }
 impl ActionTally {
-    /// The BES results URL, when a build reported one.
     #[inline]
     pub fn bes_url(&self) -> Option<String> {
         self.bes_url.borrow().clone()
     }
 
-    /// Implements record.
     #[inline]
     pub fn record(&self, counts: &ActionCounts) {
         for cell in [&self.phase, &self.total] {
@@ -443,7 +330,6 @@ impl ActionTally {
         }
     }
 
-    /// Keeps the first BES results URL a build reports.
     #[inline]
     pub fn record_bes_url(&self, url: String) {
         let mut held = self.bes_url.borrow_mut();
@@ -452,13 +338,11 @@ impl ActionTally {
         }
     }
 
-    /// The counts recorded since the last call.
     #[inline]
     pub fn take_phase(&self) -> Option<ActionCounts> {
         self.phase.borrow_mut().take()
     }
 
-    /// The BES results URL, once: the first call after a build reported it.
     #[inline]
     pub fn take_unshown_bes_url(&self) -> Option<String> {
         let url = self
@@ -470,14 +354,12 @@ impl ActionTally {
         url
     }
 
-    /// Implements total.
     #[inline]
     pub fn total(&self) -> Option<ActionCounts> {
         self.total.borrow().clone()
     }
 }
 #[derive(Debug, Clone, Copy)]
-/// The fs artifacts.
 pub struct FsArtifacts;
 
 impl ArtifactReader for FsArtifacts {
@@ -488,33 +370,22 @@ impl ArtifactReader for FsArtifacts {
 }
 
 #[derive(Debug, Clone)]
-/// The file change.
 pub struct FileChange {
-    /// The edits.
     pub edits: Vec<(u64, u64, String)>,
-    /// The original digest.
     pub original_digest: [u8; 32],
-    /// The path.
     pub path: String,
 }
 
 #[derive(Debug)]
-/// The source read.
 pub enum SourceRead {
-    /// The bytes case.
     Bytes(Vec<u8>),
-    /// The stale case.
     Stale,
-    /// The unreadable case.
     Unreadable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The report write error.
 pub struct ReportWriteError {
-    /// The destination.
     pub destination: String,
-    /// The reason.
     pub reason: String,
 }
 
@@ -526,15 +397,11 @@ impl Display for ReportWriteError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The app exit.
 pub struct AppExit {
-    /// The code.
     pub code: i32,
-    /// The signal.
     pub signal: Option<i32>,
 }
 
-/// Implements stdout output code.
 #[inline]
 #[must_use]
 pub fn stdout_output_code(error: &dx_output::OutputError) -> i32 {
@@ -545,21 +412,11 @@ pub fn stdout_output_code(error: &dx_output::OutputError) -> i32 {
     }
 }
 
-/// Implements emit event.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_event(out: &mut dyn Write, event: &serde_json::Value) -> Result<(), i32> {
     write_event(out, event).map_err(|error| stdout_output_code(&error))
 }
 
-/// Implements emit built.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_built(
     out: &mut dyn Write,
@@ -581,7 +438,6 @@ pub fn emit_built(
     }
 }
 
-/// Implements kept child.
 #[inline]
 pub fn kept_child(err: &mut dyn Write, child: i32, delivery: i32) -> i32 {
     if child == 0i32 {
@@ -594,17 +450,11 @@ pub fn kept_child(err: &mut dyn Write, child: i32, delivery: i32) -> i32 {
     child
 }
 
-/// Implements check stdout write.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_stdout_write(result: io::Result<()>) -> Result<(), i32> {
     result.map_err(|error| stdout_io_code(&error))
 }
 
-/// Implements offline summary.
 #[inline]
 #[must_use]
 pub fn offline_summary(summary: String, offline: bool) -> String {
@@ -615,7 +465,6 @@ pub fn offline_summary(summary: String, offline: bool) -> String {
     }
 }
 
-/// Implements frozen summary.
 #[inline]
 #[must_use]
 pub fn frozen_summary(summary: String, frozen: bool) -> String {
@@ -626,27 +475,16 @@ pub fn frozen_summary(summary: String, frozen: bool) -> String {
     }
 }
 
-/// Implements flush out.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn flush_out(out: &mut dyn Write) -> Result<(), i32> {
     out.flush().map_err(|error| stdout_io_code(&error))
 }
 
-/// Implements emit started.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_started(invocation: &Invocation, out: &mut dyn Write) -> Result<(), i32> {
     emit_built(out, command_started(invocation.command.name(), "default"))
 }
 
-/// Implements bazel failure code.
 #[inline]
 #[must_use]
 pub fn bazel_failure_code(bazel_code: i32) -> &'static str {
@@ -659,11 +497,6 @@ pub fn bazel_failure_code(bazel_code: i32) -> &'static str {
     }
 }
 
-/// Implements emit bazel exit.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_bazel_exit(
     out: &mut dyn Write,
@@ -674,11 +507,6 @@ pub fn emit_bazel_exit(
     emit_built(out, bazel_exit_event(code, message, status, "execute"))
 }
 
-/// Implements git output.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn git_output(
     runner: &dyn QueryRunner,
@@ -700,14 +528,12 @@ pub fn git_output(
     Ok(result.stdout)
 }
 
-/// Implements server died.
 #[inline]
 #[must_use]
 pub const fn server_died(code: i32) -> bool {
     code == BAZEL_OUT_OF_MEMORY || code == BAZEL_INTERNAL_ERROR
 }
 
-/// Implements windows env.
 #[inline]
 #[must_use]
 pub fn windows_env() -> Vec<(&'static str, String)> {
@@ -720,7 +546,6 @@ pub fn windows_env() -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// Implements read actions.
 #[inline]
 pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
     if tally.bes_url().is_none()
@@ -745,7 +570,6 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
     Some(counts)
 }
 
-/// Implements print actions.
 #[inline]
 pub fn print_actions(output: OutputMode, tally: &ActionTally, err: &mut dyn Write) {
     if !dx_output::dx_text_visible(&output) {
@@ -760,7 +584,6 @@ pub fn print_actions(output: OutputMode, tally: &ActionTally, err: &mut dyn Writ
     dx_output::write_stderr(err, format_args!("{}\n", actions_line(&counts)));
 }
 
-/// Wall time as `12.3s`, `2m14s` or `1h02m03s`.
 #[must_use]
 #[inline]
 pub fn wall_time(elapsed: Duration) -> String {
@@ -777,7 +600,6 @@ pub fn wall_time(elapsed: Duration) -> String {
     }
 }
 
-/// One line for a finished phase: `phase test: 2m14s, 12 processes: 10 remote cache hit, 2 local.`.
 #[must_use]
 #[inline]
 pub fn phase_line(label: &str, elapsed: Duration, counts: Option<&ActionCounts>) -> String {
@@ -788,9 +610,6 @@ pub fn phase_line(label: &str, elapsed: Duration, counts: Option<&ActionCounts>)
     format!("dx: phase {label}: {}{processes}", wall_time(elapsed))
 }
 
-/// Prints the BES results URL once, then the phase line, unless output is quiet or JSON.
-///
-/// Returns the process counts of the phase.
 #[inline]
 pub fn print_phase(
     output: OutputMode,
@@ -822,7 +641,6 @@ fn actions_line(counts: &ActionCounts) -> String {
     )
 }
 
-/// Implements bep error code.
 #[inline]
 #[must_use]
 pub fn bep_error_code(error: &dx_error::DxError) -> &'static str {
@@ -833,11 +651,6 @@ pub fn bep_error_code(error: &dx_error::DxError) -> &'static str {
     }
 }
 
-/// Implements collect targets.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_targets(
     bep: &Path,
@@ -853,11 +666,6 @@ pub fn collect_targets(
     Ok(account.targets)
 }
 
-/// Implements collect output account.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_output_account(
     bep: &Path,
@@ -867,11 +675,6 @@ pub fn collect_output_account(
     collect_own_account(bep, group, workspace, &dx_bep::Foreign::default())
 }
 
-/// Implements collect own account.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_own_account(
     bep: &Path,
@@ -882,11 +685,6 @@ pub fn collect_own_account(
     own_account(&read_output_events(bep)?, group, workspace, foreign)
 }
 
-/// Implements read output events.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_output_events(bep: &Path) -> Result<dx_bep::OutputEvents, dx_error::DxError> {
     let file = File::open(bep)
@@ -894,11 +692,6 @@ pub fn read_output_events(bep: &Path) -> Result<dx_bep::OutputEvents, dx_error::
     Ok(dx_bep::read_output_events(BufReader::new(file)))
 }
 
-/// Implements own account.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn own_account(
     events: &dx_bep::OutputEvents,
@@ -914,7 +707,6 @@ pub fn own_account(
         .map_err(|err| dx_error::DxError::failure(format!("invalid build events: {err}")))
 }
 
-/// Implements read verified.
 #[inline]
 #[must_use]
 pub fn read_verified(file: &Path, expected: &[u8; 32]) -> SourceRead {
@@ -930,7 +722,6 @@ pub fn read_verified(file: &Path, expected: &[u8; 32]) -> SourceRead {
     }
 }
 
-/// Implements set field.
 #[inline]
 pub fn set_field(value: &mut serde_json::Value, key: &str, field: impl Into<serde_json::Value>) {
     if let Some(map) = value.as_object_mut() {
@@ -938,7 +729,6 @@ pub fn set_field(value: &mut serde_json::Value, key: &str, field: impl Into<serd
     }
 }
 
-/// Implements apply to bytes.
 #[inline]
 #[must_use]
 pub fn apply_to_bytes(original: &[u8], edits: &[(u64, u64, String)]) -> Option<Vec<u8>> {
@@ -985,7 +775,6 @@ fn severity_word(severity: Severity, color: bool) -> String {
     }
 }
 
-/// Implements findings summary.
 #[inline]
 #[must_use]
 pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> String {
@@ -1019,7 +808,6 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
     line
 }
 
-/// Implements text finding.
 #[inline]
 #[must_use]
 pub fn text_finding(record: &FindingRecord) -> String {
@@ -1080,7 +868,6 @@ fn text_finding_colored(record: &FindingRecord, color: bool) -> String {
     line
 }
 
-/// Implements pre exec.
 #[inline]
 pub fn pre_exec(
     output: OutputMode,
@@ -1096,7 +883,6 @@ pub fn pre_exec(
     )
 }
 
-/// Implements refusal dx error.
 #[inline]
 pub fn refusal_dx_error(
     output: OutputMode,
@@ -1112,7 +898,6 @@ pub fn refusal_dx_error(
     )
 }
 
-/// Implements refusal.
 #[inline]
 pub fn refusal(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, message: &str) -> i32 {
     report_failure(
@@ -1123,7 +908,6 @@ pub fn refusal(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, mes
     )
 }
 
-/// Implements resolve failed.
 #[inline]
 pub fn resolve_failed(
     output: OutputMode,
@@ -1134,11 +918,6 @@ pub fn resolve_failed(
     report_failure(output, out, err, &Failure::resolve(error))
 }
 
-/// Implements bazel exit event.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn bazel_exit_event(
     code: &str,
@@ -1159,11 +938,6 @@ pub fn bazel_exit_event(
     )
 }
 
-/// Implements report failed.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn report_failed(
     out: &mut dyn Write,
@@ -1174,11 +948,6 @@ pub fn report_failed(
     report_failed_with_next(out, err, output, detail, None)
 }
 
-/// Implements report failed with next.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn report_failed_with_next(
     out: &mut dyn Write,
@@ -1207,11 +976,6 @@ pub fn report_failed_with_next(
     )
 }
 
-/// Implements write report file.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn write_report_file(
     workspace: &Path,
@@ -1247,11 +1011,6 @@ pub fn write_report_file(
         })
 }
 
-/// Implements write report document.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn write_report_document(
     out: &mut dyn Write,
@@ -1271,7 +1030,6 @@ pub fn write_report_document(
     }
 }
 
-/// Implements operational output.
 #[inline]
 pub fn operational_output(
     output: OutputMode,
@@ -1288,7 +1046,6 @@ pub fn operational_output(
     )
 }
 
-/// Implements operational.
 #[inline]
 pub fn operational(
     invocation: &Invocation,
@@ -1300,7 +1057,6 @@ pub fn operational(
     operational_output(invocation.output, out, err, code, message)
 }
 
-/// Implements report dx error.
 #[inline]
 pub fn report_dx_error(
     output: OutputMode,
@@ -1317,11 +1073,6 @@ pub fn report_dx_error(
     )
 }
 
-/// Implements emit startup outcome.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_startup_outcome(
     out: &mut dyn Write,
@@ -1332,11 +1083,6 @@ pub fn emit_startup_outcome(
     emit_failure_events(out, &Failure::new(code, message, exit))
 }
 
-/// Implements run bazel output.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_output(
     output: OutputMode,
@@ -1352,11 +1098,6 @@ pub fn run_bazel_output(
     bazel_exit(output, out, err, runner, workspace, argv, status)
 }
 
-/// Implements run bazel watched.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_watched(
     invocation: &Invocation,
@@ -1380,11 +1121,6 @@ pub fn run_bazel_watched(
     bazel_exit(invocation.output, out, err, runner, workspace, argv, status)
 }
 
-/// Implements run bazel withdrawable.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_withdrawable(
     invocation: &Invocation,
@@ -1407,11 +1143,6 @@ pub fn run_bazel_withdrawable(
     }
 }
 
-/// Implements warn scope excluded.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn warn_scope_excluded(
     output: OutputMode,
@@ -1529,11 +1260,6 @@ fn bazel_exit(
     }
 }
 
-/// Implements run bazel.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel(
     invocation: &Invocation,
@@ -1565,7 +1291,6 @@ fn app_exit(
     child_exit(output, out, err, status).map(|code| AppExit { code, signal: None })
 }
 
-/// Implements app signalled line.
 #[inline]
 pub fn app_signalled_line(err: &mut dyn Write, label: &str, signo: i32) {
     dx_output::write_stderr(
@@ -1574,17 +1299,11 @@ pub fn app_signalled_line(err: &mut dyn Write, label: &str, signo: i32) {
     );
 }
 
-/// Implements app exited line.
 #[inline]
 pub fn app_exited_line(err: &mut dyn Write, label: &str, code: i32) {
     dx_output::write_stderr(err, format_args!("dx: {label} exited {code}\n"));
 }
 
-/// Implements run bazel app.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_app(
     invocation: &Invocation,
@@ -1601,11 +1320,6 @@ pub fn run_bazel_app(
     app_exit(invocation.output, out, err, status)
 }
 
-/// Implements run bazel app withdrawable.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_app_withdrawable(
     invocation: &Invocation,
@@ -1625,7 +1339,6 @@ pub fn run_bazel_app_withdrawable(
     }
 }
 
-/// Implements change event for.
 #[inline]
 #[must_use]
 pub fn change_event_for(change: &FileChange) -> ChangeEvent {
@@ -1646,7 +1359,6 @@ pub fn change_event_for(change: &FileChange) -> ChangeEvent {
     }
 }
 
-/// Implements remove scratch.
 #[inline]
 pub fn remove_scratch(path: &Path) {
     match fs::remove_file(path) {
@@ -1656,7 +1368,6 @@ pub fn remove_scratch(path: &Path) {
     }
 }
 
-/// Implements temp var.
 #[inline]
 #[must_use]
 pub const fn temp_var() -> &'static str {
@@ -1668,7 +1379,6 @@ pub const fn temp_var() -> &'static str {
 }
 
 #[must_use]
-/// Implements temp path not utf8.
 #[inline]
 pub fn temp_path_not_utf8() -> String {
     format!(
@@ -1677,7 +1387,6 @@ pub fn temp_path_not_utf8() -> String {
     )
 }
 
-/// Implements record preset rewritten.
 #[inline]
 pub fn record_preset_rewritten(paths: impl IntoIterator<Item = String>) {
     if let Ok(mut list) = PRESET_REWRITTEN.lock() {
@@ -1685,7 +1394,6 @@ pub fn record_preset_rewritten(paths: impl IntoIterator<Item = String>) {
     }
 }
 
-/// Implements preset rewritten.
 #[inline]
 pub fn preset_rewritten() -> Vec<String> {
     PRESET_REWRITTEN

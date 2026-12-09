@@ -9,7 +9,6 @@ use core::time::Duration;
 use dx_adopt::defaults::BuildSlots;
 use std::path::Path;
 
-/// Agent quiet flags.
 pub const AGENT_QUIET_FLAGS: [&str; 6] = [
     "--noshow_progress",
     "--noshow_loading_progress",
@@ -19,49 +18,32 @@ pub const AGENT_QUIET_FLAGS: [&str; 6] = [
     "--test_summary=none",
 ];
 
-/// Affected handoff.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AffectedHandoff {
-    /// Base.
     pub base: Option<String>,
-    /// Coverage tests.
     pub coverage_tests: Vec<String>,
-    /// Format.
     pub format: Vec<String>,
-    /// Generate.
     pub generate: Vec<String>,
-    /// Lint.
     pub lint: Vec<String>,
-    /// Tests.
     pub tests: Vec<String>,
-    /// Typecheck.
     pub typecheck: Vec<String>,
-    /// Whole repo tests.
     pub whole_repo_tests: bool,
-    /// Writable.
     pub writable: Option<Vec<String>>,
 }
 
-/// Report request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRequest {
-    /// Destination.
     pub destination: String,
-    /// Format.
     pub format: String,
 }
 
-/// Operation mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationMode {
-    /// Apply.
     Apply,
-    /// Check.
     Check,
 }
 
 impl OperationMode {
-    /// Name.
     #[must_use]
     #[inline]
     pub const fn name(self) -> &'static str {
@@ -72,138 +54,81 @@ impl OperationMode {
     }
 }
 
-/// Common options.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommonOptions {
-    /// Color.
     pub color: ColorMode,
-    /// Include edits.
     pub include_edits: bool,
-    /// Max findings.
     pub max_findings: Option<u32>,
-    /// Output.
     pub output: OutputMode,
-    /// Quiet.
     pub quiet: bool,
-    /// Reports.
     pub reports: Vec<ReportRequest>,
-    /// Verbose.
     pub verbose: bool,
 }
 
-/// Hint scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HintScope {
-    /// Affected.
     Affected,
-    /// Targets.
     Targets(Vec<String>),
 }
 
-/// Umbrella origin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmbrellaOrigin {
-    /// Command.
     pub command: Command,
-    /// Scope.
     pub scope: HintScope,
 }
 
-/// Quality request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QualityRequest {
-    /// Bazel options.
     pub bazel_options: Vec<String>,
-    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
-    /// Command.
     pub command: Command,
-    /// Common.
     pub common: CommonOptions,
-    /// Fail on.
     pub fail_on: Threshold,
-    /// Mode.
     pub mode: OperationMode,
-    /// Online.
     pub online: bool,
-    /// Origin.
     pub origin: Option<UmbrellaOrigin>,
-    /// Host platform keys to lint for; empty lints for this host.
     pub platforms: Vec<String>,
-    /// Targets.
     pub targets: Vec<String>,
-    /// Unsafe fixes.
     pub unsafe_fixes: bool,
-    /// Workspace.
     pub workspace: Option<String>,
-    /// Writable.
     pub writable: Option<Vec<String>>,
 }
 
-/// Generate request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerateRequest {
-    /// Bazel options.
     pub bazel_options: Vec<String>,
-    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
-    /// Common.
     pub common: CommonOptions,
-    /// Mode.
     pub mode: OperationMode,
-    /// Targets.
     pub targets: Vec<String>,
-    /// Workspace.
     pub workspace: Option<String>,
-    /// Writable.
     pub writable: Option<Vec<String>>,
 }
 
-/// Umbrella request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmbrellaRequest {
-    /// Apply.
     pub apply: bool,
-    /// Bazel options.
     pub bazel_options: Vec<String>,
-    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
-    /// Command.
     pub command: Command,
-    /// Commits base.
     pub commits_base: Option<String>,
-    /// Common.
     pub common: CommonOptions,
-    /// Coverage.
     pub coverage: Option<Box<Invocation>>,
-    /// Fail on.
     pub fail_on: Threshold,
-    /// Format targets.
     pub format_targets: Vec<String>,
-    /// Generate targets.
     pub generate_targets: Vec<String>,
-    /// Lint targets.
     pub lint_targets: Vec<String>,
-    /// Mode.
     pub mode: OperationMode,
-    /// Scope.
     pub scope: HintScope,
-    /// Targets.
     pub targets: Vec<String>,
-    /// Test.
     pub test: Option<Box<Invocation>>,
-    /// Typecheck targets.
     pub typecheck_targets: Vec<String>,
-    /// Unsafe fixes.
     pub unsafe_fixes: bool,
-    /// Workspace.
     pub workspace: Option<String>,
-    /// Writable.
     pub writable: Option<Vec<String>>,
 }
 
 impl CommonOptions {
-    /// Chatty.
     #[must_use]
     #[inline]
     pub const fn chatty(&self) -> bool {
@@ -212,20 +137,17 @@ impl CommonOptions {
 }
 
 impl QualityRequest {
-    /// Applies.
     #[must_use]
     #[inline]
     pub fn applies(&self) -> bool {
         self.mode == OperationMode::Apply
     }
 
-    /// Chatty.
     #[must_use]
     #[inline]
     pub fn chatty(&self) -> bool {
         self.common.chatty()
     }
-    /// Operation.
     #[must_use]
     #[inline]
     pub const fn operation(&self) -> OperationMode {
@@ -234,14 +156,12 @@ impl QualityRequest {
 }
 
 impl GenerateRequest {
-    /// Applies.
     #[must_use]
     #[inline]
     pub fn applies(&self) -> bool {
         self.mode == OperationMode::Apply
     }
 
-    /// Bazel head.
     #[must_use]
     #[inline]
     pub fn bazel_head(&self) -> dx_process::BazelHead {
@@ -254,13 +174,11 @@ impl GenerateRequest {
         )
     }
 
-    /// Chatty.
     #[must_use]
     #[inline]
     pub fn chatty(&self) -> bool {
         self.common.chatty()
     }
-    /// Operation.
     #[must_use]
     #[inline]
     pub const fn operation(&self) -> OperationMode {
@@ -269,7 +187,6 @@ impl GenerateRequest {
 }
 
 impl UmbrellaRequest {
-    /// Applies.
     #[must_use]
     #[inline]
     pub fn applies(&self) -> bool {
@@ -303,7 +220,6 @@ impl UmbrellaRequest {
             writable: self.writable.clone(),
         }
     }
-    /// Operation.
     #[must_use]
     #[inline]
     pub const fn operation(&self) -> OperationMode {
@@ -317,19 +233,13 @@ impl UmbrellaRequest {
         }
     }
 
-    /// Phase generate request.
     #[must_use]
     #[inline]
     pub fn phase_generate_request(&self, reports: Vec<ReportRequest>) -> GenerateRequest {
         self.generate_request(self.mode, reports)
     }
 
-    /// Phase quality request.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn phase_quality_request(
         &self,
         phase: Command,
@@ -373,7 +283,6 @@ impl UmbrellaRequest {
         })
     }
 
-    /// Selects nothing.
     #[must_use]
     #[inline]
     pub fn selects_nothing(&self, phase: Command) -> bool {
@@ -391,19 +300,13 @@ impl UmbrellaRequest {
         self.scope == HintScope::Affected && targets.is_empty()
     }
 
-    /// Verify generate request.
     #[must_use]
     #[inline]
     pub fn verify_generate_request(&self) -> GenerateRequest {
         self.generate_request(OperationMode::Check, Vec::new())
     }
 
-    /// Verify quality request.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn verify_quality_request(
         &self,
         phase: Command,
@@ -415,166 +318,87 @@ impl UmbrellaRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Invocation.
 pub struct Invocation {
-    /// Accept.
     pub accept: Vec<String>,
-    /// Accept license.
     pub accept_license: Vec<String>,
-    /// Add missing.
     pub add_missing: bool,
-    /// Affected.
     pub affected: bool,
-    /// Affected handoff.
     pub affected_handoff: Option<AffectedHandoff>,
-    /// Agent.
     pub agent: bool,
-    /// Agents.
     pub agents: Vec<Agent>,
-    /// Allow major.
     pub allow_major: bool,
-    /// App args.
     pub app_args: Vec<String>,
-    /// Apply.
     pub apply: bool,
-    /// Automerge.
     pub automerge: Option<String>,
-    /// Base.
     pub base: Option<String>,
-    /// Bases.
     pub bases: bool,
-    /// Bazel options.
     pub bazel_options: Vec<String>,
-    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
-    /// Bench compare.
     pub bench_compare: Option<String>,
-    /// Bench regression.
     pub bench_regression: Option<u32>,
-    /// Budget.
     pub budget: Option<String>,
-    /// Build slots.
     pub build_slots: Option<BuildSlots>,
-    /// Build slots wait.
     pub build_slots_wait: Option<Duration>,
-    /// Bundle.
     pub bundle: Option<String>,
-    /// Capabilities.
     pub capabilities: bool,
-    /// Cases.
     pub cases: bool,
-    /// Check.
     pub check: bool,
-    /// Ci.
     pub ci: Option<Ci>,
-    /// Clean bazel.
     pub clean_bazel: bool,
-    /// Color.
     pub color: ColorMode,
-    /// Command.
     pub command: Command,
-    /// Coverage.
     pub coverage: bool,
-    /// Coverage minimums.
     pub coverage_minimums: dx_config::CoverageConfig,
-    /// Create.
     pub create: Option<String>,
-    /// Debug.
     pub debug: bool,
-    /// Disk.
     pub disk: bool,
-    /// Download age.
     pub download_age: Option<u32>,
-    /// Expires.
     pub expires: Option<String>,
-    /// Expunge.
     pub expunge: bool,
-    /// Fail on.
     pub fail_on: Threshold,
-    /// Files.
     pub files: bool,
-    /// Force.
     pub force: bool,
-    /// Frozen.
     pub frozen: bool,
-    /// Here.
     pub here: bool,
-    /// Host.
     pub host: Option<String>,
-    /// Include edits.
     pub include_edits: bool,
-    /// Jobs.
     pub jobs: Option<u16>,
-    /// Lint closure.
     pub lint_closure: bool,
-    /// Max findings.
     pub max_findings: Option<u32>,
-    /// Max prs.
     pub max_prs: Option<u16>,
-    /// Min age.
     pub min_age: Option<u32>,
-    /// No generate.
     pub no_generate: bool,
-    /// Offline.
     pub offline: bool,
-    /// Online.
     pub online: bool,
-    /// Open.
     pub open: bool,
-    /// Outdated.
     pub outdated: bool,
-    /// Output.
     pub output: OutputMode,
-    /// Path only.
     pub path_only: bool,
-    /// Piped.
     pub piped: bool,
-    /// Plan only.
     pub plan_only: bool,
-    /// Platforms.
     pub platforms: Vec<String>,
-    /// Poll.
     pub poll: bool,
-    /// Port.
     pub port: Option<u16>,
-    /// Pr.
     pub pr: bool,
-    /// Prune.
     pub prune: bool,
-    /// Quiet.
     pub quiet: bool,
-    /// Reason.
     pub reason: Option<String>,
-    /// Release.
     pub release: bool,
-    /// Repo.
     pub repo: Option<String>,
-    /// Reports.
     pub reports: Vec<ReportRequest>,
-    /// Serve.
     pub serve: bool,
-    /// Since.
     pub since: Option<String>,
-    /// Targets.
     pub targets: Vec<String>,
-    /// Timings.
     pub timings: bool,
-    /// To.
     pub to: Option<String>,
-    /// Unsafe fixes.
     pub unsafe_fixes: bool,
-    /// Vendor.
     pub vendor: Option<String>,
-    /// Verbose.
     pub verbose: bool,
-    /// Verify.
     pub verify: Option<String>,
-    /// Workspace.
     pub workspace: Option<String>,
 }
 
 impl Invocation {
-    /// Agent quiet flags.
     #[must_use]
     #[inline]
     pub fn agent_quiet_flags(&self) -> Vec<String> {
@@ -589,27 +413,23 @@ impl Invocation {
         }
     }
 
-    /// Analysis only.
     #[inline]
     pub fn analysis_only(&mut self) {
         self.bazel_options.push("--nobuild".to_owned());
     }
 
-    /// App args.
     #[must_use]
     #[inline]
     pub fn app_args(&self) -> &[String] {
         &self.app_args
     }
 
-    /// Applies.
     #[must_use]
     #[inline]
     pub fn applies(&self) -> bool {
         self.operation() == OperationMode::Apply
     }
 
-    /// Bazel head.
     #[must_use]
     #[inline]
     pub fn bazel_head(&self) -> dx_process::BazelHead {
@@ -620,7 +440,6 @@ impl Invocation {
         )
     }
 
-    /// Build mode.
     #[must_use]
     #[inline]
     pub fn build_mode(&self) -> BuildMode {
@@ -631,7 +450,6 @@ impl Invocation {
         )
     }
 
-    /// Build mode flag.
     #[must_use]
     #[inline]
     pub const fn build_mode_flag(&self) -> Option<BuildMode> {
@@ -644,14 +462,12 @@ impl Invocation {
         }
     }
 
-    /// Chatty.
     #[must_use]
     #[inline]
     pub const fn chatty(&self) -> bool {
         dx_text_visible(&self.output) && !self.quiet
     }
 
-    /// Common options.
     #[must_use]
     #[inline]
     pub fn common_options(&self) -> CommonOptions {
@@ -674,14 +490,12 @@ impl Invocation {
             .collect()
     }
 
-    /// Discard analysis state.
     #[inline]
     pub fn discard_analysis_state(&mut self) {
         self.bazel_options.extend(
             ["--notrack_incremental_state", "--nokeep_state_after_build"].map(str::to_owned),
         );
     }
-    /// Edits version.
     #[must_use]
     #[inline]
     pub fn edits_version(&self) -> bool {
@@ -689,12 +503,7 @@ impl Invocation {
             && matches!(self.targets.as_slice(), [_, version] if is_version(version))
     }
 
-    /// Generate request.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn generate_request(&self) -> Result<GenerateRequest, dx_error::DxError> {
         if self.command != Command::Generate {
             return Err(dx_error::DxError::usage(format!(
@@ -713,14 +522,12 @@ impl Invocation {
         })
     }
 
-    /// Is affected plan.
     #[must_use]
     #[inline]
     pub const fn is_affected_plan(&self) -> bool {
         self.affected_handoff.is_some()
     }
 
-    /// Operation.
     #[must_use]
     #[inline]
     pub fn operation(&self) -> OperationMode {
@@ -734,12 +541,7 @@ impl Invocation {
         }
     }
 
-    /// Quality request.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn quality_request(&self) -> Result<QualityRequest, dx_error::DxError> {
         if !matches!(
             self.command,
@@ -767,7 +569,6 @@ impl Invocation {
         })
     }
 
-    /// Quiet bazel options.
     #[must_use]
     #[inline]
     pub fn quiet_bazel_options(&self) -> Vec<String> {
@@ -776,14 +577,12 @@ impl Invocation {
         options
     }
 
-    /// Raw bazel options.
     #[must_use]
     #[inline]
     pub fn raw_bazel_options(&self) -> &[String] {
         &self.bazel_options
     }
 
-    /// Started mode.
     #[must_use]
     #[inline]
     pub fn started_mode(&self) -> &'static str {
@@ -818,12 +617,7 @@ impl Invocation {
         Some(Box::new(phase))
     }
 
-    /// Umbrella request.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn umbrella_request(&self) -> Result<UmbrellaRequest, dx_error::DxError> {
         if self.command != Command::Check {
             return Err(dx_error::DxError::usage(format!(
@@ -941,12 +735,7 @@ impl Invocation {
     }
 }
 
-/// Here scope.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn here_scope(workspace: &Path, cwd: &Path) -> Result<String, dx_error::DxError> {
     use std::path::Component;
     let rel = cwd.strip_prefix(workspace).ok().ok_or_else(|| dx_error::DxError::usage({
@@ -993,12 +782,7 @@ pub fn here_scope(workspace: &Path, cwd: &Path) -> Result<String, dx_error::DxEr
     Ok(parts.join("/"))
 }
 
-/// Apply here.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn apply_here(
     invocation: &Invocation,
     workspace: &Path,
@@ -1027,7 +811,6 @@ pub fn apply_here(
     Ok(next)
 }
 
-/// Bare scope note.
 #[must_use]
 #[inline]
 pub fn bare_scope_note(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Option<String> {

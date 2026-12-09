@@ -1,5 +1,3 @@
-//! Go module file parsing and editing.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -24,33 +22,23 @@ const DIRECTIVES: [&str; 10] = [
     "toolchain",
 ];
 
-/// Error from editing a go.mod requirement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GoEditError {
-    /// The module is required more than once.
     Ambiguous(usize),
-    /// The edit does not produce a valid file.
     Invalid(String),
-    /// The module is not required.
     NotFound,
 }
 
-/// A go.mod file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct GoModFile {
-    /// The go directive version.
     pub go: Option<String>,
-    /// The module path.
     pub module: String,
-    /// The replace directives.
     pub replace: Vec<GoReplacement>,
-    /// The require directives.
     pub require: Vec<GoRequirement>,
 }
 
 impl GoModFile {
-    /// Finds the replacement for a module version.
     #[inline]
     #[must_use]
     pub fn replacement_for(&self, module: &str, version: &str) -> Option<&GoReplacement> {
@@ -66,44 +54,27 @@ impl GoModFile {
     }
 }
 
-/// A go.mod replace directive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct GoReplacement {
-    /// The replaced module path.
     pub module: String,
-    /// The replacement target.
     pub target: GoReplacementTarget,
-    /// The replaced version, if any.
     pub version: Option<String>,
 }
 
-/// Where a replace directive points.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum GoReplacementTarget {
-    /// A local file path.
     FilePath(String),
-    /// Another module version.
-    Module {
-        /// The module path.
-        module: String,
-        /// The module version.
-        version: String,
-    },
+    Module { module: String, version: String },
 }
 
-/// A go.mod require directive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct GoRequirement {
-    /// Whether the requirement is indirect.
     pub indirect: bool,
-    /// The trailing comment, if any.
     pub marker: Option<String>,
-    /// The module path.
     pub module: String,
-    /// The module version.
     pub version: String,
 }
 
@@ -239,10 +210,6 @@ fn direct_require_block(text: &str) -> Option<RequireBlock> {
     None
 }
 
-/// Inserts a requirement into go.mod text.
-///
-/// # Errors
-/// Fails when the module is already required or the edit is not valid.
 #[inline]
 pub fn insert_require(text: &str, module: &str, version: &str) -> Result<String, GoEditError> {
     let before = parse_mod(text).map_err(GoEditError::Invalid)?;
@@ -354,10 +321,6 @@ fn parse_go_version(text: &str) -> Option<GoVersion<'_>> {
     Some(GoVersion { numbers, pre })
 }
 
-/// Parses go.mod text.
-///
-/// # Errors
-/// Fails when the text is not a valid go.mod.
 #[inline]
 pub fn parse_mod(text: &str) -> Result<GoModFile, String> {
     let manifest = manifest()?;
@@ -408,10 +371,6 @@ pub fn parse_mod(text: &str) -> Result<GoModFile, String> {
     })
 }
 
-/// Parses go.sum text into the highest version per module.
-///
-/// # Errors
-/// Fails when the go hub entry is missing.
 #[inline]
 pub fn parse_sum(text: &str) -> Result<BTreeMap<String, String>, String> {
     let manifest = manifest()?;
@@ -533,10 +492,6 @@ fn requirement_markers(text: &str) -> BTreeMap<String, VecDeque<String>> {
     markers
 }
 
-/// Sets the version of an existing requirement in go.mod text.
-///
-/// # Errors
-/// Fails when the module is not required exactly once or the edit is not valid.
 #[inline]
 pub fn set_require_version(text: &str, module: &str, version: &str) -> Result<String, GoEditError> {
     let before = parse_mod(text).map_err(GoEditError::Invalid)?;

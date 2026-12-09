@@ -1,4 +1,3 @@
-//! The ocaml cc driver crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -22,7 +21,6 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 #[must_use]
-/// Implements is driver.
 #[inline]
 pub fn is_driver(argv0: &OsStr) -> bool {
     compile::is_compile(argv0)
@@ -34,7 +32,6 @@ pub fn is_driver(argv0: &OsStr) -> bool {
 }
 
 #[must_use]
-/// Implements run tool.
 #[inline]
 pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
     if compile::is_compile(argv0) {
@@ -44,7 +41,6 @@ pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
 }
 
 #[must_use]
-/// Implements run dune.
 #[inline]
 pub fn run_dune(args: &[String]) -> i32 {
     exit_code(dune::run_from_args(args))

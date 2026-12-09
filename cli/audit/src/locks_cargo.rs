@@ -3,21 +3,14 @@ use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The cargo lock entry type.
 pub struct CargoLockEntry {
-    /// The checksum.
     pub checksum: Option<String>,
-    /// The dependencies.
     pub dependencies: Vec<(String, String)>,
-    /// The name.
     pub name: String,
-    /// The source.
     pub source: Option<String>,
-    /// The version.
     pub version: String,
 }
 
-/// Parse cargo lock.
 #[inline]
 pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);
@@ -56,7 +49,6 @@ pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-/// Cargo lock graph.
 #[inline]
 pub fn cargo_lock_graph(input: &str) -> Result<Vec<CargoLockEntry>, DxError> {
     let text = locks::strip_bom(input);

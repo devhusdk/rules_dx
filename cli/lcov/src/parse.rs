@@ -5,18 +5,13 @@ use lcov::Record;
 use lcov::record::ParseRecordError;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
-/// The file hits type.
 pub struct FileHits {
-    /// The branch data field.
     pub branch_data: bool,
-    /// The branches field.
     pub branches: BTreeMap<(u32, u32, u32), Option<u64>>,
-    /// The lines field.
     pub lines: BTreeMap<u32, u64>,
 }
 
 impl FileHits {
-    /// Merge.
     #[inline]
     pub fn merge(&mut self, other: Self) {
         for (line, count) in other.lines {
@@ -95,11 +90,6 @@ fn record_error(line: &str, current: Option<&str>, err: &ParseRecordError) -> Op
     })
 }
 
-/// Parse lcov.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError> {
     let mut files: BTreeMap<String, FileHits> = BTreeMap::new();
@@ -201,11 +191,6 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
     Ok(files)
 }
 
-/// Merge lcov reports.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn merge_lcov_reports(documents: &[String]) -> Result<BTreeMap<String, FileHits>, LcovError> {
     let mut merged: BTreeMap<String, FileHits> = BTreeMap::new();
@@ -218,11 +203,6 @@ pub fn merge_lcov_reports(documents: &[String]) -> Result<BTreeMap<String, FileH
     Ok(merged)
 }
 
-/// Validate lcov report.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
     let mut sections = 0u64;

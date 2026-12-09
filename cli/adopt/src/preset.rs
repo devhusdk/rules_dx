@@ -17,31 +17,21 @@ use crate::preset_fragment::{
 use crate::scaffold::{Applied, scaffold_dest_within_root, with_header};
 use crate::status::old_pin_note;
 
-/// Bazelrc file name.
 pub const BAZELRC: &str = ".bazelrc";
 
-/// Gitignore file name.
 pub const GITIGNORE: &str = ".gitignore";
 
-/// Preset state.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PresetState {
-    /// Collisions.
     pub collisions: Vec<String>,
-    /// Ignore text.
     pub ignore_text: Option<String>,
-    /// Import.
     pub import: ImportState,
-    /// Rc exists.
     pub rc_exists: bool,
-    /// Rc symlink.
     pub rc_symlink: bool,
-    /// Rc text.
     pub rc_text: String,
 }
 
 impl PresetState {
-    /// Notes.
     #[must_use]
     #[inline]
     pub fn notes(&self) -> Vec<String> {
@@ -62,7 +52,6 @@ impl PresetState {
         notes
     }
 
-    /// Will import.
     #[must_use]
     #[inline]
     pub fn will_import(&self) -> bool {
@@ -70,18 +59,13 @@ impl PresetState {
     }
 }
 
-/// Preset drift.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct PresetDrift {
-    /// Missing.
     pub missing: Vec<String>,
-    /// Other.
     pub other: Vec<String>,
-    /// Stale.
     pub stale: Vec<String>,
 }
 
-/// Preset paths.
 #[must_use]
 #[inline]
 pub fn preset_paths() -> Vec<String> {
@@ -92,7 +76,6 @@ pub fn preset_paths() -> Vec<String> {
     ]
 }
 
-/// Preset files.
 #[must_use]
 #[inline]
 pub fn preset_files() -> Vec<(String, String)> {
@@ -123,7 +106,6 @@ fn read_text(path: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
     }
 }
 
-/// Inspect preset.
 #[inline]
 pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let rc_path = root.join(BAZELRC);
@@ -212,7 +194,6 @@ fn write(root: &Path, rel: &str, content: &str) -> Result<PathBuf, AdoptError> {
     Ok(dest)
 }
 
-/// Preflight preset.
 #[inline]
 pub fn preflight_preset(root: &Path) -> Result<(), AdoptError> {
     drop(inspect_preset(root)?);
@@ -221,7 +202,6 @@ pub fn preflight_preset(root: &Path) -> Result<(), AdoptError> {
     Ok(())
 }
 
-/// Write preset.
 #[inline]
 pub fn write_preset(
     root: &Path,
@@ -250,7 +230,6 @@ pub fn write_preset(
     Ok(())
 }
 
-/// Preset drift.
 #[must_use]
 #[inline]
 pub fn preset_drift(root: &Path) -> PresetDrift {

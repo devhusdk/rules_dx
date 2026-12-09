@@ -5,10 +5,8 @@ use crate::edit::request::plans::paket_tokens;
 use core::cmp::Ordering;
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

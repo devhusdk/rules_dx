@@ -30,7 +30,6 @@ use super::host;
 #[cfg(windows)]
 use dx_process_core::procs::process_table;
 
-/// The `POOL_LOCK_WAIT` constant.
 pub const POOL_LOCK_WAIT: Duration = Duration::from_secs(120);
 const QUIET_WAIT: Duration = Duration::from_millis(250);
 
@@ -63,20 +62,15 @@ const SKIPPED: &[&str] = &[
     "gtimeout",
 ];
 
-/// The `Who` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Who {
-    /// The `agent` field.
     pub agent: Option<String>,
-    /// The `pid` field.
     pub pid: u32,
-    /// The `session` field.
     pub session: Option<String>,
 }
 
 impl Who {
-    /// The `from_env` function.
     #[inline]
     pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Self {
         Self {
@@ -86,7 +80,6 @@ impl Who {
         }
     }
 
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(agent: Option<String>, pid: u32, session: Option<String>) -> Self {
@@ -98,50 +91,31 @@ impl Who {
     }
 }
 
-/// The `Health` struct.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Health {
-    /// The `broken` field.
     pub broken: bool,
-    /// The `gone` field.
     pub gone: bool,
 }
 
-/// The `Record` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Record {
-    /// The `agent` field.
     pub agent: Option<String>,
-    /// The `boot_id` field.
     pub boot_id: Option<String>,
-    /// The `branch` field.
     pub branch: Option<String>,
-    /// The `health` field.
     #[serde(flatten)]
     pub health: Health,
-    /// The `held` field.
     pub held: bool,
-    /// The `last_branch` field.
     pub last_branch: Option<String>,
-    /// The `last_used` field.
     pub last_used: u64,
-    /// The `leased_at` field.
     pub leased_at: u64,
-    /// The `lock_digest` field.
     pub lock_digest: Option<String>,
-    /// The `pid` field.
     pub pid: Option<u32>,
-    /// The `pid_start` field.
     pub pid_start: Option<String>,
-    /// The `session` field.
     pub session: Option<String>,
-    /// The `slot` field.
     pub slot: u32,
-    /// The `stopped_at` field.
     pub stopped_at: Option<u64>,
-    /// The `unclaimed` field.
     pub unclaimed: bool,
 }
 
@@ -167,7 +141,6 @@ impl Record {
         self.same_session(who) && self.agent == who.agent
     }
 
-    /// The `holder` function.
     #[must_use]
     #[inline]
     pub fn holder(&self, alive: bool) -> Option<String> {
@@ -204,7 +177,6 @@ impl Record {
         self.unclaimed = false;
     }
 
-    /// The `refuses` function.
     #[must_use]
     #[inline]
     pub fn refuses(&self, who: &Who) -> bool {
@@ -222,7 +194,6 @@ impl Record {
             )
     }
 
-    /// The `same_session` function.
     #[must_use]
     #[inline]
     pub fn same_session(&self, who: &Who) -> bool {
@@ -234,15 +205,11 @@ impl Record {
     }
 }
 
-/// The `Pool` struct.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Pool {
-    /// The `base` field.
     pub base: PathBuf,
-    /// The `lock_wait` field.
     pub lock_wait: Duration,
-    /// The `main` field.
     pub main: PathBuf,
 }
 
@@ -353,10 +320,6 @@ impl Pool {
             .unwrap_or(1)
     }
 
-    /// The `open` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
         Self::locate(dir, cache_base, true)?.ok_or_else(|| {
@@ -370,7 +333,6 @@ impl Pool {
         })
     }
 
-    /// The `open_slot` function.
     #[must_use]
     #[inline]
     pub fn open_slot(path: &Path) -> Option<Self> {
@@ -422,7 +384,6 @@ impl Pool {
         dx_atomic_fs::discard_file(used_file(&self.base, slot));
     }
 
-    /// The `slot_of` function.
     #[must_use]
     #[inline]
     pub fn slot_of(&self, path: &Path) -> Option<u32> {
@@ -436,7 +397,6 @@ impl Pool {
             .and_then(slot_number)
     }
 
-    /// The `slot_path` function.
     #[must_use]
     #[inline]
     pub fn slot_path(&self, slot: u32) -> PathBuf {
@@ -451,8 +411,6 @@ impl Pool {
         }
     }
 
-    /// Runs `work` while holding the slot's busy gate exclusively, so no dx command enters the
-    /// slot until it returns. `None` when a command holds the slot.
     pub(crate) fn while_quiet<T>(&self, slot: u32, work: impl FnOnce() -> T) -> Option<T> {
         let _quiet = self.try_quiet(slot).ok().flatten()?;
         Some(work())
@@ -466,8 +424,6 @@ impl Pool {
     }
 }
 
-/// A dx command's shared hold on a slot's busy gate. Taking it and dropping it both stamp the slot
-/// as used, so prune sees a long command as activity until it ends.
 #[derive(Debug)]
 pub struct BusyHold {
     base: PathBuf,
@@ -477,7 +433,6 @@ pub struct BusyHold {
 }
 
 impl BusyHold {
-    /// The locked busy file, for children that keep the gate after dx exits.
     #[must_use]
     #[inline]
     pub const fn file(&self) -> &File {
@@ -576,10 +531,6 @@ fn parent_pid(preferred: Option<u32>) -> u32 {
         .unwrap_or(0)
 }
 
-/// The `cache_base` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
     let cache = rc::user_cache_dir(env_get).ok_or_else(|| {
@@ -690,7 +641,6 @@ fn read_record(base: &Path, slot: u32) -> Option<Record> {
         .filter(|record| record.slot == slot)
 }
 
-/// The `hold_busy` function.
 #[must_use]
 #[inline]
 pub fn hold_busy(workspace: &Path, wait: Duration) -> Option<Result<BusyHold, dx_error::DxError>> {
@@ -724,7 +674,6 @@ pub(crate) fn hold_busy_at(
     })
 }
 
-/// The `lease_for_dir` function.
 #[must_use]
 #[inline]
 pub fn lease_for_dir(dir: &Path) -> Option<(PathBuf, Record)> {
@@ -749,7 +698,6 @@ pub(crate) fn in_main_checkout(dir: &Path) -> bool {
         .is_some_and(|entry| entry.is_dir())
 }
 
-/// The `lease_for_workspace` function.
 #[must_use]
 #[inline]
 pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {

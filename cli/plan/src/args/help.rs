@@ -123,7 +123,6 @@ where
         .saturating_add(usize::from(used_next))
 }
 
-/// Help command in.
 #[must_use]
 #[inline]
 pub fn help_command_in<S>(args: &[S]) -> Option<Command>
@@ -271,7 +270,6 @@ pub(crate) fn exit_codes(command: Command) -> &'static str {
     }
 }
 
-/// Runs bazel.
 #[must_use]
 #[inline]
 pub const fn runs_bazel(command: Command) -> bool {
@@ -288,7 +286,6 @@ pub const fn runs_bazel(command: Command) -> bool {
     )
 }
 
-/// Usage banner.
 #[must_use]
 #[inline]
 pub fn usage_banner() -> String {

@@ -5,36 +5,23 @@ use dx_path::state::LOCAL_DIR;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, git, run_captured};
 use std::path::Path;
 
-/// Branch names tried, in order, as the diff base.
 pub const DEFAULT_BRANCH_CANDIDATES: [&str; 4] = ["origin/main", "main", "origin/master", "master"];
 
-/// Kind of change git reports for a path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeKind {
-    /// New file.
     Added,
-    /// Copied file.
     Copied,
-    /// Removed file.
     Deleted,
-    /// Edited file.
     Modified,
-    /// Renamed file.
     Renamed,
-    /// File type changed.
     TypeChanged,
-    /// Unmerged path.
     Unmerged,
 }
 
-/// One changed path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GitChange {
-    /// Source path for renames and copies.
     pub from: Option<String>,
-    /// Kind of change.
     pub kind: ChangeKind,
-    /// Path after the change.
     pub path: String,
 }
 
@@ -57,7 +44,6 @@ fn change_kind_from_status(status: &str) -> Result<(ChangeKind, bool), DxError> 
     Ok((kind, renamed))
 }
 
-/// Sorts changes by path and drops duplicates, keeping rename sources.
 #[inline]
 #[must_use]
 pub fn dedupe_changes(changes: Vec<GitChange>) -> Vec<GitChange> {
@@ -72,7 +58,6 @@ pub fn dedupe_changes(changes: Vec<GitChange>) -> Vec<GitChange> {
     sorted
 }
 
-/// True when git ignores the generated `.dx/BUILD.bazel`.
 #[inline]
 #[must_use]
 pub fn dx_config_git_ignored(root: &Path) -> bool {
@@ -83,7 +68,6 @@ pub fn dx_config_git_ignored(root: &Path) -> bool {
     .is_ok_and(|output| output.success())
 }
 
-/// True when the path is the dx local state directory or inside it.
 #[inline]
 #[must_use]
 pub fn is_dx_state(path: &str) -> bool {
@@ -106,7 +90,6 @@ fn is_package_dir(workspace: &Path, dir: &str) -> bool {
     is_bazel_package_dir(&base)
 }
 
-/// Returns the Bazel pattern of the nearest package above a path.
 #[inline]
 #[must_use]
 pub fn nearest_package_pattern(workspace: &Path, rel: &str) -> String {
@@ -131,10 +114,6 @@ pub fn nearest_package_pattern(workspace: &Path, rel: &str) -> String {
     }
 }
 
-/// Parses `git diff --name-status -z` output.
-///
-/// # Errors
-/// Returns an error when the output is truncated, empty-fielded or not UTF-8.
 #[inline]
 pub fn parse_name_status_nul(output: &[u8]) -> Result<Vec<GitChange>, DxError> {
     let mut fields: Vec<&[u8]> = output.split(|byte| *byte == 0).collect();

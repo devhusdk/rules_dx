@@ -39,18 +39,13 @@ const SLOT_SWITCHING: &[&str] = &[
 
 const DX_MUTATING: &[&str] = &["build", "test", "check"];
 
-/// The `MAIN_CHECKOUT_TIP` constant.
 pub const MAIN_CHECKOUT_TIP: &str = "tip: dx worktree add <branch> gives you an isolated slot";
 
-/// The `Dialect` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Dialect {
-    /// The `Claude` variant.
     Claude,
-    /// The `Cursor` variant.
     Cursor,
-    /// The `Gemini` variant.
     Gemini,
 }
 
@@ -62,7 +57,6 @@ impl Dialect {
         }
     }
 
-    /// The `of` function.
     #[inline]
     pub fn of(input: &Value) -> Self {
         if input.get("hook_event_name").and_then(Value::as_str) == Some("BeforeTool") {
@@ -97,24 +91,17 @@ impl Dialect {
     }
 }
 
-/// The `Kind` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Kind {
-    /// The `Bazel` variant.
     Bazel,
-    /// The `Create` variant.
     Create,
-    /// The `Guard` variant.
     Guard,
-    /// The `Remove` variant.
     Remove,
-    /// The `Stop` variant.
     Stop,
 }
 
 impl Kind {
-    /// The `ALL` constant.
     pub const ALL: [Self; 5] = [
         Self::Create,
         Self::Remove,
@@ -123,7 +110,6 @@ impl Kind {
         Self::Bazel,
     ];
 
-    /// The `event` function.
     #[must_use]
     #[inline]
     pub const fn event(self) -> Option<&'static str> {
@@ -136,20 +122,17 @@ impl Kind {
         }
     }
 
-    /// The `from_word` function.
     #[must_use]
     #[inline]
     pub fn from_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.word() == word)
     }
 
-    /// The `names` function.
     #[inline]
     pub fn names() -> String {
         Self::ALL.map(Self::word).join(", ")
     }
 
-    /// The `word` function.
     #[must_use]
     #[inline]
     pub const fn word(self) -> &'static str {
@@ -198,21 +181,15 @@ impl Commands {
     }
 }
 
-/// The `Guard` enum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Guard {
-    /// The `Allow` variant.
     Allow,
-    /// The `Ask` variant.
     Ask(Value),
-    /// The `Block` variant.
     Block(String),
-    /// The `Rewrite` variant.
     Rewrite(Value),
 }
 
-/// The `LeaseLookup` type.
 pub type LeaseLookup<'life_a> = &'life_a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
 
 impl Guard {
@@ -262,10 +239,6 @@ fn missing(kind: Kind, field: &str) -> WorktreeError {
     )
 }
 
-/// The `parse` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     serde_json::from_str(stdin).map_err(|error| {
@@ -276,13 +249,11 @@ pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     })
 }
 
-/// The `cwd` function.
 #[inline]
 pub fn cwd(input: &Value) -> Option<PathBuf> {
     field(input, "cwd").map(PathBuf::from)
 }
 
-/// The `branch_for` function.
 #[must_use]
 #[inline]
 pub fn branch_for(name: &str) -> String {
@@ -371,10 +342,6 @@ fn recycle_gone(pool: &Pool, host: &dyn Host, who: &Who) -> Vec<u32> {
     freed
 }
 
-/// The `create` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn create(
     pool: &Pool,
@@ -418,10 +385,6 @@ pub fn create(
     ops::lease_locked(pool, host, &owner, &request, &freed, warnings, lock)
 }
 
-/// The `remove` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn remove(
     pool: &Pool,
@@ -443,7 +406,6 @@ pub fn remove(
     Ok(Some(released))
 }
 
-/// The `ignored` function.
 #[must_use]
 #[inline]
 pub fn ignored(kind: Kind, input: &Value) -> bool {
@@ -452,10 +414,6 @@ pub fn ignored(kind: Kind, input: &Value) -> bool {
         && Dialect::of(input) != Dialect::Claude
 }
 
-/// The `stop` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn stop(
     pool: &Pool,
@@ -894,13 +852,11 @@ fn main_checkout_tip(input: &Value) -> Option<&'static str> {
         .then_some(MAIN_CHECKOUT_TIP)
 }
 
-/// The `guard` function.
 #[inline]
 pub fn guard(input: &Value, who: &Who, lease: LeaseLookup<'_>) -> Guard {
     guard_with(input, who, lease, &|name| env::var(name).ok())
 }
 
-/// The `guard_with` function.
 #[inline]
 pub fn guard_with(
     input: &Value,

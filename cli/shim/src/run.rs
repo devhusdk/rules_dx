@@ -1,5 +1,3 @@
-//! Resolves the pinned release and runs it.
-
 use core::fmt::Arguments;
 use std::ffi::OsString;
 use std::io::Write;
@@ -100,7 +98,6 @@ fn env_get(name: &str) -> Option<OsString> {
     env::var_os(name)
 }
 
-/// Runs the shim with the process arguments and returns the exit code.
 #[inline]
 #[must_use]
 pub fn main(args: Vec<OsString>) -> i32 {

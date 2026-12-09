@@ -7,7 +7,6 @@ use super::query::quote_label;
 use super::QueryRunner;
 use super::{ResolveError, RuleGraph, SelectionContext};
 
-/// Set expression.
 #[must_use]
 #[inline]
 pub fn set_expression(labels: &[String]) -> String {
@@ -15,11 +14,6 @@ pub fn set_expression(labels: &[String]) -> String {
     format!("set({})", quoted.join(" "))
 }
 
-/// Map owners to tests with selection.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[cfg(test)]
 #[inline]
 pub fn map_owners_to_tests_with_selection(

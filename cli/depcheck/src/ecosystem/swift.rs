@@ -1,5 +1,3 @@
-//! Dependency parsing for the swift ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use serde_json::Value;
@@ -107,11 +105,6 @@ fn package_spec(args: &str) -> Result<String, DepcheckError> {
     Ok("*".to_owned())
 }
 
-/// Parses the swift manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = strip_comments(&fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?);
@@ -178,11 +171,6 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
     Ok(deps)
 }
 
-/// Parses the swift lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
@@ -210,7 +198,6 @@ pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
     Ok(out)
 }
 
-/// Lists the Swift library names of the package `package` checked out beside `lock`.
 #[inline]
 #[must_use]
 pub fn module_candidates(lock: &Path, package: &str) -> Vec<String> {

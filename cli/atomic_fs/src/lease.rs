@@ -11,24 +11,18 @@ use std::process;
 use std::thread;
 use std::time;
 
-/// Leases directory name.
 pub const LEASES_DIR_NAME: &str = state::LEASES;
 
-/// Lease file suffix.
 pub const LEASE_FILE_SUFFIX: &str = ".lock";
 
-/// Generation use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum GenerationUse {
-    /// Environment.
     Environment,
-    /// Generated.
     Generated,
 }
 
 impl GenerationUse {
-    /// Directory name.
     #[must_use]
     #[inline]
     pub const fn dir_name(self) -> &'static str {
@@ -38,7 +32,6 @@ impl GenerationUse {
         }
     }
 
-    /// Parse.
     #[must_use]
     #[inline]
     pub fn parse(kind: &str) -> Option<Self> {
@@ -48,14 +41,12 @@ impl GenerationUse {
     }
 }
 
-/// Shared lease.
 #[derive(Debug)]
 pub struct SharedLease {
     file: File,
 }
 
 impl SharedLease {
-    /// Into file.
     #[must_use]
     #[inline]
     pub fn into_file(self) -> File {
@@ -63,14 +54,12 @@ impl SharedLease {
     }
 }
 
-/// Exclusive lease.
 #[derive(Debug)]
 pub struct ExclusiveLease {
     file: File,
 }
 
 impl ExclusiveLease {
-    /// Into file.
     #[must_use]
     #[inline]
     pub fn into_file(self) -> File {
@@ -85,11 +74,6 @@ fn valid_hex(hex: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-/// Lease path.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn lease_path(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<PathBuf> {
     if !valid_hex(hex) {
@@ -116,11 +100,6 @@ fn busy(path: &Path) -> io::Error {
     with_path(path, &io::Error::from(io::ErrorKind::WouldBlock))
 }
 
-/// Acquire shared.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn acquire_shared(
     root: &Path,
@@ -131,11 +110,6 @@ pub fn acquire_shared(
     acquire_shared_at(&lease_path(root, kind, hex)?, timeout)
 }
 
-/// Acquire shared at.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn acquire_shared_at(path: &Path, timeout: Duration) -> io::Result<SharedLease> {
     let file = open_lease_file(path)?;
@@ -154,11 +128,6 @@ pub fn acquire_shared_at(path: &Path, timeout: Duration) -> io::Result<SharedLea
     }
 }
 
-/// Try acquire exclusive.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn try_acquire_exclusive(
     root: &Path,
@@ -187,11 +156,6 @@ fn open_lock_file(path: &Path, create: bool) -> io::Result<File> {
         .map_err(|error| with_path(path, &error))
 }
 
-/// Try lock file.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn try_lock_file(path: &Path, create: bool) -> io::Result<Option<File>> {
     let file = open_lock_file(path, create)?;
@@ -202,11 +166,6 @@ pub fn try_lock_file(path: &Path, create: bool) -> io::Result<Option<File>> {
     }
 }
 
-/// Try lock file shared.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn try_lock_file_shared(path: &Path, create: bool) -> io::Result<Option<File>> {
     let file = open_lock_file(path, create)?;
@@ -217,11 +176,6 @@ pub fn try_lock_file_shared(path: &Path, create: bool) -> io::Result<Option<File
     }
 }
 
-/// Acquire exclusive at.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn acquire_exclusive_at(path: &Path, timeout: Duration) -> io::Result<ExclusiveLease> {
     let file = open_lease_file(path)?;
@@ -232,11 +186,6 @@ pub fn acquire_exclusive_at(path: &Path, timeout: Duration) -> io::Result<Exclus
     }
 }
 
-/// Shared held.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn shared_held(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<bool> {
     Ok(try_acquire_exclusive(root, kind, hex)?.is_none())

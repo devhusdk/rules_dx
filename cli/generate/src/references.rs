@@ -19,7 +19,6 @@ pub(crate) fn targets(config: &ToolConfig, text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The `dx_paths` function.
 #[must_use]
 #[inline]
 pub fn dx_paths(text: &str) -> Vec<String> {

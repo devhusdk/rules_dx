@@ -16,12 +16,9 @@ const EXTENSION_BZL: &str = "@rules_dx//avro:extensions.bzl";
 const EXTENSION: &str = "avro_cc";
 const REPO: &str = "dx_avro_cpp";
 
-/// Planned `MODULE.bazel` edits for the Avro C++ runtime.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct AvroCpp {
-    /// File edits to apply.
     pub edits: Vec<ModuleEdit>,
-    /// Notes for the user.
     pub notes: Vec<String>,
 }
 
@@ -150,10 +147,6 @@ fn is_rules_dx(file: &ModuleFile) -> bool {
         .any(|call| call.str("name") == Some("rules_dx"))
 }
 
-/// Plans the `MODULE.bazel` edits that wire Avro C++ for schemas and `avro_cc_library` targets.
-///
-/// # Errors
-/// Returns [`AdoptError`] when `MODULE.bazel` or an included file cannot be read or edited.
 #[inline]
 pub fn plan_avro_cpp(root: &Path) -> Result<AvroCpp, AdoptError> {
     let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {

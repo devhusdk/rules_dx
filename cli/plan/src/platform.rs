@@ -33,7 +33,6 @@ fn display_host(os: &str, arch: &str) -> String {
 }
 
 #[must_use]
-/// Host refusal.
 #[inline]
 pub fn host_refusal() -> Option<String> {
     let (os, arch) = protocol::host_platform();
@@ -41,7 +40,6 @@ pub fn host_refusal() -> Option<String> {
 }
 
 #[must_use]
-/// Platform key.
 #[inline]
 pub fn platform_key(os_raw: &str, cpu_raw: &str) -> Option<String> {
     match (canonical_os(os_raw), canonical_cpu(cpu_raw)) {
@@ -75,7 +73,6 @@ pub(crate) const fn qualified_hosts() -> &'static [(&'static str, &'static str)]
 }
 
 #[must_use]
-/// Refusal.
 #[inline]
 pub fn refusal(os: &str, arch: &str) -> Option<String> {
     match platform_key(os, arch) {

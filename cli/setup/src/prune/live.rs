@@ -17,32 +17,17 @@ const ESRCH: i32 = 3;
 
 const DELETED_SUFFIX: &str = " (deleted)";
 
-/// `LiveHexes`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LiveHexes {
-    /// Generations.
     pub generations: Vec<GenerationView>,
-    /// Setup.
     pub setup: Vec<String>,
 }
 
-/// `LiveObservation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveObservation {
-    /// Known.
     Known(LiveHexes),
-    /// Unavailable.
-    Unavailable {
-        /// Why it failed.
-        reason: String,
-    },
-    /// Unknown.
-    Unknown {
-        /// Hex digests found before the failure.
-        partial: LiveHexes,
-        /// Why it failed.
-        reason: String,
-    },
+    Unavailable { reason: String },
+    Unknown { partial: LiveHexes, reason: String },
 }
 
 trait ProcFs {
@@ -133,7 +118,6 @@ fn mapped_path(bytes: &[u8]) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
 }
 
-/// proc(5): the pathname is everything after the fifth field.
 fn mapped_name(line: &[u8]) -> Option<&[u8]> {
     let mut rest = line;
     for _ in 0u8..5u8 {
@@ -217,7 +201,6 @@ fn observe_process(
     }
 }
 
-/// Scan live observation.
 #[must_use]
 #[inline]
 pub fn scan_live_observation(proc_root: &Path, dx_dir: &Path) -> LiveObservation {
@@ -308,11 +291,6 @@ fn leased_generation_hexes(
     Ok(leased)
 }
 
-/// Collect inventory with scan from.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_inventory_with_scan_from(
     workspace_root: &Path,
@@ -375,7 +353,6 @@ mod tests {
 
     impl FakeProc {
         fn error(&self, path: &Path) -> io::Result<()> {
-            // Kinds, not errnos: raw codes mean other errors on Windows.
             match self.errors.get(path) {
                 Some(kind) => Err(io::Error::from(*kind)),
                 None => Ok(()),

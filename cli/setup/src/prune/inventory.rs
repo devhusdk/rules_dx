@@ -14,36 +14,25 @@ use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
 
-/// `CollectedInventory`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CollectedInventory {
-    /// Active generation hexes.
     pub active_generation_hexes: Vec<String>,
-    /// Active setup hexes.
     pub active_setup_hexes: Vec<String>,
-    /// Current hex.
     pub current_hex: Option<String>,
-    /// Generations.
     pub generations: Vec<GenerationView>,
-    /// Observation unknown.
     pub observation_unknown: bool,
-    /// Previous hex.
     pub previous_hex: Option<String>,
-    /// Records.
     pub records: Vec<SetupRecordView>,
-    /// Unmanaged names.
     pub unmanaged_names: Vec<String>,
 }
 
 impl CollectedInventory {
-    /// Plan.
     #[must_use]
     #[inline]
     pub fn plan(&self) -> PrunePlan {
         plan_prune(self.prune_inputs())
     }
 
-    /// Prune inputs.
     #[must_use]
     #[inline]
     pub fn prune_inputs(&self) -> PruneInputs<'_> {
@@ -94,11 +83,6 @@ fn generation_hex_from_link_target(target: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Collect inventory.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_inventory(
     workspace_root: &Path,

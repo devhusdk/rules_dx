@@ -1,5 +1,3 @@
-//! Command-line entry point of the codegen shard writer.
-
 use codegen_shard::writer::run_os_process;
 use std::env;
 use std::process;

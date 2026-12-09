@@ -254,7 +254,6 @@ fn github_auth(url: &str, token: Option<&str>) -> Option<(&'static str, String)>
         .then(|| ("Authorization", format!("Bearer {token_next}")))
 }
 
-/// The `registry_fetch` function.
 #[inline]
 #[must_use]
 pub fn registry_fetch() -> Box<dyn Fetch> {

@@ -3,7 +3,6 @@ use core::cmp::Ordering;
 use dx_error::DxError;
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
 const MANIFEST: &str = "manifest-5.5.json";
@@ -23,7 +22,6 @@ impl Part {
     }
 }
 
-/// Outdated.
 #[inline]
 #[must_use]
 pub fn outdated(
@@ -137,7 +135,6 @@ fn parts(version: &str) -> (Vec<Part>, u64) {
 }
 
 #[must_use]
-/// Version cmp.
 #[inline]
 pub fn version_cmp(lhs: &str, rhs: &str) -> Ordering {
     let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(lhs), parts(rhs));

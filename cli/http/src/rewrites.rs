@@ -5,7 +5,6 @@ use regex::Regex;
 use crate::Error;
 use std::fs;
 
-/// Rewrites.
 #[derive(Clone, Debug, Default)]
 pub struct Rewrites {
     all_blocked_message: Option<String>,
@@ -27,11 +26,6 @@ impl Rewrites {
         }
     }
 
-    /// Amend.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn amend(&self, url: &str) -> Result<Vec<String>, Error> {
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
@@ -76,11 +70,6 @@ impl Rewrites {
             && self.block.iter().any(|name| name == "*" || matches(name))
     }
 
-    /// Load.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn load(path: &Path) -> Result<Self, Error> {
         let text = fs::read_to_string(path)
@@ -88,11 +77,6 @@ impl Rewrites {
         Self::parse(&text).map_err(|error| Error::Config(format!("{}: {error}", path.display())))
     }
 
-    /// Parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, Error> {
         let mut rewrites = Self::default();

@@ -5,10 +5,8 @@ use semver::{Version, VersionReq};
 use serde_json::Value;
 use toml_edit::{DocumentMut, Item, Table};
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://index.crates.io";
 
-/// Api base.
 pub const API_BASE: &str = "https://crates.io";
 
 const DEP_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
@@ -18,18 +16,13 @@ struct Release {
     version: Version,
 }
 
-/// Index entry.
 #[derive(Debug)]
 pub struct IndexEntry {
-    /// The published field.
     pub published: Option<String>,
-    /// The version field.
     pub version: String,
-    /// The yanked field.
     pub yanked: bool,
 }
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,
@@ -97,11 +90,6 @@ pub fn outdated(
     found
 }
 
-/// Latest stable.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{}", index_path(name)?))?;
@@ -164,11 +152,6 @@ fn requirement(entry: &Item) -> Option<String> {
     table.get("version")?.as_str().map(str::to_owned)
 }
 
-/// Index path.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn index_path(name: &str) -> Result<String, DxError> {
     let valid = |ch: char| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_';
@@ -189,11 +172,6 @@ pub fn index_path(name: &str) -> Result<String, DxError> {
     })
 }
 
-/// Index entries.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
     let mut out = Vec::new();
@@ -218,11 +196,6 @@ pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
     Ok(out)
 }
 
-/// Yanked versions.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn yanked_versions(body: &str) -> Result<Vec<String>, DxError> {
     Ok(index_entries(body)?

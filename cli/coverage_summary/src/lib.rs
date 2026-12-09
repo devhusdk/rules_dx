@@ -1,15 +1,11 @@
-//! Renders the coverage summary comment of one CI cell.
-
 use clap as _;
 use core::fmt::Write as _;
 use serde_json::Value;
 
 const MAX_SOURCE_LINES: usize = 200;
 
-/// Profile ids read from each cell.
 pub const PROFILE_IDS: [&str; 2] = ["build", "test"];
 
-/// Everything one coverage cell reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inputs {
     changed_lines: String,
@@ -21,7 +17,6 @@ pub struct Inputs {
     run: Run,
 }
 
-/// The workflow run that produced the cell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     id: String,
@@ -31,7 +26,6 @@ pub struct Run {
 }
 
 impl Inputs {
-    /// Collects the step outputs of one cell.
     #[inline]
     #[must_use]
     pub const fn new(
@@ -56,7 +50,6 @@ impl Inputs {
 }
 
 impl Run {
-    /// Names the workflow run.
     #[inline]
     #[must_use]
     pub const fn new(sha: String, server_url: String, repository: String, run_id: String) -> Self {
@@ -192,7 +185,6 @@ fn fenced(body: &mut String, lines: &[String]) {
     body.push_str("```\n\n");
 }
 
-/// Renders the comment body of one cell.
 #[inline]
 #[must_use]
 pub fn render(inputs: &Inputs) -> String {

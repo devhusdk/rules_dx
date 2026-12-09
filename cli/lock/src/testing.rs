@@ -1,10 +1,8 @@
-//! Crate root.
 use std::sync::{Mutex, PoisonError};
 
 use dx_lock::{Error, Fetch};
 use std::fs;
 
-/// Fixture fetch.
 #[derive(Debug)]
 pub struct FixtureFetch {
     asked: Mutex<Vec<String>>,
@@ -12,7 +10,6 @@ pub struct FixtureFetch {
 }
 
 impl FixtureFetch {
-    /// Asked.
     #[must_use]
     #[inline]
     pub fn asked(&self) -> Vec<String> {
@@ -22,12 +19,7 @@ impl FixtureFetch {
             .clone()
     }
 
-    /// Bytes.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
         self.asked
             .lock()
@@ -41,7 +33,6 @@ impl FixtureFetch {
             .ok_or_else(|| Error::new(format!("unexpected download of {url}")))?;
         fs::read(dx_testing::env_file(env)).map_err(|error| Error::new(error.to_string()))
     }
-    /// New.
     #[must_use]
     #[inline]
     pub fn new(fixtures: &[(&str, &str)]) -> Self {
@@ -62,7 +53,6 @@ impl Fetch for FixtureFetch {
     }
 }
 
-/// No fetch.
 #[derive(Clone, Copy, Debug)]
 pub struct NoFetch;
 

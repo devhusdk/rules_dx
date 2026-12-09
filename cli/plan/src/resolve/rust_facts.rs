@@ -1,6 +1,3 @@
-/// Digest of a Rust source with its comments removed, or `None` when the text cannot be lexed
-/// with certainty. The Rust gazelle language never reads comments, so two sources with the same
-/// digest propose the same BUILD files.
 pub(super) fn comment_free_digest(source: &[u8]) -> Option<String> {
     let text = str::from_utf8(source).ok()?;
     Some(dx_digest::sha256_hex(strip_comments(text)?.as_bytes()))
@@ -10,7 +7,6 @@ const fn is_ident(byte: u8) -> bool {
     byte == b'_' || byte.is_ascii_alphanumeric() || byte >= 0x80
 }
 
-/// The end of the string literal whose opening quote is at `start`, escapes honoured.
 fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
     let mut at = start.checked_add(1)?;
     while let Some(&byte) = bytes.get(at) {
@@ -23,8 +19,6 @@ fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
     None
 }
 
-/// The end of a raw string such as `r##"..."##` that starts at `start`, or `None` when the bytes
-/// there are not a raw string opener.
 fn raw_string_end(bytes: &[u8], start: usize) -> Option<usize> {
     let mut at = start;
     if bytes
@@ -56,7 +50,6 @@ fn raw_string_end(bytes: &[u8], start: usize) -> Option<usize> {
     body.checked_add(found)?.checked_add(closer.len())
 }
 
-/// The end of the character literal whose quote is at `start`, or `None` for a lifetime or label.
 fn char_end(text: &str, start: usize) -> Option<usize> {
     let bytes = text.as_bytes();
     let first = start.checked_add(1)?;
@@ -75,7 +68,6 @@ fn char_end(text: &str, start: usize) -> Option<usize> {
     (bytes.get(close) == Some(&b'\'')).then(|| close.saturating_add(1))
 }
 
-/// The end of the block comment that starts at `start`; block comments nest.
 fn block_comment_end(bytes: &[u8], start: usize) -> Option<usize> {
     let mut depth = 1usize;
     let mut at = start.checked_add(2)?;
@@ -94,8 +86,6 @@ fn block_comment_end(bytes: &[u8], start: usize) -> Option<usize> {
     Some(at)
 }
 
-/// The source with every comment and every run of whitespace outside a literal collapsed to one
-/// space; `None` on an unterminated literal or comment. Rust tokenises the same either way.
 fn strip_comments(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());

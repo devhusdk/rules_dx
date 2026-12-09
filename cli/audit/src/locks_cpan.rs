@@ -3,7 +3,6 @@ use crate::locks::indent_of;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
-/// Parse cpanfile snapshot.
 #[inline]
 pub fn parse_cpanfile_snapshot(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

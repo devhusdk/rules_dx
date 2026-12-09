@@ -4,10 +4,8 @@ use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
 use core::cmp::Ordering;
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://hex.pm";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

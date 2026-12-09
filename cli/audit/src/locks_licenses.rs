@@ -5,20 +5,14 @@ use crate::vuln::LockedPackage;
 use alloc::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The licensed package type.
 pub struct LicensedPackage {
-    /// The license.
     pub license: String,
-    /// The name.
     pub name: String,
-    /// The set.
     pub set: String,
-    /// The version.
     pub version: String,
 }
 
 #[must_use]
-/// Cargo licenses.
 #[inline]
 pub fn cargo_licenses(cargo_bazel_text: &str, packages: &[LockedPackage]) -> Vec<LicensedPackage> {
     let value: serde_json::Value = match serde_json::from_str(cargo_bazel_text) {
@@ -74,7 +68,6 @@ pub fn cargo_licenses(cargo_bazel_text: &str, packages: &[LockedPackage]) -> Vec
 }
 
 #[must_use]
-/// Cargo manifest license.
 #[inline]
 pub fn cargo_manifest_license(cargo_toml: &str) -> Option<String> {
     let table: toml::Table = toml::from_str(cargo_toml).ok()?;
@@ -83,7 +76,6 @@ pub fn cargo_manifest_license(cargo_toml: &str) -> Option<String> {
 }
 
 #[must_use]
-/// Unknown licenses.
 #[inline]
 pub fn unknown_licenses(packages: &[LockedPackage], set: &str) -> Vec<LicensedPackage> {
     packages
@@ -99,7 +91,6 @@ pub fn unknown_licenses(packages: &[LockedPackage], set: &str) -> Vec<LicensedPa
 }
 
 #[must_use]
-/// Npm licenses.
 #[inline]
 pub fn npm_licenses(package_lock_text: &str, packages: &[LockedPackage]) -> Vec<LicensedPackage> {
     let mut by_name_version = BTreeMap::new();
@@ -154,7 +145,6 @@ pub fn npm_licenses(package_lock_text: &str, packages: &[LockedPackage]) -> Vec<
 }
 
 #[must_use]
-/// Inventory licenses.
 #[inline]
 pub fn inventory_licenses(
     packages: &[LockedPackage],
@@ -186,7 +176,6 @@ pub fn inventory_licenses(
 }
 
 #[must_use]
-/// Inventory text present.
 #[inline]
 pub fn inventory_text_present(
     package: &LockedPackage,
@@ -199,7 +188,6 @@ pub fn inventory_text_present(
 }
 
 #[must_use]
-/// First inventory match.
 #[inline]
 pub fn first_inventory_match<'a>(
     package: &LockedPackage,

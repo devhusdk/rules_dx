@@ -1,18 +1,14 @@
-//! Runs a tool described by a launch descriptor.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
-/// Parses launch descriptors and runs the tool they describe.
 mod launch;
-/// Tests for the launch module.
 #[cfg(test)]
 mod launch_tests;
 
 use std::process::exit;
 
-/// Runs the launcher and exits with the tool's status.
 fn main() {
     match launch::run_from_env() {
         Ok(code) => exit(code),

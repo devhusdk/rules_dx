@@ -1,16 +1,9 @@
-/// The generate module.
 pub mod generate;
-/// The managed module.
 pub mod managed;
-/// The quality module.
 pub mod quality;
-/// The registry module.
 pub mod registry;
-/// The run deploy module.
 pub mod run_deploy;
-/// The run temp module.
 pub mod run_temp;
-/// The workflow module.
 pub mod workflow;
 
 use crate::args;
@@ -50,13 +43,10 @@ pub(crate) const BEP_FLAG_NAME: &str = "build_event_binary_file";
 
 pub(crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_binary_file_path_conversion=false";
 
-/// The docs shard output group.
 pub const DOCS_SHARD_OUTPUT_GROUP: &str = "dx_docs_shards";
 
-/// The docs site output group.
 pub const DOCS_SITE_OUTPUT_GROUP: &str = "dx_docs_sites";
 
-/// The docs tools output group.
 pub const DOCS_TOOLS_OUTPUT_GROUP: &str = "dx_docs_tools";
 
 pub(crate) const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
@@ -65,10 +55,8 @@ pub(crate) const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=tople
 
 pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
 
-/// The link request output group.
 pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
 
-/// The output group.
 pub const OUTPUT_GROUP: &str = "dx_results";
 
 static PATTERN_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -83,10 +71,8 @@ static RULES_DX_REPO: OnceLock<String> = OnceLock::new();
 
 static RUST_SETTINGS: OnceLock<bool> = OnceLock::new();
 
-/// The skip incompatible flag.
 pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
 
-/// The skip output group.
 pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
 
 const UPSTREAM_SETTINGS: [&str; 2] = [
@@ -96,15 +82,11 @@ const UPSTREAM_SETTINGS: [&str; 2] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-/// The build plan type.
 pub struct BuildPlan {
-    /// The argv.
     pub argv: Vec<String>,
-    /// The summary.
     pub summary: String,
 }
 
-/// Bazel argv.
 #[inline]
 pub fn bazel_argv(
     bazel_command: &str,
@@ -127,17 +109,11 @@ pub fn bazel_argv(
     })
 }
 
-/// Runs `build` under the process-wide rc policy and local share.
 pub(crate) fn with_global_policy<Out>(build: impl FnOnce(ArgvPolicy<'_>) -> Out) -> Out {
     let share = rc::share();
     build(ArgvPolicy::new(rc::current(), share.as_ref()))
 }
 
-/// Bazel argv under an explicit rc policy and share.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub(crate) fn bazel_argv_under(
     policy: ArgvPolicy<'_>,
@@ -290,7 +266,6 @@ pub(crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
 }
 
 #[must_use]
-/// Rules dx label.
 #[inline]
 pub fn rules_dx_label(rest: &str) -> String {
     format!("@{}//{rest}", rules_dx_repo())
@@ -301,7 +276,6 @@ pub(crate) fn rules_dx_repo() -> &'static str {
 }
 
 #[must_use]
-/// Rules dx repo of.
 #[inline]
 pub fn rules_dx_repo_of(module_text: &str) -> String {
     dx_module_bazel::rules_dx_repo_of(module_text)
@@ -311,19 +285,16 @@ fn rust_settings() -> bool {
     RUST_SETTINGS.get().copied().unwrap_or(true)
 }
 
-/// Set pattern dir.
 #[inline]
 pub fn set_pattern_dir(dir: &Path) {
     drop(PATTERN_DIR.set(dir.to_owned()));
 }
 
-/// Set rules dx repo.
 #[inline]
 pub fn set_rules_dx_repo(workspace: &Path) {
     drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)));
 }
 
-/// Set rust settings.
 #[inline]
 pub fn set_rust_settings(workspace: &Path) {
     RUST_SETTINGS
@@ -332,7 +303,6 @@ pub fn set_rust_settings(workspace: &Path) {
 }
 
 #[must_use]
-/// Settings for.
 #[inline]
 pub fn settings_for(repo: &str, bazel_command: &str) -> Vec<String> {
     settings_in(repo, bazel_command, rust_settings())
@@ -347,7 +317,6 @@ fn settings_in(repo: &str, bazel_command: &str, rust: bool) -> Vec<String> {
 }
 
 #[must_use]
-/// Shared settings.
 #[inline]
 pub fn shared_settings(bazel_command: &str) -> Vec<String> {
     settings_for(rules_dx_repo(), bazel_command)

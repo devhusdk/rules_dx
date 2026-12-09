@@ -7,7 +7,6 @@ pub(crate) fn is_obsolete(exception: &RiskException, findings: &[FindingRef]) ->
     })
 }
 
-/// Check applies.
 #[inline]
 pub fn check_applies(
     exception: &RiskException,

@@ -7,7 +7,6 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -16,7 +15,6 @@ pub(crate) struct Depend {
     pub name: String,
 }
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,
@@ -205,7 +203,6 @@ fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
 }
 
 #[must_use]
-/// Cabal files.
 #[inline]
 pub fn cabal_files(workspace: &Path, projects: &[String]) -> Vec<String> {
     let mut files = Vec::new();

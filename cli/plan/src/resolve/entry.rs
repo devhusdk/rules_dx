@@ -9,12 +9,7 @@ use super::{
 };
 use dx_path::state::TEST_SUPPORT;
 
-/// Resolve.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn resolve(
     scopes: &[String],
     workspace: &Path,
@@ -26,12 +21,7 @@ pub fn resolve(
     exclude::apply(resolved, &excludes, scopes)
 }
 
-/// Resolve for generate.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn resolve_for_generate(
     scopes: &[String],
     workspace: &Path,
@@ -47,12 +37,7 @@ pub fn resolve_for_generate(
     exclude::apply(resolved, &excludes, scopes)
 }
 
-/// Resolve for test with selection.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn resolve_for_test_with_selection(
     scopes: &[String],
     workspace: &Path,
@@ -77,12 +62,7 @@ fn test_support_cache(
     Some(GraphCache::new(workspace, TEST_SUPPORT, &key))
 }
 
-/// Exclude test support.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn exclude_test_support(
     mut resolved: ResolvedScope,
     workspace: &Path,

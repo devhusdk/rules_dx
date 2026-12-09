@@ -1,5 +1,3 @@
-//! Dependency parsing for the perl ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use std::fs;
@@ -9,11 +7,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
-/// Parses the perl manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -84,11 +77,6 @@ fn perl_spec(raw: &str) -> String {
     }
 }
 
-/// Parses the perl lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_perl_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;

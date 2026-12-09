@@ -1,5 +1,3 @@
-//! Renders the coverage summary comment of one CI cell.
-
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -19,29 +17,25 @@ appends it to --step-summary. The minimums come from dx.toml [coverage]; dx_cove
 already counts a missed changed-line minimum.\n\nExit codes: 0 success, 2 usage error, 1 write failure."
 )]
 struct Cli {
-    /// Invocation id that tells two calls of the workflow apart.
-    #[arg(long, default_value = "")]
+    #[arg(
+        long,
+        default_value = "",
+        help = "Invocation id that tells two calls of the workflow apart"
+    )]
     invocation_id: String,
-    /// Matrix platform of the cell.
-    #[arg(long)]
+    #[arg(long, help = "Matrix platform of the cell")]
     platform: String,
-    /// Repository as owner/name.
-    #[arg(long)]
+    #[arg(long, help = "Repository as owner/name")]
     repository: String,
-    /// Workflow run id.
-    #[arg(long)]
+    #[arg(long, help = "Workflow run id")]
     run_id: String,
-    /// Directory holding the coverage step outputs.
-    #[arg(long)]
+    #[arg(long, help = "Directory holding the coverage step outputs")]
     runner_temp: PathBuf,
-    /// GitHub server URL.
-    #[arg(long)]
+    #[arg(long, help = "GitHub server URL")]
     server_url: String,
-    /// Analyzed revision.
-    #[arg(long)]
+    #[arg(long, help = "Analyzed revision")]
     sha: String,
-    /// File the comment is appended to.
-    #[arg(long)]
+    #[arg(long, help = "File the comment is appended to")]
     step_summary: PathBuf,
 }
 

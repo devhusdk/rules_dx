@@ -1,5 +1,3 @@
-//! Dependency parsing for the ocaml ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use std::fs;
@@ -20,11 +18,6 @@ const TOOLS: [&str; 8] = [
     "utop",
 ];
 
-/// Parses the ocaml manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_ocaml_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -60,11 +53,6 @@ pub fn parse_ocaml_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
     Ok(deps)
 }
 
-/// Parses the ocaml lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_ocaml_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;

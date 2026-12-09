@@ -1,5 +1,3 @@
-//! Replays compile check steps through a fake step binary.
-
 use dx_testing::{path_text, scratch_dir};
 use std::env;
 use std::fmt::Debug;

@@ -567,7 +567,6 @@ mod tests {
     }
 }
 
-/// Commands.
 pub static COMMANDS: [&CommandMeta; 27] = [
     &SECURITY,
     &LICENSE,
@@ -1002,112 +1001,92 @@ static LOCK: CommandMeta = CommandMeta {
     first_slot: FirstSlot::None,
     labels: LabelsPolicy::Never,
 };
-/// Command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
-    /// Bench.
+    #[value(help = "Bench")]
     Bench,
-    /// Build.
+    #[value(help = "Build")]
     Build,
-    /// Check.
+    #[value(help = "Check")]
     Check,
-    /// Clean.
+    #[value(help = "Clean")]
     Clean,
-    /// Completion.
+    #[value(help = "Completion")]
     Completion,
-    /// Config.
+    #[value(help = "Config")]
     Config,
-    /// Coverage.
+    #[value(help = "Coverage")]
     Coverage,
-    /// Deploy.
+    #[value(help = "Deploy")]
     Deploy,
-    /// Docs.
+    #[value(help = "Docs")]
     Docs,
-    /// Fetch.
+    #[value(help = "Fetch")]
     Fetch,
-    /// Format.
+    #[value(help = "Format")]
     Format,
-    /// Fuzz.
+    #[value(help = "Fuzz")]
     Fuzz,
-    /// Generate.
+    #[value(help = "Generate")]
     Generate,
-    /// Init.
+    #[value(help = "Init")]
     Init,
-    /// License.
+    #[value(help = "License")]
     License,
-    /// Lint.
+    #[value(help = "Lint")]
     Lint,
-    /// Lock.
+    #[value(help = "Lock")]
     Lock,
-    /// Run.
+    #[value(help = "Run")]
     Run,
-    /// Security.
+    #[value(help = "Security")]
     Security,
-    /// Status.
+    #[value(help = "Status")]
     Status,
-    /// Sync.
+    #[value(help = "Sync")]
     Sync,
-    /// Test.
+    #[value(help = "Test")]
     Test,
-    /// Typecheck.
+    #[value(help = "Typecheck")]
     Typecheck,
-    /// Update.
+    #[value(help = "Update")]
     Update,
-    /// Upgrade.
+    #[value(help = "Upgrade")]
     Upgrade,
-    /// Watch.
+    #[value(help = "Watch")]
     Watch,
-    /// Worktree.
+    #[value(help = "Worktree")]
     Worktree,
 }
 
-/// First slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstSlot {
-    /// Completion shells.
     CompletionShells,
-    /// None.
     None,
-    /// Update sets.
     UpdateSets,
-    /// Watch tasks.
     WatchTasks,
 }
 
-/// Labels policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LabelsPolicy {
-    /// Always.
     Always,
-    /// Never.
     Never,
-    /// Only empty.
     OnlyEmpty,
-    /// Only non empty.
     OnlyNonEmpty,
 }
 
-/// Workflow verb.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowVerb {
-    /// Bench.
     Bench,
-    /// Build.
     Build,
-    /// Coverage.
     Coverage,
-    /// Fetch.
     Fetch,
-    /// Run.
     Run,
-    /// Test.
     Test,
-    /// Vendor.
     Vendor,
 }
 
 impl WorkflowVerb {
-    /// Bazel command.
     #[must_use]
     #[inline]
     pub const fn bazel_command(self) -> &'static str {
@@ -1122,13 +1101,11 @@ impl WorkflowVerb {
         }
     }
 
-    /// Collects reports.
     #[must_use]
     #[inline]
     pub const fn collects_reports(self) -> bool {
         matches!(self, Self::Test | Self::Coverage | Self::Bench)
     }
-    /// Name.
     #[must_use]
     #[inline]
     pub const fn name(self) -> &'static str {
@@ -1144,43 +1121,26 @@ impl WorkflowVerb {
     }
 }
 
-/// Command meta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandMeta {
-    /// Command.
     pub command: Command,
-    /// Default release.
     pub default_release: bool,
-    /// Str.
     pub describe: &'static str,
-    /// First slot.
     pub first_slot: FirstSlot,
-    /// Is adoption.
     pub is_adoption: bool,
-    /// Is managed.
     pub is_managed: bool,
-    /// Labels.
     pub labels: LabelsPolicy,
-    /// Str.
     pub name: &'static str,
-    /// Str.
     pub scope_policy: &'static str,
-    /// Str.
     pub scopes: &'static str,
-    /// Str.
     pub usage: &'static str,
-    /// Workflow verb.
     pub workflow_verb: Option<WorkflowVerb>,
 }
 
-/// Output caps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputCaps {
-    /// Json.
     pub json: bool,
-    /// Streamed.
     pub streamed: bool,
-    /// Text.
     pub text: bool,
 }
 
@@ -1194,27 +1154,23 @@ impl Command {
         }
     }
 
-    /// Describe.
     #[must_use]
     #[inline]
     pub fn describe(self) -> &'static str {
         self.meta().describe
     }
 
-    /// Is adoption.
     #[must_use]
     #[inline]
     pub fn is_adoption(self) -> bool {
         self.meta().is_adoption
     }
 
-    /// Is managed.
     #[must_use]
     #[inline]
     pub fn is_managed(self) -> bool {
         self.meta().is_managed
     }
-    /// Meta.
     #[must_use]
     #[inline]
     pub fn meta(self) -> &'static CommandMeta {
@@ -1249,14 +1205,12 @@ impl Command {
         }
     }
 
-    /// Name.
     #[must_use]
     #[inline]
     pub fn name(self) -> &'static str {
         self.meta().name
     }
 
-    /// Output caps.
     #[must_use]
     #[inline]
     pub const fn output_caps(self) -> OutputCaps {
@@ -1280,7 +1234,6 @@ impl Command {
         }
     }
 
-    /// Parse.
     #[must_use]
     #[inline]
     pub fn parse(text: &str) -> Option<Self> {
@@ -1288,7 +1241,6 @@ impl Command {
         Self::from_str(text, false).ok()
     }
 
-    /// Pipe list.
     #[must_use]
     #[inline]
     pub fn pipe_list() -> String {
@@ -1299,7 +1251,6 @@ impl Command {
             .join("|")
     }
 
-    /// Required slot.
     #[must_use]
     #[inline]
     pub fn required_slot(self) -> Option<&'static str> {
@@ -1333,63 +1284,54 @@ impl Command {
         (!slot_second.is_empty()).then_some(slot_second)
     }
 
-    /// Scope policy.
     #[must_use]
     #[inline]
     pub fn scope_policy(self) -> &'static str {
         self.meta().scope_policy
     }
 
-    /// Scopes text.
     #[must_use]
     #[inline]
     pub fn scopes_text(self) -> &'static str {
         self.meta().scopes
     }
 
-    /// Supports apply.
     #[must_use]
     #[inline]
     pub fn supports_apply(self) -> bool {
         super::grammar::accepts_long(self, "apply")
     }
 
-    /// Supports diff.
     #[must_use]
     #[inline]
     pub fn supports_diff(self) -> bool {
         super::grammar::accepts_long(self, "diff")
     }
 
-    /// Supports fail on.
     #[must_use]
     #[inline]
     pub fn supports_fail_on(self) -> bool {
         super::grammar::accepts_long(self, "fail-on") && !matches!(self, Self::Watch | Self::Bench)
     }
 
-    /// Supports here.
     #[must_use]
     #[inline]
     pub fn supports_here(self) -> bool {
         super::grammar::accepts_long(self, "here") && self != Self::Watch
     }
 
-    /// Supports json.
     #[must_use]
     #[inline]
     pub const fn supports_json(self) -> bool {
         self.output_caps().json
     }
 
-    /// Usage.
     #[must_use]
     #[inline]
     pub fn usage(self) -> &'static str {
         self.meta().usage
     }
 
-    /// Workflow verb.
     #[must_use]
     #[inline]
     pub fn workflow_verb(self) -> Option<WorkflowVerb> {

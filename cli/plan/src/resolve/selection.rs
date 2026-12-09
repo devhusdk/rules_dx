@@ -357,7 +357,6 @@ const REPOSITORY_OPTIONS: &[&str] = &[
 
 const QUERY_ONLY_OPTIONS: &[&str] = &["keep_going", "loading_phase_threads"];
 
-/// Selection context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionContext {
     build_mode: Option<BuildMode>,
@@ -367,24 +366,17 @@ pub struct SelectionContext {
 }
 
 impl SelectionContext {
-    /// Configured.
     #[must_use]
     #[inline]
     pub const fn configured(&self) -> bool {
         self.configured
     }
 
-    /// Filtered options.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn filtered_options(&self) -> Result<Vec<String>, DxError> {
         args::filter_build_mode_configs(&self.options, self.build_mode)
     }
 
-    /// For test execution.
     #[must_use]
     #[inline]
     pub fn for_test_execution(
@@ -400,7 +392,6 @@ impl SelectionContext {
         }
     }
 
-    /// For tests configured.
     #[cfg(test)]
     #[must_use]
     #[inline]
@@ -413,7 +404,6 @@ impl SelectionContext {
         }
     }
 
-    /// Provenance.
     #[must_use]
     #[inline]
     pub const fn provenance(&self) -> &'static str {
@@ -424,7 +414,6 @@ impl SelectionContext {
         }
     }
 
-    /// Redacted detail.
     #[cfg(test)]
     #[must_use]
     #[inline]
@@ -444,12 +433,7 @@ impl SelectionContext {
         }
     }
 
-    /// Selection argv.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn selection_argv(
         &self,
         verb: &str,
@@ -477,7 +461,6 @@ impl SelectionContext {
     pub(crate) fn startup(&self) -> &[String] {
         &self.startup
     }
-    /// Unconfigured.
     #[must_use]
     #[inline]
     pub fn unconfigured(startup: &[String]) -> Self {
@@ -489,7 +472,6 @@ impl SelectionContext {
         }
     }
 
-    /// Unconfigured view.
     #[must_use]
     #[inline]
     pub fn unconfigured_view(&self) -> Self {
@@ -499,7 +481,6 @@ impl SelectionContext {
         }
     }
 
-    /// Unconfigured with options.
     #[must_use]
     #[inline]
     pub fn unconfigured_with_options(bazel_options: &[String], startup: &[String]) -> Self {
@@ -566,7 +547,6 @@ fn query_options(options: &[String]) -> Vec<String> {
     })
 }
 
-/// Repository options.
 #[must_use]
 #[inline]
 pub fn repository_options(options: &[String]) -> Vec<String> {

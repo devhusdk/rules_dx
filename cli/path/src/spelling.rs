@@ -2,20 +2,14 @@ use crate::verbatim;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Spelling.
 pub enum Spelling {
-    /// The manifest case.
     Manifest,
-    /// The msys case.
     Msys,
-    /// The native case.
     Native,
-    /// The posix case.
     Posix,
 }
 
 #[must_use]
-/// Spell.
 #[inline]
 pub fn spell(path: &Path, spelling: Spelling) -> String {
     match spelling {
@@ -27,35 +21,30 @@ pub fn spell(path: &Path, spelling: Spelling) -> String {
 }
 
 #[must_use]
-/// Native.
 #[inline]
 pub fn native(path: &Path) -> String {
     spell(path, Spelling::Native)
 }
 
 #[must_use]
-/// Posix.
 #[inline]
 pub fn posix(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
 #[must_use]
-/// Posix str.
 #[inline]
 pub fn posix_str(path: &str) -> String {
     path.replace('\\', "/")
 }
 
 #[must_use]
-/// Manifest.
 #[inline]
 pub fn manifest(path: &Path) -> String {
     posix_str(&verbatim::without_verbatim_str(&path.to_string_lossy()))
 }
 
 #[must_use]
-/// Msys.
 #[inline]
 pub fn msys(path: &Path) -> String {
     let text = manifest(path);

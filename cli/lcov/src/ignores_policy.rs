@@ -1,6 +1,5 @@
 use crate::LcovError;
 
-/// The max reason len constant.
 pub const MAX_REASON_LEN: usize = 120;
 
 fn key_value(line: &str, key: &str) -> Option<String> {

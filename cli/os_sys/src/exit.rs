@@ -7,10 +7,6 @@ use core::time::Duration;
 use std::io;
 use std::time::Instant;
 
-/// The `wait_gone` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn wait_gone(pid: u32, limit: Duration) -> io::Result<bool> {
     let deadline = Instant::now().checked_add(limit).ok_or_else(|| {

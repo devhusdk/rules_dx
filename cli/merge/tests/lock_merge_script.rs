@@ -1,4 +1,3 @@
-//! The crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "the test runs the driver script as a child process"

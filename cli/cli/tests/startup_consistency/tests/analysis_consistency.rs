@@ -1,5 +1,3 @@
-//! Every planning phase forwards the same repository options.
-
 extern crate alloc;
 
 #[cfg(test)]

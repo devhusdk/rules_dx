@@ -35,8 +35,6 @@ fn sleeper() -> Child {
 
 #[cfg(unix)]
 fn reap_and_wait(dir: &Path, child: &mut Child) -> (Vec<Reaped>, ExitStatus) {
-    // An unreaped child stays a zombie and keeps its group alive until the reaper's grace expires.
-    // `wait` closes the child's stdin, which would end a shell blocked on it without a signal.
     let stdin = child.stdin.take();
     let outcome = thread::scope(|scope| {
         let waiter = scope.spawn(|| child.wait().expect("child exits"));

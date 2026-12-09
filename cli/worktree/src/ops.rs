@@ -28,7 +28,6 @@ pub(crate) const RELEASE_LIVE_IDLE_SECS: u64 = 24 * 60 * 60;
 pub(crate) const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
 
-/// The `STOP_GRACE_SECS` constant.
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
 const SCAN_EXTRA: usize = 4;
@@ -42,23 +41,17 @@ const IN_USE: &str = "in use";
 pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
 const USER_BAZELRC_LIMIT: u64 = 1 << 20;
 
-/// The `State` enum.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum State {
-    /// The `External` variant.
     External,
-    /// The `Free` variant.
     #[default]
     Free,
-    /// The `Held` variant.
     Held,
-    /// The `Reclaimable` variant.
     Reclaimable,
 }
 
 impl State {
-    /// The `name` function.
     #[must_use]
     #[inline]
     pub const fn name(self) -> &'static str {
@@ -78,22 +71,16 @@ enum Start {
     Remote,
 }
 
-/// The `AddRequest` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AddRequest {
-    /// The `branch` field.
     pub branch: String,
-    /// The `create` field.
     pub create: Option<String>,
-    /// The `force` field.
     pub force: bool,
-    /// The `unclaimed` field.
     pub unclaimed: bool,
 }
 
 impl AddRequest {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(branch: String, create: Option<String>, force: bool, unclaimed: bool) -> Self {
@@ -106,24 +93,17 @@ impl AddRequest {
     }
 }
 
-/// The `Added` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Added {
-    /// The `base` field.
     pub base: Option<String>,
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `reused` field.
     pub reused: bool,
-    /// The `slot` field.
     pub slot: u32,
-    /// The `warnings` field.
     pub warnings: Vec<Warning>,
 }
 
 impl Added {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(
@@ -143,18 +123,14 @@ impl Added {
     }
 }
 
-/// The `Warning` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Warning {
-    /// The `code` field.
     pub code: &'static str,
-    /// The `message` field.
     pub message: String,
 }
 
 impl Warning {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(code: &'static str, message: String) -> Self {
@@ -169,26 +145,18 @@ pub(crate) struct Reclaim {
     pub warning: Warning,
 }
 
-/// The `Released` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Released {
-    /// The `already_free` field.
     pub already_free: bool,
-    /// The `branch` field.
     pub branch: Option<String>,
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `removed` field.
     pub removed: bool,
-    /// The `slot` field.
     pub slot: Option<u32>,
-    /// The `warnings` field.
     pub warnings: Vec<Warning>,
 }
 
 impl Released {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(
@@ -210,50 +178,32 @@ impl Released {
     }
 }
 
-/// The `Row` struct.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Row {
-    /// The `branch` field.
     pub branch: Option<String>,
-    /// The `busy` field.
     pub busy: bool,
-    /// The `disk_bytes` field.
     pub disk_bytes: Option<u64>,
-    /// The `holder` field.
     pub holder: Option<String>,
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `prunable` field.
     pub prunable: bool,
-    /// The `reason` field.
     pub reason: Option<&'static str>,
-    /// The `server` field.
     pub server: bool,
-    /// The `slot` field.
     pub slot: Option<u32>,
-    /// The `state` field.
     pub state: State,
 }
 
-/// The `Listing` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Listing {
-    /// The `disk_bytes` field.
     pub disk_bytes: Option<u64>,
-    /// The `disk_cache_bytes` field.
     pub disk_cache_bytes: Option<u64>,
-    /// The `rows` field.
     pub rows: Vec<Row>,
-    /// The `servers` field.
     pub servers: u64,
-    /// The `servers_rss_bytes` field.
     pub servers_rss_bytes: u64,
 }
 
 impl Listing {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(
@@ -273,22 +223,16 @@ impl Listing {
     }
 }
 
-/// The `PruneSlot` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneSlot {
-    /// The `bytes` field.
     pub bytes: u64,
-    /// The `idle_days` field.
     pub idle_days: u64,
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `slot` field.
     pub slot: u32,
 }
 
 impl PruneSlot {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(bytes: u64, idle_days: u64, path: PathBuf, slot: u32) -> Self {
@@ -301,35 +245,25 @@ impl PruneSlot {
     }
 }
 
-/// A held slot that prune releases.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneRelease {
-    /// The size of the output bases the release deletes.
     pub bytes: u64,
-    /// The `path` field.
     pub path: PathBuf,
-    /// The lease record the release expects.
     pub record: Record,
-    /// The `slot` field.
     pub slot: u32,
 }
 
-/// The `BaseOwner` enum.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BaseOwner {
-    /// The `Install` variant.
     Install,
-    /// The `Orphan` variant.
     #[default]
     Orphan,
-    /// The `Slot` variant.
     Slot(u32),
 }
 
 impl BaseOwner {
-    /// The `slot` function.
     #[must_use]
     #[inline]
     pub const fn slot(self) -> Option<u32> {
@@ -340,22 +274,16 @@ impl BaseOwner {
     }
 }
 
-/// The `PruneBase` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneBase {
-    /// The `bytes` field.
     pub bytes: u64,
-    /// The `dir` field.
     pub dir: PathBuf,
-    /// The `owner` field.
     pub owner: BaseOwner,
-    /// The `workspace` field.
     pub workspace: PathBuf,
 }
 
 impl PruneBase {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(bytes: u64, dir: PathBuf, owner: BaseOwner, workspace: PathBuf) -> Self {
@@ -368,20 +296,15 @@ impl PruneBase {
     }
 }
 
-/// The `PruneCache` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneCache {
-    /// The `bytes` field.
     pub bytes: u64,
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `slot` field.
     pub slot: u32,
 }
 
 impl PruneCache {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(bytes: u64, path: PathBuf, slot: u32) -> Self {
@@ -389,20 +312,15 @@ impl PruneCache {
     }
 }
 
-/// The `PruneSkippedCache` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneSkippedCache {
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `reason` field.
     pub reason: &'static str,
-    /// The `slot` field.
     pub slot: u32,
 }
 
 impl PruneSkippedCache {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(path: PathBuf, reason: &'static str, slot: u32) -> Self {
@@ -410,22 +328,16 @@ impl PruneSkippedCache {
     }
 }
 
-/// The `PruneKeptBase` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneKeptBase {
-    /// The `dir` field.
     pub dir: PathBuf,
-    /// The `owner` field.
     pub owner: BaseOwner,
-    /// The `reason` field.
     pub reason: &'static str,
-    /// The `workspace` field.
     pub workspace: PathBuf,
 }
 
 impl PruneKeptBase {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(
@@ -443,20 +355,15 @@ impl PruneKeptBase {
     }
 }
 
-/// The `PruneExternal` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneExternal {
-    /// The `branch` field.
     pub branch: Option<String>,
-    /// The `bytes` field.
     pub bytes: u64,
-    /// The `path` field.
     pub path: PathBuf,
 }
 
 impl PruneExternal {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(branch: Option<String>, bytes: u64, path: PathBuf) -> Self {
@@ -468,20 +375,15 @@ impl PruneExternal {
     }
 }
 
-/// The `PruneKept` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneKept {
-    /// The `branch` field.
     pub branch: Option<String>,
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `reason` field.
     pub reason: &'static str,
 }
 
 impl PruneKept {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(branch: Option<String>, path: PathBuf, reason: &'static str) -> Self {
@@ -493,20 +395,15 @@ impl PruneKept {
     }
 }
 
-/// The `PruneDownloads` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneDownloads {
-    /// The `bytes` field.
     pub bytes: u64,
-    /// The `cache` field.
     pub cache: PathBuf,
-    /// The `entries` field.
     pub entries: Vec<Download>,
 }
 
 impl PruneDownloads {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(bytes: u64, cache: PathBuf, entries: Vec<Download>) -> Self {
@@ -518,20 +415,15 @@ impl PruneDownloads {
     }
 }
 
-/// The `PruneSkippedSlot` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneSkippedSlot {
-    /// The `path` field.
     pub path: PathBuf,
-    /// The `reason` field.
     pub reason: &'static str,
-    /// The `slot` field.
     pub slot: u32,
 }
 
 impl PruneSkippedSlot {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(path: PathBuf, reason: &'static str, slot: u32) -> Self {
@@ -548,24 +440,17 @@ pub(crate) struct Applied {
     pub used_downloads: Vec<PathBuf>,
 }
 
-/// The `Pruned` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Pruned {
-    /// The `kept` field.
     pub kept: Vec<PruneKept>,
-    /// The `plan` field.
     pub plan: PrunePlan,
-    /// The `skipped_bases` field.
     pub skipped_bases: Vec<PruneKeptBase>,
-    /// The `skipped_caches` field.
     pub skipped_caches: Vec<PruneSkippedCache>,
-    /// The `skipped_slots` field.
     pub skipped_slots: Vec<PruneSkippedSlot>,
 }
 
 impl Pruned {
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub const fn new(
@@ -585,30 +470,20 @@ impl Pruned {
     }
 }
 
-/// The `PrunePlan` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct PrunePlan {
-    /// The `bases` field.
     pub bases: Vec<PruneBase>,
-    /// The `caches` field.
     pub caches: Vec<PruneCache>,
-    /// The `downloads` field.
     pub downloads: Vec<PruneDownloads>,
-    /// The `externals` field.
     pub externals: Vec<PruneExternal>,
-    /// The `kept_bases` field.
     pub kept_bases: Vec<PruneKeptBase>,
-    /// The `kept_externals` field.
     pub kept_externals: Vec<PruneKept>,
-    /// The `releases` field.
     pub releases: Vec<PruneRelease>,
-    /// The `slots` field.
     pub slots: Vec<PruneSlot>,
 }
 
 impl PrunePlan {
-    /// The `bytes` function.
     #[must_use]
     #[inline]
     pub fn bytes(&self) -> u64 {
@@ -623,7 +498,6 @@ impl PrunePlan {
             .fold(0u64, u64::saturating_add)
     }
 
-    /// The `is_empty` function.
     #[must_use]
     #[inline]
     pub const fn is_empty(&self) -> bool {
@@ -738,7 +612,6 @@ fn hold_known(
         .unwrap_or_else(|| hold_by_git(pool, host, record))
 }
 
-/// The hold a record has when no git read is needed, or `None` when its tree must be checked.
 fn hold_without_git(
     pool: &Pool,
     host: &dyn Host,
@@ -761,7 +634,6 @@ fn hold_by_git(pool: &Pool, host: &dyn Host, record: &Record) -> Hold {
         .map_or(Hold::Reclaimable, |kept| Hold::Waiting(kept.holder_gone()))
 }
 
-/// Holds of `records` in order; the slots with a gone holder are read by git in parallel.
 fn holds_of(
     pool: &Pool,
     host: &dyn Host,
@@ -1012,10 +884,6 @@ fn reuse_held(
     }))
 }
 
-/// The `add` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn add(
     pool: &Pool,
@@ -1741,10 +1609,6 @@ fn without_output_base(text: &str) -> String {
         .collect()
 }
 
-/// The `claim` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn claim(
     pool: &Pool,
@@ -1771,10 +1635,6 @@ pub fn claim(
     Ok(Some(slot))
 }
 
-/// The `release` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn release(
     pool: &Pool,
@@ -2184,10 +2044,6 @@ pub(crate) fn stop_server(host: &dyn Host, path: &Path) -> bool {
     server_in(&host.servers(), path)
 }
 
-/// The `list` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 fn prunable_slots(pool: &Pool, host: &dyn Host, records: &[Record], disk: bool) -> Vec<u32> {
     let now = host.now();
@@ -2313,10 +2169,6 @@ fn external_rows(
     Ok(rows)
 }
 
-/// The `list` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
     let _unused14 = pool.forget_missing();
@@ -2344,10 +2196,6 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
     })
 }
 
-/// The `disk_cache_bytes` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn disk_cache_bytes(host: &dyn Host) -> Result<u64, WorktreeError> {
     host.disk_cache()
@@ -2367,10 +2215,6 @@ fn measure(host: &dyn Host, path: &Path) -> Result<u64, WorktreeError> {
     Ok(bytes)
 }
 
-/// The `path_of` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
     let _unused15 = pool.forget_missing();
@@ -2392,10 +2236,6 @@ pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
     ))
 }
 
-/// The `prune` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn prune(
     pool: &Pool,
@@ -3267,7 +3107,6 @@ fn reclaim_host_wide(
     }
 }
 
-/// The `size` function.
 #[must_use]
 #[inline]
 pub fn size(bytes: u64) -> String {

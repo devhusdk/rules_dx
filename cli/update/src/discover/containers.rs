@@ -1,10 +1,8 @@
 use super::{Candidate, Fetch, Findings, LookupError};
 use dx_module_bazel::ModuleFile;
 
-/// Set.
 pub const SET: &str = "containers";
 
-/// Finds declared versions that have a newer release.
 #[inline]
 pub fn outdated(module: &ModuleFile, only: &[String], fetch: &dyn Fetch) -> Findings {
     let mut found = Findings::default();

@@ -174,7 +174,6 @@ pub(crate) fn nuget_compare(left: &str, right: &str) -> Ordering {
 }
 
 #[must_use]
-/// Nuget version eq.
 #[inline]
 pub fn nuget_version_eq(left: &str, right: &str) -> bool {
     let left_trimmed = left.trim();
@@ -193,7 +192,6 @@ pub fn nuget_version_eq(left: &str, right: &str) -> bool {
 
 #[cfg(test)]
 #[must_use]
-/// Nuget in scope.
 #[inline]
 pub fn nuget_in_scope(scope: &str, version: &str) -> bool {
     nuget_assess(scope, version) == VersionScope::Affected

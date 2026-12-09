@@ -1,4 +1,3 @@
-//! Hex digests of bytes, readers and files.
 use std::io;
 use std::path::Path;
 
@@ -7,71 +6,51 @@ use std::fs::File;
 
 const FILE_CHUNK: usize = 64 << 10;
 
-/// DIGEST LEN.
 pub const DIGEST_LEN: usize = 32;
 
-/// SHA1 LEN.
 pub const SHA1_LEN: usize = 20;
 
-/// `RawDigest`.
 pub type RawDigest = [u8; DIGEST_LEN];
 
-/// `DigestError`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DigestError {
-    /// `BadDigest`.
-    /// `BadDigest`.
     #[error("invalid digest {value:?}: want 64-character lowercase hex")]
-    BadDigest {
-        /// Offending value.
-        value: String,
-    },
+    BadDigest { value: String },
 }
 
-/// Digest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Digest(pub RawDigest);
 
 impl Digest {
-    /// As bytes.
     #[must_use]
     #[inline]
     pub const fn as_bytes(&self) -> &RawDigest {
         &self.0
     }
 
-    /// Blake3.
     #[must_use]
     #[inline]
     pub fn blake3(bytes: &[u8]) -> Self {
         Self(blake3(bytes))
     }
 
-    /// Into bytes.
     #[must_use]
     #[inline]
     pub const fn into_bytes(self) -> RawDigest {
         self.0
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub const fn new(bytes: RawDigest) -> Self {
         Self(bytes)
     }
 
-    /// Parse hex.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_hex(text: &str) -> Result<Self, DigestError> {
         parse_hex(text).map(Self)
     }
 
-    /// To hex.
     #[must_use]
     #[inline]
     pub fn to_hex(&self) -> String {
@@ -93,21 +72,18 @@ impl From<Digest> for RawDigest {
     }
 }
 
-/// `Sha256Writer`.
 #[derive(Debug, Default)]
 pub struct Sha256Writer {
     hasher: Sha256,
 }
 
 impl Sha256Writer {
-    /// Finish hex.
     #[must_use]
     #[inline]
     pub fn finish_hex(self) -> String {
         hex::encode(self.hasher.finalize())
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub fn new() -> Self {
@@ -128,14 +104,12 @@ impl io::Write for Sha256Writer {
     }
 }
 
-/// Blake3.
 #[must_use]
 #[inline]
 pub fn blake3(bytes: &[u8]) -> RawDigest {
     *blake3::hash(bytes).as_bytes()
 }
 
-/// Sha256 hex.
 #[must_use]
 #[inline]
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -144,39 +118,30 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
-/// Sha384 hex.
 #[must_use]
 #[inline]
 pub fn sha384_hex(bytes: &[u8]) -> String {
     hex::encode(Sha384::digest(bytes))
 }
 
-/// Sha512 hex.
 #[must_use]
 #[inline]
 pub fn sha512_hex(bytes: &[u8]) -> String {
     hex::encode(sha512(bytes))
 }
 
-/// Sha512.
 #[must_use]
 #[inline]
 pub fn sha512(bytes: &[u8]) -> [u8; 64] {
     Sha512::digest(bytes).into()
 }
 
-/// Verify.
 #[must_use]
 #[inline]
 pub fn verify(expected_hex: &str, actual_hex: &str) -> bool {
     is_hex_any_case(expected_hex, DIGEST_LEN) && expected_hex.eq_ignore_ascii_case(actual_hex)
 }
 
-/// Sha256 reader hex.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn sha256_reader_hex(mut reader: impl io::Read) -> io::Result<String> {
     let mut sink = Sha256Writer::new();
@@ -198,24 +163,17 @@ pub fn sha256_reader_hex(mut reader: impl io::Read) -> io::Result<String> {
     Ok(sink.finish_hex())
 }
 
-/// Sha256 file hex.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn sha256_file_hex(path: &Path) -> io::Result<String> {
     sha256_reader_hex(File::open(path)?)
 }
 
-/// Is hex.
 #[must_use]
 #[inline]
 pub fn is_hex(text: &str) -> bool {
     is_lower_hex(text, DIGEST_LEN)
 }
 
-/// Is lower hex.
 #[must_use]
 #[inline]
 pub fn is_lower_hex(text: &str, byte_len: usize) -> bool {
@@ -225,7 +183,6 @@ pub fn is_lower_hex(text: &str, byte_len: usize) -> bool {
     }
 }
 
-/// Is hex any case.
 #[must_use]
 #[inline]
 pub fn is_hex_any_case(text: &str, byte_len: usize) -> bool {
@@ -235,32 +192,24 @@ pub fn is_hex_any_case(text: &str, byte_len: usize) -> bool {
     }
 }
 
-/// Is commit sha.
 #[must_use]
 #[inline]
 pub fn is_commit_sha(text: &str) -> bool {
     is_hex_any_case(text, SHA1_LEN) || is_hex_any_case(text, DIGEST_LEN)
 }
 
-/// To hex.
 #[must_use]
 #[inline]
 pub fn to_hex(bytes: &RawDigest) -> String {
     hex::encode(bytes)
 }
 
-/// To hex bytes.
 #[must_use]
 #[inline]
 pub fn to_hex_bytes(bytes: &[u8]) -> String {
     hex::encode(bytes)
 }
 
-/// Parse hex.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_hex(text: &str) -> Result<RawDigest, DigestError> {
     let bad = || DigestError::BadDigest {

@@ -75,20 +75,14 @@ struct LanguageToolchain {
     tag: &'static str,
 }
 
-/// Status check.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StatusCheck {
-    /// Detail.
     pub detail: String,
-    /// Hint.
     pub hint: String,
-    /// Name.
     pub name: String,
-    /// Status.
     pub status: String,
 }
 
-/// Render status text.
 #[must_use]
 #[inline]
 pub fn render_status_text(checks: &[StatusCheck]) -> String {
@@ -467,7 +461,6 @@ pub(crate) fn host_name(os: &str, arch: &str) -> Option<&'static str> {
     HOST_PLATFORMS.into_iter().find(|name| *name == key)
 }
 
-/// Host check.
 #[must_use]
 #[inline]
 pub fn host_check(os: &str, arch: &str) -> StatusCheck {
@@ -610,7 +603,6 @@ fn ide_check(root: &Path) -> Option<StatusCheck> {
     ))
 }
 
-/// Observed status checks.
 #[must_use]
 #[inline]
 pub fn observed_status_checks(

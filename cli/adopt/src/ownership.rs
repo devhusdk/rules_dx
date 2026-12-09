@@ -1,26 +1,17 @@
 const OVERRIDE_MARKER: &str = "dx: override of base ";
 
-/// Ownership.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ownership {
-    /// Block.
     Block,
-    /// Extends.
     Extends,
-    /// Keys.
     Keys,
-    /// Lines.
     Lines,
-    /// Once.
     Once,
-    /// Pin.
     Pin,
-    /// Whole.
     Whole,
 }
 
 impl Ownership {
-    /// Every ownership.
     pub const ALL: [Self; 7] = [
         Self::Whole,
         Self::Extends,
@@ -31,7 +22,6 @@ impl Ownership {
         Self::Once,
     ];
 
-    /// Header.
     #[must_use]
     #[inline]
     pub fn header(self, path: &str, edit_instead: Option<&str>) -> Option<String> {
@@ -54,7 +44,6 @@ impl Ownership {
         Some(format!("{prefix}{text}"))
     }
 
-    /// Label.
     #[must_use]
     #[inline]
     pub const fn label(self) -> &'static str {
@@ -70,7 +59,6 @@ impl Ownership {
     }
 }
 
-/// Override base.
 #[must_use]
 #[inline]
 pub fn override_base(text: &str) -> Option<&str> {
@@ -79,7 +67,6 @@ pub fn override_base(text: &str) -> Option<&str> {
     rest.split_whitespace().next()
 }
 
-/// Split override header.
 #[must_use]
 #[inline]
 pub fn split_override_header(text: &str) -> (&str, &str) {

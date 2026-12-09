@@ -1,5 +1,3 @@
-//! Crate root.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::env_file;

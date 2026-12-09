@@ -7,23 +7,16 @@ use dx_ecosystems::Language;
 use std::fs;
 use std::path::Path;
 
-/// Declared dep.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeclaredDep {
-    /// Hub.
     pub hub: String,
-    /// Line.
     pub line: usize,
-    /// Name.
     pub name: String,
 }
 
-/// Unused dep.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusedDep {
-    /// Line.
     pub line: usize,
-    /// Name.
     pub name: String,
 }
 
@@ -33,11 +26,6 @@ fn declaration_line(text: &str, raw: &str) -> usize {
         .map_or(0, |at| at + 1)
 }
 
-/// Declared.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, DepcheckError> {
     let mut deps = consistency::load_manifest(eco, manifest)?;
@@ -66,11 +54,6 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
     Ok(out)
 }
 
-/// Find unused.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn find_unused(
     eco: Language,

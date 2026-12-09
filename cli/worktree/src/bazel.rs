@@ -1,9 +1,7 @@
 use std::path::Path;
 
-/// The `SLOT_CLEAN` constant.
 pub const SLOT_CLEAN: &str = "bazel clean in a slot drops its warm outputs and does not fix a stale cache. Rerun with --noremote_accept_cached, or release this slot and add a fresh one.";
 
-/// The `REFUSED_EXIT` constant.
 pub const REFUSED_EXIT: i32 = 77;
 
 const STARTUP_VALUES: &[&str] = &[
@@ -29,7 +27,6 @@ const STARTUP_VALUES: &[&str] = &[
     "unix_digest_hash_attribute_name",
 ];
 
-/// The `command` function.
 #[must_use]
 #[inline]
 pub fn command(args: &[String]) -> Option<&str> {
@@ -46,7 +43,6 @@ pub fn command(args: &[String]) -> Option<&str> {
     None
 }
 
-/// The `refusal` function.
 #[must_use]
 #[inline]
 pub fn refusal(dir: &Path, args: &[String]) -> Option<&'static str> {

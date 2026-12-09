@@ -1,4 +1,3 @@
-//! The crate.
 #![cfg_attr(
     test,
     expect(
@@ -26,12 +25,10 @@ use dx_config::{DxConfig, SelectionProblem};
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
-/// The `GITLEAKS_BASE_PATH` constant.
 pub const GITLEAKS_BASE_PATH: &str = ".dx/config/gitleaks/base.toml";
 
 const GITLEAKS_CONFIG: &str = include_str!("../../../core/quality/configs/gitleaks/config.toml");
 
-/// The `POLICY_LABEL` constant.
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
 const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
@@ -146,82 +143,51 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("zizmor", &[]),
 ];
 
-/// The `RootBuild` struct.
 #[derive(Debug)]
 pub struct RootBuild {
-    /// The `name` field.
     pub name: String,
-    /// The `text` field.
     pub text: String,
 }
 
-/// The `Inputs` struct.
 #[derive(Debug)]
 pub struct Inputs {
-    /// The `config` field.
     pub config: Option<DxConfig>,
-    /// The `families` field.
     pub families: BTreeSet<String>,
-    /// The `files` field.
     pub files: BTreeSet<String>,
-    /// The `repo` field.
     pub repo: String,
-    /// The `root_build` field.
     pub root_build: Option<RootBuild>,
-    /// The `root_files` field.
     pub root_files: BTreeSet<String>,
-    /// The `root_texts` field.
     pub root_texts: BTreeMap<String, String>,
 }
 
-/// The `GenerateError` enum.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
-    /// The `Merge` variant.
     #[error("{build}: {source}")]
     Merge {
-        /// The `build` field.
         build: String,
-        /// The `source` field.
         source: dx_merge::Error,
     },
-    /// The `NarrowExport` variant.
     #[error(
         "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
          add \"//.dx:__pkg__\" to that visibility"
     )]
     NarrowExport {
-        /// The `build` field.
         build: String,
-        /// The `file` field.
         file: String,
-        /// The `visibility` field.
         visibility: String,
     },
-    /// The `NonLiteralExport` variant.
     #[error(
         "{build} has an exports_files call with a non-literal argument ({argument}); \
          list its files and visibility as plain strings so dx can read them"
     )]
-    NonLiteralExport {
-        /// Build file concerned.
-        build: String,
-        /// Argument that is not a literal.
-        argument: String,
-    },
-    /// The `Reference` variant.
+    NonLiteralExport { build: String, argument: String },
     #[error("{file}: the {tool} reference `{path}` cannot be bound: {problem}")]
     Reference {
-        /// The `tool` field.
         tool: String,
-        /// The `file` field.
         file: String,
-        /// The `path` field.
         path: String,
-        /// The `problem` field.
         problem: String,
     },
-    /// The `Selection` variant.
     #[error(transparent)]
     Selection(#[from] SelectionProblem),
 }
@@ -304,7 +270,6 @@ impl Literal<'_> {
     }
 }
 
-/// The `base_path` function.
 #[must_use]
 #[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
@@ -312,7 +277,6 @@ pub fn base_path(config: &ToolConfig) -> Option<String> {
         .then(|| format!(".dx/config/{}/base.{}", config_dir(config), config.ext))
 }
 
-/// The `config_dir` function.
 #[must_use]
 #[inline]
 pub const fn config_dir(config: &ToolConfig) -> &str {
@@ -323,7 +287,6 @@ pub const fn config_dir(config: &ToolConfig) -> &str {
     }
 }
 
-/// The `root_file` function.
 #[inline]
 pub fn root_file<'input>(
     config: &ToolConfig,
@@ -337,10 +300,6 @@ pub fn root_file<'input>(
         .map(String::as_str)
 }
 
-/// The `selected_configs` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn selected_configs(
     config: Option<&DxConfig>,
@@ -387,10 +346,6 @@ fn selected_tools<'input>(
     selected
 }
 
-/// The `bound_configs` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn bound_configs(
     config: Option<&DxConfig>,
@@ -409,10 +364,6 @@ pub fn bound_configs(
     Ok(bound)
 }
 
-/// The `render` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
     let selection = dx_config::effective(inputs.config.as_ref())?;
@@ -612,7 +563,6 @@ fn dx_build(
     text
 }
 
-/// The `policy_families` function.
 #[must_use]
 #[inline]
 pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<String>>> {

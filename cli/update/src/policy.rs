@@ -3,19 +3,14 @@ use crate::pr::GroupPlan;
 use dx_semver::Version;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-/// The level type.
 pub enum Level {
-    /// The major case.
     Major = 2,
-    /// The minor case.
     Minor = 1,
-    /// The patch case.
     Patch = 0,
 }
 
 impl Level {
     #[must_use]
-    /// Limit.
     #[inline]
     pub fn limit(text: &str) -> Option<Self> {
         match text {
@@ -28,20 +23,14 @@ impl Level {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-/// The policy type.
 pub struct Policy {
-    /// The allow major field.
     pub allow_major: bool,
-    /// The cutoff field.
     pub cutoff: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The skip type.
 pub struct Skip {
-    /// The candidate field.
     pub candidate: Candidate,
-    /// The reason field.
     pub reason: &'static str,
 }
 
@@ -57,7 +46,6 @@ fn numbers(version: &str) -> Option<(u64, u64)> {
 }
 
 #[must_use]
-/// Level.
 #[inline]
 pub fn level(current: &str, latest: &str) -> Level {
     let (Some((cur_major, cur_minor)), Some((new_major, new_minor))) =
@@ -75,7 +63,6 @@ pub fn level(current: &str, latest: &str) -> Level {
 }
 
 #[must_use]
-/// Filter.
 #[inline]
 pub fn filter(
     candidates: &[Candidate],
@@ -123,7 +110,6 @@ fn too_new(candidate: &Candidate, cutoff: Option<&str>) -> bool {
 }
 
 #[must_use]
-/// Automerge.
 #[inline]
 pub fn automerge(limit: Option<Level>, plan: &GroupPlan) -> bool {
     let Some(ceiling) = limit else {

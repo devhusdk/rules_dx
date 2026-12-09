@@ -2,10 +2,8 @@ use core::str;
 use dx_error::DxError;
 use serde_sarif::sarif;
 
-/// The tool env var.
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 
-/// The tool label.
 pub const TOOL_LABEL: &str = dx_families::GITLEAKS;
 
 pub(crate) const SARIF_FORMAT: &str = "sarif";
@@ -20,15 +18,12 @@ pub(crate) const EXIT_CODE_FLAG: &str = "--exit-code";
 
 pub(crate) const CONFIG_FLAG: &str = "--config";
 
-/// The config file name.
 pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
 
-/// The base config path.
 pub const BASE_CONFIG_PATH: &str = ".dx/config/gitleaks/base.toml";
 
 pub(crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
 
-/// The ignored query.
 pub const IGNORED_QUERY: [&str; 6] = [
     "ls-files",
     "-z",
@@ -41,25 +36,19 @@ pub const IGNORED_QUERY: [&str; 6] = [
 const IGNORED_ALLOWLIST_DESCRIPTION: &str = "git-ignored paths";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The secret finding type.
 pub struct SecretFinding {
-    /// The message.
     pub message: String,
-    /// The path.
     pub path: Option<String>,
-    /// The rule.
     pub rule: String,
 }
 
 #[must_use]
-/// Resolve command.
 #[inline]
 pub fn resolve_command() -> String {
     format!("export \"$(dx tool_resolve --label {TOOL_LABEL} --var {TOOL_ENV_VAR} --print)\"")
 }
 
 #[must_use]
-/// Parse ignored.
 #[inline]
 pub fn parse_ignored(stdout: &[u8]) -> Vec<String> {
     stdout
@@ -71,7 +60,6 @@ pub fn parse_ignored(stdout: &[u8]) -> Vec<String> {
 }
 
 #[must_use]
-/// Ignored path patterns.
 #[inline]
 pub fn ignored_path_patterns(paths: &[String]) -> Vec<String> {
     paths
@@ -84,7 +72,6 @@ pub fn ignored_path_patterns(paths: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Scoped config.
 #[inline]
 pub fn scoped_config(
     user: Option<&str>,
@@ -176,7 +163,6 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
     Ok(())
 }
 
-/// Triage sarif.
 #[inline]
 pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
     let document: sarif::Sarif = serde_json::from_str(text)

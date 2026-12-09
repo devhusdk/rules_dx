@@ -30,7 +30,6 @@ impl ByHost {
     }
 }
 
-// Every method delegates to the per-host runner so no default implementation hides a host.
 impl Runner for ByHost {
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.first().free_disk_bytes(path)

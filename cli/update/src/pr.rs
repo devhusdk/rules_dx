@@ -4,14 +4,12 @@ use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The scope type.
 pub struct Scope {
     sets: Vec<String>,
 }
 
 impl Scope {
     #[must_use]
-    /// Covers.
     #[inline]
     pub fn covers(&self, branch: &str) -> bool {
         self.sets
@@ -19,14 +17,12 @@ impl Scope {
             .any(|set| branch == format!("dx-update/{}", slug(set)))
     }
     #[must_use]
-    /// New.
     #[inline]
     pub const fn new(sets: Vec<String>) -> Self {
         Self { sets }
     }
 
     #[must_use]
-    /// Without.
     #[inline]
     pub fn without<'input>(mut self, sets: impl IntoIterator<Item = &'input str>) -> Self {
         for set in sets {
@@ -37,29 +33,20 @@ impl Scope {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The item type.
 pub struct Item {
-    /// The candidate field.
     pub candidate: Candidate,
-    /// The registry field.
     pub registry: Registry,
-    /// The untagged field.
     pub untagged: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The group plan type.
 pub struct GroupPlan {
-    /// The branch field.
     pub branch: String,
-    /// The items field.
     pub items: Vec<Item>,
-    /// The title field.
     pub title: String,
 }
 
 #[must_use]
-/// Plan.
 #[inline]
 pub fn plan(items: &[Item], by_package: &[String]) -> Vec<GroupPlan> {
     let mut plans: BTreeMap<String, GroupPlan> = BTreeMap::new();
@@ -91,14 +78,12 @@ pub fn plan(items: &[Item], by_package: &[String]) -> Vec<GroupPlan> {
 }
 
 #[must_use]
-/// Package branch.
 #[inline]
 pub fn package_branch(set: &str, package: &str) -> String {
     format!("dx-update/{}--{}", slug(set), slug(package))
 }
 
 #[must_use]
-/// Leave out.
 #[inline]
 pub fn leave_out(plans: &[GroupPlan], open: &[String]) -> Vec<GroupPlan> {
     plans
@@ -134,7 +119,6 @@ fn slug(text: &str) -> String {
 }
 
 #[must_use]
-/// Body.
 #[inline]
 pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     let mut text = String::new();
@@ -180,7 +164,6 @@ pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
 }
 
 #[must_use]
-/// Pick tags.
 #[inline]
 pub fn pick_tags(listing: &str, package: &str, old: &str, new: &str) -> Option<(String, String)> {
     let tags: BTreeSet<&str> = listing
@@ -203,7 +186,6 @@ pub fn pick_tags(listing: &str, package: &str, old: &str, new: &str) -> Option<(
 }
 
 #[must_use]
-/// Lock numstat.
 #[inline]
 pub fn lock_numstat(text: &str, locks: &[String]) -> Vec<(String, u64, u64)> {
     text.lines()

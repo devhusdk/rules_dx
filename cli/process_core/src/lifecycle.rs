@@ -40,7 +40,6 @@ use crate::groups::{self, GroupLease};
 #[cfg(windows)]
 pub use backend::install_console_stop;
 
-/// Signals that stop dx and are forwarded to the child.
 pub const STOP_SIGNALS: [i32; 3] = dx_os_sys::STOP_SIGNALS;
 
 const FIRST_POLL: Duration = Duration::from_millis(1);
@@ -67,44 +66,28 @@ pub(crate) enum Group {
     Owned,
 }
 
-/// What a child may leave running when it exits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Descendants {
-    /// The caller may detach them.
     Detachable,
-    /// They stay in the foreground group of the terminal.
     Foreground,
-    /// They are stopped with the child.
     Owned,
 }
 
-/// How a child gets its environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EnvPolicy {
-    /// Only `vars`.
-    Controlled {
-        /// The variables.
-        vars: Vec<(OsString, OsString)>,
-    },
-    /// The environment of dx plus `extra`.
-    Inherited {
-        /// The added variables.
-        extra: Vec<(OsString, OsString)>,
-    },
+    Controlled { vars: Vec<(OsString, OsString)> },
+    Inherited { extra: Vec<(OsString, OsString)> },
 }
 
-/// How much output to keep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CapturePolicy {
-    /// The most bytes kept per stream.
     pub max_bytes: usize,
 }
 
 impl CapturePolicy {
-    /// Keeps at most `max_bytes` per stream.
     #[inline]
     #[must_use]
     pub const fn new(max_bytes: usize) -> Self {
@@ -112,26 +95,18 @@ impl CapturePolicy {
     }
 }
 
-/// A command to run and capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SpawnSpec {
-    /// The program and its arguments.
     pub argv: Vec<OsString>,
-    /// The output limits.
     pub capture: CapturePolicy,
-    /// The working directory.
     pub cwd: PathBuf,
-    /// What may outlive the child.
     pub descendants: Descendants,
-    /// The environment.
     pub env: EnvPolicy,
-    /// The time the child may run.
     pub timeout: Duration,
 }
 
 impl SpawnSpec {
-    /// A command to run in `cwd` with the given limits.
     #[inline]
     #[must_use]
     pub const fn new(
@@ -153,18 +128,14 @@ impl SpawnSpec {
     }
 }
 
-/// How a child ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Exit {
-    /// It exited with this code.
     Code(i32),
-    /// A signal ended it.
     Signal(i32),
 }
 
 impl Exit {
-    /// The exit code, or `None` for a signal.
     #[inline]
     #[must_use]
     pub const fn code(&self) -> Option<i32> {
@@ -175,49 +146,35 @@ impl Exit {
     }
 }
 
-/// What happened to a captured child.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ChildOutcome {
-    /// It ended and wrote what is kept here.
     Finished {
-        /// How it ended.
         exit: Exit,
-        /// What it wrote to stderr.
         stderr: Vec<u8>,
-        /// What it wrote to stdout.
         stdout: Vec<u8>,
     },
-    /// It wrote more than the limit.
     OutputTooLarge {
-        /// The byte limit.
         limit: usize,
     },
-    /// It ran past its timeout.
     TimedOut,
 }
 
-/// How long each step of stopping a child may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CleanupBudget {
-    /// The time to read what is left of its output.
     pub drain: Duration,
-    /// The time after the forced stop.
     pub forced: Duration,
-    /// The time after the polite stop.
     pub graceful: Duration,
 }
 
 impl CleanupBudget {
-    /// The budget most callers use.
     pub const STANDARD: Self = Self {
         drain: Duration::from_secs(5),
         forced: Duration::from_secs(2),
         graceful: Duration::from_secs(2),
     };
 
-    /// A budget with the given time for each step.
     #[inline]
     #[must_use]
     pub const fn new(drain: Duration, forced: Duration, graceful: Duration) -> Self {
@@ -228,7 +185,6 @@ impl CleanupBudget {
         }
     }
 
-    /// The sum of all three steps.
     #[inline]
     #[must_use]
     pub const fn total(&self) -> Duration {
@@ -238,7 +194,6 @@ impl CleanupBudget {
     }
 }
 
-/// A child and the processes it started.
 pub struct ProcessTree {
     owned: backend::OwnedChild,
 }
@@ -251,7 +206,6 @@ impl fmt::Debug for ProcessTree {
 }
 
 impl ProcessTree {
-    /// Stops the child and everything it started.
     #[inline]
     pub fn kill(&mut self) {
         backend::terminate_forced(&self.owned);
@@ -261,29 +215,21 @@ impl ProcessTree {
         );
     }
 
-    /// Starts `command` as the root of a tree.
-    ///
-    /// # Errors
-    ///
-    /// Returns the spawn error.
     #[inline]
     pub fn spawn(command: &mut Command, descendants: Descendants) -> io::Result<Self> {
         backend::spawn_owned(command, descendants).map(|owned| Self { owned })
     }
 
-    /// Takes the stderr pipe.
     #[inline]
     pub const fn take_stderr(&mut self) -> Option<ChildStderr> {
         self.owned.take_stderr()
     }
 
-    /// Takes the stdout pipe.
     #[inline]
     pub const fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.owned.take_stdout()
     }
 
-    /// Waits up to `limit` for the child to exit.
     #[inline]
     pub fn wait_within(&mut self, limit: Duration) -> Option<ExitStatus> {
         poll_exit(&mut self.owned, after(Instant::now(), limit))
@@ -296,12 +242,9 @@ enum Drain {
     Ready(Vec<u8>),
 }
 
-/// Where a streamed child writes.
 #[non_exhaustive]
 pub enum StreamOutput {
-    /// To the stream of dx.
     Forward(Box<dyn io::Write + Send>),
-    /// Inherit it.
     Inherit,
 }
 
@@ -315,49 +258,33 @@ impl fmt::Debug for StreamOutput {
     }
 }
 
-/// Where a streamed child reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StreamStdin {
-    /// Inherit it.
     Inherit,
-    /// Read nothing.
     Null,
 }
 
-/// The process group of a streamed child.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StreamGroup {
-    /// Its own group, stopped with the child.
     Owned,
-    /// The foreground group of the terminal.
     Terminal,
 }
 
-/// A command to run with its output streamed.
 #[non_exhaustive]
 pub struct StreamSpec {
-    /// The program and its arguments.
     pub argv: Vec<OsString>,
-    /// The working directory.
     pub cwd: PathBuf,
-    /// The environment.
     pub env: EnvPolicy,
-    /// The process group.
     pub group: StreamGroup,
-    /// Files kept open until the child ends.
     pub held: Vec<File>,
-    /// Where stderr goes.
     pub stderr: StreamOutput,
-    /// Where stdin comes from.
     pub stdin: StreamStdin,
-    /// Where stdout goes.
     pub stdout: StreamOutput,
 }
 
 impl StreamSpec {
-    /// A command to run in `cwd` that inherits stdin and writes to the streams of dx.
     #[inline]
     #[must_use]
     pub const fn new(
@@ -395,18 +322,11 @@ impl fmt::Debug for StreamSpec {
     }
 }
 
-/// How a streamed child ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StreamOutcome {
-    /// A stop signal cancelled it.
-    Cancelled {
-        /// The signal.
-        signal: i32,
-    },
-    /// It ended.
+    Cancelled { signal: i32 },
     Exited(Exit),
-    /// The caller withdrew it.
     Withdrawn,
 }
 
@@ -514,31 +434,16 @@ fn after(at: Instant, span: Duration) -> Instant {
         .unwrap_or(at)
 }
 
-/// Runs the command in `spec` and captures its output.
-///
-/// # Errors
-///
-/// Returns the spawn error, or an error when `spec` has no program.
 #[inline]
 pub fn run(spec: &SpawnSpec) -> io::Result<ChildOutcome> {
     run_within(spec, CleanupBudget::STANDARD)
 }
 
-/// Runs the command in `spec` with `cleanup` as the stop budget.
-///
-/// # Errors
-///
-/// Returns the spawn error, or an error when `spec` has no program.
 #[inline]
 pub fn run_within(spec: &SpawnSpec, cleanup: CleanupBudget) -> io::Result<ChildOutcome> {
     run_within_until(spec, cleanup, &|| None)
 }
 
-/// Runs the command in `spec` until it ends or `stop` returns a signal.
-///
-/// # Errors
-///
-/// Returns the spawn error, or an error when `spec` has no program.
 #[inline]
 pub fn run_within_until(
     spec: &SpawnSpec,
@@ -567,11 +472,6 @@ pub fn run_within_until(
     )
 }
 
-/// Runs `command` until it ends or `stop` returns a signal.
-///
-/// # Errors
-///
-/// Returns the spawn error.
 #[inline]
 pub fn run_command_until(
     command: &mut Command,
@@ -584,11 +484,6 @@ pub fn run_command_until(
     run_command_with_input(command, None, capture, timeout, descendants, cleanup, stop)
 }
 
-/// Runs `command` with `input` on stdin until it ends or `stop` returns a signal.
-///
-/// # Errors
-///
-/// Returns the spawn error.
 #[inline]
 pub fn run_command_with_input(
     command: &mut Command,
@@ -773,7 +668,6 @@ where
     rx
 }
 
-/// The exit signal for a Windows console event, or `None` when dx keeps running.
 #[inline]
 #[must_use]
 pub const fn console_stop_signal(event: CtrlEvent) -> Option<i32> {
@@ -785,7 +679,6 @@ pub const fn console_stop_signal(event: CtrlEvent) -> Option<i32> {
 }
 
 // LCOV_EXCL_START - reason: the signal handler entry records a process-wide interrupt, issue: 8104
-/// Forwards a stop signal to the running children and records it.
 #[inline]
 pub fn forward_stop(signo: i32) {
     forward_from(&FORWARDS, signo, crate::record_interrupt, backend::send);
@@ -809,14 +702,12 @@ fn forward_from(slots: &[Slot], signo: i32, record: fn(i32), send: fn(i32, i32))
     }
 }
 
-/// True when dx runs in the foreground group of its terminal.
 #[inline]
 #[must_use]
 pub fn terminal_foreground() -> bool {
     backend::terminal_foreground()
 }
 
-/// The group a streamed child should join.
 #[inline]
 #[must_use]
 pub fn stream_group() -> StreamGroup {
@@ -839,11 +730,6 @@ const fn stream_stdin(requested: StreamStdin, own_group: bool, stdin_tty: bool) 
     }
 }
 
-/// Runs `spec` with its output streamed until it ends or `stop` returns a signal.
-///
-/// # Errors
-///
-/// Returns the spawn error, or an error when `spec` has no program.
 #[inline]
 pub fn run_streamed(
     spec: StreamSpec,
@@ -853,11 +739,6 @@ pub fn run_streamed(
     run_streamed_until(spec, cleanup, stop, &|| false)
 }
 
-/// Runs `spec` with its output streamed until it ends, `stop` returns a signal, or `withdraw` is true.
-///
-/// # Errors
-///
-/// Returns the spawn error, or an error when `spec` has no program.
 #[inline]
 pub fn run_streamed_until(
     spec: StreamSpec,

@@ -152,11 +152,6 @@ fn document(bep: &Path, bazel_code: i32) -> (String, bool) {
     (text, complete)
 }
 
-/// Write failure reports.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn write_failure_reports(
     invocation: &Invocation,

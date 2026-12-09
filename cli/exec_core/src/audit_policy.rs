@@ -11,33 +11,22 @@ use std::io::ErrorKind;
 
 use std::path::Path;
 
-/// The audit today env.
 pub const AUDIT_TODAY_ENV: &str = "DX_AUDIT_TODAY";
 
 #[derive(Debug, thiserror::Error)]
-/// The policy error.
 pub enum PolicyError {
     #[error("could not read {rel}: not valid UTF-8")]
-    /// The not utf8.
-    NotUtf8 {
-        /// Path relative to the root.
-        rel: String,
-    },
+    NotUtf8 { rel: String },
     #[error("could not read {rel}: {error}")]
-    /// The read case.
     Read {
-        /// The rel.
         rel: String,
         #[source]
-        /// The error.
         error: Error,
     },
     #[error(transparent)]
-    /// The security invalid case.
     SecurityInvalid(SecurityProblem),
 }
 
-/// Implements today utc.
 #[inline]
 pub fn today_utc(pinned: Option<&str>) -> String {
     pinned
@@ -53,11 +42,6 @@ pub fn today_utc(pinned: Option<&str>) -> String {
         )
 }
 
-/// Implements read workspace text.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, PolicyError> {
     match workspace::resolve_in_workspace(workspace, rel).and_then(fs::read) {
@@ -73,11 +57,6 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
     }
 }
 
-/// Implements read policy text.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
@@ -86,11 +65,6 @@ pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, P
     }
 }
 
-/// Implements load security policy.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn load_security_policy(workspace: &Path) -> Result<SecurityPolicy, PolicyError> {
     let text = read_policy_text(workspace, "security.toml")?;

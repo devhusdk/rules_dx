@@ -1,5 +1,3 @@
-//! Downloads, verifies and caches the pinned `dx` binary.
-
 use core::fmt::Display;
 use std::fs;
 #[cfg(unix)]
@@ -23,13 +21,10 @@ const NEXT_STEP: &str = "; check network and proxy settings, see https://github.
 #[cfg(windows)]
 static INTERRUPT_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-/// Where the expected sha256 of a download comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ChecksumSource {
-    /// A hash the caller already trusts.
     Pinned(String),
-    /// The `.sha256` file published next to the release asset.
     Sidecar,
 }
 
@@ -42,7 +37,6 @@ impl ChecksumSource {
     }
 }
 
-/// One download of a release asset.
 #[derive(Debug)]
 pub struct Request<'req> {
     asset: &'req str,
@@ -63,7 +57,6 @@ struct PartFile {
 }
 
 impl<'req> Request<'req> {
-    /// Describes the download of `asset` at `url` into `dest`.
     #[inline]
     #[must_use]
     pub const fn new(
@@ -127,11 +120,6 @@ impl PartFile {
     }
 }
 
-/// Returns `dest` once it holds a verified binary, downloading it when needed.
-///
-/// # Errors
-///
-/// Fails when the download, the checksum or the cache write fails.
 #[inline]
 pub fn ensure(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     if cached(request.dest, Some(request.checksum)) {
@@ -140,7 +128,6 @@ pub fn ensure(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     install(request)
 }
 
-/// Whether `dest` already holds the binary the checksum names.
 #[inline]
 #[must_use]
 pub fn cached(dest: &Path, checksum: Option<&ChecksumSource>) -> bool {
@@ -163,7 +150,6 @@ pub fn cached(dest: &Path, checksum: Option<&ChecksumSource>) -> bool {
     false
 }
 
-/// The sidecar file that records the verified hash of `dest`.
 #[inline]
 #[must_use]
 pub fn stamp_path(dest: &Path) -> PathBuf {
@@ -172,11 +158,6 @@ pub fn stamp_path(dest: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Downloads the asset, verifies its sha256 and moves it into place.
-///
-/// # Errors
-///
-/// Fails when the cache is not writable, the download fails or the hash differs.
 #[inline]
 pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     let dest = request.dest;
@@ -222,7 +203,6 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     Ok(dest.to_path_buf())
 }
 
-/// The lowercase sha256 in `text`, when it is one.
 #[inline]
 #[must_use]
 pub fn parse_hash(text: &str) -> Option<String> {

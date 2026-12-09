@@ -16,24 +16,17 @@ use windows_sys::core::BOOL;
 #[cfg(windows)]
 const LIST_ATTEMPTS: usize = 8;
 
-/// The `CtrlEvent` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CtrlEvent {
-    /// The `Break` variant.
     Break,
-    /// The `Close` variant.
     Close,
-    /// The `Interrupt` variant.
     Interrupt,
-    /// The `Logoff` variant.
     Logoff,
-    /// The `Shutdown` variant.
     Shutdown,
 }
 
 impl CtrlEvent {
-    /// The `from_raw` function.
     #[must_use]
     #[inline]
     pub const fn from_raw(raw: u32) -> Option<Self> {
@@ -48,10 +41,8 @@ impl CtrlEvent {
     }
 }
 
-/// A console control handler that `add_handler` installs.
 #[cfg(windows)]
 pub trait CtrlHandler {
-    /// Handles a console control event and reports whether it was consumed.
     fn handle(event: CtrlEvent) -> bool;
 }
 
@@ -73,10 +64,6 @@ where
     CtrlEvent::from_raw(raw).map_or(0i32, |event| BOOL::from(H::handle(event)))
 }
 
-/// Adds `H` to the console control handlers of this process.
-///
-/// # Errors
-/// Returns an error when the handler cannot be added.
 #[cfg(windows)]
 #[inline]
 pub fn add_handler<H>() -> io::Result<()>
@@ -91,10 +78,6 @@ where
     Ok(())
 }
 
-/// Clears the inherited flag that makes this process ignore Ctrl-C.
-///
-/// # Errors
-/// Returns an error when the flag cannot be cleared.
 #[cfg(windows)]
 #[inline]
 pub fn restore_ctrl_c() -> io::Result<()> {
@@ -106,20 +89,12 @@ pub fn restore_ctrl_c() -> io::Result<()> {
     Ok(())
 }
 
-/// Makes this process swallow Ctrl-C.
-///
-/// # Errors
-/// Returns an error when the handler cannot be added.
 #[cfg(windows)]
 #[inline]
 pub fn ignore_ctrl_c() -> io::Result<()> {
     add_handler::<SwallowCtrlC>()
 }
 
-/// Sends Ctrl-C to the console of process `pid`.
-///
-/// # Errors
-/// Returns an error when the console cannot be attached or the event cannot be sent.
 #[cfg(windows)]
 #[inline]
 pub fn send_ctrl_c(pid: u32) -> io::Result<()> {
@@ -148,7 +123,6 @@ pub fn send_ctrl_c(pid: u32) -> io::Result<()> {
     Ok(())
 }
 
-/// The ids of the processes attached to this console.
 #[cfg(windows)]
 #[must_use]
 #[inline]

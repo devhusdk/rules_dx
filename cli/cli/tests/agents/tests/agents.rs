@@ -1,4 +1,3 @@
-//! The agents crate.
 #![cfg(unix)]
 
 #[cfg(test)]
@@ -39,7 +38,6 @@ mod tests {
         fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
-    /// The `PATH` agents run with: the dx under test is the global `dx` the hooks call.
     fn on_path(env: &Env) -> String {
         let bin = env.base.join("dx-on-path");
         fs::create_dir_all(&bin).expect("dx bin dir");

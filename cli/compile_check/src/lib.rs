@@ -1,4 +1,3 @@
-//! Crate root.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the compiler steps of one replayed action, which exit on their own"
@@ -32,7 +31,6 @@ struct Append {
     lines: Vec<String>,
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

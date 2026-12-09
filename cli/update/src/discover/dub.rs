@@ -4,10 +4,8 @@ use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
 use core::cmp::Ordering;
 use serde_json::Value;
 
-/// Default base.
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 
-/// Outdated.
 #[inline]
 pub fn outdated(
     set: &str,

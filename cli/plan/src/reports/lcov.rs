@@ -1,10 +1,5 @@
 use super::ReportError;
 
-/// Validate lcov.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_lcov(bytes: &[u8]) -> Result<(), ReportError> {
     let invalid = |detail: String| ReportError::InvalidLcov { detail };

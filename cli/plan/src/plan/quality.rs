@@ -17,24 +17,18 @@ use crate::resolve::exclude;
 use core::mem;
 use dx_shim::protocol;
 
-/// Quality set env.
 pub const QUALITY_SET_ENV: &str = "DX_QUALITY_SET";
 
 const BUNDLES_FILE: &str = "core/quality:bundles.bzl";
 
-/// Bundles.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bundles {
-    /// Str.
     pub aspects: Vec<&'static str>,
-    /// Families.
     pub families: Vec<String>,
-    /// Str.
     pub providers: Vec<&'static str>,
 }
 
 impl Bundles {
-    /// Repo env.
     #[must_use]
     #[inline]
     pub fn repo_env(&self) -> Option<String> {
@@ -43,14 +37,10 @@ impl Bundles {
     }
 }
 
-/// Selection.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Selection<'sel> {
-    /// Consumer.
     pub consumer: Option<Consumer<'sel>>,
-    /// Online.
     pub online: bool,
-    /// Unsafe fixes.
     pub unsafe_fixes: bool,
 }
 
@@ -61,7 +51,6 @@ enum Pending {
     Secret,
 }
 
-/// Bundle event key.
 #[must_use]
 #[inline]
 pub fn bundle_event_key(label: &str) -> Option<String> {
@@ -110,14 +99,12 @@ fn bundle_label(capability: &str) -> &'static str {
     }
 }
 
-/// The bundle aspect `command` applies, as `bzl%aspect`, if any.
 #[must_use]
 #[inline]
 pub fn bundle_aspect(command: Command) -> Option<&'static str> {
     capability(command).map(bundle_label)
 }
 
-/// Bundles.
 #[must_use]
 #[inline]
 pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles {
@@ -216,12 +203,7 @@ pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
     Ok(name.to_owned())
 }
 
-/// Protected flags.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxError> {
     let keep_going = required
         .iter()
@@ -256,12 +238,7 @@ pub(crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<Str
     }
 }
 
-/// Plan build.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_build(
     command: Command,
     resolved: &ResolvedScope,
@@ -279,12 +256,7 @@ pub fn plan_build(
     )
 }
 
-/// Plan build with.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_build_with(
     command: Command,
     resolved: &ResolvedScope,
@@ -306,11 +278,6 @@ pub fn plan_build_with(
     })
 }
 
-/// Plan build under an explicit rc policy and share.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub(crate) fn plan_build_under(
     policy: ArgvPolicy<'_>,
@@ -334,7 +301,6 @@ pub(crate) fn plan_build_under(
     )
 }
 
-/// Command aspects.
 #[must_use]
 #[inline]
 pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
@@ -351,8 +317,6 @@ pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<
     }
 }
 
-/// The platform whose quality aspects run. Unit tests assert on the full aspect set, which only
-/// the reference host runs, so they must not depend on the host that happens to run them.
 #[must_use]
 #[inline]
 pub fn host_platform_key() -> Option<String> {
@@ -363,12 +327,7 @@ pub fn host_platform_key() -> Option<String> {
     platform::platform_key(os, arch)
 }
 
-/// Plan shared build.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_shared_build(
     commands: &[Command],
     resolved: &ResolvedScope,
@@ -412,12 +371,7 @@ fn selected_options(
     required
 }
 
-/// Plan docs.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_docs(
     resolved: &ResolvedScope,
     bazel_options: &[String],
@@ -563,7 +517,6 @@ fn keyed_secret(assignment: &str) -> bool {
         .is_some_and(|(key, _)| secret_key(key))
 }
 
-/// Partition provenance options.
 #[must_use]
 #[inline]
 pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<String>) {
@@ -936,7 +889,6 @@ mod tests {
     #[test]
     fn unsafe_fixes_add_only_the_aspect_parameter() {
         let user = strings(&["--config=ci"]);
-        // The live share and the global rc policy vary with the host, so pin both.
         let rc = BazelRcPolicy::hermetic();
         let policy = ArgvPolicy::new(&rc, None);
         for command in [Command::Lint, Command::Format, Command::Typecheck] {

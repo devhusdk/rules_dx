@@ -1,10 +1,8 @@
-//! The error type and exit codes shared by the dx crates.
 #![expect(
     clippy::wildcard_enum_match_arm,
     reason = "std::io::ErrorKind is non-exhaustive"
 )]
 
-/// Writes to the standard streams without panicking on a closed pipe.
 pub mod stdio;
 
 use core::error::Error;
@@ -12,29 +10,20 @@ use core::fmt;
 use std::io;
 use std::process::ExitCode;
 
-/// Exit code of a run that succeeded.
 pub const EXIT_SUCCESS: i32 = 0;
-/// Exit code of a run that failed.
 pub const EXIT_FAILURE: i32 = 1;
-/// Exit code of a run that was invoked wrongly.
 pub const EXIT_USAGE: i32 = 2;
-/// Exit code of a run that hit an environment problem.
 pub const EXIT_INFRA: i32 = 3;
 
-/// The class of a dx failure, which picks the exit code.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ErrorKind {
-    /// The work failed.
     Failure,
-    /// The environment failed the work.
     Infra,
-    /// The command line was wrong.
     Usage,
 }
 
 impl ErrorKind {
-    /// The process exit code of this kind.
     #[inline]
     #[must_use]
     pub const fn exit_code(self) -> i32 {
@@ -46,7 +35,6 @@ impl ErrorKind {
     }
 }
 
-/// A dx failure: a kind and a message.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DxError {
     kind: ErrorKind,
@@ -54,14 +42,12 @@ pub struct DxError {
 }
 
 impl DxError {
-    /// The process exit code of this error's kind.
     #[inline]
     #[must_use]
     pub const fn exit_code(&self) -> i32 {
         self.kind.exit_code()
     }
 
-    /// An error of the failure kind.
     #[inline]
     pub fn failure<M>(message: M) -> Self
     where
@@ -70,7 +56,6 @@ impl DxError {
         Self::new(ErrorKind::Failure, message)
     }
 
-    /// An error whose kind follows the io error kind.
     #[inline]
     pub fn from_io<M>(message: M, error: &io::Error) -> Self
     where
@@ -84,7 +69,6 @@ impl DxError {
         }
     }
 
-    /// An error of the infra kind.
     #[inline]
     pub fn infra<M>(message: M) -> Self
     where
@@ -93,21 +77,18 @@ impl DxError {
         Self::new(ErrorKind::Infra, message)
     }
 
-    /// The kind of this error.
     #[inline]
     #[must_use]
     pub const fn kind(&self) -> ErrorKind {
         self.kind
     }
 
-    /// The message of this error.
     #[inline]
     #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
 
-    /// An error of the given kind.
     #[inline]
     pub fn new<M>(kind: ErrorKind, message: M) -> Self
     where
@@ -119,7 +100,6 @@ impl DxError {
         }
     }
 
-    /// An error of the usage kind.
     #[inline]
     pub fn usage<M>(message: M) -> Self
     where
@@ -128,7 +108,6 @@ impl DxError {
         Self::new(ErrorKind::Usage, message)
     }
 
-    /// This error with `context` put before its message.
     #[inline]
     #[must_use]
     pub fn with_context<C>(self, context: C) -> Self
@@ -180,7 +159,6 @@ impl From<DxError> for ExitCode {
     }
 }
 
-/// The process exit code for `code`, or 1 outside the byte range.
 #[inline]
 #[must_use]
 pub fn exit_code(code: i32) -> ExitCode {

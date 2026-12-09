@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 
 use super::hook::Kind;
 
-/// The `CLAUDE` constant.
 pub const CLAUDE: HookFile = HookFile {
     allow: true,
     flat: false,
@@ -24,10 +23,8 @@ pub const CLAUDE: HookFile = HookFile {
     path: ".claude/settings.json",
 };
 
-/// The `SETTINGS` constant.
 pub const SETTINGS: &str = CLAUDE.path;
 
-/// The `CODEX` constant.
 pub const CODEX: HookFile = HookFile {
     allow: false,
     flat: false,
@@ -35,7 +32,6 @@ pub const CODEX: HookFile = HookFile {
     path: ".codex/hooks.json",
 };
 
-/// The `GEMINI` constant.
 pub const GEMINI: HookFile = HookFile {
     allow: false,
     flat: false,
@@ -47,7 +43,6 @@ pub const GEMINI: HookFile = HookFile {
     path: ".gemini/settings.json",
 };
 
-/// The `COPILOT` constant.
 pub const COPILOT: HookFile = HookFile {
     allow: false,
     flat: true,
@@ -55,7 +50,6 @@ pub const COPILOT: HookFile = HookFile {
     path: ".github/hooks/dx.json",
 };
 
-/// The `HOOK_FILES` constant.
 pub const HOOK_FILES: [&HookFile; 4] = [&CLAUDE, &CODEX, &GEMINI, &COPILOT];
 
 const ALLOW: [&str; 4] = ["check", "test", "build", "status"];
@@ -64,33 +58,22 @@ const EXPORT_ALLOW: [&str; 2] = ["DX_WORKTREE_SESSION", "DX_WORKTREE_HOLDER"];
 
 const ASK: [&str; 2] = ["Bash(dx deploy --apply *)", "Bash(dx deploy * --apply*)"];
 
-/// The `HookFile` struct.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct HookFile {
-    /// The `allow` field.
     pub allow: bool,
-    /// The `flat` field.
     pub flat: bool,
-    /// The `hooks` field.
     pub hooks: &'static [(Kind, &'static str, Option<&'static str>)],
-    /// The `path` field.
     pub path: &'static str,
 }
 
-/// The `Outcome` struct.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Outcome {
-    /// The `missing` field.
     pub missing: Vec<(&'static str, Vec<String>)>,
-    /// The `missing_allow` field.
     pub missing_allow: Vec<String>,
-    /// The `missing_ask` field.
     pub missing_ask: Vec<String>,
-    /// The `unparsable` field.
     pub unparsable: Vec<&'static str>,
-    /// The `wrote` field.
     pub wrote: Vec<String>,
 }
 
@@ -122,7 +105,6 @@ fn entry_value(file: &HookFile, matcher: Option<&str>, command: &str) -> Value {
     )
 }
 
-/// The `allow_rules` function.
 #[must_use]
 #[inline]
 pub fn allow_rules() -> Vec<String> {
@@ -137,7 +119,6 @@ pub fn allow_rules() -> Vec<String> {
         .collect()
 }
 
-/// The `ask_rules` function.
 #[inline]
 pub fn ask_rules() -> Vec<String> {
     ASK.into_iter().map(str::to_owned).collect()
@@ -163,21 +144,18 @@ fn missing_rules(existing: &str, list: &str, rules: Vec<String>) -> Vec<String> 
         .collect()
 }
 
-/// The `missing_allow` function.
 #[must_use]
 #[inline]
 pub fn missing_allow(existing: &str) -> Vec<String> {
     missing_rules(existing, "allow", allow_rules())
 }
 
-/// The `missing_ask` function.
 #[must_use]
 #[inline]
 pub fn missing_ask(existing: &str) -> Vec<String> {
     missing_rules(existing, "ask", ask_rules())
 }
 
-/// The `settings_text` function.
 #[must_use]
 #[inline]
 pub fn settings_text(file: &HookFile) -> String {
@@ -261,7 +239,6 @@ fn stale_entries(
         .collect()
 }
 
-/// The `missing_entries` function.
 #[must_use]
 #[inline]
 pub fn missing_entries(file: &HookFile, existing: &str) -> Vec<String> {
@@ -278,7 +255,6 @@ pub fn missing_entries(file: &HookFile, existing: &str) -> Vec<String> {
         .collect()
 }
 
-/// The `workspace_missing` function.
 #[must_use]
 #[inline]
 pub fn workspace_missing(workspace: &Path) -> Vec<(&'static str, Vec<String>)> {
@@ -294,28 +270,16 @@ pub fn workspace_missing(workspace: &Path) -> Vec<(&'static str, Vec<String>)> {
         .collect()
 }
 
-/// The `apply` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn apply(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
     sync(workspace, true, create)
 }
 
-/// The `refresh` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn refresh(workspace: &Path) -> io::Result<Outcome> {
     sync(workspace, true, &[])
 }
 
-/// The `inspect` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn inspect(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
     sync(workspace, false, create)

@@ -18,27 +18,19 @@ const _: () = assert!(size_of::<usize>() == 8, "dx supports only 64-bit Windows"
 
 const LIST_ATTEMPTS: usize = 8;
 
-/// The `Limit` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Limit {
-    /// Processes in the job may start children outside it.
     BreakawayOk,
-    /// Closing the last job handle ends every process in it.
     KillOnClose,
 }
 
-/// The `JobObject` struct.
 #[derive(Debug)]
 pub struct JobObject {
     handle: OwnedHandle,
 }
 
 impl JobObject {
-    /// The `active_processes` function.
-    ///
-    /// # Errors
-    /// Returns an error when the Win32 call fails.
     #[inline]
     pub fn active_processes(&self) -> io::Result<u32> {
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
@@ -59,10 +51,6 @@ impl JobObject {
         Ok(info.ActiveProcesses)
     }
 
-    /// The `assign` function.
-    ///
-    /// # Errors
-    /// Returns an error when the Win32 call fails.
     #[inline]
     pub fn assign(&self, process: BorrowedHandle<'_>) -> io::Result<()> {
         // SAFETY: both handles are live for the call.
@@ -75,10 +63,6 @@ impl JobObject {
         Ok(())
     }
 
-    /// The `new` function.
-    ///
-    /// # Errors
-    /// Returns an error when the Win32 call fails.
     #[inline]
     pub fn new(limit: Limit) -> io::Result<Self> {
         // SAFETY: CreateJobObjectW accepts null attributes and a null name.
@@ -107,10 +91,6 @@ impl JobObject {
         Ok(Self { handle })
     }
 
-    /// The `process_ids` function.
-    ///
-    /// # Errors
-    /// Returns an error when the Win32 call fails.
     #[inline]
     pub fn process_ids(&self) -> io::Result<Vec<u32>> {
         let mut capacity = 64usize;
@@ -153,10 +133,6 @@ impl JobObject {
         // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
     }
 
-    /// The `terminate` function.
-    ///
-    /// # Errors
-    /// Returns an error when the Win32 call fails.
     #[inline]
     pub fn terminate(&self, exit_code: u32) -> io::Result<()> {
         // SAFETY: the job handle is live.
@@ -167,10 +143,6 @@ impl JobObject {
         Ok(())
     }
 
-    /// The `terminate_member` function.
-    ///
-    /// # Errors
-    /// Returns an error when the Win32 call fails.
     #[inline]
     pub fn terminate_member(&self, pid: u32) -> io::Result<()> {
         let process = open(pid, Access::Terminate)?;

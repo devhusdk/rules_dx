@@ -12,10 +12,6 @@ use rustix::termios;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 
-/// The `foreground_group` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn foreground_group<Fd>(tty: Fd) -> io::Result<i32>
 where
@@ -30,10 +26,6 @@ where
     }
 }
 
-/// The `set_foreground_group` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn set_foreground_group<Fd>(tty: Fd, group: i32) -> io::Result<()>
 where
@@ -46,10 +38,6 @@ where
     Ok(())
 }
 
-/// The `columns` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn columns<Fd>(fd: Fd) -> io::Result<u16>
 where
@@ -58,10 +46,6 @@ where
     Ok(termios::tcgetwinsize(fd)?.ws_col)
 }
 
-/// The `open_pty` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn open_pty() -> io::Result<(OwnedFd, CString)> {
     use rustix::io::fcntl_setfd;

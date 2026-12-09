@@ -1,8 +1,5 @@
-//! Depcheck.
-
 extern crate alloc;
 
-/// Ecosystem.
 pub mod ecosystem;
 
 mod consistency;

@@ -1,5 +1,3 @@
-//! Dependency parsing for the zig ecosystem.
-
 use alloc::collections::BTreeMap;
 use regex::Regex;
 use std::fs;
@@ -7,11 +5,6 @@ use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-/// Parses the zig manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
@@ -59,11 +52,6 @@ pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
     Ok(deps)
 }
 
-/// Parses the zig lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_zig_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     Ok(super::lock_packages(path)?

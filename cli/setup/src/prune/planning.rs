@@ -2,56 +2,35 @@ use crate::prune::records::SetupRecordView;
 use core::mem;
 use dx_atomic_fs::lease::GenerationUse;
 
-/// `GenerationView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerationView {
-    /// Hex.
     pub hex: String,
-    /// Kind.
     pub kind: GenerationUse,
 }
 
-/// `PruneInputs`.
 #[derive(Clone, Copy)]
 pub struct PruneInputs<'a> {
-    /// Active generation hexes.
     pub active_generation_hexes: &'a [String],
-    /// Active setup hexes.
     pub active_setup_hexes: &'a [String],
-    /// Current hex.
     pub current_hex: Option<&'a str>,
-    /// Generations.
     pub generations: &'a [GenerationView],
-    /// Observation unknown.
     pub observation_unknown: bool,
-    /// Previous hex.
     pub previous_hex: Option<&'a str>,
-    /// Records.
     pub records: &'a [SetupRecordView],
-    /// Unmanaged names.
     pub unmanaged_names: &'a [String],
 }
 
-/// `PrunePlan`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrunePlan {
-    /// Observation unknown.
     pub observation_unknown: bool,
-    /// Preserved current.
     pub preserved_current: Option<String>,
-    /// Preserved unobserved generations.
     pub preserved_unobserved_generations: Vec<GenerationView>,
-    /// Preserved unobserved setup records.
     pub preserved_unobserved_setup_records: Vec<String>,
-    /// Prune generations.
     pub prune_generations: Vec<GenerationView>,
-    /// Prune setup records.
     pub prune_setup_records: Vec<String>,
-    /// Refused unmanaged.
     pub refused_unmanaged: Vec<String>,
 }
 
-/// Plan prune.
 #[must_use]
 #[inline]
 pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {

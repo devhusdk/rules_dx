@@ -1,10 +1,8 @@
-//! Crate root.
 use core::fmt;
 use flate2 as _;
 use std::io::{self, Write as _};
 use zip::write::SimpleFileOptions;
 
-/// Raw tar.
 pub struct RawTar {
     builder: tar::Builder<Vec<u8>>,
 }
@@ -24,32 +22,17 @@ impl Default for RawTar {
 }
 
 impl RawTar {
-    /// Add dir.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_dir(&mut self, name: &str) -> io::Result<()> {
         self.append(name, tar::EntryType::Directory, None, &[])
     }
 
-    /// Add file.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_file(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
         self.append(name, tar::EntryType::Regular, None, data)
     }
 
-    /// Add symlink.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_symlink(&mut self, name: &str, target: &str) -> io::Result<()> {
         self.append(name, tar::EntryType::Symlink, Some(target), &[])
     }
@@ -87,16 +70,10 @@ impl RawTar {
         self.builder.append(&header, data)
     }
 
-    /// Finish.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn finish(self) -> io::Result<Vec<u8>> {
         self.builder.into_inner()
     }
-    /// New.
     #[must_use]
     #[inline]
     pub fn new() -> Self {
@@ -106,7 +83,6 @@ impl RawTar {
     }
 }
 
-/// Raw zip.
 pub struct RawZip {
     writer: zip::ZipWriter<io::Cursor<Vec<u8>>>,
 }
@@ -126,24 +102,14 @@ impl Default for RawZip {
 }
 
 impl RawZip {
-    /// Add dir.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_dir(&mut self, name: &str) -> io::Result<()> {
         self.writer
             .add_directory(name, stored())
             .map_err(io::Error::other)
     }
 
-    /// Add dos file.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_dos_file(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
         self.writer
             .start_file(name, stored().system(zip::System::Dos))
@@ -151,12 +117,7 @@ impl RawZip {
         self.writer.write_all(data)
     }
 
-    /// Add file.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_file(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
         self.writer
             .start_file(name, stored())
@@ -164,28 +125,17 @@ impl RawZip {
         self.writer.write_all(data)
     }
 
-    /// Add symlink.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn add_symlink(&mut self, name: &str, target: &str) -> io::Result<()> {
         self.writer
             .add_symlink(name, target, stored())
             .map_err(io::Error::other)
     }
 
-    /// Finish.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn finish(self) -> io::Result<Vec<u8>> {
         Ok(self.writer.finish().map_err(io::Error::other)?.into_inner())
     }
-    /// New.
     #[must_use]
     #[inline]
     pub fn new() -> Self {

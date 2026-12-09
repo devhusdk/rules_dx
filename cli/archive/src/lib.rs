@@ -1,4 +1,3 @@
-//! Crate root.
 #[cfg(test)]
 mod tests;
 mod write;
@@ -27,19 +26,14 @@ const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
 
 const MAX_LINK_TARGET: u64 = 4096;
 
-/// Format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    /// Tar.
     Tar,
-    /// Tar gz.
     TarGz,
-    /// Zip.
     Zip,
 }
 
 impl Format {
-    /// From name.
     #[must_use]
     #[inline]
     pub fn from_name(name: &str) -> Option<Self> {
@@ -63,7 +57,6 @@ impl Format {
         }
     }
 
-    /// Suffix.
     #[must_use]
     #[inline]
     pub const fn suffix(self) -> &'static str {
@@ -75,14 +68,10 @@ impl Format {
     }
 }
 
-/// Limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    /// Max entries.
     pub max_entries: usize,
-    /// Max entry bytes.
     pub max_entry_bytes: u64,
-    /// Max total bytes.
     pub max_total_bytes: u64,
 }
 
@@ -97,14 +86,10 @@ impl Default for Limits {
     }
 }
 
-/// Member.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
-    /// Executable.
     pub executable: bool,
-    /// Name.
     pub name: String,
-    /// Size.
     pub size: u64,
 }
 
@@ -289,32 +274,21 @@ impl<'ext> Extraction<'ext> {
     }
 }
 
-/// Entry kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
-    /// Dir.
     Dir,
-    /// File.
     File,
-    /// Hard link.
     HardLink,
-    /// Other.
     Other,
-    /// Symlink.
     Symlink,
 }
 
-/// Entry.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entry<'entry> {
-    /// Kind.
     pub kind: EntryKind,
-    /// Link target.
     pub link_target: Option<&'entry str>,
-    /// Mode.
     pub mode: Option<u32>,
-    /// Name.
     pub name: &'entry str,
 }
 
@@ -412,7 +386,6 @@ fn context(what: impl Display) -> impl FnOnce(io::Error) -> io::Error {
     move |error| io::Error::new(error.kind(), format!("{what}: {error}"))
 }
 
-/// Member name error.
 #[must_use]
 #[inline]
 pub fn member_name_error(name: &str) -> Option<String> {
@@ -458,7 +431,6 @@ pub fn member_name_error(name: &str) -> Option<String> {
     None
 }
 
-/// Link target error.
 #[must_use]
 #[inline]
 pub fn link_target_error(name: &str, target: &str) -> Option<String> {
@@ -573,12 +545,7 @@ fn prepare_dest(dest: &Path) -> io::Result<()> {
     }
 }
 
-/// Extract.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn extract(
     archive: &Path,
     format: Format,
@@ -588,12 +555,7 @@ pub fn extract(
     extract_matching(archive, format, dest, limits, |_| true)
 }
 
-/// Extract matching.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn extract_matching<Keep>(
     archive: &Path,
     format: Format,
@@ -615,12 +577,7 @@ where
     )
 }
 
-/// Extract bytes.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn extract_bytes(
     bytes: &[u8],
     format: Format,
@@ -677,12 +634,7 @@ fn check_magic(source: &mut (impl Read + Seek), label: &str, format: Format) -> 
     Ok(())
 }
 
-/// Visit.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn visit<Source, Callback>(
     source: Source,
     format: Format,
@@ -698,12 +650,7 @@ where
     })
 }
 
-/// Visit entries.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn visit_entries<Source, Callback>(
     mut source: Source,
     format: Format,
@@ -736,12 +683,7 @@ where
     }
 }
 
-/// Visit tar.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn visit_tar<Source, Callback>(
     source: Source,
     limits: Limits,
@@ -756,12 +698,7 @@ where
     })
 }
 
-/// Visit tar entries.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn visit_tar_entries<Source, Callback>(
     source: Source,
     limits: Limits,
@@ -780,12 +717,7 @@ where
     walk_tar(source, &mut run)
 }
 
-/// Gunzip.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn gunzip<Source>(source: Source, max_bytes: u64) -> io::Result<Vec<u8>>
 where
     Source: Read,
@@ -867,12 +799,7 @@ where
     Ok(())
 }
 
-/// Read zip member.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result<Option<Vec<u8>>> {
     let file = File::open(archive).map_err(context(archive.display()))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|error| invalid(format!("zip: {error}")))?;
@@ -893,12 +820,7 @@ pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result
     Ok(Some(bytes))
 }
 
-/// Zip names.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn zip_names<Source>(source: Source) -> io::Result<Vec<String>>
 where
     Source: Read + Seek,
@@ -917,12 +839,7 @@ where
         .collect()
 }
 
-/// Check zip.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn check_zip<Source>(source: Source, limits: Limits) -> io::Result<()>
 where
     Source: Read + Seek,

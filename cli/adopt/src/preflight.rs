@@ -11,7 +11,6 @@ use dx_path::label::repo_of;
 
 use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
 
-/// Rules dx deps.
 pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_rust", "0.75.0"),
     ("rules_rust_wasm_bindgen", "0.75.0"),
@@ -76,21 +75,15 @@ enum Eco {
     Rust,
 }
 
-/// Kind.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
-    /// Bazelrc conflict.
     BazelrcConflict,
-    /// Override conflict.
     OverrideConflict,
-    /// Toolchain conflict.
     ToolchainConflict,
-    /// Workspace ignored.
     WorkspaceIgnored,
 }
 
 impl Kind {
-    /// Id.
     #[must_use]
     #[inline]
     pub const fn id(self) -> &'static str {
@@ -103,40 +96,26 @@ impl Kind {
     }
 }
 
-/// Finding.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Finding {
-    /// After.
     pub after: String,
-    /// Before.
     pub before: String,
-    /// File.
     pub file: String,
-    /// Hard.
     pub hard: bool,
-    /// Hint.
     pub hint: String,
-    /// Kind.
     pub kind: Kind,
-    /// Line.
     pub line: usize,
-    /// Subject.
     pub subject: String,
 }
 
-/// Preflight.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Preflight {
-    /// Applicable.
     pub applicable: bool,
-    /// Findings.
     pub findings: Vec<Finding>,
-    /// Notes.
     pub notes: Vec<String>,
 }
 
 impl Preflight {
-    /// Hard.
     #[inline]
     #[must_use]
     pub fn hard(&self) -> impl Iterator<Item = &Finding> {
@@ -158,7 +137,6 @@ pub(crate) fn full_consumer_setup() -> String {
     )
 }
 
-/// Preflight.
 #[must_use]
 #[inline]
 pub fn preflight(root: &Path, snippet: &str) -> Preflight {
@@ -208,7 +186,6 @@ pub fn preflight(root: &Path, snippet: &str) -> Preflight {
     result
 }
 
-/// Workspace finding.
 #[must_use]
 #[inline]
 pub fn workspace_finding(root: &Path) -> Option<Finding> {
@@ -484,7 +461,6 @@ fn toolchain_conflicts(sources: &[Source<'_>], snippet: Option<&ModuleFile>) -> 
     out
 }
 
-/// Render plan text.
 #[must_use]
 #[inline]
 pub fn render_plan_text(module: &str, apply: &str, plan: &Preflight) -> String {

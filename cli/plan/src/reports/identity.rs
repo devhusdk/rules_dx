@@ -1,7 +1,6 @@
 use dx_fingerprint::finding::{Finding, line_context_digest, normalize_message};
 use dx_output::DiagnosticEvent;
 
-/// Finding identity.
 #[must_use]
 #[inline]
 pub fn finding_identity(diagnostic: &DiagnosticEvent, bytes: Option<&[u8]>) -> Finding {

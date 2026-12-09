@@ -1,65 +1,42 @@
 use super::command::Command;
 use dx_adopt::defaults::ENV_DEFAULTS;
 
-/// Root page.
 pub const ROOT_PAGE: &str = "README.md";
 
-/// Help flag.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct HelpFlag {
-    /// Aliases.
     pub aliases: Vec<String>,
-    /// Defaults.
     pub defaults: Vec<String>,
-    /// Name.
     pub name: String,
-    /// Values.
     pub values: Vec<String>,
 }
 
-/// Help positional.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpPositional {
-    /// Defaults.
     pub defaults: Vec<String>,
-    /// Multiple.
     pub multiple: bool,
-    /// Name.
     pub name: String,
-    /// Required.
     pub required: bool,
-    /// Values.
     pub values: Vec<String>,
 }
 
-/// Help env.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpEnv {
-    /// Default for.
     pub default_for: Option<String>,
-    /// Name.
     pub name: String,
-    /// Shape.
     pub shape: String,
 }
 
-/// Help surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpSurface {
-    /// Exit codes.
     pub exit_codes: Vec<String>,
-    /// Flags.
     pub flags: Vec<HelpFlag>,
-    /// Str.
     pub page: Option<&'static str>,
-    /// Path.
     pub path: Vec<String>,
-    /// Positionals.
     pub positionals: Vec<HelpPositional>,
 }
 
 impl Command {
-    /// Page.
     #[must_use]
     #[inline]
     pub const fn page(self) -> &'static str {
@@ -88,7 +65,6 @@ impl Command {
     }
 }
 
-/// Exit codes in.
 #[must_use]
 #[inline]
 pub fn exit_codes_in(help: &str) -> Vec<String> {
@@ -177,7 +153,6 @@ fn visible_positionals(command: &clap::Command) -> Vec<HelpPositional> {
         .collect()
 }
 
-/// Help environment.
 #[must_use]
 #[inline]
 pub fn help_environment() -> Vec<HelpEnv> {
@@ -224,7 +199,6 @@ fn collect(
     }
 }
 
-/// Help surface.
 #[must_use]
 #[inline]
 pub fn help_surface() -> Vec<HelpSurface> {

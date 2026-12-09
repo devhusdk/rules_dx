@@ -4,12 +4,7 @@ use dx_process::ProtectedFlag;
 use super::{BuildPlan, bep_guards, bep_options};
 use crate::args::Command;
 
-/// Plan managed.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_managed(
     command: Command,
     scope: &dx_setup::SetupScope,
@@ -43,12 +38,7 @@ pub fn plan_managed(
     Ok(BuildPlan { argv, summary })
 }
 
-/// Plan managed with roots.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn plan_managed_with_roots(
     command: Command,
     roots: &[String],
@@ -61,7 +51,6 @@ pub fn plan_managed_with_roots(
     Ok(BuildPlan { argv, summary })
 }
 
-/// Managed aspects.
 #[must_use]
 #[inline]
 pub fn managed_aspects() -> [String; 2] {

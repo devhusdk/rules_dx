@@ -26,13 +26,10 @@ const HANDLE_ENTRY_WORDS: usize = 5;
 const HANDLE_HEADER_WORDS: usize = 2;
 const QUERY_ATTEMPTS: usize = 8;
 
-/// A process handle from the system handle table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SystemHandle {
-    /// The handle value.
     pub handle: usize,
-    /// The owning process id.
     pub pid: usize,
 }
 
@@ -94,10 +91,6 @@ pub(crate) fn unicode_string(buffer: &[u64]) -> io::Result<String> {
     Ok(String::from_utf16_lossy(&units))
 }
 
-/// The command line of a process.
-///
-/// # Errors
-/// Returns an error when the query fails.
 #[inline]
 pub fn command_line(process: BorrowedHandle<'_>) -> io::Result<String> {
     let buffer = query("NtQueryInformationProcess", 512, |buffer, len, needed| {
@@ -139,10 +132,6 @@ pub(crate) fn parse_handles(words: &[u64]) -> io::Result<Vec<SystemHandle>> {
         .collect()
 }
 
-/// The handles held by every process on the system.
-///
-/// # Errors
-/// Returns an error when the handle table cannot be read.
 #[inline]
 pub fn system_handles() -> io::Result<Vec<SystemHandle>> {
     let words = query(
@@ -179,19 +168,11 @@ fn object_text(handle: BorrowedHandle<'_>, class: OBJECT_INFORMATION_CLASS) -> i
     unicode_string(&buffer)
 }
 
-/// The type name of a kernel object.
-///
-/// # Errors
-/// Returns an error when the name cannot be read.
 #[inline]
 pub fn object_type_name(handle: BorrowedHandle<'_>) -> io::Result<String> {
     object_text(handle, ObjectTypeInformation)
 }
 
-/// The name of a kernel object.
-///
-/// # Errors
-/// Returns an error when the name cannot be read.
 #[inline]
 pub fn object_name(handle: BorrowedHandle<'_>) -> io::Result<String> {
     object_text(handle, OBJECT_NAME_INFORMATION)

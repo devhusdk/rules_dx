@@ -3,19 +3,12 @@ use std::path::Path;
 
 use serde_json::{Value, from_str};
 
-/// Why a lockfile failed the host-independence check.
 #[derive(Debug, Eq, PartialEq)]
 pub enum LockCheckError {
-    /// The lockfile content is not valid or locks per host.
     Invalid(String),
-    /// The lockfile could not be read.
     Unreadable(String),
 }
 
-/// Fails when a module extension keeps host-specific entries in the lockfile.
-///
-/// # Errors
-/// Returns [`LockCheckError`] when the file is unreadable, not JSON, or has per-host entries.
 #[inline]
 pub fn check_general_only(path: &Path) -> Result<(), LockCheckError> {
     let shown = path.display();

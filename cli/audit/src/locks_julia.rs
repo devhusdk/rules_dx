@@ -4,7 +4,6 @@ use dx_error::DxError;
 
 const JULIA_SET: &str = "julia";
 
-/// Parse julia manifest.
 #[inline]
 pub fn parse_julia_manifest(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = locks::strip_bom(input);

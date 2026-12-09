@@ -7,101 +7,52 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
-/// Root lock.
 pub const ROOT_LOCK: &str = "MODULE.bazel.lock";
 
-/// Root module.
 pub const ROOT_MODULE: &str = "MODULE.bazel";
 
-/// Crate digest check.
 pub const CRATE_DIGEST_CHECK: &str = "--repo_env=CARGO_BAZEL_DIGEST_CHECK=1";
 
-/// Root lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RootLock {
-    /// Absent.
     Absent,
-    /// Rewritten.
     Rewritten,
-    /// Unchanged.
     Unchanged,
 }
 
-/// Freshness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Freshness {
-    /// Absent.
     Absent,
-    /// Current.
     Current,
-    /// Stale.
-    Stale {
-        /// Exit code.
-        code: i32,
-    },
+    Stale { code: i32 },
 }
 
-/// Tidiness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Tidiness {
-    /// Absent.
     Absent,
-    /// Tidied.
     Tidied,
-    /// Tidy.
     Tidy,
-    /// Untidy.
     Untidy,
 }
 
-/// Refresh error.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum RefreshError {
-    /// Exited.
     #[error("`{argv}` exited {code}")]
-    Exited {
-        /// Command line.
-        argv: String,
-        /// Exit code.
-        code: i32,
-    },
-    /// Read.
+    Exited { argv: String, code: i32 },
     #[error("cannot read {path}: {message}")]
-    Read {
-        /// Message.
-        message: String,
-        /// Path.
-        path: String,
-    },
-    /// Restore.
+    Read { message: String, path: String },
     #[error("cannot restore {path}: {message}")]
-    Restore {
-        /// Message.
-        message: String,
-        /// Path.
-        path: String,
-    },
-    /// Signaled.
+    Restore { message: String, path: String },
     #[error("`{argv}` was stopped by a signal")]
-    Signaled {
-        /// Command line.
-        argv: String,
-    },
-    /// Spawn.
+    Signaled { argv: String },
     #[error("cannot run `{argv}`: {message}")]
-    Spawn {
-        /// Command line.
-        argv: String,
-        /// Message.
-        message: String,
-    },
+    Spawn { argv: String, message: String },
 }
 
-/// Argv.
 #[must_use]
 #[inline]
 pub fn argv(head: &BazelHead) -> Vec<String> {
@@ -125,12 +76,7 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
     }
 }
 
-/// Refresh.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn refresh(
     runner: &dyn Runner,
     workspace: &Path,
@@ -160,12 +106,7 @@ pub fn refresh(
     })
 }
 
-/// Check.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn check(
     runner: &dyn Runner,
     workspace: &Path,
@@ -174,12 +115,7 @@ pub fn check(
     freshness(runner, workspace, &mod_deps(head, "error"))
 }
 
-/// Crate digests.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn crate_digests(
     runner: &dyn Runner,
     workspace: &Path,
@@ -244,12 +180,7 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
     Ok(paths)
 }
 
-/// Tidy.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn tidy(
     runner: &dyn Runner,
     workspace: &Path,

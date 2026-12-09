@@ -1,5 +1,3 @@
-//! Dependency parsing for the julia ecosystem.
-
 use alloc::collections::BTreeMap;
 use std::path::Path;
 
@@ -8,11 +6,6 @@ use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
-/// Parses the julia manifest at `path` into its declared dependencies.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
 #[inline]
 pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let data = parse_toml_file(path)?;
@@ -48,11 +41,6 @@ pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
     Ok(deps)
 }
 
-/// Parses the julia lock file at `path` into package versions.
-///
-/// # Errors
-///
-/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
 #[inline]
 pub fn parse_julia_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     let data = parse_toml_file(path)?;

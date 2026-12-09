@@ -90,7 +90,6 @@ pub(crate) use locks_paket::split_paket_line;
 #[cfg(test)]
 pub(crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
 
-/// Go locked packages.
 #[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let file = dx_gomod::parse_mod(text).map_err(DxError::failure)?;
@@ -122,7 +121,6 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-/// Parse maven install.
 #[inline]
 pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = strip_bom(input);
@@ -148,7 +146,6 @@ pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-/// Parse psgallery lock.
 #[inline]
 pub fn parse_psgallery_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = strip_bom(input);

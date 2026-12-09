@@ -1,13 +1,9 @@
 use core::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
-/// Repo.
 pub enum Repo<'text> {
-    /// The apparent case.
     Apparent(&'text str) = 1,
-    /// The canonical case.
     Canonical(&'text str) = 2,
-    /// The local case.
     Local = 0,
 }
 
@@ -23,21 +19,15 @@ impl fmt::Display for Repo<'_> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-/// Label.
 pub struct Label<'text> {
-    /// The name.
     pub name: &'text str,
-    /// The package.
     pub package: &'text str,
-    /// The relative.
     pub relative: bool,
-    /// The repo.
     pub repo: Repo<'text>,
 }
 
 impl<'text> Label<'text> {
     #[must_use]
-    /// File path.
     #[inline]
     pub fn file_path(&self) -> String {
         if self.package.is_empty() {
@@ -48,14 +38,12 @@ impl<'text> Label<'text> {
     }
 
     #[must_use]
-    /// Package label.
     #[inline]
     pub fn package_label(&self) -> String {
         format!("//{}", self.package)
     }
 
     #[must_use]
-    /// Parse.
     #[inline]
     pub fn parse(text: &'text str) -> Option<Self> {
         if let Some(name) = text.strip_prefix(':') {
@@ -111,7 +99,6 @@ impl<'text> Label<'text> {
     }
 
     #[must_use]
-    /// Repo name.
     #[inline]
     pub const fn repo_name(&self) -> Option<&'text str> {
         match self.repo {
@@ -122,7 +109,6 @@ impl<'text> Label<'text> {
 }
 
 #[must_use]
-/// Repo of.
 #[inline]
 pub fn repo_of(text: &str) -> Option<&str> {
     Label::parse(text)?.repo_name()

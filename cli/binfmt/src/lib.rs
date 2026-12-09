@@ -1,4 +1,3 @@
-//! Binfmt.
 #![expect(
     clippy::wildcard_enum_match_arm,
     reason = "the object crate's FileKind is non-exhaustive"
@@ -21,56 +20,31 @@ const WASM_MACHINE: &str = "wasm32";
 
 const WASM_MAGIC: &[u8] = b"\0asm\x01\0\0\0";
 
-/// Abi.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Abi {
-    /// Apple.
-    Apple {
-        /// Minimum OS version.
-        minos: String,
-        /// Platform the binary targets.
-        platform: String,
-    },
-    /// Gnu.
+    Apple { minos: String, platform: String },
     Gnu,
-    /// Msvc.
-    Msvc {
-        /// Subsystem of the binary.
-        subsystem: String,
-    },
-    /// Musl.
+    Msvc { subsystem: String },
     Musl,
-    /// Static.
     Static,
 }
 
-/// Format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    /// Elf.
     Elf,
-    /// Mach o.
     MachO,
-    /// Pe.
     Pe,
-    /// Wasm.
     Wasm,
 }
 
-/// Error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error(pub String);
 
-/// Image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
-    /// Abi.
     pub abi: Abi,
-    /// Format.
     pub format: Format,
-    /// Machine.
     pub machine: String,
-    /// Needed.
     pub needed: Vec<String>,
 }
 
@@ -99,7 +73,6 @@ impl core::error::Error for Error {
 }
 
 impl Format {
-    /// Name.
     #[must_use]
     #[inline]
     pub const fn name(self) -> &'static str {
@@ -113,7 +86,6 @@ impl Format {
 }
 
 impl Abi {
-    /// Name.
     #[must_use]
     #[inline]
     pub fn name(&self) -> String {
@@ -155,7 +127,6 @@ fn bytes_at<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
     data.get(at..at.checked_add(N)?)?.try_into().ok()
 }
 
-/// Elf machine name.
 #[must_use]
 #[inline]
 pub fn elf_machine_name(raw: u16) -> String {
@@ -195,11 +166,6 @@ fn fail(what: &str, error: impl fmt::Display) -> Error {
     Error(format!("{what}: {error}"))
 }
 
-/// Inspect.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn inspect(bytes: &[u8]) -> Result<Vec<Image>, Error> {
     if bytes.starts_with(WASM_MAGIC) {
@@ -442,7 +408,6 @@ where
     })
 }
 
-/// Machine.
 #[must_use]
 #[inline]
 pub fn machine(head: &[u8]) -> Option<String> {
@@ -476,11 +441,6 @@ pub fn machine(head: &[u8]) -> Option<String> {
     None
 }
 
-/// Machines.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn machines(bytes: &[u8]) -> Result<Vec<String>, Error> {
     let kind = FileKind::parse(bytes).map_err(|error| fail("unknown binary format", error))?;
@@ -543,7 +503,6 @@ where
     Ok(macho_machine_name(header.cputype(endian)))
 }
 
-/// Macho machine name.
 #[must_use]
 #[inline]
 pub fn macho_machine_name(raw: u32) -> String {
@@ -556,7 +515,6 @@ pub fn macho_machine_name(raw: u32) -> String {
     }
 }
 
-/// Pe machine name.
 #[must_use]
 #[inline]
 pub fn pe_machine_name(raw: u16) -> String {
@@ -577,7 +535,6 @@ fn pe_subsystem(raw: u16) -> String {
     }
 }
 
-/// Producers.
 #[must_use]
 #[inline]
 pub fn producers(bytes: &[u8]) -> Vec<String> {

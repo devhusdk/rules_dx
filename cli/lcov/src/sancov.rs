@@ -3,11 +3,6 @@ use std::collections::HashMap;
 
 use crate::LcovError;
 
-/// Sancov to lcov.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> {
     let mut ran: HashMap<u64, bool> = HashMap::new();

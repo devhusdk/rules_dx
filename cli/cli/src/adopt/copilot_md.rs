@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 
 pub(crate) const FILE: &str = ".github/copilot-instructions.md";
 
-pub(crate) const BLOCK: &str = "Follow the rules in AGENTS.md. Run dx commands through tools/dx.\n";
+pub(crate) const BLOCK: &str = "Follow the rules in AGENTS.md.\n";
 
 fn read(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {

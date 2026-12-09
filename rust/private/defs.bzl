@@ -518,7 +518,12 @@ def _rust_wasi_run_test_impl(ctx):
              " .wasm files for wasm32-wasip1, want exactly one; set srcs or crate to a Rust crate that builds one test module")
     runner = ctx.attr._runner[0]
     link = dx_symlink_executable(ctx, runner[DefaultInfo].files_to_run.executable)
-    preopen_files = {guest: target[DefaultInfo].files.to_list()[0] for guest, target in ctx.attr.preopens.items()}
+    preopen_files = {}
+    for guest, target in ctx.attr.preopens.items():
+        files = target[DefaultInfo].files.to_list()
+        if len(files) != 1:
+            fail("rust_test: preopen '" + guest + "' maps to " + str(target.label) + ", which provides " + str(len(files)) + " files, want exactly one")
+        preopen_files[guest] = files[0]
     runfiles = ctx.runfiles(files = [link] + modules + [ctx.file.runtime, ctx.file._managed] + preopen_files.values() + ctx.files.data)
     for dep in [runner, ctx.attr.runtime, ctx.attr._managed] + ctx.attr.data + ctx.attr.preopens.values():
         runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)

@@ -1,3 +1,4 @@
+load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_wasi_test_tests")
@@ -20,6 +21,34 @@ rust_wasi_test_tests(
     size = "small",
     tags = ["row:wasi"],
     target = ":wasi_guest_test",
+)
+
+filegroup(
+    name = "two_files",
+    srcs = [
+        "input.txt",
+        "wasi_guest_test.rs",
+    ],
+)
+
+rust_test(
+    name = "multi_file_preopen_test",
+    size = "small",
+    srcs = ["wasi_guest_test.rs"],
+    crate_root = "wasi_guest_test.rs",
+    preopens = {"/data": ":two_files"},
+    tags = [
+        "manual",
+        "row:wasi",
+    ],
+    wasm = "wasi",
+)
+
+failure_test(
+    name = "multi_file_preopen_fails",
+    expected_failure_substring = "which provides 2 files, want exactly one",
+    tags = ["row:wasi"],
+    target = ":multi_file_preopen_test",
 )
 
 real_source_target(
